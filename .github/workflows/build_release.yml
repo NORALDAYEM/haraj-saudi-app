@@ -31,9 +31,10 @@ jobs:
             flutter create --org sa.haraj --project-name haraj_saudi_app --platforms=android,ios .
           fi
 
-      - name: Configure Android Release Permissions & App Name
+      - name: Configure Android Release Permissions, App Name & compileSdk 35
         run: |
           python3 - << 'PY'
+          import os
           path = "android/app/src/main/AndroidManifest.xml"
           s = open(path, encoding="utf-8").read()
           perms = [
@@ -48,6 +49,41 @@ jobs:
               s = s.replace("<application", f"    {block}\n    <application", 1)
           s = s.replace('android:label="haraj_saudi_app"', 'android:label="حراج السعودية"')
           open(path, "w", encoding="utf-8").write(s)
+
+          kts = "android/build.gradle.kts"
+          groovy = "android/build.gradle"
+          if os.path.exists(kts):
+              g = open(kts, encoding="utf-8").read()
+              snippet = '''
+          subprojects {
+              afterEvaluate {
+                  if (extensions.findByName("android") != null) {
+                      val androidExt = extensions.getByName("android")
+                      try {
+                          val m = androidExt.javaClass.getMethod("setCompileSdkVersion", Int::class.javaPrimitiveType)
+                          m.invoke(androidExt, 35)
+                      } catch (_: Exception) {}
+                  }
+              }
+          }
+          '''
+              if "setCompileSdkVersion" not in g:
+                  open(kts, "w", encoding="utf-8").write(g + snippet)
+          elif os.path.exists(groovy):
+              g = open(groovy, encoding="utf-8").read()
+              snippet = '''
+          subprojects {
+              afterEvaluate { project ->
+                  if (project.hasProperty('android')) {
+                      project.android {
+                          compileSdkVersion 35
+                      }
+                  }
+              }
+          }
+          '''
+              if "compileSdkVersion 35" not in g:
+                  open(groovy, "w", encoding="utf-8").write(g + snippet)
           PY
 
       - name: Install Flutter packages
