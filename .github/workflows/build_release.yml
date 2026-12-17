@@ -1,0 +1,77 @@
+name: Build Haraj Saudi Release (APK & AAB)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Initialize Android & iOS project folders if missing
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create --org sa.haraj --project-name haraj_saudi_app --platforms=android,ios .
+          fi
+
+      - name: Configure Android Release Permissions & App Name
+        run: |
+          python3 - << 'PY'
+          path = "android/app/src/main/AndroidManifest.xml"
+          s = open(path, encoding="utf-8").read()
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>',
+              '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>',
+              '<uses-permission android:name="android.permission.CAMERA"/>',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+          ]
+          block = "\n    ".join(p for p in perms if p not in s)
+          if block:
+              s = s.replace("<application", f"    {block}\n    <application", 1)
+          s = s.replace('android:label="haraj_saudi_app"', 'android:label="حراج السعودية"')
+          open(path, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Install Flutter packages
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos || true
+
+      - name: Build Release APK (Direct Install)
+        run: flutter build apk --release
+
+      - name: Build Release AAB (Google Play Store)
+        run: flutter build appbundle --release
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: haraj-saudi-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+      - name: Upload Google Play AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: haraj-saudi-google-play-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
