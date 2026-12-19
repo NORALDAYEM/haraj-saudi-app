@@ -102,10 +102,16 @@ jobs:
           fi
 
       - name: Build Release APK (Direct Install)
-        run: flutter build apk --release
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          APP_API_KEY: ${{ vars.APP_API_KEY }}
+        run: flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY"
 
       - name: Build Release AAB (Google Play Store)
-        run: flutter build appbundle --release
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          APP_API_KEY: ${{ vars.APP_API_KEY }}
+        run: flutter build appbundle --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
