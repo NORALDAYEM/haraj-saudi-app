@@ -26,6 +26,8 @@ const Map<String, String> kPermissionLabels = {
   'support.chat': 'الرد على دردشات الدعم الفني',
   'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
   'badges.manage': 'الشارات والمستويات والأوسمة',
+  'reports.manage': 'مراجعة البلاغات والشكاوى',
+  'store.manage': 'متجر تزيين البروفايل وأسعاره',
 };
 
 class AdminProfile {

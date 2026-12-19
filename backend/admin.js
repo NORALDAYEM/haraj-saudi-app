@@ -32,6 +32,8 @@ const PERMISSIONS = {
   'support.chat': 'الرد على دردشات الدعم الفني',
   'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
   'badges.manage': 'الشارات والمستويات والأوسمة',
+  'reports.manage': 'مراجعة البلاغات والشكاوى',
+  'store.manage': 'متجر تزيين البروفايل وأسعاره',
 };
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
@@ -50,6 +52,7 @@ const ROLE_TEMPLATES = {
       'kyc.review',
       'support.chat',
       'chats.monitor',
+      'reports.manage',
     ],
   },
   finance: { label: 'مالية', permissions: ['dashboard.view', 'users.view', 'payments.view', 'coins.grant'] },
@@ -75,6 +78,7 @@ const DEFAULT_APP_CONFIG = {
   enableShipping: true,
   enableLiveTracking: true,
   notificationSound: true,
+  listingsPaid: true,
   requireKycToBid: false,
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -906,7 +910,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
     const body = req.body || {};
     const next = { ...store.appConfig };
-    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled', 'enableLiveTracking', 'notificationSound']) {
+    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled', 'enableLiveTracking', 'notificationSound', 'listingsPaid']) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
           return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });

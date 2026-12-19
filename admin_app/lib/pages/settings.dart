@@ -65,6 +65,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     'enableShipping': 'تفعيل طلب عربيات الشحن',
     'enableLiveTracking': 'إتاحة خيار «مشاركة موقعي المباشر» للمستخدمين',
     'notificationSound': 'نغمة حراج الخاصة مع إشعارات الجوال',
+    'listingsPaid': 'نشر الإعلانات بالعملات الذهبية (إيقافه يجعل النشر مجانياً)',
     'requireKycToBid': 'اشتراط توثيق الهوية للمزايدة',
     'maintenanceMode': 'وضع الصيانة (إيقاف التطبيق مؤقتاً)',
   };
@@ -75,6 +76,8 @@ class _SettingsFormState extends State<_SettingsForm> {
     'adDurationDays': 'مدة الإعلان (يوم)',
     'featuredDurationDays': 'مدة التمييز (يوم)',
     'bumpCostCoins': 'سعر تحديث الإعلان للأعلى (عملة)',
+    'nameChangeCostCoins': 'سعر تغيير الاسم (عملة، 0 = مجاني)',
+    'chatMediaCostCoins': 'سعر إرسال صورة/فيديو/صوت في الدردشة (عملة، 0 = مجاني)',
   };
 
   late final Map<String, bool> _flagValues = {

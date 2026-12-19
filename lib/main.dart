@@ -29,6 +29,7 @@ import 'features/ui_kit.dart';
 import 'features/user_profile_page.dart';
 import 'features/coin_store_page.dart';
 import 'features/profile_page.dart';
+import 'features/report_sheet.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
 
@@ -566,6 +567,7 @@ class HarajState extends ChangeNotifier {
 
   // ─────────────── مشاركة الموقع المباشر (اختيار المستخدم) ───────────────
   bool enableLiveTracking = true;
+  bool listingsPaid = true;
   bool liveTracking = false;
   DateTime? liveTrackingLastSent;
   final LiveTracker _tracker = LiveTracker();
@@ -618,6 +620,12 @@ class HarajState extends ChangeNotifier {
     try {
       await _tracker.start((pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed));
     } catch (_) {}
+  }
+
+  // ─────────────── البلاغات ───────────────
+  Future<void> submitReport({required String type, required String id, required String reason, String details = ''}) async {
+    _requireLiveSession();
+    await api.post('/api/reports', {'targetType': type, 'targetId': id, 'reason': reason, if (details.isNotEmpty) 'details': details});
   }
 
   // ─────────────── الدعم الفني ───────────────
@@ -1299,6 +1307,7 @@ class HarajState extends ChangeNotifier {
       maxVideoSeconds = intOf('maxVideoSeconds', maxVideoSeconds);
       if (cfg['passwordLogin'] is bool) passwordLogin = cfg['passwordLogin'] as bool;
       if (cfg['notificationSound'] is bool) notifySound = cfg['notificationSound'] as bool;
+      if (cfg['listingsPaid'] is bool) listingsPaid = cfg['listingsPaid'] as bool;
       if (cfg['enableLiveTracking'] is bool) {
         enableLiveTracking = cfg['enableLiveTracking'] as bool;
         if (!enableLiveTracking && liveTracking) unawaited(stopLiveTracking());
@@ -1696,6 +1705,7 @@ class HarajState extends ChangeNotifier {
     String rentalPeriod = '',
     int auctionHours = 24,
     double minIncrement = 50,
+    double? buyNowPrice,
   }) async {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
@@ -1733,6 +1743,7 @@ class HarajState extends ChangeNotifier {
       'featured': isFeatured,
       if (isAuction) 'durationHours': auctionHours,
       if (isAuction) 'minIncrement': minIncrement,
+      if (isAuction && buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
     });
     final l = _listingFrom(data['listing']);
     if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -2048,8 +2059,51 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ── متجر زينة البروفايل ──
+  Map<String, CosmeticItem> myCosmetics = const {};
+  List<CosmeticItem> cosmeticCatalog = const [];
+  Set<String> ownedCosmetics = const {};
+
+  Future<void> fetchCosmetics() async {
+    _requireLiveSession();
+    final data = await api.get('/api/cosmetics');
+    final items = data['items'];
+    cosmeticCatalog = items is List ? items.map(CosmeticItem.fromJson).whereType<CosmeticItem>().toList() : const [];
+    ownedCosmetics = {for (final x in (data['owned'] as List? ?? const [])) x.toString()};
+    _applyEquipped(data['equipped']);
+    _applyBalance(data);
+    notifyListeners();
+  }
+
+  void _applyEquipped(Object? eq) {
+    if (eq is! Map) return;
+    final out = <String, CosmeticItem>{};
+    for (final e in eq.entries) {
+      final match = cosmeticCatalog.where((c) => c.id == e.value.toString());
+      if (match.isNotEmpty) out[e.key.toString()] = match.first;
+    }
+    myCosmetics = out;
+  }
+
+  Future<void> buyCosmetic(CosmeticItem it) async {
+    _requireLiveSession();
+    final data = await api.post('/api/cosmetics/${Uri.encodeComponent(it.id)}/buy', {});
+    ownedCosmetics = {for (final x in (data['owned'] as List? ?? const [])) x.toString()};
+    _applyEquipped(data['equipped']);
+    _applyBalance(data);
+    notifyListeners();
+  }
+
+  Future<void> equipCosmetic(String type, String? id) async {
+    _requireLiveSession();
+    final data = await api.post('/api/cosmetics/equip', {'type': type, 'id': id});
+    _applyEquipped(data['equipped']);
+    notifyListeners();
+  }
+
   void _applyMyProfile(PublicProfile p) {
     if (p.name.isNotEmpty) userName = p.name;
+    myCosmetics = p.cosmetics;
     phoneVisibility = p.phoneVisibility;
     avatarUrl = p.avatarUrl;
     coverUrl = p.coverUrl;
@@ -3984,6 +4038,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               showAppSnack(context, 'تم نسخ بيانات الإعلان للمشاركة');
             },
           ),
+          if (!own && widget.st.liveMode)
+            IconButton(
+              tooltip: 'إبلاغ',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => showReportSheet(context, widget.st, type: 'listing', id: item.id),
+            ),
         ],
       ),
       body: ListView(
@@ -4385,6 +4445,7 @@ class _AddListingPageState extends State<AddListingPage> {
   final descCtrl = TextEditingController();
   final mediaKey = GlobalKey<ListingMediaPickerState>();
   final incrementCtrl = TextEditingController(text: '50');
+  final buyNowCtrl = TextEditingController();
   late String cat = widget.st.categories
       .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
       .id;
@@ -4401,14 +4462,14 @@ class _AddListingPageState extends State<AddListingPage> {
 
   @override
   void dispose() {
-    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl]) {
+    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl, buyNowCtrl]) {
       c.dispose();
     }
     super.dispose();
   }
 
   int get _cost =>
-      widget.st.standardAdCostCoins + (isFeatured ? widget.st.featuredAdCostCoins : 0);
+      (widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? widget.st.featuredAdCostCoins : 0);
 
   Future<void> _publish() async {
     final st = widget.st;
@@ -4419,6 +4480,11 @@ class _AddListingPageState extends State<AddListingPage> {
             normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
         0;
     final increment = double.tryParse(normalizeDigits(incrementCtrl.text).trim()) ?? 0;
+    final buyNow = double.tryParse(normalizeDigits(buyNowCtrl.text).replaceAll(',', '').trim());
+    if (isAuction && buyNow != null && buyNow > 0 && buyNow <= price) {
+      showAppSnack(context, 'سعر الإغلاق الفوري يجب أن يكون أعلى من سعر البداية', error: true);
+      return;
+    }
     if (title.length < 4) {
       showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)', error: true);
       return;
@@ -4472,9 +4538,10 @@ class _AddListingPageState extends State<AddListingPage> {
         rentalPeriod: cat == 'rentals' && !isAuction ? rentalPeriod : '',
         auctionHours: auctionHours,
         minIncrement: increment,
+        buyNowPrice: isAuction ? buyNow : null,
       );
       if (!mounted) return;
-      for (final c in [titleCtrl, priceCtrl, descCtrl]) {
+      for (final c in [titleCtrl, priceCtrl, descCtrl, buyNowCtrl]) {
         c.clear();
       }
       media?.clear();
@@ -4580,6 +4647,16 @@ class _AddListingPageState extends State<AddListingPage> {
               controller: incrementCtrl,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'أقل زيادة لكل مزايدة (ر.س)'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: buyNowCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'سعر الإغلاق الفوري (اختياري)',
+                helperText: 'أول من يصل لهذا السعر يفوز فوراً، ويصلك اسمه ورقمه',
+                prefixIcon: Icon(Icons.flash_on_rounded),
+              ),
             ),
           ],
           SwitchListTile(

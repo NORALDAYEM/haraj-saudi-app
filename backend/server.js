@@ -19,6 +19,7 @@ const { createKeyStore } = require('./keys');
 const { registerOpsRoutes } = require('./ops');
 const { registerBadgeRoutes } = require('./badges');
 const { createCloudProvider } = require('./cloud');
+const { registerExtraRoutes } = require('./extras');
 const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
@@ -56,6 +57,8 @@ const DEFAULT_PRICING_RULES = {
   adDurationDays: 30,
   featuredDurationDays: 7,
   bumpCostCoins: 5,
+  nameChangeCostCoins: 0,
+  chatMediaCostCoins: 0,
 };
 
 function createDefaultStore() {
@@ -211,8 +214,10 @@ registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi });
 // الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
 storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
+const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerSocialRoutes(app, {
   badges,
+  extras,
   store,
   saveStore,
   requireAppKey,
@@ -473,6 +478,8 @@ app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) =
         ['adDurationDays', 1, 365],
         ['featuredDurationDays', 1, 365],
         ['bumpCostCoins', 0, 100000],
+        ['nameChangeCostCoins', 0, 100000],
+        ['chatMediaCostCoins', 0, 100000],
       ];
       for (const [field, min, max] of fields) {
         if (body.pricingRules[field] !== undefined) {

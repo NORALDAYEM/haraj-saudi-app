@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'pages/admins.dart';
 import 'pages/badges.dart';
+import 'pages/commerce.dart';
 import 'pages/dashboard.dart';
 import 'pages/market.dart';
 import 'pages/notifications.dart';
@@ -355,6 +356,8 @@ final List<_Section> _sections = [
   _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
       (s) => RequestsPage(session: s), 'السوق والعمليات'),
   _Section('الشارات والمستويات', Icons.military_tech_rounded, 'badges.manage', (s) => BadgesPage(session: s), 'السوق والعمليات'),
+  _Section('متجر زينة البروفايل', Icons.storefront_rounded, 'store.manage', (s) => CosmeticsPage(session: s), 'السوق والعمليات'),
+  _Section('البلاغات والشكاوى', Icons.flag_rounded, 'reports.manage', (s) => ReportsPage(session: s), 'الدعم والمراقبة'),
   _Section('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
       (s) => KycReviewPage(session: s), 'السوق والعمليات'),
   _Section('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',

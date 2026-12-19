@@ -81,6 +81,9 @@ function registerMarketplaceRoutes(app, deps) {
     if (l.isAuction && l.auction) {
       out.auction = {
         startPrice: l.auction.startPrice,
+        buyNowPrice: l.auction.buyNowPrice || null,
+        winnerName: l.auction.winnerId ? (store.users[l.auction.winnerId] || {}).name || '' : '',
+        closedByBuyNow: Boolean(l.auction.closedByBuyNow),
         minIncrement: l.auction.minIncrement,
         endsAt: l.auction.endsAt,
         currentBid: l.auction.currentBid,
@@ -249,8 +252,18 @@ function registerMarketplaceRoutes(app, deps) {
       if (hours === null || minIncrement === null) {
         return res.status(400).json({ error: 'Auction needs duration (1h–14d) and a minimum increment.', code: 'INVALID_INPUT' });
       }
+      // سعر الإغلاق الفوري: أول مزايدة تصل له تُغلق المزاد للمشتري.
+      let buyNowPrice = null;
+      if (body.buyNowPrice !== undefined && body.buyNowPrice !== null && body.buyNowPrice !== '') {
+        buyNowPrice = num(body.buyNowPrice, 1, 1e10);
+        if (buyNowPrice === null || buyNowPrice <= base.value.priceSar) {
+          return res.status(400).json({ error: 'Buy-now price must be above the start price.', code: 'INVALID_BUY_NOW' });
+        }
+        buyNowPrice = Math.round(buyNowPrice);
+      }
       auction = {
         startPrice: base.value.priceSar,
+        buyNowPrice,
         minIncrement: Math.round(minIncrement),
         endsAt: iso(now() + Math.round(hours) * 3600 * 1000),
         currentBid: null,
@@ -262,7 +275,9 @@ function registerMarketplaceRoutes(app, deps) {
     }
     const wantsFeatured = body.featured === true;
     const r = rules();
-    const cost = (Number(r.standardAdCostCoins) || 0) + (wantsFeatured ? Number(r.featuredAdCostCoins) || 0 : 0);
+    // الإدارة تحدد هل النشر مدفوع بالعملات أم مجاني.
+    const paid = (store.appConfig || {}).listingsPaid !== false;
+    const cost = (paid ? Number(r.standardAdCostCoins) || 0 : 0) + (wantsFeatured ? Number(r.featuredAdCostCoins) || 0 : 0);
     const listingId = id('L');
     const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId);
     if (!charge) return insufficient(res, cost, user.userId);
@@ -436,6 +451,17 @@ function registerMarketplaceRoutes(app, deps) {
     a.currentBid = bid.amount;
     a.leaderId = user.userId;
     a.bidCount += 1;
+    if (a.buyNowPrice && bid.amount >= a.buyNowPrice) {
+      closeByBuyNow(l, user, bid.amount);
+      saveStore(store);
+      return res.json({
+        ok: true,
+        won: true,
+        listing: publicListing(l, user.userId),
+        charged,
+        balance: ledgerFor(user.userId).balance,
+      });
+    }
     // تمديد تلقائي إذا جاءت المزايدة في آخر دقيقتين لمنع القنص.
     if (Date.parse(a.endsAt) - now() < 2 * 60 * 1000) a.endsAt = iso(now() + 2 * 60 * 1000);
     notify({
@@ -464,6 +490,44 @@ function registerMarketplaceRoutes(app, deps) {
       balance: ledgerFor(user.userId).balance,
     });
   });
+
+  /// إغلاق المزاد عند الوصول لسعر الإغلاق: يُباع للمشتري ويُرسل للبائع اسمه ورقمه.
+  function closeByBuyNow(l, buyer, amount) {
+    const a = l.auction;
+    a.closed = true;
+    a.closedByBuyNow = true;
+    a.winnerId = buyer.userId;
+    a.endsAt = iso();
+    l.status = 'sold';
+    l.updatedAt = iso();
+    const b = store.users[buyer.userId] || {};
+    const buyerName = b.name || 'مشتري';
+    const phone = b.phone || '';
+    const text = `تم إغلاق المزاد على «${l.title}» بسعر ${amount} ريال ✅\nالمشتري: ${buyerName}\nرقم التواصل: ${phone}`;
+    const threadId = 'C' + crypto.createHash('sha256').update(`${l.id}|${buyer.userId}`).digest('hex').slice(0, 20);
+    let t = store.chats[threadId];
+    if (!t) {
+      t = { id: threadId, listingId: l.id, listingTitle: l.title, buyerId: buyer.userId, sellerId: l.userId, createdAt: iso(), updatedAt: iso(), messages: [] };
+      store.chats[threadId] = t;
+    }
+    pushMessage(t, buyer.userId, text);
+    notify({
+      title: `بيع مزادك «${l.title}» 🎉`,
+      body: `المشتري ${buyerName} — ${phone} — بسعر ${amount} ريال`,
+      audience: l.userId,
+      kind: 'chat',
+      ref: threadId,
+      imageUrl: l.imageUrl || '',
+    });
+    notify({
+      title: 'مبروك! فزت بالمزاد 🏆',
+      body: `«${l.title}» بسعر ${amount} ريال. تواصل مع البائع من الدردشة.`,
+      audience: buyer.userId,
+      kind: 'chat',
+      ref: threadId,
+      imageUrl: l.imageUrl || '',
+    });
+  }
 
   // ───────────────────────────── المحادثات ─────────────────────────────
 
@@ -606,6 +670,10 @@ function registerMarketplaceRoutes(app, deps) {
       return res.status(400).json({ error: 'Upload the file first.', code: 'MEDIA_REQUIRED' });
     }
     if (!text && !attachment) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
+    if (attachment) {
+      const fee = Number(rules().chatMediaCostCoins) || 0;
+      if (fee > 0 && !spend(req.user.userId, fee, 'إرسال وسائط في الدردشة', t.id)) return insufficient(res, fee, req.user.userId);
+    }
     const msg = pushMessage(t, req.user.userId, text, geo(req.body && req.body.location), attachment);
     saveStore(store);
     res.status(201).json({

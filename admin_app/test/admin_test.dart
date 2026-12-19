@@ -20,7 +20,7 @@ void main() {
     session.profile = const AdminProfile(
         username: 'Admin', role: 'owner', roleLabel: 'المالك', permissions: []);
     expect(session.can('admins.manage'), isTrue);
-    expect(kPermissionLabels.length, 19);
+    expect(kPermissionLabels.length, 21);
   });
 
   test('profile json round trip', () {

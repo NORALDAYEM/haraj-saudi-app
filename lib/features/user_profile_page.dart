@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
+import 'report_sheet.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
 
@@ -30,6 +31,7 @@ class ProfileHero extends StatelessWidget {
   final bool staff;
   final List<BadgeInfo> badges;
   final void Function(BadgeInfo)? onBadgeTap;
+  final Map<String, CosmeticItem> cosmetics;
 
   const ProfileHero({
     super.key,
@@ -52,6 +54,7 @@ class ProfileHero extends StatelessWidget {
     this.staff = false,
     this.badges = const [],
     this.onBadgeTap,
+    this.cosmetics = const {},
   });
 
   @override
@@ -112,7 +115,14 @@ class ProfileHero extends StatelessWidget {
                 bottom: 0,
                 child: Stack(
                   children: [
-                    TierAvatar(source: avatar, name: name, radius: 46, tier: tier, staff: staff, verified: verified),
+                    TierAvatar(
+                        source: avatar,
+                        name: name,
+                        radius: 46,
+                        tier: tier,
+                        staff: staff,
+                        verified: verified,
+                        frame: cosmetics['frame']),
                     if (onEditAvatar != null)
                       Positioned(
                         top: 2,
@@ -150,9 +160,11 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
               Row(
                 children: [
                   Flexible(
-                    child: Text(name,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
+                    child: StyledName(
+                        name: name,
+                        style: cosmetics['nameStyle'],
+                        badge: cosmetics['nameBadge'],
+                        textStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
                   ),
                   if (tier > 0 || staff) ...[
                     const SizedBox(width: 6),
@@ -443,6 +455,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 sold: pr?.sold ?? 0,
                 tier: pr?.tier ?? 0,
                 staff: pr?.staff ?? false,
+                cosmetics: pr?.cosmetics ?? const {},
                 badges: pr?.badges ?? const [],
                 onFollowers: pr == null
                     ? null
@@ -453,6 +466,12 @@ class _UserProfilePageState extends State<UserProfilePage> {
                     : () => Navigator.push(context,
                         stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: false))),
                 actions: [
+                  if (pr != null && !pr.isMe)
+                    IconButton.filledTonal(
+                      tooltip: 'إبلاغ عن المستخدم',
+                      onPressed: () => showReportSheet(context, widget.st, type: 'user', id: pr.id),
+                      icon: const Icon(Icons.flag_outlined),
+                    ),
                   if (pr != null && !pr.isMe && pr.phone.isNotEmpty) ...[
                     IconButton.filledTonal(
                       tooltip: 'اتصال',

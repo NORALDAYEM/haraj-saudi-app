@@ -216,6 +216,7 @@ class ProfilePage extends StatelessWidget {
               onEditProfile: st.isGuest ? null : () => editProfileInfo(context, st),
               tier: st.myTier,
               staff: st.myStaff,
+              cosmetics: st.myCosmetics,
               badges: st.myBadges,
               onBadgeTap: (b) => showBadgeDetails(context, b, onToggleHidden: (hidden) async {
                 try {
@@ -260,6 +261,15 @@ class ProfilePage extends StatelessWidget {
                       value: '${st.myListings.length}',
                       icon: Icons.storefront_rounded,
                       onTap: () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
+                    ),
+                    if (st.liveMode && !st.isGuest)
+                    _PhotoAction(
+                      image: AppImages.homeBanner,
+                      title: 'متجر الزينة',
+                      value: '✨',
+                      icon: Icons.auto_awesome_rounded,
+                      gold: true,
+                      onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st))),
                     ),
                     if (st.shows('profile.coins'))
                     _PhotoAction(

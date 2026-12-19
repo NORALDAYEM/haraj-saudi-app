@@ -10,8 +10,8 @@ const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges } = deps;
-  const { requireUser, optionalUser, notify, adminWithPerm } = adminApi;
+  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras } = deps;
+  const { requireUser, optionalUser, notify, adminWithPerm, spend, ledgerFor } = adminApi;
 
   // ── مشاركة الموقع المباشر (يفعّلها المستخدم بنفسه، تظهر للإدارة فقط) ──
   app.post('/api/me/location', requireAppKey, requireUser, (req, res) => {
@@ -168,6 +168,7 @@ function registerSocialRoutes(app, deps) {
       isMe: viewerId === uid,
       isFollowing: Boolean(viewerId && followingOf(viewerId).includes(uid)),
       ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
+      cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
       phone: canSeePhone(u, viewerId) ? u.phone : undefined,
     };
@@ -177,7 +178,15 @@ function registerSocialRoutes(app, deps) {
     const u = store.users[uid];
     if (!u || u.banned) return null;
     const t = badges ? badges.profileTier(uid) : {};
-    return { id: uid, name: u.name || 'مستخدم حراج', avatarUrl: u.avatarUrl || '', verified: isVerified(uid), tier: t.tier || 0, staff: Boolean(t.staff) };
+    return {
+      id: uid,
+      name: u.name || 'مستخدم حراج',
+      avatarUrl: u.avatarUrl || '',
+      verified: isVerified(uid),
+      tier: t.tier || 0,
+      staff: Boolean(t.staff),
+      cosmetics: extras ? extras.cosmeticsOf(uid) : {},
+    };
   }
 
   // ─────────────────────────── الملف الشخصي ───────────────────────────
@@ -198,6 +207,18 @@ function registerSocialRoutes(app, deps) {
     if (body.name !== undefined) {
       const name = str(body.name, 40);
       if (name.length < 2) return res.status(400).json({ error: 'Name is too short.', code: 'INVALID_INPUT' });
+      // تغيير الاسم قد يكون بالعملات الذهبية حسب إعداد الإدارة (أول اسم مجاني).
+      const fee = Number((store.pricingRules || {}).nameChangeCostCoins) || 0;
+      if (u.name && name !== u.name && fee > 0) {
+        if (!spend(u.userId, fee, 'تغيير الاسم', u.userId)) {
+          return res.status(402).json({
+            error: 'Not enough coins.',
+            code: 'INSUFFICIENT_COINS',
+            needed: fee,
+            balance: ledgerFor(u.userId).balance,
+          });
+        }
+      }
       u.name = name;
     }
     if (body.bio !== undefined) u.bio = str(body.bio, 300);

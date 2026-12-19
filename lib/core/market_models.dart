@@ -12,6 +12,9 @@ class AuctionInfo {
   final bool open;
   final bool joined;
   final bool leading;
+  final double? buyNowPrice;
+  final String winnerName;
+  final bool closedByBuyNow;
 
   const AuctionInfo({
     required this.startPrice,
@@ -22,6 +25,9 @@ class AuctionInfo {
     this.open = true,
     this.joined = false,
     this.leading = false,
+    this.buyNowPrice,
+    this.winnerName = '',
+    this.closedByBuyNow = false,
   });
 
   /// أقل مبلغ مسموح للمزايدة التالية.
@@ -46,6 +52,9 @@ class AuctionInfo {
         'open': open,
         'joined': joined,
         'leading': leading,
+        'buyNowPrice': buyNowPrice,
+        'winnerName': winnerName,
+        'closedByBuyNow': closedByBuyNow,
       };
 
   static AuctionInfo? fromJson(Object? raw) {
@@ -57,6 +66,9 @@ class AuctionInfo {
       minIncrement: (raw['minIncrement'] as num?)?.toDouble() ?? 1,
       endsAt: ends,
       currentBid: (raw['currentBid'] as num?)?.toDouble(),
+      buyNowPrice: (raw['buyNowPrice'] as num?)?.toDouble(),
+      winnerName: raw['winnerName']?.toString() ?? '',
+      closedByBuyNow: raw['closedByBuyNow'] == true,
       bidCount: (raw['bidCount'] as num?)?.toInt() ?? 0,
       open: raw['open'] != false,
       joined: raw['joined'] == true,
@@ -265,6 +277,7 @@ class PublicProfile {
   final bool staff;
   final String phone;
   final String phoneVisibility;
+  final Map<String, CosmeticItem> cosmetics;
 
   const PublicProfile({
     required this.id,
@@ -286,6 +299,7 @@ class PublicProfile {
     this.staff = false,
     this.phone = '',
     this.phoneVisibility = 'nobody',
+    this.cosmetics = const {},
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -313,7 +327,59 @@ class PublicProfile {
       staff: raw['staff'] == true,
       phone: raw['phone']?.toString() ?? '',
       phoneVisibility: raw['phoneVisibility']?.toString() ?? 'nobody',
+      cosmetics: CosmeticItem.mapFrom(raw['cosmetics']),
     );
+  }
+}
+
+/// قطعة زينة للبروفايل: إطار، لون اسم، أو علامة بجانب الاسم.
+class CosmeticItem {
+  final String id;
+  final String type; // frame | nameStyle | nameBadge
+  final String name;
+  final int price;
+  final int rarity;
+  final List<String> colors;
+  final String effect;
+  final String emoji;
+  final String imageUrl;
+  const CosmeticItem({
+    required this.id,
+    required this.type,
+    required this.name,
+    this.price = 0,
+    this.rarity = 1,
+    this.colors = const [],
+    this.effect = 'none',
+    this.emoji = '',
+    this.imageUrl = '',
+  });
+
+  static CosmeticItem? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return CosmeticItem(
+      id: id,
+      type: raw['type']?.toString() ?? 'frame',
+      name: raw['name']?.toString() ?? '',
+      price: (raw['price'] as num?)?.toInt() ?? 0,
+      rarity: (raw['rarity'] as num?)?.toInt() ?? 1,
+      colors: raw['colors'] is List ? (raw['colors'] as List).map((e) => e.toString()).toList() : const [],
+      effect: raw['effect']?.toString() ?? 'none',
+      emoji: raw['emoji']?.toString() ?? '',
+      imageUrl: raw['imageUrl']?.toString() ?? '',
+    );
+  }
+
+  static Map<String, CosmeticItem> mapFrom(Object? raw) {
+    if (raw is! Map) return const {};
+    final out = <String, CosmeticItem>{};
+    for (final e in raw.entries) {
+      final it = fromJson(e.value);
+      if (it != null) out[e.key.toString()] = it;
+    }
+    return out;
   }
 }
 
