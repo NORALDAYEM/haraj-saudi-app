@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import '../theme/theme_settings_page.dart';
+import 'kyc_page.dart';
 import 'location_gate.dart';
 import 'requests_pages.dart';
 

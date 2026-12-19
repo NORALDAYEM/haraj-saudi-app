@@ -14,7 +14,9 @@ void main() {
 
   test('disabled rentals and auctions are excluded', () {
     final state = HarajState();
-    state.setConfig(auc: false, rent: false);
+    state.applyRemoteConfig({
+      'appConfig': {'enableAuctions': false, 'enableRentals': false},
+    });
     expect(state.filtered.map((a) => a.id), unorderedEquals(['4', '5']));
   });
 
@@ -36,7 +38,7 @@ void main() {
     );
     expect(state.standardAdCostCoins, 10);
     expect(state.featuredAdCostCoins, 30);
-    expect(state.featureCost, 30);
+    expect(state.featuredAdCostCoins, 30);
     expect(state.auctionEntryFeeCoins, 5);
     expect(state.adDurationDays, 45);
     expect(state.featuredDurationDays, 14);
@@ -53,41 +55,6 @@ void main() {
     expect(state.addListing('إعلان مميز غير كاف', 'furniture', 300, 'جديد', false, true, ''), isFalse);
     expect(state.goldCoins, 10);
     expect(state.listings.length, initialCount + 2);
-  });
-
-  test('updateCoinPackage updates package fields by index', () {
-    final state = HarajState();
-    state.updateCoinPackage(0, 120, 49.5, ' عرض خاص ');
-    expect(state.packages[0].coins, 120);
-    expect(state.packages[0].priceSar, 49.5);
-    expect(state.packages[0].badge, 'عرض خاص');
-    expect(state.packages[0].title, 'باقة 120 عملة');
-  });
-
-  test('grantCoinsToUser updates goldCoins and records coinGrants', () {
-    final state = HarajState();
-    final initialCoins = state.goldCoins;
-    state.grantCoinsToUser(
-      recipient: 'المستخدم الحالي',
-      amount: 25,
-      reason: 'مكافأة',
-    );
-    expect(state.goldCoins, initialCoins + 25);
-    expect(state.coinGrants.length, 1);
-    expect(state.coinGrants.first.recipient, 'المستخدم الحالي');
-    expect(state.coinGrants.first.amount, 25);
-    expect(state.coinGrants.first.reason, 'مكافأة');
-
-    state.grantCoinsToUser(
-      recipient: 'مستخدم آخر',
-      amount: 15,
-      reason: '',
-    );
-    expect(state.goldCoins, initialCoins + 25);
-    expect(state.coinGrants.length, 2);
-    expect(state.coinGrants.first.recipient, 'مستخدم آخر');
-    expect(state.coinGrants.first.amount, 15);
-    expect(state.coinGrants.first.reason, 'منحة من الإدارة');
   });
 
   test('registerOrGetUser avoids duplicate uniqueIp entries', () {
@@ -151,14 +118,6 @@ void main() {
     expect(state.packages.map((p) => p.coins), [50, 150, 400, 1000]);
     expect(state.packages.map((p) => p.usdAmount.toStringAsFixed(2)),
         ['5.00', '13.00', '32.00', '72.00']);
-  });
-
-  test('editing a package price drops the cached USD amount', () {
-    final state = HarajState();
-    state.updateCoinPackage(0, 50, 37.5, '');
-    expect(state.packages[0].usdAmount, 10.0);
-    state.updateCoinPackage(0, -1, 10, '');
-    expect(state.packages[0].coins, 50);
   });
 
   test('formatSar shows thousands and decimals', () {

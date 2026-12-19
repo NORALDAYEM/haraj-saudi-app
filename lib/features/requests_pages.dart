@@ -5,7 +5,8 @@ import 'location_gate.dart';
 
 /// يطلب تسجيل الدخول من الزائر قبل العمليات التي تحتاج حساباً.
 Future<bool> ensureSignedIn(BuildContext context, HarajState st) async {
-  if (!st.isGuest) return true;
+  // في الوضع الحقيقي يلزم رقم جوال موثّق بجلسة سارية على السيرفر.
+  if (!st.isGuest && (!st.liveMode || st.canSyncWithServer)) return true;
   final go = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(

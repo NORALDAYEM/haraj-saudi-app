@@ -48,6 +48,16 @@ class ApiErrorCodes {
   static const sessionExpired = 'SESSION_EXPIRED';
   static const userBanned = 'USER_BANNED';
   static const maintenance = 'MAINTENANCE';
+  static const insufficientCoins = 'INSUFFICIENT_COINS';
+  static const bidTooLow = 'BID_TOO_LOW';
+  static const auctionClosed = 'AUCTION_CLOSED';
+  static const alreadyLeading = 'ALREADY_LEADING';
+  static const kycRequired = 'KYC_REQUIRED';
+  static const locationRequired = 'LOCATION_REQUIRED';
+  static const featureDisabled = 'FEATURE_DISABLED';
+  static const listingLimit = 'LISTING_LIMIT';
+  static const notFound = 'NOT_FOUND';
+  static const forbidden = 'FORBIDDEN';
 }
 
 /// يحوّل أي خطأ إلى رسالة عربية مفهومة بدلاً من "Exception: ...".
@@ -99,6 +109,11 @@ class ApiClient {
 
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) =>
       _send('POST', path, body: body);
+
+  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) =>
+      _send('PATCH', path, body: body);
+
+  Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
 
   Future<Map<String, dynamic>> _send(
     String method,
@@ -235,6 +250,35 @@ class ApiClient {
         return 'تم إيقاف حسابك من الإدارة. تواصل مع الدعم.';
       case ApiErrorCodes.maintenance:
         return 'التطبيق في وضع الصيانة حالياً.';
+      case ApiErrorCodes.insufficientCoins:
+        {
+          final need = (data['needed'] as num?)?.toInt();
+          final have = (data['balance'] as num?)?.toInt();
+          return need == null
+              ? 'رصيد العملات لا يكفي. اشحن رصيدك ثم حاول.'
+              : 'تحتاج $need عملة ورصيدك ${have ?? 0}. اشحن رصيدك ثم حاول.';
+        }
+      case ApiErrorCodes.bidTooLow:
+        {
+          final min = (data['minimum'] as num?)?.toInt();
+          return min == null ? 'المزايدة أقل من الحد الأدنى.' : 'أقل مزايدة مسموحة الآن $min ريال.';
+        }
+      case ApiErrorCodes.auctionClosed:
+        return 'انتهى هذا المزاد.';
+      case ApiErrorCodes.alreadyLeading:
+        return 'أنت صاحب أعلى مزايدة حالياً.';
+      case ApiErrorCodes.kycRequired:
+        return 'المزايدة تتطلب توثيق الهوية أولاً.';
+      case ApiErrorCodes.locationRequired:
+        return 'حدد موقع الإعلان أولاً.';
+      case ApiErrorCodes.featureDisabled:
+        return 'هذه الخدمة متوقفة مؤقتاً من الإدارة.';
+      case ApiErrorCodes.listingLimit:
+        return 'وصلت للحد الأقصى من الإعلانات النشطة.';
+      case ApiErrorCodes.notFound:
+        return 'العنصر غير موجود أو تم حذفه.';
+      case ApiErrorCodes.forbidden:
+        return 'غير مسموح لك بهذه العملية.';
     }
     switch (status) {
       case 400:

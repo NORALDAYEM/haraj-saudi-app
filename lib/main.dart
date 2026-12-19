@@ -12,8 +12,12 @@ import 'core/countries.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
+import 'core/market_models.dart';
 import 'core/orders.dart';
+import 'features/auctions_page.dart';
+import 'features/chats_page.dart';
 import 'features/location_gate.dart';
+import 'features/notifications_page.dart';
 import 'features/profile_page.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
@@ -22,6 +26,7 @@ export 'core/api_client.dart';
 export 'core/countries.dart';
 export 'core/geo.dart';
 export 'core/location_service.dart';
+export 'core/market_models.dart';
 export 'core/orders.dart';
 export 'theme/app_theme.dart';
 
@@ -98,7 +103,7 @@ class _Keys {
   static const myListings = 'my_listings';
   static const remoteConfig = 'remote_config';
   static const themeChosen = 'theme_chosen_by_user';
-  static const appliedGrants = 'applied_grant_ids';
+  static const listingsCache = 'listings_cache';
 }
 
 /// نتيجة طلب إرسال رمز التحقق.
@@ -182,10 +187,20 @@ class ListingItem {
   final String description;
   /// موقع الإعلان الفعلي (GPS) إن توفر.
   final GeoPoint? location;
-  /// إعلان أنشأه المستخدم الحالي من هذا الجهاز.
+  /// إعلان يملكه المستخدم الحالي.
   final bool createdByMe;
   bool isFeatured;
   DateTime bumpedAt;
+
+  /// معرّف البائع على السيرفر (فارغ في الوضع التجريبي).
+  final String sellerId;
+  final int views;
+
+  /// active | sold | hidden | expired
+  final String status;
+
+  /// تفاصيل المزاد من السيرفر.
+  final AuctionInfo? auction;
 
   ListingItem({
     required this.id,
@@ -208,7 +223,16 @@ class ListingItem {
     this.location,
     this.createdByMe = false,
     DateTime? bumpedAt,
+    this.sellerId = '',
+    this.views = 0,
+    this.status = 'active',
+    this.auction,
   }) : bumpedAt = bumpedAt ?? DateTime.now();
+
+  bool get isActive => status == 'active';
+
+  /// السعر المعروض: أعلى مزايدة للمزاد، وإلا سعر الإعلان.
+  double get displayPrice => auction?.displayPrice ?? priceSar;
 
   String get locationLabel =>
       location?.label ?? [district, gov].where((e) => e.isNotEmpty).join('، ');
@@ -233,6 +257,10 @@ class ListingItem {
         if (location != null) 'location': location!.toJson(),
         'createdByMe': createdByMe,
         'bumpedAt': bumpedAt.toIso8601String(),
+        if (sellerId.isNotEmpty) 'sellerId': sellerId,
+        'views': views,
+        'status': status,
+        if (auction != null) 'auction': auction!.toJson(),
       };
 
   static ListingItem? fromJson(Object? raw) {
@@ -259,10 +287,14 @@ class ListingItem {
       imageUrl: str('imageUrl'),
       description: raw['description']?.toString().isNotEmpty == true
           ? raw['description'].toString()
-          : 'إعلان موثوق على منصة حراج السعودية مع إمكانية المعاينة المباشرة والتواصل الفوري مع البائع.',
+          : 'لم يكتب البائع وصفاً لهذا الإعلان.',
       location: GeoPoint.fromJson(raw['location']),
-      createdByMe: raw['createdByMe'] == true,
-      bumpedAt: DateTime.tryParse(str('bumpedAt')),
+      createdByMe: raw['createdByMe'] == true || raw['mine'] == true,
+      bumpedAt: DateTime.tryParse(str('bumpedAt'))?.toLocal(),
+      sellerId: str('sellerId'),
+      views: (raw['views'] as num?)?.toInt() ?? 0,
+      status: raw['status']?.toString().isNotEmpty == true ? raw['status'].toString() : 'active',
+      auction: AuctionInfo.fromJson(raw['auction']),
     );
   }
 
@@ -271,37 +303,6 @@ class ListingItem {
 
   List<String> get allImages =>
       gallery.isNotEmpty ? gallery : [primaryImage];
-}
-
-class BidItem {
-  final String name, time;
-  final double amount;
-  final bool verified;
-  const BidItem(this.name, this.amount, this.time, {this.verified = true});
-}
-
-class ChatItem {
-  final String text, time;
-  final bool isMe, isLiveLocation;
-  final String? locationLabel;
-  const ChatItem(this.text, this.isMe, this.time,
-      {this.isLiveLocation = false, this.locationLabel});
-}
-
-class KycItem {
-  final String id, userName, docType, maskedId, submittedAt;
-  KycStatus status;
-  KycItem(this.id, this.userName, this.docType, this.maskedId, this.submittedAt,
-      {this.status = KycStatus.pendingReview});
-}
-
-class TelemetryItem {
-  final String name, device, os, city;
-  final int logins, recharges, purchases;
-  final double totalSar;
-  final bool verified;
-  const TelemetryItem(this.name, this.device, this.os, this.city, this.logins,
-      this.recharges, this.totalSar, this.purchases, this.verified);
 }
 
 class CoinPkg {
@@ -514,8 +515,9 @@ class HarajState extends ChangeNotifier {
     return point;
   }
 
-  List<ListingItem> get myListings =>
-      listings.where((l) => l.createdByMe).toList();
+  List<ListingItem> get myListings => liveMode
+      ? List.unmodifiable(_myServerListings)
+      : listings.where((l) => l.createdByMe).toList();
 
   bool isOwnListing(ListingItem l) =>
       l.createdByMe || (!isGuest && l.seller == userName);
@@ -568,14 +570,15 @@ class HarajState extends ChangeNotifier {
     );
     purchaseRequests.insert(0, request);
     userLocation = location;
-    messages.add(ChatItem(
-      'طلب شراء: ${listing.title}\nعرضي: ${formatSar(offerPrice)}${note.trim().isEmpty ? '' : '\nملاحظة: ${note.trim()}'}',
-      true,
-      'الآن',
-      isLiveLocation: true,
-      locationLabel: location.label,
-    ));
     notifyListeners();
+    if (liveMode && canSyncWithServer) {
+      // يصل الطلب للبائع كرسالة حقيقية مع موقع المشتري.
+      unawaited(startChat(
+        listing,
+        'طلب ${listing.isRental ? 'حجز' : 'شراء'}: ${listing.title}\nعرضي: ${formatSar(offerPrice)}${note.trim().isEmpty ? '' : '\nملاحظة: ${note.trim()}'}',
+        location: location,
+      ).then((_) {}, onError: (Object _) {}));
+    }
     unawaited(_pushRequest('purchase', request.toJson()));
     return request;
   }
@@ -733,7 +736,6 @@ class HarajState extends ChangeNotifier {
     phoneVerified = true;
     isLoggedIn = true;
     isGuest = false;
-    dailyLogins++;
     registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
     notifyListeners();
     unawaited(syncUserData());
@@ -750,6 +752,9 @@ class HarajState extends ChangeNotifier {
     }
     if (paymentInProgress) {
       throw const ApiException('هناك عملية دفع قيد التنفيذ، انتظر قليلاً.');
+    }
+    if (liveMode && !canSyncWithServer) {
+      throw const ApiException('وثّق رقم جوالك أولاً حتى تُضاف العملات لحسابك.');
     }
     paymentInProgress = true;
     notifyListeners();
@@ -788,10 +793,15 @@ class HarajState extends ChangeNotifier {
       }
       final credited = (data['coins'] as num?)?.toInt() ?? 0;
       if (credited > 0) {
-        goldCoins += credited;
         totalPaypalOps++;
-        final rec = usersDb[currentUserId];
-        if (rec != null) rec.walletCoins = goldCoins;
+        if (liveMode && canSyncWithServer) {
+          // الرصيد الحقيقي من محفظة السيرفر.
+          unawaited(refreshWallet());
+        } else {
+          goldCoins += credited;
+          final rec = usersDb[currentUserId];
+          if (rec != null) rec.walletCoins = goldCoins;
+        }
       }
       clearPendingOrder(notify: false);
       return data;
@@ -832,6 +842,7 @@ class HarajState extends ChangeNotifier {
           featuredAdCost: (rules['featuredAdCostCoins'] as num?)?.toInt(),
           adDays: (rules['adDurationDays'] as num?)?.toInt(),
           featuredDays: (rules['featuredDurationDays'] as num?)?.toInt(),
+          bumpCost: (rules['bumpCostCoins'] as num?)?.toInt(),
         );
       }
       final next = parsePackagesFromServer(data['packages']);
@@ -1016,7 +1027,6 @@ class HarajState extends ChangeNotifier {
   }
 
   // ─────────────── مزامنة الطلبات والمحفظة مع السيرفر ───────────────
-  final Set<String> appliedGrantIds = {};
 
   bool get canSyncWithServer =>
       paypalBackendUrl.isNotEmpty &&
@@ -1096,33 +1106,45 @@ class HarajState extends ChangeNotifier {
     return changed;
   }
 
-  /// يطبّق منح وخصومات الإدارة من سجل المحفظة مرة واحدة لكل عملية.
-  int applyWalletTransactions(Object? raw) {
-    if (raw is! List) return 0;
-    var applied = 0;
-    for (final t in raw) {
-      if (t is! Map || t['source'] != 'admin') continue;
-      final id = t['id']?.toString() ?? '';
-      final coins = (t['coins'] as num?)?.toInt().abs() ?? 0;
-      if (id.isEmpty || coins == 0 || appliedGrantIds.contains(id)) continue;
-      appliedGrantIds.add(id);
-      final deduct = t['type'] == 'ADMIN_DEDUCT';
-      goldCoins = deduct
-          ? (goldCoins > coins ? goldCoins - coins : 0)
-          : goldCoins + coins;
-      coinGrants.insert(
-        0,
-        CoinGrantItem(
-          recipient: userName,
-          amount: deduct ? -coins : coins,
-          reason: t['reason']?.toString() ?? (deduct ? 'خصم من الإدارة' : 'منحة من الإدارة'),
-          grantedAt: DateTime.tryParse(t['recordedAt']?.toString() ?? '') ?? DateTime.now(),
-        ),
-      );
-      applied++;
+  /// يطبّق محفظة السيرفر: الرصيد الحقيقي وسجل العمليات.
+  void applyWallet(Map<String, dynamic> data) {
+    final balance = (data['balance'] as num?)?.toInt();
+    if (balance != null) goldCoins = balance < 0 ? 0 : balance;
+    final txs = data['transactions'];
+    if (txs is List) {
+      coinGrants
+        ..clear()
+        ..addAll(txs.whereType<Map>().map((t) {
+          final type = t['type']?.toString() ?? '';
+          final coins = (t['coins'] as num?)?.toInt().abs() ?? 0;
+          final negative = type == 'SPEND' || type == 'ADMIN_DEDUCT' || type == 'REVOKE';
+          return CoinGrantItem(
+            recipient: userName,
+            amount: negative ? -coins : coins,
+            reason: t['reason']?.toString() ??
+                switch (type) {
+                  'CREDIT' => 'شحن عبر PayPal',
+                  'WELCOME' => 'هدية الترحيب',
+                  'ADMIN_GRANT' => 'منحة من الإدارة',
+                  'ADMIN_DEDUCT' => 'خصم من الإدارة',
+                  _ => 'عملية',
+                },
+            grantedAt: DateTime.tryParse(t['recordedAt']?.toString() ?? '')?.toLocal() ??
+                DateTime.now(),
+          );
+        }).toList()
+          ..sort((x, y) => y.grantedAt.compareTo(x.grantedAt)));
     }
-    if (applied > 0) notifyListeners();
-    return applied;
+    notifyListeners();
+  }
+
+  Future<void> refreshWallet() async {
+    if (!canSyncWithServer) return;
+    try {
+      applyWallet(await api.get('/api/wallet'));
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+    } catch (_) {}
   }
 
   /// يرفع الطلبات غير المرسلة ثم يسحب حالاتها ومنح المحفظة.
@@ -1148,8 +1170,8 @@ class HarajState extends ChangeNotifier {
           if (raw is Map<String, dynamic>) applyRequestUpdate(kind, raw);
         }
       }
-      final wallet = await api.get('/api/wallet');
-      applyWalletTransactions(wallet['transactions']);
+      await refreshWallet();
+      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats()]);
       lastSyncAt = DateTime.now();
       notifyListeners();
       return true;
@@ -1159,6 +1181,372 @@ class HarajState extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  // ───────────────────────── السوق الحقيقي ─────────────────────────
+  /// التطبيق مربوط بسيرفر: البيانات كلها حقيقية من السيرفر.
+  bool get liveMode => paypalBackendUrl.isNotEmpty;
+
+  bool marketLoading = false;
+  String? marketError;
+  final List<ListingItem> _myServerListings = [];
+  final List<ChatThread> chats = [];
+  final List<AppNotification> notifications = [];
+  KycInfo kyc = const KycInfo();
+  DateTime? notificationsSeenAt;
+
+  int get unreadChats => chats.fold(0, (sum, t) => sum + t.unread);
+  int get unreadNotifications => notifications
+      .where((n) => notificationsSeenAt == null || n.at.isAfter(notificationsSeenAt!))
+      .length;
+
+  void _requireLiveSession() {
+    if (!canSyncWithServer) {
+      throw const AppValidationException('وثّق رقم جوالك أولاً لإتمام هذه العملية.');
+    }
+  }
+
+  static ListingItem? _listingFrom(Object? raw) => ListingItem.fromJson(raw);
+
+  void _replaceListing(ListingItem next) {
+    final i = listings.indexWhere((l) => l.id == next.id);
+    if (i >= 0) {
+      if (next.isActive) {
+        listings[i] = next;
+      } else {
+        listings.removeAt(i);
+      }
+    } else if (next.isActive) {
+      listings.insert(0, next);
+    }
+    final m = _myServerListings.indexWhere((l) => l.id == next.id);
+    if (m >= 0) {
+      _myServerListings[m] = next;
+    } else if (next.createdByMe) {
+      _myServerListings.insert(0, next);
+    }
+  }
+
+  /// أحدث نسخة من الإعلان في الحالة (بعد أي تحديث من السيرفر).
+  ListingItem resolveListing(ListingItem item) {
+    for (final l in listings) {
+      if (l.id == item.id) return l;
+    }
+    for (final l in _myServerListings) {
+      if (l.id == item.id) return l;
+    }
+    return item;
+  }
+
+  void _applyBalance(Map<String, dynamic> data) {
+    final b = (data['balance'] as num?)?.toInt();
+    if (b != null) goldCoins = b;
+  }
+
+  /// يجلب الإعلانات من السيرفر (تُفلتر محلياً بالقسم والبحث والموقع).
+  Future<bool> fetchListings() async {
+    if (!liveMode) return false;
+    marketLoading = true;
+    marketError = null;
+    notifyListeners();
+    try {
+      final data = await api.get('/api/listings?limit=60');
+      final list = data['listings'];
+      if (list is List) {
+        listings
+          ..clear()
+          ..addAll(list.map(_listingFrom).whereType<ListingItem>());
+      }
+      return true;
+    } catch (e) {
+      marketError = friendlyError(e);
+      return false;
+    } finally {
+      marketLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchMyListings() async {
+    if (!canSyncWithServer) return;
+    try {
+      final data = await api.get('/api/listings?mine=1&limit=60');
+      final list = data['listings'];
+      if (list is List) {
+        _myServerListings
+          ..clear()
+          ..addAll(list.map(_listingFrom).whereType<ListingItem>());
+        notifyListeners();
+      }
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+    } catch (_) {}
+  }
+
+  Future<ListingItem?> fetchListing(String id) async {
+    if (!liveMode) return null;
+    final data = await api.get('/api/listings/${Uri.encodeComponent(id)}');
+    final l = _listingFrom(data['listing']);
+    if (l != null) {
+      _replaceListing(l);
+      notifyListeners();
+    }
+    return l;
+  }
+
+  /// نشر إعلان: على السيرفر في الوضع الحقيقي، ومحلياً في الوضع التجريبي.
+  Future<ListingItem> publishListing({
+    required String title,
+    required String categoryId,
+    required double priceSar,
+    required String condition,
+    required GeoPoint location,
+    String description = '',
+    String imageUrl = '',
+    bool isAuction = false,
+    bool isFeatured = false,
+    String rentalPeriod = '',
+    int auctionHours = 24,
+    double minIncrement = 50,
+  }) async {
+    if (!liveMode) {
+      final ok = addListing(title, categoryId, priceSar, condition, isAuction,
+          isFeatured, rentalPeriod,
+          location: location, imageUrl: imageUrl, description: description);
+      if (!ok) {
+        final need = isFeatured ? featuredAdCostCoins : standardAdCostCoins;
+        throw AppValidationException(
+            'رصيدك $goldCoins عملة ولا يكفي — تحتاج $need عملة للنشر');
+      }
+      return listings.first;
+    }
+    _requireLiveSession();
+    final data = await api.post('/api/listings', {
+      'title': title,
+      'description': description,
+      'categoryId': categoryId,
+      'priceSar': priceSar,
+      'condition': condition,
+      'location': location.toJson(),
+      if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
+      'isAuction': isAuction,
+      'isRental': rentalPeriod.isNotEmpty || categoryId == 'rentals',
+      if (rentalPeriod.isNotEmpty) 'rentalPeriod': rentalPeriod,
+      'featured': isFeatured,
+      if (isAuction) 'durationHours': auctionHours,
+      if (isAuction) 'minIncrement': minIncrement,
+    });
+    final l = _listingFrom(data['listing']);
+    if (l == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    _applyBalance(data);
+    userLocation = location;
+    _replaceListing(l);
+    notifyListeners();
+    return l;
+  }
+
+  Future<void> _ownerAction(ListingItem item, String path, {Map<String, dynamic>? body, String method = 'POST'}) async {
+    _requireLiveSession();
+    final url = '/api/listings/${Uri.encodeComponent(item.id)}$path';
+    final data = method == 'PATCH'
+        ? await api.patch(url, body ?? {})
+        : await api.post(url, body ?? {});
+    final l = _listingFrom(data['listing']);
+    _applyBalance(data);
+    if (l != null) _replaceListing(l);
+    notifyListeners();
+  }
+
+  /// رفع الإعلان لأعلى القائمة.
+  Future<void> bumpMyListing(ListingItem item) async {
+    if (!liveMode) {
+      if (!bumpListing(item)) {
+        throw AppValidationException('رصيدك لا يكفي — تحتاج $bumpCostCoins عملة');
+      }
+      return;
+    }
+    await _ownerAction(item, '/bump');
+  }
+
+  Future<void> featureMyListing(ListingItem item) async {
+    if (!liveMode) {
+      if (!featureListing(item)) {
+        throw AppValidationException('رصيدك لا يكفي — تحتاج $featuredAdCostCoins عملة');
+      }
+      return;
+    }
+    await _ownerAction(item, '/feature');
+  }
+
+  Future<void> markSold(ListingItem item) async {
+    if (!liveMode) {
+      listings.removeWhere((l) => l.id == item.id);
+      notifyListeners();
+      return;
+    }
+    await _ownerAction(item, '', method: 'PATCH', body: {'status': 'sold'});
+  }
+
+  Future<void> deleteMyListing(ListingItem item) async {
+    if (liveMode) {
+      _requireLiveSession();
+      await api.delete('/api/listings/${Uri.encodeComponent(item.id)}');
+      _myServerListings.removeWhere((l) => l.id == item.id);
+    }
+    listings.removeWhere((l) => l.id == item.id);
+    notifyListeners();
+  }
+
+  // ─────────── المزايدة ───────────
+  Future<List<BidView>> fetchBids(ListingItem item) async {
+    if (!liveMode) return const [];
+    final data = await api.get('/api/listings/${Uri.encodeComponent(item.id)}/bids');
+    final list = data['bids'];
+    return list is List ? list.map(BidView.fromJson).whereType<BidView>().toList() : const [];
+  }
+
+  Future<ListingItem> placeBidOn(ListingItem item, double amount) async {
+    if (!liveMode) {
+      throw const AppValidationException('المزايدة تحتاج اتصالاً بالسيرفر.');
+    }
+    _requireLiveSession();
+    if (requireKycToBid && kyc.status != 'verified') {
+      throw const AppValidationException('المزايدة تتطلب توثيق الهوية أولاً.');
+    }
+    final data = await api.post('/api/listings/${Uri.encodeComponent(item.id)}/bids', {'amount': amount});
+    final l = _listingFrom(data['listing']);
+    _applyBalance(data);
+    if (l == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    _replaceListing(l);
+    notifyListeners();
+    return l;
+  }
+
+  // ─────────── المحادثات ───────────
+  Future<void> fetchChats() async {
+    if (!canSyncWithServer) return;
+    try {
+      final data = await api.get('/api/chats');
+      final list = data['chats'];
+      if (list is List) {
+        chats
+          ..clear()
+          ..addAll(list.map(ChatThread.fromJson).whereType<ChatThread>());
+        notifyListeners();
+      }
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+    } catch (_) {}
+  }
+
+  /// يبدأ محادثة مع البائع (أو يكمل المحادثة الموجودة) ويعيد معرّفها.
+  Future<String> startChat(ListingItem listing, String text, {GeoPoint? location}) async {
+    _requireLiveSession();
+    final clean = text.trim();
+    if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك أولاً.');
+    final data = await api.post('/api/chats', {
+      'listingId': listing.id,
+      'text': clean,
+      if (location != null) 'location': location.toJson(),
+    });
+    final t = ChatThread.fromJson(data['chat']);
+    if (t == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    chats
+      ..removeWhere((c) => c.id == t.id)
+      ..insert(0, t);
+    notifyListeners();
+    return t.id;
+  }
+
+  Future<List<ChatMessage>> fetchMessages(String threadId) async {
+    _requireLiveSession();
+    final data = await api.get('/api/chats/${Uri.encodeComponent(threadId)}/messages');
+    final i = chats.indexWhere((c) => c.id == threadId);
+    final t = ChatThread.fromJson(data['chat']);
+    if (i >= 0 && t != null) {
+      chats[i] = t;
+      notifyListeners();
+    }
+    final list = data['messages'];
+    return list is List ? list.map(ChatMessage.fromJson).whereType<ChatMessage>().toList() : const [];
+  }
+
+  Future<ChatMessage> sendChatMessage(String threadId, String text, {GeoPoint? location}) async {
+    _requireLiveSession();
+    final clean = text.trim();
+    if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك أولاً.');
+    final data = await api.post('/api/chats/${Uri.encodeComponent(threadId)}/messages', {
+      'text': clean,
+      if (location != null) 'location': location.toJson(),
+    });
+    final m = ChatMessage.fromJson(data['message']);
+    if (m == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    return m;
+  }
+
+  // ─────────── توثيق الهوية ───────────
+  Future<void> fetchKyc() async {
+    if (!canSyncWithServer) return;
+    try {
+      final data = await api.get('/api/kyc/me');
+      _applyKyc(KycInfo.fromJson(data['kyc']));
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+    } catch (_) {}
+  }
+
+  void _applyKyc(KycInfo info) {
+    kyc = info;
+    kycStatus = switch (info.status) {
+      'pending' => KycStatus.pendingReview,
+      'verified' => KycStatus.verified,
+      'rejected' => KycStatus.rejected,
+      _ => KycStatus.unverified,
+    };
+    notifyListeners();
+  }
+
+  /// docType: national_id | iqama | passport
+  Future<void> submitKycToServer(String docType, String idNumber) async {
+    final clean = normalizeDigits(idNumber).replaceAll(RegExp(r'\s'), '');
+    if (!RegExp(r'^[A-Za-z0-9]{6,20}$').hasMatch(clean)) {
+      throw const AppValidationException('رقم المستند غير صحيح.');
+    }
+    if (!liveMode) {
+      submitKyc(docType, clean);
+      return;
+    }
+    _requireLiveSession();
+    final data = await api.post('/api/kyc', {'docType': docType, 'idNumber': clean});
+    _applyKyc(KycInfo.fromJson(data['kyc']));
+  }
+
+  // ─────────── الإشعارات ───────────
+  Future<void> fetchNotifications() async {
+    if (!liveMode) return;
+    try {
+      final data = await api.get('/api/notifications');
+      final list = data['notifications'];
+      if (list is List) {
+        notifications
+          ..clear()
+          ..addAll(list.map(AppNotification.fromJson).whereType<AppNotification>());
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  void markNotificationsSeen() {
+    notificationsSeenAt = DateTime.now();
+    notifyListeners();
+  }
+
+  /// تحديث شامل: الإعلانات، المحفظة، الطلبات، المحادثات، الإشعارات.
+  Future<void> refreshAll() async {
+    if (!liveMode) return;
+    await refreshBackend();
+    await fetchListings();
+    if (canSyncWithServer) await fetchMyListings();
   }
 
   // ─────────────────── الحفظ المحلي ───────────────────
@@ -1190,9 +1578,6 @@ class HarajState extends ChangeNotifier {
     if (_envAppKey.isEmpty) {
       appApiKey = store.getString(_Keys.appKey) ?? appApiKey;
     }
-    appliedGrantIds
-      ..clear()
-      ..addAll(_decodeList(store.getString(_Keys.appliedGrants)).map((e) => e.toString()));
     goldCoins = store.getInt(_Keys.goldCoins) ?? goldCoins;
     totalPaypalOps = store.getInt(_Keys.paypalOps) ?? totalPaypalOps;
     isLoggedIn = store.getBool(_Keys.loggedIn) ?? isLoggedIn;
@@ -1222,7 +1607,14 @@ class HarajState extends ChangeNotifier {
       ..addAll(_decodeList(store.getString(_Keys.shippingRequests))
           .map(ShippingRequest.fromJson)
           .whereType<ShippingRequest>());
-    final mine = _decodeList(store.getString(_Keys.myListings))
+    if (liveMode) {
+      listings
+        ..clear()
+        ..addAll(_decodeList(store.getString(_Keys.listingsCache))
+            .map(ListingItem.fromJson)
+            .whereType<ListingItem>());
+    }
+    final mine = liveMode ? const <ListingItem>[] : _decodeList(store.getString(_Keys.myListings))
         .map(ListingItem.fromJson)
         .whereType<ListingItem>()
         .where((l) => !listings.any((x) => x.id == l.id))
@@ -1233,7 +1625,7 @@ class HarajState extends ChangeNotifier {
     if (cached is Map<String, dynamic>) applyRemoteConfig(cached, notify: false);
     notifyListeners();
     if (paypalBackendUrl.isNotEmpty) {
-      unawaited(refreshBackend());
+      unawaited(refreshAll());
     }
   }
 
@@ -1255,7 +1647,9 @@ class HarajState extends ChangeNotifier {
       _Keys.backendUrl: hasBuiltInBackend ? null : paypalBackendUrl,
       _Keys.appKey: _envAppKey.isNotEmpty ? null : appApiKey,
       _Keys.remoteConfig: _remoteConfigJson,
-      _Keys.appliedGrants: jsonEncode(appliedGrantIds.take(2000).toList()),
+      _Keys.listingsCache: liveMode
+          ? jsonEncode(listings.take(120).map((l) => l.toJson()).toList())
+          : null,
       _Keys.goldCoins: goldCoins,
       _Keys.paypalOps: totalPaypalOps,
       _Keys.loggedIn: isLoggedIn,
@@ -1275,8 +1669,9 @@ class HarajState extends ChangeNotifier {
           jsonEncode(purchaseRequests.take(100).map((r) => r.toJson()).toList()),
       _Keys.shippingRequests:
           jsonEncode(shippingRequests.take(100).map((r) => r.toJson()).toList()),
-      _Keys.myListings:
-          jsonEncode(myListings.take(200).map((l) => l.toJson()).toList()),
+      _Keys.myListings: liveMode
+          ? null
+          : jsonEncode(myListings.take(200).map((l) => l.toJson()).toList()),
     });
   }
 
@@ -1311,7 +1706,7 @@ class HarajState extends ChangeNotifier {
       enablePayPal = true,
       requireKycToBid = false,
       maintenanceMode = false;
-  int bumpCost = 15, featureCost = 20, goldCoins = 1250;
+  int bumpCostCoins = 5, goldCoins = 1250;
   int auctionEntryFeeCoins = 5;
   int standardAdCostCoins = 0;
   int featuredAdCostCoins = 20;
@@ -1363,66 +1758,26 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<UserDbRecord> get sortedUsersDb {
-    final list = usersDb.values.toList();
-    list.sort((a, b) => a.uniqueIp.compareTo(b.uniqueIp));
-    return list;
-  }
-
   void updatePricingRules({
     int? auctionFee,
     int? standardAdCost,
     int? featuredAdCost,
     int? adDays,
     int? featuredDays,
+    int? bumpCost,
   }) {
     if (auctionFee != null && auctionFee >= 0) auctionEntryFeeCoins = auctionFee;
     if (standardAdCost != null && standardAdCost >= 0) standardAdCostCoins = standardAdCost;
     if (featuredAdCost != null && featuredAdCost >= 0) {
       featuredAdCostCoins = featuredAdCost;
-      featureCost = featuredAdCost;
     }
+    if (bumpCost != null && bumpCost >= 0) bumpCostCoins = bumpCost;
     if (adDays != null && adDays > 0) adDurationDays = adDays;
     if (featuredDays != null && featuredDays > 0) featuredDurationDays = featuredDays;
     notifyListeners();
   }
 
-  void updateCoinPackage(int index, int coins, double sarPrice, String badge) {
-    if (index < 0 || index >= packages.length) return;
-    final p = packages[index];
-    if (coins <= 0 || sarPrice <= 0) return;
-    p.coins = coins;
-    if (p.priceSar != sarPrice) p.usd = null;
-    p.priceSar = sarPrice;
-    p.badge = badge.trim();
-    p.title = 'باقة $coins عملة';
-    notifyListeners();
-  }
-
-  void grantCoinsToUser({
-    required String recipient,
-    required int amount,
-    required String reason,
-  }) {
-    final clean = recipient.trim();
-    if (clean.isEmpty || amount <= 0) return;
-    coinGrants.insert(
-      0,
-      CoinGrantItem(
-        recipient: clean,
-        amount: amount,
-        reason: reason.trim().isEmpty ? 'منحة من الإدارة' : reason.trim(),
-        grantedAt: DateTime.now(),
-      ),
-    );
-    final uRec = registerOrGetUser(name: clean == 'المستخدم الحالي' ? userName : clean, phone: clean == userPhone ? clean : (clean == 'المستخدم الحالي' ? userPhone : ''));
-    uRec.walletCoins += amount;
-    if (clean == 'المستخدم الحالي' || clean == userName || clean == userPhone) {
-      goldCoins += amount;
-    }
-    notifyListeners();
-  }
-  int totalDownloads = 48200, dailyLogins = 12450, totalPaypalOps = 3180;
+  int totalPaypalOps = 0;
 
   bool isLoggedIn = false, isGuest = false, verifiedOnly = false;
   bool useGeoFilter = false;
@@ -1581,40 +1936,12 @@ class HarajState extends ChangeNotifier {
     ),
   ];
 
-  double auctionBid = 85500;
-  int auctionSeconds = 8075;
-  final List<BidItem> bids = [
-    const BidItem('س*** الحربي', 85500, 'منذ دقيقة'),
-    const BidItem('أ*** الشمري', 85000, 'منذ 3 دقائق'),
-  ];
-
-  final List<ChatItem> messages = [
-    const ChatItem('مرحباً! تم تجهيز طلبك وجاهز للاستلام.', false, '10:28 ص'),
-    const ChatItem('موقع مباشر • 1.5 كم (5 دقائق)', false, '10:28 ص',
-        isLiveLocation: true, locationLabel: 'حي الياسمين، الرياض'),
-    const ChatItem('تمام، أنا في الطريق إليك الآن.', true, '10:30 ص'),
-  ];
-
   // مطابقة لباقات السيرفر الافتراضية حتى تعمل قبل أول مزامنة.
   final List<CoinPkg> packages = [
     CoinPkg('باقة 50 عملة', 50, 0, 18.75, usd: 5.00),
     CoinPkg('باقة 150 عملة', 150, 0, 48.75, usd: 13.00),
     CoinPkg('باقة 400 عملة', 400, 0, 120, usd: 32.00, badge: 'الأكثر طلباً'),
     CoinPkg('باقة 1000 عملة', 1000, 0, 270, usd: 72.00, badge: 'الأوفر'),
-  ];
-
-  final List<KycItem> kycQueue = [
-    KycItem('k1', 'خالد العتيبي', 'هوية وطنية', '1092****44', 'قبل 10 دقائق'),
-    KycItem('k2', 'نورة السالم', 'إقامة', '2451****82', 'قبل ساعة'),
-  ];
-
-  final List<TelemetryItem> telemetry = const [
-    TelemetryItem('أحمد الشمري', 'iPhone 15 Pro', 'iOS 18', 'الرياض', 14, 3,
-        148, 2, true),
-    TelemetryItem('فهد الدوسري', 'Galaxy S24', 'Android 14', 'جدة', 9, 2, 98,
-        1, true),
-    TelemetryItem('سارة القصيم', 'iPhone 14', 'iOS 17', 'بريدة', 21, 5, 245, 4,
-        false),
   ];
 
   List<ListingItem> get filtered {
@@ -1650,15 +1977,6 @@ class HarajState extends ChangeNotifier {
       return b.bumpedAt.compareTo(a.bumpedAt);
     });
     return list;
-  }
-
-  void login(String name, String phone) {
-    if (name.isNotEmpty) userName = name;
-    if (phone.isNotEmpty) userPhone = phone;
-    isLoggedIn = true;
-    isGuest = false;
-    dailyLogins++;
-    notifyListeners();
   }
 
   void loginAsGuest() {
@@ -1706,21 +2024,6 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setConfig({bool? auc, bool? rent, bool? pp, bool? kycBid, bool? maint}) {
-    if (auc != null) enableAuctions = auc;
-    if (rent != null) enableRentals = rent;
-    if (pp != null) enablePayPal = pp;
-    if (kycBid != null) requireKycToBid = kycBid;
-    if (maint != null) maintenanceMode = maint;
-    notifyListeners();
-  }
-
-  void addCategory(String name) {
-    final id = 'cat_${DateTime.now().millisecondsSinceEpoch}';
-    categories.add(CategoryItem(id, name, Icons.label_rounded, const ['الحالة']));
-    notifyListeners();
-  }
-
   bool addListing(
     String title,
     String categoryId,
@@ -1731,6 +2034,7 @@ class HarajState extends ChangeNotifier {
     String rentalPeriod, {
     bool isRental = false,
     String imageUrl = '',
+    String description = '',
     GeoPoint? location,
   }) {
     final requiredCoins = isFeatured ? featuredAdCostCoins : standardAdCostCoins;
@@ -1768,6 +2072,7 @@ class HarajState extends ChangeNotifier {
         imageUrl: imageUrl.isNotEmpty
             ? imageUrl
             : AppImages.fallbackForCategory(categoryId),
+        description: description.isNotEmpty ? description : 'لم يكتب البائع وصفاً لهذا الإعلان.',
       ),
     );
     notifyListeners();
@@ -1775,8 +2080,8 @@ class HarajState extends ChangeNotifier {
   }
 
   bool bumpListing(ListingItem item) {
-    if (goldCoins < bumpCost) return false;
-    goldCoins -= bumpCost;
+    if (goldCoins < bumpCostCoins) return false;
+    goldCoins -= bumpCostCoins;
     item.bumpedAt = DateTime.now();
     notifyListeners();
     return true;
@@ -1784,52 +2089,22 @@ class HarajState extends ChangeNotifier {
 
   bool featureListing(ListingItem item) {
     if (item.isFeatured) return true;
-    if (goldCoins < featureCost) return false;
-    goldCoins -= featureCost;
+    if (goldCoins < featuredAdCostCoins) return false;
+    goldCoins -= featuredAdCostCoins;
     item.isFeatured = true;
     notifyListeners();
     return true;
   }
 
-  bool placeBid(double inc) {
-    if (requireKycToBid && kycStatus != KycStatus.verified) return false;
-    auctionBid += inc;
-    bids.insert(0, BidItem(userName, auctionBid, 'الآن'));
-    notifyListeners();
-    return true;
-  }
-
-  void sendMessage(String text) {
-    if (text.trim().isEmpty) return;
-    messages.add(ChatItem(text.trim(), true, 'الآن'));
-    notifyListeners();
-  }
-
-  void buyCoins(CoinPkg pkg) {
-    goldCoins += pkg.coins + pkg.bonus;
-    totalPaypalOps++;
-    notifyListeners();
-  }
-
+  /// الوضع التجريبي فقط (بدون سيرفر).
   void submitKyc(String docType, String idNum) {
-    final masked = idNum.length >= 6
-        ? '${idNum.substring(0, 4)}****${idNum.substring(idNum.length - 2)}'
-        : idNum;
+    final tail = idNum.length > 4 ? idNum.substring(idNum.length - 4) : idNum;
+    kyc = KycInfo(status: 'pending', docType: docType, maskedId: '••••$tail');
     kycStatus = KycStatus.pendingReview;
-    kycQueue.insert(
-        0,
-        KycItem('k_${DateTime.now().millisecondsSinceEpoch}', userName, docType,
-            masked, 'الآن'));
     notifyListeners();
   }
 
-  void reviewKyc(KycItem item, bool approve) {
-    item.status = approve ? KycStatus.verified : KycStatus.rejected;
-    if (item.userName == userName) {
-      kycStatus = item.status;
-    }
-    notifyListeners();
-  }
+
 }
 
 class HarajSaudiApp extends StatefulWidget {
@@ -2043,14 +2318,33 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int idx = 0;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    // تحديث دوري خفيف: الإشعارات والمحادثات وحالة الطلبات.
+    _poll = Timer.periodic(const Duration(seconds: 45), (_) {
+      final st = widget.st;
+      if (!st.liveMode) return;
+      st.fetchNotifications();
+      if (st.canSyncWithServer) st.fetchChats();
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       HomePage(widget.st),
-      AuctionPage(widget.st),
+      AuctionsPage(widget.st),
       AddListingPage(widget.st, onAdded: () => setState(() => idx = 0)),
-      ChatPage(widget.st),
+      ChatsPage(widget.st),
       ProfilePage(widget.st),
     ];
     return Scaffold(
@@ -2103,7 +2397,11 @@ class _MainShellState extends State<MainShell> {
                   Icon(Icons.add_circle_rounded, color: context.palette.primary),
               label: 'أضف إعلان'),
           NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline_rounded),
+              icon: Badge(
+                isLabelVisible: widget.st.unreadChats > 0,
+                label: Text('${widget.st.unreadChats}'),
+                child: const Icon(Icons.chat_bubble_outline_rounded),
+              ),
               selectedIcon:
                   Icon(Icons.chat_bubble_rounded, color: context.palette.primary),
               label: 'الرسائل'),
@@ -2210,7 +2508,7 @@ class HomePage extends StatelessWidget {
                 DropdownButtonFormField<String>(
                   initialValue: cond,
                   decoration: const InputDecoration(labelText: 'الحالة'),
-                  items: ['الكل', 'جديد', 'مستعمل']
+                  items: ['الكل', 'جديد', 'مستعمل نظيف', 'مستعمل', 'يحتاج صيانة']
                       .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                       .toList(),
                   onChanged: (v) => setS(() => cond = v ?? cond),
@@ -2256,8 +2554,34 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = st.filtered;
-    return CustomScrollView(
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (st.liveMode) {
+          await st.refreshAll();
+          if (context.mounted && st.marketError != null) {
+            showAppSnack(context, st.marketError!, error: true);
+          }
+        }
+      },
+      child: CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
+        if (!st.liveMode)
+          SliverToBoxAdapter(
+            child: Container(
+              width: double.infinity,
+              color: context.palette.gold,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+              child: const SafeArea(
+                bottom: false,
+                child: Text(
+                  'نسخة تجريبية غير مربوطة بالسيرفر — البيانات للعرض فقط',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                ),
+              ),
+            ),
+          ),
         SliverToBoxAdapter(
           child: Container(
             decoration: BoxDecoration(
@@ -2307,6 +2631,7 @@ class HomePage extends StatelessWidget {
                             ],
                           ),
                         ),
+                        NotificationBell(st),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 6),
@@ -2529,20 +2854,42 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
-        if (items.isEmpty)
+        if (items.isEmpty && st.marketLoading)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (items.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
+                padding: const EdgeInsets.all(32),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.search_off_rounded,
-                        size: 56, color: context.palette.muted),
-                    SizedBox(height: 10),
-                    Text('لا توجد إعلانات مطابقة لخيارات البحث الحالية',
+                    Icon(
+                        st.marketError != null
+                            ? Icons.wifi_off_rounded
+                            : Icons.search_off_rounded,
+                        size: 56,
+                        color: context.palette.muted),
+                    const SizedBox(height: 10),
+                    Text(
+                        st.marketError ??
+                            (st.listings.isEmpty
+                                ? 'لا توجد إعلانات بعد — كن أول من ينشر'
+                                : 'لا توجد إعلانات مطابقة لخيارات البحث الحالية'),
+                        textAlign: TextAlign.center,
                         style: TextStyle(color: context.palette.muted, fontSize: 15)),
+                    if (st.marketError != null) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: st.refreshAll,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('إعادة المحاولة'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -2564,6 +2911,7 @@ class HomePage extends StatelessWidget {
             ),
           ),
       ],
+      ),
     );
   }
 }
@@ -2854,6 +3202,7 @@ class ListingDetailPage extends StatefulWidget {
 class _ListingDetailPageState extends State<ListingDetailPage> {
   final PageController _pageCtrl = PageController();
   int _current = 0;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -2862,9 +3211,32 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // أحدث نسخة من السيرفر (السعر، الحالة، المزاد، المشاهدات).
+    if (widget.st.liveMode) {
+      widget.st.fetchListing(widget.item.id).then((_) {}, onError: (Object _) {});
+    }
+  }
+
+  Future<void> _ownerAction(Future<void> Function() action, String success) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+      if (mounted) showAppSnack(context, success);
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final item = widget.item;
+    final item = widget.st.resolveListing(widget.item);
     final gallery = item.allImages;
+    final own = widget.st.isOwnListing(item);
 
     return Scaffold(
       appBar: AppBar(
@@ -3097,48 +3469,81 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          final ok = widget.st.bumpListing(item);
-                          showAppSnack(
-                            context,
-                            ok
-                                ? 'تم رفع الإعلان للأعلى'
-                                : 'رصيد العملات غير كافٍ (تحتاج ${widget.st.bumpCost} عملة)',
-                            error: !ok,
-                          );
-                        },
-                        icon: const Icon(Icons.arrow_upward_rounded),
-                        label: Text('رفع (${widget.st.bumpCost})'),
+                if (own) ...[
+                  const SizedBox(height: 18),
+                  Text('إدارة إعلانك',
+                      style: TextStyle(fontWeight: FontWeight.w800, color: context.palette.ink)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _busy || !item.isActive
+                              ? null
+                              : () => _ownerAction(
+                                  () => widget.st.bumpMyListing(item), 'تم رفع الإعلان للأعلى'),
+                          icon: const Icon(Icons.arrow_upward_rounded),
+                          label: Text('رفع (${widget.st.bumpCostCoins})'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          final already = item.isFeatured;
-                          final ok = widget.st.featureListing(item);
-                          showAppSnack(
-                            context,
-                            already
-                                ? 'الإعلان مميز بالفعل'
-                                : ok
-                                    ? 'تم تمييز الإعلان بنجاح'
-                                    : 'رصيد العملات غير كافٍ (تحتاج ${widget.st.featureCost} عملة)',
-                            error: !ok,
-                          );
-                        },
-                        icon: Icon(Icons.star_outline_rounded,
-                            color: context.palette.gold),
-                        label: Text('تمييز (${widget.st.featureCost})'),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _busy || !item.isActive
+                              ? null
+                              : () => _ownerAction(() => widget.st.featureMyListing(item),
+                                  'تم تمييز الإعلان ${widget.st.featuredDurationDays} أيام'),
+                          icon: Icon(Icons.star_outline_rounded, color: context.palette.gold),
+                          label: Text('${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${widget.st.featuredAdCostCoins})'),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (!item.isAuction)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busy || !item.isActive
+                                ? null
+                                : () => _ownerAction(() => widget.st.markSold(item), 'تم تعليم الإعلان كمباع'),
+                            icon: const Icon(Icons.sell_outlined),
+                            label: const Text('تم البيع'),
+                          ),
+                        ),
+                      if (!item.isAuction) const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  final ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('حذف الإعلان'),
+                                      content: const Text('سيُحذف الإعلان نهائياً ولا تُسترد العملات المدفوعة.'),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                        FilledButton(
+                                          style: FilledButton.styleFrom(backgroundColor: context.palette.danger),
+                                          onPressed: () => Navigator.pop(ctx, true),
+                                          child: const Text('حذف'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (ok != true || !context.mounted) return;
+                                  await _ownerAction(() => widget.st.deleteMyListing(item), 'تم حذف الإعلان');
+                                  if (context.mounted) Navigator.pop(context);
+                                },
+                          icon: Icon(Icons.delete_outline_rounded, color: context.palette.danger),
+                          label: Text('حذف', style: TextStyle(color: context.palette.danger)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -3151,14 +3556,14 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             color: context.palette.card,
             border: Border(top: BorderSide(color: context.palette.border)),
           ),
-          child: widget.st.isOwnListing(item)
+          child: own
               ? Row(
                   children: [
                     Icon(Icons.storefront_rounded,
                         color: context.palette.primary),
                     const SizedBox(width: 8),
                     const Expanded(
-                      child: Text('هذا إعلانك • يمكنك رفعه أو تمييزه من الأعلى'),
+                      child: Text('هذا إعلانك • تديره من قسم «إدارة إعلانك»'),
                     ),
                   ],
                 )
@@ -3171,8 +3576,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                                   backgroundColor: context.palette.danger),
                               onPressed: () => Navigator.push(
                                 context,
-                                stateRoute(
-                                    widget.st, () => AuctionPage(widget.st)),
+                                stateRoute(widget.st,
+                                    () => AuctionDetailPage(widget.st, item)),
                               ),
                               icon: const Icon(Icons.gavel_rounded),
                               label: const Text('دخول المزاد'),
@@ -3188,10 +3593,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     const SizedBox(width: 8),
                     IconButton.outlined(
                       tooltip: 'مراسلة البائع',
-                      onPressed: () => Navigator.push(
-                        context,
-                        stateRoute(widget.st, () => ChatPage(widget.st)),
-                      ),
+                      onPressed: () => openChatWithSeller(context, widget.st, item),
                       icon: const Icon(Icons.chat_rounded),
                     ),
                     if (!item.isRental && widget.st.enableShipping) ...[
@@ -3216,146 +3618,6 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   }
 }
 
-class AuctionPage extends StatefulWidget {
-  final HarajState st;
-  const AuctionPage(this.st, {super.key});
-  @override
-  State<AuctionPage> createState() => _AuctionPageState();
-}
-
-class _AuctionPageState extends State<AuctionPage> {
-  Timer? _timer;
-  late int secs = widget.st.auctionSeconds;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && secs > 0) setState(() => secs--);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final h = secs ~/ 3600;
-    final m = (secs % 3600) ~/ 60;
-    final s = secs % 60;
-    return Scaffold(
-      appBar: AppBar(title: const Text('المزاد المباشر')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Stack(
-              children: [
-                const NetworkPhoto(
-                  url: AppImages.landCruiser,
-                  height: 210,
-                  width: double.infinity,
-                ),
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: _Badge(
-                    label:
-                        '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}',
-                    color: context.palette.danger,
-                    icon: Icons.timer_outlined,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('تويوتا لاندكروزر VXR 2023 فل كامل',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'أعلى سومة حالية: ${formatSar(widget.st.auctionBid)}',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'رسوم المشاركة في المزاد: ${widget.st.auctionEntryFeeCoins} عملة',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.palette.muted),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [500.0, 1000.0, 5000.0].map((inc) {
-                      return Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: FilledButton(
-                            onPressed: () {
-                              if (secs <= 0) {
-                                showAppSnack(context, 'انتهى وقت المزاد', error: true);
-                                return;
-                              }
-                              final ok = widget.st.placeBid(inc);
-                              showAppSnack(
-                                context,
-                                ok
-                                    ? 'تم تسجيل مزايدتك بنجاح'
-                                    : 'يجب توثيق الهوية للمزايدة',
-                                error: !ok,
-                              );
-                            },
-                            child: Text('+${inc.toInt()}'),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text('سجل المزايدات',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          ...widget.st.bids.map(
-            (b) => Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: context.palette.surface,
-                  child: Icon(Icons.gavel_rounded, color: context.palette.primary),
-                ),
-                title: Text(b.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(b.time),
-                trailing: Text(
-                  formatSar(b.amount),
-                  style: TextStyle(
-                      color: context.palette.primary, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class AddListingPage extends StatefulWidget {
   final HarajState st;
   final VoidCallback onAdded;
@@ -3367,22 +3629,117 @@ class AddListingPage extends StatefulWidget {
 class _AddListingPageState extends State<AddListingPage> {
   final titleCtrl = TextEditingController();
   final priceCtrl = TextEditingController();
-  String cat = 'furniture';
+  final descCtrl = TextEditingController();
+  final imageCtrl = TextEditingController();
+  final incrementCtrl = TextEditingController(text: '50');
+  late String cat = widget.st.categories
+      .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
+      .id;
   String cond = 'مستعمل';
-  String rentalPeriod = '';
+  String rentalPeriod = 'شهري';
   bool isAuction = false;
   bool isFeatured = false;
+  int auctionHours = 24;
   bool _publishing = false;
+  String _stage = '';
+
+  static const _conditions = ['جديد', 'مستعمل نظيف', 'مستعمل', 'يحتاج صيانة'];
+  static const _durations = {6: '6 ساعات', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع'};
 
   @override
   void dispose() {
-    titleCtrl.dispose();
-    priceCtrl.dispose();
+    for (final c in [titleCtrl, priceCtrl, descCtrl, imageCtrl, incrementCtrl]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  int get _cost =>
+      widget.st.standardAdCostCoins + (isFeatured ? widget.st.featuredAdCostCoins : 0);
+
+  Future<void> _publish() async {
+    final st = widget.st;
+    if (!await ensureSignedIn(context, st)) return;
+    if (!mounted) return;
+    final title = titleCtrl.text.trim();
+    final price = double.tryParse(
+            normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
+        0;
+    final image = imageCtrl.text.trim();
+    final increment = double.tryParse(normalizeDigits(incrementCtrl.text).trim()) ?? 0;
+    if (title.length < 4) {
+      showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)', error: true);
+      return;
+    }
+    if (price <= 0 || price > 100000000) {
+      showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
+      return;
+    }
+    if (image.isNotEmpty && !image.startsWith('https://')) {
+      showAppSnack(context, 'رابط الصورة يجب أن يبدأ بـ https://', error: true);
+      return;
+    }
+    if (isAuction && increment < 1) {
+      showAppSnack(context, 'حدد أقل زيادة للمزايدة', error: true);
+      return;
+    }
+    if (st.goldCoins < _cost) {
+      showAppSnack(context, 'رصيدك ${st.goldCoins} عملة ويحتاج النشر $_cost عملة. اشحن رصيدك من «حسابي».',
+          error: true);
+      return;
+    }
+    setState(() {
+      _publishing = true;
+      _stage = 'جاري تحديد الموقع...';
+    });
+    try {
+      final location = await requireLocation(
+        context,
+        st,
+        reason: 'موقع الإعلان إجباري حتى يرى المشترون المسافة ويطلبوا الشحن بدقة.',
+      );
+      if (!mounted) return;
+      if (location == null) {
+        showAppSnack(context, 'لا يمكن نشر الإعلان بدون تحديد الموقع', error: true);
+        return;
+      }
+      setState(() => _stage = 'جاري النشر...');
+      await st.publishListing(
+        title: title,
+        categoryId: cat,
+        priceSar: price,
+        condition: cond,
+        location: location,
+        description: descCtrl.text.trim(),
+        imageUrl: image,
+        isAuction: isAuction,
+        isFeatured: isFeatured,
+        rentalPeriod: cat == 'rentals' && !isAuction ? rentalPeriod : '',
+        auctionHours: auctionHours,
+        minIncrement: increment,
+      );
+      if (!mounted) return;
+      for (final c in [titleCtrl, priceCtrl, descCtrl, imageCtrl]) {
+        c.clear();
+      }
+      setState(() {
+        isAuction = false;
+        isFeatured = false;
+      });
+      showAppSnack(context, 'تم نشر إعلانك بنجاح');
+      widget.onAdded();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final st = widget.st;
+    final cats = st.categories.where((c) => c.id != 'auctions').toList();
+    if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
     return Scaffold(
       appBar: AppBar(title: const Text('إضافة إعلان جديد')),
       body: ListView(
@@ -3390,14 +3747,13 @@ class _AddListingPageState extends State<AddListingPage> {
         children: [
           TextField(
             controller: titleCtrl,
+            maxLength: 100,
             decoration: const InputDecoration(labelText: 'عنوان الإعلان'),
           ),
-          const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            initialValue: cat,
+            initialValue: cats.any((c) => c.id == cat) ? cat : null,
             decoration: const InputDecoration(labelText: 'القسم'),
-            items: widget.st.categories
-                .where((c) => c.id != 'auctions')
+            items: cats
                 .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
                 .toList(),
             onChanged: (v) => setState(() => cat = v ?? cat),
@@ -3406,21 +3762,42 @@ class _AddListingPageState extends State<AddListingPage> {
           TextField(
             controller: priceCtrl,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'السعر (ر.س)'),
+            decoration: InputDecoration(
+                labelText: isAuction ? 'سعر بداية المزاد (ر.س)' : 'السعر (ر.س)'),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: cond,
             decoration: const InputDecoration(labelText: 'الحالة'),
-            items: ['جديد', 'مستعمل']
+            items: _conditions
                 .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                 .toList(),
             onChanged: (v) => setState(() => cond = v ?? cond),
           ),
-          if (cat == 'rentals') ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: descCtrl,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: 2000,
+            decoration: const InputDecoration(
+              labelText: 'الوصف',
+              hintText: 'المواصفات، سبب البيع، العيوب إن وجدت...',
+            ),
+          ),
+          TextField(
+            controller: imageCtrl,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              labelText: 'رابط صورة الإعلان (اختياري، https)',
+              helperText: 'إذا تركته فارغاً تظهر صورة القسم',
+            ),
+          ),
+          if (cat == 'rentals' && !isAuction) ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              initialValue: rentalPeriod.isEmpty ? 'شهري' : rentalPeriod,
+              initialValue: rentalPeriod,
               decoration: const InputDecoration(labelText: 'مدة الإيجار'),
               items: ['يومي', 'شهري', 'سنوي']
                   .map((e) => DropdownMenuItem(value: e, child: Text(e)))
@@ -3428,210 +3805,48 @@ class _AddListingPageState extends State<AddListingPage> {
               onChanged: (v) => setState(() => rentalPeriod = v ?? 'شهري'),
             ),
           ],
+          if (st.enableAuctions)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('عرض في المزاد'),
+              value: isAuction,
+              onChanged: (v) => setState(() => isAuction = v),
+            ),
+          if (isAuction) ...[
+            DropdownButtonFormField<int>(
+              initialValue: auctionHours,
+              decoration: const InputDecoration(labelText: 'مدة المزاد'),
+              items: _durations.entries
+                  .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                  .toList(),
+              onChanged: (v) => setState(() => auctionHours = v ?? auctionHours),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: incrementCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'أقل زيادة لكل مزايدة (ر.س)'),
+            ),
+          ],
           SwitchListTile(
-            title: const Text('عرض في المزاد'),
-            value: isAuction,
-            onChanged: (v) => setState(() => isAuction = v),
-          ),
-          SwitchListTile(
-            title: Text('تمييز الإعلان (${widget.st.featuredAdCostCoins} عملة • ${widget.st.featuredDurationDays} أيام)'),
-            subtitle: Text('الإعلان العادي: ${widget.st.standardAdCostCoins} عملة • مدة البقاء: ${widget.st.adDurationDays} يوم'),
+            contentPadding: EdgeInsets.zero,
+            title: Text('تمييز الإعلان (+${st.featuredAdCostCoins} عملة • ${st.featuredDurationDays} أيام)'),
+            subtitle: Text('الإعلان يبقى ${st.adDurationDays} يوماً'),
             value: isFeatured,
             onChanged: (v) => setState(() => isFeatured = v),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          Text(
+            'تكلفة النشر: $_cost عملة • رصيدك ${st.goldCoins} عملة',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                color: st.goldCoins < _cost ? context.palette.danger : context.palette.muted),
+          ),
+          const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _publishing ? null : () async {
-              if (!await ensureSignedIn(context, widget.st)) return;
-              if (!context.mounted) return;
-              final title = titleCtrl.text.trim();
-              final price = double.tryParse(
-                      normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
-                  0;
-              if (title.length < 4) {
-                showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)',
-                    error: true);
-                return;
-              }
-              if (price <= 0 || price > 100000000) {
-                showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
-                return;
-              }
-              setState(() => _publishing = true);
-              final location = await requireLocation(
-                context,
-                widget.st,
-                reason:
-                    'موقع الإعلان إجباري حتى يرى المشترون المسافة ويطلبوا الشحن بدقة.',
-              );
-              if (mounted) setState(() => _publishing = false);
-              if (location == null || !context.mounted) {
-                if (context.mounted) {
-                  showAppSnack(context, 'لا يمكن نشر الإعلان بدون تحديد الموقع',
-                      error: true);
-                }
-                return;
-              }
-              final ok = widget.st.addListing(
-                title,
-                cat,
-                price,
-                cond,
-                isAuction,
-                isFeatured,
-                cat == 'rentals'
-                    ? (rentalPeriod.isEmpty ? 'شهري' : rentalPeriod)
-                    : '',
-                location: location,
-              );
-              if (!ok) {
-                final need = isFeatured
-                    ? widget.st.featuredAdCostCoins
-                    : widget.st.standardAdCostCoins;
-                showAppSnack(
-                  context,
-                  'رصيدك ${widget.st.goldCoins} عملة ولا يكفي — تحتاج $need عملة للنشر',
-                  error: true,
-                );
-                return;
-              }
-              titleCtrl.clear();
-              priceCtrl.clear();
-              setState(() {
-                isAuction = false;
-                isFeatured = false;
-              });
-              showAppSnack(context, 'تم نشر إعلانك بنجاح');
-              widget.onAdded();
-            },
+            onPressed: _publishing ? null : _publish,
             icon: const Icon(Icons.publish_rounded),
-            label: Text(_publishing ? 'جاري تحديد الموقع...' : 'نشر الإعلان الآن'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class ChatPage extends StatefulWidget {
-  final HarajState st;
-  const ChatPage(this.st, {super.key});
-  @override
-  State<ChatPage> createState() => _ChatPageState();
-}
-
-class _ChatPageState extends State<ChatPage> {
-  final msgCtrl = TextEditingController();
-  final scrollCtrl = ScrollController();
-
-  @override
-  void dispose() {
-    msgCtrl.dispose();
-    scrollCtrl.dispose();
-    super.dispose();
-  }
-
-  void _send() {
-    final text = msgCtrl.text.trim();
-    if (text.isEmpty) return;
-    widget.st.sendMessage(text);
-    msgCtrl.clear();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!scrollCtrl.hasClients) return;
-      scrollCtrl.animateTo(
-        scrollCtrl.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('المحادثة الفورية')),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              controller: scrollCtrl,
-              padding: const EdgeInsets.all(14),
-              itemCount: widget.st.messages.length,
-              itemBuilder: (_, i) {
-                final m = widget.st.messages[i];
-                return Align(
-                  alignment:
-                      m.isMe ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 5),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    constraints: const BoxConstraints(maxWidth: 280),
-                    decoration: BoxDecoration(
-                      color: m.isMe ? context.palette.primary : context.palette.card,
-                      borderRadius: BorderRadius.circular(16),
-                      border:
-                          m.isMe ? null : Border.all(color: context.palette.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (m.isLiveLocation)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.location_on_rounded,
-                                  color: context.palette.danger, size: 18),
-                              const SizedBox(width: 4),
-                              Text(m.locationLabel ?? '',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12)),
-                            ],
-                          ),
-                        Text(
-                          m.text,
-                          style: TextStyle(
-                              color: m.isMe ? Colors.white : context.palette.ink),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          m.time,
-                          style: TextStyle(
-                              fontSize: 10,
-                              color: m.isMe ? Colors.white70 : context.palette.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: msgCtrl,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration:
-                          const InputDecoration(hintText: 'اكتب رسالتك...'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    style: IconButton.styleFrom(
-                        backgroundColor: context.palette.primary),
-                    onPressed: _send,
-                    icon: const Icon(Icons.send_rounded, color: Colors.white),
-                  ),
-                ],
-              ),
-            ),
+            label: Text(_publishing ? _stage : 'نشر الإعلان الآن'),
           ),
         ],
       ),
@@ -3865,110 +4080,6 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
             ),
           ),
       ],
-    );
-  }
-}
-
-class KycPage extends StatefulWidget {
-  final HarajState st;
-  const KycPage(this.st, {super.key});
-  @override
-  State<KycPage> createState() => _KycPageState();
-}
-
-class _KycPageState extends State<KycPage> {
-  String doc = 'هوية وطنية';
-  final idCtrl = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    idCtrl.dispose();
-    super.dispose();
-  }
-
-  /// الهوية الوطنية تبدأ بـ 1 والإقامة بـ 2، وكلاهما 10 أرقام.
-  String? _validate(String raw) {
-    final v = normalizeDigits(raw).replaceAll(RegExp(r'\s'), '');
-    if (v.isEmpty) return 'أدخل رقم الوثيقة';
-    if (!RegExp(r'^\d{10}$').hasMatch(v)) return 'الرقم يجب أن يتكون من 10 أرقام';
-    final expected = doc == 'إقامة' ? '2' : '1';
-    if (!v.startsWith(expected)) {
-      return doc == 'إقامة'
-          ? 'رقم الإقامة يبدأ بالرقم 2'
-          : 'رقم الهوية الوطنية يبدأ بالرقم 1';
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final pending = widget.st.kycStatus == KycStatus.pendingReview;
-    return Scaffold(
-      appBar: AppBar(title: const Text('توثيق الحساب')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (pending)
-            Card(
-              color: p.goldLight,
-              child: ListTile(
-                leading: Icon(Icons.hourglass_top_rounded, color: p.gold),
-                title: const Text('طلب التوثيق قيد المراجعة'),
-                subtitle: const Text('سيتم إشعارك فور مراجعة الإدارة لطلبك.'),
-              ),
-            ),
-          if (widget.st.kycStatus == KycStatus.verified)
-            Card(
-              child: ListTile(
-                leading: Icon(Icons.verified_rounded, color: p.verifiedBlue),
-                title: const Text('حسابك موثق'),
-              ),
-            ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            initialValue: doc,
-            decoration: const InputDecoration(labelText: 'نوع الوثيقة'),
-            items: const [
-              DropdownMenuItem(value: 'هوية وطنية', child: Text('هوية وطنية')),
-              DropdownMenuItem(value: 'إقامة', child: Text('إقامة')),
-            ],
-            onChanged: (v) => setState(() {
-              doc = v ?? doc;
-              _error = null;
-            }),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: idCtrl,
-            keyboardType: TextInputType.number,
-            maxLength: 10,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
-              labelText: 'رقم الهوية / الإقامة',
-              errorText: _error,
-              prefixIcon: const Icon(Icons.badge_outlined),
-            ),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            icon: const Icon(Icons.send_rounded),
-            onPressed: pending
-                ? null
-                : () {
-                    final err = _validate(idCtrl.text);
-                    setState(() => _error = err);
-                    if (err != null) return;
-                    widget.st.submitKyc(
-                        doc, normalizeDigits(idCtrl.text).replaceAll(RegExp(r'\s'), ''));
-                    showAppSnack(context, 'تم إرسال طلب التوثيق للمراجعة');
-                    Navigator.pop(context);
-                  },
-            label: const Text('إرسال للتوثيق'),
-          ),
-        ],
-      ),
     );
   }
 }

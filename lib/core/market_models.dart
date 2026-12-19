@@ -1,0 +1,211 @@
+import 'geo.dart';
+
+DateTime? _date(Object? v) => DateTime.tryParse(v?.toString() ?? '')?.toLocal();
+
+/// بيانات المزاد كما يرسلها السيرفر.
+class AuctionInfo {
+  final double startPrice;
+  final double minIncrement;
+  final DateTime endsAt;
+  final double? currentBid;
+  final int bidCount;
+  final bool open;
+  final bool joined;
+  final bool leading;
+
+  const AuctionInfo({
+    required this.startPrice,
+    required this.minIncrement,
+    required this.endsAt,
+    this.currentBid,
+    this.bidCount = 0,
+    this.open = true,
+    this.joined = false,
+    this.leading = false,
+  });
+
+  /// أقل مبلغ مسموح للمزايدة التالية.
+  double get minimumNextBid =>
+      currentBid == null ? startPrice : currentBid! + minIncrement;
+
+  double get displayPrice => currentBid ?? startPrice;
+
+  Duration get remaining {
+    final d = endsAt.difference(DateTime.now());
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  bool get isRunning => open && remaining > Duration.zero;
+
+  Map<String, dynamic> toJson() => {
+        'startPrice': startPrice,
+        'minIncrement': minIncrement,
+        'endsAt': endsAt.toUtc().toIso8601String(),
+        'currentBid': currentBid,
+        'bidCount': bidCount,
+        'open': open,
+        'joined': joined,
+        'leading': leading,
+      };
+
+  static AuctionInfo? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final ends = _date(raw['endsAt']);
+    if (ends == null) return null;
+    return AuctionInfo(
+      startPrice: (raw['startPrice'] as num?)?.toDouble() ?? 0,
+      minIncrement: (raw['minIncrement'] as num?)?.toDouble() ?? 1,
+      endsAt: ends,
+      currentBid: (raw['currentBid'] as num?)?.toDouble(),
+      bidCount: (raw['bidCount'] as num?)?.toInt() ?? 0,
+      open: raw['open'] != false,
+      joined: raw['joined'] == true,
+      leading: raw['leading'] == true,
+    );
+  }
+}
+
+class BidView {
+  final String name;
+  final double amount;
+  final DateTime at;
+  final bool verified;
+  const BidView(this.name, this.amount, this.at, {this.verified = false});
+
+  static BidView? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final amount = (raw['amount'] as num?)?.toDouble();
+    if (amount == null) return null;
+    return BidView(
+      raw['name']?.toString() ?? 'مزايد',
+      amount,
+      _date(raw['at']) ?? DateTime.now(),
+      verified: raw['verified'] == true,
+    );
+  }
+}
+
+class ChatThread {
+  final String id;
+  final String listingId;
+  final String listingTitle;
+  final String imageUrl;
+  final String otherName;
+  final bool iAmSeller;
+  final String lastText;
+  final bool lastMine;
+  final DateTime updatedAt;
+  final int unread;
+
+  const ChatThread({
+    required this.id,
+    required this.listingId,
+    required this.listingTitle,
+    required this.imageUrl,
+    required this.otherName,
+    required this.iAmSeller,
+    required this.lastText,
+    required this.lastMine,
+    required this.updatedAt,
+    required this.unread,
+  });
+
+  static ChatThread? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    final last = raw['lastMessage'];
+    return ChatThread(
+      id: id,
+      listingId: raw['listingId']?.toString() ?? '',
+      listingTitle: raw['listingTitle']?.toString() ?? '',
+      imageUrl: raw['imageUrl']?.toString() ?? '',
+      otherName: raw['otherName']?.toString() ?? 'مستخدم حراج',
+      iAmSeller: raw['iAmSeller'] == true,
+      lastText: last is Map ? last['text']?.toString() ?? '' : '',
+      lastMine: last is Map && last['mine'] == true,
+      updatedAt: _date(raw['updatedAt']) ?? DateTime.now(),
+      unread: (raw['unread'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ChatMessage {
+  final String id;
+  final String text;
+  final DateTime at;
+  final bool mine;
+  final GeoPoint? location;
+
+  const ChatMessage({
+    required this.id,
+    required this.text,
+    required this.at,
+    required this.mine,
+    this.location,
+  });
+
+  static ChatMessage? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return ChatMessage(
+      id: id,
+      text: raw['text']?.toString() ?? '',
+      at: _date(raw['at']) ?? DateTime.now(),
+      mine: raw['mine'] == true,
+      location: GeoPoint.fromJson(raw['location']),
+    );
+  }
+}
+
+class AppNotification {
+  final String id;
+  final String title;
+  final String body;
+  final String kind;
+  final String? ref;
+  final DateTime at;
+
+  const AppNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.kind,
+    required this.at,
+    this.ref,
+  });
+
+  static AppNotification? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return AppNotification(
+      id: id,
+      title: raw['title']?.toString() ?? '',
+      body: raw['body']?.toString() ?? '',
+      kind: raw['kind']?.toString() ?? 'admin',
+      ref: raw['ref']?.toString(),
+      at: _date(raw['createdAt']) ?? DateTime.now(),
+    );
+  }
+}
+
+/// حالة توثيق الهوية على السيرفر.
+class KycInfo {
+  final String status; // unverified | pending | verified | rejected
+  final String docType;
+  final String maskedId;
+  final String note;
+  const KycInfo({this.status = 'unverified', this.docType = '', this.maskedId = '', this.note = ''});
+
+  static KycInfo fromJson(Object? raw) {
+    if (raw is! Map) return const KycInfo();
+    return KycInfo(
+      status: raw['status']?.toString() ?? 'unverified',
+      docType: raw['docType']?.toString() ?? '',
+      maskedId: raw['maskedId']?.toString() ?? '',
+      note: raw['note']?.toString() ?? '',
+    );
+  }
+}

@@ -112,7 +112,7 @@ void main() {
         listing: car, offerPrice: 280000, location: loc, note: ' جاد ');
     expect(r.note, 'جاد');
     expect(r.status, PurchaseStatus.pending);
-    expect(st.messages.last.locationLabel, loc.label);
+    expect(r.location.label, loc.label);
     expect(
       () => st.createPurchaseRequest(
           listing: car, offerPrice: 270000, location: loc),

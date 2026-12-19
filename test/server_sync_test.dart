@@ -141,36 +141,84 @@ void main() {
     expect(st.purchaseRequests.single.status, PurchaseStatus.accepted);
   });
 
-  test('admin wallet grants are applied exactly once', () {
+  test('the server wallet is the source of truth for coins', () {
     final st = HarajState();
-    final start = st.goldCoins;
-    final txs = [
-      {'id': 'g1', 'source': 'admin', 'type': 'ADMIN_GRANT', 'coins': 100, 'reason': 'هدية'},
-      {'id': 'g2', 'source': 'admin', 'type': 'ADMIN_DEDUCT', 'coins': 30},
-      {'id': 'p1', 'source': 'paypal', 'type': 'PAYPAL', 'coins': 500},
-    ];
-    expect(st.applyWalletTransactions(txs), 2);
-    expect(st.goldCoins, start + 70);
-    expect(st.applyWalletTransactions(txs), 0);
-    expect(st.goldCoins, start + 70);
+    st.applyWallet({
+      'balance': 120,
+      'transactions': [
+        {'id': 'w', 'source': 'system', 'type': 'WELCOME', 'coins': 50, 'recordedAt': '2026-12-01T10:00:00Z'},
+        {'id': 'g1', 'source': 'admin', 'type': 'ADMIN_GRANT', 'coins': 100, 'reason': 'هدية', 'recordedAt': '2026-12-02T10:00:00Z'},
+        {'id': 's1', 'source': 'app', 'type': 'SPEND', 'coins': 30, 'reason': 'نشر إعلان', 'recordedAt': '2026-12-03T10:00:00Z'},
+      ],
+    });
+    expect(st.goldCoins, 120);
+    expect(st.coinGrants.length, 3);
+    expect(st.coinGrants.first.amount, -30, reason: 'newest first, spending is negative');
+    expect(st.coinGrants.last.reason, 'هدية الترحيب');
   });
 
   test('no server sync without a verified session', () async {
     final st = HarajState();
+    expect(st.liveMode, isFalse);
     expect(st.canSyncWithServer, isFalse);
     expect(await st.syncUserData(), isFalse);
+    expect(await st.fetchListings(), isFalse);
   });
 
-  test('remote config, theme choice and applied grants survive restart', () async {
+  test('demo mode keeps working without a server', () async {
+    final st = HarajState()..goldCoins = 100;
+    final l = await st.publishListing(
+      title: 'دراجة هوائية',
+      categoryId: 'furniture',
+      priceSar: 300,
+      condition: 'مستعمل',
+      location: GeoPoint(latitude: 24.7, longitude: 46.6),
+    );
+    expect(l.createdByMe, isTrue);
+    expect(st.myListings, contains(l));
+    await st.bumpMyListing(l);
+    await st.markSold(l);
+    expect(st.listings.where((x) => x.id == l.id), isEmpty);
+    expect(() => st.placeBidOn(l, 10), throwsA(isA<AppValidationException>()));
+  });
+
+  test('server listings parse auctions and ownership', () {
+    final l = ListingItem.fromJson({
+      'id': 'L1',
+      'title': 'ساعة',
+      'categoryId': 'auctions',
+      'priceSar': 1000,
+      'seller': 'خالد',
+      'sellerId': 'u1',
+      'mine': true,
+      'isAuction': true,
+      'status': 'active',
+      'views': 7,
+      'auction': {
+        'startPrice': 1000,
+        'minIncrement': 50,
+        'endsAt': DateTime.now().add(const Duration(hours: 1)).toUtc().toIso8601String(),
+        'currentBid': 1200,
+        'bidCount': 3,
+        'open': true,
+      },
+    })!;
+    expect(l.createdByMe, isTrue);
+    expect(l.auction!.minimumNextBid, 1250);
+    expect(l.displayPrice, 1200);
+    expect(l.auction!.isRunning, isTrue);
+    final back = ListingItem.fromJson(l.toJson())!;
+    expect(back.auction!.bidCount, 3);
+    expect(back.sellerId, 'u1');
+  });
+
+  test('remote config and theme choice survive restart', () async {
     SharedPreferences.setMockInitialValues({});
     final store = LocalStore();
     await store.init();
     final st = HarajState();
     await st.attachStore(store);
     st.setThemePreset('slate');
-    st.applyWalletTransactions([
-      {'id': 'g9', 'source': 'admin', 'type': 'ADMIN_GRANT', 'coins': 5},
-    ]);
     await st.saveNow();
 
     final store2 = LocalStore();
@@ -179,6 +227,5 @@ void main() {
     await again.attachStore(store2);
     expect(again.themeChosenByUser, isTrue);
     expect(again.themePresetId, 'slate');
-    expect(again.appliedGrantIds, contains('g9'));
   });
 }
