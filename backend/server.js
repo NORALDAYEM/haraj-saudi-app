@@ -114,7 +114,7 @@ const apiLimiter = rateLimit({
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many requests. Please try again later.' },
+  message: { error: 'Too many requests. Please try again later.', code: 'RATE_LIMITED' },
 });
 
 app.use('/api/', apiLimiter);
@@ -132,18 +132,18 @@ function requireAppKey(req, res, next) {
   if (!APP_API_KEY) return next();
   const key = req.headers['x-app-key'];
   if (!safeEqual(String(key || ''), APP_API_KEY)) {
-    return res.status(401).json({ error: 'Unauthorized app request.' });
+    return res.status(401).json({ error: 'Unauthorized app request.', code: 'UNAUTHORIZED' });
   }
   return next();
 }
 
 function requireAdminKey(req, res, next) {
   if (!ADMIN_API_KEY) {
-    return res.status(503).json({ error: 'ADMIN_API_KEY is not configured on the server.' });
+    return res.status(503).json({ error: 'ADMIN_API_KEY is not configured on the server.', code: 'ADMIN_NOT_CONFIGURED' });
   }
   const key = req.headers['x-admin-key'];
   if (!safeEqual(String(key || ''), ADMIN_API_KEY)) {
-    return res.status(401).json({ error: 'Unauthorized admin request.' });
+    return res.status(401).json({ error: 'Unauthorized admin request.', code: 'UNAUTHORIZED' });
   }
   return next();
 }
@@ -175,7 +175,45 @@ function sanitizePositiveInt(value, min = 0, max = 1000000) {
 function sanitizeUserId(value) {
   const raw = String(value || '').trim();
   if (!raw) return 'anonymous';
-  return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'anonymous';
+  // النقاط مسموحة لأن التطبيق يرسل معرفات بصيغة 10.24.x.y
+  return raw.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64) || 'anonymous';
+}
+
+const PAYPAL_TIMEOUT_MS = Number(process.env.PAYPAL_TIMEOUT_MS) || 15000;
+
+class HttpError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function paypalFetch(url, options) {
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(PAYPAL_TIMEOUT_MS) });
+  } catch (err) {
+    if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new HttpError(504, 'PAYPAL_TIMEOUT', 'PayPal did not respond in time.');
+    }
+    throw new HttpError(502, 'PAYPAL_UNREACHABLE', 'Unable to reach PayPal.');
+  }
+}
+
+async function readJsonSafe(res) {
+  try {
+    return await res.json();
+  } catch (_) {
+    return {};
+  }
+}
+
+function sendError(res, err, fallbackMessage) {
+  if (err instanceof HttpError) {
+    return res.status(err.status).json({ error: err.message, code: err.code });
+  }
+  console.error(fallbackMessage, err && err.message);
+  return res.status(500).json({ error: fallbackMessage, code: 'INTERNAL_ERROR' });
 }
 
 function parseCustomId(customId) {
@@ -194,9 +232,15 @@ function parseCustomId(customId) {
   return { coins, userId };
 }
 
+let cachedToken = null;
+let cachedTokenExpiresAt = 0;
+
 async function getAccessToken() {
+  if (cachedToken && Date.now() < cachedTokenExpiresAt) {
+    return cachedToken;
+  }
   const auth = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64');
-  const res = await fetch(`${PAYPAL_BASE_URL}/v1/oauth2/token`, {
+  const res = await paypalFetch(`${PAYPAL_BASE_URL}/v1/oauth2/token`, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${auth}`,
@@ -205,10 +249,17 @@ async function getAccessToken() {
     body: 'grant_type=client_credentials',
   });
   if (!res.ok) {
-    throw new Error('PayPal authentication failed.');
+    throw new HttpError(502, 'PAYPAL_AUTH_FAILED', 'PayPal authentication failed.');
   }
-  const data = await res.json();
-  return data.access_token;
+  const data = await readJsonSafe(res);
+  if (!data.access_token) {
+    throw new HttpError(502, 'PAYPAL_AUTH_FAILED', 'PayPal authentication failed.');
+  }
+  cachedToken = data.access_token;
+  // نجدد التوكن قبل انتهائه بدقيقة
+  const ttl = Number(data.expires_in) > 120 ? Number(data.expires_in) - 60 : 60;
+  cachedTokenExpiresAt = Date.now() + ttl * 1000;
+  return cachedToken;
 }
 
 async function verifyWebhookSignature(headers, body) {
@@ -226,7 +277,7 @@ async function verifyWebhookSignature(headers, body) {
   }
 
   const token = await getAccessToken();
-  const verifyRes = await fetch(`${PAYPAL_BASE_URL}/v1/notifications/verify-webhook-signature`, {
+  const verifyRes = await paypalFetch(`${PAYPAL_BASE_URL}/v1/notifications/verify-webhook-signature`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -246,7 +297,7 @@ async function verifyWebhookSignature(headers, body) {
   if (!verifyRes.ok) {
     return false;
   }
-  const verifyData = await verifyRes.json();
+  const verifyData = await readJsonSafe(verifyRes);
   return verifyData.verification_status === 'SUCCESS';
 }
 
@@ -263,6 +314,8 @@ app.get('/health', (req, res) => {
     mode: PAYPAL_MODE,
     paypalConfigured: isConfigured(),
     webhookConfigured: Boolean(PAYPAL_WEBHOOK_ID),
+    appKeyRequired: Boolean(APP_API_KEY),
+    time: new Date().toISOString(),
   });
 });
 
@@ -280,7 +333,7 @@ app.put('/api/admin/config', requireAdminKey, (req, res) => {
 
     if (body.packages !== undefined) {
       if (typeof body.packages !== 'object' || body.packages === null || Array.isArray(body.packages)) {
-        return res.status(400).json({ error: 'packages must be an object keyed by coin amount.' });
+        return res.status(400).json({ error: 'packages must be an object keyed by coin amount.', code: 'INVALID_CONFIG' });
       }
       const nextPackages = {};
       for (const [key, pkg] of Object.entries(body.packages)) {
@@ -290,19 +343,20 @@ app.put('/api/admin/config', requireAdminKey, (req, res) => {
         if (!coins || !amount || currency !== 'USD') {
           return res.status(400).json({
             error: `Invalid package definition for key "${key}". Currency must be USD.`,
+            code: 'INVALID_CONFIG',
           });
         }
         nextPackages[coins] = { coins, amount, currency: 'USD' };
       }
       if (Object.keys(nextPackages).length === 0) {
-        return res.status(400).json({ error: 'At least one coin package is required.' });
+        return res.status(400).json({ error: 'At least one coin package is required.', code: 'INVALID_CONFIG' });
       }
       store.packages = nextPackages;
     }
 
     if (body.pricingRules !== undefined) {
       if (typeof body.pricingRules !== 'object' || body.pricingRules === null || Array.isArray(body.pricingRules)) {
-        return res.status(400).json({ error: 'pricingRules must be an object.' });
+        return res.status(400).json({ error: 'pricingRules must be an object.', code: 'INVALID_CONFIG' });
       }
       const nextRules = { ...store.pricingRules };
       const fields = [
@@ -316,7 +370,7 @@ app.put('/api/admin/config', requireAdminKey, (req, res) => {
         if (body.pricingRules[field] !== undefined) {
           const valid = sanitizePositiveInt(body.pricingRules[field], min, max);
           if (valid === null) {
-            return res.status(400).json({ error: `Invalid value for pricingRules.${field}.` });
+            return res.status(400).json({ error: `Invalid value for pricingRules.${field}.`, code: 'INVALID_CONFIG' });
           }
           nextRules[field] = valid;
         }
@@ -342,6 +396,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     if (!isConfigured()) {
       return res.status(503).json({
         error: 'PayPal credentials are not configured on the server.',
+        code: 'PAYPAL_NOT_CONFIGURED',
       });
     }
 
@@ -350,6 +405,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     if (!pkg) {
       return res.status(400).json({
         error: 'Invalid coin package.',
+        code: 'INVALID_PACKAGE',
         allowedPackages: Object.keys(store.packages).map(Number),
       });
     }
@@ -359,7 +415,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
-    const orderRes = await fetch(`${PAYPAL_BASE_URL}/v2/checkout/orders`, {
+    const orderRes = await paypalFetch(`${PAYPAL_BASE_URL}/v2/checkout/orders`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -387,11 +443,12 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       }),
     });
 
-    const data = await orderRes.json();
+    const data = await readJsonSafe(orderRes);
     if (!orderRes.ok) {
       console.error('PayPal create-order rejected with status:', orderRes.status);
       return res.status(502).json({
         error: 'Failed to create PayPal order.',
+        code: 'PAYPAL_CREATE_FAILED',
       });
     }
 
@@ -402,6 +459,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     if (!approveLink || !approveLink.href) {
       return res.status(502).json({
         error: 'PayPal did not return an approval URL.',
+        code: 'PAYPAL_CREATE_FAILED',
       });
     }
 
@@ -426,8 +484,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       userId,
     });
   } catch (err) {
-    console.error('Error in create-order:', err.message);
-    return res.status(500).json({ error: 'Unable to create payment order.' });
+    return sendError(res, err, 'Unable to create payment order.');
   }
 });
 
@@ -436,18 +493,20 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
     if (!isConfigured()) {
       return res.status(503).json({
         error: 'PayPal credentials are not configured on the server.',
+        code: 'PAYPAL_NOT_CONFIGURED',
       });
     }
 
     const orderId = String((req.body && req.body.orderId) || '').trim();
-    if (!orderId) {
-      return res.status(400).json({ error: 'orderId is required.' });
+    if (!orderId || !/^[A-Za-z0-9-]{5,64}$/.test(orderId)) {
+      return res.status(400).json({ error: 'A valid orderId is required.', code: 'INVALID_ORDER_ID' });
     }
 
     if (store.capturedOrders[orderId]) {
       const existing = store.capturedOrders[orderId];
       return res.status(409).json({
         error: 'Order already captured and credited.',
+        code: 'ALREADY_CAPTURED',
         alreadyCaptured: true,
         orderId,
         coins: existing.coins,
@@ -458,7 +517,7 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
     const orderMeta = store.orders[orderId] || null;
 
     const token = await getAccessToken();
-    const captureRes = await fetch(
+    const captureRes = await paypalFetch(
       `${PAYPAL_BASE_URL}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
       {
         method: 'POST',
@@ -469,17 +528,39 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
       }
     );
 
-    const data = await captureRes.json();
+    const data = await readJsonSafe(captureRes);
     if (!captureRes.ok) {
       console.error('PayPal capture-order rejected with status:', captureRes.status);
+      const issue =
+        Array.isArray(data.details) && data.details[0] && data.details[0].issue
+          ? String(data.details[0].issue)
+          : '';
+      if (issue === 'ORDER_NOT_APPROVED' || issue === 'PAYER_ACTION_REQUIRED') {
+        return res.status(400).json({
+          error: 'The buyer has not approved this payment yet.',
+          code: 'ORDER_NOT_APPROVED',
+        });
+      }
+      if (issue === 'ORDER_ALREADY_CAPTURED') {
+        return res.status(409).json({
+          error: 'Order already captured.',
+          code: 'ALREADY_CAPTURED',
+          alreadyCaptured: true,
+        });
+      }
+      if (captureRes.status === 404) {
+        return res.status(404).json({ error: 'PayPal order not found.', code: 'ORDER_NOT_FOUND' });
+      }
       return res.status(502).json({
         error: 'Failed to capture PayPal order.',
+        code: 'PAYPAL_CAPTURE_FAILED',
       });
     }
 
     if (data.status !== 'COMPLETED') {
       return res.status(400).json({
         error: 'Payment order is not completed.',
+        code: 'ORDER_NOT_APPROVED',
         status: data.status,
       });
     }
@@ -494,6 +575,7 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
     if (!captureObj || captureObj.status !== 'COMPLETED') {
       return res.status(400).json({
         error: 'Payment capture is not completed.',
+        code: 'CAPTURE_PENDING',
       });
     }
 
@@ -563,8 +645,7 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
       currency: capturedCurrency,
     });
   } catch (err) {
-    console.error('Error in capture-order:', err.message);
-    return res.status(500).json({ error: 'Unable to capture payment order.' });
+    return sendError(res, err, 'Unable to capture payment order.');
   }
 });
 
@@ -705,12 +786,29 @@ app.get('/paypal/cancel', (req, res) => {
 </html>`);
 });
 
-app.use((err, req, res, next) => {
-  console.error('Unhandled server error:', err.message);
-  if (res.headersSent) return next(err);
-  return res.status(500).json({ error: 'Internal server error.' });
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
 });
 
-app.listen(PORT, () => {
-  console.log(`PayPal backend listening on port ${PORT} (mode: ${PAYPAL_MODE})`);
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON body.', code: 'INVALID_JSON' });
+  }
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request body too large.', code: 'BODY_TOO_LARGE' });
+  }
+  console.error('Unhandled server error:', err && err.message);
+  return res.status(500).json({ error: 'Internal server error.', code: 'INTERNAL_ERROR' });
 });
+
+if (require.main === module) {
+  const server = app.listen(PORT, () => {
+    console.log(`PayPal backend listening on port ${PORT} (mode: ${PAYPAL_MODE})`);
+  });
+  const shutdown = () => server.close(() => process.exit(0));
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+module.exports = { app, sanitizeUserId, parseCustomId };

@@ -1,30 +1,80 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'dart:convert';
-import 'dart:io';
 import 'package:url_launcher/url_launcher.dart';
 
-void main() {
+import 'core/api_client.dart';
+import 'core/local_store.dart';
+import 'theme/app_theme.dart';
+import 'theme/theme_settings_page.dart';
+
+export 'core/api_client.dart';
+export 'theme/app_theme.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const HarajSaudiApp());
+
+  // أخطاء إطار Flutter (أثناء البناء والرسم) تُسجّل بدل أن تُسقط التطبيق.
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+  };
+  // الأخطاء غير المعالجة في الكود غير المتزامن.
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    debugPrint('Uncaught error: $error\n$stack');
+    return true;
+  };
+  // في نسخة الإصدار نعرض رسالة لطيفة بدل الشاشة الحمراء.
+  if (kReleaseMode) {
+    ErrorWidget.builder = (_) => const _FriendlyErrorBox();
+  }
+
+  final store = LocalStore();
+  await store.init();
+  final state = HarajState();
+  await state.attachStore(store);
+  runApp(HarajSaudiApp(state: state));
 }
 
-class AppColors {
-  static const Color primary = Color(0xFF065F46);
-  static const Color primaryLight = Color(0xFF059669);
-  static const Color primaryDark = Color(0xFF064E3B);
-  static const Color accent = Color(0xFF10B981);
-  static const Color gold = Color(0xFFB45309);
-  static const Color goldLight = Color(0xFFFFFBEB);
-  static const Color paypalBlue = Color(0xFF0070BA);
-  static const Color verifiedBlue = Color(0xFF1D9BF0);
-  static const Color danger = Color(0xFFDC2626);
-  static const Color surface = Color(0xFFF3F6F5);
-  static const Color card = Color(0xFFFFFFFF);
-  static const Color ink = Color(0xFF0F172A);
-  static const Color muted = Color(0xFF64748B);
-  static const Color border = Color(0xFFE2E8F0);
+class _FriendlyErrorBox extends StatelessWidget {
+  const _FriendlyErrorBox();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Directionality(
+      textDirection: TextDirection.rtl,
+      child: ColoredBox(
+        color: Color(0x11DC2626),
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'تعذر عرض هذا الجزء. حاول مرة أخرى.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFFDC2626), fontSize: 14),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Keys {
+  static const themeMode = 'theme_mode';
+  static const themePreset = 'theme_preset';
+  static const backendUrl = 'backend_url';
+  static const appKey = 'app_api_key';
+  static const goldCoins = 'gold_coins';
+  static const paypalOps = 'paypal_ops';
+  static const loggedIn = 'session_logged_in';
+  static const guest = 'session_guest';
+  static const userName = 'user_name';
+  static const userPhone = 'user_phone';
+  static const pendingOrderId = 'pending_order_id';
+  static const pendingOrderCoins = 'pending_order_coins';
 }
 
 class AppImages {
@@ -161,7 +211,13 @@ class CoinPkg {
   int coins, bonus;
   double priceSar;
   String badge;
-  CoinPkg(this.title, this.coins, this.bonus, this.priceSar, {this.badge = ''});
+
+  /// السعر الفعلي بالدولار كما هو على السيرفر (PayPal يحصّل بالدولار).
+  double? usd;
+  CoinPkg(this.title, this.coins, this.bonus, this.priceSar,
+      {this.badge = '', this.usd});
+
+  double get usdAmount => usd ?? priceSar / HarajState.usdToSar;
 }
 
 class CoinGrantItem {
@@ -195,11 +251,48 @@ class UserDbRecord {
         createdAt = createdAt ?? DateTime.now();
 }
 
+enum BackendStatus { notConfigured, checking, online, degraded, offline }
+
 class HarajState extends ChangeNotifier {
-  Color primaryColor = AppColors.primary;
+  // ───────────────────────── المظهر ─────────────────────────
+  ThemeMode themeMode = ThemeMode.light;
+  String themePresetId = ThemePreset.emerald.id;
+
+  ThemePreset get themePreset => ThemePreset.byId(themePresetId);
+
+  void setThemeMode(ThemeMode mode) {
+    if (themeMode == mode) return;
+    themeMode = mode;
+    notifyListeners();
+  }
+
+  void setThemePreset(String id) {
+    final preset = ThemePreset.byId(id);
+    if (themePresetId == preset.id) return;
+    themePresetId = preset.id;
+    notifyListeners();
+  }
+
+  // ─────────────────── الاتصال بالسيرفر ───────────────────
   String paypalBackendUrl = '';
   String appApiKey = '';
   String adminApiKey = '';
+
+  BackendStatus backendStatus = BackendStatus.notConfigured;
+  String backendMessage = 'لم يتم ضبط رابط السيرفر بعد';
+  String paypalMode = '';
+  DateTime? lastSyncAt;
+  String? lastBackendError;
+
+  bool get isBackendReady =>
+      backendStatus == BackendStatus.online ||
+      backendStatus == BackendStatus.degraded;
+
+  ApiClient get api => ApiClient(
+        baseUrl: paypalBackendUrl,
+        appKey: appApiKey,
+        adminKey: adminApiKey,
+      );
 
   void setBackendSecurityKeys({String? appKey, String? adminKey}) {
     if (appKey != null) {
@@ -211,88 +304,154 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setPaypalBackendUrl(String url) {
-    paypalBackendUrl = url.trim().replaceAll(RegExp(r'/+$'), '');
+  /// يحفظ رابط السيرفر بعد التحقق منه. يعيد رسالة خطأ أو null عند النجاح.
+  String? setPaypalBackendUrl(String url) {
+    String normalized = '';
+    try {
+      normalized = ApiClient.normalizeBaseUrl(url);
+    } on ApiException catch (e) {
+      return e.message;
+    }
+    paypalBackendUrl = normalized;
+    if (normalized.isEmpty) {
+      backendStatus = BackendStatus.notConfigured;
+      backendMessage = 'لم يتم ضبط رابط السيرفر بعد';
+    } else {
+      backendStatus = BackendStatus.checking;
+      backendMessage = 'لم يتم اختبار الاتصال بعد';
+    }
     notifyListeners();
+    return null;
   }
 
-  Future<Map<String, dynamic>> createPayPalOrder(int coins) async {
+  /// يفحص /health ويحدّث حالة الاتصال المعروضة في الواجهة.
+  Future<bool> checkBackendHealth() async {
     if (paypalBackendUrl.isEmpty) {
-      throw Exception('يرجى ضبط رابط سيرفر PayPal من لوحة التحكم أولاً');
+      backendStatus = BackendStatus.notConfigured;
+      backendMessage = 'لم يتم ضبط رابط السيرفر بعد';
+      notifyListeners();
+      return false;
     }
-    final uri = Uri.parse('$paypalBackendUrl/api/paypal/create-order');
-    final client = HttpClient();
+    backendStatus = BackendStatus.checking;
+    backendMessage = 'جاري فحص الاتصال...';
+    notifyListeners();
     try {
-      final req = await client.postUrl(uri);
-      req.headers.contentType = ContentType.json;
-      if (appApiKey.isNotEmpty) {
-        req.headers.set('x-app-key', appApiKey);
+      final data = await api.get('/health');
+      final paypalOk = data['paypalConfigured'] == true;
+      paypalMode = data['mode']?.toString() ?? '';
+      backendStatus =
+          paypalOk ? BackendStatus.online : BackendStatus.degraded;
+      backendMessage = paypalOk
+          ? 'السيرفر متصل وخدمة PayPal جاهزة${paypalMode.isEmpty ? '' : ' ($paypalMode)'}'
+          : 'السيرفر متصل لكن مفاتيح PayPal غير مضبوطة عليه';
+      lastBackendError = null;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      backendStatus = BackendStatus.offline;
+      backendMessage = friendlyError(e);
+      lastBackendError = backendMessage;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// فحص الاتصال ثم سحب الأسعار والباقات (يُستدعى عند التشغيل وحفظ الرابط).
+  Future<bool> refreshBackend() async {
+    final healthy = await checkBackendHealth();
+    if (!healthy) return false;
+    return syncConfigFromBackend();
+  }
+
+  /// معرف المستخدم الحالي كما يُرسل للسيرفر (أحرف وأرقام ونقاط فقط).
+  String get currentUserId =>
+      registerOrGetUser(name: userName, phone: userPhone).uniqueIp;
+
+  // ─────────────────────── PayPal ───────────────────────
+  String? pendingOrderId;
+  int? pendingOrderCoins;
+  bool paymentInProgress = false;
+
+  Future<Map<String, dynamic>> createPayPalOrder(int coins) async {
+    if (!enablePayPal) {
+      throw const ApiException('الدفع عبر PayPal متوقف حالياً من الإدارة.');
+    }
+    if (paymentInProgress) {
+      throw const ApiException('هناك عملية دفع قيد التنفيذ، انتظر قليلاً.');
+    }
+    paymentInProgress = true;
+    notifyListeners();
+    try {
+      final data = await api.post('/api/paypal/create-order', {
+        'coins': coins,
+        'userId': currentUserId,
+      });
+      final orderId = data['orderId']?.toString() ?? '';
+      final approveUrl = data['approveUrl']?.toString() ?? '';
+      if (orderId.isEmpty || Uri.tryParse(approveUrl)?.hasScheme != true) {
+        throw const ApiException('وصل رد غير مكتمل من السيرفر عند إنشاء الطلب.');
       }
-      final currentUserId = registerOrGetUser(name: userName, phone: userPhone).uniqueIp;
-      req.write(jsonEncode({'coins': coins, 'userId': currentUserId}));
-      final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception(data['error'] ?? 'فشل إنشاء طلب PayPal');
-      }
+      pendingOrderId = orderId;
+      pendingOrderCoins = (data['coins'] as num?)?.toInt() ?? coins;
       return data;
     } finally {
-      client.close();
+      paymentInProgress = false;
+      notifyListeners();
     }
   }
 
   Future<Map<String, dynamic>> capturePayPalOrder(String orderId) async {
-    if (paypalBackendUrl.isEmpty) {
-      throw Exception('يرجى ضبط رابط سيرفر PayPal من لوحة التحكم أولاً');
+    if (paymentInProgress) {
+      throw const ApiException('جاري التحقق من الدفع، انتظر قليلاً.');
     }
-    final uri = Uri.parse('$paypalBackendUrl/api/paypal/capture-order');
-    final client = HttpClient();
+    paymentInProgress = true;
+    notifyListeners();
     try {
-      final req = await client.postUrl(uri);
-      req.headers.contentType = ContentType.json;
-      if (appApiKey.isNotEmpty) {
-        req.headers.set('x-app-key', appApiKey);
-      }
-      final currentUserId = registerOrGetUser(name: userName, phone: userPhone).uniqueIp;
-      req.write(jsonEncode({'orderId': orderId, 'userId': currentUserId}));
-      final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception(data['error'] ?? 'فشل تأكيد دفع PayPal');
-      }
+      final data = await api.post('/api/paypal/capture-order', {
+        'orderId': orderId,
+        'userId': currentUserId,
+      });
       if (data['status'] != 'COMPLETED') {
-        throw Exception('حالة الطلب ليست COMPLETED');
+        throw const ApiException('لم تكتمل عملية الدفع بعد.');
       }
       final credited = (data['coins'] as num?)?.toInt() ?? 0;
       if (credited > 0) {
         goldCoins += credited;
         totalPaypalOps++;
-        notifyListeners();
+        final rec = usersDb[currentUserId];
+        if (rec != null) rec.walletCoins = goldCoins;
       }
+      clearPendingOrder(notify: false);
       return data;
+    } on ApiException catch (e) {
+      // الطلب سبق احتسابه: لا نضيف العملات مرة ثانية ونزيل الطلب المعلّق.
+      if (e.code == ApiErrorCodes.alreadyCaptured) {
+        clearPendingOrder(notify: false);
+      }
+      rethrow;
     } finally {
-      client.close();
+      paymentInProgress = false;
+      notifyListeners();
     }
   }
+
+  void clearPendingOrder({bool notify = true}) {
+    pendingOrderId = null;
+    pendingOrderCoins = null;
+    if (notify) notifyListeners();
+  }
+
+  // ─────────────────── مزامنة الإعدادات ───────────────────
+  static const double usdToSar = 3.75;
+
   Future<bool> syncConfigFromBackend() async {
     if (paypalBackendUrl.isEmpty) {
+      lastBackendError = 'لم يتم ضبط رابط السيرفر بعد';
+      notifyListeners();
       return false;
     }
-    final uri = Uri.parse(paypalBackendUrl + '/api/config');
-    final client = HttpClient();
     try {
-      final req = await client.getUrl(uri);
-      if (appApiKey.isNotEmpty) {
-        req.headers.set('x-app-key', appApiKey);
-      }
-      final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        return false;
-      }
-      final data = jsonDecode(body) as Map<String, dynamic>;
+      final data = await api.get('/api/config');
       final rules = data['pricingRules'];
       if (rules is Map<String, dynamic>) {
         updatePricingRules(
@@ -303,77 +462,163 @@ class HarajState extends ChangeNotifier {
           featuredDays: (rules['featuredDurationDays'] as num?)?.toInt(),
         );
       }
-      final pkgs = data['packages'];
-      if (pkgs is Map<String, dynamic> && pkgs.isNotEmpty) {
-        final next = <CoinPkg>[];
-        for (final entry in pkgs.entries) {
-          final v = entry.value;
-          if (v is Map<String, dynamic>) {
-            final c = (v['coins'] as num?)?.toInt() ?? int.tryParse(entry.key) ?? 0;
-            final amtUsd = double.tryParse((v['amount'] ?? '').toString()) ?? 0;
-            if (c > 0 && amtUsd > 0) {
-              final sar = (amtUsd * 3.75).roundToDouble();
-              next.add(CoinPkg('باقة ' + c.toString() + ' عملة', c, 0, sar));
-            }
-          }
-        }
-        if (next.isNotEmpty) {
-          next.sort((a, b) => a.coins.compareTo(b.coins));
-          packages
-            ..clear()
-            ..addAll(next);
-          notifyListeners();
-        }
+      final next = parsePackagesFromServer(data['packages']);
+      if (next.isNotEmpty) {
+        packages
+          ..clear()
+          ..addAll(next);
       }
+      lastSyncAt = DateTime.now();
+      lastBackendError = null;
+      notifyListeners();
       return true;
-    } catch (_) {
+    } catch (e) {
+      lastBackendError = friendlyError(e);
+      notifyListeners();
       return false;
-    } finally {
-      client.close();
     }
   }
 
+  /// يحوّل باقات السيرفر ({"50": {coins, amount, currency}}) إلى باقات التطبيق.
+  static List<CoinPkg> parsePackagesFromServer(Object? raw) {
+    final next = <CoinPkg>[];
+    if (raw is! Map) return next;
+    for (final entry in raw.entries) {
+      final v = entry.value;
+      if (v is! Map) continue;
+      final c = (v['coins'] as num?)?.toInt() ??
+          int.tryParse(entry.key.toString()) ??
+          0;
+      final usd = double.tryParse((v['amount'] ?? '').toString()) ?? 0;
+      if (c > 0 && usd > 0) {
+        final sar = (usd * usdToSar * 100).roundToDouble() / 100;
+        next.add(CoinPkg('باقة $c عملة', c, 0, sar, usd: usd));
+      }
+    }
+    next.sort((a, b) => a.coins.compareTo(b.coins));
+    return next;
+  }
+
   Future<bool> pushConfigToBackend() async {
-    if (paypalBackendUrl.isEmpty || adminApiKey.isEmpty) {
+    if (paypalBackendUrl.isEmpty) {
+      lastBackendError = 'لم يتم ضبط رابط السيرفر بعد';
+      notifyListeners();
       return false;
     }
-    final uri = Uri.parse(paypalBackendUrl + '/api/admin/config');
-    final client = HttpClient();
+    if (adminApiKey.isEmpty) {
+      lastBackendError = 'أدخل مفتاح ADMIN_API_KEY في لوحة التحكم أولاً';
+      notifyListeners();
+      return false;
+    }
     try {
-      final req = await client.putUrl(uri);
-      req.headers.contentType = ContentType.json;
-      req.headers.set('x-admin-key', adminApiKey);
       final pkgMap = <String, dynamic>{};
       for (final p in packages) {
         if (p.coins <= 0 || p.priceSar <= 0) {
           continue;
         }
-        final usd = p.priceSar / 3.75;
+        final usd = p.usdAmount;
         pkgMap[p.coins.toString()] = {
           'coins': p.coins,
           'amount': (usd < 0.01 ? 0.01 : usd).toStringAsFixed(2),
           'currency': 'USD',
         };
       }
-      final payload = {
-        'packages': pkgMap,
-        'pricingRules': {
-          'auctionEntryFeeCoins': auctionEntryFeeCoins,
-          'standardAdCostCoins': standardAdCostCoins,
-          'featuredAdCostCoins': featuredAdCostCoins,
-          'adDurationDays': adDurationDays,
-          'featuredDurationDays': featuredDurationDays,
+      await api.put(
+        '/api/admin/config',
+        {
+          'packages': pkgMap,
+          'pricingRules': {
+            'auctionEntryFeeCoins': auctionEntryFeeCoins,
+            'standardAdCostCoins': standardAdCostCoins,
+            'featuredAdCostCoins': featuredAdCostCoins,
+            'adDurationDays': adDurationDays,
+            'featuredDurationDays': featuredDurationDays,
+          },
         },
-      };
-      req.write(jsonEncode(payload));
-      final res = await req.close();
-      await res.transform(utf8.decoder).join();
-      return res.statusCode >= 200 && res.statusCode < 300;
-    } catch (_) {
+        admin: true,
+      );
+      lastSyncAt = DateTime.now();
+      lastBackendError = null;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      lastBackendError = friendlyError(e);
+      notifyListeners();
       return false;
-    } finally {
-      client.close();
     }
+  }
+
+  // ─────────────────── الحفظ المحلي ───────────────────
+  LocalStore? _store;
+  Timer? _persistTimer;
+
+  /// يربط التخزين المحلي ويستعيد آخر حالة محفوظة.
+  Future<void> attachStore(LocalStore store) async {
+    _store = store;
+    if (!store.isReady) return;
+    final mode = store.getString(_Keys.themeMode);
+    themeMode = ThemeMode.values.firstWhere(
+      (m) => m.name == mode,
+      orElse: () => themeMode,
+    );
+    themePresetId = ThemePreset.byId(store.getString(_Keys.themePreset)).id;
+    final url = store.getString(_Keys.backendUrl) ?? '';
+    if (url.isNotEmpty) {
+      try {
+        paypalBackendUrl = ApiClient.normalizeBaseUrl(url);
+        backendStatus = BackendStatus.checking;
+        backendMessage = 'جاري فحص الاتصال...';
+      } on ApiException {
+        paypalBackendUrl = '';
+      }
+    }
+    appApiKey = store.getString(_Keys.appKey) ?? appApiKey;
+    goldCoins = store.getInt(_Keys.goldCoins) ?? goldCoins;
+    totalPaypalOps = store.getInt(_Keys.paypalOps) ?? totalPaypalOps;
+    isLoggedIn = store.getBool(_Keys.loggedIn) ?? isLoggedIn;
+    isGuest = store.getBool(_Keys.guest) ?? isGuest;
+    userName = store.getString(_Keys.userName) ?? userName;
+    userPhone = store.getString(_Keys.userPhone) ?? userPhone;
+    pendingOrderId = store.getString(_Keys.pendingOrderId);
+    pendingOrderCoins = store.getInt(_Keys.pendingOrderCoins);
+    if (pendingOrderId == null) pendingOrderCoins = null;
+    notifyListeners();
+    if (paypalBackendUrl.isNotEmpty) {
+      unawaited(refreshBackend());
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    if (_store == null) return;
+    _persistTimer?.cancel();
+    _persistTimer = Timer(const Duration(milliseconds: 400), _persistNow);
+  }
+
+  Future<void> _persistNow() async {
+    final store = _store;
+    if (store == null) return;
+    await store.writeAll({
+      _Keys.themeMode: themeMode.name,
+      _Keys.themePreset: themePresetId,
+      _Keys.backendUrl: paypalBackendUrl,
+      _Keys.appKey: appApiKey,
+      _Keys.goldCoins: goldCoins,
+      _Keys.paypalOps: totalPaypalOps,
+      _Keys.loggedIn: isLoggedIn,
+      _Keys.guest: isGuest,
+      _Keys.userName: userName,
+      _Keys.userPhone: userPhone,
+      _Keys.pendingOrderId: pendingOrderId,
+      _Keys.pendingOrderCoins: pendingOrderCoins,
+    });
+  }
+
+  @override
+  void dispose() {
+    _persistTimer?.cancel();
+    super.dispose();
   }
 
   bool enableAuctions = true,
@@ -460,7 +705,9 @@ class HarajState extends ChangeNotifier {
   void updateCoinPackage(int index, int coins, double sarPrice, String badge) {
     if (index < 0 || index >= packages.length) return;
     final p = packages[index];
+    if (coins <= 0 || sarPrice <= 0) return;
     p.coins = coins;
+    if (p.priceSar != sarPrice) p.usd = null;
     p.priceSar = sarPrice;
     p.badge = badge.trim();
     p.title = 'باقة $coins عملة';
@@ -658,10 +905,12 @@ class HarajState extends ChangeNotifier {
     const ChatItem('تمام، أنا في الطريق إليك الآن.', true, '10:30 ص'),
   ];
 
+  // مطابقة لباقات السيرفر الافتراضية حتى تعمل قبل أول مزامنة.
   final List<CoinPkg> packages = [
-    CoinPkg('باقة 200 عملة', 200, 0, 19),
-    CoinPkg('باقة 500 عملة', 500, 50, 49),
-    CoinPkg('باقة 1,200 عملة', 1200, 150, 99),
+    CoinPkg('باقة 50 عملة', 50, 0, 18.75, usd: 5.00),
+    CoinPkg('باقة 150 عملة', 150, 0, 48.75, usd: 13.00),
+    CoinPkg('باقة 400 عملة', 400, 0, 120, usd: 32.00, badge: 'الأكثر طلباً'),
+    CoinPkg('باقة 1000 عملة', 1000, 0, 270, usd: 72.00, badge: 'الأوفر'),
   ];
 
   final List<KycItem> kycQueue = [
@@ -887,25 +1136,21 @@ class HarajState extends ChangeNotifier {
 }
 
 class HarajSaudiApp extends StatefulWidget {
-  const HarajSaudiApp({super.key});
+  final HarajState? state;
+  const HarajSaudiApp({super.key, this.state});
   @override
   State<HarajSaudiApp> createState() => _HarajSaudiAppState();
 }
 
 class _HarajSaudiAppState extends State<HarajSaudiApp> {
-  final HarajState state = HarajState();
+  late final HarajState state = widget.state ?? HarajState();
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
-        final scheme = ColorScheme.fromSeed(
-          seedColor: state.primaryColor,
-          primary: state.primaryColor,
-          secondary: AppColors.gold,
-          surface: AppColors.surface,
-        );
+        final preset = state.themePreset;
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'حراج السعودية',
@@ -916,52 +1161,11 @@ class _HarajSaudiAppState extends State<HarajSaudiApp> {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: scheme,
-            scaffoldBackgroundColor: AppColors.surface,
-            appBarTheme: const AppBarTheme(
-              centerTitle: true,
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            cardTheme: CardThemeData(
-              color: AppColors.card,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: const BorderSide(color: AppColors.border),
-              ),
-            ),
-            inputDecorationTheme: InputDecorationTheme(
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.6),
-              ),
-            ),
-            filledButtonTheme: FilledButtonThemeData(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-          ),
+          theme: AppTheme.build(preset, Brightness.light),
+          darkTheme: AppTheme.build(preset, Brightness.dark),
+          themeMode: state.themeMode,
+          themeAnimationDuration: const Duration(milliseconds: 320),
+          themeAnimationCurve: Curves.easeOutCubic,
           builder: (context, child) => Directionality(
             textDirection: TextDirection.rtl,
             child: child ?? const SizedBox.shrink(),
@@ -971,6 +1175,42 @@ class _HarajSaudiAppState extends State<HarajSaudiApp> {
       },
     );
   }
+}
+
+/// مسار صفحة يُعاد بناؤها تلقائياً عند أي تغيير في الحالة،
+/// حتى تبقى الصفحات المفتوحة فوق بعضها مرتبطة بالبيانات الحية.
+Route<T> stateRoute<T>(HarajState st, Widget Function() page) {
+  return MaterialPageRoute<T>(
+    builder: (_) => ListenableBuilder(
+      listenable: st,
+      builder: (context, _) => page(),
+    ),
+  );
+}
+
+/// رسالة سريعة موحدة الشكل (نجاح/خطأ) في أسفل الشاشة.
+void showAppSnack(BuildContext context, String message, {bool error = false}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  final p = context.palette;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        backgroundColor: error ? p.danger : null,
+        content: Row(
+          children: [
+            Icon(
+              error ? Icons.error_outline_rounded : Icons.check_circle_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
+          ],
+        ),
+      ),
+    );
 }
 
 class NetworkPhoto extends StatelessWidget {
@@ -1001,14 +1241,14 @@ class NetworkPhoto extends StatelessWidget {
         return Container(
           height: height,
           width: width,
-          color: const Color(0xFFE2ECE8),
-          child: const Center(
+          color: context.palette.border.withValues(alpha: 0.5),
+          child: Center(
             child: SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2.2,
-                color: AppColors.primary,
+                color: context.palette.primary,
               ),
             ),
           ),
@@ -1017,9 +1257,9 @@ class NetworkPhoto extends StatelessWidget {
       errorBuilder: (context, _, __) => Container(
         height: height,
         width: width,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [AppColors.primaryDark, AppColors.primaryLight],
+            colors: [context.palette.primaryDark, context.palette.primaryLight],
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
           ),
@@ -1036,16 +1276,43 @@ class NetworkPhoto extends StatelessWidget {
   }
 }
 
+/// يحوّل الأرقام العربية الهندية (٠١٢...) إلى أرقام لاتينية قبل التحويل لرقم.
+String _normalizeDigits(String input) {
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  final b = StringBuffer();
+  for (final ch in input.split('')) {
+    final i = arabic.indexOf(ch);
+    final j = persian.indexOf(ch);
+    if (i >= 0) {
+      b.write(i);
+    } else if (j >= 0) {
+      b.write(j);
+    } else if (ch == '٫') {
+      b.write('.');
+    } else {
+      b.write(ch);
+    }
+  }
+  return b.toString();
+}
+
 String formatSar(double price) {
-  final intVal = price.toInt();
-  final str = intVal.toString();
+  if (price.isNaN || price.isInfinite) return '— ر.س';
+  final negative = price < 0;
+  final cents = (price.abs() * 100).round();
+  final str = (cents ~/ 100).toString();
+  final fraction = cents % 100;
   final buffer = StringBuffer();
   for (int i = 0; i < str.length; i++) {
     final fromEnd = str.length - i;
     buffer.write(str[i]);
     if (fromEnd > 1 && fromEnd % 3 == 1) buffer.write(',');
   }
-  return '${buffer.toString()} ر.س';
+  if (fraction != 0) {
+    buffer.write('.${fraction.toString().padLeft(2, '0')}');
+  }
+  return '${negative ? '-' : ''}${buffer.toString()} ر.س';
 }
 
 class LoginPage extends StatefulWidget {
@@ -1060,6 +1327,28 @@ class _LoginPageState extends State<LoginPage> {
       TextEditingController(text: widget.st.userName);
   late final TextEditingController phoneCtrl =
       TextEditingController(text: widget.st.userPhone);
+
+  @override
+  void dispose() {
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = nameCtrl.text.trim();
+    final phone = phoneCtrl.text.replaceAll(RegExp(r'[\s-]'), '');
+    if (name.length < 2) {
+      showAppSnack(context, 'أدخل اسمك الكامل', error: true);
+      return;
+    }
+    // يقبل 05xxxxxxxx أو 5xxxxxxxx أو +9665xxxxxxxx أو 009665xxxxxxxx
+    if (!RegExp(r'^(?:\+966|00966|0)?5\d{8}$').hasMatch(phone)) {
+      showAppSnack(context, 'رقم الجوال غير صحيح. مثال: 0551234567', error: true);
+      return;
+    }
+    widget.st.login(name, phoneCtrl.text.trim());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1077,8 +1366,8 @@ class _LoginPageState extends State<LoginPage> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  AppColors.primaryDark.withValues(alpha: 0.55),
-                  AppColors.primaryDark.withValues(alpha: 0.88),
+                  context.palette.primaryDark.withValues(alpha: 0.55),
+                  context.palette.primaryDark.withValues(alpha: 0.88),
                   const Color(0xFF042F2E).withValues(alpha: 0.96),
                 ],
               ),
@@ -1134,7 +1423,7 @@ class _LoginPageState extends State<LoginPage> {
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.96),
+                          color: context.palette.card.withValues(alpha: 0.97),
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
@@ -1147,12 +1436,12 @@ class _LoginPageState extends State<LoginPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
+                            Text(
                               'تسجيل الدخول السريع',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.ink,
+                                color: context.palette.ink,
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -1174,8 +1463,7 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             const SizedBox(height: 18),
                             FilledButton.icon(
-                              onPressed: () => widget.st.login(
-                                  nameCtrl.text.trim(), phoneCtrl.text.trim()),
+                              onPressed: _submit,
                               icon: const Icon(Icons.login_rounded),
                               label: const Text(
                                 'دخول إلى السوق',
@@ -1187,9 +1475,9 @@ class _LoginPageState extends State<LoginPage> {
                             OutlinedButton(
                               onPressed: widget.st.loginAsGuest,
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.primary,
-                                side: const BorderSide(
-                                    color: AppColors.primary),
+                                foregroundColor: context.palette.primary,
+                                side: BorderSide(
+                                    color: context.palette.primary),
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
@@ -1233,14 +1521,14 @@ class _MainShellState extends State<MainShell> {
     ];
     return Scaffold(
       body: widget.st.maintenanceMode
-          ? const Center(
+          ? Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.build_circle_outlined,
-                        size: 64, color: AppColors.primary),
+                        size: 64, color: context.palette.primary),
                     SizedBox(height: 12),
                     Text('الموقع في وضع الصيانة حالياً',
                         style: TextStyle(
@@ -1252,32 +1540,30 @@ class _MainShellState extends State<MainShell> {
           : pages[idx],
       bottomNavigationBar: NavigationBar(
         selectedIndex: idx,
-        backgroundColor: Colors.white,
-        indicatorColor: AppColors.primary.withValues(alpha: 0.14),
         onDestinationSelected: (i) => setState(() => idx = i),
-        destinations: const [
+        destinations: [
           NavigationDestination(
               icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded, color: AppColors.primary),
+              selectedIcon: Icon(Icons.home_rounded, color: context.palette.primary),
               label: 'الرئيسية'),
           NavigationDestination(
               icon: Icon(Icons.gavel_outlined),
-              selectedIcon: Icon(Icons.gavel_rounded, color: AppColors.primary),
+              selectedIcon: Icon(Icons.gavel_rounded, color: context.palette.primary),
               label: 'المزاد'),
           NavigationDestination(
               icon: Icon(Icons.add_circle_outline_rounded),
               selectedIcon:
-                  Icon(Icons.add_circle_rounded, color: AppColors.primary),
+                  Icon(Icons.add_circle_rounded, color: context.palette.primary),
               label: 'أضف إعلان'),
           NavigationDestination(
               icon: Icon(Icons.chat_bubble_outline_rounded),
               selectedIcon:
-                  Icon(Icons.chat_bubble_rounded, color: AppColors.primary),
+                  Icon(Icons.chat_bubble_rounded, color: context.palette.primary),
               label: 'الرسائل'),
           NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon:
-                  Icon(Icons.person_rounded, color: AppColors.primary),
+                  Icon(Icons.person_rounded, color: context.palette.primary),
               label: 'حسابي'),
         ],
       ),
@@ -1300,10 +1586,7 @@ class HomePage extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
           final govs = st.geo[r]?.keys.toList() ?? [];
@@ -1322,7 +1605,7 @@ class HomePage extends StatelessWidget {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.border,
+                      color: context.palette.border,
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
@@ -1430,12 +1713,12 @@ class HomePage extends StatelessWidget {
       slivers: [
         SliverToBoxAdapter(
           child: Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  AppColors.primaryDark,
-                  AppColors.primary,
-                  AppColors.primaryLight
+                  context.palette.primaryDark,
+                  context.palette.primary,
+                  context.palette.primaryLight
                 ],
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
@@ -1481,19 +1764,19 @@ class HomePage extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: AppColors.goldLight,
+                            color: context.palette.goldLight,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.monetization_on_rounded,
-                                  color: AppColors.gold, size: 16),
+                              Icon(Icons.monetization_on_rounded,
+                                  color: context.palette.gold, size: 16),
                               const SizedBox(width: 4),
                               Text(
                                 '${st.goldCoins}',
-                                style: const TextStyle(
-                                    color: AppColors.gold,
+                                style: TextStyle(
+                                    color: context.palette.gold,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13),
                               ),
@@ -1510,12 +1793,12 @@ class HomePage extends StatelessWidget {
                             onChanged: st.setQuery,
                             decoration: InputDecoration(
                               hintText: 'ابحث عن سيارة، شقة، جوال...',
-                              prefixIcon: const Icon(Icons.search_rounded,
-                                  color: AppColors.primary),
+                              prefixIcon: Icon(Icons.search_rounded,
+                                  color: context.palette.primary),
                               contentPadding:
                                   const EdgeInsets.symmetric(vertical: 12),
                               filled: true,
-                              fillColor: Colors.white,
+                              fillColor: context.palette.card,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(16),
                                 borderSide: BorderSide.none,
@@ -1567,8 +1850,8 @@ class HomePage extends StatelessWidget {
                         begin: Alignment.centerRight,
                         end: Alignment.centerLeft,
                         colors: [
-                          AppColors.primaryDark.withValues(alpha: 0.9),
-                          AppColors.primaryDark.withValues(alpha: 0.35),
+                          context.palette.primaryDark.withValues(alpha: 0.9),
+                          context.palette.primaryDark.withValues(alpha: 0.35),
                         ],
                       ),
                     ),
@@ -1586,7 +1869,7 @@ class HomePage extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: AppColors.gold,
+                            color: context.palette.gold,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Text('عروض مميزة اليوم',
@@ -1646,10 +1929,10 @@ class HomePage extends StatelessWidget {
               children: [
                 Text(
                   'الإعلانات المتاحة (${items.length})',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.ink),
+                      color: context.palette.ink),
                 ),
                 if (st.useGeoFilter ||
                     st.catId != 'all' ||
@@ -1666,7 +1949,7 @@ class HomePage extends StatelessWidget {
           ),
         ),
         if (items.isEmpty)
-          const SliverFillRemaining(
+          SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
               child: Padding(
@@ -1675,10 +1958,10 @@ class HomePage extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.search_off_rounded,
-                        size: 56, color: AppColors.muted),
+                        size: 56, color: context.palette.muted),
                     SizedBox(height: 10),
                     Text('لا توجد إعلانات مطابقة لخيارات البحث الحالية',
-                        style: TextStyle(color: AppColors.muted, fontSize: 15)),
+                        style: TextStyle(color: context.palette.muted, fontSize: 15)),
                   ],
                 ),
               ),
@@ -1694,9 +1977,7 @@ class HomePage extends StatelessWidget {
                 item: items[i],
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => ListingDetailPage(st, items[i]),
-                  ),
+                  stateRoute(st, () => ListingDetailPage(st, items[i])),
                 ),
               ),
             ),
@@ -1724,7 +2005,7 @@ class _CategoryChip extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Material(
-        color: selected ? AppColors.primary : Colors.white,
+        color: selected ? context.palette.primary : context.palette.card,
         borderRadius: BorderRadius.circular(24),
         child: InkWell(
           onTap: onTap,
@@ -1734,7 +2015,7 @@ class _CategoryChip extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: selected ? AppColors.primary : AppColors.border,
+                color: selected ? context.palette.primary : context.palette.border,
               ),
             ),
             child: Row(
@@ -1742,14 +2023,14 @@ class _CategoryChip extends StatelessWidget {
               children: [
                 Icon(icon,
                     size: 16,
-                    color: selected ? Colors.white : AppColors.primary),
+                    color: selected ? Colors.white : context.palette.primary),
                 const SizedBox(width: 6),
                 Text(
                   label,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : AppColors.ink,
+                    color: selected ? Colors.white : context.palette.ink,
                   ),
                 ),
               ],
@@ -1808,7 +2089,7 @@ class ListingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.palette.card,
       borderRadius: BorderRadius.circular(20),
       elevation: 0,
       child: InkWell(
@@ -1817,7 +2098,7 @@ class ListingCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: context.palette.border),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.04),
@@ -1860,21 +2141,21 @@ class ListingCard extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         if (item.isFeatured)
-                          const _Badge(
+                          _Badge(
                               label: 'مميز',
-                              color: AppColors.gold,
+                              color: context.palette.gold,
                               icon: Icons.star_rounded),
                         if (item.isAuction)
-                          const _Badge(
+                          _Badge(
                               label: 'مزاد',
-                              color: AppColors.danger,
+                              color: context.palette.danger,
                               icon: Icons.gavel_rounded),
                         if (item.isRental)
                           _Badge(
                               label: item.rentalPeriod.isNotEmpty
                                   ? 'إيجار ${item.rentalPeriod}'
                                   : 'إيجار',
-                              color: AppColors.primaryLight,
+                              color: context.palette.primaryLight,
                               icon: Icons.apartment_rounded),
                       ],
                     ),
@@ -1886,7 +2167,7 @@ class ListingCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryDark.withValues(alpha: 0.92),
+                        color: context.palette.primaryDark.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -1931,38 +2212,38 @@ class ListingCard extends StatelessWidget {
                       item.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
+                        color: context.palette.ink,
                         height: 1.3,
                       ),
                     ),
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        const Icon(Icons.location_on_outlined,
-                            size: 16, color: AppColors.primary),
+                        Icon(Icons.location_on_outlined,
+                            size: 16, color: context.palette.primary),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             '${item.gov} • ${item.district}',
-                            style: const TextStyle(
-                                color: AppColors.muted, fontSize: 13),
+                            style: TextStyle(
+                                color: context.palette.muted, fontSize: 13),
                           ),
                         ),
                         Icon(
                           Icons.verified_rounded,
                           size: 16,
                           color: item.sellerVerified
-                              ? AppColors.verifiedBlue
-                              : AppColors.muted,
+                              ? context.palette.verifiedBlue
+                              : context.palette.muted,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           item.seller,
-                          style: const TextStyle(
-                            color: AppColors.ink,
+                          style: TextStyle(
+                            color: context.palette.ink,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -2010,10 +2291,11 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
         actions: [
           IconButton(
             icon: const Icon(Icons.share_outlined),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('تم نسخ رابط الإعلان')),
-              );
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(
+                  text: 'حراج السعودية — ${widget.item.title} (${formatSar(widget.item.priceSar)})'));
+              if (!context.mounted) return;
+              showAppSnack(context, 'تم نسخ بيانات الإعلان للمشاركة');
             },
           ),
         ],
@@ -2043,21 +2325,21 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   spacing: 6,
                   children: [
                     if (item.isFeatured)
-                      const _Badge(
+                      _Badge(
                           label: 'مميز',
-                          color: AppColors.gold,
+                          color: context.palette.gold,
                           icon: Icons.star_rounded),
                     if (item.isAuction)
-                      const _Badge(
+                      _Badge(
                           label: 'مزاد',
-                          color: AppColors.danger,
+                          color: context.palette.danger,
                           icon: Icons.gavel_rounded),
                     if (item.isRental)
                       _Badge(
                           label: item.rentalPeriod.isNotEmpty
                               ? 'إيجار ${item.rentalPeriod}'
                               : 'إيجار',
-                          color: AppColors.primaryLight,
+                          color: context.palette.primaryLight,
                           icon: Icons.apartment_rounded),
                   ],
                 ),
@@ -2101,8 +2383,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: i == _current
-                            ? AppColors.primary
-                            : AppColors.border,
+                            ? context.palette.primary
+                            : context.palette.border,
                         width: i == _current ? 2.2 : 1,
                       ),
                     ),
@@ -2119,10 +2401,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               children: [
                 Text(
                   item.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
+                    color: context.palette.ink,
                     height: 1.35,
                   ),
                 ),
@@ -2131,23 +2413,23 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.08),
+                    color: context.palette.primary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.payments_outlined,
-                          color: AppColors.primary),
+                      Icon(Icons.payments_outlined,
+                          color: context.palette.primary),
                       const SizedBox(width: 8),
                       Text(
                         item.isRental && item.rentalPeriod.isNotEmpty
                             ? '${formatSar(item.priceSar)} / ${item.rentalPeriod}'
                             : formatSar(item.priceSar),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
+                          color: context.palette.primary,
                         ),
                       ),
                     ],
@@ -2161,9 +2443,9 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       children: [
                         CircleAvatar(
                           radius: 24,
-                          backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                          child: const Icon(Icons.storefront_rounded,
-                              color: AppColors.primary),
+                          backgroundColor: context.palette.primary.withValues(alpha: 0.12),
+                          child: Icon(Icons.storefront_rounded,
+                              color: context.palette.primary),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -2178,17 +2460,17 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                                           fontSize: 15)),
                                   if (item.sellerVerified) ...[
                                     const SizedBox(width: 4),
-                                    const Icon(Icons.verified_rounded,
+                                    Icon(Icons.verified_rounded,
                                         size: 16,
-                                        color: AppColors.verifiedBlue),
+                                        color: context.palette.verifiedBlue),
                                   ],
                                 ],
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 '${item.region} • ${item.gov} • ${item.district}',
-                                style: const TextStyle(
-                                    color: AppColors.muted, fontSize: 13),
+                                style: TextStyle(
+                                    color: context.palette.muted, fontSize: 13),
                               ),
                             ],
                           ),
@@ -2204,8 +2486,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                 const SizedBox(height: 8),
                 Text(
                   item.description,
-                  style: const TextStyle(
-                      fontSize: 15, color: AppColors.ink, height: 1.6),
+                  style: TextStyle(
+                      fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
                 const SizedBox(height: 18),
                 Row(
@@ -2214,12 +2496,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       child: OutlinedButton.icon(
                         onPressed: () {
                           final ok = widget.st.bumpListing(item);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(ok
-                                  ? 'تم رفع الإعلان للأعلى'
-                                  : 'رصيد العملات غير كافٍ'),
-                            ),
+                          showAppSnack(
+                            context,
+                            ok
+                                ? 'تم رفع الإعلان للأعلى'
+                                : 'رصيد العملات غير كافٍ (تحتاج ${widget.st.bumpCost} عملة)',
+                            error: !ok,
                           );
                         },
                         icon: const Icon(Icons.arrow_upward_rounded),
@@ -2230,17 +2512,20 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () {
+                          final already = item.isFeatured;
                           final ok = widget.st.featureListing(item);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(ok
-                                  ? 'تم تمييز الإعلان بنجاح'
-                                  : 'رصيد العملات غير كافٍ'),
-                            ),
+                          showAppSnack(
+                            context,
+                            already
+                                ? 'الإعلان مميز بالفعل'
+                                : ok
+                                    ? 'تم تمييز الإعلان بنجاح'
+                                    : 'رصيد العملات غير كافٍ (تحتاج ${widget.st.featureCost} عملة)',
+                            error: !ok,
                           );
                         },
-                        icon: const Icon(Icons.star_outline_rounded,
-                            color: AppColors.gold),
+                        icon: Icon(Icons.star_outline_rounded,
+                            color: context.palette.gold),
                         label: Text('تمييز (${widget.st.featureCost})'),
                       ),
                     ),
@@ -2254,9 +2539,9 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: AppColors.border)),
+          decoration: BoxDecoration(
+            color: context.palette.card,
+            border: Border(top: BorderSide(color: context.palette.border)),
           ),
           child: Row(
             children: [
@@ -2264,7 +2549,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                 child: FilledButton.icon(
                   onPressed: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => ChatPage(widget.st)),
+                    stateRoute(widget.st, () => ChatPage(widget.st)),
                   ),
                   icon: const Icon(Icons.chat_rounded),
                   label: const Text('مراسلة البائع'),
@@ -2275,10 +2560,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                 Expanded(
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.danger),
+                        backgroundColor: context.palette.danger),
                     onPressed: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => AuctionPage(widget.st)),
+                      stateRoute(widget.st, () => AuctionPage(widget.st)),
                     ),
                     icon: const Icon(Icons.gavel_rounded),
                     label: const Text('دخول المزاد'),
@@ -2343,7 +2628,7 @@ class _AuctionPageState extends State<AuctionPage> {
                   child: _Badge(
                     label:
                         '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}',
-                    color: AppColors.danger,
+                    color: context.palette.danger,
                     icon: Icons.timer_outlined,
                   ),
                 ),
@@ -2363,16 +2648,16 @@ class _AuctionPageState extends State<AuctionPage> {
                   const SizedBox(height: 8),
                   Text(
                     'أعلى سومة حالية: ${formatSar(widget.st.auctionBid)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
+                      color: context.palette.primary,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'رسوم المشاركة في المزاد: ${widget.st.auctionEntryFeeCoins} عملة',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black54),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.palette.muted),
                   ),
                   const SizedBox(height: 14),
                   Row(
@@ -2382,13 +2667,17 @@ class _AuctionPageState extends State<AuctionPage> {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: FilledButton(
                             onPressed: () {
+                              if (secs <= 0) {
+                                showAppSnack(context, 'انتهى وقت المزاد', error: true);
+                                return;
+                              }
                               final ok = widget.st.placeBid(inc);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(ok
-                                      ? 'تم تسجيل مزايدتك بنجاح'
-                                      : 'يجب توثيق الهوية للمزايدة'),
-                                ),
+                              showAppSnack(
+                                context,
+                                ok
+                                    ? 'تم تسجيل مزايدتك بنجاح'
+                                    : 'يجب توثيق الهوية للمزايدة',
+                                error: !ok,
                               );
                             },
                             child: Text('+${inc.toInt()}'),
@@ -2408,17 +2697,17 @@ class _AuctionPageState extends State<AuctionPage> {
           ...widget.st.bids.map(
             (b) => Card(
               child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: AppColors.surface,
-                  child: Icon(Icons.gavel_rounded, color: AppColors.primary),
+                leading: CircleAvatar(
+                  backgroundColor: context.palette.surface,
+                  child: Icon(Icons.gavel_rounded, color: context.palette.primary),
                 ),
                 title: Text(b.name,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(b.time),
                 trailing: Text(
                   formatSar(b.amount),
-                  style: const TextStyle(
-                      color: AppColors.primary, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                      color: context.palette.primary, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -2445,6 +2734,13 @@ class _AddListingPageState extends State<AddListingPage> {
   String rentalPeriod = '';
   bool isAuction = false;
   bool isFeatured = false;
+
+  @override
+  void dispose() {
+    titleCtrl.dispose();
+    priceCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2508,12 +2804,16 @@ class _AddListingPageState extends State<AddListingPage> {
           FilledButton.icon(
             onPressed: () {
               final title = titleCtrl.text.trim();
-              final price = double.tryParse(priceCtrl.text.trim()) ?? 0;
-              if (title.isEmpty || price <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('الرجاء إدخال العنوان والسعر بشكل صحيح')),
-                );
+              final price = double.tryParse(
+                      _normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
+                  0;
+              if (title.length < 4) {
+                showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)',
+                    error: true);
+                return;
+              }
+              if (price <= 0 || price > 100000000) {
+                showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
                 return;
               }
               final ok = widget.st.addListing(
@@ -2528,14 +2828,23 @@ class _AddListingPageState extends State<AddListingPage> {
                     : '',
               );
               if (!ok) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('رصيد العملات لا يكفي لتمييز الإعلان')),
+                final need = isFeatured
+                    ? widget.st.featuredAdCostCoins
+                    : widget.st.standardAdCostCoins;
+                showAppSnack(
+                  context,
+                  'رصيدك ${widget.st.goldCoins} عملة ولا يكفي — تحتاج $need عملة للنشر',
+                  error: true,
                 );
                 return;
               }
               titleCtrl.clear();
               priceCtrl.clear();
+              setState(() {
+                isAuction = false;
+                isFeatured = false;
+              });
+              showAppSnack(context, 'تم نشر إعلانك بنجاح');
               widget.onAdded();
             },
             icon: const Icon(Icons.publish_rounded),
@@ -2556,6 +2865,29 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage> {
   final msgCtrl = TextEditingController();
+  final scrollCtrl = ScrollController();
+
+  @override
+  void dispose() {
+    msgCtrl.dispose();
+    scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final text = msgCtrl.text.trim();
+    if (text.isEmpty) return;
+    widget.st.sendMessage(text);
+    msgCtrl.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!scrollCtrl.hasClients) return;
+      scrollCtrl.animateTo(
+        scrollCtrl.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2565,6 +2897,7 @@ class _ChatPageState extends State<ChatPage> {
         children: [
           Expanded(
             child: ListView.builder(
+              controller: scrollCtrl,
               padding: const EdgeInsets.all(14),
               itemCount: widget.st.messages.length,
               itemBuilder: (_, i) {
@@ -2578,10 +2911,10 @@ class _ChatPageState extends State<ChatPage> {
                         horizontal: 14, vertical: 10),
                     constraints: const BoxConstraints(maxWidth: 280),
                     decoration: BoxDecoration(
-                      color: m.isMe ? AppColors.primary : Colors.white,
+                      color: m.isMe ? context.palette.primary : context.palette.card,
                       borderRadius: BorderRadius.circular(16),
                       border:
-                          m.isMe ? null : Border.all(color: AppColors.border),
+                          m.isMe ? null : Border.all(color: context.palette.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2590,8 +2923,8 @@ class _ChatPageState extends State<ChatPage> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.location_on_rounded,
-                                  color: AppColors.danger, size: 18),
+                              Icon(Icons.location_on_rounded,
+                                  color: context.palette.danger, size: 18),
                               const SizedBox(width: 4),
                               Text(m.locationLabel ?? '',
                                   style: const TextStyle(
@@ -2602,14 +2935,14 @@ class _ChatPageState extends State<ChatPage> {
                         Text(
                           m.text,
                           style: TextStyle(
-                              color: m.isMe ? Colors.white : AppColors.ink),
+                              color: m.isMe ? Colors.white : context.palette.ink),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           m.time,
                           style: TextStyle(
                               fontSize: 10,
-                              color: m.isMe ? Colors.white70 : AppColors.muted),
+                              color: m.isMe ? Colors.white70 : context.palette.muted),
                         ),
                       ],
                     ),
@@ -2626,6 +2959,8 @@ class _ChatPageState extends State<ChatPage> {
                   Expanded(
                     child: TextField(
                       controller: msgCtrl,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
                       decoration:
                           const InputDecoration(hintText: 'اكتب رسالتك...'),
                     ),
@@ -2633,11 +2968,8 @@ class _ChatPageState extends State<ChatPage> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     style: IconButton.styleFrom(
-                        backgroundColor: AppColors.primary),
-                    onPressed: () {
-                      widget.st.sendMessage(msgCtrl.text);
-                      msgCtrl.clear();
-                    },
+                        backgroundColor: context.palette.primary),
+                    onPressed: _send,
                     icon: const Icon(Icons.send_rounded, color: Colors.white),
                   ),
                 ],
@@ -2654,8 +2986,18 @@ class ProfilePage extends StatelessWidget {
   final HarajState st;
   const ProfilePage(this.st, {super.key});
 
+  String _themeSummary() {
+    final mode = switch (st.themeMode) {
+      ThemeMode.light => 'فاتح',
+      ThemeMode.dark => 'داكن',
+      ThemeMode.system => 'تلقائي',
+    };
+    return '${st.themePreset.name} • $mode';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
       appBar: AppBar(title: const Text('حسابي والمحفظة')),
       body: ListView(
@@ -2663,18 +3005,39 @@ class ProfilePage extends StatelessWidget {
         children: [
           Card(
             child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               leading: CircleAvatar(
                 radius: 26,
-                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                child: const Icon(Icons.person_rounded,
-                    color: AppColors.primary, size: 30),
+                backgroundColor: p.primary.withValues(alpha: 0.12),
+                child: Icon(Icons.person_rounded, color: p.primary, size: 30),
               ),
-              title: Text(st.userName,
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(st.userPhone),
-              trailing: Chip(
-                label: Text('${st.goldCoins} عملة'),
-                backgroundColor: AppColors.goldLight,
+              title: Text(
+                st.isGuest ? 'زائر' : st.userName,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(st.isGuest ? 'سجّل الدخول لحفظ إعلاناتك' : st.userPhone),
+              trailing: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: p.goldLight,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.monetization_on_rounded, color: p.gold, size: 16),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${st.goldCoins} عملة',
+                      style: TextStyle(
+                        color: p.gold,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -2683,29 +3046,63 @@ class ProfilePage extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.verified_user_outlined,
-                      color: AppColors.primary),
-                  title: const Text('توثيق الهوية (KYC)'),
+                  leading: const Icon(Icons.palette_outlined),
+                  title: const Text('المظهر والثيمات'),
+                  subtitle: Text(_themeSummary()),
                   trailing: const Icon(Icons.chevron_left_rounded),
                   onTap: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => KycPage(st))),
+                    context,
+                    stateRoute(st, () => ThemeSettingsPage(st)),
+                  ),
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.admin_panel_settings_outlined,
-                      color: AppColors.primary),
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: const Text('توثيق الهوية (KYC)'),
+                  subtitle: Text(switch (st.kycStatus) {
+                    KycStatus.unverified => 'غير موثق',
+                    KycStatus.pendingReview => 'قيد المراجعة',
+                    KycStatus.verified => 'موثق',
+                    KycStatus.rejected => 'مرفوض — أعد الإرسال',
+                  }),
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  onTap: () => Navigator.push(
+                      context, stateRoute(st, () => KycPage(st))),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.admin_panel_settings_outlined),
                   title: const Text('لوحة التحكم الشاملة'),
                   trailing: const Icon(Icons.chevron_left_rounded),
                   onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => AdminPage(st))),
+                      stateRoute(st, () => AdminPage(st))),
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading:
-                      const Icon(Icons.logout_rounded, color: AppColors.danger),
-                  title: const Text('تسجيل الخروج',
-                      style: TextStyle(color: AppColors.danger)),
-                  onTap: st.logout,
+                  leading: Icon(Icons.logout_rounded, color: p.danger),
+                  title: Text('تسجيل الخروج', style: TextStyle(color: p.danger)),
+                  onTap: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('تسجيل الخروج'),
+                        content: const Text('هل تريد تسجيل الخروج من حسابك؟'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('إلغاء'),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                                backgroundColor: p.danger),
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('خروج'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true) st.logout();
+                  },
                 ),
               ],
             ),
@@ -2714,28 +3111,7 @@ class ProfilePage extends StatelessWidget {
           const Text('شحن العملات الذهبية',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          PayPalTopUpSection(st), /*
-          ...st.packages.map(
-            (p) => Card(
-              child: ListTile(
-                leading: const Icon(Icons.monetization_on_rounded,
-                    color: AppColors.gold),
-                title: Text(p.title),
-                subtitle: p.bonus > 0 ? Text('هدية +${p.bonus} عملة') : null,
-                trailing: FilledButton(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.paypalBlue),
-                  onPressed: () {
-                    st.buyCoins(p);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('تم شحن ${p.title}')),
-                    );
-                  },
-                  child: Text('${p.priceSar.toInt()} ر.س'),
-                ),
-              ),
-            ),
-          ), */
+          PayPalTopUpSection(st),
         ],
       ),
     );
@@ -2751,125 +3127,222 @@ class PayPalTopUpSection extends StatefulWidget {
 }
 
 class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
-  static const List<Map<String, dynamic>> _paypalPackages = [
-    {'coins': 50, 'usd': '5.00', 'title': 'باقة 50 عملة'},
-    {'coins': 150, 'usd': '13.00', 'title': 'باقة 150 عملة'},
-    {'coins': 400, 'usd': '32.00', 'title': 'باقة 400 عملة'},
-    {'coins': 1000, 'usd': '72.00', 'title': 'باقة 1000 عملة'},
-  ];
-
-  bool _loading = false;
-  String? _pendingOrderId;
-  int? _pendingCoins;
+  HarajState get st => widget.st;
 
   Future<void> _startPayPalOrder(int coins) async {
-    setState(() => _loading = true);
     try {
-      final res = await widget.st.createPayPalOrder(coins);
-      final orderId = res['orderId']?.toString();
-      final approveUrl = res['approveUrl']?.toString();
-      if (orderId == null || approveUrl == null) {
-        throw Exception('رد غير مكتمل من السيرفر');
-      }
-      final uri = Uri.parse(approveUrl);
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!launched) {
-        throw Exception('تعذر فتح صفحة PayPal في المتصفح الخارجي');
-      }
-      setState(() {
-        _pendingOrderId = orderId;
-        _pendingCoins = coins;
-      });
+      final res = await st.createPayPalOrder(coins);
+      final uri = Uri.parse(res['approveUrl'].toString());
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('أكمل الدفع في PayPal ثم اضغط «تأكيد واستلام العملات»'),
-        ),
-      );
+      if (!launched) {
+        showAppSnack(context, 'تعذر فتح صفحة PayPal. تأكد من وجود متصفح على الجهاز.',
+            error: true);
+        return;
+      }
+      showAppSnack(
+          context, 'أكمل الدفع في PayPal ثم عد واضغط «تأكيد واستلام العملات»');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      showAppSnack(context, friendlyError(e), error: true);
     }
   }
 
   Future<void> _confirmPayPalOrder() async {
-    final orderId = _pendingOrderId;
+    final orderId = st.pendingOrderId;
     if (orderId == null) return;
-    setState(() => _loading = true);
+    final expected = st.pendingOrderCoins ?? 0;
     try {
-      final res = await widget.st.capturePayPalOrder(orderId);
-      final coins = (res['coins'] as num?)?.toInt() ?? _pendingCoins ?? 0;
-      setState(() {
-        _pendingOrderId = null;
-        _pendingCoins = null;
-      });
+      final res = await st.capturePayPalOrder(orderId);
+      final coins = (res['coins'] as num?)?.toInt() ?? expected;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم تأكيد الدفع وإضافة $coins عملة بنجاح')),
-      );
+      showAppSnack(context, 'تم تأكيد الدفع وإضافة $coins عملة إلى رصيدك');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      showAppSnack(context, friendlyError(e), error: true);
     }
+  }
+
+  Future<void> _cancelPending() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إلغاء طلب الدفع'),
+        content: const Text(
+            'إذا كنت قد دفعت فعلاً في PayPal فاضغط «تأكيد واستلام العملات» بدلاً من الإلغاء. هل تريد إلغاء الطلب المعلّق؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('إلغاء الطلب'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) st.clearPendingOrder();
+  }
+
+  Widget _statusBanner(BuildContext context) {
+    final p = context.palette;
+    String? text;
+    Color color = p.gold;
+    IconData icon = Icons.info_outline_rounded;
+    if (!st.enablePayPal) {
+      text = 'الشحن عبر PayPal متوقف مؤقتاً من الإدارة.';
+    } else if (st.paypalBackendUrl.isEmpty) {
+      text = 'خدمة الشحن غير مهيأة بعد. اضبط رابط السيرفر من لوحة التحكم.';
+    } else if (st.backendStatus == BackendStatus.offline) {
+      text = st.backendMessage;
+      color = p.danger;
+      icon = Icons.cloud_off_rounded;
+    } else if (st.backendStatus == BackendStatus.degraded) {
+      text = st.backendMessage;
+    }
+    if (text == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: TextStyle(color: p.ink, fontSize: 13, height: 1.4)),
+          ),
+          if (st.paypalBackendUrl.isNotEmpty &&
+              st.backendStatus == BackendStatus.offline)
+            TextButton(
+              onPressed: st.refreshBackend,
+              child: const Text('إعادة المحاولة'),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final busy = st.paymentInProgress;
+    final canPay = st.enablePayPal && st.paypalBackendUrl.isNotEmpty && !busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ..._paypalPackages.map(
-          (p) => Card(
-            child: ListTile(
-              leading: const Icon(Icons.monetization_on_rounded,
-                  color: AppColors.gold),
-              title: Text(p['title'] as String),
-              subtitle: Text('الدفع عبر PayPal • ${p['usd']} USD'),
-              trailing: FilledButton(
-                style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.paypalBlue),
-                onPressed: (_loading || !widget.st.enablePayPal)
-                    ? null
-                    : () => _startPayPalOrder(p['coins'] as int),
-                child: Text('${p['usd']} \$'),
-              ),
-            ),
-          ),
-        ),
-        if (_pendingOrderId != null) ...[
-          const SizedBox(height: 12),
+        _statusBanner(context),
+        if (st.pendingOrderId != null)
           Card(
-            color: AppColors.goldLight,
+            color: p.goldLight,
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'طلب دفع قيد الانتظار ($_pendingCoins عملة)',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  Row(
+                    children: [
+                      Icon(Icons.hourglass_top_rounded, color: p.gold),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'طلب دفع بانتظار التأكيد (${st.pendingOrderCoins ?? '—'} عملة)',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   FilledButton.icon(
-                    onPressed: _loading ? null : _confirmPayPalOrder,
-                    icon: const Icon(Icons.verified_rounded),
-                    label: Text(
-                      _loading ? 'جاري التحقق...' : 'تأكيد واستلام العملات',
-                    ),
+                    onPressed: busy ? null : _confirmPayPalOrder,
+                    icon: busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.verified_rounded),
+                    label: Text(busy ? 'جاري التحقق...' : 'تأكيد واستلام العملات'),
+                  ),
+                  TextButton(
+                    onPressed: busy ? null : _cancelPending,
+                    child: const Text('إلغاء الطلب المعلّق'),
                   ),
                 ],
               ),
             ),
           ),
-        ],
+        if (st.packages.isEmpty)
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.inventory_2_outlined),
+              title: Text('لا توجد باقات متاحة حالياً'),
+            ),
+          ),
+        ...st.packages.map(
+          (pkg) => Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: p.goldLight,
+                child: Icon(Icons.monetization_on_rounded, color: p.gold),
+              ),
+              title: Row(
+                children: [
+                  Flexible(
+                    child: Text(pkg.title,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  if (pkg.badge.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: p.gold,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        pkg.badge,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              subtitle: Text(
+                  '${formatSar(pkg.priceSar)} • يُدفع ${pkg.usdAmount.toStringAsFixed(2)} USD عبر PayPal'),
+              trailing: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.paypalBlue,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                ),
+                onPressed: canPay ? () => _startPayPalOrder(pkg.coins) : null,
+                child: const Text('شحن'),
+              ),
+            ),
+          ),
+        ),
+        if (st.lastSyncAt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'الأسعار محدّثة من السيرفر',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.muted, fontSize: 12),
+            ),
+          ),
       ],
     );
   }
@@ -2884,43 +3357,96 @@ class KycPage extends StatefulWidget {
 
 class _KycPageState extends State<KycPage> {
   String doc = 'هوية وطنية';
-  final idCtrl = TextEditingController(text: '1088123456');
+  final idCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    idCtrl.dispose();
+    super.dispose();
+  }
+
+  /// الهوية الوطنية تبدأ بـ 1 والإقامة بـ 2، وكلاهما 10 أرقام.
+  String? _validate(String raw) {
+    final v = _normalizeDigits(raw).replaceAll(RegExp(r'\s'), '');
+    if (v.isEmpty) return 'أدخل رقم الوثيقة';
+    if (!RegExp(r'^\d{10}$').hasMatch(v)) return 'الرقم يجب أن يتكون من 10 أرقام';
+    final expected = doc == 'إقامة' ? '2' : '1';
+    if (!v.startsWith(expected)) {
+      return doc == 'إقامة'
+          ? 'رقم الإقامة يبدأ بالرقم 2'
+          : 'رقم الهوية الوطنية يبدأ بالرقم 1';
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final pending = widget.st.kycStatus == KycStatus.pendingReview;
     return Scaffold(
       appBar: AppBar(title: const Text('توثيق الحساب')),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: doc,
-              decoration: const InputDecoration(labelText: 'نوع الوثيقة'),
-              items: const [
-                DropdownMenuItem(
-                    value: 'هوية وطنية', child: Text('هوية وطنية')),
-                DropdownMenuItem(value: 'إقامة', child: Text('إقامة')),
-              ],
-              onChanged: (v) => setState(() => doc = v ?? doc),
+        children: [
+          if (pending)
+            Card(
+              color: p.goldLight,
+              child: ListTile(
+                leading: Icon(Icons.hourglass_top_rounded, color: p.gold),
+                title: const Text('طلب التوثيق قيد المراجعة'),
+                subtitle: const Text('سيتم إشعارك فور مراجعة الإدارة لطلبك.'),
+              ),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: idCtrl,
-              decoration:
-                  const InputDecoration(labelText: 'رقم الهوية / الإقامة'),
+          if (widget.st.kycStatus == KycStatus.verified)
+            Card(
+              child: ListTile(
+                leading: Icon(Icons.verified_rounded, color: p.verifiedBlue),
+                title: const Text('حسابك موثق'),
+              ),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () {
-                widget.st.submitKyc(doc, idCtrl.text.trim());
-                Navigator.pop(context);
-              },
-              child: const Text('إرسال للتوثيق'),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: doc,
+            decoration: const InputDecoration(labelText: 'نوع الوثيقة'),
+            items: const [
+              DropdownMenuItem(value: 'هوية وطنية', child: Text('هوية وطنية')),
+              DropdownMenuItem(value: 'إقامة', child: Text('إقامة')),
+            ],
+            onChanged: (v) => setState(() {
+              doc = v ?? doc;
+              _error = null;
+            }),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: idCtrl,
+            keyboardType: TextInputType.number,
+            maxLength: 10,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(
+              labelText: 'رقم الهوية / الإقامة',
+              errorText: _error,
+              prefixIcon: const Icon(Icons.badge_outlined),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            icon: const Icon(Icons.send_rounded),
+            onPressed: pending
+                ? null
+                : () {
+                    final err = _validate(idCtrl.text);
+                    setState(() => _error = err);
+                    if (err != null) return;
+                    widget.st.submitKyc(
+                        doc, _normalizeDigits(idCtrl.text).replaceAll(RegExp(r'\s'), ''));
+                    showAppSnack(context, 'تم إرسال طلب التوثيق للمراجعة');
+                    Navigator.pop(context);
+                  },
+            label: const Text('إرسال للتوثيق'),
+          ),
+        ],
       ),
     );
   }
@@ -2941,6 +3467,41 @@ class _AdminPageState extends State<AdminPage> {
       TextEditingController(text: widget.st.appApiKey);
   late final TextEditingController adminKeyCtrl =
       TextEditingController(text: widget.st.adminApiKey);
+  String? _urlError;
+
+  @override
+  void dispose() {
+    newCat.dispose();
+    paypalCtrl.dispose();
+    appKeyCtrl.dispose();
+    adminKeyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveAndConnect() async {
+    FocusScope.of(context).unfocus();
+    final error = widget.st.setPaypalBackendUrl(paypalCtrl.text);
+    setState(() => _urlError = error);
+    if (error != null) return;
+    paypalCtrl.text = widget.st.paypalBackendUrl;
+    widget.st.setBackendSecurityKeys(
+      appKey: appKeyCtrl.text,
+      adminKey: adminKeyCtrl.text,
+    );
+    if (widget.st.paypalBackendUrl.isEmpty) {
+      showAppSnack(context, 'تم إلغاء ربط السيرفر');
+      return;
+    }
+    final ok = await widget.st.refreshBackend();
+    if (!mounted) return;
+    showAppSnack(
+      context,
+      ok
+          ? 'تم الاتصال بالسيرفر وتحديث الأسعار والباقات'
+          : (widget.st.lastBackendError ?? widget.st.backendMessage),
+      error: !ok,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2950,9 +3511,8 @@ class _AdminPageState extends State<AdminPage> {
         appBar: AppBar(
           title: const Text('لوحة التحكم الشاملة'),
           bottom: const TabBar(
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'التحليل والأجهزة'),
               Tab(text: 'تحكم بدون كود'),
@@ -3012,14 +3572,14 @@ class _AdminPageState extends State<AdminPage> {
               padding: const EdgeInsets.all(14),
               children: [
                 Card(
-                  color: AppColors.primary.withValues(alpha: 0.08),
+                  color: context.palette.primary.withValues(alpha: 0.08),
                   child: ListTile(
-                    leading: const Icon(Icons.monetization_on_rounded, color: AppColors.primary),
+                    leading: Icon(Icons.monetization_on_rounded, color: context.palette.primary),
                     title: const Text('إدارة العملات والأسعار والمنح', style: TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: const Text('تعديل أسعار المزادات والإعلانات، المدة، باقات العملات ومنح المستخدمين'),
                     trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => AdminEconomyPage(widget.st)),
+                      stateRoute(widget.st, () => AdminEconomyPage(widget.st)),
                     ),
                   ),
                 ),
@@ -3051,68 +3611,72 @@ class _AdminPageState extends State<AdminPage> {
                 ),
                 const Divider(),
                 const SizedBox(height: 8),
-                const Text('رابط سيرفر PayPal Orders v2 (Render)',
+                const Text('ربط السيرفر (PayPal Orders v2)',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: paypalCtrl,
-                        decoration: const InputDecoration(
-                          hintText: 'https://your-service.onrender.com',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () {
-                        widget.st.setPaypalBackendUrl(paypalCtrl.text);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text('تم حفظ رابط سيرفر PayPal')),
-                        );
-                      },
-                      child: const Text('حفظ الرابط'),
-                    ),
-                  ],
+                const SizedBox(height: 8),
+                _BackendStatusCard(widget.st),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: paypalCtrl,
+                  keyboardType: TextInputType.url,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: 'رابط السيرفر',
+                    hintText: 'https://your-service.onrender.com',
+                    errorText: _urlError,
+                    prefixIcon: const Icon(Icons.link_rounded),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: appKeyCtrl,
                   obscureText: true,
+                  textDirection: TextDirection.ltr,
                   decoration: const InputDecoration(
                     labelText: 'APP_API_KEY (اختياري)',
                     hintText: 'مفتاح حماية طلبات التطبيق',
+                    prefixIcon: Icon(Icons.key_rounded),
                   ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: adminKeyCtrl,
                   obscureText: true,
+                  textDirection: TextDirection.ltr,
                   decoration: const InputDecoration(
                     labelText: 'ADMIN_API_KEY (اختياري)',
-                    hintText: 'مفتاح الإدارة لمزامنة الأسعار مع السيرفر',
+                    hintText: 'لمزامنة الأسعار — لا يُحفظ على الجهاز',
+                    prefixIcon: Icon(Icons.admin_panel_settings_outlined),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: FilledButton.icon(
-                    icon: const Icon(Icons.vpn_key_rounded),
-                    label: const Text('حفظ المفاتيح'),
-                    onPressed: () {
-                      widget.st.setBackendSecurityKeys(
-                        appKey: appKeyCtrl.text,
-                        adminKey: adminKeyCtrl.text,
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم حفظ مفاتيح أمان السيرفر'),
-                        ),
-                      );
-                    },
-                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.save_rounded),
+                        label: const Text('حفظ والاتصال'),
+                        onPressed: _saveAndConnect,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.wifi_tethering_rounded),
+                        label: const Text('اختبار الاتصال'),
+                        onPressed: widget.st.backendStatus ==
+                                BackendStatus.checking
+                            ? null
+                            : () async {
+                                final ok =
+                                    await widget.st.checkBackendHealth();
+                                if (!context.mounted) return;
+                                showAppSnack(context, widget.st.backendMessage,
+                                    error: !ok);
+                              },
+                      ),
+                    ),
+                  ],
                 ),
                 const Divider(),
                 Row(
@@ -3127,9 +3691,20 @@ class _AdminPageState extends State<AdminPage> {
                     const SizedBox(width: 8),
                     FilledButton(
                       onPressed: () {
-                        if (newCat.text.trim().isEmpty) return;
-                        widget.st.addCategory(newCat.text.trim());
+                        final name = newCat.text.trim();
+                        if (name.isEmpty) {
+                          showAppSnack(context, 'اكتب اسم القسم أولاً',
+                              error: true);
+                          return;
+                        }
+                        if (widget.st.categories.any((c) => c.name == name)) {
+                          showAppSnack(context, 'هذا القسم موجود مسبقاً',
+                              error: true);
+                          return;
+                        }
+                        widget.st.addCategory(name);
                         newCat.clear();
+                        showAppSnack(context, 'تمت إضافة قسم «$name»');
                       },
                       child: const Text('إضافة قسم'),
                     ),
@@ -3151,14 +3726,14 @@ class _AdminPageState extends State<AdminPage> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
-                                    icon: const Icon(Icons.check_circle,
-                                        color: AppColors.primary),
+                                    icon: Icon(Icons.check_circle,
+                                        color: context.palette.primary),
                                     onPressed: () =>
                                         widget.st.reviewKyc(k, true),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.cancel,
-                                        color: AppColors.danger),
+                                    icon: Icon(Icons.cancel,
+                                        color: context.palette.danger),
                                     onPressed: () =>
                                         widget.st.reviewKyc(k, false),
                                   ),
@@ -3174,6 +3749,63 @@ class _AdminPageState extends State<AdminPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BackendStatusCard extends StatelessWidget {
+  final HarajState st;
+  const _BackendStatusCard(this.st);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final (Color color, IconData icon, String label) = switch (st.backendStatus) {
+      BackendStatus.notConfigured => (p.muted, Icons.link_off_rounded, 'غير مربوط'),
+      BackendStatus.checking => (p.gold, Icons.sync_rounded, 'جاري الفحص'),
+      BackendStatus.online => (p.success, Icons.cloud_done_rounded, 'متصل'),
+      BackendStatus.degraded => (p.gold, Icons.cloud_queue_rounded, 'متصل جزئياً'),
+      BackendStatus.offline => (p.danger, Icons.cloud_off_rounded, 'غير متصل'),
+    };
+    final sync = st.lastSyncAt;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          if (st.backendStatus == BackendStatus.checking)
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4, color: color),
+            )
+          else
+            Icon(icon, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: TextStyle(
+                        color: color, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(st.backendMessage,
+                    style: TextStyle(color: p.ink, fontSize: 12.5)),
+                if (sync != null)
+                  Text(
+                    'آخر مزامنة: ${sync.hour.toString().padLeft(2, '0')}:${sync.minute.toString().padLeft(2, '0')}',
+                    style: TextStyle(color: p.muted, fontSize: 11.5),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3195,9 +3827,51 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
   final recipientCtrl = TextEditingController(text: 'المستخدم الحالي');
   final grantAmountCtrl = TextEditingController(text: '100');
   final grantReasonCtrl = TextEditingController(text: 'مكافأة من الإدارة');
-  late final List<TextEditingController> pkgCoinsCtrls = widget.st.packages.map((p) => TextEditingController(text: '${p.coins}')).toList();
-  late final List<TextEditingController> pkgPriceCtrls = widget.st.packages.map((p) => TextEditingController(text: '${p.priceSar.toInt()}')).toList();
-  late final List<TextEditingController> pkgBadgeCtrls = widget.st.packages.map((p) => TextEditingController(text: p.badge)).toList();
+  final List<TextEditingController> pkgCoinsCtrls = [];
+  final List<TextEditingController> pkgPriceCtrls = [];
+  final List<TextEditingController> pkgBadgeCtrls = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _resetPackageControllers();
+  }
+
+  static String _priceText(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
+  /// يعيد بناء حقول الباقات لتطابق الباقات الحالية (بعد المزامنة مثلاً).
+  void _resetPackageControllers() {
+    final old = [...pkgCoinsCtrls, ...pkgPriceCtrls, ...pkgBadgeCtrls];
+    pkgCoinsCtrls
+      ..clear()
+      ..addAll(widget.st.packages
+          .map((p) => TextEditingController(text: '${p.coins}')));
+    pkgPriceCtrls
+      ..clear()
+      ..addAll(widget.st.packages
+          .map((p) => TextEditingController(text: _priceText(p.priceSar))));
+    pkgBadgeCtrls
+      ..clear()
+      ..addAll(
+          widget.st.packages.map((p) => TextEditingController(text: p.badge)));
+    if (old.isNotEmpty) {
+      // نتخلص من الحقول القديمة بعد انتهاء الإطار الحالي لتجنب استخدامها بعد الإتلاف.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final c in old) {
+          c.dispose();
+        }
+      });
+    }
+  }
+
+  void _reloadPricingFields() {
+    auctionFeeCtrl.text = widget.st.auctionEntryFeeCoins.toString();
+    standardAdCtrl.text = widget.st.standardAdCostCoins.toString();
+    featuredAdCtrl.text = widget.st.featuredAdCostCoins.toString();
+    adDaysCtrl.text = widget.st.adDurationDays.toString();
+    featuredDaysCtrl.text = widget.st.featuredDurationDays.toString();
+  }
 
   @override
   void dispose() {
@@ -3217,6 +3891,9 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (pkgCoinsCtrls.length != widget.st.packages.length) {
+      _resetPackageControllers();
+    }
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -3248,15 +3925,31 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                         icon: const Icon(Icons.save_rounded),
                         label: const Text('حفظ الإعدادات'),
                         onPressed: () {
+                          int? read(TextEditingController c, int min) {
+                            final v = int.tryParse(c.text.trim());
+                            return (v == null || v < min) ? null : v;
+                          }
+                          final values = [
+                            read(auctionFeeCtrl, 0),
+                            read(standardAdCtrl, 0),
+                            read(featuredAdCtrl, 0),
+                            read(adDaysCtrl, 1),
+                            read(featuredDaysCtrl, 1),
+                          ];
+                          if (values.any((v) => v == null)) {
+                            showAppSnack(context,
+                                'تحقق من القيم: يجب أن تكون أرقاماً صحيحة (المدة يوم واحد على الأقل)',
+                                error: true);
+                            return;
+                          }
                           widget.st.updatePricingRules(
-                            auctionFee: int.tryParse(auctionFeeCtrl.text.trim()),
-                            standardAdCost: int.tryParse(standardAdCtrl.text.trim()),
-                            featuredAdCost: int.tryParse(featuredAdCtrl.text.trim()),
-                            adDays: int.tryParse(adDaysCtrl.text.trim()),
-                            featuredDays: int.tryParse(featuredDaysCtrl.text.trim()),
+                            auctionFee: values[0],
+                            standardAdCost: values[1],
+                            featuredAdCost: values[2],
+                            adDays: values[3],
+                            featuredDays: values[4],
                           );
-                          setState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ إعدادات الأسعار والمدة')));
+                          showAppSnack(context, 'تم حفظ إعدادات الأسعار والمدة');
                         },
                       ),
                     ),
@@ -3268,16 +3961,14 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                             icon: const Icon(Icons.cloud_upload_rounded),
                             label: const Text('مزامنة الأسعار مع السيرفر'),
                             onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
                               final ok = await widget.st.pushConfigToBackend();
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ok
-                                        ? 'تمت مزامنة الأسعار والباقات مع السيرفر بنجاح'
-                                        : 'تعذرت المزامنة: تأكد من رابط السيرفر ومفتاح ADMIN_API_KEY',
-                                  ),
-                                ),
+                              if (!context.mounted) return;
+                              showAppSnack(
+                                context,
+                                ok
+                                    ? 'تمت مزامنة الأسعار والباقات مع السيرفر بنجاح'
+                                    : 'تعذرت المزامنة: ${widget.st.lastBackendError ?? ''}',
+                                error: !ok,
                               );
                             },
                           ),
@@ -3288,31 +3979,21 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                             icon: const Icon(Icons.cloud_download_rounded),
                             label: const Text('سحب الإعدادات من السيرفر'),
                             onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
                               final ok = await widget.st.syncConfigFromBackend();
-                              if (ok && mounted) {
+                              if (!mounted) return;
+                              if (ok) {
                                 setState(() {
-                                  auctionFeeCtrl.text = widget.st.auctionEntryFeeCoins.toString();
-                                  standardAdCtrl.text = widget.st.standardAdCostCoins.toString();
-                                  featuredAdCtrl.text = widget.st.featuredAdCostCoins.toString();
-                                  adDaysCtrl.text = widget.st.adDurationDays.toString();
-                                  featuredDaysCtrl.text = widget.st.featuredDurationDays.toString();
-                                  final count = pkgCoinsCtrls.length < widget.st.packages.length ? pkgCoinsCtrls.length : widget.st.packages.length;
-                                  for (var i = 0; i < count; i++) {
-                                    pkgCoinsCtrls[i].text = widget.st.packages[i].coins.toString();
-                                    pkgPriceCtrls[i].text = widget.st.packages[i].priceSar.toInt().toString();
-                                    pkgBadgeCtrls[i].text = widget.st.packages[i].badge;
-                                  }
+                                  _reloadPricingFields();
+                                  _resetPackageControllers();
                                 });
                               }
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ok
-                                        ? 'تم سحب الإعدادات والباقات من السيرفر بنجاح'
-                                        : 'تعذر سحب الإعدادات: تأكد من رابط السيرفر ومفتاح APP_API_KEY',
-                                  ),
-                                ),
+                              if (!context.mounted) return;
+                              showAppSnack(
+                                context,
+                                ok
+                                    ? 'تم سحب الإعدادات والباقات من السيرفر بنجاح'
+                                    : 'تعذر سحب الإعدادات: ${widget.st.lastBackendError ?? ''}',
+                                error: !ok,
                               );
                             },
                           ),
@@ -3351,11 +4032,22 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                                 const SizedBox(width: 8),
                                 FilledButton(
                                   onPressed: () {
-                                    final c = int.tryParse(pkgCoinsCtrls[i].text.trim()) ?? widget.st.packages[i].coins;
-                                    final p = double.tryParse(pkgPriceCtrls[i].text.trim()) ?? widget.st.packages[i].priceSar;
+                                    final c = int.tryParse(pkgCoinsCtrls[i].text.trim());
+                                    final p = double.tryParse(pkgPriceCtrls[i].text.trim());
+                                    if (c == null || c <= 0 || p == null || p <= 0) {
+                                      showAppSnack(context, 'أدخل عدد عملات وسعراً أكبر من صفر', error: true);
+                                      return;
+                                    }
+                                    final duplicate = widget.st.packages
+                                        .asMap()
+                                        .entries
+                                        .any((e) => e.key != i && e.value.coins == c);
+                                    if (duplicate) {
+                                      showAppSnack(context, 'توجد باقة أخرى بنفس عدد العملات', error: true);
+                                      return;
+                                    }
                                     widget.st.updateCoinPackage(i, c, p, pkgBadgeCtrls[i].text);
-                                    setState(() {});
-                                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تحديث الباقة ${i + 1}')));
+                                    showAppSnack(context, 'تم تحديث الباقة ${i + 1} — اضغط «مزامنة الأسعار مع السيرفر» لاعتمادها في الدفع');
                                   },
                                   child: const Text('حفظ'),
                                 ),
@@ -3376,12 +4068,12 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: {
+                  children: [
                     const Text('منح عملات ذهبية لمستخدم معين', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
-                      children: ['المستخدم الحالي', widget.st.userName, ...widget.st.telemetry.map((e) => e.name)}.map((name) {
+                      children: ['المستخدم الحالي', widget.st.userName, ...widget.st.telemetry.map((e) => e.name)].toSet().map((name) {
                         return ActionChip(label: Text(name), onPressed: () => recipientCtrl.text = name);
                       }).toList(),
                     ),
@@ -3399,13 +4091,12 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                         label: const Text('منح العملات الآن'),
                         onPressed: () {
                           final amt = int.tryParse(grantAmountCtrl.text.trim()) ?? 0;
-                          if (recipientCtrl.text.trim().isEmpty || amt <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى إدخال المستلم وعدد عملات صحيح')));
+                          if (recipientCtrl.text.trim().isEmpty || amt <= 0 || amt > 1000000) {
+                            showAppSnack(context, 'يرجى إدخال المستلم وعدد عملات صحيح', error: true);
                             return;
                           }
                           widget.st.grantCoinsToUser(recipient: recipientCtrl.text, amount: amt, reason: grantReasonCtrl.text);
-                          setState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم منح $amt عملة لـ ${recipientCtrl.text.trim()}')));
+                          showAppSnack(context, 'تم منح $amt عملة لـ ${recipientCtrl.text.trim()}');
                         },
                       ),
                     ),

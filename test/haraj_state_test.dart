@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/main.dart';
 
@@ -98,5 +99,85 @@ void main() {
     expect(user1Again.uniqueIp, user1.uniqueIp);
     expect(user2.uniqueIp, isNot(equals(user1.uniqueIp)));
     expect(state.usersDb.length, 2);
+  });
+
+  test('theme preset and mode are bound to state', () {
+    final state = HarajState();
+    expect(state.themePreset.id, 'emerald');
+    state.setThemePreset('royal');
+    expect(state.themePreset.id, 'royal');
+    state.setThemePreset('unknown-id');
+    expect(state.themePreset.id, 'emerald');
+    state.setThemeMode(ThemeMode.dark);
+    expect(state.themeMode, ThemeMode.dark);
+  });
+
+  test('every preset builds light and dark themes with a palette', () {
+    for (final preset in ThemePreset.all) {
+      for (final b in Brightness.values) {
+        final theme = AppTheme.build(preset, b);
+        expect(theme.brightness, b);
+        expect(theme.extension<HarajPalette>(), isNotNull);
+      }
+    }
+  });
+
+  test('backend url is validated and normalized', () {
+    final state = HarajState();
+    expect(state.setPaypalBackendUrl('not a url'), isNotNull);
+    expect(state.paypalBackendUrl, '');
+    expect(state.setPaypalBackendUrl('ftp://x.com'), isNotNull);
+    expect(state.setPaypalBackendUrl('https://haraj.onrender.com///'), isNull);
+    expect(state.paypalBackendUrl, 'https://haraj.onrender.com');
+    expect(state.setPaypalBackendUrl(''), isNull);
+    expect(state.backendStatus, BackendStatus.notConfigured);
+  });
+
+  test('server packages are parsed, sorted and keep the USD price', () {
+    final pkgs = HarajState.parsePackagesFromServer({
+      '400': {'coins': 400, 'amount': '32.00', 'currency': 'USD'},
+      '50': {'coins': 50, 'amount': '5.00', 'currency': 'USD'},
+      'bad': {'coins': 0, 'amount': 'x'},
+      'junk': 'oops',
+    });
+    expect(pkgs.map((p) => p.coins), [50, 400]);
+    expect(pkgs.first.usdAmount, 5.0);
+    expect(pkgs.first.priceSar, 18.75);
+    expect(HarajState.parsePackagesFromServer(null), isEmpty);
+  });
+
+  test('default packages match the server defaults', () {
+    final state = HarajState();
+    expect(state.packages.map((p) => p.coins), [50, 150, 400, 1000]);
+    expect(state.packages.map((p) => p.usdAmount.toStringAsFixed(2)),
+        ['5.00', '13.00', '32.00', '72.00']);
+  });
+
+  test('editing a package price drops the cached USD amount', () {
+    final state = HarajState();
+    state.updateCoinPackage(0, 50, 37.5, '');
+    expect(state.packages[0].usdAmount, 10.0);
+    state.updateCoinPackage(0, -1, 10, '');
+    expect(state.packages[0].coins, 50);
+  });
+
+  test('formatSar shows thousands and decimals', () {
+    expect(formatSar(285000), '285,000 ر.س');
+    expect(formatSar(18.75), '18.75 ر.س');
+    expect(formatSar(1000.5), '1,000.50 ر.س');
+  });
+
+  test('network calls without a backend fail with a friendly message', () async {
+    final state = HarajState();
+    expect(await state.syncConfigFromBackend(), isFalse);
+    expect(state.lastBackendError, isNotNull);
+    expect(await state.checkBackendHealth(), isFalse);
+    expect(state.backendStatus, BackendStatus.notConfigured);
+    await expectLater(
+      state.createPayPalOrder(50),
+      throwsA(isA<ApiException>()
+          .having((e) => e.code, 'code', ApiErrorCodes.noBackend)),
+    );
+    expect(state.paymentInProgress, isFalse);
   });
 }
