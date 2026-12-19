@@ -113,6 +113,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final country = widget.st.country;
     return Scaffold(
       body: Stack(
