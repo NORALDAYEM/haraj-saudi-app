@@ -157,10 +157,42 @@ class TelemetryItem {
 }
 
 class CoinPkg {
-  final String title;
-  final int coins, bonus;
-  final double priceSar;
-  const CoinPkg(this.title, this.coins, this.bonus, this.priceSar);
+  String title;
+  int coins, bonus;
+  double priceSar;
+  String badge;
+  CoinPkg(this.title, this.coins, this.bonus, this.priceSar, {this.badge = ''});
+}
+
+class CoinGrantItem {
+  final String recipient;
+  final int amount;
+  final String reason;
+  final DateTime grantedAt;
+  const CoinGrantItem({
+    required this.recipient,
+    required this.amount,
+    required this.reason,
+    required this.grantedAt,
+  });
+}
+
+class UserDbRecord {
+  final String uniqueIp;
+  String name;
+  String phone;
+  int walletCoins;
+  final List<String> listingIds;
+  final DateTime createdAt;
+  UserDbRecord({
+    required this.uniqueIp,
+    required this.name,
+    required this.phone,
+    this.walletCoins = 0,
+    List<String>? listingIds,
+    DateTime? createdAt,
+  })  : listingIds = listingIds ?? [],
+        createdAt = createdAt ?? DateTime.now();
 }
 
 class HarajState extends ChangeNotifier {
@@ -229,7 +261,115 @@ class HarajState extends ChangeNotifier {
       enablePayPal = true,
       requireKycToBid = false,
       maintenanceMode = false;
-  int bumpCost = 15, featureCost = 50, goldCoins = 1250;
+  int bumpCost = 15, featureCost = 20, goldCoins = 1250;
+  int auctionEntryFeeCoins = 5;
+  int standardAdCostCoins = 0;
+  int featuredAdCostCoins = 20;
+  int adDurationDays = 30;
+  int featuredDurationDays = 7;
+  final List<CoinGrantItem> coinGrants = [];
+  int _nextUserIpSeq = 1;
+  final Map<String, UserDbRecord> usersDb = {};
+
+  String generateUniqueUserIp() {
+    while (true) {
+      final octet3 = (_nextUserIpSeq ~/ 250) % 250;
+      final octet4 = (_nextUserIpSeq % 250) + 1;
+      _nextUserIpSeq++;
+      final ip = '10.24.$octet3.$octet4';
+      if (!usersDb.containsKey(ip)) return ip;
+    }
+  }
+
+  UserDbRecord registerOrGetUser({
+    required String name,
+    String phone = '',
+    int initialCoins = 0,
+  }) {
+    final cleanName = name.trim();
+    final cleanPhone = phone.trim();
+    for (final u in usersDb.values) {
+      if ((cleanPhone.isNotEmpty && u.phone == cleanPhone) ||
+          (cleanName.isNotEmpty && u.name == cleanName)) {
+        if (cleanPhone.isNotEmpty && u.phone.isEmpty) u.phone = cleanPhone;
+        return u;
+      }
+    }
+    final ip = generateUniqueUserIp();
+    final rec = UserDbRecord(
+      uniqueIp: ip,
+      name: cleanName.isEmpty ? 'مستخدم $ip' : cleanName,
+      phone: cleanPhone,
+      walletCoins: initialCoins,
+    );
+    usersDb[ip] = rec;
+    return rec;
+  }
+
+  void linkListingToUser(String userIp, String listingId) {
+    final rec = usersDb[userIp];
+    if (rec == null || rec.listingIds.contains(listingId)) return;
+    rec.listingIds.add(listingId);
+    notifyListeners();
+  }
+
+  List<UserDbRecord> get sortedUsersDb {
+    final list = usersDb.values.toList();
+    list.sort((a, b) => a.uniqueIp.compareTo(b.uniqueIp));
+    return list;
+  }
+
+  void updatePricingRules({
+    int? auctionFee,
+    int? standardAdCost,
+    int? featuredAdCost,
+    int? adDays,
+    int? featuredDays,
+  }) {
+    if (auctionFee != null && auctionFee >= 0) auctionEntryFeeCoins = auctionFee;
+    if (standardAdCost != null && standardAdCost >= 0) standardAdCostCoins = standardAdCost;
+    if (featuredAdCost != null && featuredAdCost >= 0) {
+      featuredAdCostCoins = featuredAdCost;
+      featureCost = featuredAdCost;
+    }
+    if (adDays != null && adDays > 0) adDurationDays = adDays;
+    if (featuredDays != null && featuredDays > 0) featuredDurationDays = featuredDays;
+    notifyListeners();
+  }
+
+  void updateCoinPackage(int index, int coins, double sarPrice, String badge) {
+    if (index < 0 || index >= packages.length) return;
+    final p = packages[index];
+    p.coins = coins;
+    p.priceSar = sarPrice;
+    p.badge = badge.trim();
+    p.title = 'باقة $coins عملة';
+    notifyListeners();
+  }
+
+  void grantCoinsToUser({
+    required String recipient,
+    required int amount,
+    required String reason,
+  }) {
+    final clean = recipient.trim();
+    if (clean.isEmpty || amount <= 0) return;
+    coinGrants.insert(
+      0,
+      CoinGrantItem(
+        recipient: clean,
+        amount: amount,
+        reason: reason.trim().isEmpty ? 'منحة من الإدارة' : reason.trim(),
+        grantedAt: DateTime.now(),
+      ),
+    );
+    final uRec = registerOrGetUser(name: clean == 'المستخدم الحالي' ? userName : clean, phone: clean == userPhone ? clean : (clean == 'المستخدم الحالي' ? userPhone : ''));
+    uRec.walletCoins += amount;
+    if (clean == 'المستخدم الحالي' || clean == userName || clean == userPhone) {
+      goldCoins += amount;
+    }
+    notifyListeners();
+  }
   int totalDownloads = 48200, dailyLogins = 12450, totalPaypalOps = 3180;
 
   bool isLoggedIn = false, isGuest = false, verifiedOnly = false;
@@ -398,7 +538,7 @@ class HarajState extends ChangeNotifier {
     const ChatItem('تمام، أنا في الطريق إليك الآن.', true, '10:30 ص'),
   ];
 
-  final List<CoinPkg> packages = const [
+  final List<CoinPkg> packages = [
     CoinPkg('باقة 200 عملة', 200, 0, 19),
     CoinPkg('باقة 500 عملة', 500, 50, 49),
     CoinPkg('باقة 1,200 عملة', 1200, 150, 99),
@@ -530,17 +670,22 @@ class HarajState extends ChangeNotifier {
     bool isRental = false,
     String imageUrl = '',
   }) {
-    if (isFeatured && goldCoins < featureCost) {
+    final requiredCoins = isFeatured ? featuredAdCostCoins : standardAdCostCoins;
+    if (goldCoins < requiredCoins) {
       return false;
     }
-    if (isFeatured) {
-      goldCoins -= featureCost;
+    if (requiredCoins > 0) {
+      goldCoins -= requiredCoins;
     }
     final rental = isRental || categoryId == 'rentals' || rentalPeriod.isNotEmpty;
+    final newId = '${DateTime.now().millisecondsSinceEpoch}';
+    final ownerRec = registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
+    ownerRec.walletCoins = goldCoins;
+    linkListingToUser(ownerRec.uniqueIp, newId);
     listings.insert(
       0,
       ListingItem(
-        id: '${DateTime.now().millisecondsSinceEpoch}',
+        id: newId,
         title: title,
         categoryId: categoryId,
         priceSar: priceSar,
@@ -2104,6 +2249,11 @@ class _AuctionPageState extends State<AuctionPage> {
                       color: AppColors.primary,
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'رسوم المشاركة في المزاد: ${widget.st.auctionEntryFeeCoins} عملة',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black54),
+                  ),
                   const SizedBox(height: 14),
                   Row(
                     children: [500.0, 1000.0, 5000.0].map((inc) {
@@ -2229,7 +2379,8 @@ class _AddListingPageState extends State<AddListingPage> {
             onChanged: (v) => setState(() => isAuction = v),
           ),
           SwitchListTile(
-            title: Text('تمييز الإعلان (${widget.st.featureCost} عملة)'),
+            title: Text('تمييز الإعلان (${widget.st.featuredAdCostCoins} عملة • ${widget.st.featuredDurationDays} أيام)'),
+            subtitle: Text('الإعلان العادي: ${widget.st.standardAdCostCoins} عملة • مدة البقاء: ${widget.st.adDurationDays} يوم'),
             value: isFeatured,
             onChanged: (v) => setState(() => isFeatured = v),
           ),
@@ -2736,6 +2887,19 @@ class _AdminPageState extends State<AdminPage> {
             ListView(
               padding: const EdgeInsets.all(14),
               children: [
+                Card(
+                  color: AppColors.primary.withOpacity(0.08),
+                  child: ListTile(
+                    leading: const Icon(Icons.monetization_on_rounded, color: AppColors.primary),
+                    title: const Text('إدارة العملات والأسعار والمنح', style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: const Text('تعديل أسعار المزادات والإعلانات، المدة، باقات العملات ومنح المستخدمين'),
+                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => AdminEconomyPage(widget.st)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 SwitchListTile(
                   title: const Text('تفعيل المزادات'),
                   value: widget.st.enableAuctions,
@@ -2847,6 +3011,204 @@ class _AdminPageState extends State<AdminPage> {
                   )
                   .toList(),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AdminEconomyPage extends StatefulWidget {
+  final HarajState st;
+  const AdminEconomyPage(this.st, {super.key});
+  @override
+  State<AdminEconomyPage> createState() => _AdminEconomyPageState();
+}
+
+class _AdminEconomyPageState extends State<AdminEconomyPage> {
+  late final TextEditingController auctionFeeCtrl = TextEditingController(text: '${widget.st.auctionEntryFeeCoins}');
+  late final TextEditingController standardAdCtrl = TextEditingController(text: '${widget.st.standardAdCostCoins}');
+  late final TextEditingController featuredAdCtrl = TextEditingController(text: '${widget.st.featuredAdCostCoins}');
+  late final TextEditingController adDaysCtrl = TextEditingController(text: '${widget.st.adDurationDays}');
+  late final TextEditingController featuredDaysCtrl = TextEditingController(text: '${widget.st.featuredDurationDays}');
+  final recipientCtrl = TextEditingController(text: 'المستخدم الحالي');
+  final grantAmountCtrl = TextEditingController(text: '100');
+  final grantReasonCtrl = TextEditingController(text: 'مكافأة من الإدارة');
+  late final List<TextEditingController> pkgCoinsCtrls = widget.st.packages.map((p) => TextEditingController(text: '${p.coins}')).toList();
+  late final List<TextEditingController> pkgPriceCtrls = widget.st.packages.map((p) => TextEditingController(text: '${p.priceSar.toInt()}')).toList();
+  late final List<TextEditingController> pkgBadgeCtrls = widget.st.packages.map((p) => TextEditingController(text: p.badge)).toList();
+
+  @override
+  void dispose() {
+    auctionFeeCtrl.dispose();
+    standardAdCtrl.dispose();
+    featuredAdCtrl.dispose();
+    adDaysCtrl.dispose();
+    featuredDaysCtrl.dispose();
+    recipientCtrl.dispose();
+    grantAmountCtrl.dispose();
+    grantReasonCtrl.dispose();
+    for (final c in pkgCoinsCtrls) c.dispose();
+    for (final c in pkgPriceCtrls) c.dispose();
+    for (final c in pkgBadgeCtrls) c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('إدارة العملات والأسعار والمنح')),
+        body: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('التحكم بأسعار الإعلانات والمدة والمزادات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    TextField(controller: auctionFeeCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر المشاركة في المزاد (عملة)')),
+                    const SizedBox(height: 8),
+                    TextField(controller: standardAdCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر الإعلان العادي (عملة)')),
+                    const SizedBox(height: 8),
+                    TextField(controller: featuredAdCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر الإعلان المميز (عملة)')),
+                    const SizedBox(height: 8),
+                    TextField(controller: adDaysCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة الإعلان العادي (أيام)')),
+                    const SizedBox(height: 8),
+                    TextField(controller: featuredDaysCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة التمييز (أيام)')),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.save_rounded),
+                        label: const Text('حفظ الإعدادات'),
+                        onPressed: () {
+                          widget.st.updatePricingRules(
+                            auctionFee: int.tryParse(auctionFeeCtrl.text.trim()),
+                            standardAdCost: int.tryParse(standardAdCtrl.text.trim()),
+                            featuredAdCost: int.tryParse(featuredAdCtrl.text.trim()),
+                            adDays: int.tryParse(adDaysCtrl.text.trim()),
+                            featuredDays: int.tryParse(featuredDaysCtrl.text.trim()),
+                          );
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ إعدادات الأسعار والمدة')));
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('إدارة باقات العملات الذهبية', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 10),
+                    ...List.generate(widget.st.packages.length, (i) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: TextField(controller: pkgCoinsCtrls[i], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'عملات الباقة ${i + 1}'))),
+                                const SizedBox(width: 8),
+                                Expanded(child: TextField(controller: pkgPriceCtrls[i], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر (ر.س)'))),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(child: TextField(controller: pkgBadgeCtrls[i], decoration: const InputDecoration(labelText: 'شارة الباقة (اختياري)'))),
+                                const SizedBox(width: 8),
+                                FilledButton(
+                                  onPressed: () {
+                                    final c = int.tryParse(pkgCoinsCtrls[i].text.trim()) ?? widget.st.packages[i].coins;
+                                    final p = double.tryParse(pkgPriceCtrls[i].text.trim()) ?? widget.st.packages[i].priceSar;
+                                    widget.st.updateCoinPackage(i, c, p, pkgBadgeCtrls[i].text);
+                                    setState(() {});
+                                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تحديث الباقة ${i + 1}')));
+                                  },
+                                  child: const Text('حفظ'),
+                                ),
+                              ],
+                            ),
+                            if (i < widget.st.packages.length - 1) const Divider(),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('منح عملات ذهبية لمستخدم معين', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      children: ['المستخدم الحالي', widget.st.userName, ...widget.st.telemetry.map((e) => e.name)].toSet().map((name) {
+                        return ActionChip(label: Text(name), onPressed: () => recipientCtrl.text = name);
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(controller: recipientCtrl, decoration: const InputDecoration(labelText: 'اسم المستخدم أو رقم الجوال أو المعرّف')),
+                    const SizedBox(height: 8),
+                    TextField(controller: grantAmountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد العملات المراد منحها')),
+                    const SizedBox(height: 8),
+                    TextField(controller: grantReasonCtrl, decoration: const InputDecoration(labelText: 'سبب المنح')),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.card_giftcard_rounded),
+                        label: const Text('منح العملات الآن'),
+                        onPressed: () {
+                          final amt = int.tryParse(grantAmountCtrl.text.trim()) ?? 0;
+                          if (recipientCtrl.text.trim().isEmpty || amt <= 0) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى إدخال المستلم وعدد عملات صحيح')));
+                            return;
+                          }
+                          widget.st.grantCoinsToUser(recipient: recipientCtrl.text, amount: amt, reason: grantReasonCtrl.text);
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم منح $amt عملة لـ ${recipientCtrl.text.trim()}')));
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text('سجل المنح الأخيرة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            if (widget.st.coinGrants.isEmpty)
+              const Card(child: ListTile(title: Text('لا توجد منح مسجلة حتى الآن')))
+            else
+              ...widget.st.coinGrants.map((g) {
+                final t = '${g.grantedAt.hour.toString().padLeft(2, '0')}:${g.grantedAt.minute.toString().padLeft(2, '0')}';
+                return Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.card_giftcard_rounded)),
+                    title: Text('${g.recipient} • +${g.amount} عملة'),
+                    subtitle: Text('${g.reason} • الساعة $t'),
+                  ),
+                );
+              }),
           ],
         ),
       ),
