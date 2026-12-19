@@ -17,7 +17,6 @@ import 'features/location_gate.dart';
 import 'features/profile_page.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
-import 'theme/theme_settings_page.dart';
 
 export 'core/api_client.dart';
 export 'core/countries.dart';

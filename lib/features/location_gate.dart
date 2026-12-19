@@ -156,7 +156,7 @@ class _LocationGateSheetState extends State<_LocationGateSheet> {
               FilledButton.icon(
                 onPressed: _openFix,
                 icon: const Icon(Icons.settings_rounded),
-                label: Text(error?.failure == LocationFailure.serviceDisabled
+                label: Text(error.failure == LocationFailure.serviceDisabled
                     ? 'فتح إعدادات الموقع'
                     : 'فتح إعدادات التطبيق'),
               ),
