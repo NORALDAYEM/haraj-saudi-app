@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../session.dart';
@@ -916,6 +917,96 @@ class ChatViewPage extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+
+// ─────────────────────────── المواقع المباشرة ───────────────────────────
+
+/// المستخدمون الذين فعّلوا مشاركة موقعهم المباشر (تتحدث كل 30 ثانية).
+class LiveLocationsPage extends StatefulWidget {
+  final AdminSession session;
+  const LiveLocationsPage({super.key, required this.session});
+
+  @override
+  State<LiveLocationsPage> createState() => _LiveLocationsPageState();
+}
+
+class _LiveLocationsPageState extends State<LiveLocationsPage> {
+  final _key = GlobalKey<LoaderState>();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _key.currentState?.reload());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      key: _key,
+      session: widget.session,
+      load: () => widget.session.api.get('/api/admin/live-locations'),
+      builder: (context, d, reload) {
+        final list = asMapList(d['users']);
+        if (list.isEmpty) {
+          return const EmptyView('لا يوجد مستخدم يشارك موقعه الآن', icon: Icons.location_searching_rounded);
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: list.length,
+          itemBuilder: (_, i) {
+            final u = list[i];
+            final stale = u['stale'] == true;
+            final trail = asMapList(u['trail']);
+            return Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: (stale ? AdminColors.gold : AdminColors.primary).withValues(alpha: 0.2),
+                  child: Icon(Icons.my_location_rounded, color: stale ? AdminColors.gold : AdminColors.primary),
+                ),
+                title: Text('${u['name']}  ${u['phone']}'),
+                subtitle: Text(
+                  'آخر تحديث: ${fmtDate(u['at'])}${u['speed'] != null ? ' • ${u['speed']} كم/س' : ''}'
+                  '${stale ? '\nلم يصل تحديث منذ أكثر من 10 دقائق (ربما أُغلق الجوال أو انقطع الإنترنت)' : ''}',
+                ),
+                isThreeLine: stale,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'الموقع الحالي',
+                      onPressed: () => launchUrl(
+                        Uri.parse('https://www.google.com/maps/search/?api=1&query=${u['lat']},${u['lng']}'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      icon: const Icon(Icons.map_rounded),
+                    ),
+                    if (trail.length > 1)
+                      IconButton(
+                        tooltip: 'المسار',
+                        onPressed: () {
+                          final pts = trail.length > 20 ? trail.sublist(trail.length - 20) : trail;
+                          final path = pts.map((p) => '${p['lat']},${p['lng']}').join('/');
+                          launchUrl(Uri.parse('https://www.google.com/maps/dir/$path'), mode: LaunchMode.externalApplication);
+                        },
+                        icon: const Icon(Icons.route_rounded),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

@@ -54,6 +54,38 @@ Future<void> changeProfileImage(BuildContext context, HarajState st, {required b
 }
 
 /// تعديل الاسم والنبذة.
+/// تفعيل أو إيقاف مشاركة الموقع المباشر بموافقة واضحة من المستخدم.
+Future<void> toggleLiveTracking(BuildContext context, HarajState st, bool on) async {
+  if (!on) {
+    await st.stopLiveTracking();
+    if (context.mounted) showAppSnack(context, 'تم إيقاف مشاركة الموقع');
+    return;
+  }
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('مشاركة موقعك المباشر؟'),
+      content: const Text(
+        'سيُرسل موقعك كل نصف دقيقة تقريباً إلى فريق إدارة حراج لمتابعة الشحن والدعم، '
+        'ويستمر ذلك حتى بعد إغلاق التطبيق مع إشعار دائم يوضح أن المشاركة تعمل.\n\n'
+        'لا يظهر موقعك لبقية المستخدمين، ويمكنك الإيقاف في أي وقت من هنا.',
+        style: TextStyle(height: 1.6),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تفعيل')),
+      ],
+    ),
+  );
+  if (yes != true) return;
+  try {
+    await st.startLiveTracking();
+    if (context.mounted) showAppSnack(context, 'تم تفعيل مشاركة الموقع المباشر');
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+  }
+}
+
 Future<void> editProfileInfo(BuildContext context, HarajState st) async {
   final nameCtrl = TextEditingController(text: st.userName);
   final bioCtrl = TextEditingController(text: st.bio);
@@ -313,6 +345,19 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(
                             context, stateRoute(st, () => KycPage(st))),
                       ),
+                      if (st.liveMode && st.enableLiveTracking && !st.isGuest) ...[
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: Icon(Icons.my_location_rounded,
+                              color: st.liveTracking ? context.palette.success : null),
+                          title: const Text('مشاركة موقعي المباشر'),
+                          subtitle: Text(st.liveTracking
+                              ? 'مفعّلة${st.liveTrackingLastSent == null ? '' : ' • آخر تحديث ${TimeOfDay.fromDateTime(st.liveTrackingLastSent!).format(context)}'}'
+                              : 'لتتبع الشحنات والدعم، وتستمر حتى بعد إغلاق التطبيق'),
+                          value: st.liveTracking,
+                          onChanged: (on) => toggleLiveTracking(context, st, on),
+                        ),
+                      ],
                       if (st.liveMode) ...[
                         const Divider(height: 1),
                         ListTile(

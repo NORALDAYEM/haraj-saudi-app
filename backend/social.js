@@ -13,6 +13,66 @@ function registerSocialRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges } = deps;
   const { requireUser, optionalUser, notify, adminWithPerm } = adminApi;
 
+  // ── مشاركة الموقع المباشر (يفعّلها المستخدم بنفسه، تظهر للإدارة فقط) ──
+  app.post('/api/me/location', requireAppKey, requireUser, (req, res) => {
+    if (store.appConfig && store.appConfig.enableLiveTracking === false) {
+      return res.status(403).json({ error: 'Live location sharing is disabled.', code: 'FEATURE_DISABLED' });
+    }
+    const user = store.users[req.user.userId];
+    if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const b = req.body || {};
+    const lat = Number(b.lat);
+    const lng = Number(b.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: 'Invalid coordinates.', code: 'INVALID_INPUT' });
+    }
+    const now = Date.now();
+    const prev = user.liveLocation;
+    if (prev && prev.sharing && now - Date.parse(prev.at) < 10000) return res.json({ ok: true, throttled: true });
+    const point = {
+      lat: Math.round(lat * 1e5) / 1e5,
+      lng: Math.round(lng * 1e5) / 1e5,
+      accuracy: Number.isFinite(Number(b.accuracy)) ? Math.round(Number(b.accuracy)) : null,
+      speed: Number.isFinite(Number(b.speed)) ? Math.round(Number(b.speed) * 3.6) : null,
+      at: new Date(now).toISOString(),
+    };
+    user.liveLocation = { ...point, sharing: true, since: prev && prev.sharing ? prev.since : point.at };
+    user.locationTrail = (Array.isArray(user.locationTrail) ? user.locationTrail : [])
+      .filter((p) => now - Date.parse(p.at) < 48 * 3600000)
+      .concat([point])
+      .slice(-300);
+    user.lastSeenAt = point.at;
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/me/location/stop', requireAppKey, requireUser, (req, res) => {
+    const user = store.users[req.user.userId];
+    if (user && user.liveLocation) {
+      user.liveLocation = { ...user.liveLocation, sharing: false, stoppedAt: new Date().toISOString() };
+      saveStore(store);
+    }
+    res.json({ ok: true });
+  });
+
+  // قائمة المستخدمين الذين يشاركون مواقعهم الآن (للإدارة).
+  app.get('/api/admin/live-locations', (req, res) => {
+    if (!adminWithPerm(req, 'users.view')) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
+    const now = Date.now();
+    const list = Object.values(store.users)
+      .filter((u) => u.liveLocation && u.liveLocation.sharing)
+      .map((u) => ({
+        userId: u.userId,
+        name: u.name || '',
+        phone: u.phone,
+        ...u.liveLocation,
+        stale: now - Date.parse(u.liveLocation.at) > 10 * 60000,
+        trail: (u.locationTrail || []).slice(-50),
+      }))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    res.json({ ok: true, users: list });
+  });
+
   // ── معلومات الجهاز والموقع (تظهر للإدارة فقط في صفحة المستخدم) ──
   app.post('/api/me/device', requireAppKey, requireUser, (req, res) => {
     const user = store.users[req.user.userId];

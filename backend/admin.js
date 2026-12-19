@@ -73,6 +73,7 @@ const DEFAULT_APP_CONFIG = {
   enableRentals: true,
   enablePayPal: true,
   enableShipping: true,
+  enableLiveTracking: true,
   requireKycToBid: false,
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -860,7 +861,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
     const body = req.body || {};
     const next = { ...store.appConfig };
-    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled']) {
+    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled', 'enableLiveTracking']) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
           return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });

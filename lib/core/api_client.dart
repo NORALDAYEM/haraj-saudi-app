@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'location_service.dart';
+import 'orders.dart';
+
 /// خطأ موحّد لطبقة الاتصال برسالة عربية جاهزة للعرض للمستخدم.
 class ApiException implements Exception {
   final String message;
@@ -65,6 +68,9 @@ class ApiErrorCodes {
 /// يحوّل أي خطأ إلى رسالة عربية مفهومة بدلاً من "Exception: ...".
 String friendlyError(Object error) {
   if (error is ApiException) return error.message;
+  // رسائل التحقق والموقع مكتوبة بالعربية للمستخدم مباشرة.
+  if (error is AppValidationException) return error.message;
+  if (error is LocationException) return error.message;
   if (error is TimeoutException) {
     return 'انتهت مهلة العملية. حاول مرة أخرى.';
   }

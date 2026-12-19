@@ -175,3 +175,24 @@ test('device and location info: saved for the admin, never public', async () => 
   assert.equal(pub.data.profile?.device, undefined);
   assert.equal(pub.data.profile?.location, undefined);
 });
+
+test('live location sharing: opt-in, throttled, visible to admins only, can stop', async () => {
+  const admin = (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data.token;
+  const u = await loginUser('+966551000088', 'سائق');
+  assert.equal((await call('POST', '/api/me/location', { lat: 24.7, lng: 46.6 })).status, 401);
+  assert.equal((await call('POST', '/api/me/location', { lat: 200, lng: 46.6 }, u.token)).status, 400);
+  const first = await call('POST', '/api/me/location', { lat: 24.71, lng: 46.67, speed: 10 }, u.token);
+  assert.equal(first.status, 200);
+  const second = await call('POST', '/api/me/location', { lat: 24.72, lng: 46.68 }, u.token);
+  assert.equal(second.data.throttled, true);
+  assert.equal((await call('GET', '/api/admin/live-locations')).status, 403);
+  const live = await call('GET', '/api/admin/live-locations', undefined, admin);
+  const me = live.data.users.find((x) => x.userId === u.userId);
+  assert.equal(me.lat, 24.71);
+  assert.equal(me.speed, 36);
+  const pub = await call('GET', `/api/users/${u.userId}`);
+  assert.equal(pub.data.profile.liveLocation, undefined);
+  await call('POST', '/api/me/location/stop', {}, u.token);
+  const after = await call('GET', '/api/admin/live-locations', undefined, admin);
+  assert.ok(!after.data.users.some((x) => x.userId === u.userId));
+});

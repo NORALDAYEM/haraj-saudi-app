@@ -11,6 +11,7 @@ import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
 import 'core/countries.dart';
 import 'core/device_info.dart';
+import 'core/live_tracker.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -116,6 +117,7 @@ class _Keys {
   static const myListings = 'my_listings';
   static const remoteConfig = 'remote_config';
   static const installId = 'install_id';
+  static const liveTracking = 'live_tracking';
   static const themeChosen = 'theme_chosen_by_user';
   static const listingsCache = 'listings_cache';
 }
@@ -546,6 +548,62 @@ class HarajState extends ChangeNotifier {
         'platform': info['platform'] ?? '',
         'appVersion': info['appVersion'] ?? '',
       });
+    } catch (_) {}
+  }
+
+  // ─────────────── مشاركة الموقع المباشر (اختيار المستخدم) ───────────────
+  bool enableLiveTracking = true;
+  bool liveTracking = false;
+  DateTime? liveTrackingLastSent;
+  final LiveTracker _tracker = LiveTracker();
+  DateTime _lastLiveSend = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> startLiveTracking() async {
+    _requireLiveSession();
+    if (!enableLiveTracking) throw const AppValidationException('مشاركة الموقع متوقفة حالياً من الإدارة.');
+    // يطلب الإذن ويتأكد من تشغيل GPS قبل البدء (يرمي LocationException برسالة واضحة).
+    final first = await captureLocation();
+    await _sendLive(first.latitude, first.longitude, first.accuracyMeters, null, force: true);
+    await _tracker.start(
+      (pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed),
+    );
+    liveTracking = true;
+    notifyListeners();
+  }
+
+  Future<void> stopLiveTracking() async {
+    await _tracker.stop();
+    liveTracking = false;
+    notifyListeners();
+    if (canSyncWithServer) {
+      try {
+        await api.post('/api/me/location/stop', {});
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _sendLive(double lat, double lng, double? accuracy, double? speed, {bool force = false}) async {
+    final now = DateTime.now();
+    if (!force && now.difference(_lastLiveSend).inSeconds < 25) return;
+    if (!canSyncWithServer) return;
+    _lastLiveSend = now;
+    try {
+      await api.post('/api/me/location', {
+        'lat': lat,
+        'lng': lng,
+        if (accuracy != null) 'accuracy': accuracy,
+        if (speed != null && speed >= 0) 'speed': speed,
+      });
+      liveTrackingLastSent = now;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// يستأنف التتبع عند فتح التطبيق إذا كان المستخدم فعّله سابقاً.
+  Future<void> resumeLiveTrackingIfEnabled() async {
+    if (!liveTracking || _tracker.running || !canSyncWithServer || !enableLiveTracking) return;
+    try {
+      await _tracker.start((pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed));
     } catch (_) {}
   }
 
@@ -1217,6 +1275,10 @@ class HarajState extends ChangeNotifier {
       maxVideoMB = intOf('maxVideoMB', maxVideoMB);
       maxVideoSeconds = intOf('maxVideoSeconds', maxVideoSeconds);
       if (cfg['passwordLogin'] is bool) passwordLogin = cfg['passwordLogin'] as bool;
+      if (cfg['enableLiveTracking'] is bool) {
+        enableLiveTracking = cfg['enableLiveTracking'] as bool;
+        if (!enableLiveTracking && liveTracking) unawaited(stopLiveTracking());
+      }
       if (cfg['kycEnabled'] is bool) kycEnabled = cfg['kycEnabled'] as bool;
       String mode(Object? v, String current) =>
           (v == 'required' || v == 'optional' || v == 'off') ? v as String : current;
@@ -1464,6 +1526,7 @@ class HarajState extends ChangeNotifier {
       await refreshWallet();
       await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus(), fetchMyBadges()]);
       unawaited(reportDevice());
+      unawaited(resumeLiveTrackingIfEnabled());
       lastSyncAt = DateTime.now();
       notifyListeners();
       return true;
@@ -2056,6 +2119,7 @@ class HarajState extends ChangeNotifier {
     phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
     hasPassword = store.getBool(_Keys.hasPassword) ?? false;
     installId = store.getString(_Keys.installId) ?? '';
+    liveTracking = store.getBool(_Keys.liveTracking) ?? false;
     if (installId.isEmpty) {
       final r = Random.secure();
       installId = List.generate(32, (_) => '0123456789abcdef'[r.nextInt(16)]).join();
@@ -2137,6 +2201,7 @@ class HarajState extends ChangeNotifier {
       _Keys.phoneVerified: phoneVerified,
       _Keys.hasPassword: hasPassword,
       _Keys.installId: installId,
+      _Keys.liveTracking: liveTracking,
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
       _Keys.avatarPath: avatarPath,
@@ -2474,6 +2539,7 @@ class HarajState extends ChangeNotifier {
     sessionToken = null;
     hasPassword = false;
     _passwordKnown = false;
+    if (liveTracking) unawaited(stopLiveTracking());
     myBadges = const [];
     myTier = 0;
     myStaff = false;
