@@ -99,7 +99,7 @@ class _SupportChatPageState extends State<SupportChatPage> {
           appBar: AppBar(
             title: const Text('الدعم الفني'),
             actions: [
-              if (t != null)
+              if (t != null && status != 'closed')
                 IconButton(tooltip: 'إنهاء المحادثة', onPressed: _close, icon: const Icon(Icons.task_alt_rounded)),
             ],
           ),
@@ -108,7 +108,7 @@ class _SupportChatPageState extends State<SupportChatPage> {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
-                color: (status == 'open' ? p.success : p.gold).withValues(alpha: 0.12),
+                color: (status == 'open' ? p.success : status == 'closed' ? p.muted : p.gold).withValues(alpha: 0.12),
                 child: Row(
                   children: [
                     Icon(status == 'open' ? Icons.support_agent_rounded : Icons.hourglass_top_rounded,
@@ -118,7 +118,9 @@ class _SupportChatPageState extends State<SupportChatPage> {
                       child: Text(
                         t == null
                             ? 'اكتب مشكلتك وسيتم توصيلك بأحد مشرفي الدعم الفني.'
-                            : status == 'open'
+                            : status == 'closed'
+                                ? 'انتهت هذه المحادثة. اكتب رسالة جديدة لفتح محادثة أخرى.'
+                                : status == 'open'
                                 ? 'أنت تتحدث مع ${t['agentName']} من الدعم الفني'
                                 : 'بانتظار انضمام مشرف دعم فني... سنبلغك فور انضمامه.',
                         style: TextStyle(color: p.ink, fontWeight: FontWeight.w600),

@@ -915,6 +915,8 @@ class HarajState extends ChangeNotifier {
     });
     if (data['verified'] != true) throw const ApiException('تعذر تسجيل الدخول، حاول مرة أخرى.');
     _applyAuth(data, fallbackPhone: phoneInput);
+    final c = data['country']?.toString();
+    if (c != null && c.isNotEmpty) countryIso = Countries.byIso(c).iso;
     hasPassword = true;
     _passwordKnown = true;
     passwordResetPending = false;

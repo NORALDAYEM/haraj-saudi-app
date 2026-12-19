@@ -145,5 +145,9 @@ test('support chat: waits for an agent, agent sees the dossier, silent chat moni
 
   const closed = await call('POST', `/api/admin/support/${id}/close`, {}, agent);
   assert.equal(closed.data.ticket.status, 'closed');
-  assert.equal((await call('GET', '/api/support/ticket', undefined, u.token)).data.ticket, null);
+  const after = (await call('GET', '/api/support/ticket', undefined, u.token)).data.ticket;
+  assert.equal(after.status, 'closed', 'user still sees the closing message');
+  const fresh = await call('POST', '/api/support/ticket', { text: 'مشكلة جديدة' }, u.token);
+  assert.notEqual(fresh.data.ticket.id, id, 'a new message opens a new ticket');
+  assert.equal(fresh.data.ticket.status, 'waiting');
 });

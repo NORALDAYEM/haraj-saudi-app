@@ -30,7 +30,15 @@ function registerOpsRoutes(app, deps) {
     const day = (store.dailyStats[today] = store.dailyStats[today] || { opens: 0, installs: 0 });
     let d = store.devices[installId];
     if (!d) {
-      if (Object.keys(store.devices).length >= 200000) return res.json({ ok: true });
+      const all = Object.keys(store.devices);
+      if (all.length >= 50000) {
+        // نحذف الأجهزة المتوقفة منذ أكثر من 90 يوماً لإبقاء قاعدة البيانات خفيفة.
+        for (const k of all) {
+          const seen = Date.parse(store.devices[k].lastSeen || store.devices[k].firstSeen || 0);
+          if (now - seen > 90 * DAY) delete store.devices[k];
+        }
+        if (Object.keys(store.devices).length >= 50000) return res.json({ ok: true });
+      }
       d = store.devices[installId] = { firstSeen: iso(), opens: 0 };
       day.installs += 1;
     }
@@ -141,8 +149,14 @@ function registerOpsRoutes(app, deps) {
     return m;
   }
 
+  // آخر محادثة مغلقة خلال 24 ساعة تبقى ظاهرة للمستخدم ليقرأ رسالة الإغلاق.
+  const recentClosedOf = (userId) =>
+    Object.values(store.support)
+      .filter((t) => t.userId === userId && t.status === 'closed' && Date.now() - Date.parse(t.updatedAt) < DAY)
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0] || null;
+
   app.get('/api/support/ticket', requireAppKey, requireUser, (req, res) => {
-    const t = activeTicketOf(req.user.userId);
+    const t = activeTicketOf(req.user.userId) || recentClosedOf(req.user.userId);
     if (t && t.unreadUser) {
       t.unreadUser = 0;
       saveStore(store);
@@ -193,8 +207,12 @@ function registerOpsRoutes(app, deps) {
     if (status === 'mine') list = list.filter((t) => t.agent === req.admin.username && t.status !== 'closed');
     else if (status === 'active') list = list.filter((t) => t.status !== 'closed');
     else if (['waiting', 'open', 'closed'].includes(status)) list = list.filter((t) => t.status === status);
-    list.sort((a, b) => (a.status === 'waiting') - (b.status === 'waiting') || String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    list.sort((a, b) => (b.status === 'waiting') - (a.status === 'waiting'));
+    // المنتظرة أولاً، ثم الأحدث.
+    list.sort(
+      (a, b) =>
+        Number(b.status === 'waiting') - Number(a.status === 'waiting') ||
+        String(b.updatedAt).localeCompare(String(a.updatedAt)),
+    );
     res.json({
       ok: true,
       tickets: list.slice(0, 300).map((t) => {

@@ -4,6 +4,7 @@ import '../main.dart';
 import 'auctions_page.dart';
 import 'chats_page.dart';
 import 'kyc_page.dart';
+import 'support_page.dart';
 import 'user_profile_page.dart';
 
 /// جرس الإشعارات مع عدّاد غير المقروء.
@@ -50,6 +51,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'wallet' => Icons.monetization_on_rounded,
         'request' => Icons.local_shipping_rounded,
         'follow' => Icons.person_add_alt_1_rounded,
+        'support' => Icons.support_agent_rounded,
         _ => Icons.campaign_rounded,
       };
 
@@ -60,6 +62,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
         Navigator.push(context, stateRoute(st, () => ChatsPage(st)));
       case 'kyc':
         Navigator.push(context, stateRoute(st, () => KycPage(st)));
+      case 'support':
+        Navigator.push(context, stateRoute(st, () => SupportChatPage(st)));
       case 'follow':
         final id = n.ref;
         if (id != null) {
