@@ -336,6 +336,99 @@ function registerAdminAndRequestRoutes(app, deps) {
     message: { error: 'Too many login attempts.', code: 'RATE_LIMITED' },
   });
 
+  // ───────────── الإعداد الأول: إنشاء حساب المالك من داخل تطبيق الإدارة ─────────────
+  app.get('/api/admin/setup-status', (req, res) => {
+    bootstrapOwner();
+    res.json({
+      ok: true,
+      needsSetup: Object.keys(store.admins).length === 0,
+      suggestedUsername: str(process.env.ADMIN_USERNAME, 32) || 'ADMIN',
+    });
+  });
+
+  app.post('/api/admin/setup', loginLimiter, (req, res) => {
+    bootstrapOwner();
+    if (Object.keys(store.admins).length > 0) {
+      return res.status(409).json({ error: 'Owner already exists.', code: 'SETUP_DONE' });
+    }
+    const username = str(req.body && req.body.username, 32);
+    const password = String((req.body && req.body.password) || '');
+    if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) {
+      return res.status(400).json({ error: 'Invalid username.', code: 'INVALID_INPUT' });
+    }
+    if (password.length < 6 || password.length > 200) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.', code: 'WEAK_PASSWORD' });
+    }
+    const { salt, hash } = hashPassword(password);
+    const admin = {
+      username,
+      salt,
+      hash,
+      role: 'owner',
+      permissions: ALL_PERMISSIONS,
+      active: true,
+      tokenVersion: 1,
+      createdAt: new Date().toISOString(),
+      createdBy: 'setup',
+      lastLoginAt: new Date().toISOString(),
+    };
+    store.admins[username.toLowerCase()] = admin;
+    req.admin = admin;
+    audit(req, 'admin.setup', { username });
+    saveStore(store);
+    return res.status(201).json({ ok: true, ...issueAdminToken(admin), admin: publicAdmin(admin) });
+  });
+
+  // ───────────── الربط بالخدمات الخارجية (مفاتيح تُكتب من تطبيق الإدارة) ─────────────
+  const integrations = () => {
+    if (!store.integrations || typeof store.integrations !== 'object') store.integrations = {};
+    return store.integrations;
+  };
+  const hint = (v) => (v ? `••••${String(v).slice(-4)}` : '');
+
+  function integrationsView() {
+    const t = integrations().textbee || {};
+    const envKey = Boolean(process.env.TEXTBEE_API_KEY);
+    return {
+      textbee: {
+        configured: Boolean(process.env.TEXTBEE_API_KEY || t.apiKey),
+        source: envKey ? 'env' : t.apiKey ? 'admin' : 'none',
+        keyHint: envKey ? hint(process.env.TEXTBEE_API_KEY) : hint(t.apiKey),
+        deviceId: process.env.TEXTBEE_DEVICE_ID || t.deviceId || '',
+      },
+    };
+  }
+
+  app.get('/api/admin/integrations', requirePerm('settings.edit'), (req, res) => {
+    res.json({ ok: true, integrations: integrationsView() });
+  });
+
+  app.put('/api/admin/integrations', requirePerm('settings.edit'), (req, res) => {
+    if (req.admin.role !== 'owner') {
+      return res.status(403).json({ error: 'Only the owner can change integrations.', code: 'FORBIDDEN' });
+    }
+    const body = req.body || {};
+    const t = { ...(integrations().textbee || {}) };
+    if (body.textbeeApiKey !== undefined) {
+      const key = str(body.textbeeApiKey, 200).trim();
+      if (key && !/^\S{10,200}$/.test(key)) {
+        return res.status(400).json({ error: 'Invalid API key.', code: 'INVALID_INPUT' });
+      }
+      t.apiKey = key;
+    }
+    if (body.textbeeDeviceId !== undefined) {
+      const dev = str(body.textbeeDeviceId, 64).trim();
+      if (dev && !/^[A-Za-z0-9_-]{6,64}$/.test(dev)) {
+        return res.status(400).json({ error: 'Invalid device ID.', code: 'INVALID_INPUT' });
+      }
+      t.deviceId = dev;
+    }
+    integrations().textbee = t;
+    audit(req, 'integrations.update', { textbee: t.apiKey ? 'set' : 'cleared' });
+    saveStore(store);
+    res.json({ ok: true, integrations: integrationsView() });
+  });
+
   app.post('/api/admin/login', loginLimiter, (req, res) => {
     bootstrapOwner();
     if (Object.keys(store.admins).length === 0) {

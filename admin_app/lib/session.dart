@@ -119,6 +119,28 @@ class AdminSession extends ChangeNotifier {
     await _applyLogin(data);
   }
 
+  /// هل السيرفر بلا مسؤولين (أول تشغيل)؟ يعيد اسم المستخدم المقترح أو null.
+  Future<String?> checkSetup(String baseUrl) async {
+    api.baseUrl = AdminApi.normalizeBaseUrl(baseUrl);
+    final data = await api.get('/api/admin/setup-status');
+    return data['needsSetup'] == true ? (data['suggestedUsername']?.toString() ?? 'ADMIN') : null;
+  }
+
+  /// إنشاء حساب المالك الأول من داخل التطبيق (يعمل مرة واحدة فقط).
+  Future<void> setupOwner({
+    required String baseUrl,
+    required String username,
+    required String password,
+  }) async {
+    api.baseUrl = AdminApi.normalizeBaseUrl(baseUrl);
+    api.token = null;
+    final data = await api.post('/api/admin/setup', {
+      'username': username.trim(),
+      'password': password,
+    });
+    await _applyLogin(data);
+  }
+
   Future<void> _applyLogin(Map<String, dynamic> data) async {
     final token = data['token']?.toString() ?? '';
     final admin = data['admin'];

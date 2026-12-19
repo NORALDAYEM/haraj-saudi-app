@@ -120,7 +120,9 @@ class AdminApi {
       case 'ADMIN_DISABLED':
         return 'هذا الحساب الإداري معطّل.';
       case 'ADMIN_NOT_CONFIGURED':
-        return 'لم يُضبط حساب المسؤول على السيرفر بعد (ADMIN_USERNAME و ADMIN_PASSWORD).';
+        return 'لا يوجد حساب مسؤول بعد — أنشئ حساب المالك الآن.';
+      case 'SETUP_DONE':
+        return 'تم إنشاء حساب المالك مسبقاً. سجّل الدخول.';
       case 'FORBIDDEN':
         return 'ليست لديك صلاحية لهذه العملية.';
       case 'UNAUTHORIZED':
