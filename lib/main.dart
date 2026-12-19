@@ -3120,11 +3120,7 @@ class _AddNavButton extends StatelessWidget {
             ),
           ],
         ),
-        child: AnimatedRotation(
-          turns: selected ? 0.125 : 0,
-          duration: const Duration(milliseconds: 250),
-          child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
-        ),
+        child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
       ),
     );
   }
