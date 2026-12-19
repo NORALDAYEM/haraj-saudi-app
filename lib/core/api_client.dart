@@ -1,0 +1,256 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// خطأ موحّد لطبقة الاتصال برسالة عربية جاهزة للعرض للمستخدم.
+class ApiException implements Exception {
+  final String message;
+  final int? statusCode;
+  final String? code;
+  final Map<String, dynamic> data;
+
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.code,
+    this.data = const {},
+  });
+
+  bool get isNetworkError =>
+      code == ApiErrorCodes.offline || code == ApiErrorCodes.timeout;
+
+  @override
+  String toString() => message;
+}
+
+class ApiErrorCodes {
+  ApiErrorCodes._();
+  static const noBackend = 'NO_BACKEND';
+  static const invalidUrl = 'INVALID_URL';
+  static const offline = 'OFFLINE';
+  static const timeout = 'TIMEOUT';
+  static const ssl = 'SSL_ERROR';
+  static const badResponse = 'BAD_RESPONSE';
+  static const unauthorized = 'UNAUTHORIZED';
+  static const alreadyCaptured = 'ALREADY_CAPTURED';
+  static const orderNotApproved = 'ORDER_NOT_APPROVED';
+  static const paypalNotConfigured = 'PAYPAL_NOT_CONFIGURED';
+  static const invalidPackage = 'INVALID_PACKAGE';
+  static const invalidPhone = 'INVALID_PHONE';
+  static const smsNotConfigured = 'SMS_NOT_CONFIGURED';
+  static const smsSendFailed = 'SMS_SEND_FAILED';
+  static const otpCooldown = 'OTP_COOLDOWN';
+  static const otpTooManySends = 'OTP_TOO_MANY_SENDS';
+  static const otpInvalid = 'OTP_INVALID';
+  static const otpExpired = 'OTP_EXPIRED';
+  static const otpTooManyAttempts = 'OTP_TOO_MANY_ATTEMPTS';
+  static const rateLimited = 'RATE_LIMITED';
+}
+
+/// يحوّل أي خطأ إلى رسالة عربية مفهومة بدلاً من "Exception: ...".
+String friendlyError(Object error) {
+  if (error is ApiException) return error.message;
+  if (error is TimeoutException) {
+    return 'انتهت مهلة العملية. حاول مرة أخرى.';
+  }
+  if (error is SocketException) {
+    return 'لا يوجد اتصال بالإنترنت حالياً.';
+  }
+  return 'حدث خطأ غير متوقع، حاول مرة أخرى.';
+}
+
+/// عميل HTTP صغير فوق dart:io مع مهلة اتصال، ومفاتيح حماية،
+/// وتحويل كل أنواع الأخطاء إلى [ApiException].
+class ApiClient {
+  final String baseUrl;
+  final String appKey;
+  final String adminKey;
+  final Duration timeout;
+
+  const ApiClient({
+    required this.baseUrl,
+    this.appKey = '',
+    this.adminKey = '',
+    this.timeout = const Duration(seconds: 20),
+  });
+
+  /// يتحقق من صحة رابط السيرفر ويعيده بصيغة موحدة (بدون / في النهاية).
+  static String normalizeBaseUrl(String input) {
+    final raw = input.trim().replaceAll(RegExp(r'/+$'), '');
+    if (raw.isEmpty) return '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        !(uri.scheme == 'https' || uri.scheme == 'http') ||
+        uri.host.isEmpty) {
+      throw const ApiException(
+        'رابط السيرفر غير صالح. مثال صحيح: https://your-service.onrender.com',
+        code: ApiErrorCodes.invalidUrl,
+      );
+    }
+    return raw;
+  }
+
+  Future<Map<String, dynamic>> get(String path) => _send('GET', path);
+
+  Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) =>
+      _send('POST', path, body: body);
+
+  Future<Map<String, dynamic>> put(
+    String path,
+    Map<String, dynamic> body, {
+    bool admin = false,
+  }) =>
+      _send('PUT', path, body: body, admin: admin);
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    bool admin = false,
+  }) async {
+    if (baseUrl.isEmpty) {
+      throw const ApiException(
+        'لم يتم ضبط رابط السيرفر بعد. اضبطه من لوحة التحكم.',
+        code: ApiErrorCodes.noBackend,
+      );
+    }
+    final uri = Uri.tryParse('$baseUrl$path');
+    if (uri == null || uri.host.isEmpty) {
+      throw const ApiException(
+        'رابط السيرفر غير صالح.',
+        code: ApiErrorCodes.invalidUrl,
+      );
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    try {
+      final req = await client.openUrl(method, uri).timeout(timeout);
+      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (appKey.isNotEmpty) req.headers.set('x-app-key', appKey);
+      if (admin && adminKey.isNotEmpty) req.headers.set('x-admin-key', adminKey);
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(body)));
+      }
+      final res = await req.close().timeout(timeout);
+      final text = await res.transform(utf8.decoder).join().timeout(timeout);
+      final ok = res.statusCode >= 200 && res.statusCode < 300;
+
+      Map<String, dynamic> data = const {};
+      if (text.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(text);
+          data = decoded is Map<String, dynamic>
+              ? decoded
+              : <String, dynamic>{'data': decoded};
+        } on FormatException {
+          if (ok) {
+            throw ApiException(
+              'وصل رد غير مفهوم من السيرفر. تأكد أن الرابط يشير لسيرفر حراج.',
+              statusCode: res.statusCode,
+              code: ApiErrorCodes.badResponse,
+            );
+          }
+        }
+      }
+
+      if (!ok) {
+        final code = data['code']?.toString();
+        throw ApiException(
+          _messageFor(res.statusCode, code, data),
+          statusCode: res.statusCode,
+          code: code,
+          data: data,
+        );
+      }
+      return data;
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException(
+        'انتهت مهلة الاتصال بالسيرفر. تحقق من الإنترنت وحاول مجدداً.',
+        code: ApiErrorCodes.timeout,
+      );
+    } on HandshakeException {
+      throw const ApiException(
+        'تعذر إنشاء اتصال آمن مع السيرفر (شهادة SSL).',
+        code: ApiErrorCodes.ssl,
+      );
+    } on SocketException {
+      throw const ApiException(
+        'لا يوجد اتصال بالإنترنت أو أن السيرفر غير متاح حالياً.',
+        code: ApiErrorCodes.offline,
+      );
+    } on HttpException {
+      throw const ApiException(
+        'انقطع الاتصال بالسيرفر أثناء الطلب. حاول مرة أخرى.',
+        code: ApiErrorCodes.offline,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static String _messageFor(
+      int status, String? code, Map<String, dynamic> data) {
+    switch (code) {
+      case ApiErrorCodes.invalidPhone:
+        return 'رقم الجوال غير صحيح لهذه الدولة أو لا يستقبل رسائل SMS.';
+      case ApiErrorCodes.smsNotConfigured:
+        return 'خدمة رسائل التحقق غير مفعّلة على السيرفر حالياً.';
+      case ApiErrorCodes.smsSendFailed:
+        return 'تعذر إرسال رسالة التحقق. حاول بعد قليل.';
+      case ApiErrorCodes.otpCooldown:
+        {
+          final wait = (data['retryAfterSec'] as num?)?.toInt();
+          return wait == null
+              ? 'انتظر قليلاً قبل طلب رمز جديد.'
+              : 'انتظر $wait ثانية قبل طلب رمز جديد.';
+        }
+      case ApiErrorCodes.otpTooManySends:
+        return 'طلبت رموزاً كثيرة لهذا الرقم. حاول بعد ساعة.';
+      case ApiErrorCodes.otpInvalid:
+        {
+          final left = (data['attemptsLeft'] as num?)?.toInt();
+          return left == null
+              ? 'رمز التحقق غير صحيح.'
+              : 'رمز التحقق غير صحيح. المحاولات المتبقية: $left';
+        }
+      case ApiErrorCodes.otpExpired:
+        return 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.';
+      case ApiErrorCodes.otpTooManyAttempts:
+        return 'محاولات خاطئة كثيرة. اطلب رمزاً جديداً لاحقاً.';
+      case ApiErrorCodes.rateLimited:
+        return 'طلبات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول.';
+      case ApiErrorCodes.orderNotApproved:
+        return 'لم تكتمل الموافقة على الدفع في PayPal بعد. أكمل الدفع ثم أعد المحاولة.';
+      case ApiErrorCodes.alreadyCaptured:
+        return 'تم تأكيد هذا الطلب مسبقاً ولا يمكن احتسابه مرتين.';
+      case ApiErrorCodes.paypalNotConfigured:
+        return 'خدمة الدفع غير مفعّلة على السيرفر حالياً.';
+      case ApiErrorCodes.invalidPackage:
+        return 'هذه الباقة غير متوفرة على السيرفر. حدّث الباقات وحاول مجدداً.';
+    }
+    switch (status) {
+      case 400:
+        return 'البيانات المرسلة غير صحيحة.';
+      case 401:
+      case 403:
+        return 'مفتاح الحماية غير صحيح أو غير موجود.';
+      case 404:
+        return 'المسار غير موجود على السيرفر. تأكد من رابط السيرفر.';
+      case 409:
+        return 'تعارض في البيانات: العملية نُفذت مسبقاً.';
+      case 429:
+        return 'طلبات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول.';
+      case 502:
+      case 503:
+      case 504:
+        return 'الخدمة غير متاحة مؤقتاً. حاول بعد قليل.';
+      default:
+        return status >= 500
+            ? 'حدث خطأ في السيرفر. حاول لاحقاً.'
+            : 'تعذر إتمام الطلب (رمز $status).';
+    }
+  }
+}
