@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,150 +8,85 @@ import '../main.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
 import 'location_gate.dart';
+import 'coin_store_page.dart';
 import 'requests_pages.dart';
+import 'ui_kit.dart';
+import 'user_profile_page.dart';
 
-/// صورة المستخدم: من الملف المحفوظ، أو الحرف الأول من الاسم.
-class UserAvatar extends StatelessWidget {
-  final String? path;
-  final String name;
-  final double radius;
-
-  const UserAvatar({
-    super.key,
-    required this.path,
-    required this.name,
-    this.radius = 26,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    ImageProvider? image;
-    final current = path;
-    if (current != null && current.isNotEmpty) {
-      final f = File(current);
-      if (f.existsSync()) image = FileImage(f);
-    }
-    final trimmed = name.trim();
-    final initial =
-        trimmed.isEmpty ? '؟' : String.fromCharCode(trimmed.runes.first);
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: p.primary.withValues(alpha: 0.14),
-      foregroundImage: image,
-      onForegroundImageError: image == null ? null : (_, __) {},
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: p.primary,
-          fontSize: radius * 0.8,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
-/// اختيار صورة الملف الشخصي من المعرض أو الكاميرا، ونسخها لمجلد التطبيق.
-Future<void> pickProfilePhoto(BuildContext context, HarajState st) async {
-  final source = await showModalBottomSheet<String>(
-    context: context,
-    useSafeArea: true,
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('اختيار من المعرض'),
-            onTap: () => Navigator.pop(ctx, 'gallery'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('التقاط بالكاميرا'),
-            onTap: () => Navigator.pop(ctx, 'camera'),
-          ),
-          if (st.avatarPath != null)
-            ListTile(
-              leading: Icon(Icons.delete_outline_rounded,
-                  color: ctx.palette.danger),
-              title: Text('إزالة الصورة',
-                  style: TextStyle(color: ctx.palette.danger)),
-              onTap: () => Navigator.pop(ctx, 'remove'),
-            ),
-        ],
-      ),
-    ),
-  );
-  if (source == null) return;
-  if (source == 'remove') {
-    st.setAvatarPath(null);
-    return;
-  }
+/// تغيير الصورة الشخصية أو الغلاف: تُرفع للسيرفر وتظهر لكل المستخدمين.
+Future<void> changeProfileImage(BuildContext context, HarajState st, {required bool cover}) async {
+  final hasImage = cover ? st.coverSource.isNotEmpty : st.avatarSource.isNotEmpty;
+  final bytes = await pickImageBytes(context, cover: cover, allowRemove: hasImage);
+  if (bytes == null || !context.mounted) return;
   try {
-    final picked = await ImagePicker().pickImage(
-      source: source == 'camera' ? ImageSource.camera : ImageSource.gallery,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-      preferredCameraDevice: CameraDevice.front,
-    );
-    if (picked == null) return;
-    final dir = await getApplicationDocumentsDirectory();
-    final ext = picked.path.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
-    final target =
-        '${dir.path}/avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
-    await File(picked.path).copy(target);
-    final old = st.avatarPath;
-    st.setAvatarPath(target);
-    if (old != null && old != target) {
-      try {
-        await File(old).delete();
-      } catch (_) {}
+    if (bytes.isEmpty) {
+      if (st.liveMode) {
+        await st.updateMyProfile(avatarUrl: cover ? null : '', coverUrl: cover ? '' : null);
+      } else if (cover) {
+        st.setCoverPath('');
+      } else {
+        st.setAvatarPath(null);
+      }
+      if (context.mounted) showAppSnack(context, 'تمت إزالة الصورة');
+      return;
     }
-    if (context.mounted) showAppSnack(context, 'تم تحديث صورتك الشخصية');
-  } catch (_) {
-    if (context.mounted) {
-      showAppSnack(
-        context,
-        'تعذر الوصول إلى الصور أو الكاميرا. تحقق من أذونات التطبيق.',
-        error: true,
-      );
+    if (st.liveMode) {
+      showAppSnack(context, 'جاري رفع الصورة...');
+      final url = await st.uploadImage(bytes, contentType: imageMimeOf(bytes));
+      await st.updateMyProfile(avatarUrl: cover ? null : url, coverUrl: cover ? url : null);
+    } else {
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/${cover ? 'cover' : 'avatar'}_${DateTime.now().millisecondsSinceEpoch}.jpg');
+      await file.writeAsBytes(bytes);
+      if (cover) {
+        st.setCoverPath(file.path);
+      } else {
+        st.setAvatarPath(file.path);
+      }
     }
+    if (context.mounted) showAppSnack(context, cover ? 'تم تحديث صورة الغلاف' : 'تم تحديث صورتك الشخصية');
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
   }
 }
 
-Future<void> _editName(BuildContext context, HarajState st) async {
-  final ctrl = TextEditingController(text: st.userName);
-  final name = await showDialog<String>(
+/// تعديل الاسم والنبذة.
+Future<void> editProfileInfo(BuildContext context, HarajState st) async {
+  final nameCtrl = TextEditingController(text: st.userName);
+  final bioCtrl = TextEditingController(text: st.bio);
+  final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('تعديل الاسم'),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: 'الاسم الكامل'),
+      title: const Text('تعديل الملف الشخصي'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(controller: nameCtrl, maxLength: 40, decoration: const InputDecoration(labelText: 'الاسم')),
+          TextField(
+            controller: bioCtrl,
+            maxLength: 300,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'نبذة عنك', hintText: 'مثال: معرض سيارات في الرياض'),
+          ),
+        ],
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('إلغاء'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, ctrl.text),
-          child: const Text('حفظ'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
       ],
     ),
   );
-  ctrl.dispose();
-  if (name == null || !context.mounted) return;
+  final name = nameCtrl.text;
+  final bio = bioCtrl.text;
+  nameCtrl.dispose();
+  bioCtrl.dispose();
+  if (ok != true || !context.mounted) return;
   try {
-    st.setUserName(name);
-    showAppSnack(context, 'تم حفظ الاسم');
-  } on AppValidationException catch (e) {
-    showAppSnack(context, e.message, error: true);
+    await st.updateMyProfile(name: name, bio: bio);
+    if (context.mounted) showAppSnack(context, 'تم حفظ ملفك الشخصي');
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
   }
 }
 
@@ -189,54 +123,81 @@ class ProfilePage extends StatelessWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(child: _ProfileHeader(st: st)),
+          SliverToBoxAdapter(
+            child: ProfileHero(
+              name: st.isGuest ? 'زائر' : st.userName,
+              avatar: st.avatarSource,
+              cover: st.coverSource,
+              bio: st.bio,
+              verified: st.kycStatus == KycStatus.verified,
+              followers: st.followersCount,
+              following: st.followingCount,
+              listings: st.myListings.length,
+              sold: st.myListings.where((l) => l.status == 'sold').length,
+              onEditAvatar: st.isGuest ? null : () => changeProfileImage(context, st, cover: false),
+              onEditCover: st.isGuest ? null : () => changeProfileImage(context, st, cover: true),
+              onFollowers: st.verifiedUserId == null
+                  ? null
+                  : () => Navigator.push(context,
+                      stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: true))),
+              onFollowing: st.verifiedUserId == null
+                  ? null
+                  : () => Navigator.push(context,
+                      stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: false))),
+              actions: [
+                if (!st.isGuest)
+                  FilledButton.tonalIcon(
+                    onPressed: () => editProfileInfo(context, st),
+                    icon: const Icon(Icons.edit_rounded, size: 18),
+                    label: const Text('تعديل'),
+                  ),
+              ],
+            ),
+          ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             sliver: SliverList.list(
               children: [
-                Transform.translate(
-                  offset: const Offset(0, -26),
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          _Stat(
-                            value: '${st.myListings.length}',
-                            label: 'إعلاناتي',
-                            icon: Icons.storefront_rounded,
-                            onTap: () => Navigator.push(context,
-                                stateRoute(st, () => MyListingsPage(st))),
-                          ),
-                          _Stat(
-                            value: '${st.purchaseRequests.length}',
-                            label: 'طلبات الشراء',
-                            icon: Icons.shopping_bag_outlined,
-                            onTap: () => Navigator.push(
-                                context,
-                                stateRoute(
-                                    st, () => PurchaseRequestsPage(st))),
-                          ),
-                          _Stat(
-                            value: '${st.shippingRequests.length}',
-                            label: 'طلبات الشحن',
-                            icon: Icons.local_shipping_outlined,
-                            onTap: () => Navigator.push(
-                                context,
-                                stateRoute(
-                                    st, () => ShippingRequestsPage(st))),
-                          ),
-                          _Stat(
-                            value: '${st.goldCoins}',
-                            label: 'العملات',
-                            icon: Icons.monetization_on_rounded,
-                            color: p.gold,
-                          ),
-                        ],
-                      ),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.45,
+                  children: [
+                    _PhotoAction(
+                      image: AppImages.sofa,
+                      title: 'إعلاناتي',
+                      value: '${st.myListings.length}',
+                      icon: Icons.storefront_rounded,
+                      onTap: () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
                     ),
-                  ),
+                    _PhotoAction(
+                      image: AppImages.homeBanner,
+                      title: 'متجر العملات',
+                      value: '${st.goldCoins}',
+                      icon: Icons.monetization_on_rounded,
+                      gold: true,
+                      onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+                    ),
+                    _PhotoAction(
+                      image: AppImages.landCruiser,
+                      title: 'طلبات الشراء',
+                      value: '$openPurchases',
+                      icon: Icons.shopping_bag_rounded,
+                      onTap: () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
+                    ),
+                    _PhotoAction(
+                      image: AppImages.landCruiserRoad,
+                      title: 'طلبات الشحن',
+                      value: '$openShipping',
+                      icon: Icons.local_shipping_rounded,
+                      onTap: () => Navigator.push(context, stateRoute(st, () => ShippingRequestsPage(st))),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 12),
                 if (st.isGuest || !st.phoneVerified)
                   Card(
                     color: p.primary.withValues(alpha: 0.08),
@@ -372,8 +333,6 @@ class ProfilePage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const _SectionTitle('شحن العملات الذهبية'),
-                PayPalTopUpSection(st),
               ],
             ),
           ),
@@ -502,211 +461,67 @@ class _AboutTile extends StatelessWidget {
   }
 }
 
-class _ProfileHeader extends StatelessWidget {
-  final HarajState st;
-  const _ProfileHeader({required this.st});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final record = st.isGuest ? null : st.usersDb[st.currentUserId];
-    final since = record?.createdAt;
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [p.primaryDark, p.primary, p.primaryLight],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-        borderRadius:
-            const BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 44),
-          child: Column(
-            children: [
-              const Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  'حسابي',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: UserAvatar(
-                      path: st.avatarPath,
-                      name: st.isGuest ? 'زائر' : st.userName,
-                      radius: 46,
-                    ),
-                  ),
-                  if (!st.isGuest)
-                    PositionedDirectional(
-                      end: -2,
-                      bottom: -2,
-                      child: Material(
-                        color: p.gold,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => pickProfilePhoto(context, st),
-                          child: const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Icon(Icons.photo_camera_rounded,
-                                color: Colors.white, size: 18),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      st.isGuest ? 'زائر' : st.userName,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  if (st.phoneVerified) ...[
-                    const SizedBox(width: 6),
-                    const Icon(Icons.verified_rounded,
-                        color: Colors.white, size: 20),
-                  ],
-                  if (!st.isGuest)
-                    IconButton(
-                      tooltip: 'تعديل الاسم',
-                      icon: const Icon(Icons.edit_outlined,
-                          color: Colors.white70, size: 18),
-                      onPressed: () => _editName(context, st),
-                    ),
-                ],
-              ),
-              if (!st.isGuest)
-                Text(
-                  st.userPhone,
-                  textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                children: [
-                  _HeaderChip(
-                    icon: st.phoneVerified
-                        ? Icons.verified_user_rounded
-                        : Icons.error_outline_rounded,
-                    label: st.phoneVerified ? 'رقم موثّق' : 'رقم غير موثّق',
-                  ),
-                  if (st.kycStatus == KycStatus.verified)
-                    const _HeaderChip(
-                        icon: Icons.badge_outlined, label: 'هوية موثّقة'),
-                  if (since != null)
-                    _HeaderChip(
-                      icon: Icons.calendar_month_outlined,
-                      label: 'عضو منذ ${since.year}/${since.month}',
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  const _HeaderChip({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: Colors.white, size: 14),
-          const SizedBox(width: 4),
-          Text(label,
-              style: const TextStyle(color: Colors.white, fontSize: 12)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
+/// زر بارز بصورة حقيقية خلفه.
+class _PhotoAction extends StatelessWidget {
+  final String image;
+  final String title;
   final String value;
-  final String label;
   final IconData icon;
-  final Color? color;
-  final VoidCallback? onTap;
-
-  const _Stat({
+  final bool gold;
+  final VoidCallback onTap;
+  const _PhotoAction({
+    required this.image,
+    required this.title,
     required this.value,
-    required this.label,
     required this.icon,
-    this.color,
-    this.onTap,
+    required this.onTap,
+    this.gold = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Expanded(
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            children: [
-              Icon(icon, color: color ?? p.primary, size: 20),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                  color: p.ink,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            NetworkPhoto(url: image, width: double.infinity),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.05),
+                    (gold ? p.gold : p.primaryDark).withValues(alpha: 0.88),
+                  ],
                 ),
               ),
-              Text(label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: p.muted, fontSize: 11)),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GlassBox(
+                    radius: 12,
+                    opacity: 0.22,
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(icon, color: Colors.white, size: 20),
+                  ),
+                  const Spacer(),
+                  Text(value,
+                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                  Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

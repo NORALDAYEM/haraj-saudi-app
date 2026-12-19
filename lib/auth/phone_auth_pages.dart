@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../features/ui_kit.dart';
 import '../main.dart';
 
 /// شاشة الدخول: اختيار الدولة، رقم الجوال، ثم إرسال رمز تحقق SMS.
@@ -81,16 +82,22 @@ class _LoginPageState extends State<LoginPage> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const NetworkPhoto(url: AppImages.riyadhHero, fit: BoxFit.cover),
+          NetworkPhoto(
+            url: widget.st.loginBackgroundUrl.isNotEmpty
+                ? widget.st.loginBackgroundUrl
+                : AppImages.riyadhHero,
+            fit: BoxFit.cover,
+          ),
+          // طبقة خفيفة: الخلفية تبقى ظاهرة خلف البطاقة الزجاجية.
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  p.primaryDark.withValues(alpha: 0.55),
-                  p.primaryDark.withValues(alpha: 0.88),
-                  const Color(0xFF042F2E).withValues(alpha: 0.96),
+                  Colors.black.withValues(alpha: 0.10),
+                  p.primaryDark.withValues(alpha: 0.35),
+                  Colors.black.withValues(alpha: 0.55),
                 ],
               ),
             ),
@@ -136,35 +143,41 @@ class _LoginPageState extends State<LoginPage> {
                         style: TextStyle(color: Colors.white70, fontSize: 14),
                       ),
                       const SizedBox(height: 28),
-                      Container(
+                      GlassBox(
+                        radius: 28,
+                        blur: 22,
+                        opacity: 0.14,
                         padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: p.card.withValues(alpha: 0.97),
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 24,
-                              offset: const Offset(0, 12),
+                        child: Theme(
+                          data: Theme.of(context).copyWith(
+                            inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
+                                  fillColor: Colors.white.withValues(alpha: 0.9),
+                                ),
+                            outlinedButtonTheme: OutlinedButtonThemeData(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(color: Colors.white.withValues(alpha: 0.6)),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
                             ),
-                          ],
-                        ),
-                        child: AutofillGroup(
+                          ),
+                          child: AutofillGroup(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
+                              const Text(
                                 'تسجيل الدخول',
                                 style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: p.ink,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              Text(
+                              const Text(
                                 'سنرسل رمز تحقق برسالة SMS لتأكيد رقمك',
-                                style: TextStyle(color: p.muted, fontSize: 13),
+                                style: TextStyle(color: Colors.white70, fontSize: 13),
                               ),
                               const SizedBox(height: 14),
                               TextField(
@@ -248,13 +261,13 @@ class _LoginPageState extends State<LoginPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Icon(Icons.info_outline_rounded,
-                                        size: 18, color: p.gold),
+                                        size: 18, color: p.goldLight),
                                     const SizedBox(width: 6),
-                                    Expanded(
+                                    const Expanded(
                                       child: Text(
-                                        'التحقق برسالة SMS يتطلب ربط السيرفر. يمكنك التصفح كزائر ثم ضبطه من: حسابي ← لوحة التحكم.',
+                                        'هذه نسخة تجريبية غير مربوطة بالسيرفر. تصفح كزائر لتجربة التطبيق.',
                                         style: TextStyle(
-                                            color: p.muted,
+                                            color: Colors.white70,
                                             fontSize: 12,
                                             height: 1.5),
                                       ),
@@ -264,6 +277,7 @@ class _LoginPageState extends State<LoginPage> {
                               ],
                             ],
                           ),
+                        ),
                         ),
                       ),
                     ],
