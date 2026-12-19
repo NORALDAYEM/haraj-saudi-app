@@ -18,6 +18,8 @@ class ProfileHero extends StatelessWidget {
   final int listings;
   final int sold;
   final VoidCallback? onEditAvatar;
+  final VoidCallback? onEditProfile;
+  
   final VoidCallback? onEditCover;
   final VoidCallback? onFollowers;
   final VoidCallback? onFollowing;
@@ -35,6 +37,7 @@ class ProfileHero extends StatelessWidget {
     this.listings = 0,
     this.sold = 0,
     this.onEditAvatar,
+    this.onEditProfile,
     this.onEditCover,
     this.onFollowers,
     this.onFollowing,
@@ -55,12 +58,12 @@ class ProfileHero extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: 270,
+          height:236,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
-                bottom: 60,
+                bottom: 44,
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
                   child: Stack(
@@ -99,20 +102,21 @@ class ProfileHero extends StatelessWidget {
                 bottom: 0,
                 child: Stack(
                   children: [
-                    AppAvatar(source: avatar, name: name, radius: 52, ring: true),
+                    AppAvatar(source: avatar, name: name, radius: 46, ring: true),
                     if (onEditAvatar != null)
-                      PositionedDirectional(
-                        end: 0,
-                        bottom: 4,
+                      Positioned(
+                        top: 2,
+                        left: 2,
                         child: Material(
                           color: p.primary,
-                          shape: const CircleBorder(),
+                          elevation: 3,
+shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                           child: InkWell(
                             customBorder: const CircleBorder(),
                             onTap: onEditAvatar,
                             child: const Padding(
-                              padding: EdgeInsets.all(8),
-                              child: Icon(Icons.camera_alt_rounded, color: Colors.white, size: 18),
+                              padding: EdgeInsets.all(5.5),
+                              child: Icon(Icons.edit_rounded, color: Colors.white, size: 14),
                             ),
                           ),
                         ),
@@ -129,7 +133,7 @@ class ProfileHero extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -144,21 +148,51 @@ class ProfileHero extends StatelessWidget {
                     const SizedBox(width: 6),
                     Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 22),
                   ],
+if (onEditProfile != null) ...[
+  const SizedBox(width: 6),
+  Tooltip(
+    message: 'تعديل الاسم والنبذة',
+    child: Material(
+      color: p.primary.withValues(alpha: 0.12),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onEditProfile,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(Icons.edit_rounded, size: 15, color: p.primary),
+        ),
+      ),
+    ),
+  ),
+],
                 ],
               ),
               if (bio.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(bio, style: TextStyle(color: p.muted, height: 1.4)),
               ],
-              const SizedBox(height: 14),
-              Card(
+              const SizedBox(height: 8),
+              Container(
+  decoration: BoxDecoration(
+    color: p.surface,
+    borderRadius: BorderRadius.circular(20),
+    border: Border.all(color: p.primary.withValues(alpha: 0.20), width: 1.2),
+    boxShadow: [
+      BoxShadow(color: p.primaryDark.withValues(alpha: 0.14), blurRadius: 18, offset: const Offset(0, 7)),
+      BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 5, offset: const Offset(0, 2)),
+    ],
+  ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Row(
                     children: [
                       _Count(value: followers, label: 'متابِع', onTap: onFollowers),
+Container(width: 1, height: 28, color: p.line),
                       _Count(value: following, label: 'يتابع', onTap: onFollowing),
+Container(width: 1, height: 28, color: p.line),
                       _Count(value: listings, label: 'إعلان'),
+Container(width: 1, height: 28, color: p.line),
                       _Count(value: sold, label: 'مباع'),
                     ],
                   ),
