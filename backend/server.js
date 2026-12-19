@@ -20,6 +20,7 @@ const { registerOpsRoutes } = require('./ops');
 const { registerBadgeRoutes } = require('./badges');
 const { createCloudProvider } = require('./cloud');
 const { registerExtraRoutes } = require('./extras');
+const { registerPartnerRoutes } = require('./partners');
 const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
@@ -215,6 +216,7 @@ registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi });
 storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
 const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi });
+const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerSocialRoutes(app, {
   badges,
   extras,

@@ -421,7 +421,7 @@ function registerSocialRoutes(app, deps) {
       if (String(img.owner || '').startsWith('kyc:')) {
         const ownerId = String(img.owner).slice(4);
         const viewer = optionalUser(req);
-        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.review')) {
+        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.review') && !adminWithPerm(req, 'partners.manage')) {
           return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
         }
         res.set('Cache-Control', 'private, no-store');

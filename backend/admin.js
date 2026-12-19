@@ -34,6 +34,7 @@ const PERMISSIONS = {
   'badges.manage': 'الشارات والمستويات والأوسمة',
   'reports.manage': 'مراجعة البلاغات والشكاوى',
   'store.manage': 'متجر تزيين البروفايل وأسعاره',
+  'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
 };
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
@@ -79,6 +80,9 @@ const DEFAULT_APP_CONFIG = {
   enableLiveTracking: true,
   notificationSound: true,
   listingsPaid: true,
+  driverAcceptFeeCoins: 5,
+  driverRadiusKm: 30,
+  partnerListingCostCoins: 10,
   requireKycToBid: false,
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -172,6 +176,9 @@ const UI_SECTIONS = {
 };
 
 const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
+
+// أحداث داخلية بين الوحدات (مثل: طلب شحن جديد ← تنبيه السائقين القريبين).
+const events = new (require('events').EventEmitter)();
 
 function str(value, max = 200) {
   return String(value === undefined || value === null ? '' : value)
@@ -932,6 +939,9 @@ function registerAdminAndRequestRoutes(app, deps) {
       ['maxPhotos', 1, 20],
       ['maxVideoMB', 1, 50],
       ['maxVideoSeconds', 5, 300],
+      ['driverAcceptFeeCoins', 0, 100000],
+      ['driverRadiusKm', 1, 500],
+      ['partnerListingCostCoins', 0, 100000],
     ];
     for (const [key, min, max] of ints) {
       if (body[key] === undefined) continue;
@@ -1259,6 +1269,10 @@ function registerAdminAndRequestRoutes(app, deps) {
         schedule: SCHEDULES.includes(body.schedule) ? body.schedule : 'now',
         helpers: num(body.helpers, 0, 4) || 0,
         note: str(body.note, 300),
+        photos: (Array.isArray(body.photos) ? body.photos : [])
+          .map((u) => String(u || ''))
+          .filter((u) => MEDIA_URL.test(u))
+          .slice(0, 8),
         contactPhone: user.phone,
         status: 'pending',
         driverName: '',
@@ -1288,6 +1302,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     coll[result.value.id] = result.value;
     saveStore(store);
+    if (kind === 'shipping') events.emit('shipping.created', result.value);
     return res.json({ ok: true, request: result.value });
   });
 
@@ -1430,6 +1445,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 }
 
 module.exports = {
+  events,
   registerAdminAndRequestRoutes,
   publicUserRecord,
   hashPassword,

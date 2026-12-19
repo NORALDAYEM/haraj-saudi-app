@@ -53,6 +53,8 @@ function registerMarketplaceRoutes(app, deps) {
       sellerId: l.userId,
       seller: (store.users[l.userId] && store.users[l.userId].name) || l.sellerName,
       sellerAvatar: (store.users[l.userId] && store.users[l.userId].avatarUrl) || '',
+      businessName: l.businessName || '',
+      section: l.section || '',
       sellerVerified: isVerified(l.userId),
       title: l.title,
       description: l.description,
@@ -277,7 +279,11 @@ function registerMarketplaceRoutes(app, deps) {
     const r = rules();
     // الإدارة تحدد هل النشر مدفوع بالعملات أم مجاني.
     const paid = (store.appConfig || {}).listingsPaid !== false;
-    const cost = (paid ? Number(r.standardAdCostCoins) || 0 : 0) + (wantsFeatured ? Number(r.featuredAdCostCoins) || 0 : 0);
+    // الجهات المعتمدة (معارض، مكاتب، فنادق) لها سعر نشر خاص من الإدارة.
+    const partner = (store.partners || {})[user.userId];
+    const isBusiness = Boolean(partner && partner.status === 'approved' && partner.type !== 'driver');
+    const baseCost = isBusiness ? Number((store.appConfig || {}).partnerListingCostCoins) || 0 : Number(r.standardAdCostCoins) || 0;
+    const cost = (paid ? baseCost : 0) + (wantsFeatured ? Number(r.featuredAdCostCoins) || 0 : 0);
     const listingId = id('L');
     const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId);
     if (!charge) return insufficient(res, cost, user.userId);
@@ -292,6 +298,8 @@ function registerMarketplaceRoutes(app, deps) {
       imageUrl: media.images[0] || base.value.imageUrl || '',
       videoUrl: media.videoUrl,
       categoryId,
+      section: isBusiness ? str(body.section, 30) : '',
+      businessName: isBusiness ? partner.businessName : '',
       isAuction,
       isRental,
       rentalPeriod: isRental && RENTAL_PERIODS.includes(body.rentalPeriod) ? body.rentalPeriod : '',
