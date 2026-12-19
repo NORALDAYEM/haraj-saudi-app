@@ -174,7 +174,7 @@ class _ListingSheetState extends State<_ListingSheet> {
             Text(l['title']?.toString() ?? '', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text('البائع: ${l['seller']} ${l['phone'] ?? ''}', style: const TextStyle(color: AdminColors.muted)),
-            Text('رقم الإعلان: ${l['id']}', style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+            SelectableText('رقم الإعلان: ${l['id']}', style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
             if ((l['description']?.toString() ?? '').isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(l['description'].toString()),

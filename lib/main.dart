@@ -16,6 +16,7 @@ import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
+import 'features/home_banners.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
@@ -29,6 +30,7 @@ import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
 
 export 'core/api_client.dart';
+export 'features/home_banners.dart' show HomeBanner;
 export 'core/countries.dart';
 export 'core/geo.dart';
 export 'core/location_service.dart';
@@ -207,7 +209,8 @@ class CategoryItem {
   final String id, name;
   final IconData icon;
   final List<String> fields;
-  const CategoryItem(this.id, this.name, this.icon, this.fields);
+  final String iconUrl;
+  const CategoryItem(this.id, this.name, this.icon, this.fields, {this.iconUrl = ''});
 }
 
 class ListingItem {
@@ -1118,6 +1121,9 @@ class HarajState extends ChangeNotifier {
   double glassOpacity = 0.72;
   double blurSigma = 14;
   bool homeBannerActive = true;
+  List<HomeBanner> homeBanners = const [];
+  int bannerIntervalSec = 5;
+  String categoryIconShape = 'rounded';
   String homeBannerBadge = 'عروض مميزة اليوم';
   String homeBannerTitle =
       'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم';
@@ -1275,6 +1281,7 @@ class HarajState extends ChangeNotifier {
             name,
             categoryIcons[c['icon']] ?? Icons.label_rounded,
             _categoryFields[id] ?? const ['الحالة'],
+            iconUrl: _httpsOrEmpty(c['iconUrl']),
           ));
         }
         if (next.isNotEmpty) {
@@ -1286,6 +1293,12 @@ class HarajState extends ChangeNotifier {
           }
         }
       }
+      final shape = content['categoryIconShape'];
+      if (shape == 'circle' || shape == 'rounded' || shape == 'square') categoryIconShape = shape as String;
+      final interval = content['bannerIntervalSec'];
+      if (interval is num) bannerIntervalSec = interval.toInt().clamp(2, 30);
+      final slides = content['banners'];
+      homeBanners = slides is List ? slides.map(HomeBanner.fromJson).whereType<HomeBanner>().toList() : const [];
       final banner = content['homeBanner'];
       if (banner is Map) {
         homeBannerActive = banner['active'] != false;
@@ -3240,7 +3253,14 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-        if (st.homeBannerActive)
+        if (st.homeBanners.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: HomeBannerCarousel(st: st),
+            ),
+          )
+        else if (st.homeBannerActive)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -3315,21 +3335,24 @@ class HomePage extends StatelessWidget {
         ),
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 54,
+            height: 96,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               children: [
-                _CategoryChip(
+                CategoryTile(
                   label: 'الكل',
                   icon: Icons.apps_rounded,
+                  shape: st.categoryIconShape,
                   selected: st.catId == 'all',
                   onTap: () => st.setCategory('all'),
                 ),
                 ...st.categories.map(
-                  (c) => _CategoryChip(
+                  (c) => CategoryTile(
                     label: c.name,
                     icon: c.icon,
+                    iconUrl: c.iconUrl,
+                    shape: st.categoryIconShape,
                     selected: st.catId == c.id,
                     onTap: () => st.setCategory(c.id),
                   ),
@@ -3422,61 +3445,6 @@ class HomePage extends StatelessWidget {
             ),
           ),
       ],
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CategoryChip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Material(
-        color: selected ? context.palette.primary : context.palette.card,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: selected ? context.palette.primary : context.palette.border,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon,
-                    size: 16,
-                    color: selected ? Colors.white : context.palette.primary),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : context.palette.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -282,3 +282,46 @@ test('branding: app name, logo, colors and buttons come from the admin', async (
   assert.equal(pub.appearance.buttonStyle, 'soft');
   assert.equal(pub.appearance.buttonRadius, 24);
 });
+
+test('home banners carousel and category images: uploaded images only, links validated', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(80, 2)]);
+  const up = await (
+    await fetch(`${base}/api/admin/uploads`, { method: 'POST', headers: { 'Content-Type': 'image/png', ...owner }, body: png })
+  ).json();
+  const extImg = await call('PUT', '/api/admin/content', { banners: [{ imageUrl: 'https://x.com/a.jpg' }] }, owner);
+  assert.equal((await extImg.json()).code, 'MEDIA_REQUIRED');
+  const badLink = await call('PUT', '/api/admin/content', { banners: [{ imageUrl: up.url, linkType: 'url', link: 'http://x.com' }] }, owner);
+  assert.equal(badLink.status, 400);
+  const badCat = await call('PUT', '/api/admin/content', { banners: [{ imageUrl: up.url, linkType: 'category', link: 'nope' }] }, owner);
+  assert.equal(badCat.status, 400);
+  const catExt = await call(
+    'PUT',
+    '/api/admin/content',
+    { categories: [{ id: 'cars', name: 'سيارات', icon: 'car', iconUrl: 'https://x.com/c.png' }] },
+    owner,
+  );
+  assert.equal((await catExt.json()).code, 'MEDIA_REQUIRED');
+
+  const ok = await call(
+    'PUT',
+    '/api/admin/content',
+    {
+      categories: [{ id: 'cars', name: 'سيارات', icon: 'car', iconUrl: up.url }],
+      categoryIconShape: 'circle',
+      bannerIntervalSec: 4,
+      banners: [
+        { imageUrl: up.url, title: 'عرض الشتاء', linkType: 'url', link: 'https://example.com/offer' },
+        { imageUrl: up.url, title: 'سيارات', linkType: 'category', link: 'cars', active: false },
+      ],
+    },
+    owner,
+  );
+  assert.equal(ok.status, 200);
+  const pub = await (await call('GET', '/api/config')).json();
+  assert.equal(pub.content.banners.length, 2);
+  assert.equal(pub.content.banners[0].linkType, 'url');
+  assert.ok(pub.content.banners[0].id);
+  assert.equal(pub.content.categoryIconShape, 'circle');
+  assert.equal(pub.content.categories[0].iconUrl, up.url);
+});

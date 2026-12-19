@@ -114,6 +114,8 @@ const DEFAULT_APPEARANCE = {
   fontScale: 1,
 };
 const BUTTON_STYLES = ['filled', 'soft', 'outlined'];
+// صور مرفوعة على السيرفر نفسه (وليست روابط خارجية).
+const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 
 const DEFAULT_CONTENT = {
   categories: [
@@ -129,6 +131,9 @@ const DEFAULT_CONTENT = {
     title: 'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم',
     imageUrl: '',
   },
+  banners: [],
+  bannerIntervalSec: 5,
+  categoryIconShape: 'rounded',
   loginBackgroundUrl: '',
   supportPhone: '',
   supportWhatsapp: '',
@@ -997,10 +1002,15 @@ function registerAdminAndRequestRoutes(app, deps) {
           return res.status(400).json({ error: `Invalid category at position ${i + 1}.`, code: 'INVALID_CONFIG' });
         }
         seen.add(id);
+        const iconUrl = String((c && c.iconUrl) || '').trim();
+        if (iconUrl && !MEDIA_URL.test(iconUrl)) {
+          return res.status(400).json({ error: 'Upload the category image first.', code: 'MEDIA_REQUIRED' });
+        }
         cats.push({
           id,
           name,
           icon: ICONS.includes(c.icon) ? c.icon : 'label',
+          iconUrl,
           active: c.active !== false,
           order: num(c.order, 0, 1000) ?? i + 1,
         });
@@ -1017,6 +1027,55 @@ function registerAdminAndRequestRoutes(app, deps) {
         title: str(b.title, 160),
         imageUrl: url,
       };
+    }
+    if (body.categoryIconShape !== undefined) {
+      if (!['circle', 'rounded', 'square'].includes(body.categoryIconShape)) {
+        return res.status(400).json({ error: 'Invalid icon shape.', code: 'INVALID_CONFIG' });
+      }
+      next.categoryIconShape = body.categoryIconShape;
+    }
+    if (body.bannerIntervalSec !== undefined) {
+      const v = num(body.bannerIntervalSec, 2, 30);
+      if (v === null) return res.status(400).json({ error: 'Interval must be 2–30 seconds.', code: 'INVALID_CONFIG' });
+      next.bannerIntervalSec = v;
+    }
+    // شرائح الإعلانات المتحركة في الرئيسية: صورة مرفوعة + نص + وجهة عند الضغط.
+    if (body.banners !== undefined) {
+      if (!Array.isArray(body.banners) || body.banners.length > 15) {
+        return res.status(400).json({ error: 'banners must be a list (max 15).', code: 'INVALID_CONFIG' });
+      }
+      const out = [];
+      for (const [i, raw] of body.banners.entries()) {
+        const x = raw || {};
+        const imageUrl = String(x.imageUrl || '').trim();
+        if (!MEDIA_URL.test(imageUrl)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: upload an image.`, code: 'MEDIA_REQUIRED' });
+        }
+        const linkType = ['none', 'url', 'listing', 'category'].includes(x.linkType) ? x.linkType : 'none';
+        let link = str(x.link, 300).trim();
+        if (linkType === 'url' && !/^https:\/\/[^\s]+$/.test(link)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: link must start with https://`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'listing' && !/^[A-Za-z0-9_-]{3,64}$/.test(link)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: invalid listing id.`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'category' && !(next.categories || []).some((c) => c.id === link)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: unknown category.`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'none') link = '';
+        out.push({
+          id: /^[a-z0-9]{4,20}$/.test(String(x.id || '')) ? x.id : crypto.randomBytes(5).toString('hex'),
+          imageUrl,
+          badge: str(x.badge, 30),
+          title: str(x.title, 80),
+          subtitle: str(x.subtitle, 120),
+          buttonText: str(x.buttonText, 24),
+          linkType,
+          link,
+          active: x.active !== false,
+        });
+      }
+      next.banners = out;
     }
     for (const key of ['loginBackgroundUrl', 'termsUrl']) {
       if (body[key] !== undefined) {

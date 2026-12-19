@@ -773,15 +773,11 @@ class _AppearanceFormState extends State<_AppearanceForm> {
         ),
         if (_bg == 'image') ...[
           const SizedBox(height: 10),
-          TextField(
+          _ImageField(
+            session: widget.session,
             controller: bgUrlCtrl,
-            keyboardType: TextInputType.url,
-            textDirection: TextDirection.ltr,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'رابط صورة الخلفية (https)',
-              hintText: 'https://example.com/background.jpg',
-            ),
+            label: 'صورة الخلفية',
+            onChanged: () => setState(() {}),
           ),
         ],
         const SectionHeader('الزجاج والشفافية'),
@@ -853,7 +849,47 @@ class _Cat {
   final TextEditingController name;
   String icon;
   bool active;
-  _Cat(this.id, String n, this.icon, this.active) : name = TextEditingController(text: n);
+  String iconUrl;
+  _Cat(this.id, String n, this.icon, this.active, [this.iconUrl = '']) : name = TextEditingController(text: n);
+}
+
+/// شريحة إعلان متحرك في الرئيسية.
+class _Slide {
+  String id;
+  final TextEditingController image;
+  final TextEditingController badge;
+  final TextEditingController title;
+  final TextEditingController subtitle;
+  final TextEditingController button;
+  final TextEditingController link;
+  String linkType;
+  bool active;
+  _Slide(Map<String, dynamic> m)
+      : id = m['id']?.toString() ?? '',
+        image = TextEditingController(text: m['imageUrl']?.toString() ?? ''),
+        badge = TextEditingController(text: m['badge']?.toString() ?? ''),
+        title = TextEditingController(text: m['title']?.toString() ?? ''),
+        subtitle = TextEditingController(text: m['subtitle']?.toString() ?? ''),
+        button = TextEditingController(text: m['buttonText']?.toString() ?? ''),
+        link = TextEditingController(text: m['link']?.toString() ?? ''),
+        linkType = m['linkType']?.toString() ?? 'none',
+        active = m['active'] != false;
+  Map<String, dynamic> toJson() => {
+        if (id.isNotEmpty) 'id': id,
+        'imageUrl': image.text.trim(),
+        'badge': badge.text.trim(),
+        'title': title.text.trim(),
+        'subtitle': subtitle.text.trim(),
+        'buttonText': button.text.trim(),
+        'linkType': linkType,
+        'link': link.text.trim(),
+        'active': active,
+      };
+  void dispose() {
+    for (final c in [image, badge, title, subtitle, button, link]) {
+      c.dispose();
+    }
+  }
 }
 
 class _ContentForm extends StatefulWidget {
@@ -873,8 +909,12 @@ class _ContentFormState extends State<_ContentForm> {
             c['name']?.toString() ?? '',
             _icons.containsKey(c['icon']) ? c['icon'].toString() : 'label',
             c['active'] != false,
+            c['iconUrl']?.toString() ?? '',
           ))
       .toList();
+  late final List<_Slide> _slides = asMapList(widget.initial['banners']).map(_Slide.new).toList();
+  late String _shape = widget.initial['categoryIconShape']?.toString() ?? 'rounded';
+  late double _interval = ((widget.initial['bannerIntervalSec'] as num?) ?? 5).toDouble().clamp(2, 30);
   late final Map<String, dynamic> _banner = asMap(widget.initial['homeBanner']);
   late bool _bannerOn = _banner['active'] != false;
   late final badgeCtrl = TextEditingController(text: _banner['badge']?.toString() ?? '');
@@ -890,6 +930,9 @@ class _ContentFormState extends State<_ContentForm> {
   void dispose() {
     for (final c in _cats) {
       c.name.dispose();
+    }
+    for (final sl in _slides) {
+      sl.dispose();
     }
     for (final c in [badgeCtrl, bannerTitleCtrl, bannerImgCtrl, loginBgCtrl, phoneCtrl, waCtrl, termsCtrl]) {
       c.dispose();
@@ -946,6 +989,16 @@ class _ContentFormState extends State<_ContentForm> {
       showMsg(context, 'لكل قسم اسم مطلوب', error: true);
       return;
     }
+    for (var i = 0; i < _slides.length; i++) {
+      if (_slides[i].image.text.trim().isEmpty) {
+        showMsg(context, 'الإعلان ${i + 1}: ارفع صورة', error: true);
+        return;
+      }
+      if (_slides[i].linkType != 'none' && _slides[i].link.text.trim().isEmpty) {
+        showMsg(context, 'الإعلان ${i + 1}: حدد وجهة الضغط', error: true);
+        return;
+      }
+    }
     setState(() => _saving = true);
     final ok = await runAction(
       context,
@@ -957,10 +1010,14 @@ class _ContentFormState extends State<_ContentForm> {
               'id': _cats[i].id,
               'name': _cats[i].name.text.trim(),
               'icon': _cats[i].icon,
+              'iconUrl': _cats[i].iconUrl,
               'active': _cats[i].active,
               'order': i + 1,
             },
         ],
+        'categoryIconShape': _shape,
+        'bannerIntervalSec': _interval.round(),
+        'banners': [for (final sl in _slides) sl.toJson()],
         'homeBanner': {
           'active': _bannerOn,
           'badge': badgeCtrl.text.trim(),
@@ -976,6 +1033,92 @@ class _ContentFormState extends State<_ContentForm> {
     );
     if (mounted) setState(() => _saving = false);
     if (ok) widget.onSaved();
+  }
+
+  Widget _slideCard(int i) {
+    final sl = _slides[i];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text('إعلان ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                const Spacer(),
+                Switch(value: sl.active, onChanged: (v) => setState(() => sl.active = v)),
+                IconButton(
+                  onPressed: i == 0 ? null : () => setState(() => _slides.insert(i - 1, _slides.removeAt(i))),
+                  icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                ),
+                IconButton(
+                  onPressed: i == _slides.length - 1 ? null : () => setState(() => _slides.insert(i + 1, _slides.removeAt(i))),
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                ),
+                IconButton(
+                  onPressed: () => setState(() => _slides.removeAt(i).dispose()),
+                  icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger),
+                ),
+              ],
+            ),
+            _ImageField(
+              session: widget.session,
+              controller: sl.image,
+              label: 'صورة الإعلان (عرضية)',
+              onChanged: () => setState(() {}),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: TextField(controller: sl.badge, decoration: const InputDecoration(labelText: 'شارة', isDense: true))),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(controller: sl.button, decoration: const InputDecoration(labelText: 'نص الزر', isDense: true))),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(controller: sl.title, decoration: const InputDecoration(labelText: 'العنوان', isDense: true)),
+            const SizedBox(height: 8),
+            TextField(controller: sl.subtitle, decoration: const InputDecoration(labelText: 'وصف قصير', isDense: true)),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: sl.linkType,
+              decoration: const InputDecoration(labelText: 'عند الضغط', isDense: true),
+              items: const [
+                DropdownMenuItem(value: 'none', child: Text('لا شيء')),
+                DropdownMenuItem(value: 'url', child: Text('فتح رابط موقع')),
+                DropdownMenuItem(value: 'listing', child: Text('فتح إعلان (منتج)')),
+                DropdownMenuItem(value: 'category', child: Text('فتح قسم')),
+              ],
+              onChanged: (v) => setState(() {
+                sl.linkType = v ?? 'none';
+                sl.link.clear();
+              }),
+            ),
+            if (sl.linkType == 'url' || sl.linkType == 'listing') ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: sl.link,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: sl.linkType == 'url' ? 'رابط الموقع (https://...)' : 'رقم الإعلان (من صفحة الإعلانات)',
+                ),
+              ),
+            ],
+            if (sl.linkType == 'category') ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _cats.any((c) => c.id == sl.link.text) ? sl.link.text : null,
+                decoration: const InputDecoration(labelText: 'القسم', isDense: true),
+                items: [for (final c in _cats) DropdownMenuItem(value: c.id, child: Text(c.name.text))],
+                onChanged: (v) => setState(() => sl.link.text = v ?? ''),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -998,10 +1141,36 @@ class _ContentFormState extends State<_ContentForm> {
               child: Row(
                 children: [
                   PopupMenuButton<String>(
-                    tooltip: 'الأيقونة',
-                    icon: Icon(_icons[_cats[i].icon], color: AdminColors.primary),
-                    onSelected: (v) => setState(() => _cats[i].icon = v),
+                    tooltip: 'الأيقونة أو الصورة',
+                    icon: _cats[i].iconUrl.startsWith('https://')
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(_shape == 'circle' ? 20 : _shape == 'square' ? 3 : 8),
+                            child: Image.network(_cats[i].iconUrl, width: 30, height: 30, fit: BoxFit.cover,
+                                errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
+                          )
+                        : Icon(_icons[_cats[i].icon], color: AdminColors.primary),
+                    onSelected: (v) async {
+                      if (v == '#upload') {
+                        final url = await pickAndUploadAdminImage(context, widget.session, square: true);
+                        if (url != null && url.isNotEmpty && mounted) setState(() => _cats[i].iconUrl = url);
+                      } else if (v == '#remove') {
+                        setState(() => _cats[i].iconUrl = '');
+                      } else {
+                        setState(() {
+                          _cats[i].icon = v;
+                          _cats[i].iconUrl = '';
+                        });
+                      }
+                    },
                     itemBuilder: (_) => [
+                      const PopupMenuItem(
+                          value: '#upload',
+                          child: Row(children: [Icon(Icons.upload_rounded), SizedBox(width: 8), Text('رفع صورة للقسم')])),
+                      if (_cats[i].iconUrl.isNotEmpty)
+                        const PopupMenuItem(
+                            value: '#remove',
+                            child: Row(children: [Icon(Icons.hide_image_outlined), SizedBox(width: 8), Text('إزالة الصورة')])),
+                      const PopupMenuDivider(),
                       for (final e in _icons.entries)
                         PopupMenuItem(value: e.key, child: Row(children: [Icon(e.value), const SizedBox(width: 8), Text(e.key)])),
                     ],
@@ -1045,6 +1214,36 @@ class _ContentFormState extends State<_ContentForm> {
               ),
             ),
           ),
+        const SizedBox(height: 8),
+        const Text('شكل أيقونات الأقسام', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'circle', label: Text('دائري'), icon: Icon(Icons.circle_outlined)),
+            ButtonSegment(value: 'rounded', label: Text('مستدير'), icon: Icon(Icons.rounded_corner_rounded)),
+            ButtonSegment(value: 'square', label: Text('مربع'), icon: Icon(Icons.crop_square_rounded)),
+          ],
+          selected: {_shape},
+          onSelectionChanged: (v) => setState(() => _shape = v.first),
+        ),
+        SectionHeader(
+          'الإعلانات المتحركة في الرئيسية',
+          trailing: _slides.length < 15
+              ? TextButton.icon(
+                  onPressed: () => setState(() => _slides.add(_Slide(const {}))),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('إعلان'),
+                )
+              : null,
+        ),
+        const Text('تتقلب تلقائياً بحركة فاخرة، والضغط عليها يفتح الرابط أو الإعلان أو القسم المحدد. عند وجودها تحل محل البنر الثابت.',
+            style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+        if (_slides.length > 1) ...[
+          const SizedBox(height: 6),
+          Text('مدة كل إعلان: ${_interval.round()} ثوانٍ'),
+          Slider(value: _interval, min: 2, max: 30, divisions: 28, onChanged: (v) => setState(() => _interval = v)),
+        ],
+        for (var i = 0; i < _slides.length; i++) _slideCard(i),
         const SectionHeader('بنر الصفحة الرئيسية'),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -1056,16 +1255,18 @@ class _ContentFormState extends State<_ContentForm> {
         const SizedBox(height: 10),
         TextField(controller: bannerTitleCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'العنوان')),
         const SizedBox(height: 10),
-        TextField(
+        _ImageField(
+          session: widget.session,
           controller: bannerImgCtrl,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'رابط صورة البنر (https، اختياري)'),
+          label: 'صورة البنر (اختياري)',
+          onChanged: () => setState(() {}),
         ),
         const SectionHeader('صفحة الدخول'),
-        TextField(
+        _ImageField(
+          session: widget.session,
           controller: loginBgCtrl,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'رابط صورة خلفية صفحة الدخول (https، اختياري)'),
+          label: 'صورة خلفية صفحة الدخول (اختياري)',
+          onChanged: () => setState(() {}),
         ),
         const SectionHeader('الدعم والشروط'),
         TextField(
@@ -1247,7 +1448,31 @@ class _SmsIntegrationCardState extends State<_SmsIntegrationCard> {
 }
 
 
-/// حقل صورة: رابط https أو رفع من الجوال، مع معاينة.
+/// يختار صورة من الجوال ويرفعها للسيرفر ويعيد رابطها الداخلي (صورة فعلية محفوظة).
+Future<String?> pickAndUploadAdminImage(BuildContext context, AdminSession session, {bool square = false}) async {
+  try {
+    final f = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: square ? 512 : 1600,
+      maxHeight: square ? 512 : 1600,
+      imageQuality: 88,
+    );
+    if (f == null) return null;
+    final bytes = await f.readAsBytes();
+    final type = bytes.length > 3 && bytes[0] == 0x89
+        ? 'image/png'
+        : bytes.length > 11 && bytes[8] == 0x57
+            ? 'image/webp'
+            : 'image/jpeg';
+    final data = await session.guard(() => session.api.postBytes('/api/admin/uploads', bytes, type));
+    return data['url']?.toString();
+  } catch (e) {
+    if (context.mounted) showMsg(context, adminError(e), error: true);
+    return null;
+  }
+}
+
+/// حقل صورة: رفع من الجوال فقط (بدون روابط)، مع معاينة.
 class _ImageField extends StatefulWidget {
   final AdminSession session;
   final TextEditingController controller;
@@ -1270,90 +1495,69 @@ class _ImageFieldState extends State<_ImageField> {
   bool _uploading = false;
 
   Future<void> _upload() async {
-    try {
-      final f = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: widget.square ? 512 : 1600,
-        maxHeight: widget.square ? 512 : 1600,
-        imageQuality: 88,
-      );
-      if (f == null) return;
-      final bytes = await f.readAsBytes();
-      final type = bytes.length > 3 && bytes[0] == 0x89
-          ? 'image/png'
-          : bytes.length > 11 && bytes[8] == 0x57
-              ? 'image/webp'
-              : 'image/jpeg';
-      setState(() => _uploading = true);
-      final data = await widget.session.api.postBytes('/api/admin/uploads', bytes, type);
-      widget.controller.text = data['url']?.toString() ?? '';
-      widget.onChanged();
-      if (mounted) showMsg(context, 'تم رفع الصورة. اضغط «حفظ المظهر» لتطبيقها.');
-    } catch (e) {
-      if (mounted) showMsg(context, e is AdminApiException ? e.message : 'تعذر رفع الصورة', error: true);
-    } finally {
-      if (mounted) setState(() => _uploading = false);
-    }
+    setState(() => _uploading = true);
+    final url = await pickAndUploadAdminImage(context, widget.session, square: widget.square);
+    if (mounted) setState(() => _uploading = false);
+    if (url == null || url.isEmpty) return;
+    widget.controller.text = url;
+    widget.onChanged();
+    if (mounted) showMsg(context, 'تم رفع الصورة. لا تنسَ الحفظ لتطبيقها.');
   }
 
   @override
   Widget build(BuildContext context) {
     final url = widget.controller.text.trim();
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            color: AdminColors.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AdminColors.border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: url.startsWith('https://')
-              ? Image.network(url,
-                  fit: widget.square ? BoxFit.contain : BoxFit.cover,
-                  errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined))
-              : const Icon(Icons.image_outlined, color: AdminColors.muted),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: widget.controller,
-                keyboardType: TextInputType.url,
-                textDirection: TextDirection.ltr,
-                onChanged: (_) => widget.onChanged(),
-                decoration: InputDecoration(labelText: widget.label, hintText: 'https://...'),
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            Container(
+              width: widget.square ? 64 : 96,
+              height: 64,
+              decoration: BoxDecoration(
+                color: AdminColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AdminColors.border),
               ),
-              const SizedBox(height: 6),
-              Row(
+              clipBehavior: Clip.antiAlias,
+              child: url.startsWith('https://')
+                  ? Image.network(url,
+                      fit: widget.square ? BoxFit.contain : BoxFit.cover,
+                      errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined))
+                  : const Icon(Icons.add_photo_alternate_outlined, color: AdminColors.muted),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextButton.icon(
-                    onPressed: _uploading ? null : _upload,
-                    icon: _uploading
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.upload_rounded),
-                    label: Text(_uploading ? 'جاري الرفع...' : 'رفع من الجوال'),
+                  Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: _uploading ? null : _upload,
+                        icon: _uploading
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.upload_rounded),
+                        label: Text(_uploading ? 'جاري الرفع...' : url.isEmpty ? 'رفع صورة' : 'تغيير'),
+                      ),
+                      if (url.isNotEmpty)
+                        TextButton(
+                          onPressed: () {
+                            widget.controller.clear();
+                            widget.onChanged();
+                          },
+                          child: const Text('إزالة', style: TextStyle(color: AdminColors.danger)),
+                        ),
+                    ],
                   ),
-                  if (url.isNotEmpty)
-                    TextButton.icon(
-                      onPressed: () {
-                        widget.controller.clear();
-                        widget.onChanged();
-                      },
-                      icon: const Icon(Icons.close_rounded, color: AdminColors.danger),
-                      label: const Text('إزالة', style: TextStyle(color: AdminColors.danger)),
-                    ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
