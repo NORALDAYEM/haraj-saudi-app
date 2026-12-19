@@ -17,7 +17,15 @@ function imagesPath() {
 }
 
 function connectionSsl(url) {
-  if (/sslmode=disable/i.test(url) || /@(localhost|127\.0\.0\.1)[:/]/.test(url)) return false;
+  if (/sslmode=disable/i.test(url)) return false;
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch (_) {
+    return { rejectUnauthorized: false };
+  }
+  // الشبكة الداخلية (localhost أو اسم داخلي بلا نطاق مثل dpg-xxx-a على Render) لا تحتاج SSL.
+  if (host === 'localhost' || host === '127.0.0.1' || !host.includes('.')) return false;
   return { rejectUnauthorized: false };
 }
 
