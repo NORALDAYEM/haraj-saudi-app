@@ -198,6 +198,18 @@ class UserDbRecord {
 class HarajState extends ChangeNotifier {
   Color primaryColor = AppColors.primary;
   String paypalBackendUrl = '';
+  String appApiKey = '';
+  String adminApiKey = '';
+
+  void setBackendSecurityKeys({String? appKey, String? adminKey}) {
+    if (appKey != null) {
+      appApiKey = appKey.trim();
+    }
+    if (adminKey != null) {
+      adminApiKey = adminKey.trim();
+    }
+    notifyListeners();
+  }
 
   void setPaypalBackendUrl(String url) {
     paypalBackendUrl = url.trim().replaceAll(RegExp(r'/+$'), '');
@@ -213,7 +225,11 @@ class HarajState extends ChangeNotifier {
     try {
       final req = await client.postUrl(uri);
       req.headers.contentType = ContentType.json;
-      req.write(jsonEncode({'coins': coins}));
+      if (appApiKey.isNotEmpty) {
+        req.headers.set('x-app-key', appApiKey);
+      }
+      final currentUserId = registerOrGetUser(name: userName, phone: userPhone).uniqueIp;
+      req.write(jsonEncode({'coins': coins, 'userId': currentUserId}));
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       final data = jsonDecode(body) as Map<String, dynamic>;
@@ -235,7 +251,11 @@ class HarajState extends ChangeNotifier {
     try {
       final req = await client.postUrl(uri);
       req.headers.contentType = ContentType.json;
-      req.write(jsonEncode({'orderId': orderId}));
+      if (appApiKey.isNotEmpty) {
+        req.headers.set('x-app-key', appApiKey);
+      }
+      final currentUserId = registerOrGetUser(name: userName, phone: userPhone).uniqueIp;
+      req.write(jsonEncode({'orderId': orderId, 'userId': currentUserId}));
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       final data = jsonDecode(body) as Map<String, dynamic>;
@@ -256,6 +276,106 @@ class HarajState extends ChangeNotifier {
       client.close();
     }
   }
+  Future<bool> syncConfigFromBackend() async {
+    if (paypalBackendUrl.isEmpty) {
+      return false;
+    }
+    final uri = Uri.parse(paypalBackendUrl + '/api/config');
+    final client = HttpClient();
+    try {
+      final req = await client.getUrl(uri);
+      if (appApiKey.isNotEmpty) {
+        req.headers.set('x-app-key', appApiKey);
+      }
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return false;
+      }
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      final rules = data['pricingRules'];
+      if (rules is Map<String, dynamic>) {
+        updatePricingRules(
+          auctionFee: (rules['auctionEntryFeeCoins'] as num?)?.toInt(),
+          standardAdCost: (rules['standardAdCostCoins'] as num?)?.toInt(),
+          featuredAdCost: (rules['featuredAdCostCoins'] as num?)?.toInt(),
+          adDays: (rules['adDurationDays'] as num?)?.toInt(),
+          featuredDays: (rules['featuredDurationDays'] as num?)?.toInt(),
+        );
+      }
+      final pkgs = data['packages'];
+      if (pkgs is Map<String, dynamic> && pkgs.isNotEmpty) {
+        final next = <CoinPkg>[];
+        for (final entry in pkgs.entries) {
+          final v = entry.value;
+          if (v is Map<String, dynamic>) {
+            final c = (v['coins'] as num?)?.toInt() ?? int.tryParse(entry.key) ?? 0;
+            final amtUsd = double.tryParse((v['amount'] ?? '').toString()) ?? 0;
+            if (c > 0 && amtUsd > 0) {
+              final sar = (amtUsd * 3.75).roundToDouble();
+              next.add(CoinPkg('باقة ' + c.toString() + ' عملة', c, 0, sar));
+            }
+          }
+        }
+        if (next.isNotEmpty) {
+          next.sort((a, b) => a.coins.compareTo(b.coins));
+          packages
+            ..clear()
+            ..addAll(next);
+          notifyListeners();
+        }
+      }
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<bool> pushConfigToBackend() async {
+    if (paypalBackendUrl.isEmpty || adminApiKey.isEmpty) {
+      return false;
+    }
+    final uri = Uri.parse(paypalBackendUrl + '/api/admin/config');
+    final client = HttpClient();
+    try {
+      final req = await client.putUrl(uri);
+      req.headers.contentType = ContentType.json;
+      req.headers.set('x-admin-key', adminApiKey);
+      final pkgMap = <String, dynamic>{};
+      for (final p in packages) {
+        if (p.coins <= 0 || p.priceSar <= 0) {
+          continue;
+        }
+        final usd = p.priceSar / 3.75;
+        pkgMap[p.coins.toString()] = {
+          'coins': p.coins,
+          'amount': (usd < 0.01 ? 0.01 : usd).toStringAsFixed(2),
+          'currency': 'USD',
+        };
+      }
+      final payload = {
+        'packages': pkgMap,
+        'pricingRules': {
+          'auctionEntryFeeCoins': auctionEntryFeeCoins,
+          'standardAdCostCoins': standardAdCostCoins,
+          'featuredAdCostCoins': featuredAdCostCoins,
+          'adDurationDays': adDurationDays,
+          'featuredDurationDays': featuredDurationDays,
+        },
+      };
+      req.write(jsonEncode(payload));
+      final res = await req.close();
+      await res.transform(utf8.decoder).join();
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close();
+    }
+  }
+
   bool enableAuctions = true,
       enableRentals = true,
       enablePayPal = true,
@@ -957,9 +1077,9 @@ class _LoginPageState extends State<LoginPage> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  AppColors.primaryDark.withOpacity(0.55),
-                  AppColors.primaryDark.withOpacity(0.88),
-                  const Color(0xFF042F2E).withOpacity(0.96),
+                  AppColors.primaryDark.withValues(alpha: 0.55),
+                  AppColors.primaryDark.withValues(alpha: 0.88),
+                  const Color(0xFF042F2E).withValues(alpha: 0.96),
                 ],
               ),
             ),
@@ -979,10 +1099,10 @@ class _LoginPageState extends State<LoginPage> {
                           width: 78,
                           height: 78,
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.15),
+                            color: Colors.white.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(24),
                             border: Border.all(
-                                color: Colors.white.withOpacity(0.35),
+                                color: Colors.white.withValues(alpha: 0.35),
                                 width: 1.4),
                           ),
                           child: const Icon(Icons.storefront_rounded,
@@ -1014,11 +1134,11 @@ class _LoginPageState extends State<LoginPage> {
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.96),
+                          color: Colors.white.withValues(alpha: 0.96),
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
+                              color: Colors.black.withValues(alpha: 0.2),
                               blurRadius: 24,
                               offset: const Offset(0, 12),
                             ),
@@ -1133,7 +1253,7 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: idx,
         backgroundColor: Colors.white,
-        indicatorColor: AppColors.primary.withOpacity(0.14),
+        indicatorColor: AppColors.primary.withValues(alpha: 0.14),
         onDestinationSelected: (i) => setState(() => idx = i),
         destinations: const [
           NavigationDestination(
@@ -1220,7 +1340,7 @@ class HomePage extends StatelessWidget {
                 ),
                 if (geoOn) ...[
                   DropdownButtonFormField<String>(
-                    value: r,
+                    initialValue: r,
                     decoration: const InputDecoration(labelText: 'المنطقة'),
                     items: st.geo.keys
                         .map((e) => DropdownMenuItem(value: e, child: Text(e)))
@@ -1232,7 +1352,7 @@ class HomePage extends StatelessWidget {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: g,
+                          initialValue: g,
                           decoration: const InputDecoration(labelText: 'المدينة'),
                           items: govs
                               .map((e) =>
@@ -1244,7 +1364,7 @@ class HomePage extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: d,
+                          initialValue: d,
                           decoration: const InputDecoration(labelText: 'الحي'),
                           items: dists
                               .map((e) =>
@@ -1258,7 +1378,7 @@ class HomePage extends StatelessWidget {
                   const SizedBox(height: 10),
                 ],
                 DropdownButtonFormField<String>(
-                  value: cond,
+                  initialValue: cond,
                   decoration: const InputDecoration(labelText: 'الحالة'),
                   items: ['الكل', 'جديد', 'مستعمل']
                       .map((e) => DropdownMenuItem(value: e, child: Text(e)))
@@ -1335,7 +1455,7 @@ class HomePage extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.16),
+                            color: Colors.white.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(Icons.storefront_rounded,
@@ -1410,10 +1530,10 @@ class HomePage extends StatelessWidget {
                           child: Container(
                             padding: const EdgeInsets.all(13),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.2),
+                              color: Colors.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                  color: Colors.white.withOpacity(0.3)),
+                                  color: Colors.white.withValues(alpha: 0.3)),
                             ),
                             child: const Icon(Icons.tune_rounded,
                                 color: Colors.white),
@@ -1447,8 +1567,8 @@ class HomePage extends StatelessWidget {
                         begin: Alignment.centerRight,
                         end: Alignment.centerLeft,
                         colors: [
-                          AppColors.primaryDark.withOpacity(0.9),
-                          AppColors.primaryDark.withOpacity(0.35),
+                          AppColors.primaryDark.withValues(alpha: 0.9),
+                          AppColors.primaryDark.withValues(alpha: 0.35),
                         ],
                       ),
                     ),
@@ -1657,7 +1777,7 @@ class _Badge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.18),
+            color: Colors.black.withValues(alpha: 0.18),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),
@@ -1700,7 +1820,7 @@ class ListingCard extends StatelessWidget {
             border: Border.all(color: AppColors.border),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withValues(alpha: 0.04),
                 blurRadius: 14,
                 offset: const Offset(0, 6),
               ),
@@ -1725,8 +1845,8 @@ class ListingCard extends StatelessWidget {
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            Colors.black.withOpacity(0.05),
-                            Colors.black.withOpacity(0.45),
+                            Colors.black.withValues(alpha: 0.05),
+                            Colors.black.withValues(alpha: 0.45),
                           ],
                         ),
                       ),
@@ -1766,7 +1886,7 @@ class ListingCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryDark.withOpacity(0.92),
+                        color: AppColors.primaryDark.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -1788,7 +1908,7 @@ class ListingCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.55),
+                        color: Colors.black.withValues(alpha: 0.55),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -1949,7 +2069,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.6),
+                    color: Colors.black.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(
@@ -2011,7 +2131,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.08),
+                    color: AppColors.primary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
@@ -2041,7 +2161,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       children: [
                         CircleAvatar(
                           radius: 24,
-                          backgroundColor: AppColors.primary.withOpacity(0.12),
+                          backgroundColor: AppColors.primary.withValues(alpha: 0.12),
                           child: const Icon(Icons.storefront_rounded,
                               color: AppColors.primary),
                         ),
@@ -2339,7 +2459,7 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: cat,
+            initialValue: cat,
             decoration: const InputDecoration(labelText: 'القسم'),
             items: widget.st.categories
                 .where((c) => c.id != 'auctions')
@@ -2355,7 +2475,7 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: cond,
+            initialValue: cond,
             decoration: const InputDecoration(labelText: 'الحالة'),
             items: ['جديد', 'مستعمل']
                 .map((e) => DropdownMenuItem(value: e, child: Text(e)))
@@ -2365,7 +2485,7 @@ class _AddListingPageState extends State<AddListingPage> {
           if (cat == 'rentals') ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: rentalPeriod.isEmpty ? 'شهري' : rentalPeriod,
+              initialValue: rentalPeriod.isEmpty ? 'شهري' : rentalPeriod,
               decoration: const InputDecoration(labelText: 'مدة الإيجار'),
               items: ['يومي', 'شهري', 'سنوي']
                   .map((e) => DropdownMenuItem(value: e, child: Text(e)))
@@ -2545,7 +2665,7 @@ class ProfilePage extends StatelessWidget {
             child: ListTile(
               leading: CircleAvatar(
                 radius: 26,
-                backgroundColor: AppColors.primary.withOpacity(0.12),
+                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
                 child: const Icon(Icons.person_rounded,
                     color: AppColors.primary, size: 30),
               ),
@@ -2776,7 +2896,7 @@ class _KycPageState extends State<KycPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DropdownButtonFormField<String>(
-              value: doc,
+              initialValue: doc,
               decoration: const InputDecoration(labelText: 'نوع الوثيقة'),
               items: const [
                 DropdownMenuItem(
@@ -2817,6 +2937,10 @@ class _AdminPageState extends State<AdminPage> {
   final newCat = TextEditingController();
   late final TextEditingController paypalCtrl =
       TextEditingController(text: widget.st.paypalBackendUrl);
+  late final TextEditingController appKeyCtrl =
+      TextEditingController(text: widget.st.appApiKey);
+  late final TextEditingController adminKeyCtrl =
+      TextEditingController(text: widget.st.adminApiKey);
 
   @override
   Widget build(BuildContext context) {
@@ -2888,7 +3012,7 @@ class _AdminPageState extends State<AdminPage> {
               padding: const EdgeInsets.all(14),
               children: [
                 Card(
-                  color: AppColors.primary.withOpacity(0.08),
+                  color: AppColors.primary.withValues(alpha: 0.08),
                   child: ListTile(
                     leading: const Icon(Icons.monetization_on_rounded, color: AppColors.primary),
                     title: const Text('إدارة العملات والأسعار والمنح', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -2952,6 +3076,43 @@ class _AdminPageState extends State<AdminPage> {
                       child: const Text('حفظ الرابط'),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: appKeyCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'APP_API_KEY (اختياري)',
+                    hintText: 'مفتاح حماية طلبات التطبيق',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: adminKeyCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'ADMIN_API_KEY (اختياري)',
+                    hintText: 'مفتاح الإدارة لمزامنة الأسعار مع السيرفر',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.vpn_key_rounded),
+                    label: const Text('حفظ المفاتيح'),
+                    onPressed: () {
+                      widget.st.setBackendSecurityKeys(
+                        appKey: appKeyCtrl.text,
+                        adminKey: adminKeyCtrl.text,
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تم حفظ مفاتيح أمان السيرفر'),
+                        ),
+                      );
+                    },
+                  ),
                 ),
                 const Divider(),
                 Row(
@@ -3048,9 +3209,9 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
     recipientCtrl.dispose();
     grantAmountCtrl.dispose();
     grantReasonCtrl.dispose();
-    for (final c in pkgCoinsCtrls) c.dispose();
-    for (final c in pkgPriceCtrls) c.dispose();
-    for (final c in pkgBadgeCtrls) c.dispose();
+    for (final c in pkgCoinsCtrls) { c.dispose(); }
+    for (final c in pkgPriceCtrls) { c.dispose(); }
+    for (final c in pkgBadgeCtrls) { c.dispose(); }
     super.dispose();
   }
 
@@ -3098,6 +3259,65 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ إعدادات الأسعار والمدة')));
                         },
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.cloud_upload_rounded),
+                            label: const Text('مزامنة الأسعار مع السيرفر'),
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final ok = await widget.st.pushConfigToBackend();
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'تمت مزامنة الأسعار والباقات مع السيرفر بنجاح'
+                                        : 'تعذرت المزامنة: تأكد من رابط السيرفر ومفتاح ADMIN_API_KEY',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.cloud_download_rounded),
+                            label: const Text('سحب الإعدادات من السيرفر'),
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final ok = await widget.st.syncConfigFromBackend();
+                              if (ok && mounted) {
+                                setState(() {
+                                  auctionFeeCtrl.text = widget.st.auctionEntryFeeCoins.toString();
+                                  standardAdCtrl.text = widget.st.standardAdCostCoins.toString();
+                                  featuredAdCtrl.text = widget.st.featuredAdCostCoins.toString();
+                                  adDaysCtrl.text = widget.st.adDurationDays.toString();
+                                  featuredDaysCtrl.text = widget.st.featuredDurationDays.toString();
+                                  final count = pkgCoinsCtrls.length < widget.st.packages.length ? pkgCoinsCtrls.length : widget.st.packages.length;
+                                  for (var i = 0; i < count; i++) {
+                                    pkgCoinsCtrls[i].text = widget.st.packages[i].coins.toString();
+                                    pkgPriceCtrls[i].text = widget.st.packages[i].priceSar.toInt().toString();
+                                    pkgBadgeCtrls[i].text = widget.st.packages[i].badge;
+                                  }
+                                });
+                              }
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'تم سحب الإعدادات والباقات من السيرفر بنجاح'
+                                        : 'تعذر سحب الإعدادات: تأكد من رابط السيرفر ومفتاح APP_API_KEY',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -3156,12 +3376,12 @@ class _AdminEconomyPageState extends State<AdminEconomyPage> {
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  children: {
                     const Text('منح عملات ذهبية لمستخدم معين', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
-                      children: ['المستخدم الحالي', widget.st.userName, ...widget.st.telemetry.map((e) => e.name)].toSet().map((name) {
+                      children: ['المستخدم الحالي', widget.st.userName, ...widget.st.telemetry.map((e) => e.name)}.map((name) {
                         return ActionChip(label: Text(name), onPressed: () => recipientCtrl.text = name);
                       }).toList(),
                     ),
