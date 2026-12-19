@@ -28,6 +28,7 @@ const Map<String, String> kPermissionLabels = {
   'badges.manage': 'الشارات والمستويات والأوسمة',
   'reports.manage': 'مراجعة البلاغات والشكاوى',
   'store.manage': 'متجر تزيين البروفايل وأسعاره',
+  'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
 };
 
 class AdminProfile {

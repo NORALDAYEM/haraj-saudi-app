@@ -164,7 +164,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        widget.st.appName,
+                        widget.st.displayAppName,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
@@ -370,7 +370,7 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ],
                               const SizedBox(height: 10),
-                              if (widget.st.shows('login.guest'))
+                              if (widget.st.shows('login.guest') && widget.st.allowGuest)
                               OutlinedButton(
                                 onPressed:
                                     _sending ? null : widget.st.loginAsGuest,

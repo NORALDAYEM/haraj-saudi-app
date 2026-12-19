@@ -183,6 +183,9 @@ class AppImages {
   static const String iphoneSide =
       'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1200&q=80';
 
+  /// عند استخدام الواجهات من تطبيق آخر (حراج أعمال) تُقرأ الصور من هذه الحزمة.
+  static String? assetPackage;
+
   static String? assetFor(String url) {
     const assets = <String, String>{
       riyadhHero: 'assets/design/riyadhHero.jpg',
@@ -568,6 +571,11 @@ class HarajState extends ChangeNotifier {
   // ─────────────── مشاركة الموقع المباشر (اختيار المستخدم) ───────────────
   bool enableLiveTracking = true;
   bool listingsPaid = true;
+
+  /// إعدادات تطبيق «حراج أعمال» الذي يعيد استخدام نفس الحالة والواجهات.
+  bool allowGuest = true;
+  String appTitleOverride = '';
+  String get displayAppName => appTitleOverride.isNotEmpty ? appTitleOverride : appName;
   bool liveTracking = false;
   DateTime? liveTrackingLastSent;
   final LiveTracker _tracker = LiveTracker();
@@ -1706,6 +1714,7 @@ class HarajState extends ChangeNotifier {
     int auctionHours = 24,
     double minIncrement = 50,
     double? buyNowPrice,
+    String section = '',
   }) async {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
@@ -1744,6 +1753,7 @@ class HarajState extends ChangeNotifier {
       if (isAuction) 'durationHours': auctionHours,
       if (isAuction) 'minIncrement': minIncrement,
       if (isAuction && buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
+      if (section.isNotEmpty) 'section': section,
     });
     final l = _listingFrom(data['listing']);
     if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -2956,7 +2966,7 @@ class NetworkPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final asset = AppImages.assetFor(url);
     final img = Image(
-      image: asset == null ? NetworkImage(url) : AssetImage(asset),
+      image: asset == null ? NetworkImage(url) : AssetImage(asset, package: AppImages.assetPackage),
       height: height,
       width: width,
       fit: fit,
@@ -4434,7 +4444,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
 class AddListingPage extends StatefulWidget {
   final HarajState st;
   final VoidCallback onAdded;
-  const AddListingPage(this.st, {super.key, required this.onAdded});
+
+  /// أقسام متجر الجهة (حراج أعمال)؛ تظهر قائمة لاختيار القسم.
+  final List<String> sections;
+  const AddListingPage(this.st, {super.key, required this.onAdded, this.sections = const []});
   @override
   State<AddListingPage> createState() => _AddListingPageState();
 }
@@ -4446,6 +4459,7 @@ class _AddListingPageState extends State<AddListingPage> {
   final mediaKey = GlobalKey<ListingMediaPickerState>();
   final incrementCtrl = TextEditingController(text: '50');
   final buyNowCtrl = TextEditingController();
+  String _section = '';
   late String cat = widget.st.categories
       .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
       .id;
@@ -4539,6 +4553,7 @@ class _AddListingPageState extends State<AddListingPage> {
         auctionHours: auctionHours,
         minIncrement: increment,
         buyNowPrice: isAuction ? buyNow : null,
+        section: _section,
       );
       if (!mounted) return;
       for (final c in [titleCtrl, priceCtrl, descCtrl, buyNowCtrl]) {
@@ -4564,7 +4579,7 @@ class _AddListingPageState extends State<AddListingPage> {
     final cats = st.categories.where((c) => c.id != 'auctions').toList();
     if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
     return Scaffold(
-      appBar: AppBar(title: const Text('إضافة إعلان جديد')),
+      appBar: AppBar(title: Text(widget.sections.isEmpty ? 'إضافة إعلان جديد' : 'إضافة منتج لمتجرك')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -4573,6 +4588,15 @@ class _AddListingPageState extends State<AddListingPage> {
             maxLength: 100,
             decoration: const InputDecoration(labelText: 'عنوان الإعلان'),
           ),
+          if (widget.sections.isNotEmpty) ...[
+            DropdownButtonFormField<String>(
+              initialValue: widget.sections.contains(_section) ? _section : null,
+              decoration: const InputDecoration(labelText: 'قسم المتجر', prefixIcon: Icon(Icons.storefront_rounded)),
+              items: [for (final x in widget.sections) DropdownMenuItem(value: x, child: Text(x))],
+              onChanged: (v) => setState(() => _section = v ?? ''),
+            ),
+            const SizedBox(height: 12),
+          ],
           DropdownButtonFormField<String>(
             initialValue: cats.any((c) => c.id == cat) ? cat : null,
             decoration: const InputDecoration(labelText: 'القسم'),

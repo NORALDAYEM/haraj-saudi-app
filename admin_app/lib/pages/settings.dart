@@ -89,6 +89,9 @@ class _SettingsFormState extends State<_SettingsForm> {
   late final maxPhotosCtrl = TextEditingController(text: '${widget.appConfig['maxPhotos'] ?? 10}');
   late final maxVideoMbCtrl = TextEditingController(text: '${widget.appConfig['maxVideoMB'] ?? 25}');
   late final maxVideoSecCtrl = TextEditingController(text: '${widget.appConfig['maxVideoSeconds'] ?? 60}');
+  late final driverFeeCtrl = TextEditingController(text: '${widget.appConfig['driverAcceptFeeCoins'] ?? 5}');
+  late final driverRadiusCtrl = TextEditingController(text: '${widget.appConfig['driverRadiusKm'] ?? 30}');
+  late final partnerListingCtrl = TextEditingController(text: '${widget.appConfig['partnerListingCostCoins'] ?? 10}');
   late String _videoMode = widget.appConfig['videoMode']?.toString() ?? 'required';
   late bool _passwordLogin = widget.appConfig['passwordLogin'] != false;
   late bool _kycEnabled = widget.appConfig['kycEnabled'] != false;
@@ -112,7 +115,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     maintenanceCtrl.dispose();
     announcementCtrl.dispose();
     welcomeCtrl.dispose();
-    for (final c in [minPhotosCtrl, maxPhotosCtrl, maxVideoMbCtrl, maxVideoSecCtrl]) {
+    for (final c in [minPhotosCtrl, maxPhotosCtrl, maxVideoMbCtrl, maxVideoSecCtrl, driverFeeCtrl, driverRadiusCtrl, partnerListingCtrl]) {
       c.dispose();
     }
     for (final c in _ruleCtrls.values) {
@@ -185,6 +188,9 @@ class _SettingsFormState extends State<_SettingsForm> {
         'videoMode': _videoMode,
         'maxVideoMB': maxVideoMb,
         'maxVideoSeconds': maxVideoSec,
+        'driverAcceptFeeCoins': int.tryParse(driverFeeCtrl.text.trim()) ?? 0,
+        'driverRadiusKm': int.tryParse(driverRadiusCtrl.text.trim()) ?? 30,
+        'partnerListingCostCoins': int.tryParse(partnerListingCtrl.text.trim()) ?? 0,
         'passwordLogin': _passwordLogin,
         'kycEnabled': _kycEnabled,
         'kycDocumentPhoto': _kycDoc,
@@ -345,6 +351,24 @@ class _SettingsFormState extends State<_SettingsForm> {
           ),
           const SizedBox(height: 10),
         ],
+        const SectionHeader('حراج أعمال: العمولات'),
+        TextField(
+          controller: driverFeeCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'عمولة قبول السائق للطلب (عملة)', helperText: 'لا يقبل السائق أي طلب إلا برصيد يكفيها'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: driverRadiusCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'نطاق إرسال الطلبات للسائقين (كم)'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: partnerListingCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'سعر نشر المنتج للمعارض والمكاتب (عملة)'),
+        ),
         SectionHeader(
           'باقات العملات (السعر بالدولار)',
           trailing: TextButton.icon(

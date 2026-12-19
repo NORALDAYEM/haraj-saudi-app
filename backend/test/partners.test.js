@@ -107,6 +107,14 @@ test('driver flow: documents, approval, nearby jobs, wallet-gated accept, offers
   assert.equal(mine.balance, 50 + 100 - 80, 'accept fee charged (welcome bonus + top-up - fee)');
 
   assert.equal((await call('POST', '/api/partner/jobs/ship-near-1/status', { status: 'delivered' }, driver.token)).status, 400);
+  await call('POST', '/api/partner/online', { lat: 24.725, lng: 46.685, speed: 10, heading: 90 }, driver.token);
+  const track = await call('GET', '/api/requests/shipping/ship-near-1/track', undefined, customer.token);
+  assert.equal(track.data.driver.lat, 24.725);
+  assert.equal(track.data.driver.speedKmh, 36);
+  assert.ok(track.data.remainingKm !== null && track.data.etaMinutes >= 1);
+  assert.equal(track.data.driverPhone, '+966556000001');
+  assert.equal(track.data.track.length, 1);
+  assert.equal((await call('GET', '/api/requests/shipping/ship-near-1/track', undefined, driver.token)).status, 404, 'only the customer');
   await call('POST', '/api/partner/jobs/ship-near-1/status', { status: 'onTheWay' }, driver.token);
   const done = await call('POST', '/api/partner/jobs/ship-near-1/status', { status: 'delivered' }, driver.token);
   assert.equal(done.data.job.status, 'delivered');

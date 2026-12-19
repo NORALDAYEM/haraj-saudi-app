@@ -196,9 +196,23 @@ function registerPartnerRoutes(app, deps) {
     const lat = Number(b.lat);
     const lng = Number(b.lng);
     if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-      p.lastLocation = { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5, at: new Date().toISOString() };
+      const speed = Number(b.speed);
+      const heading = Number(b.heading);
+      p.lastLocation = {
+        lat: Math.round(lat * 1e5) / 1e5,
+        lng: Math.round(lng * 1e5) / 1e5,
+        speedKmh: Number.isFinite(speed) && speed >= 0 ? Math.round(speed * 3.6) : null,
+        heading: Number.isFinite(heading) ? Math.round(heading) : null,
+        at: new Date().toISOString(),
+      };
+      // مسار الرحلة الجارية لعرض حركة السيارة للعميل.
+      for (const r of Object.values(store.shippingRequests || {})) {
+        if (r.driverId === p.userId && ['assigned', 'onTheWay'].includes(r.status)) {
+          r.track = (Array.isArray(r.track) ? r.track : []).concat([{ lat: p.lastLocation.lat, lng: p.lastLocation.lng, at: p.lastLocation.at }]).slice(-300);
+        }
+      }
     }
-    saveStore(store);
+    if (b.online !== undefined) saveStore(store);
     res.json({ ok: true, online: p.online });
   });
 
@@ -343,6 +357,32 @@ function registerPartnerRoutes(app, deps) {
     });
     saveStore(store);
     res.json({ ok: true, job: jobView(r, p) });
+  });
+
+  // العميل يتابع حركة السيارة مباشرة.
+  app.get('/api/requests/shipping/:id/track', requireAppKey, requireUser, (req, res) => {
+    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    const p = r.driverId ? partnerOf(r.driverId) : null;
+    const live = ['assigned', 'onTheWay'].includes(r.status) && p ? p.lastLocation || null : null;
+    const target = r.status === 'onTheWay' ? r.dropoff : r.pickup;
+    const remainingKm = live ? distanceKm(live, target) : null;
+    const speed = live && live.speedKmh && live.speedKmh > 5 ? live.speedKmh : 35;
+    res.json({
+      ok: true,
+      status: r.status,
+      driverName: r.driverName || '',
+      driverPhone: ['assigned', 'onTheWay'].includes(r.status) ? r.driverPhone || '' : '',
+      vehicle: p && p.vehicle ? p.vehicle : null,
+      pickup: r.pickup,
+      dropoff: r.dropoff,
+      driver: live,
+      stale: live ? Date.now() - Date.parse(live.at) > 2 * 60000 : null,
+      remainingKm,
+      etaMinutes: remainingKm === null ? null : Math.max(1, Math.round((remainingKm / speed) * 60)),
+      track: (r.track || []).slice(-150),
+      offers: r.status === 'pending' ? r.offers || [] : [],
+    });
   });
 
   // الزبون يقبل عرض سائق (من تطبيق المستخدمين).

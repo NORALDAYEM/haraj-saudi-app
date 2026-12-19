@@ -2,5 +2,6 @@
 analyzer:
   exclude:
     - admin_app/**
+    - partner_app/**
     - backend/**
     - build/**

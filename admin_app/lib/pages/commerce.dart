@@ -415,3 +415,268 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
 
 // يُستخدم للأخطاء في هذه الصفحة.
 String commerceError(Object e) => adminError(e);
+
+// ─────────────────────────── الجهات والسائقون (حراج أعمال) ───────────────────────────
+
+class PartnersPage extends StatefulWidget {
+  final AdminSession session;
+  const PartnersPage({super.key, required this.session});
+
+  @override
+  State<PartnersPage> createState() => _PartnersPageState();
+}
+
+class _PartnersPageState extends State<PartnersPage> {
+  static const _statuses = {'pending': 'بانتظار المراجعة', 'approved': 'معتمدة', 'rejected': 'مرفوضة', 'suspended': 'موقوفة', 'all': 'الكل'};
+  static const _typeIcons = {
+    'driver': Icons.local_shipping_rounded,
+    'car_showroom': Icons.directions_car_rounded,
+    'furniture_showroom': Icons.chair_rounded,
+    'real_estate': Icons.apartment_rounded,
+    'hotel': Icons.hotel_rounded,
+    'apartment_owner': Icons.house_rounded,
+  };
+  String _status = 'pending';
+  String _type = '';
+  final _key = GlobalKey<LoaderState>();
+
+  Future<void> _open(Map<String, dynamic> p) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => _PartnerDetail(session: widget.session, partner: p)),
+    );
+    if (changed == true) _key.currentState?.reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SizedBox(
+          height: 52,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            children: [
+              for (final e in _statuses.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: Text(e.value),
+                    selected: _status == e.key,
+                    onSelected: (_) {
+                      setState(() => _status = e.key);
+                      _key.currentState?.reload();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 46,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FilterChip(label: const Text('كل الأنواع'), selected: _type.isEmpty, onSelected: (_) {
+                  setState(() => _type = '');
+                  _key.currentState?.reload();
+                }),
+              ),
+              for (final t in _typeIcons.keys)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FilterChip(
+                    avatar: Icon(_typeIcons[t], size: 16),
+                    label: Text(const {
+                      'driver': 'سائقون',
+                      'car_showroom': 'معارض سيارات',
+                      'furniture_showroom': 'معارض أثاث',
+                      'real_estate': 'مكاتب عقار',
+                      'hotel': 'فنادق',
+                      'apartment_owner': 'أصحاب شقق',
+                    }[t]!),
+                    selected: _type == t,
+                    onSelected: (_) {
+                      setState(() => _type = t);
+                      _key.currentState?.reload();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Loader(
+            key: _key,
+            session: widget.session,
+            load: () => widget.session.api.get('/api/admin/partners?status=$_status${_type.isEmpty ? '' : '&type=$_type'}'),
+            builder: (context, d, reload) {
+              final list = asMapList(d['partners']);
+              final counts = asMap(d['counts']);
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final e in _statuses.entries.where((e) => e.key != 'all'))
+                        Pill('${e.value}: ${fmtNum(counts[e.key] ?? 0)}',
+                            color: e.key == 'pending' ? AdminColors.gold : e.key == 'approved' ? AdminColors.primary : AdminColors.muted),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (list.isEmpty) const EmptyView('لا توجد جهات هنا', icon: Icons.business_rounded),
+                  for (final p in list)
+                    Card(
+                      child: ListTile(
+                        onTap: () => _open(p),
+                        leading: CircleAvatar(child: Icon(_typeIcons[p['type']] ?? Icons.business_rounded)),
+                        title: Text('${p['businessName']}'),
+                        subtitle: Text('${p['typeLabel']} • ${p['city']} • ${p['phone']}\n${fmtDate(p['submittedAt'] ?? p['createdAt'])}'),
+                        isThreeLine: true,
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Pill('${_statuses[p['status']] ?? p['status']}',
+                                color: p['status'] == 'approved'
+                                    ? AdminColors.primary
+                                    : p['status'] == 'pending'
+                                        ? AdminColors.gold
+                                        : AdminColors.danger),
+                            if (p['online'] == true) const Text('متصل', style: TextStyle(color: AdminColors.primary, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PartnerDetail extends StatelessWidget {
+  final AdminSession session;
+  final Map<String, dynamic> partner;
+  const _PartnerDetail({required this.session, required this.partner});
+
+  Future<void> _review(BuildContext context, String status) async {
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(const {'approved': 'اعتماد الجهة', 'rejected': 'رفض الطلب', 'suspended': 'إيقاف الحساب'}[status] ?? status),
+        content: TextField(controller: note, decoration: const InputDecoration(labelText: 'ملاحظة تصل للجهة (اختياري)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
+        ],
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (ok != true || !context.mounted) return;
+    final done = await runAction(
+      context,
+      session,
+      () => session.api.patch('/api/admin/partners/${partner['userId']}', {'status': status, 'note': text}),
+      success: 'تم التحديث وإشعار الجهة',
+    );
+    if (done && context.mounted) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final docs = asMap(partner['docs']);
+    final labels = asMap(partner['docLabels']);
+    final vehicle = asMap(partner['vehicle']);
+    final loc = asMap(partner['lastLocation']);
+    final headers = {if (session.api.token != null) 'Authorization': 'Bearer ${session.api.token}'};
+    return Scaffold(
+      appBar: AppBar(title: Text('${partner['businessName']}')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${partner['typeLabel']} • ${partner['city']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  SelectableText('المالك: ${partner['ownerName']} • ${partner['phone']}'),
+                  Text('الرصيد: ${fmtNum(partner['balance'])} عملة • رحلات/مبيعات: ${partner['completedJobs'] ?? 0}'),
+                  if ((partner['description']?.toString() ?? '').isNotEmpty) Text('${partner['description']}'),
+                  if (vehicle.isNotEmpty) Text('السيارة: ${vehicle['kind']} • ${vehicle['plate']} • ${vehicle['model'] ?? ''}'),
+                  if (loc.isNotEmpty) Text('آخر موقع: ${fmtDate(loc['at'])}${loc['speedKmh'] != null ? ' • ${loc['speedKmh']} كم/س' : ''}'),
+                  if ((partner['note']?.toString() ?? '').isNotEmpty) Text('ملاحظة: ${partner['note']}', style: const TextStyle(color: AdminColors.gold)),
+                ],
+              ),
+            ),
+          ),
+          const SectionHeader('المستندات'),
+          for (final e in docs.entries)
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      backgroundColor: Colors.black,
+                      appBar: AppBar(title: Text('${labels[e.key] ?? e.key}')),
+                      body: InteractiveViewer(maxScale: 6, child: Center(child: Image.network('${e.value}', headers: headers))),
+                    ),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 1.7,
+                      child: Image.network('${e.value}',
+                          headers: headers,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stack) => const Center(child: Icon(Icons.broken_image_outlined))),
+                    ),
+                    Padding(padding: const EdgeInsets.all(8), child: Text('${labels[e.key] ?? e.key}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 12),
+          if (partner['status'] != 'approved')
+            FilledButton.icon(onPressed: () => _review(context, 'approved'), icon: const Icon(Icons.verified_rounded), label: const Text('اعتماد')),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (partner['status'] == 'pending')
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _review(context, 'rejected'),
+                    icon: const Icon(Icons.close_rounded, color: AdminColors.danger),
+                    label: const Text('رفض', style: TextStyle(color: AdminColors.danger)),
+                  ),
+                ),
+              if (partner['status'] == 'approved')
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _review(context, 'suspended'),
+                    icon: const Icon(Icons.block_rounded, color: AdminColors.danger),
+                    label: const Text('إيقاف الحساب', style: TextStyle(color: AdminColors.danger)),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
