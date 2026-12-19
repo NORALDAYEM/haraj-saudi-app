@@ -1,25 +1,152 @@
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const PAYPAL_MODE = (process.env.PAYPAL_MODE || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox';
 const PAYPAL_CLIENT_ID = process.env.PAYPAL_CLIENT_ID || '';
 const PAYPAL_CLIENT_SECRET = process.env.PAYPAL_CLIENT_SECRET || '';
-const PAYPAL_BASE_URL = PAYPAL_MODE === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+const PAYPAL_WEBHOOK_ID = process.env.PAYPAL_WEBHOOK_ID || '';
+const PAYPAL_BASE_URL =
+  PAYPAL_MODE === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
 
-const COIN_PACKAGES = {
+const APP_API_KEY = process.env.APP_API_KEY || '';
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY || '';
+const DATA_FILE_PATH = path.resolve(process.env.DATA_FILE_PATH || './data/store.json');
+
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const DEFAULT_PACKAGES = {
   50: { coins: 50, amount: '5.00', currency: 'USD' },
   150: { coins: 150, amount: '13.00', currency: 'USD' },
   400: { coins: 400, amount: '32.00', currency: 'USD' },
   1000: { coins: 1000, amount: '72.00', currency: 'USD' },
 };
 
-const capturedOrders = new Map();
-const createdOrders = new Map();
+const DEFAULT_PRICING_RULES = {
+  auctionEntryFeeCoins: 10,
+  standardAdCostCoins: 15,
+  featuredAdCostCoins: 40,
+  adDurationDays: 30,
+  featuredDurationDays: 7,
+};
+
+function createDefaultStore() {
+  return {
+    orders: {},
+    capturedOrders: {},
+    packages: DEFAULT_PACKAGES,
+    pricingRules: DEFAULT_PRICING_RULES,
+    grants: [],
+  };
+}
+
+function loadStore() {
+  try {
+    if (!fs.existsSync(DATA_FILE_PATH)) {
+      const initial = createDefaultStore();
+      saveStore(initial);
+      return initial;
+    }
+    const raw = fs.readFileSync(DATA_FILE_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      orders: parsed && typeof parsed.orders === 'object' ? parsed.orders : {},
+      capturedOrders:
+        parsed && typeof parsed.capturedOrders === 'object' ? parsed.capturedOrders : {},
+      packages:
+        parsed && typeof parsed.packages === 'object' && Object.keys(parsed.packages).length > 0
+          ? parsed.packages
+          : { ...DEFAULT_PACKAGES },
+      pricingRules: {
+        ...DEFAULT_PRICING_RULES,
+        ...(parsed && typeof parsed.pricingRules === 'object' ? parsed.pricingRules : {}),
+      },
+      grants: Array.isArray(parsed && parsed.grants) ? parsed.grants : [],
+    };
+  } catch (err) {
+    console.error('Failed to load store file, initializing defaults:', err.message);
+    return createDefaultStore();
+  }
+}
+
+function saveStore(data) {
+  const dir = path.dirname(DATA_FILE_PATH);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = `${DATA_FILE_PATH}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmpPath, DATA_FILE_PATH);
+}
+
+const store = loadStore();
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(helmet());
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes('*')) {
+        return callback(null, true);
+      }
+      if (ALLOWED_ORIGINS.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-app-key', 'x-admin-key'],
+  })
+);
+
+app.use(express.json({ limit: '32kb' }));
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please try again later.' },
+});
+
+app.use('/api/', apiLimiter);
+
+function safeEqual(provided, expected) {
+  if (!expected) return true;
+  if (typeof provided !== 'string' || provided.length === 0) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function requireAppKey(req, res, next) {
+  if (!APP_API_KEY) return next();
+  const key = req.headers['x-app-key'];
+  if (!safeEqual(String(key || ''), APP_API_KEY)) {
+    return res.status(401).json({ error: 'Unauthorized app request.' });
+  }
+  return next();
+}
+
+function requireAdminKey(req, res, next) {
+  if (!ADMIN_API_KEY) {
+    return res.status(503).json({ error: 'ADMIN_API_KEY is not configured on the server.' });
+  }
+  const key = req.headers['x-admin-key'];
+  if (!safeEqual(String(key || ''), ADMIN_API_KEY)) {
+    return res.status(401).json({ error: 'Unauthorized admin request.' });
+  }
+  return next();
+}
 
 function isConfigured() {
   return Boolean(PAYPAL_CLIENT_ID && PAYPAL_CLIENT_SECRET);
@@ -33,6 +160,40 @@ function getBaseUrl(req) {
   return `${proto}://${req.get('host')}`;
 }
 
+function sanitizeAmount(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0 || num > 100000) return null;
+  return num.toFixed(2);
+}
+
+function sanitizePositiveInt(value, min = 0, max = 1000000) {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < min || num > max) return null;
+  return num;
+}
+
+function sanitizeUserId(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return 'anonymous';
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'anonymous';
+}
+
+function parseCustomId(customId) {
+  if (typeof customId !== 'string') return { coins: 0, userId: 'anonymous' };
+  const parts = customId.split('|');
+  let coins = 0;
+  let userId = 'anonymous';
+  for (const part of parts) {
+    if (part.startsWith('coins_')) {
+      const parsed = Number(part.slice(6));
+      if (Number.isInteger(parsed) && parsed > 0) coins = parsed;
+    } else if (part.startsWith('user_')) {
+      userId = sanitizeUserId(part.slice(5));
+    }
+  }
+  return { coins, userId };
+}
+
 async function getAccessToken() {
   const auth = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64');
   const res = await fetch(`${PAYPAL_BASE_URL}/v1/oauth2/token`, {
@@ -44,11 +205,56 @@ async function getAccessToken() {
     body: 'grant_type=client_credentials',
   });
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`PayPal OAuth failed (${res.status}): ${errText}`);
+    throw new Error('PayPal authentication failed.');
   }
   const data = await res.json();
   return data.access_token;
+}
+
+async function verifyWebhookSignature(headers, body) {
+  if (!PAYPAL_WEBHOOK_ID || !isConfigured()) {
+    return false;
+  }
+  const transmissionId = headers['paypal-transmission-id'];
+  const transmissionTime = headers['paypal-transmission-time'];
+  const transmissionSig = headers['paypal-transmission-sig'];
+  const certUrl = headers['paypal-cert-url'];
+  const authAlgo = headers['paypal-auth-algo'];
+
+  if (!transmissionId || !transmissionTime || !transmissionSig || !certUrl || !authAlgo) {
+    return false;
+  }
+
+  const token = await getAccessToken();
+  const verifyRes = await fetch(`${PAYPAL_BASE_URL}/v1/notifications/verify-webhook-signature`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      auth_algo: authAlgo,
+      cert_url: certUrl,
+      transmission_id: transmissionId,
+      transmission_sig: transmissionSig,
+      transmission_time: transmissionTime,
+      webhook_id: PAYPAL_WEBHOOK_ID,
+      webhook_event: body,
+    }),
+  });
+
+  if (!verifyRes.ok) {
+    return false;
+  }
+  const verifyData = await verifyRes.json();
+  return verifyData.verification_status === 'SUCCESS';
+}
+
+function recordGrant(entry) {
+  store.grants.push({
+    ...entry,
+    recordedAt: new Date().toISOString(),
+  });
 }
 
 app.get('/health', (req, res) => {
@@ -56,23 +262,100 @@ app.get('/health', (req, res) => {
     ok: true,
     mode: PAYPAL_MODE,
     paypalConfigured: isConfigured(),
+    webhookConfigured: Boolean(PAYPAL_WEBHOOK_ID),
   });
 });
 
-app.post('/api/paypal/create-order', async (req, res) => {
+app.get('/api/config', requireAppKey, (req, res) => {
+  res.json({
+    ok: true,
+    packages: store.packages,
+    pricingRules: store.pricingRules,
+  });
+});
+
+app.put('/api/admin/config', requireAdminKey, (req, res) => {
+  try {
+    const body = req.body || {};
+
+    if (body.packages !== undefined) {
+      if (typeof body.packages !== 'object' || body.packages === null || Array.isArray(body.packages)) {
+        return res.status(400).json({ error: 'packages must be an object keyed by coin amount.' });
+      }
+      const nextPackages = {};
+      for (const [key, pkg] of Object.entries(body.packages)) {
+        const coins = sanitizePositiveInt(pkg && pkg.coins !== undefined ? pkg.coins : key, 1, 1000000);
+        const amount = sanitizeAmount(pkg && pkg.amount);
+        const currency = String((pkg && pkg.currency) || 'USD').toUpperCase();
+        if (!coins || !amount || currency !== 'USD') {
+          return res.status(400).json({
+            error: `Invalid package definition for key "${key}". Currency must be USD.`,
+          });
+        }
+        nextPackages[coins] = { coins, amount, currency: 'USD' };
+      }
+      if (Object.keys(nextPackages).length === 0) {
+        return res.status(400).json({ error: 'At least one coin package is required.' });
+      }
+      store.packages = nextPackages;
+    }
+
+    if (body.pricingRules !== undefined) {
+      if (typeof body.pricingRules !== 'object' || body.pricingRules === null || Array.isArray(body.pricingRules)) {
+        return res.status(400).json({ error: 'pricingRules must be an object.' });
+      }
+      const nextRules = { ...store.pricingRules };
+      const fields = [
+        ['auctionEntryFeeCoins', 0, 100000],
+        ['standardAdCostCoins', 0, 100000],
+        ['featuredAdCostCoins', 0, 100000],
+        ['adDurationDays', 1, 365],
+        ['featuredDurationDays', 1, 365],
+      ];
+      for (const [field, min, max] of fields) {
+        if (body.pricingRules[field] !== undefined) {
+          const valid = sanitizePositiveInt(body.pricingRules[field], min, max);
+          if (valid === null) {
+            return res.status(400).json({ error: `Invalid value for pricingRules.${field}.` });
+          }
+          nextRules[field] = valid;
+        }
+      }
+      store.pricingRules = nextRules;
+    }
+
+    saveStore(store);
+
+    return res.json({
+      ok: true,
+      packages: store.packages,
+      pricingRules: store.pricingRules,
+    });
+  } catch (err) {
+    console.error('Error updating config:', err.message);
+    return res.status(500).json({ error: 'Failed to update configuration.' });
+  }
+});
+
+app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
   try {
     if (!isConfigured()) {
       return res.status(503).json({
         error: 'PayPal credentials are not configured on the server.',
       });
     }
+
     const requestedCoins = Number(req.body && req.body.coins);
-    const pkg = COIN_PACKAGES[requestedCoins];
+    const pkg = store.packages[requestedCoins];
     if (!pkg) {
       return res.status(400).json({
-        error: 'Invalid coin package. Allowed packages: 50, 150, 400, 1000.',
+        error: 'Invalid coin package.',
+        allowedPackages: Object.keys(store.packages).map(Number),
       });
     }
+
+    const userId = sanitizeUserId(req.body && req.body.userId);
+    const customId = `coins_${pkg.coins}|user_${userId}`;
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
@@ -86,10 +369,10 @@ app.post('/api/paypal/create-order', async (req, res) => {
         intent: 'CAPTURE',
         purchase_units: [
           {
-            custom_id: `coins_${pkg.coins}`,
+            custom_id: customId,
             description: `شحن ${pkg.coins} عملة في تطبيق حراج السعودية`,
             amount: {
-              currency_code: pkg.currency,
+              currency_code: 'USD',
               value: pkg.amount,
             },
           },
@@ -106,9 +389,9 @@ app.post('/api/paypal/create-order', async (req, res) => {
 
     const data = await orderRes.json();
     if (!orderRes.ok) {
-      return res.status(orderRes.status).json({
-        error: data.message || 'Failed to create PayPal order',
-        details: data,
+      console.error('PayPal create-order rejected with status:', orderRes.status);
+      return res.status(502).json({
+        error: 'Failed to create PayPal order.',
       });
     }
 
@@ -118,49 +401,61 @@ app.post('/api/paypal/create-order', async (req, res) => {
 
     if (!approveLink || !approveLink.href) {
       return res.status(502).json({
-        error: 'PayPal did not return an approveUrl.',
+        error: 'PayPal did not return an approval URL.',
       });
     }
 
-    createdOrders.set(data.id, {
+    store.orders[data.id] = {
+      orderId: data.id,
+      userId,
       coins: pkg.coins,
       amount: pkg.amount,
-      currency: pkg.currency,
-    });
+      currency: 'USD',
+      customId,
+      status: 'CREATED',
+      createdAt: new Date().toISOString(),
+    };
+    saveStore(store);
 
     return res.json({
       orderId: data.id,
       approveUrl: approveLink.href,
       coins: pkg.coins,
       amount: pkg.amount,
-      currency: pkg.currency,
+      currency: 'USD',
+      userId,
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    console.error('Error in create-order:', err.message);
+    return res.status(500).json({ error: 'Unable to create payment order.' });
   }
 });
 
-app.post('/api/paypal/capture-order', async (req, res) => {
+app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
   try {
     if (!isConfigured()) {
       return res.status(503).json({
         error: 'PayPal credentials are not configured on the server.',
       });
     }
+
     const orderId = String((req.body && req.body.orderId) || '').trim();
     if (!orderId) {
       return res.status(400).json({ error: 'orderId is required.' });
     }
 
-    if (capturedOrders.has(orderId)) {
-      const existing = capturedOrders.get(orderId);
+    if (store.capturedOrders[orderId]) {
+      const existing = store.capturedOrders[orderId];
       return res.status(409).json({
         error: 'Order already captured and credited.',
         alreadyCaptured: true,
         orderId,
         coins: existing.coins,
+        userId: existing.userId,
       });
     }
+
+    const orderMeta = store.orders[orderId] || null;
 
     const token = await getAccessToken();
     const captureRes = await fetch(
@@ -176,45 +471,189 @@ app.post('/api/paypal/capture-order', async (req, res) => {
 
     const data = await captureRes.json();
     if (!captureRes.ok) {
-      return res.status(captureRes.status).json({
-        error: data.message || 'Failed to capture PayPal order',
-        details: data,
+      console.error('PayPal capture-order rejected with status:', captureRes.status);
+      return res.status(502).json({
+        error: 'Failed to capture PayPal order.',
       });
     }
 
     if (data.status !== 'COMPLETED') {
       return res.status(400).json({
-        error: `Order status is ${data.status}, not COMPLETED.`,
+        error: 'Payment order is not completed.',
         status: data.status,
       });
     }
 
-    const meta = createdOrders.get(orderId);
-    let coins = meta ? meta.coins : 0;
-    if (!coins) {
-      const customId =
-        data.purchase_units &&
-        data.purchase_units[0] &&
-        data.purchase_units[0].payments &&
-        data.purchase_units[0].payments.captures &&
-        data.purchase_units[0].payments.captures[0] &&
-        data.purchase_units[0].payments.captures[0].custom_id;
-      if (typeof customId === 'string' && customId.startsWith('coins_')) {
-        const parsed = Number(customId.replace('coins_', ''));
-        if (COIN_PACKAGES[parsed]) coins = COIN_PACKAGES[parsed].coins;
+    const captureObj =
+      data.purchase_units &&
+      data.purchase_units[0] &&
+      data.purchase_units[0].payments &&
+      data.purchase_units[0].payments.captures &&
+      data.purchase_units[0].payments.captures[0];
+
+    if (!captureObj || captureObj.status !== 'COMPLETED') {
+      return res.status(400).json({
+        error: 'Payment capture is not completed.',
+      });
+    }
+
+    const capturedAmount = captureObj.amount && sanitizeAmount(captureObj.amount.value);
+    const capturedCurrency = String(
+      (captureObj.amount && captureObj.amount.currency_code) || ''
+    ).toUpperCase();
+
+    if (capturedCurrency !== 'USD' || !capturedAmount) {
+      return res.status(400).json({
+        error: 'Invalid captured currency or amount.',
+      });
+    }
+
+    const parsedCustom = parseCustomId(captureObj.custom_id);
+    let coins = orderMeta ? orderMeta.coins : parsedCustom.coins;
+    const userId = orderMeta ? orderMeta.userId : parsedCustom.userId;
+
+    if (orderMeta) {
+      if (orderMeta.currency !== capturedCurrency || orderMeta.amount !== capturedAmount) {
+        return res.status(400).json({
+          error: 'Captured amount or currency does not match the original order.',
+        });
+      }
+    } else {
+      const pkg = store.packages[coins];
+      if (!pkg || pkg.amount !== capturedAmount || pkg.currency !== capturedCurrency) {
+        return res.status(400).json({
+          error: 'Unable to match captured payment to a valid coin package.',
+        });
       }
     }
 
-    capturedOrders.set(orderId, { coins, capturedAt: new Date().toISOString() });
+    const capturedRecord = {
+      orderId,
+      captureId: captureObj.id || null,
+      userId,
+      coins,
+      amount: capturedAmount,
+      currency: capturedCurrency,
+      status: 'COMPLETED',
+      capturedAt: new Date().toISOString(),
+    };
+
+    store.capturedOrders[orderId] = capturedRecord;
+    if (store.orders[orderId]) {
+      store.orders[orderId].status = 'COMPLETED';
+    }
+    recordGrant({
+      type: 'CREDIT',
+      source: 'capture-order',
+      orderId,
+      captureId: capturedRecord.captureId,
+      userId,
+      coins,
+    });
+    saveStore(store);
 
     return res.json({
       ok: true,
       status: 'COMPLETED',
       orderId,
+      captureId: capturedRecord.captureId,
+      userId,
       coins,
+      amount: capturedAmount,
+      currency: capturedCurrency,
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    console.error('Error in capture-order:', err.message);
+    return res.status(500).json({ error: 'Unable to capture payment order.' });
+  }
+});
+
+app.post('/api/paypal/webhook', async (req, res) => {
+  try {
+    if (!PAYPAL_WEBHOOK_ID) {
+      return res.status(503).json({ error: 'PAYPAL_WEBHOOK_ID is not configured.' });
+    }
+
+    const isValid = await verifyWebhookSignature(req.headers, req.body);
+    if (!isValid) {
+      return res.status(400).json({ error: 'Invalid PayPal webhook signature.' });
+    }
+
+    const eventType = String((req.body && req.body.event_type) || '');
+    const resource = (req.body && req.body.resource) || {};
+    const relatedOrderId =
+      (resource.supplementary_data &&
+        resource.supplementary_data.related_ids &&
+        resource.supplementary_data.related_ids.order_id) ||
+      resource.id ||
+      null;
+    const captureId = resource.id || null;
+    const parsedCustom = parseCustomId(resource.custom_id);
+
+    if (eventType === 'PAYMENT.CAPTURE.COMPLETED') {
+      if (relatedOrderId && !store.capturedOrders[relatedOrderId]) {
+        const orderMeta = store.orders[relatedOrderId] || null;
+        const amount = resource.amount && sanitizeAmount(resource.amount.value);
+        const currency = String((resource.amount && resource.amount.currency_code) || '').toUpperCase();
+        const coins = orderMeta ? orderMeta.coins : parsedCustom.coins;
+        const userId = orderMeta ? orderMeta.userId : parsedCustom.userId;
+
+        if (currency === 'USD' && amount && coins > 0) {
+          store.capturedOrders[relatedOrderId] = {
+            orderId: relatedOrderId,
+            captureId,
+            userId,
+            coins,
+            amount,
+            currency,
+            status: 'COMPLETED',
+            capturedAt: new Date().toISOString(),
+          };
+          if (store.orders[relatedOrderId]) {
+            store.orders[relatedOrderId].status = 'COMPLETED';
+          }
+          recordGrant({
+            type: 'CREDIT',
+            source: 'webhook',
+            orderId: relatedOrderId,
+            captureId,
+            userId,
+            coins,
+          });
+          saveStore(store);
+        }
+      }
+    } else if (
+      eventType === 'PAYMENT.CAPTURE.REFUNDED' ||
+      eventType === 'PAYMENT.CAPTURE.REVERSED'
+    ) {
+      const targetOrder =
+        (relatedOrderId && store.capturedOrders[relatedOrderId]) ||
+        Object.values(store.capturedOrders).find((entry) => entry.captureId === captureId);
+
+      if (targetOrder && targetOrder.status !== 'REVERSED' && targetOrder.status !== 'REFUNDED') {
+        targetOrder.status = eventType === 'PAYMENT.CAPTURE.REFUNDED' ? 'REFUNDED' : 'REVERSED';
+        targetOrder.updatedAt = new Date().toISOString();
+        if (store.orders[targetOrder.orderId]) {
+          store.orders[targetOrder.orderId].status = targetOrder.status;
+        }
+        recordGrant({
+          type: 'REVOKE',
+          source: 'webhook',
+          eventType,
+          orderId: targetOrder.orderId,
+          captureId,
+          userId: targetOrder.userId,
+          coins: targetOrder.coins,
+        });
+        saveStore(store);
+      }
+    }
+
+    return res.json({ ok: true, received: eventType });
+  } catch (err) {
+    console.error('Error processing webhook:', err.message);
+    return res.status(500).json({ error: 'Webhook processing failed.' });
   }
 });
 
@@ -264,6 +703,12 @@ app.get('/paypal/cancel', (req, res) => {
   </div>
 </body>
 </html>`);
+});
+
+app.use((err, req, res, next) => {
+  console.error('Unhandled server error:', err.message);
+  if (res.headersSent) return next(err);
+  return res.status(500).json({ error: 'Internal server error.' });
 });
 
 app.listen(PORT, () => {
