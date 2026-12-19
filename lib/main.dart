@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
 
@@ -112,6 +113,7 @@ class _Keys {
   static const shippingRequests = 'shipping_requests';
   static const myListings = 'my_listings';
   static const remoteConfig = 'remote_config';
+  static const installId = 'install_id';
   static const themeChosen = 'theme_chosen_by_user';
   static const listingsCache = 'listings_cache';
 }
@@ -527,11 +529,56 @@ class HarajState extends ChangeNotifier {
     }
   }
 
+  // ─────────────── قياس التثبيت والفتح (عدد فقط، بدون بيانات شخصية) ───────────────
+  String installId = '';
+  bool _openSent = false;
+
+  Future<void> sendTelemetry({bool open = false}) async {
+    if (!liveMode || installId.isEmpty) return;
+    try {
+      final info = await readDeviceInfo();
+      await api.post('/api/telemetry', {
+        'installId': installId,
+        'event': open ? 'open' : 'heartbeat',
+        'platform': info['platform'] ?? '',
+        'appVersion': info['appVersion'] ?? '',
+      });
+    } catch (_) {}
+  }
+
+  // ─────────────── الدعم الفني ───────────────
+  Map<String, dynamic>? supportTicket;
+
+  Future<void> fetchSupportTicket() async {
+    _requireLiveSession();
+    final data = await api.get('/api/support/ticket');
+    supportTicket = data['ticket'] is Map ? Map<String, dynamic>.from(data['ticket'] as Map) : null;
+    notifyListeners();
+  }
+
+  Future<void> sendSupportMessage(String text) async {
+    final clean = text.trim();
+    if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك');
+    _requireLiveSession();
+    final data = await api.post('/api/support/ticket', {'text': clean});
+    supportTicket = data['ticket'] is Map ? Map<String, dynamic>.from(data['ticket'] as Map) : null;
+    notifyListeners();
+  }
+
+  Future<void> closeSupportTicket() async {
+    _requireLiveSession();
+    await api.post('/api/support/ticket/close', {});
+    supportTicket = null;
+    notifyListeners();
+  }
+
   /// فحص الاتصال ثم سحب الأسعار والباقات (يُستدعى عند التشغيل وحفظ الرابط).
   Future<bool> refreshBackend() async {
     final healthy = await checkBackendHealth();
     if (!healthy) return false;
     final ok = await syncConfigFromBackend();
+    unawaited(sendTelemetry(open: !_openSent));
+    _openSent = true;
     if (canSyncWithServer) await syncUserData();
     return ok;
   }
@@ -1964,6 +2011,11 @@ class HarajState extends ChangeNotifier {
     countryIso = Countries.byIso(store.getString(_Keys.countryIso)).iso;
     phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
     hasPassword = store.getBool(_Keys.hasPassword) ?? false;
+    installId = store.getString(_Keys.installId) ?? '';
+    if (installId.isEmpty) {
+      final r = Random.secure();
+      installId = List.generate(32, (_) => '0123456789abcdef'[r.nextInt(16)]).join();
+    }
     verifiedUserId = store.getString(_Keys.verifiedUserId);
     sessionToken = store.getString(_Keys.sessionToken);
     if (!phoneVerified) {
@@ -2040,6 +2092,7 @@ class HarajState extends ChangeNotifier {
       _Keys.countryIso: countryIso,
       _Keys.phoneVerified: phoneVerified,
       _Keys.hasPassword: hasPassword,
+      _Keys.installId: installId,
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
       _Keys.avatarPath: avatarPath,
@@ -2746,6 +2799,7 @@ class _MainShellState extends State<MainShell> {
       final st = widget.st;
       if (!st.liveMode) return;
       st.fetchNotifications();
+      st.sendTelemetry();
       if (st.canSyncWithServer) st.fetchChats();
     });
   }

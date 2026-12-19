@@ -15,17 +15,22 @@ const {
   hashPassword,
   checkPassword,
 } = require('./admin');
+const { createKeyStore } = require('./keys');
+const { registerOpsRoutes } = require('./ops');
 const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
 
 const PORT = Number(process.env.PORT) || 3000;
-const PAYPAL_MODE = (process.env.PAYPAL_MODE || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox';
-const PAYPAL_CLIENT_ID = process.env.PAYPAL_CLIENT_ID || '';
-const PAYPAL_CLIENT_SECRET = process.env.PAYPAL_CLIENT_SECRET || '';
-const PAYPAL_WEBHOOK_ID = process.env.PAYPAL_WEBHOOK_ID || '';
-const PAYPAL_BASE_URL =
-  PAYPAL_MODE === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+// مفاتيح PayPal تُقرأ عند كل طلب: من Render أو من صفحة المفاتيح في تطبيق الإدارة.
+let _keyStore = null;
+const keys = () => _keyStore || (_keyStore = createKeyStore(store, SESSION_SECRET));
+const paypalModeNow = () => ((keys().get('paypal.mode') || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox');
+const paypalClientId = () => keys().get('paypal.clientId');
+const paypalClientSecret = () => keys().get('paypal.clientSecret');
+const paypalWebhookId = () => keys().get('paypal.webhookId');
+const paypalBaseUrl = () =>
+  paypalModeNow() === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
 
 const APP_API_KEY = process.env.APP_API_KEY || '';
 const DATA_FILE_PATH = path.resolve(process.env.DATA_FILE_PATH || './data/store.json');
@@ -189,7 +194,8 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   requireAppKey,
   isConfigured,
   smsProvider,
-  paypalMode: PAYPAL_MODE,
+  paypalMode: paypalModeNow,
+  keys,
 });
 const marketplace = registerMarketplaceRoutes(app, {
   store,
@@ -198,6 +204,7 @@ const marketplace = registerMarketplaceRoutes(app, {
   adminApi,
   kycSecret: () => SESSION_SECRET,
 });
+registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerSocialRoutes(app, {
   store,
   saveStore,
@@ -226,12 +233,13 @@ function requireAppKey(req, res, next) {
 }
 
 function isConfigured() {
-  return Boolean(PAYPAL_CLIENT_ID && PAYPAL_CLIENT_SECRET);
+  return Boolean(paypalClientId() && paypalClientSecret());
 }
 
 function getBaseUrl(req) {
-  if (process.env.PUBLIC_BASE_URL) {
-    return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  const publicBase = keys().get('server.publicBaseUrl');
+  if (publicBase) {
+    return publicBase.replace(/\/+$/, '');
   }
   const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
   return `${proto}://${req.get('host')}`;
@@ -318,8 +326,8 @@ async function getAccessToken() {
   if (cachedToken && Date.now() < cachedTokenExpiresAt) {
     return cachedToken;
   }
-  const auth = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64');
-  const res = await paypalFetch(`${PAYPAL_BASE_URL}/v1/oauth2/token`, {
+  const auth = Buffer.from(`${paypalClientId()}:${paypalClientSecret()}`).toString('base64');
+  const res = await paypalFetch(`${paypalBaseUrl()}/v1/oauth2/token`, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${auth}`,
@@ -342,7 +350,7 @@ async function getAccessToken() {
 }
 
 async function verifyWebhookSignature(headers, body) {
-  if (!PAYPAL_WEBHOOK_ID || !isConfigured()) {
+  if (!paypalWebhookId() || !isConfigured()) {
     return false;
   }
   const transmissionId = headers['paypal-transmission-id'];
@@ -356,7 +364,7 @@ async function verifyWebhookSignature(headers, body) {
   }
 
   const token = await getAccessToken();
-  const verifyRes = await paypalFetch(`${PAYPAL_BASE_URL}/v1/notifications/verify-webhook-signature`, {
+  const verifyRes = await paypalFetch(`${paypalBaseUrl()}/v1/notifications/verify-webhook-signature`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -368,7 +376,7 @@ async function verifyWebhookSignature(headers, body) {
       transmission_id: transmissionId,
       transmission_sig: transmissionSig,
       transmission_time: transmissionTime,
-      webhook_id: PAYPAL_WEBHOOK_ID,
+      webhook_id: paypalWebhookId(),
       webhook_event: body,
     }),
   });
@@ -390,9 +398,9 @@ function recordGrant(entry) {
 app.get('/health', (req, res) => {
   res.json({
     ok: true,
-    mode: PAYPAL_MODE,
+    mode: paypalModeNow(),
     paypalConfigured: isConfigured(),
-    webhookConfigured: Boolean(PAYPAL_WEBHOOK_ID),
+    webhookConfigured: Boolean(paypalWebhookId()),
     appKeyRequired: Boolean(APP_API_KEY),
     smsProvider: smsProvider(),
     storage: storage.usingDatabase() ? 'postgres' : 'file',
@@ -503,7 +511,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
-    const orderRes = await paypalFetch(`${PAYPAL_BASE_URL}/v2/checkout/orders`, {
+    const orderRes = await paypalFetch(`${paypalBaseUrl()}/v2/checkout/orders`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -606,7 +614,7 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
 
     const token = await getAccessToken();
     const captureRes = await paypalFetch(
-      `${PAYPAL_BASE_URL}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
+      `${paypalBaseUrl()}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
       {
         method: 'POST',
         headers: {
@@ -746,7 +754,7 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
 
 app.post('/api/paypal/webhook', async (req, res) => {
   try {
-    if (!PAYPAL_WEBHOOK_ID) {
+    if (!paypalWebhookId()) {
       return res.status(503).json({ error: 'PAYPAL_WEBHOOK_ID is not configured.' });
     }
 
@@ -860,28 +868,27 @@ if (!process.env.SESSION_SECRET) {
 const otpState = new Map();
 
 function twilioConfig() {
-  const sid = process.env.TWILIO_ACCOUNT_SID || '';
-  const token = process.env.TWILIO_AUTH_TOKEN || '';
-  const service = process.env.TWILIO_VERIFY_SERVICE_SID || '';
+  const sid = keys().get('twilio.accountSid');
+  const token = keys().get('twilio.authToken');
+  const service = keys().get('twilio.verifyServiceSid');
   return sid && token && service ? { sid, token, service } : null;
 }
 
 // textbee.dev: يرسل الرسائل من هاتف أندرويد خاص بك (خطة مجانية محدودة)
 function textbeeConfig() {
   // متغيرات البيئة أولاً، وإلا المفاتيح المحفوظة من تطبيق الإدارة.
-  const saved = (store.integrations && store.integrations.textbee) || {};
-  const apiKey = process.env.TEXTBEE_API_KEY || saved.apiKey || '';
-  const deviceId = process.env.TEXTBEE_DEVICE_ID || saved.deviceId || '';
+  const apiKey = keys().get('textbee.apiKey');
+  const deviceId = keys().get('textbee.deviceId');
   return apiKey ? { apiKey, deviceId } : null;
 }
 
 // Infobip: إرسال SMS عبر حسابك في Infobip (التجربة المجانية للأرقام الموثّقة فقط)
 function infobipConfig() {
-  const apiKey = process.env.INFOBIP_API_KEY || '';
-  const rawBase = (process.env.INFOBIP_BASE_URL || '').trim().replace(/\/+$/, '');
+  const apiKey = keys().get('infobip.apiKey');
+  const rawBase = (keys().get('infobip.baseUrl') || '').trim().replace(/\/+$/, '');
   if (!apiKey || !rawBase) return null;
   const baseUrl = /^https?:\/\//i.test(rawBase) ? rawBase : `https://${rawBase}`;
-  return { apiKey, baseUrl, sender: process.env.INFOBIP_SENDER || 'InfoSMS' };
+  return { apiKey, baseUrl, sender: keys().get('infobip.sender') || 'InfoSMS' };
 }
 
 function otpDevMode() {
@@ -1388,7 +1395,7 @@ if (require.main === module) {
   initStorage()
     .then((db) => {
       const server = app.listen(PORT, () => {
-        console.log(`Haraj backend listening on port ${PORT} (storage: ${db ? 'postgres' : 'file'}, paypal: ${PAYPAL_MODE})`);
+        console.log(`Haraj backend listening on port ${PORT} (storage: ${db ? 'postgres' : 'file'}, paypal: ${paypalModeNow()})`);
       });
       const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
       process.on('SIGTERM', shutdown);

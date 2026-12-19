@@ -1,0 +1,359 @@
+'use strict';
+// التشغيل: إحصائيات التثبيت والفتح، الدعم الفني، ومراقبة الدردشات للمشرفين.
+const crypto = require('crypto');
+const { str, publicUserRecord } = require('./admin');
+
+const DAY = 86400000;
+const ONLINE_MS = 3 * 60 * 1000;
+const dayKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+const iso = () => new Date().toISOString();
+const rid = (p) => p + crypto.randomBytes(8).toString('hex');
+
+function registerOpsRoutes(app, deps) {
+  const { store, saveStore, requireAppKey, adminApi } = deps;
+  const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm } = adminApi;
+
+  store.devices = store.devices && typeof store.devices === 'object' ? store.devices : {};
+  store.dailyStats = store.dailyStats && typeof store.dailyStats === 'object' ? store.dailyStats : {};
+  store.support = store.support && typeof store.support === 'object' ? store.support : {};
+
+  // ─────────────────────────── القياس من التطبيق ───────────────────────────
+  app.post('/api/telemetry', requireAppKey, (req, res) => {
+    const b = req.body || {};
+    const installId = str(b.installId, 64);
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(installId)) {
+      return res.status(400).json({ error: 'Invalid install id.', code: 'INVALID_INPUT' });
+    }
+    const event = b.event === 'open' ? 'open' : 'heartbeat';
+    const now = Date.now();
+    const today = dayKey(now);
+    const day = (store.dailyStats[today] = store.dailyStats[today] || { opens: 0, installs: 0 });
+    let d = store.devices[installId];
+    if (!d) {
+      if (Object.keys(store.devices).length >= 200000) return res.json({ ok: true });
+      d = store.devices[installId] = { firstSeen: iso(), opens: 0 };
+      day.installs += 1;
+    }
+    d.lastSeen = iso();
+    d.platform = str(b.platform, 20) || d.platform || '';
+    d.appVersion = str(b.appVersion, 20) || d.appVersion || '';
+    const user = optionalUser(req);
+    if (user) {
+      d.userId = user.userId;
+      const u = store.users[user.userId];
+      if (u) u.lastSeenAt = d.lastSeen;
+    }
+    if (event === 'open') {
+      d.opens += 1;
+      day.opens += 1;
+      saveStore(store);
+    }
+    // تنظيف الأيام القديمة (نحتفظ بـ 90 يوماً).
+    const keys = Object.keys(store.dailyStats);
+    if (keys.length > 95) keys.sort().slice(0, keys.length - 90).forEach((k) => delete store.dailyStats[k]);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/admin/stats', requirePerm('stats.view'), (req, res) => {
+    const now = Date.now();
+    const devices = Object.values(store.devices);
+    const since = (t, ms) => t && now - Date.parse(t) <= ms;
+    const days = [];
+    for (let i = 13; i >= 0; i--) {
+      const k = dayKey(now - i * DAY);
+      const d = store.dailyStats[k] || { opens: 0, installs: 0 };
+      days.push({ day: k, opens: d.opens, installs: d.installs });
+    }
+    const sumDays = (n, f) => days.slice(-n).reduce((a, d) => a + d[f], 0);
+    const platforms = {};
+    for (const d of devices) platforms[d.platform || 'unknown'] = (platforms[d.platform || 'unknown'] || 0) + 1;
+    const users = Object.values(store.users);
+    const admins = Object.values(store.admins || {});
+    res.json({
+      ok: true,
+      installs: {
+        total: devices.length,
+        today: sumDays(1, 'installs'),
+        week: sumDays(7, 'installs'),
+        // أندرويد لا يبلغ التطبيق عند الحذف: نقدّره بالأجهزة المتوقفة أكثر من 30 يوماً.
+        inactive30d: devices.filter((d) => !since(d.lastSeen, 30 * DAY)).length,
+      },
+      opens: { today: sumDays(1, 'opens'), week: sumDays(7, 'opens'), total: devices.reduce((a, d) => a + (d.opens || 0), 0) },
+      active: {
+        now: devices.filter((d) => since(d.lastSeen, ONLINE_MS)).length,
+        day: devices.filter((d) => since(d.lastSeen, DAY)).length,
+        week: devices.filter((d) => since(d.lastSeen, 7 * DAY)).length,
+        month: devices.filter((d) => since(d.lastSeen, 30 * DAY)).length,
+      },
+      users: {
+        total: users.length,
+        onlineNow: users.filter((u) => since(u.lastSeenAt, ONLINE_MS)).length,
+        newToday: users.filter((u) => since(u.createdAt, DAY)).length,
+        banned: users.filter((u) => u.banned).length,
+      },
+      admins: {
+        total: admins.length,
+        active: admins.filter((a) => a.active !== false).length,
+        onlineNow: admins.filter((a) => since(a.lastActiveAt, 5 * 60 * 1000)).length,
+        list: admins.map((a) => ({
+          username: a.username,
+          name: a.name || a.username,
+          role: a.role,
+          active: a.active !== false,
+          online: Boolean(since(a.lastActiveAt, 5 * 60 * 1000)),
+          lastActiveAt: a.lastActiveAt || a.lastLoginAt || null,
+        })),
+      },
+      support: {
+        waiting: Object.values(store.support).filter((t) => t.status === 'waiting').length,
+        open: Object.values(store.support).filter((t) => t.status === 'open').length,
+      },
+      platforms,
+      days,
+    });
+  });
+
+  // ─────────────────────────── الدعم الفني ───────────────────────────
+  const activeTicketOf = (userId) =>
+    Object.values(store.support).find((t) => t.userId === userId && t.status !== 'closed') || null;
+
+  const ticketView = (t, forAdmin) => ({
+    id: t.id,
+    status: t.status,
+    subject: t.subject,
+    agentName: t.agentName || '',
+    ...(forAdmin ? { agent: t.agent || null, userId: t.userId, userName: (store.users[t.userId] || {}).name || '', phone: (store.users[t.userId] || {}).phone || '' } : {}),
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    unread: forAdmin ? t.unreadAgent || 0 : t.unreadUser || 0,
+    lastMessage: t.messages.length ? t.messages[t.messages.length - 1] : null,
+    messages: t.messages,
+  });
+
+  function addMessage(t, from, text, agentName) {
+    const m = { id: rid('S'), from, text: str(text, 2000), at: iso() };
+    if (agentName) m.agentName = agentName;
+    t.messages.push(m);
+    if (t.messages.length > 500) t.messages.splice(0, t.messages.length - 500);
+    t.updatedAt = m.at;
+    if (from === 'user') t.unreadAgent = (t.unreadAgent || 0) + 1;
+    if (from === 'agent') t.unreadUser = (t.unreadUser || 0) + 1;
+    return m;
+  }
+
+  app.get('/api/support/ticket', requireAppKey, requireUser, (req, res) => {
+    const t = activeTicketOf(req.user.userId);
+    if (t && t.unreadUser) {
+      t.unreadUser = 0;
+      saveStore(store);
+    }
+    res.json({ ok: true, ticket: t ? ticketView(t, false) : null });
+  });
+
+  app.post('/api/support/ticket', requireAppKey, requireUser, (req, res) => {
+    const text = str(req.body && req.body.text, 2000).trim();
+    if (!text) return res.status(400).json({ error: 'Write your message.', code: 'INVALID_INPUT' });
+    let t = activeTicketOf(req.user.userId);
+    if (!t) {
+      const open = Object.values(store.support).filter((x) => x.userId === req.user.userId).length;
+      if (open > 200) return res.status(429).json({ error: 'Too many tickets.', code: 'LIMIT' });
+      t = {
+        id: rid('T'),
+        userId: req.user.userId,
+        subject: str(req.body.subject, 80) || text.slice(0, 60),
+        status: 'waiting',
+        agent: null,
+        createdAt: iso(),
+        updatedAt: iso(),
+        messages: [],
+      };
+      store.support[t.id] = t;
+      addMessage(t, 'system', 'تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.');
+    }
+    if (t.messages.filter((m) => m.from === 'user' && Date.now() - Date.parse(m.at) < 60000).length >= 15) {
+      return res.status(429).json({ error: 'Slow down.', code: 'LIMIT' });
+    }
+    addMessage(t, 'user', text);
+    saveStore(store);
+    res.status(201).json({ ok: true, ticket: ticketView(t, false) });
+  });
+
+  app.post('/api/support/ticket/close', requireAppKey, requireUser, (req, res) => {
+    const t = activeTicketOf(req.user.userId);
+    if (!t) return res.status(404).json({ error: 'No open ticket.', code: 'NOT_FOUND' });
+    t.status = 'closed';
+    addMessage(t, 'system', 'أغلق المستخدم المحادثة.');
+    saveStore(store);
+    res.json({ ok: true, ticket: ticketView(t, false) });
+  });
+
+  app.get('/api/admin/support', requirePerm('support.chat'), (req, res) => {
+    const status = str(req.query.status, 16) || 'active';
+    let list = Object.values(store.support);
+    if (status === 'mine') list = list.filter((t) => t.agent === req.admin.username && t.status !== 'closed');
+    else if (status === 'active') list = list.filter((t) => t.status !== 'closed');
+    else if (['waiting', 'open', 'closed'].includes(status)) list = list.filter((t) => t.status === status);
+    list.sort((a, b) => (a.status === 'waiting') - (b.status === 'waiting') || String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    list.sort((a, b) => (b.status === 'waiting') - (a.status === 'waiting'));
+    res.json({
+      ok: true,
+      tickets: list.slice(0, 300).map((t) => {
+        const v = ticketView(t, true);
+        delete v.messages;
+        return v;
+      }),
+    });
+  });
+
+  function userDossier(userId) {
+    const u = store.users[userId];
+    if (!u) return null;
+    const ledger = ledgerFor(userId);
+    const pending = (coll, statuses) =>
+      Object.values(coll || {}).filter((r) => r.userId === userId && statuses.includes(r.status));
+    const chats = Object.values(store.chats || {})
+      .filter((t) => t.buyerId === userId || t.sellerId === userId)
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      .slice(0, 30)
+      .map(chatSummary);
+    const listings = Object.values(store.listings || {}).filter((l) => l.userId === userId);
+    const k = (store.kyc || {})[userId];
+    return {
+      user: { ...publicUserRecord(u), balance: ledger.balance },
+      kyc: k ? { status: k.status, docType: k.docType, maskedId: k.maskedId } : { status: 'unverified' },
+      pendingPurchases: pending(store.purchaseRequests, ['pending', 'accepted']),
+      pendingShipping: pending(store.shippingRequests, ['pending', 'assigned', 'onTheWay']),
+      listings: { active: listings.filter((l) => l.status === 'active').length, total: listings.length },
+      payments: Object.values(store.orders || {}).filter((o) => o.userId === userId).slice(-10),
+      chats,
+    };
+  }
+
+  function supportTicket(req, res) {
+    const t = store.support[str(req.params.id, 64)];
+    if (!t) {
+      res.status(404).json({ error: 'Ticket not found.', code: 'NOT_FOUND' });
+      return null;
+    }
+    return t;
+  }
+
+  app.get('/api/admin/support/:id', requirePerm('support.chat'), (req, res) => {
+    const t = supportTicket(req, res);
+    if (!t) return;
+    if (t.agent === req.admin.username && t.unreadAgent) {
+      t.unreadAgent = 0;
+      saveStore(store);
+    }
+    res.json({ ok: true, ticket: ticketView(t, true), dossier: userDossier(t.userId) });
+  });
+
+  app.post('/api/admin/support/:id/claim', requirePerm('support.chat'), (req, res) => {
+    const t = supportTicket(req, res);
+    if (!t) return;
+    if (t.status === 'closed') return res.status(409).json({ error: 'Ticket closed.', code: 'CONFLICT' });
+    if (t.agent && t.agent !== req.admin.username && req.admin.role !== 'owner') {
+      return res.status(409).json({ error: `Already handled by ${t.agentName}.`, code: 'CONFLICT' });
+    }
+    t.agent = req.admin.username;
+    t.agentName = req.admin.name || req.admin.username;
+    t.status = 'open';
+    t.unreadAgent = 0;
+    addMessage(t, 'system', `انضم ${t.agentName} من الدعم الفني إلى المحادثة.`);
+    notify({ title: 'الدعم الفني', body: `${t.agentName} انضم إلى محادثتك`, audience: t.userId, kind: 'support', ref: t.id });
+    audit(req, 'support.claim', { ticket: t.id, userId: t.userId });
+    saveStore(store);
+    res.json({ ok: true, ticket: ticketView(t, true) });
+  });
+
+  app.post('/api/admin/support/:id/messages', requirePerm('support.chat'), (req, res) => {
+    const t = supportTicket(req, res);
+    if (!t) return;
+    if (t.status === 'closed') return res.status(409).json({ error: 'Ticket closed.', code: 'CONFLICT' });
+    if (t.agent !== req.admin.username) {
+      if (t.agent && req.admin.role !== 'owner') {
+        return res.status(409).json({ error: 'Claim the ticket first.', code: 'CONFLICT' });
+      }
+      t.agent = req.admin.username;
+      t.agentName = req.admin.name || req.admin.username;
+      t.status = 'open';
+    }
+    const text = str(req.body && req.body.text, 2000).trim();
+    if (!text) return res.status(400).json({ error: 'Empty message.', code: 'INVALID_INPUT' });
+    addMessage(t, 'agent', text, t.agentName);
+    notify({ title: 'رد من الدعم الفني', body: text.slice(0, 120), audience: t.userId, kind: 'support', ref: t.id });
+    saveStore(store);
+    res.status(201).json({ ok: true, ticket: ticketView(t, true) });
+  });
+
+  app.post('/api/admin/support/:id/close', requirePerm('support.chat'), (req, res) => {
+    const t = supportTicket(req, res);
+    if (!t) return;
+    t.status = 'closed';
+    addMessage(t, 'system', 'تم إغلاق المحادثة من الدعم الفني. يمكنك فتح محادثة جديدة متى احتجت.');
+    audit(req, 'support.close', { ticket: t.id });
+    saveStore(store);
+    res.json({ ok: true, ticket: ticketView(t, true) });
+  });
+
+  app.get('/api/admin/users/:userId/dossier', requirePerm('users.view'), (req, res) => {
+    const d = userDossier(str(req.params.userId, 64));
+    if (!d) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    res.json({ ok: true, ...d });
+  });
+
+  // ─────────────────────────── مراقبة الدردشات ───────────────────────────
+  function chatSummary(t) {
+    const last = t.messages[t.messages.length - 1] || null;
+    const listing = (store.listings || {})[t.listingId];
+    const name = (id) => (store.users[id] && store.users[id].name) || 'مستخدم';
+    return {
+      id: t.id,
+      listingId: t.listingId,
+      listingTitle: listing ? listing.title : t.listingTitle || '',
+      buyerId: t.buyerId,
+      buyerName: name(t.buyerId),
+      sellerId: t.sellerId,
+      sellerName: name(t.sellerId),
+      messageCount: t.messages.length,
+      lastMessage: last ? { text: last.text, at: last.at, from: last.from === t.buyerId ? 'buyer' : 'seller' } : null,
+      updatedAt: t.updatedAt,
+    };
+  }
+
+  app.get('/api/admin/chats', requirePerm('chats.monitor'), (req, res) => {
+    const q = str(req.query.q, 64).toLowerCase();
+    let list = Object.values(store.chats || {}).map(chatSummary);
+    if (q) {
+      list = list.filter((c) =>
+        [c.buyerName, c.sellerName, c.listingTitle, (store.users[c.buyerId] || {}).phone, (store.users[c.sellerId] || {}).phone]
+          .some((v) => String(v || '').toLowerCase().includes(q)),
+      );
+    }
+    list.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    res.json({ ok: true, total: list.length, chats: list.slice(0, 300) });
+  });
+
+  // قراءة صامتة: لا تغيّر حالة القراءة ولا تُشعر الأطراف، وتُسجل في سجل التدقيق.
+  app.get('/api/admin/chats/:id', requirePerm('chats.monitor'), (req, res) => {
+    const t = (store.chats || {})[str(req.params.id, 64)];
+    if (!t) return res.status(404).json({ error: 'Chat not found.', code: 'NOT_FOUND' });
+    audit(req, 'chat.monitor', { chat: t.id });
+    const s = chatSummary(t);
+    res.json({
+      ok: true,
+      chat: s,
+      messages: t.messages.map((m) => ({
+        id: m.id,
+        from: m.from === t.buyerId ? 'buyer' : m.from === t.sellerId ? 'seller' : 'system',
+        text: m.text,
+        at: m.at,
+        location: m.location || null,
+      })),
+    });
+  });
+
+  return { resolveAdmin, hasPerm };
+}
+
+module.exports = { registerOpsRoutes };

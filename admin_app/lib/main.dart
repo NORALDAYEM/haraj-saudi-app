@@ -6,6 +6,7 @@ import 'pages/admins.dart';
 import 'pages/dashboard.dart';
 import 'pages/market.dart';
 import 'pages/notifications.dart';
+import 'pages/ops.dart';
 import 'pages/payments.dart';
 import 'pages/requests.dart';
 import 'pages/settings.dart';
@@ -343,6 +344,9 @@ class _Section {
 final List<_Section> _sections = [
   _Section('لوحة الإحصائيات', Icons.space_dashboard_rounded, 'dashboard.view',
       (s) => DashboardPage(session: s), 'نظرة عامة'),
+  _Section('التثبيت والمتصلون', Icons.insights_rounded, 'stats.view', (s) => StatsPage(session: s), 'نظرة عامة'),
+  _Section('الدعم الفني', Icons.support_agent_rounded, 'support.chat', (s) => SupportPage(session: s), 'الدعم والمراقبة'),
+  _Section('مراقبة الدردشات', Icons.forum_rounded, 'chats.monitor', (s) => ChatMonitorPage(session: s), 'الدعم والمراقبة'),
   _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s), 'السوق والعمليات'),
   _Section('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
       (s) => ListingsPage(session: s), 'السوق والعمليات'),
@@ -361,6 +365,7 @@ final List<_Section> _sections = [
       (s) => NotificationsPage(session: s), 'التحكم بالتطبيق'),
   _Section('المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, 'admins.manage',
       (s) => AdminsPage(session: s), 'الأمان والحساب'),
+  _Section('المفاتيح والربط', Icons.key_rounded, '#owner', (s) => KeysPage(session: s), 'الأمان والحساب'),
   _Section('سجل العمليات', Icons.history_rounded, 'audit.view', (s) => AuditPage(session: s), 'الأمان والحساب'),
   _Section('حسابي', Icons.account_circle_rounded, null, (s) => AccountPage(session: s), 'الأمان والحساب'),
 ];
@@ -386,7 +391,10 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final visible = _sections.where((x) => x.permission == null || s.can(x.permission!)).toList();
+    final visible = _sections
+        .where((x) => x.permission == null ||
+            (x.permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(x.permission!)))
+        .toList();
     if (_index >= visible.length) _index = 0;
     final current = visible[_index];
     final wide = MediaQuery.of(context).size.width >= 900;

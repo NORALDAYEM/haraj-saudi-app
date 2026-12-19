@@ -28,6 +28,9 @@ const PERMISSIONS = {
   'audit.view': 'عرض سجل العمليات',
   'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
   'kyc.review': 'مراجعة توثيق الهوية',
+  'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
+  'support.chat': 'الرد على دردشات الدعم الفني',
+  'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
 };
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
@@ -44,6 +47,8 @@ const ROLE_TEMPLATES = {
       'notifications.send',
       'listings.manage',
       'kyc.review',
+      'support.chat',
+      'chats.monitor',
     ],
   },
   finance: { label: 'مالية', permissions: ['dashboard.view', 'users.view', 'payments.view', 'coins.grant'] },
@@ -212,7 +217,7 @@ function publicAdmin(a) {
 }
 
 function registerAdminAndRequestRoutes(app, deps) {
-  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode } = deps;
+  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode, keys } = deps;
 
   store.appConfig = { ...DEFAULT_APP_CONFIG, ...(store.appConfig || {}) };
   store.appearance = { ...DEFAULT_APPEARANCE, ...(store.appearance || {}) };
@@ -299,6 +304,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (payload && payload.role === 'admin') {
       const admin = store.admins[String(payload.username || '').toLowerCase()];
       if (admin && admin.active !== false && (admin.tokenVersion || 1) === payload.tv) {
+        admin.lastActiveAt = new Date().toISOString();
         return admin;
       }
       return null;
@@ -419,17 +425,43 @@ function registerAdminAndRequestRoutes(app, deps) {
   const hint = (v) => (v ? `••••${String(v).slice(-4)}` : '');
 
   function integrationsView() {
-    const t = integrations().textbee || {};
-    const envKey = Boolean(process.env.TEXTBEE_API_KEY);
+    const k = keys();
+    const apiKey = k.get('textbee.apiKey');
     return {
       textbee: {
-        configured: Boolean(process.env.TEXTBEE_API_KEY || t.apiKey),
-        source: envKey ? 'env' : t.apiKey ? 'admin' : 'none',
-        keyHint: envKey ? hint(process.env.TEXTBEE_API_KEY) : hint(t.apiKey),
-        deviceId: process.env.TEXTBEE_DEVICE_ID || t.deviceId || '',
+        configured: Boolean(apiKey),
+        source: k.source('textbee.apiKey'),
+        keyHint: hint(apiKey),
+        deviceId: k.get('textbee.deviceId'),
       },
     };
   }
+
+  // ───────────── صفحة المفاتيح (المالك فقط) ─────────────
+  const ownerOnly = (req, res) => {
+    if (req.admin.role !== 'owner') {
+      res.status(403).json({ error: 'Only the owner can view or change keys.', code: 'FORBIDDEN' });
+      return false;
+    }
+    return true;
+  };
+  app.get('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
+  });
+  app.put('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const values = req.body && typeof req.body.values === 'object' && req.body.values ? req.body.values : {};
+    const changed = [];
+    for (const [id, value] of Object.entries(values).slice(0, 40)) {
+      const r = keys().set(id, value);
+      if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_KEY', key: id });
+      changed.push(`${id}:${String(value || '').trim() ? 'set' : 'cleared'}`);
+    }
+    audit(req, 'keys.update', { changed });
+    saveStore(store);
+    res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
+  });
 
   app.get('/api/admin/integrations', requirePerm('settings.edit'), (req, res) => {
     res.json({ ok: true, integrations: integrationsView() });
@@ -440,23 +472,13 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(403).json({ error: 'Only the owner can change integrations.', code: 'FORBIDDEN' });
     }
     const body = req.body || {};
-    const t = { ...(integrations().textbee || {}) };
-    if (body.textbeeApiKey !== undefined) {
-      const key = str(body.textbeeApiKey, 200).trim();
-      if (key && !/^\S{10,200}$/.test(key)) {
-        return res.status(400).json({ error: 'Invalid API key.', code: 'INVALID_INPUT' });
-      }
-      t.apiKey = key;
+    for (const [field, id] of [['textbeeApiKey', 'textbee.apiKey'], ['textbeeDeviceId', 'textbee.deviceId']]) {
+      if (body[field] === undefined) continue;
+      const r = keys().set(id, str(body[field], 200));
+      if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
     }
-    if (body.textbeeDeviceId !== undefined) {
-      const dev = str(body.textbeeDeviceId, 64).trim();
-      if (dev && !/^[A-Za-z0-9_-]{6,64}$/.test(dev)) {
-        return res.status(400).json({ error: 'Invalid device ID.', code: 'INVALID_INPUT' });
-      }
-      t.deviceId = dev;
-    }
-    integrations().textbee = t;
-    audit(req, 'integrations.update', { textbee: t.apiKey ? 'set' : 'cleared' });
+    integrations();
+    audit(req, 'integrations.update', { textbee: keys().get('textbee.apiKey') ? 'set' : 'cleared' });
     saveStore(store);
     res.json({ ok: true, integrations: integrationsView() });
   });
@@ -697,7 +719,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       },
       system: {
         paypalConfigured: isConfigured(),
-        paypalMode,
+        paypalMode: typeof paypalMode === 'function' ? paypalMode() : paypalMode,
         smsProvider: smsProvider(),
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
         maintenanceMode: store.appConfig.maintenanceMode,
@@ -1269,7 +1291,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return admin && hasPerm(admin, perm) ? admin : null;
   }
 
-  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm };
+  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm };
 }
 
 module.exports = {

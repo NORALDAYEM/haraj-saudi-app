@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
+import 'support_page.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
 import 'location_gate.dart';
@@ -300,6 +301,16 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(
                             context, stateRoute(st, () => KycPage(st))),
                       ),
+                      if (st.liveMode) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.support_agent_rounded),
+                          title: const Text('الدعم الفني'),
+                          subtitle: const Text('دردشة مباشرة مع فريق الدعم'),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
+                        ),
+                      ],
                       if (st.liveMode && st.passwordLogin && st.phoneVerified) ...[
                         const Divider(height: 1),
                         ListTile(
@@ -382,6 +393,16 @@ class _AboutTile extends StatelessWidget {
               child: Text('الدعم والمساعدة',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             ),
+            if (st.liveMode)
+              ListTile(
+                leading: const Icon(Icons.support_agent_rounded),
+                title: const Text('محادثة مع الدعم الفني'),
+                subtitle: const Text('مشاكل الشحن والدفع والإعلانات'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, stateRoute(st, () => SupportChatPage(st)));
+                },
+              ),
             if (phone.isNotEmpty)
               ListTile(
                 leading: const Icon(Icons.call_rounded),
