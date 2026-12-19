@@ -322,8 +322,14 @@ function parseCustomId(customId) {
 let cachedToken = null;
 let cachedTokenExpiresAt = 0;
 
+let cachedTokenFor = '';
 async function getAccessToken() {
-  if (cachedToken && Date.now() < cachedTokenExpiresAt) {
+  // المفاتيح قد تتغير من صفحة المفاتيح: التوكن المخزن صالح لنفس المفاتيح والوضع فقط.
+  const credKey = crypto
+    .createHash('sha256')
+    .update(`${paypalModeNow()}|${paypalClientId()}|${paypalClientSecret()}`)
+    .digest('hex');
+  if (cachedToken && cachedTokenFor === credKey && Date.now() < cachedTokenExpiresAt) {
     return cachedToken;
   }
   const auth = Buffer.from(`${paypalClientId()}:${paypalClientSecret()}`).toString('base64');
@@ -343,6 +349,7 @@ async function getAccessToken() {
     throw new HttpError(502, 'PAYPAL_AUTH_FAILED', 'PayPal authentication failed.');
   }
   cachedToken = data.access_token;
+  cachedTokenFor = credKey;
   // نجدد التوكن قبل انتهائه بدقيقة
   const ttl = Number(data.expires_in) > 120 ? Number(data.expires_in) - 60 : 60;
   cachedTokenExpiresAt = Date.now() + ttl * 1000;
