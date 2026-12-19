@@ -9,6 +9,8 @@ process.env.DATA_FILE_PATH = path.join(tmpDir, 'store.json');
 process.env.APP_API_KEY = 'app-key';
 process.env.SESSION_SECRET = 'social-test-secret';
 process.env.OTP_DEV_MODE = 'true';
+process.env.ADMIN_USERNAME = 'boss';
+process.env.ADMIN_PASSWORD = 'S3cure!pass';
 delete process.env.DATABASE_URL;
 delete process.env.TWILIO_ACCOUNT_SID;
 
@@ -146,4 +148,30 @@ test('video upload: real MP4 only, size limit, streamed with Range', async () =>
   assert.equal(part.status, 206);
   assert.equal(part.headers.get('content-range'), `bytes 0-99/${mp4.length}`);
   assert.equal(Buffer.from(await part.arrayBuffer()).length, 100);
+});
+
+test('device and location info: saved for the admin, never public', async () => {
+  const admin = (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data.token;
+  const u = await loginUser('+966551000077', 'جهاز');
+  const bad = await call('POST', '/api/me/device', { device: { model: 'x' } });
+  assert.equal(bad.status, 401);
+  const ok = await call(
+    'POST',
+    '/api/me/device',
+    {
+      device: { platform: 'android', brand: 'samsung', model: 'SM-A536E', osVersion: 'Android 14', appVersion: '1.0.0' },
+      location: { lat: 24.7136123, lng: 46.6753456, city: 'الرياض', district: 'العليا', country: 'السعودية' },
+    },
+    u.token,
+  );
+  assert.equal(ok.status, 200);
+  const users = await call('GET', '/api/admin/users?q=966551000077', undefined, admin);
+  const rec = users.data.users[0];
+  assert.equal(rec.device.model, 'SM-A536E');
+  assert.equal(rec.location.city, 'الرياض');
+  assert.equal(rec.location.lat, 24.71361);
+  assert.equal(rec.country, 'SA');
+  const pub = await call('GET', `/api/users/${u.userId}`);
+  assert.equal(pub.data.profile?.device, undefined);
+  assert.equal(pub.data.profile?.location, undefined);
 });

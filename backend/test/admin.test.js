@@ -250,3 +250,35 @@ test('admin can change own password; old token stops working', async () => {
   assert.equal(relog.status, 200);
   adminToken = data.token;
 });
+
+test('branding: app name, logo, colors and buttons come from the admin', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  assert.equal((await call('PUT', '/api/admin/appearance', { primaryColor: 'red' }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/appearance', { buttonStyle: 'neon' }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/appearance', { appName: '' }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/appearance', { fontScale: 3 }, owner)).status, 400);
+
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100, 1)]);
+  const anon = await fetch(`${base}/api/admin/uploads`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png });
+  assert.equal(anon.status, 403);
+  const up = await (
+    await fetch(`${base}/api/admin/uploads`, { method: 'POST', headers: { 'Content-Type': 'image/png', ...owner }, body: png })
+  ).json();
+  assert.match(up.url, /\/api\/media\/[a-f0-9]{32}$/);
+  const img = await fetch(`${base}/api/media/${up.id}`);
+  assert.equal(img.status, 200, 'branding images are public');
+
+  const ok = await call(
+    'PUT',
+    '/api/admin/appearance',
+    { appName: 'حراج بلس', tagline: 'كل شي قريب', logoUrl: up.url, primaryColor: '#0f766e', buttonStyle: 'soft', buttonRadius: 24, fontScale: 1.1 },
+    owner,
+  );
+  assert.equal(ok.status, 200);
+  const pub = await (await call('GET', '/api/config')).json();
+  assert.equal(pub.appearance.appName, 'حراج بلس');
+  assert.equal(pub.appearance.logoUrl, up.url);
+  assert.equal(pub.appearance.primaryColor, '#0F766E');
+  assert.equal(pub.appearance.buttonStyle, 'soft');
+  assert.equal(pub.appearance.buttonRadius, 24);
+});

@@ -159,25 +159,26 @@ class _LoginPageState extends State<LoginPage> {
                                 color: Colors.white.withValues(alpha: 0.35),
                                 width: 1.4),
                           ),
-                          child: const Icon(Icons.storefront_rounded,
-                              color: Colors.white, size: 42),
+                          child: Center(child: AppLogo(st: widget.st, size: 50)),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'حراج السعودية',
+                      Text(
+                        widget.st.appName,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 32,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'بيع واشترِ بثقة — حسابات موثّقة برقم الجوال',
+                      Text(
+                        widget.st.appTagline.isEmpty
+                            ? 'حسابات موثّقة برقم الجوال'
+                            : '${widget.st.appTagline} — حسابات موثّقة برقم الجوال',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70, fontSize: 14),
+                        style: const TextStyle(color: Colors.white70, fontSize: 14),
                       ),
                       const SizedBox(height: 28),
                       GlassBox(

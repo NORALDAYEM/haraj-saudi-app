@@ -354,3 +354,23 @@ test('password login: set after first OTP, login without SMS, lockout, reset via
   assert.equal(disabled.data.code, 'FEATURE_DISABLED');
   await call('PUT', '/api/admin/app-config', { passwordLogin: true }, admin);
 });
+
+test('owner picks the listing cover photo', async () => {
+  const created = await call(
+    'POST',
+    '/api/listings',
+    { ...MEDIA, title: 'طاولة خشب', priceSar: 150, categoryId: 'furniture', location: riyadh },
+    seller.token,
+  );
+  assert.equal(created.status, 201);
+  const id = created.data.listing.id;
+  const foreign = await call('PATCH', `/api/listings/${id}`, { coverUrl: 'https://evil.example.com/x.jpg' }, seller.token);
+  assert.equal(foreign.status, 400);
+  const notOwner = await call('PATCH', `/api/listings/${id}`, { coverUrl: MEDIA.images[2] }, buyer.token);
+  assert.notEqual(notOwner.status, 200);
+  const ok = await call('PATCH', `/api/listings/${id}`, { coverUrl: MEDIA.images[2] }, seller.token);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.listing.imageUrl, MEDIA.images[2]);
+  assert.equal(ok.data.listing.images[0], MEDIA.images[2]);
+  assert.equal(ok.data.listing.images.length, 4);
+});

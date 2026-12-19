@@ -95,7 +95,19 @@ const DEFAULT_APPEARANCE = {
   backgroundImageUrl: '',
   glassOpacity: 0.72,
   blurSigma: 14,
+  // هوية التطبيق داخل تطبيق المستخدمين.
+  appName: 'حراج السعودية',
+  tagline: 'بيع واشترِ بثقة',
+  logoUrl: '',
+  loginImageUrl: '',
+  primaryColor: '',
+  accentColor: '',
+  buttonStyle: 'filled',
+  buttonRadius: 14,
+  cardRadius: 18,
+  fontScale: 1,
 };
+const BUTTON_STYLES = ['filled', 'soft', 'outlined'];
 
 const DEFAULT_CONTENT = {
   categories: [
@@ -906,6 +918,39 @@ function registerAdminAndRequestRoutes(app, deps) {
       const v = num(body.blurSigma, 0, 30);
       if (v === null) return res.status(400).json({ error: 'blurSigma must be 0–30.', code: 'INVALID_CONFIG' });
       next.blurSigma = v;
+    }
+    for (const k of ['appName', 'tagline']) {
+      if (body[k] !== undefined) {
+        const v = str(body[k], k === 'appName' ? 30 : 60);
+        if (k === 'appName' && !v) return res.status(400).json({ error: 'App name is required.', code: 'INVALID_CONFIG' });
+        next[k] = v;
+      }
+    }
+    for (const k of ['logoUrl', 'loginImageUrl']) {
+      if (body[k] !== undefined) {
+        const url = httpsUrl(body[k]);
+        if (url === null) return res.status(400).json({ error: 'Image URL must start with https://', code: 'INVALID_CONFIG' });
+        next[k] = url;
+      }
+    }
+    for (const k of ['primaryColor', 'accentColor']) {
+      if (body[k] !== undefined) {
+        const v = String(body[k] || '').trim();
+        if (v && !/^#[0-9a-fA-F]{6}$/.test(v)) return res.status(400).json({ error: 'Colors must be #RRGGBB.', code: 'INVALID_CONFIG' });
+        next[k] = v.toUpperCase();
+      }
+    }
+    if (body.buttonStyle !== undefined) {
+      if (!BUTTON_STYLES.includes(body.buttonStyle)) return res.status(400).json({ error: 'Invalid button style.', code: 'INVALID_CONFIG' });
+      next.buttonStyle = body.buttonStyle;
+    }
+    const ranges = { buttonRadius: [0, 32], cardRadius: [0, 36], fontScale: [0.85, 1.3] };
+    for (const [k, [lo, hi]] of Object.entries(ranges)) {
+      if (body[k] !== undefined) {
+        const v = num(body[k], lo, hi);
+        if (v === null) return res.status(400).json({ error: `${k} must be ${lo}–${hi}.`, code: 'INVALID_CONFIG' });
+        next[k] = v;
+      }
     }
     store.appearance = next;
     audit(req, 'appearance.update', next);

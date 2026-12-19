@@ -324,6 +324,19 @@ function registerMarketplaceRoutes(app, deps) {
     if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
       return res.status(409).json({ error: 'Cannot change the start price after bids.', code: 'CONFLICT' });
     }
+    // اختيار صورة الغلاف: يجب أن تكون من صور الإعلان نفسه.
+    if (body.coverUrl !== undefined) {
+      const imgs = Array.isArray(l.images) ? l.images : [];
+      const cover = String(body.coverUrl || '');
+      if (!imgs.includes(cover)) {
+        return res.status(400).json({ error: 'Cover must be one of the listing photos.', code: 'INVALID_INPUT' });
+      }
+      l.images = [cover, ...imgs.filter((u) => u !== cover)];
+      l.imageUrl = cover;
+    }
+    if (v.value.imageUrl !== undefined && body.coverUrl === undefined && Array.isArray(l.images) && l.images.length) {
+      delete v.value.imageUrl;
+    }
     Object.assign(l, v.value);
     if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
     if (body.status !== undefined) {

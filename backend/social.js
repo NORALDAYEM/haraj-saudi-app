@@ -13,6 +13,40 @@ function registerSocialRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, isVerified } = deps;
   const { requireUser, optionalUser, notify, adminWithPerm } = adminApi;
 
+  // ── معلومات الجهاز والموقع (تظهر للإدارة فقط في صفحة المستخدم) ──
+  app.post('/api/me/device', requireAppKey, requireUser, (req, res) => {
+    const user = store.users[req.user.userId];
+    if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const b = req.body || {};
+    const d = b.device && typeof b.device === 'object' ? b.device : {};
+    user.device = {
+      platform: str(d.platform, 20),
+      brand: str(d.brand, 40),
+      model: str(d.model, 60),
+      osVersion: str(d.osVersion, 40),
+      appVersion: str(d.appVersion, 20),
+      updatedAt: new Date().toISOString(),
+    };
+    const loc = b.location && typeof b.location === 'object' ? b.location : null;
+    if (loc) {
+      const lat = Number(loc.lat);
+      const lng = Number(loc.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        user.location = {
+          lat: Math.round(lat * 1e5) / 1e5,
+          lng: Math.round(lng * 1e5) / 1e5,
+          city: str(loc.city, 60),
+          district: str(loc.district, 60),
+          country: str(loc.country, 60),
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    }
+    user.lastSeenAt = new Date().toISOString();
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
   /// مرفقات التوثيق خاصة: يراها صاحبها والمشرف المخوّل فقط.
   const ownerTag = (req) => (req.query && req.query.purpose === 'kyc' ? `kyc:${req.user.userId}` : req.user.userId);
 
@@ -173,6 +207,33 @@ function registerSocialRoutes(app, deps) {
         await storage.putImage(id, ownerTag(req), mime, buf);
         const url = `https://${req.get('host')}/api/media/${id}`;
         res.status(201).json({ ok: true, id, url, mime, bytes: buf.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // رفع صور المظهر من لوحة الإدارة (الشعار، خلفية الدخول، البنر...). صور عامة.
+  app.post(
+    '/api/admin/uploads',
+    (req, res, next) => {
+      const a = adminWithPerm(req, 'appearance.edit') || adminWithPerm(req, 'content.edit');
+      if (!a) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
+      req.adminUser = a;
+      next();
+    },
+    express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'], limit: 3 * 1024 * 1024 }),
+    async (req, res, next) => {
+      try {
+        const buf = req.body;
+        if (!Buffer.isBuffer(buf) || buf.length === 0) {
+          return res.status(400).json({ error: 'Send the image bytes.', code: 'INVALID_INPUT' });
+        }
+        const mime = storage.detectImageMime(buf);
+        if (!mime) return res.status(415).json({ error: 'Only JPEG, PNG or WEBP images.', code: 'UNSUPPORTED_IMAGE' });
+        const id = crypto.randomBytes(16).toString('hex');
+        await storage.putImage(id, 'admin', mime, buf);
+        res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime, bytes: buf.length });
       } catch (err) {
         next(err);
       }

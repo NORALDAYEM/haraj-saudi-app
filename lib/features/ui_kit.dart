@@ -272,3 +272,29 @@ class GlassBar extends StatelessWidget {
     );
   }
 }
+
+/// شعار التطبيق: صورة من لوحة الإدارة، أو أيقونة المتجر الافتراضية.
+class AppLogo extends StatelessWidget {
+  final HarajState st;
+  final double size;
+  final bool framed;
+  const AppLogo({super.key, required this.st, this.size = 40, this.framed = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Icon(Icons.storefront_rounded, color: Colors.white, size: size * 0.86);
+    final img = st.logoUrl.isEmpty
+        ? fallback
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(size * 0.22),
+            child: Image.network(
+              st.logoUrl,
+              width: size,
+              height: size,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stack) => fallback,
+            ),
+          );
+    return SizedBox(width: size, height: size, child: Center(child: img));
+  }
+}

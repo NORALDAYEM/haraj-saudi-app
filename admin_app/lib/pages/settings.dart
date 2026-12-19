@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
 
@@ -505,15 +507,74 @@ class _AppearanceFormState extends State<_AppearanceForm> {
   late final bgUrlCtrl = TextEditingController(text: widget.initial['backgroundImageUrl']?.toString() ?? '');
   late double _opacity = ((widget.initial['glassOpacity'] as num?) ?? 0.72).toDouble().clamp(0.2, 1.0);
   late double _blur = ((widget.initial['blurSigma'] as num?) ?? 14).toDouble().clamp(0.0, 30.0);
+  late final appNameCtrl = TextEditingController(text: widget.initial['appName']?.toString() ?? 'حراج السعودية');
+  late final taglineCtrl = TextEditingController(text: widget.initial['tagline']?.toString() ?? '');
+  late final logoCtrl = TextEditingController(text: widget.initial['logoUrl']?.toString() ?? '');
+  late final loginImgCtrl = TextEditingController(text: widget.initial['loginImageUrl']?.toString() ?? '');
+  late String _primaryHex = widget.initial['primaryColor']?.toString() ?? '';
+  late String _accentHex = widget.initial['accentColor']?.toString() ?? '';
+  late String _btnStyle = widget.initial['buttonStyle']?.toString() ?? 'filled';
+  late double _btnRadius = ((widget.initial['buttonRadius'] as num?) ?? 14).toDouble().clamp(0.0, 32.0);
+  late double _cardRadius = ((widget.initial['cardRadius'] as num?) ?? 18).toDouble().clamp(0.0, 36.0);
+  late double _fontScale = ((widget.initial['fontScale'] as num?) ?? 1).toDouble().clamp(0.85, 1.3);
   bool _saving = false;
+
+  static const _swatches = [
+    '', '#065F46', '#0F766E', '#1E3A8A', '#2563EB', '#6D28D9', '#BE123C',
+    '#C2410C', '#B45309', '#0F172A', '#475569', '#15803D',
+  ];
 
   @override
   void dispose() {
     bgUrlCtrl.dispose();
+    appNameCtrl.dispose();
+    taglineCtrl.dispose();
+    logoCtrl.dispose();
+    loginImgCtrl.dispose();
     super.dispose();
   }
 
+  Color? _hex(String v) =>
+      RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v) ? Color(int.parse('FF${v.substring(1)}', radix: 16)) : null;
+
+  Widget _colorRow(String title, String value, ValueChanged<String> onPick) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final hex in _swatches)
+                InkWell(
+                  onTap: () => onPick(hex),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: _hex(hex) ?? AdminColors.card,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: value.toUpperCase() == hex.toUpperCase() ? Colors.white : AdminColors.border,
+                          width: value.toUpperCase() == hex.toUpperCase() ? 3 : 1),
+                    ),
+                    child: hex.isEmpty
+                        ? const Tooltip(message: 'حسب الهوية', child: Icon(Icons.auto_awesome_rounded, size: 16))
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+
   Future<void> _save() async {
+    if (appNameCtrl.text.trim().isEmpty) {
+      showMsg(context, 'اكتب اسم التطبيق', error: true);
+      return;
+    }
     setState(() => _saving = true);
     final ok = await runAction(
       context,
@@ -526,6 +587,16 @@ class _AppearanceFormState extends State<_AppearanceForm> {
         'backgroundImageUrl': bgUrlCtrl.text.trim(),
         'glassOpacity': double.parse(_opacity.toStringAsFixed(2)),
         'blurSigma': _blur.roundToDouble(),
+        'appName': appNameCtrl.text.trim(),
+        'tagline': taglineCtrl.text.trim(),
+        'logoUrl': logoCtrl.text.trim(),
+        'loginImageUrl': loginImgCtrl.text.trim(),
+        'primaryColor': _primaryHex,
+        'accentColor': _accentHex,
+        'buttonStyle': _btnStyle,
+        'buttonRadius': _btnRadius.roundToDouble(),
+        'cardRadius': _cardRadius.roundToDouble(),
+        'fontScale': double.parse(_fontScale.toStringAsFixed(2)),
       }),
       success: 'تم حفظ المظهر، ويُطبّق في تطبيق المستخدمين عند فتحه',
     );
@@ -549,7 +620,7 @@ class _AppearanceFormState extends State<_AppearanceForm> {
               fit: StackFit.expand,
               children: [
                 if (_bg == 'image' && url.startsWith('https://'))
-                  Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                  Image.network(url, fit: BoxFit.cover, errorBuilder: (context, error, stack) => const SizedBox())
                 else if (_bg == 'plain')
                   ColoredBox(color: _mode == 'dark' ? const Color(0xFF0B1120) : const Color(0xFFF3F6F5))
                 else
@@ -580,15 +651,24 @@ class _AppearanceFormState extends State<_AppearanceForm> {
                                 fontWeight: FontWeight.w800,
                                 color: _mode == 'dark' ? Colors.white : const Color(0xFF0F172A))),
                         const SizedBox(height: 8),
-                        Container(
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: colors[1],
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Text('زر', style: TextStyle(color: Colors.white)),
-                        ),
+                        Builder(builder: (context) {
+                          final c = _hex(_primaryHex) ?? colors[1];
+                          return Container(
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: _btnStyle == 'filled'
+                                  ? c
+                                  : _btnStyle == 'soft'
+                                      ? c.withValues(alpha: 0.18)
+                                      : Colors.transparent,
+                              border: _btnStyle == 'outlined' ? Border.all(color: c, width: 1.6) : null,
+                              borderRadius: BorderRadius.circular(_btnRadius),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(appNameCtrl.text.isEmpty ? 'زر' : 'زر ${appNameCtrl.text}',
+                                style: TextStyle(color: _btnStyle == 'filled' ? Colors.white : c, fontWeight: FontWeight.w700)),
+                          );
+                        }),
                       ],
                     ),
                   ),
@@ -597,6 +677,60 @@ class _AppearanceFormState extends State<_AppearanceForm> {
             ),
           ),
         ),
+        const SectionHeader('هوية التطبيق'),
+        TextField(
+          controller: appNameCtrl,
+          maxLength: 30,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(labelText: 'اسم التطبيق (يظهر في الدخول والرئيسية)'),
+        ),
+        TextField(
+          controller: taglineCtrl,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: 'الشعار النصي تحت الاسم'),
+        ),
+        _ImageField(
+          session: widget.session,
+          controller: logoCtrl,
+          label: 'شعار التطبيق داخل التطبيق (مربع، PNG بخلفية شفافة)',
+          square: true,
+          onChanged: () => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        _ImageField(
+          session: widget.session,
+          controller: loginImgCtrl,
+          label: 'صورة خلفية شاشة الدخول',
+          onChanged: () => setState(() {}),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'أيقونة التطبيق على شاشة الجوال لا يمكن تغييرها عن بُعد (قيد من أندرويد)، وتتغير مع إصدار جديد. الشعار أعلاه يتغير داخل التطبيق فوراً.',
+          style: TextStyle(color: AdminColors.muted, fontSize: 12),
+        ),
+        const SectionHeader('الألوان والأزرار'),
+        _colorRow('اللون الرئيسي (الأزرار والشريط)', _primaryHex, (v) => setState(() => _primaryHex = v)),
+        const SizedBox(height: 12),
+        _colorRow('اللون الثانوي (العملات والشارات)', _accentHex, (v) => setState(() => _accentHex = v)),
+        const SizedBox(height: 14),
+        const Text('شكل الأزرار', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'filled', label: Text('ممتلئ')),
+            ButtonSegment(value: 'soft', label: Text('ناعم')),
+            ButtonSegment(value: 'outlined', label: Text('بإطار')),
+          ],
+          selected: {_btnStyle},
+          onSelectionChanged: (v) => setState(() => _btnStyle = v.first),
+        ),
+        const SizedBox(height: 10),
+        Text('استدارة الأزرار: ${_btnRadius.round()}'),
+        Slider(value: _btnRadius, min: 0, max: 32, divisions: 32, onChanged: (v) => setState(() => _btnRadius = v)),
+        Text('استدارة البطاقات: ${_cardRadius.round()}'),
+        Slider(value: _cardRadius, min: 0, max: 36, divisions: 36, onChanged: (v) => setState(() => _cardRadius = v)),
+        Text('حجم الخط: ${(_fontScale * 100).round()}%'),
+        Slider(value: _fontScale, min: 0.85, max: 1.3, divisions: 9, onChanged: (v) => setState(() => _fontScale = v)),
         const SectionHeader('الهوية اللونية الافتراضية'),
         Wrap(
           spacing: 8,
@@ -1108,6 +1242,118 @@ class _SmsIntegrationCardState extends State<_SmsIntegrationCard> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// حقل صورة: رابط https أو رفع من الجوال، مع معاينة.
+class _ImageField extends StatefulWidget {
+  final AdminSession session;
+  final TextEditingController controller;
+  final String label;
+  final bool square;
+  final VoidCallback onChanged;
+  const _ImageField({
+    required this.session,
+    required this.controller,
+    required this.label,
+    required this.onChanged,
+    this.square = false,
+  });
+
+  @override
+  State<_ImageField> createState() => _ImageFieldState();
+}
+
+class _ImageFieldState extends State<_ImageField> {
+  bool _uploading = false;
+
+  Future<void> _upload() async {
+    try {
+      final f = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: widget.square ? 512 : 1600,
+        maxHeight: widget.square ? 512 : 1600,
+        imageQuality: 88,
+      );
+      if (f == null) return;
+      final bytes = await f.readAsBytes();
+      final type = bytes.length > 3 && bytes[0] == 0x89
+          ? 'image/png'
+          : bytes.length > 11 && bytes[8] == 0x57
+              ? 'image/webp'
+              : 'image/jpeg';
+      setState(() => _uploading = true);
+      final data = await widget.session.api.postBytes('/api/admin/uploads', bytes, type);
+      widget.controller.text = data['url']?.toString() ?? '';
+      widget.onChanged();
+      if (mounted) showMsg(context, 'تم رفع الصورة. اضغط «حفظ المظهر» لتطبيقها.');
+    } catch (e) {
+      if (mounted) showMsg(context, e is AdminApiException ? e.message : 'تعذر رفع الصورة', error: true);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = widget.controller.text.trim();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            color: AdminColors.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AdminColors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: url.startsWith('https://')
+              ? Image.network(url,
+                  fit: widget.square ? BoxFit.contain : BoxFit.cover,
+                  errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined))
+              : const Icon(Icons.image_outlined, color: AdminColors.muted),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: widget.controller,
+                keyboardType: TextInputType.url,
+                textDirection: TextDirection.ltr,
+                onChanged: (_) => widget.onChanged(),
+                decoration: InputDecoration(labelText: widget.label, hintText: 'https://...'),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _uploading ? null : _upload,
+                    icon: _uploading
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.upload_rounded),
+                    label: Text(_uploading ? 'جاري الرفع...' : 'رفع من الجوال'),
+                  ),
+                  if (url.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () {
+                        widget.controller.clear();
+                        widget.onChanged();
+                      },
+                      icon: const Icon(Icons.close_rounded, color: AdminColors.danger),
+                      label: const Text('إزالة', style: TextStyle(color: AdminColors.danger)),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

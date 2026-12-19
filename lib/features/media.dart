@@ -175,7 +175,10 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 4),
+        Text('الصورة الأولى هي غلاف الإعلان. اضغط «اجعلها غلافاً» على أي صورة لتغييره.',
+            style: TextStyle(color: p.muted, fontSize: 12)),
+        const SizedBox(height: 8),
         SizedBox(
           height: 104,
           child: ListView(
@@ -311,6 +314,26 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
                         children: [
                           Icon(Icons.refresh_rounded, color: Colors.white),
                           Text('إعادة', style: TextStyle(color: Colors.white, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (i != 0 && photo.url != null)
+                PositionedDirectional(
+                  bottom: 4,
+                  start: 4,
+                  child: InkWell(
+                    onTap: () => setState(() => _photos.insert(0, _photos.removeAt(i))),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(8)),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.star_border_rounded, color: Colors.white, size: 13),
+                          SizedBox(width: 2),
+                          Text('اجعلها غلافاً', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700)),
                         ],
                       ),
                     ),

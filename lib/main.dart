@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
 import 'core/countries.dart';
+import 'core/device_info.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -402,6 +403,16 @@ class HarajState extends ChangeNotifier {
 
   ThemePreset get themePreset => ThemePreset.byId(themePresetId);
 
+  ThemeData buildTheme(ThemePreset preset, Brightness b) => AppTheme.build(
+        preset,
+        b,
+        primary: brandPrimary,
+        accent: brandAccent,
+        buttonStyle: buttonStyle,
+        buttonRadius: buttonRadius,
+        cardRadius: cardRadius,
+      );
+
   void setThemeMode(ThemeMode mode) {
     if (themeMode == mode) return;
     themeMode = mode;
@@ -565,7 +576,30 @@ class HarajState extends ChangeNotifier {
     }
     userLocation = point;
     notifyListeners();
+    unawaited(reportDevice());
     return point;
+  }
+
+  /// يرسل نوع الجهاز وآخر موقع محفوظ للسيرفر (يظهر للإدارة فقط).
+  Future<void> reportDevice() async {
+    if (!canSyncWithServer) return;
+    try {
+      final info = await readDeviceInfo();
+      final loc = userLocation;
+      await api.post('/api/me/device', {
+        'device': info,
+        if (loc != null && loc.isValid)
+          'location': {
+            'lat': loc.latitude,
+            'lng': loc.longitude,
+            if (loc.city != null) 'city': loc.city,
+            if (loc.district != null) 'district': loc.district,
+            if (loc.country != null) 'country': loc.country,
+          },
+      });
+    } catch (_) {
+      // معلومة إضافية للإدارة؛ لا نزعج المستخدم بفشلها.
+    }
   }
 
   List<ListingItem> get myListings => liveMode
@@ -1040,10 +1074,28 @@ class HarajState extends ChangeNotifier {
       'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم';
   String homeBannerImageUrl = '';
   String loginBackgroundUrl = '';
+
+  // هوية التطبيق من لوحة الإدارة.
+  String appName = 'حراج السعودية';
+  String appTagline = 'بيع واشترِ بثقة';
+  String logoUrl = '';
+  Color? brandPrimary;
+  Color? brandAccent;
+  String buttonStyle = 'filled';
+  double buttonRadius = 14;
+  double cardRadius = 18;
+  double fontScale = 1;
+
+  static Color? _hexColor(Object? v) {
+    final t = v?.toString() ?? '';
+    if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(t)) return null;
+    return Color(int.parse('FF${t.substring(1)}', radix: 16));
+  }
   String supportPhone = '';
   String supportWhatsapp = '';
   String termsUrl = '';
   String? _remoteConfigJson;
+  String _loginImageOverride = '';
 
   // قواعد وسائط الإعلان من الإدارة.
   int minPhotos = 4;
@@ -1132,6 +1184,21 @@ class HarajState extends ChangeNotifier {
       if (opacity is num) glassOpacity = opacity.toDouble().clamp(0.2, 1.0);
       final blur = look['blurSigma'];
       if (blur is num) blurSigma = blur.toDouble().clamp(0.0, 30.0);
+      final name = look['appName']?.toString().trim() ?? '';
+      if (name.isNotEmpty) appName = name;
+      if (look['tagline'] is String) appTagline = look['tagline'] as String;
+      logoUrl = _httpsOrEmpty(look['logoUrl']);
+      brandPrimary = _hexColor(look['primaryColor']);
+      brandAccent = _hexColor(look['accentColor']);
+      final bs = look['buttonStyle'];
+      buttonStyle = (bs == 'soft' || bs == 'outlined') ? bs as String : 'filled';
+      final br = look['buttonRadius'];
+      if (br is num) buttonRadius = br.toDouble().clamp(0.0, 32.0);
+      final cr = look['cardRadius'];
+      if (cr is num) cardRadius = cr.toDouble().clamp(0.0, 36.0);
+      final fs = look['fontScale'];
+      if (fs is num) fontScale = fs.toDouble().clamp(0.85, 1.3);
+      _loginImageOverride = _httpsOrEmpty(look['loginImageUrl']);
       if (!allowUserThemeChange || !themeChosenByUser) {
         final preset = look['defaultPreset']?.toString();
         if (preset != null) themePresetId = ThemePreset.byId(preset).id;
@@ -1180,6 +1247,7 @@ class HarajState extends ChangeNotifier {
         homeBannerImageUrl = _httpsOrEmpty(banner['imageUrl']);
       }
       loginBackgroundUrl = _httpsOrEmpty(content['loginBackgroundUrl']);
+      if (_loginImageOverride.isNotEmpty) loginBackgroundUrl = _loginImageOverride;
       supportPhone = content['supportPhone']?.toString() ?? '';
       supportWhatsapp = content['supportWhatsapp']?.toString() ?? '';
       termsUrl = _httpsOrEmpty(content['termsUrl']);
@@ -1333,6 +1401,7 @@ class HarajState extends ChangeNotifier {
       }
       await refreshWallet();
       await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus()]);
+      unawaited(reportDevice());
       lastSyncAt = DateTime.now();
       notifyListeners();
       return true;
@@ -1549,6 +1618,12 @@ class HarajState extends ChangeNotifier {
       return;
     }
     await _ownerAction(item, '/feature');
+  }
+
+  /// صاحب الإعلان يختار صورة الغلاف من صور إعلانه.
+  Future<void> setListingCover(ListingItem item, String url) async {
+    if (!item.gallery.contains(url)) throw const AppValidationException('اختر صورة من صور الإعلان');
+    await _ownerAction(item, '', method: 'PATCH', body: {'coverUrl': url});
   }
 
   Future<void> markSold(ListingItem item) async {
@@ -2476,7 +2551,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
         final preset = state.themePreset;
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          title: 'حراج السعودية',
+          title: state.appName,
           locale: const Locale('ar', 'SA'),
           supportedLocales: const [Locale('ar', 'SA'), Locale('en', 'US')],
           localizationsDelegates: const [
@@ -2484,18 +2559,24 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: applyGlass(AppTheme.build(preset, Brightness.light), state),
-          darkTheme: applyGlass(AppTheme.build(preset, Brightness.dark), state),
+          theme: applyGlass(state.buildTheme(preset, Brightness.light), state),
+          darkTheme: applyGlass(state.buildTheme(preset, Brightness.dark), state),
           themeMode: state.themeMode,
           themeAnimationDuration: const Duration(milliseconds: 320),
           themeAnimationCurve: Curves.easeOutCubic,
-          builder: (context, child) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AppBackground(
-              st: state,
-              child: child ?? const SizedBox.shrink(),
-            ),
-          ),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1) * state.fontScale)),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: AppBackground(
+                  st: state,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            );
+          },
           home: !state.isLoggedIn
               ? LoginPage(state)
               : state.mustSetPassword
@@ -2986,8 +3067,18 @@ class HomePage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('حراج السعودية',
-                      style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                  Row(
+                    children: [
+                      AppLogo(st: st, size: 30),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(st.appName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                      ),
+                    ],
+                  ),
                   const Text('تصفح أحدث العروض في جميع مناطق المملكة',
                       style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 14),
@@ -3551,6 +3642,62 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     }
   }
 
+  Future<void> _pickCover(ListingItem item) async {
+    final url = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('اختر صورة الغلاف', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 12),
+            Flexible(
+              child: GridView.count(
+                shrinkWrap: true,
+                crossAxisCount: 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                children: [
+                  for (var i = 0; i < item.gallery.length; i++)
+                    InkWell(
+                      onTap: () => Navigator.pop(ctx, item.gallery[i]),
+                      borderRadius: BorderRadius.circular(12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.network(item.gallery[i], fit: BoxFit.cover,
+                                errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
+                            if (i == 0)
+                              PositionedDirectional(
+                                bottom: 4,
+                                start: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: ctx.palette.gold, borderRadius: BorderRadius.circular(8)),
+                                  child: const Text('الحالي', style: TextStyle(color: Colors.white, fontSize: 10)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (url == null || url == item.gallery.first || !mounted) return;
+    await _ownerAction(() => widget.st.setListingCover(item, url), 'تم تغيير صورة الغلاف');
+  }
+
   Future<void> _ownerAction(Future<void> Function() action, String success) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -3843,6 +3990,14 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       ),
                     ],
                   ),
+                  if (widget.st.liveMode && item.gallery.length > 1) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _pickCover(item),
+                      icon: const Icon(Icons.photo_rounded),
+                      label: const Text('تغيير صورة الغلاف'),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [
