@@ -1,0 +1,37 @@
+# نشر السيرفر مجاناً على Render بضغطة واحدة:
+# https://render.com/deploy?repo=https://github.com/NORALDAYEM/haraj-saudi-app
+# البيانات تُحفظ في قاعدة PostgreSQL مجانية دائمة (Neon) عبر DATABASE_URL.
+services:
+  - type: web
+    name: haraj-saudi-backend
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_USERNAME
+        value: Admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATA_FILE_PATH
+        value: /tmp/haraj/store.json
+      - key: PAYPAL_MODE
+        value: sandbox
+      - key: PAYPAL_CLIENT_ID
+        sync: false
+      - key: PAYPAL_CLIENT_SECRET
+        sync: false
+      - key: TEXTBEE_API_KEY
+        sync: false
+      - key: TEXTBEE_DEVICE_ID
+        sync: false

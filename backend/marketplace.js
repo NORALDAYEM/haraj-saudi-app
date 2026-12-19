@@ -51,7 +51,8 @@ function registerMarketplaceRoutes(app, deps) {
     const out = {
       id: l.id,
       sellerId: l.userId,
-      seller: l.sellerName,
+      seller: (store.users[l.userId] && store.users[l.userId].name) || l.sellerName,
+      sellerAvatar: (store.users[l.userId] && store.users[l.userId].avatarUrl) || '',
       sellerVerified: isVerified(l.userId),
       title: l.title,
       description: l.description,
@@ -115,6 +116,10 @@ function registerMarketplaceRoutes(app, deps) {
     const mine = req.query.mine === '1';
     const seller = str(req.query.seller, 64);
     const type = str(req.query.type, 16);
+    const followedOnly = req.query.following === '1';
+    const followed = followedOnly && viewerId && store.follows && Array.isArray(store.follows[viewerId])
+      ? store.follows[viewerId]
+      : [];
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 60);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const cfg = store.appConfig || {};
@@ -124,6 +129,7 @@ function registerMarketplaceRoutes(app, deps) {
       if (!isLive(l)) return false;
       if (store.users[l.userId] && store.users[l.userId].banned) return false;
       if (seller && l.userId !== seller) return false;
+      if (followedOnly && !followed.includes(l.userId)) return false;
       if (category && category !== 'all' && l.categoryId !== category) return false;
       if (region && l.region !== region) return false;
       if (type === 'auction' && !l.isAuction) return false;

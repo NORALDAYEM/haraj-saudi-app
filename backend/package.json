@@ -16,6 +16,7 @@
     "express": "^4.19.2",
     "express-rate-limit": "^7.4.1",
     "helmet": "^8.0.0",
-    "libphonenumber-js": "^1.13.19"
+    "libphonenumber-js": "^1.13.19",
+    "pg": "^8.23.1"
   }
 }

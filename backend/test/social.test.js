@@ -1,0 +1,136 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraj-social-'));
+process.env.DATA_FILE_PATH = path.join(tmpDir, 'store.json');
+process.env.APP_API_KEY = 'app-key';
+process.env.SESSION_SECRET = 'social-test-secret';
+process.env.OTP_DEV_MODE = 'true';
+delete process.env.DATABASE_URL;
+delete process.env.TWILIO_ACCOUNT_SID;
+
+const { app, normalizeStore } = require('../server');
+let server;
+let base;
+
+before(async () => {
+  await new Promise((r) => {
+    server = app.listen(0, r);
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => {
+  server.close();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+const call = async (method, p, body, token, raw) => {
+  const res = await fetch(base + p, {
+    method,
+    headers: {
+      'x-app-key': 'app-key',
+      ...(raw ? { 'Content-Type': raw.type } : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = text;
+  }
+  return { status: res.status, data, headers: res.headers };
+};
+
+async function loginUser(phone, name) {
+  const sent = await call('POST', '/api/auth/otp/send', { phone });
+  return (await call('POST', '/api/auth/otp/verify', { phone, code: sent.data.devCode, name })).data;
+}
+
+// أصغر JPEG صالح (بايتات بداية JPEG + بيانات).
+const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7), Buffer.from([0xff, 0xd9])]);
+let a;
+let b;
+
+test('profiles: edit name, bio, avatar and cover', async () => {
+  a = await loginUser('+966552000001', 'سلمان');
+  b = await loginUser('+966552000002', 'نورة');
+  const bad = await call('PATCH', '/api/me/profile', { avatarUrl: 'http://x.com/a.jpg' }, a.token);
+  assert.equal(bad.status, 400);
+  const ok = await call(
+    'PATCH',
+    '/api/me/profile',
+    { name: 'سلمان العتيبي', bio: 'معارض سيارات', avatarUrl: 'https://cdn.example.com/a.jpg', coverUrl: 'https://cdn.example.com/c.jpg' },
+    a.token,
+  );
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.profile.name, 'سلمان العتيبي');
+  assert.equal(ok.data.profile.isMe, true);
+  const pub = await call('GET', `/api/users/${a.userId}`);
+  assert.equal(pub.data.profile.bio, 'معارض سيارات');
+  assert.equal(pub.data.profile.isMe, false);
+  assert.equal(pub.data.profile.phone, undefined, 'phone is never public');
+});
+
+test('follow and unfollow update counts and notify', async () => {
+  const self = await call('POST', `/api/users/${a.userId}/follow`, {}, a.token);
+  assert.equal(self.status, 400);
+  const f = await call('POST', `/api/users/${a.userId}/follow`, {}, b.token);
+  assert.equal(f.data.profile.followers, 1);
+  assert.equal(f.data.profile.isFollowing, true);
+  const twice = await call('POST', `/api/users/${a.userId}/follow`, {}, b.token);
+  assert.equal(twice.data.profile.followers, 1, 'idempotent');
+  const followers = await call('GET', `/api/users/${a.userId}/followers`);
+  assert.equal(followers.data.users[0].name, 'نورة');
+  const following = await call('GET', `/api/users/${b.userId}/following`);
+  assert.equal(following.data.users[0].id, a.userId);
+  const notes = await call('GET', '/api/notifications', undefined, a.token);
+  assert.ok(notes.data.notifications.some((n) => n.kind === 'follow'));
+  const un = await call('DELETE', `/api/users/${a.userId}/follow`, undefined, b.token);
+  assert.equal(un.data.profile.followers, 0);
+  assert.equal(un.data.profile.isFollowing, false);
+});
+
+test('image upload: real bytes only, served back with caching', async () => {
+  const anon = await call('POST', '/api/uploads', undefined, null, { type: 'image/jpeg', data: jpeg });
+  assert.equal(anon.status, 401);
+  const fake = await call('POST', '/api/uploads', undefined, a.token, { type: 'image/jpeg', data: Buffer.from('not an image at all') });
+  assert.equal(fake.status, 415);
+  const up = await call('POST', '/api/uploads', undefined, a.token, { type: 'image/jpeg', data: jpeg });
+  assert.equal(up.status, 201);
+  assert.match(up.data.url, /^https:\/\/.+\/api\/images\/[a-f0-9]{32}$/);
+  const res = await fetch(`${base}/api/images/${up.data.id}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.match(res.headers.get('cache-control'), /immutable/);
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), jpeg);
+  const missing = await fetch(`${base}/api/images/../../etc`);
+  assert.notEqual(missing.status, 200);
+});
+
+test('listings show the seller avatar and the following feed', async () => {
+  const riyadh = { lat: 24.7, lng: 46.6, city: 'الرياض' };
+  const post = await call('POST', '/api/listings', { title: 'جمس يوكن', priceSar: 90000, categoryId: 'cars', location: riyadh }, a.token);
+  assert.equal(post.status, 201);
+  assert.equal(post.data.listing.sellerAvatar, 'https://cdn.example.com/a.jpg');
+  const none = await call('GET', '/api/listings?following=1', undefined, b.token);
+  assert.equal(none.data.total, 0);
+  await call('POST', `/api/users/${a.userId}/follow`, {}, b.token);
+  const feed = await call('GET', '/api/listings?following=1', undefined, b.token);
+  assert.equal(feed.data.total, 1);
+  const prof = await call('GET', `/api/users/${a.userId}`, undefined, b.token);
+  assert.equal(prof.data.profile.listings, 1);
+});
+
+test('stored data keeps listings, chats and follows after a restart', () => {
+  const restored = normalizeStore({ listings: { L1: { id: 'L1' } }, follows: { u1: ['u2'] }, chats: { C1: {} }, users: {} });
+  assert.ok(restored.listings.L1);
+  assert.deepEqual(restored.follows.u1, ['u2']);
+  assert.ok(restored.chats.C1);
+  assert.ok(restored.pricingRules.standardAdCostCoins >= 0);
+});

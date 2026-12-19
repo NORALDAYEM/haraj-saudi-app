@@ -13,6 +13,8 @@ const {
   DEFAULT_CONTENT,
 } = require('./admin');
 const { registerMarketplaceRoutes } = require('./marketplace');
+const storage = require('./storage');
+const { registerSocialRoutes } = require('./social');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PAYPAL_MODE = (process.env.PAYPAL_MODE || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox';
@@ -73,8 +75,23 @@ function loadStore() {
       return initial;
     }
     const raw = fs.readFileSync(DATA_FILE_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    return {
+    return normalizeStore(JSON.parse(raw));
+  } catch (err) {
+    console.error('Failed to load store file, initializing defaults:', err.message);
+    return createDefaultStore();
+  }
+}
+
+/** يكمل أي حقول ناقصة بالقيم الافتراضية ويحافظ على باقي البيانات (الإعلانات، المحادثات، ...). */
+function normalizeStore(parsed) {
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  return {
+      ...obj(parsed),
+      listings: obj(parsed && parsed.listings),
+      bids: obj(parsed && parsed.bids),
+      chats: obj(parsed && parsed.chats),
+      kyc: obj(parsed && parsed.kyc),
+      follows: obj(parsed && parsed.follows),
       orders: parsed && typeof parsed.orders === 'object' ? parsed.orders : {},
       capturedOrders:
         parsed && typeof parsed.capturedOrders === 'object' ? parsed.capturedOrders : {},
@@ -112,13 +129,13 @@ function loadStore() {
       notifications: Array.isArray(parsed && parsed.notifications) ? parsed.notifications : [],
       admins: parsed && typeof parsed.admins === 'object' && parsed.admins ? parsed.admins : {},
     };
-  } catch (err) {
-    console.error('Failed to load store file, initializing defaults:', err.message);
-    return createDefaultStore();
-  }
 }
 
 function saveStore(data) {
+  if (storage.usingDatabase()) {
+    storage.scheduleSave(data);
+    return;
+  }
   const dir = path.dirname(DATA_FILE_PATH);
   fs.mkdirSync(dir, { recursive: true });
   const tmpPath = `${DATA_FILE_PATH}.${process.pid}.${Date.now()}.tmp`;
@@ -171,12 +188,20 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   smsProvider,
   paypalMode: PAYPAL_MODE,
 });
-registerMarketplaceRoutes(app, {
+const marketplace = registerMarketplaceRoutes(app, {
   store,
   saveStore,
   requireAppKey,
   adminApi,
   kycSecret: () => SESSION_SECRET,
+});
+registerSocialRoutes(app, {
+  store,
+  saveStore,
+  requireAppKey,
+  adminApi,
+  storage,
+  isVerified: marketplace.isVerified,
 });
 
 function safeEqual(provided, expected) {
@@ -367,6 +392,7 @@ app.get('/health', (req, res) => {
     webhookConfigured: Boolean(PAYPAL_WEBHOOK_ID),
     appKeyRequired: Boolean(APP_API_KEY),
     smsProvider: smsProvider(),
+    storage: storage.usingDatabase() ? 'postgres' : 'file',
     time: new Date().toISOString(),
   });
 });
@@ -1249,13 +1275,37 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: 'Internal server error.', code: 'INTERNAL_ERROR' });
 });
 
-if (require.main === module) {
-  const server = app.listen(PORT, () => {
-    console.log(`PayPal backend listening on port ${PORT} (mode: ${PAYPAL_MODE})`);
-  });
-  const shutdown = () => server.close(() => process.exit(0));
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+/** يحمّل البيانات من القاعدة المجانية (إن وُجدت) ويستبدل محتوى الذاكرة بها. */
+async function initStorage() {
+  const loaded = await storage.init({ databaseUrl: process.env.DATABASE_URL, dataFilePath: DATA_FILE_PATH });
+  if (loaded) {
+    const bootstrapped = store.admins || {};
+    const next = normalizeStore(loaded);
+    for (const k of Object.keys(store)) delete store[k];
+    Object.assign(store, next);
+    // أول مالك من متغيرات البيئة يبقى متاحاً إذا كانت القاعدة بلا مسؤولين.
+    if (Object.keys(store.admins).length === 0) store.admins = bootstrapped;
+  } else if (storage.usingDatabase()) {
+    // قاعدة جديدة فارغة: انقل البيانات الحالية إليها.
+    storage.scheduleSave(store);
+  }
+  return storage.usingDatabase();
 }
 
-module.exports = { app, store, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+if (require.main === module) {
+  initStorage()
+    .then((db) => {
+      const server = app.listen(PORT, () => {
+        console.log(`Haraj backend listening on port ${PORT} (storage: ${db ? 'postgres' : 'file'}, paypal: ${PAYPAL_MODE})`);
+      });
+      const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
+      process.on('SIGTERM', shutdown);
+      process.on('SIGINT', shutdown);
+    })
+    .catch((err) => {
+      console.error('Failed to initialise storage:', err.message);
+      process.exit(1);
+    });
+}
+
+module.exports = { app, store, initStorage, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
