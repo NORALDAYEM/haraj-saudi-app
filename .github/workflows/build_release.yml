@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android-release:
     runs-on: ubuntu-latest
@@ -81,3 +84,16 @@ jobs:
           name: haraj-saudi-google-play-aab
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
+
+      - name: Publish experimental Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v1.0.0-demo.${{ github.run_number }}"
+          gh release create "$tag" \
+            build/app/outputs/flutter-apk/app-release.apk \
+            build/app/outputs/bundle/release/app-release.aab \
+            --target "$GITHUB_SHA" --title "Haraj Saudi Demo $tag" \
+            --notes "Experimental Flutter demo. Payments, login and live services are simulated." \
+            --prerelease
