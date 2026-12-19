@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'dart:convert';
+import 'dart:io';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -162,6 +165,65 @@ class CoinPkg {
 
 class HarajState extends ChangeNotifier {
   Color primaryColor = AppColors.primary;
+  String paypalBackendUrl = '';
+
+  void setPaypalBackendUrl(String url) {
+    paypalBackendUrl = url.trim().replaceAll(RegExp(r'/+$'), '');
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> createPayPalOrder(int coins) async {
+    if (paypalBackendUrl.isEmpty) {
+      throw Exception('يرجى ضبط رابط سيرفر PayPal من لوحة التحكم أولاً');
+    }
+    final uri = Uri.parse('$paypalBackendUrl/api/paypal/create-order');
+    final client = HttpClient();
+    try {
+      final req = await client.postUrl(uri);
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'coins': coins}));
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception(data['error'] ?? 'فشل إنشاء طلب PayPal');
+      }
+      return data;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, dynamic>> capturePayPalOrder(String orderId) async {
+    if (paypalBackendUrl.isEmpty) {
+      throw Exception('يرجى ضبط رابط سيرفر PayPal من لوحة التحكم أولاً');
+    }
+    final uri = Uri.parse('$paypalBackendUrl/api/paypal/capture-order');
+    final client = HttpClient();
+    try {
+      final req = await client.postUrl(uri);
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'orderId': orderId}));
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception(data['error'] ?? 'فشل تأكيد دفع PayPal');
+      }
+      if (data['status'] != 'COMPLETED') {
+        throw Exception('حالة الطلب ليست COMPLETED');
+      }
+      final credited = (data['coins'] as num?)?.toInt() ?? 0;
+      if (credited > 0) {
+        goldCoins += credited;
+        totalPaypalOps++;
+        notifyListeners();
+      }
+      return data;
+    } finally {
+      client.close();
+    }
+  }
   bool enableAuctions = true,
       enableRentals = true,
       enablePayPal = true,
@@ -2381,6 +2443,7 @@ class ProfilePage extends StatelessWidget {
           const Text('شحن العملات الذهبية',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
+          PayPalTopUpSection(st), /*
           ...st.packages.map(
             (p) => Card(
               child: ListTile(
@@ -2401,9 +2464,142 @@ class ProfilePage extends StatelessWidget {
                 ),
               ),
             ),
-          ),
+          ), */
         ],
       ),
+    );
+  }
+}
+
+class PayPalTopUpSection extends StatefulWidget {
+  final HarajState st;
+  const PayPalTopUpSection(this.st, {super.key});
+
+  @override
+  State<PayPalTopUpSection> createState() => _PayPalTopUpSectionState();
+}
+
+class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
+  static const List<Map<String, dynamic>> _paypalPackages = [
+    {'coins': 50, 'usd': '5.00', 'title': 'باقة 50 عملة'},
+    {'coins': 150, 'usd': '13.00', 'title': 'باقة 150 عملة'},
+    {'coins': 400, 'usd': '32.00', 'title': 'باقة 400 عملة'},
+    {'coins': 1000, 'usd': '72.00', 'title': 'باقة 1000 عملة'},
+  ];
+
+  bool _loading = false;
+  String? _pendingOrderId;
+  int? _pendingCoins;
+
+  Future<void> _startPayPalOrder(int coins) async {
+    setState(() => _loading = true);
+    try {
+      final res = await widget.st.createPayPalOrder(coins);
+      final orderId = res['orderId']?.toString();
+      final approveUrl = res['approveUrl']?.toString();
+      if (orderId == null || approveUrl == null) {
+        throw Exception('رد غير مكتمل من السيرفر');
+      }
+      final uri = Uri.parse(approveUrl);
+      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        throw Exception('تعذر فتح صفحة PayPal في المتصفح الخارجي');
+      }
+      setState(() {
+        _pendingOrderId = orderId;
+        _pendingCoins = coins;
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أكمل الدفع في PayPal ثم اضغط «تأكيد واستلام العملات»'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _confirmPayPalOrder() async {
+    final orderId = _pendingOrderId;
+    if (orderId == null) return;
+    setState(() => _loading = true);
+    try {
+      final res = await widget.st.capturePayPalOrder(orderId);
+      final coins = (res['coins'] as num?)?.toInt() ?? _pendingCoins ?? 0;
+      setState(() {
+        _pendingOrderId = null;
+        _pendingCoins = null;
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تم تأكيد الدفع وإضافة $coins عملة بنجاح')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ..._paypalPackages.map(
+          (p) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.monetization_on_rounded,
+                  color: AppColors.gold),
+              title: Text(p['title'] as String),
+              subtitle: Text('الدفع عبر PayPal • ${p['usd']} USD'),
+              trailing: FilledButton(
+                style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.paypalBlue),
+                onPressed: (_loading || !widget.st.enablePayPal)
+                    ? null
+                    : () => _startPayPalOrder(p['coins'] as int),
+                child: Text('${p['usd']} \$'),
+              ),
+            ),
+          ),
+        ),
+        if (_pendingOrderId != null) ...[
+          const SizedBox(height: 12),
+          Card(
+            color: AppColors.goldLight,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'طلب دفع قيد الانتظار ($_pendingCoins عملة)',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: _loading ? null : _confirmPayPalOrder,
+                    icon: const Icon(Icons.verified_rounded),
+                    label: Text(
+                      _loading ? 'جاري التحقق...' : 'تأكيد واستلام العملات',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -2468,6 +2664,8 @@ class AdminPage extends StatefulWidget {
 
 class _AdminPageState extends State<AdminPage> {
   final newCat = TextEditingController();
+  late final TextEditingController paypalCtrl =
+      TextEditingController(text: widget.st.paypalBackendUrl);
 
   @override
   Widget build(BuildContext context) {
@@ -2562,6 +2760,34 @@ class _AdminPageState extends State<AdminPage> {
                   title: const Text('وضع الصيانة الشامل'),
                   value: widget.st.maintenanceMode,
                   onChanged: (v) => widget.st.setConfig(maint: v),
+                ),
+                const Divider(),
+                const SizedBox(height: 8),
+                const Text('رابط سيرفر PayPal Orders v2 (Render)',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: paypalCtrl,
+                        decoration: const InputDecoration(
+                          hintText: 'https://your-service.onrender.com',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        widget.st.setPaypalBackendUrl(paypalCtrl.text);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('تم حفظ رابط سيرفر PayPal')),
+                        );
+                      },
+                      child: const Text('حفظ الرابط'),
+                    ),
+                  ],
                 ),
                 const Divider(),
                 Row(
