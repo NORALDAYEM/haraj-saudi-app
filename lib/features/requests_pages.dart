@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../main.dart';
 import 'location_gate.dart';
+import 'track_page.dart';
 
 /// يطلب تسجيل الدخول من الزائر قبل العمليات التي تحتاج حساباً.
 Future<bool> ensureSignedIn(BuildContext context, HarajState st) async {
@@ -825,6 +826,15 @@ class ShippingRequestsPage extends StatelessWidget {
                                     color: p.primary,
                                     fontWeight: FontWeight.w800)),
                             const Spacer(),
+                            if (st.liveMode && r.status != ShippingStatus.cancelled)
+                              FilledButton.tonalIcon(
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  stateRoute(st, () => TrackShipmentPage(st, requestId: r.id, title: r.itemTitle.isEmpty ? 'تتبع الشحنة' : r.itemTitle)),
+                                ),
+                                icon: Icon(r.status == ShippingStatus.pending ? Icons.local_offer_rounded : Icons.near_me_rounded, size: 18),
+                                label: Text(r.status == ShippingStatus.pending ? 'العروض' : 'تتبع مباشر'),
+                              ),
                             IconButton(
                               tooltip: 'موقع التسليم على الخريطة',
                               icon: Icon(Icons.map_outlined, color: p.primary),

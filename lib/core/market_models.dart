@@ -12,6 +12,9 @@ class AuctionInfo {
   final bool open;
   final bool joined;
   final bool leading;
+  final double? buyNowPrice;
+  final String winnerName;
+  final bool closedByBuyNow;
 
   const AuctionInfo({
     required this.startPrice,
@@ -22,6 +25,9 @@ class AuctionInfo {
     this.open = true,
     this.joined = false,
     this.leading = false,
+    this.buyNowPrice,
+    this.winnerName = '',
+    this.closedByBuyNow = false,
   });
 
   /// أقل مبلغ مسموح للمزايدة التالية.
@@ -46,6 +52,9 @@ class AuctionInfo {
         'open': open,
         'joined': joined,
         'leading': leading,
+        'buyNowPrice': buyNowPrice,
+        'winnerName': winnerName,
+        'closedByBuyNow': closedByBuyNow,
       };
 
   static AuctionInfo? fromJson(Object? raw) {
@@ -57,6 +66,9 @@ class AuctionInfo {
       minIncrement: (raw['minIncrement'] as num?)?.toDouble() ?? 1,
       endsAt: ends,
       currentBid: (raw['currentBid'] as num?)?.toDouble(),
+      buyNowPrice: (raw['buyNowPrice'] as num?)?.toDouble(),
+      winnerName: raw['winnerName']?.toString() ?? '',
+      closedByBuyNow: raw['closedByBuyNow'] == true,
       bidCount: (raw['bidCount'] as num?)?.toInt() ?? 0,
       open: raw['open'] != false,
       joined: raw['joined'] == true,
@@ -140,12 +152,31 @@ class ChatThread {
   }
 }
 
+/// مرفق رسالة: صورة أو فيديو أو مقطع صوتي.
+class ChatAttachment {
+  final String type; // image | video | audio
+  final String url;
+  final int? durationSec;
+  const ChatAttachment(this.type, this.url, {this.durationSec});
+
+  static ChatAttachment? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final type = raw['type']?.toString() ?? '';
+    final url = raw['url']?.toString() ?? '';
+    if (!const ['image', 'video', 'audio'].contains(type) || !url.startsWith('https://')) return null;
+    return ChatAttachment(type, url, durationSec: (raw['durationSec'] as num?)?.toInt());
+  }
+
+  Map<String, dynamic> toJson() => {'type': type, 'url': url, if (durationSec != null) 'durationSec': durationSec};
+}
+
 class ChatMessage {
   final String id;
   final String text;
   final DateTime at;
   final bool mine;
   final GeoPoint? location;
+  final ChatAttachment? attachment;
 
   const ChatMessage({
     required this.id,
@@ -153,6 +184,7 @@ class ChatMessage {
     required this.at,
     required this.mine,
     this.location,
+    this.attachment,
   });
 
   static ChatMessage? fromJson(Object? raw) {
@@ -165,6 +197,7 @@ class ChatMessage {
       at: _date(raw['at']) ?? DateTime.now(),
       mine: raw['mine'] == true,
       location: GeoPoint.fromJson(raw['location']),
+      attachment: ChatAttachment.fromJson(raw['attachment']),
     );
   }
 }
@@ -176,6 +209,7 @@ class AppNotification {
   final String kind;
   final String? ref;
   final DateTime at;
+  final String imageUrl;
 
   const AppNotification({
     required this.id,
@@ -184,6 +218,7 @@ class AppNotification {
     required this.kind,
     required this.at,
     this.ref,
+    this.imageUrl = '',
   });
 
   static AppNotification? fromJson(Object? raw) {
@@ -197,6 +232,7 @@ class AppNotification {
       kind: raw['kind']?.toString() ?? 'admin',
       ref: raw['ref']?.toString(),
       at: _date(raw['createdAt']) ?? DateTime.now(),
+      imageUrl: raw['imageUrl']?.toString() ?? '',
     );
   }
 }
@@ -236,6 +272,12 @@ class PublicProfile {
   final int sold;
   final bool isMe;
   final bool isFollowing;
+  final List<BadgeInfo> badges;
+  final int tier;
+  final bool staff;
+  final String phone;
+  final String phoneVisibility;
+  final Map<String, CosmeticItem> cosmetics;
 
   const PublicProfile({
     required this.id,
@@ -252,6 +294,12 @@ class PublicProfile {
     this.sold = 0,
     this.isMe = false,
     this.isFollowing = false,
+    this.badges = const [],
+    this.tier = 0,
+    this.staff = false,
+    this.phone = '',
+    this.phoneVisibility = 'nobody',
+    this.cosmetics = const {},
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -274,8 +322,124 @@ class PublicProfile {
       sold: n('sold'),
       isMe: raw['isMe'] == true,
       isFollowing: raw['isFollowing'] == true,
+      badges: BadgeInfo.listFrom(raw['badges']),
+      tier: n('tier').clamp(0, 4),
+      staff: raw['staff'] == true,
+      phone: raw['phone']?.toString() ?? '',
+      phoneVisibility: raw['phoneVisibility']?.toString() ?? 'nobody',
+      cosmetics: CosmeticItem.mapFrom(raw['cosmetics']),
     );
   }
+}
+
+/// قطعة زينة للبروفايل: إطار، لون اسم، أو علامة بجانب الاسم.
+class CosmeticItem {
+  final String id;
+  final String type; // frame | nameStyle | nameBadge
+  final String name;
+  final int price;
+  final int rarity;
+  final List<String> colors;
+  final String effect;
+  final String emoji;
+  final String imageUrl;
+  const CosmeticItem({
+    required this.id,
+    required this.type,
+    required this.name,
+    this.price = 0,
+    this.rarity = 1,
+    this.colors = const [],
+    this.effect = 'none',
+    this.emoji = '',
+    this.imageUrl = '',
+  });
+
+  static CosmeticItem? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return CosmeticItem(
+      id: id,
+      type: raw['type']?.toString() ?? 'frame',
+      name: raw['name']?.toString() ?? '',
+      price: (raw['price'] as num?)?.toInt() ?? 0,
+      rarity: (raw['rarity'] as num?)?.toInt() ?? 1,
+      colors: raw['colors'] is List ? (raw['colors'] as List).map((e) => e.toString()).toList() : const [],
+      effect: raw['effect']?.toString() ?? 'none',
+      emoji: raw['emoji']?.toString() ?? '',
+      imageUrl: raw['imageUrl']?.toString() ?? '',
+    );
+  }
+
+  static Map<String, CosmeticItem> mapFrom(Object? raw) {
+    if (raw is! Map) return const {};
+    final out = <String, CosmeticItem>{};
+    for (final e in raw.entries) {
+      final it = fromJson(e.value);
+      if (it != null) out[e.key.toString()] = it;
+    }
+    return out;
+  }
+}
+
+/// وسام/شارة المستخدم ومستواها (0 برونزي .. 3 ماسي).
+class BadgeInfo {
+  final String id;
+  final String name;
+  final String description;
+  final String kind; // auto | manual | staff
+  final int level;
+  final int maxLevel;
+  final String levelName;
+  final String color;
+  final String icon;
+  final String iconUrl;
+  final int? value;
+  final int? next;
+  final bool hidden;
+
+  const BadgeInfo({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.kind = 'auto',
+    this.level = 0,
+    this.maxLevel = 3,
+    this.levelName = '',
+    this.color = '#F5B942',
+    this.icon = 'award',
+    this.iconUrl = '',
+    this.value,
+    this.next,
+    this.hidden = false,
+  });
+
+  bool get isStaff => kind == 'staff';
+
+  static BadgeInfo? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return BadgeInfo(
+      id: id,
+      name: raw['name']?.toString() ?? '',
+      description: raw['description']?.toString() ?? '',
+      kind: raw['kind']?.toString() ?? 'auto',
+      level: (raw['level'] as num?)?.toInt() ?? 0,
+      maxLevel: (raw['maxLevel'] as num?)?.toInt() ?? 3,
+      levelName: raw['levelName']?.toString() ?? '',
+      color: raw['color']?.toString() ?? '#F5B942',
+      icon: raw['icon']?.toString() ?? 'award',
+      iconUrl: raw['iconUrl']?.toString() ?? '',
+      value: (raw['value'] as num?)?.toInt(),
+      next: (raw['next'] as num?)?.toInt(),
+      hidden: raw['hidden'] == true,
+    );
+  }
+
+  static List<BadgeInfo> listFrom(Object? raw) =>
+      raw is List ? raw.map(BadgeInfo.fromJson).whereType<BadgeInfo>().toList() : const [];
 }
 
 /// مستخدم مختصر في قوائم المتابعين.

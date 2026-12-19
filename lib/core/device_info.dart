@@ -4,7 +4,17 @@ import 'package:flutter/foundation.dart';
 const appVersion = '1.0.0';
 
 /// نوع الجهاز ونظامه لإظهاره في لوحة الإدارة.
+Map<String, String>? _cached;
+
 Future<Map<String, String>> readDeviceInfo() async {
+  final c = _cached;
+  if (c != null) return c;
+  final info = await _read();
+  _cached = info;
+  return info;
+}
+
+Future<Map<String, String>> _read() async {
   try {
     if (kIsWeb) return {'platform': 'web', 'appVersion': appVersion};
     final plugin = DeviceInfoPlugin();

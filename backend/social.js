@@ -10,8 +10,68 @@ const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, isVerified } = deps;
-  const { requireUser, optionalUser, notify, adminWithPerm } = adminApi;
+  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras } = deps;
+  const { requireUser, optionalUser, notify, adminWithPerm, spend, ledgerFor } = adminApi;
+
+  // ── مشاركة الموقع المباشر (يفعّلها المستخدم بنفسه، تظهر للإدارة فقط) ──
+  app.post('/api/me/location', requireAppKey, requireUser, (req, res) => {
+    if (store.appConfig && store.appConfig.enableLiveTracking === false) {
+      return res.status(403).json({ error: 'Live location sharing is disabled.', code: 'FEATURE_DISABLED' });
+    }
+    const user = store.users[req.user.userId];
+    if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const b = req.body || {};
+    const lat = Number(b.lat);
+    const lng = Number(b.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: 'Invalid coordinates.', code: 'INVALID_INPUT' });
+    }
+    const now = Date.now();
+    const prev = user.liveLocation;
+    if (prev && prev.sharing && now - Date.parse(prev.at) < 10000) return res.json({ ok: true, throttled: true });
+    const point = {
+      lat: Math.round(lat * 1e5) / 1e5,
+      lng: Math.round(lng * 1e5) / 1e5,
+      accuracy: Number.isFinite(Number(b.accuracy)) ? Math.round(Number(b.accuracy)) : null,
+      speed: Number.isFinite(Number(b.speed)) ? Math.round(Number(b.speed) * 3.6) : null,
+      at: new Date(now).toISOString(),
+    };
+    user.liveLocation = { ...point, sharing: true, since: prev && prev.sharing ? prev.since : point.at };
+    user.locationTrail = (Array.isArray(user.locationTrail) ? user.locationTrail : [])
+      .filter((p) => now - Date.parse(p.at) < 48 * 3600000)
+      .concat([point])
+      .slice(-300);
+    user.lastSeenAt = point.at;
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/me/location/stop', requireAppKey, requireUser, (req, res) => {
+    const user = store.users[req.user.userId];
+    if (user && user.liveLocation) {
+      user.liveLocation = { ...user.liveLocation, sharing: false, stoppedAt: new Date().toISOString() };
+      saveStore(store);
+    }
+    res.json({ ok: true });
+  });
+
+  // قائمة المستخدمين الذين يشاركون مواقعهم الآن (للإدارة).
+  app.get('/api/admin/live-locations', (req, res) => {
+    if (!adminWithPerm(req, 'users.view')) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
+    const now = Date.now();
+    const list = Object.values(store.users)
+      .filter((u) => u.liveLocation && u.liveLocation.sharing)
+      .map((u) => ({
+        userId: u.userId,
+        name: u.name || '',
+        phone: u.phone,
+        ...u.liveLocation,
+        stale: now - Date.parse(u.liveLocation.at) > 10 * 60000,
+        trail: (u.locationTrail || []).slice(-50),
+      }))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    res.json({ ok: true, users: list });
+  });
 
   // ── معلومات الجهاز والموقع (تظهر للإدارة فقط في صفحة المستخدم) ──
   app.post('/api/me/device', requireAppKey, requireUser, (req, res) => {
@@ -69,6 +129,25 @@ function registerSocialRoutes(app, deps) {
     return Object.values(store.listings || {}).filter((l) => l.userId === uid && l.status === 'sold').length;
   }
 
+  // من يرى رقم الجوال: nobody | everyone | followers | contacts (من تحادثهم).
+  const PHONE_VIS = ['nobody', 'everyone', 'followers', 'contacts'];
+  function canSeePhone(u, viewerId) {
+    if (!viewerId) return u.phoneVisibility === 'everyone';
+    if (viewerId === u.userId) return true;
+    switch (u.phoneVisibility) {
+      case 'everyone':
+        return true;
+      case 'followers':
+        return followingOf(viewerId).includes(u.userId);
+      case 'contacts':
+        return Object.values(store.chats || {}).some(
+          (t) => (t.buyerId === viewerId && t.sellerId === u.userId) || (t.sellerId === viewerId && t.buyerId === u.userId),
+        );
+      default:
+        return false;
+    }
+  }
+
   function profileView(uid, viewerId) {
     const u = store.users[uid];
     if (!u || u.banned) return null;
@@ -88,13 +167,26 @@ function registerSocialRoutes(app, deps) {
       sold: soldListings(uid),
       isMe: viewerId === uid,
       isFollowing: Boolean(viewerId && followingOf(viewerId).includes(uid)),
+      ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
+      cosmetics: extras ? extras.cosmeticsOf(uid) : {},
+      phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
+      phone: canSeePhone(u, viewerId) ? u.phone : undefined,
     };
   }
 
   function miniView(uid) {
     const u = store.users[uid];
     if (!u || u.banned) return null;
-    return { id: uid, name: u.name || 'مستخدم حراج', avatarUrl: u.avatarUrl || '', verified: isVerified(uid) };
+    const t = badges ? badges.profileTier(uid) : {};
+    return {
+      id: uid,
+      name: u.name || 'مستخدم حراج',
+      avatarUrl: u.avatarUrl || '',
+      verified: isVerified(uid),
+      tier: t.tier || 0,
+      staff: Boolean(t.staff),
+      cosmetics: extras ? extras.cosmeticsOf(uid) : {},
+    };
   }
 
   // ─────────────────────────── الملف الشخصي ───────────────────────────
@@ -106,9 +198,27 @@ function registerSocialRoutes(app, deps) {
   app.patch('/api/me/profile', requireAppKey, requireUser, (req, res) => {
     const u = store.users[req.user.userId];
     const body = req.body || {};
+    if (body.phoneVisibility !== undefined) {
+      if (!PHONE_VIS.includes(body.phoneVisibility)) {
+        return res.status(400).json({ error: 'Invalid phone visibility.', code: 'INVALID_INPUT' });
+      }
+      u.phoneVisibility = body.phoneVisibility;
+    }
     if (body.name !== undefined) {
       const name = str(body.name, 40);
       if (name.length < 2) return res.status(400).json({ error: 'Name is too short.', code: 'INVALID_INPUT' });
+      // تغيير الاسم قد يكون بالعملات الذهبية حسب إعداد الإدارة (أول اسم مجاني).
+      const fee = Number((store.pricingRules || {}).nameChangeCostCoins) || 0;
+      if (u.name && name !== u.name && fee > 0) {
+        if (!spend(u.userId, fee, 'تغيير الاسم', u.userId)) {
+          return res.status(402).json({
+            error: 'Not enough coins.',
+            code: 'INSUFFICIENT_COINS',
+            needed: fee,
+            balance: ledgerFor(u.userId).balance,
+          });
+        }
+      }
       u.name = name;
     }
     if (body.bio !== undefined) u.bio = str(body.bio, 300);
@@ -240,6 +350,32 @@ function registerSocialRoutes(app, deps) {
     },
   );
 
+  // رسائل صوتية للدردشة (AAC/M4A من مسجّل الجوال) حتى 5 ميجا.
+  app.post(
+    '/api/uploads/audio',
+    requireAppKey,
+    requireUser,
+    express.raw({ type: ['audio/mp4', 'audio/m4a', 'audio/aac', 'audio/x-m4a', 'application/octet-stream'], limit: 5 * 1024 * 1024 }),
+    async (req, res, next) => {
+      try {
+        const buf = req.body;
+        if (!Buffer.isBuffer(buf) || buf.length < 12 || buf.slice(4, 8).toString('ascii') !== 'ftyp') {
+          return res.status(415).json({ error: 'Only M4A/AAC voice notes.', code: 'UNSUPPORTED_MEDIA' });
+        }
+        const me = req.user.userId;
+        const key = `${me}|${new Date().toISOString().slice(0, 10)}`;
+        const count = uploadsToday.get(key) || 0;
+        if (count >= MAX_UPLOADS_PER_DAY) return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
+        uploadsToday.set(key, count + 1);
+        const id = crypto.randomBytes(16).toString('hex');
+        await storage.putImage(id, me, 'audio/mp4', buf);
+        res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime: 'audio/mp4', bytes: buf.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   // رفع فيديو الإعلان (MP4/MOV) بحد حجم من إعدادات الإدارة.
   app.post(
     '/api/uploads/video',
@@ -285,10 +421,29 @@ function registerSocialRoutes(app, deps) {
       if (String(img.owner || '').startsWith('kyc:')) {
         const ownerId = String(img.owner).slice(4);
         const viewer = optionalUser(req);
-        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.review')) {
+        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.review') && !adminWithPerm(req, 'partners.manage')) {
           return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
         }
         res.set('Cache-Control', 'private, no-store');
+      }
+      if (img.remote) {
+        // الملف في التخزين السحابي: نمرره للمستخدم مع دعم المقاطع (Range) للفيديو والصوت.
+        const os = storage.objectStore();
+        if (!os) return res.status(503).json({ error: 'Cloud storage is not configured.', code: 'STORAGE_UNAVAILABLE' });
+        const obj = await os.get(img.key, req.headers.range ? String(req.headers.range) : undefined);
+        if (!obj) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+        res.set('Content-Type', img.mime);
+        if (!res.get('Cache-Control')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.set('Accept-Ranges', 'bytes');
+        if (obj.contentLength != null) res.set('Content-Length', String(obj.contentLength));
+        if (obj.contentRange) {
+          res.status(206);
+          res.set('Content-Range', obj.contentRange);
+        }
+        if (Buffer.isBuffer(obj.body)) return res.end(obj.body);
+        obj.body.on('error', next);
+        return obj.body.pipe(res);
       }
       const data = Buffer.isBuffer(img.data) ? img.data : Buffer.from(img.data);
       res.set('Content-Type', img.mime);

@@ -25,6 +25,10 @@ const Map<String, String> kPermissionLabels = {
   'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
   'support.chat': 'الرد على دردشات الدعم الفني',
   'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
+  'badges.manage': 'الشارات والمستويات والأوسمة',
+  'reports.manage': 'مراجعة البلاغات والشكاوى',
+  'store.manage': 'متجر تزيين البروفايل وأسعاره',
+  'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
 };
 
 class AdminProfile {

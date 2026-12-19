@@ -1,0 +1,41 @@
+name: haraj_partner
+description: حراج أعمال — تطبيق السائقين والمعارض والمكاتب والفنادق.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # نفس حالة وثيمات وواجهات تطبيق المستخدمين.
+  haraj_saudi_app:
+    path: ../
+  url_launcher: ^6.3.1
+  # لوحة الإدارة الكاملة لدخول المشرفين من نفس التطبيق.
+  haraj_admin:
+    path: ../admin_app
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Tajawal-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Tajawal-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Tajawal-Black.ttf
+          weight: 900

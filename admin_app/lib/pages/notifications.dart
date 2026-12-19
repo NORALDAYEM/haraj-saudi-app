@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'settings.dart' show pickAndUploadAdminImage;
 
 class NotificationsPage extends StatefulWidget {
   final AdminSession session;
@@ -16,6 +17,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
   final titleCtrl = TextEditingController();
   final bodyCtrl = TextEditingController();
   final userCtrl = TextEditingController();
+  String _imageUrl = '';
+  bool _uploading = false;
   bool _toAll = true;
   bool _sending = false;
 
@@ -51,11 +54,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'title': title,
         'body': bodyCtrl.text.trim(),
         'audience': _toAll ? 'all' : userCtrl.text.trim(),
+        if (_imageUrl.isNotEmpty) 'imageUrl': _imageUrl,
       }),
       success: 'تم إرسال الإشعار',
     );
     if (mounted) setState(() => _sending = false);
     if (ok) {
+      _imageUrl = '';
       titleCtrl.clear();
       bodyCtrl.clear();
       _key.currentState?.reload();
@@ -87,6 +92,34 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       controller: bodyCtrl,
                       maxLines: 3,
                       decoration: const InputDecoration(labelText: 'النص'),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (_imageUrl.isNotEmpty)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.network(_imageUrl, width: 72, height: 48, fit: BoxFit.cover),
+                          ),
+                        TextButton.icon(
+                          onPressed: _uploading
+                              ? null
+                              : () async {
+                                  setState(() => _uploading = true);
+                                  final url = await pickAndUploadAdminImage(context, widget.session);
+                                  if (mounted) {
+                                    setState(() {
+                                      _uploading = false;
+                                      if (url != null && url.isNotEmpty) _imageUrl = url;
+                                    });
+                                  }
+                                },
+                          icon: const Icon(Icons.image_rounded),
+                          label: Text(_uploading ? 'جاري الرفع...' : _imageUrl.isEmpty ? 'صورة للإشعار (اختياري)' : 'تغيير الصورة'),
+                        ),
+                        if (_imageUrl.isNotEmpty)
+                          IconButton(onPressed: () => setState(() => _imageUrl = ''), icon: const Icon(Icons.close_rounded)),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     SegmentedButton<bool>(

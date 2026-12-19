@@ -31,6 +31,10 @@ const PERMISSIONS = {
   'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
   'support.chat': 'الرد على دردشات الدعم الفني',
   'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
+  'badges.manage': 'الشارات والمستويات والأوسمة',
+  'reports.manage': 'مراجعة البلاغات والشكاوى',
+  'store.manage': 'متجر تزيين البروفايل وأسعاره',
+  'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
 };
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
@@ -49,6 +53,7 @@ const ROLE_TEMPLATES = {
       'kyc.review',
       'support.chat',
       'chats.monitor',
+      'reports.manage',
     ],
   },
   finance: { label: 'مالية', permissions: ['dashboard.view', 'users.view', 'payments.view', 'coins.grant'] },
@@ -72,6 +77,12 @@ const DEFAULT_APP_CONFIG = {
   enableRentals: true,
   enablePayPal: true,
   enableShipping: true,
+  enableLiveTracking: true,
+  notificationSound: true,
+  listingsPaid: true,
+  driverAcceptFeeCoins: 5,
+  driverRadiusKm: 30,
+  partnerListingCostCoins: 10,
   requireKycToBid: false,
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -113,6 +124,8 @@ const DEFAULT_APPEARANCE = {
   fontScale: 1,
 };
 const BUTTON_STYLES = ['filled', 'soft', 'outlined'];
+// صور مرفوعة على السيرفر نفسه (وليست روابط خارجية).
+const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 
 const DEFAULT_CONTENT = {
   categories: [
@@ -128,13 +141,44 @@ const DEFAULT_CONTENT = {
     title: 'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم',
     imageUrl: '',
   },
+  banners: [],
+  bannerIntervalSec: 5,
+  categoryIconShape: 'rounded',
   loginBackgroundUrl: '',
   supportPhone: '',
   supportWhatsapp: '',
   termsUrl: '',
 };
 
+// نصوص وأقسام واجهة تطبيق المستخدمين قابلة للتعديل من الإدارة بدون برمجة.
+const UI_TEXTS = {
+  'nav.home': { label: 'شريط التنقل: الرئيسية', def: 'الرئيسية' },
+  'nav.auctions': { label: 'شريط التنقل: المزاد', def: 'المزاد' },
+  'nav.add': { label: 'شريط التنقل: أضف إعلان', def: 'أضف إعلان' },
+  'nav.chats': { label: 'شريط التنقل: الرسائل', def: 'الرسائل' },
+  'nav.profile': { label: 'شريط التنقل: حسابي', def: 'حسابي' },
+  'home.subtitle': { label: 'الرئيسية: السطر تحت اسم التطبيق', def: 'تصفح أحدث العروض في جميع مناطق المملكة' },
+  'home.searchHint': { label: 'الرئيسية: نص خانة البحث', def: 'ابحث عن سيارة، شقة، جوال...' },
+  'home.listingsTitle': { label: 'الرئيسية: عنوان قائمة الإعلانات', def: 'الإعلانات المتاحة' },
+  'login.guest': { label: 'الدخول: زر التصفح كزائر', def: 'تصفح كزائر بدون تسجيل' },
+  'chat.placeholder': { label: 'الدردشة: نص خانة الكتابة', def: 'اكتب رسالة...' },
+  'support.welcome': { label: 'الدعم: رسالة الترحيب', def: 'كيف نقدر نساعدك؟' },
+};
+const UI_SECTIONS = {
+  'home.banner': 'الرئيسية: البنر والإعلانات المتحركة',
+  'home.categories': 'الرئيسية: أيقونات الأقسام',
+  'login.guest': 'الدخول: زر التصفح كزائر',
+  'chat.media': 'الدردشة: إرسال الصور والفيديو',
+  'chat.voice': 'الدردشة: الرسائل الصوتية',
+  'chat.location': 'الدردشة: مشاركة الموقع',
+  'profile.support': 'الحساب: الدعم الفني',
+  'profile.coins': 'الحساب: متجر العملات',
+};
+
 const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
+
+// أحداث داخلية بين الوحدات (مثل: طلب شحن جديد ← تنبيه السائقين القريبين).
+const events = new (require('events').EventEmitter)();
 
 function str(value, max = 200) {
   return String(value === undefined || value === null ? '' : value)
@@ -264,7 +308,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
   }
 
-  function notify({ title, body, audience = 'all', kind = 'admin', ref = null, by = 'system' }) {
+  function notify({ title, body, audience = 'all', kind = 'admin', ref = null, by = 'system', imageUrl = '' }) {
     store.notifications.push({
       id: 'n' + crypto.randomBytes(8).toString('hex'),
       title: str(title, 120),
@@ -273,6 +317,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       kind,
       ref,
       by,
+      imageUrl: /^https:\/\//.test(String(imageUrl || '')) ? String(imageUrl).slice(0, 300) : '',
       createdAt: new Date().toISOString(),
     });
     if (store.notifications.length > 5000) store.notifications.splice(0, store.notifications.length - 5000);
@@ -449,6 +494,23 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!ownerOnly(req, res)) return;
     res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
   });
+  // اختبار التخزين السحابي: رفع ملف صغير ثم قراءته وحذفه.
+  app.post('/api/admin/keys/test-storage', requirePerm('settings.edit'), async (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const os = deps.storage && deps.storage.objectStore();
+    if (!os) return res.status(400).json({ error: 'Cloud storage keys are incomplete.', code: 'STORAGE_NOT_CONFIGURED' });
+    const key = `healthcheck/${crypto.randomBytes(6).toString('hex')}.txt`;
+    try {
+      await os.put(key, Buffer.from('haraj ok'), 'text/plain');
+      const got = await os.get(key);
+      await os.del(key);
+      if (!got) throw new Error('Object not found after upload');
+      res.json({ ok: true, storage: os.name });
+    } catch (e) {
+      res.status(502).json({ error: `Storage test failed: ${String((e && e.name) || e).slice(0, 120)}`, code: 'STORAGE_TEST_FAILED' });
+    }
+  });
+
   app.put('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
     if (!ownerOnly(req, res)) return;
     const values = req.body && typeof req.body.values === 'object' && req.body.values ? req.body.values : {};
@@ -725,6 +787,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         maintenanceMode: store.appConfig.maintenanceMode,
         admins: Object.keys(store.admins).length,
         storage: require('./storage').usingDatabase() ? 'postgres' : 'file',
+        mediaStorage: require('./storage').objectStore() ? 'cloud' : 'database',
       },
       market: (() => {
         const now = Date.now();
@@ -854,7 +917,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
     const body = req.body || {};
     const next = { ...store.appConfig };
-    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled']) {
+    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled', 'enableLiveTracking', 'notificationSound', 'listingsPaid']) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
           return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });
@@ -876,6 +939,9 @@ function registerAdminAndRequestRoutes(app, deps) {
       ['maxPhotos', 1, 20],
       ['maxVideoMB', 1, 50],
       ['maxVideoSeconds', 5, 300],
+      ['driverAcceptFeeCoins', 0, 100000],
+      ['driverRadiusKm', 1, 500],
+      ['partnerListingCostCoins', 0, 100000],
     ];
     for (const [key, min, max] of ints) {
       if (body[key] === undefined) continue;
@@ -996,10 +1062,15 @@ function registerAdminAndRequestRoutes(app, deps) {
           return res.status(400).json({ error: `Invalid category at position ${i + 1}.`, code: 'INVALID_CONFIG' });
         }
         seen.add(id);
+        const iconUrl = String((c && c.iconUrl) || '').trim();
+        if (iconUrl && !MEDIA_URL.test(iconUrl)) {
+          return res.status(400).json({ error: 'Upload the category image first.', code: 'MEDIA_REQUIRED' });
+        }
         cats.push({
           id,
           name,
           icon: ICONS.includes(c.icon) ? c.icon : 'label',
+          iconUrl,
           active: c.active !== false,
           order: num(c.order, 0, 1000) ?? i + 1,
         });
@@ -1017,6 +1088,55 @@ function registerAdminAndRequestRoutes(app, deps) {
         imageUrl: url,
       };
     }
+    if (body.categoryIconShape !== undefined) {
+      if (!['circle', 'rounded', 'square'].includes(body.categoryIconShape)) {
+        return res.status(400).json({ error: 'Invalid icon shape.', code: 'INVALID_CONFIG' });
+      }
+      next.categoryIconShape = body.categoryIconShape;
+    }
+    if (body.bannerIntervalSec !== undefined) {
+      const v = num(body.bannerIntervalSec, 2, 30);
+      if (v === null) return res.status(400).json({ error: 'Interval must be 2–30 seconds.', code: 'INVALID_CONFIG' });
+      next.bannerIntervalSec = v;
+    }
+    // شرائح الإعلانات المتحركة في الرئيسية: صورة مرفوعة + نص + وجهة عند الضغط.
+    if (body.banners !== undefined) {
+      if (!Array.isArray(body.banners) || body.banners.length > 15) {
+        return res.status(400).json({ error: 'banners must be a list (max 15).', code: 'INVALID_CONFIG' });
+      }
+      const out = [];
+      for (const [i, raw] of body.banners.entries()) {
+        const x = raw || {};
+        const imageUrl = String(x.imageUrl || '').trim();
+        if (!MEDIA_URL.test(imageUrl)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: upload an image.`, code: 'MEDIA_REQUIRED' });
+        }
+        const linkType = ['none', 'url', 'listing', 'category'].includes(x.linkType) ? x.linkType : 'none';
+        let link = str(x.link, 300).trim();
+        if (linkType === 'url' && !/^https:\/\/[^\s]+$/.test(link)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: link must start with https://`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'listing' && !/^[A-Za-z0-9_-]{3,64}$/.test(link)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: invalid listing id.`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'category' && !(next.categories || []).some((c) => c.id === link)) {
+          return res.status(400).json({ error: `Banner ${i + 1}: unknown category.`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'none') link = '';
+        out.push({
+          id: /^[a-z0-9]{4,20}$/.test(String(x.id || '')) ? x.id : crypto.randomBytes(5).toString('hex'),
+          imageUrl,
+          badge: str(x.badge, 30),
+          title: str(x.title, 80),
+          subtitle: str(x.subtitle, 120),
+          buttonText: str(x.buttonText, 24),
+          linkType,
+          link,
+          active: x.active !== false,
+        });
+      }
+      next.banners = out;
+    }
     for (const key of ['loginBackgroundUrl', 'termsUrl']) {
       if (body[key] !== undefined) {
         const url = httpsUrl(body[key]);
@@ -1033,6 +1153,27 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, content: store.content });
   });
 
+  // ─────────────────────── نصوص وأقسام الواجهة ───────────────────────
+  app.get('/api/admin/ui', requirePerm('content.edit'), (req, res) => {
+    const ui = store.content.ui || { texts: {}, hidden: [] };
+    res.json({ ok: true, texts: UI_TEXTS, sections: UI_SECTIONS, current: ui });
+  });
+
+  app.put('/api/admin/ui', requirePerm('content.edit'), (req, res) => {
+    const body = req.body || {};
+    const texts = {};
+    for (const [k, v] of Object.entries(body.texts && typeof body.texts === 'object' ? body.texts : {})) {
+      if (!UI_TEXTS[k]) continue;
+      const t = str(v, 80);
+      if (t && t !== UI_TEXTS[k].def) texts[k] = t;
+    }
+    const hidden = [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter((k) => UI_SECTIONS[k]))];
+    store.content = { ...store.content, ui: { texts, hidden } };
+    audit(req, 'ui.update', { texts: Object.keys(texts), hidden });
+    saveStore(store);
+    res.json({ ok: true, current: store.content.ui });
+  });
+
   // ─────────────────────────── الإشعارات ───────────────────────────
 
   app.post('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {
@@ -1043,7 +1184,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (audience !== 'all' && !store.users[audience]) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
-    notify({ title, body, audience, kind: 'admin', by: req.admin.username });
+    const imageUrl = String((req.body && req.body.imageUrl) || '').trim();
+    if (imageUrl && !MEDIA_URL.test(imageUrl)) {
+      return res.status(400).json({ error: 'Upload the notification image first.', code: 'MEDIA_REQUIRED' });
+    }
+    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl });
     audit(req, 'notifications.send', { title, audience });
     saveStore(store);
     res.json({ ok: true, notification: store.notifications[store.notifications.length - 1] });
@@ -1124,6 +1269,10 @@ function registerAdminAndRequestRoutes(app, deps) {
         schedule: SCHEDULES.includes(body.schedule) ? body.schedule : 'now',
         helpers: num(body.helpers, 0, 4) || 0,
         note: str(body.note, 300),
+        photos: (Array.isArray(body.photos) ? body.photos : [])
+          .map((u) => String(u || ''))
+          .filter((u) => MEDIA_URL.test(u))
+          .slice(0, 8),
         contactPhone: user.phone,
         status: 'pending',
         driverName: '',
@@ -1153,6 +1302,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     coll[result.value.id] = result.value;
     saveStore(store);
+    if (kind === 'shipping') events.emit('shipping.created', result.value);
     return res.json({ ok: true, request: result.value });
   });
 
@@ -1295,6 +1445,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 }
 
 module.exports = {
+  events,
   registerAdminAndRequestRoutes,
   publicUserRecord,
   hashPassword,

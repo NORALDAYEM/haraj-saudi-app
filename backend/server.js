@@ -17,6 +17,10 @@ const {
 } = require('./admin');
 const { createKeyStore } = require('./keys');
 const { registerOpsRoutes } = require('./ops');
+const { registerBadgeRoutes } = require('./badges');
+const { createCloudProvider } = require('./cloud');
+const { registerExtraRoutes } = require('./extras');
+const { registerPartnerRoutes } = require('./partners');
 const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
@@ -54,6 +58,8 @@ const DEFAULT_PRICING_RULES = {
   adDurationDays: 30,
   featuredDurationDays: 7,
   bumpCostCoins: 5,
+  nameChangeCostCoins: 0,
+  chatMediaCostCoins: 0,
 };
 
 function createDefaultStore() {
@@ -196,6 +202,7 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   smsProvider,
   paypalMode: paypalModeNow,
   keys,
+  storage,
 });
 const marketplace = registerMarketplaceRoutes(app, {
   store,
@@ -205,7 +212,14 @@ const marketplace = registerMarketplaceRoutes(app, {
   kycSecret: () => SESSION_SECRET,
 });
 registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi });
+// الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
+storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
+const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
+const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi });
+const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerSocialRoutes(app, {
+  badges,
+  extras,
   store,
   saveStore,
   requireAppKey,
@@ -322,8 +336,14 @@ function parseCustomId(customId) {
 let cachedToken = null;
 let cachedTokenExpiresAt = 0;
 
+let cachedTokenFor = '';
 async function getAccessToken() {
-  if (cachedToken && Date.now() < cachedTokenExpiresAt) {
+  // المفاتيح قد تتغير من صفحة المفاتيح: التوكن المخزن صالح لنفس المفاتيح والوضع فقط.
+  const credKey = crypto
+    .createHash('sha256')
+    .update(`${paypalModeNow()}|${paypalClientId()}|${paypalClientSecret()}`)
+    .digest('hex');
+  if (cachedToken && cachedTokenFor === credKey && Date.now() < cachedTokenExpiresAt) {
     return cachedToken;
   }
   const auth = Buffer.from(`${paypalClientId()}:${paypalClientSecret()}`).toString('base64');
@@ -343,6 +363,7 @@ async function getAccessToken() {
     throw new HttpError(502, 'PAYPAL_AUTH_FAILED', 'PayPal authentication failed.');
   }
   cachedToken = data.access_token;
+  cachedTokenFor = credKey;
   // نجدد التوكن قبل انتهائه بدقيقة
   const ttl = Number(data.expires_in) > 120 ? Number(data.expires_in) - 60 : 60;
   cachedTokenExpiresAt = Date.now() + ttl * 1000;
@@ -404,6 +425,7 @@ app.get('/health', (req, res) => {
     appKeyRequired: Boolean(APP_API_KEY),
     smsProvider: smsProvider(),
     storage: storage.usingDatabase() ? 'postgres' : 'file',
+    mediaStorage: storage.objectStore() ? 'cloud' : 'database',
     time: new Date().toISOString(),
   });
 });
@@ -458,6 +480,8 @@ app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) =
         ['adDurationDays', 1, 365],
         ['featuredDurationDays', 1, 365],
         ['bumpCostCoins', 0, 100000],
+        ['nameChangeCostCoins', 0, 100000],
+        ['chatMediaCostCoins', 0, 100000],
       ];
       for (const [field, min, max] of fields) {
         if (body.pricingRules[field] !== undefined) {

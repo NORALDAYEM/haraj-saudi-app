@@ -3,6 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
 import 'pages/admins.dart';
+import 'pages/badges.dart';
+import 'pages/commerce.dart';
 import 'pages/dashboard.dart';
 import 'pages/market.dart';
 import 'pages/notifications.dart';
@@ -346,17 +348,23 @@ final List<_Section> _sections = [
       (s) => DashboardPage(session: s), 'نظرة عامة'),
   _Section('التثبيت والمتصلون', Icons.insights_rounded, 'stats.view', (s) => StatsPage(session: s), 'نظرة عامة'),
   _Section('الدعم الفني', Icons.support_agent_rounded, 'support.chat', (s) => SupportPage(session: s), 'الدعم والمراقبة'),
+  _Section('المواقع المباشرة', Icons.my_location_rounded, 'users.view', (s) => LiveLocationsPage(session: s), 'الدعم والمراقبة'),
   _Section('مراقبة الدردشات', Icons.forum_rounded, 'chats.monitor', (s) => ChatMonitorPage(session: s), 'الدعم والمراقبة'),
   _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s), 'السوق والعمليات'),
   _Section('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
       (s) => ListingsPage(session: s), 'السوق والعمليات'),
   _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
       (s) => RequestsPage(session: s), 'السوق والعمليات'),
+  _Section('الشارات والمستويات', Icons.military_tech_rounded, 'badges.manage', (s) => BadgesPage(session: s), 'السوق والعمليات'),
+  _Section('الجهات والسائقون', Icons.business_center_rounded, 'partners.manage', (s) => PartnersPage(session: s), 'حراج أعمال'),
+  _Section('متجر زينة البروفايل', Icons.storefront_rounded, 'store.manage', (s) => CosmeticsPage(session: s), 'السوق والعمليات'),
+  _Section('البلاغات والشكاوى', Icons.flag_rounded, 'reports.manage', (s) => ReportsPage(session: s), 'الدعم والمراقبة'),
   _Section('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
       (s) => KycReviewPage(session: s), 'السوق والعمليات'),
   _Section('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',
       (s) => PaymentsPage(session: s), 'السوق والعمليات'),
   _Section('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s), 'التحكم بالتطبيق'),
+  _Section('النصوص والأقسام', Icons.text_fields_rounded, 'content.edit', (s) => UiTextsPage(session: s), 'التحكم بالتطبيق'),
   _Section('المظهر والثيم', Icons.palette_rounded, 'appearance.edit',
       (s) => AppearancePage(session: s), 'التحكم بالتطبيق'),
   _Section('المحتوى والأقسام', Icons.dashboard_customize_rounded, 'content.edit',
@@ -460,6 +468,23 @@ class _AdminShellState extends State<AdminShell> {
       appBar: AppBar(title: Text(current.title)),
       drawer: nav,
       body: body,
+    );
+  }
+}
+
+/// لوحة الإدارة كاملة داخل تطبيق آخر (حراج أعمال): دخول المشرفين والمسؤولين.
+class AdminPortal extends StatelessWidget {
+  final AdminSession session;
+  const AdminPortal({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: buildAdminTheme(),
+      child: ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
+      ),
     );
   }
 }

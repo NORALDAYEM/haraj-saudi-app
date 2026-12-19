@@ -175,3 +175,64 @@ test('device and location info: saved for the admin, never public', async () => 
   assert.equal(pub.data.profile?.device, undefined);
   assert.equal(pub.data.profile?.location, undefined);
 });
+
+test('live location sharing: opt-in, throttled, visible to admins only, can stop', async () => {
+  const admin = (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data.token;
+  const u = await loginUser('+966551000088', 'سائق');
+  assert.equal((await call('POST', '/api/me/location', { lat: 24.7, lng: 46.6 })).status, 401);
+  assert.equal((await call('POST', '/api/me/location', { lat: 200, lng: 46.6 }, u.token)).status, 400);
+  const first = await call('POST', '/api/me/location', { lat: 24.71, lng: 46.67, speed: 10 }, u.token);
+  assert.equal(first.status, 200);
+  const second = await call('POST', '/api/me/location', { lat: 24.72, lng: 46.68 }, u.token);
+  assert.equal(second.data.throttled, true);
+  assert.equal((await call('GET', '/api/admin/live-locations')).status, 403);
+  const live = await call('GET', '/api/admin/live-locations', undefined, admin);
+  const me = live.data.users.find((x) => x.userId === u.userId);
+  assert.equal(me.lat, 24.71);
+  assert.equal(me.speed, 36);
+  const pub = await call('GET', `/api/users/${u.userId}`);
+  assert.equal(pub.data.profile.liveLocation, undefined);
+  await call('POST', '/api/me/location/stop', {}, u.token);
+  const after = await call('GET', '/api/admin/live-locations', undefined, admin);
+  assert.ok(!after.data.users.some((x) => x.userId === u.userId));
+});
+
+test('phone visibility: hidden by default, everyone, followers, contacts', async () => {
+  const owner = await loginUser('+966551000091', 'صاحب الرقم');
+  const viewer = await loginUser('+966551000092', 'زائر');
+  const view = async (token) => (await call('GET', `/api/users/${owner.userId}`, undefined, token)).data.profile;
+  assert.equal((await view(viewer.token)).phone, undefined, 'hidden by default');
+  assert.equal((await view(owner.token)).phone, '+966551000091');
+  assert.equal((await view(owner.token)).phoneVisibility, 'nobody');
+  assert.equal((await call('PATCH', '/api/me/profile', { phoneVisibility: 'all' }, owner.token)).status, 400);
+  await call('PATCH', '/api/me/profile', { phoneVisibility: 'everyone' }, owner.token);
+  assert.equal((await view(viewer.token)).phone, '+966551000091');
+  assert.equal((await view()).phone, '+966551000091');
+  await call('PATCH', '/api/me/profile', { phoneVisibility: 'followers' }, owner.token);
+  assert.equal((await view(viewer.token)).phone, undefined);
+  await call('POST', `/api/users/${owner.userId}/follow`, {}, viewer.token);
+  assert.equal((await view(viewer.token)).phone, '+966551000091');
+  await call('PATCH', '/api/me/profile', { phoneVisibility: 'contacts' }, owner.token);
+  assert.equal((await view(viewer.token)).phone, undefined, 'no chat yet');
+});
+
+test('voice notes upload: m4a only', async () => {
+  const u = await loginUser('+966551000093', 'صوت');
+  const m4a = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypM4A '), Buffer.alloc(200, 1)]);
+  const bad = await fetch(`${base}/api/uploads/audio`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'audio/mp4', 'x-app-key': 'app-key', Authorization: `Bearer ${u.token}` },
+    body: Buffer.alloc(100, 1),
+  });
+  assert.equal(bad.status, 415);
+  const ok = await (
+    await fetch(`${base}/api/uploads/audio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/mp4', 'x-app-key': 'app-key', Authorization: `Bearer ${u.token}` },
+      body: m4a,
+    })
+  ).json();
+  assert.match(ok.url, /\/api\/media\/[a-f0-9]{32}$/);
+  const res = await fetch(`${base}/api/media/${ok.id}`);
+  assert.equal(res.headers.get('content-type'), 'audio/mp4');
+});

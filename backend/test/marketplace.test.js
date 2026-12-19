@@ -374,3 +374,29 @@ test('owner picks the listing cover photo', async () => {
   assert.equal(ok.data.listing.images[0], MEDIA.images[2]);
   assert.equal(ok.data.listing.images.length, 4);
 });
+
+test('chat attachments: uploaded images/video/voice only, previewed in the list', async () => {
+  const created = await call(
+    'POST',
+    '/api/listings',
+    { ...MEDIA, title: 'جوال للبيع', priceSar: 800, categoryId: 'phones', location: riyadh },
+    seller.token,
+  );
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const listingId = created.data.listing.id;
+  const start = await call('POST', '/api/chats', { listingId, text: 'السلام عليكم' }, buyer.token);
+  assert.equal(start.status, 201, JSON.stringify(start.data));
+  const threadId = start.data.chat.id;
+  assert.ok(threadId);
+  const ext = await call('POST', `/api/chats/${threadId}/messages`, { attachment: { type: 'image', url: 'https://x.com/a.jpg' } }, buyer.token);
+  assert.equal(ext.data.code, 'MEDIA_REQUIRED');
+  const url = `https://cdn.local/api/media/${'a'.repeat(32)}`;
+  const voice = await call('POST', `/api/chats/${threadId}/messages`, { attachment: { type: 'audio', url, durationSec: 7.4 } }, buyer.token);
+  assert.equal(voice.status, 201);
+  assert.equal(voice.data.message.attachment.durationSec, 7);
+  const msgs = await call('GET', `/api/chats/${threadId}/messages`, undefined, seller.token);
+  assert.equal(msgs.data.messages.at(-1).attachment.type, 'audio');
+  const list = await call('GET', '/api/chats', undefined, seller.token);
+  const t = (list.data.chats || list.data.threads).find((x) => x.id === threadId);
+  assert.equal(t.lastMessage.text, '🎤 رسالة صوتية');
+});

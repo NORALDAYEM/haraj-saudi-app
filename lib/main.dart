@@ -11,11 +11,15 @@ import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
 import 'core/countries.dart';
 import 'core/device_info.dart';
+import 'core/live_tracker.dart';
+import 'core/local_notify.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
+import 'features/badges_ui.dart';
+import 'features/home_banners.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
@@ -25,16 +29,21 @@ import 'features/ui_kit.dart';
 import 'features/user_profile_page.dart';
 import 'features/coin_store_page.dart';
 import 'features/profile_page.dart';
+import 'features/report_sheet.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
 
 export 'core/api_client.dart';
+export 'features/home_banners.dart' show HomeBanner;
 export 'core/countries.dart';
 export 'core/geo.dart';
 export 'core/location_service.dart';
 export 'core/market_models.dart';
 export 'core/orders.dart';
 export 'theme/app_theme.dart';
+
+/// مفتاح التنقل العام (لفتح صفحة عند الضغط على إشعار الجوال).
+final appNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -58,6 +67,13 @@ Future<void> main() async {
   await store.init();
   final state = HarajState();
   await state.attachStore(store);
+  await LocalNotify.instance.init();
+  LocalNotify.instance.onTap = (_) {
+    final nav = appNavigatorKey.currentState;
+    if (nav != null && state.isLoggedIn) {
+      nav.push(MaterialPageRoute(builder: (_) => NotificationsPage(state)));
+    }
+  };
   runApp(HarajSaudiApp(state: state));
 }
 
@@ -114,6 +130,8 @@ class _Keys {
   static const myListings = 'my_listings';
   static const remoteConfig = 'remote_config';
   static const installId = 'install_id';
+  static const liveTracking = 'live_tracking';
+  static const lastPushedAt = 'last_pushed_at';
   static const themeChosen = 'theme_chosen_by_user';
   static const listingsCache = 'listings_cache';
 }
@@ -165,6 +183,9 @@ class AppImages {
   static const String iphoneSide =
       'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1200&q=80';
 
+  /// عند استخدام الواجهات من تطبيق آخر (حراج أعمال) تُقرأ الصور من هذه الحزمة.
+  static String? assetPackage;
+
   static String? assetFor(String url) {
     const assets = <String, String>{
       riyadhHero: 'assets/design/riyadhHero.jpg',
@@ -207,7 +228,8 @@ class CategoryItem {
   final String id, name;
   final IconData icon;
   final List<String> fields;
-  const CategoryItem(this.id, this.name, this.icon, this.fields);
+  final String iconUrl;
+  const CategoryItem(this.id, this.name, this.icon, this.fields, {this.iconUrl = ''});
 }
 
 class ListingItem {
@@ -544,6 +566,77 @@ class HarajState extends ChangeNotifier {
         'appVersion': info['appVersion'] ?? '',
       });
     } catch (_) {}
+  }
+
+  // ─────────────── مشاركة الموقع المباشر (اختيار المستخدم) ───────────────
+  bool enableLiveTracking = true;
+  bool listingsPaid = true;
+
+  /// إعدادات تطبيق «حراج أعمال» الذي يعيد استخدام نفس الحالة والواجهات.
+  bool allowGuest = true;
+  String appTitleOverride = '';
+  String get displayAppName => appTitleOverride.isNotEmpty ? appTitleOverride : appName;
+
+  /// دخول المشرفين والإدارة (يظهر في شاشة الدخول لتطبيق حراج أعمال فقط).
+  void Function(BuildContext context)? staffLogin;
+  bool liveTracking = false;
+  DateTime? liveTrackingLastSent;
+  final LiveTracker _tracker = LiveTracker();
+  DateTime _lastLiveSend = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> startLiveTracking() async {
+    _requireLiveSession();
+    if (!enableLiveTracking) throw const AppValidationException('مشاركة الموقع متوقفة حالياً من الإدارة.');
+    // يطلب الإذن ويتأكد من تشغيل GPS قبل البدء (يرمي LocationException برسالة واضحة).
+    final first = await captureLocation();
+    await _sendLive(first.latitude, first.longitude, first.accuracyMeters, null, force: true);
+    await _tracker.start(
+      (pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed),
+    );
+    liveTracking = true;
+    notifyListeners();
+  }
+
+  Future<void> stopLiveTracking() async {
+    await _tracker.stop();
+    liveTracking = false;
+    notifyListeners();
+    if (canSyncWithServer) {
+      try {
+        await api.post('/api/me/location/stop', {});
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _sendLive(double lat, double lng, double? accuracy, double? speed, {bool force = false}) async {
+    final now = DateTime.now();
+    if (!force && now.difference(_lastLiveSend).inSeconds < 25) return;
+    if (!canSyncWithServer) return;
+    _lastLiveSend = now;
+    try {
+      await api.post('/api/me/location', {
+        'lat': lat,
+        'lng': lng,
+        if (accuracy != null) 'accuracy': accuracy,
+        if (speed != null && speed >= 0) 'speed': speed,
+      });
+      liveTrackingLastSent = now;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// يستأنف التتبع عند فتح التطبيق إذا كان المستخدم فعّله سابقاً.
+  Future<void> resumeLiveTrackingIfEnabled() async {
+    if (!liveTracking || _tracker.running || !canSyncWithServer || !enableLiveTracking) return;
+    try {
+      await _tracker.start((pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed));
+    } catch (_) {}
+  }
+
+  // ─────────────── البلاغات ───────────────
+  Future<void> submitReport({required String type, required String id, required String reason, String details = ''}) async {
+    _requireLiveSession();
+    await api.post('/api/reports', {'targetType': type, 'targetId': id, 'reason': reason, if (details.isNotEmpty) 'details': details});
   }
 
   // ─────────────── الدعم الفني ───────────────
@@ -915,6 +1008,8 @@ class HarajState extends ChangeNotifier {
     });
     if (data['verified'] != true) throw const ApiException('تعذر تسجيل الدخول، حاول مرة أخرى.');
     _applyAuth(data, fallbackPhone: phoneInput);
+    final c = data['country']?.toString();
+    if (c != null && c.isNotEmpty) countryIso = Countries.byIso(c).iso;
     hasPassword = true;
     _passwordKnown = true;
     passwordResetPending = false;
@@ -1116,6 +1211,19 @@ class HarajState extends ChangeNotifier {
   double glassOpacity = 0.72;
   double blurSigma = 14;
   bool homeBannerActive = true;
+  List<HomeBanner> homeBanners = const [];
+
+  // نصوص وأقسام الواجهة من لوحة الإدارة.
+  Map<String, String> uiTexts = const {};
+  Set<String> uiHidden = const {};
+  String tx(String key, String fallback) {
+    final v = uiTexts[key];
+    return v == null || v.trim().isEmpty ? fallback : v;
+  }
+
+  bool shows(String section) => !uiHidden.contains(section);
+  int bannerIntervalSec = 5;
+  String categoryIconShape = 'rounded';
   String homeBannerBadge = 'عروض مميزة اليوم';
   String homeBannerTitle =
       'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم';
@@ -1209,6 +1317,12 @@ class HarajState extends ChangeNotifier {
       maxVideoMB = intOf('maxVideoMB', maxVideoMB);
       maxVideoSeconds = intOf('maxVideoSeconds', maxVideoSeconds);
       if (cfg['passwordLogin'] is bool) passwordLogin = cfg['passwordLogin'] as bool;
+      if (cfg['notificationSound'] is bool) notifySound = cfg['notificationSound'] as bool;
+      if (cfg['listingsPaid'] is bool) listingsPaid = cfg['listingsPaid'] as bool;
+      if (cfg['enableLiveTracking'] is bool) {
+        enableLiveTracking = cfg['enableLiveTracking'] as bool;
+        if (!enableLiveTracking && liveTracking) unawaited(stopLiveTracking());
+      }
       if (cfg['kycEnabled'] is bool) kycEnabled = cfg['kycEnabled'] as bool;
       String mode(Object? v, String current) =>
           (v == 'required' || v == 'optional' || v == 'off') ? v as String : current;
@@ -1273,6 +1387,7 @@ class HarajState extends ChangeNotifier {
             name,
             categoryIcons[c['icon']] ?? Icons.label_rounded,
             _categoryFields[id] ?? const ['الحالة'],
+            iconUrl: _httpsOrEmpty(c['iconUrl']),
           ));
         }
         if (next.isNotEmpty) {
@@ -1284,6 +1399,19 @@ class HarajState extends ChangeNotifier {
           }
         }
       }
+      final ui = content['ui'];
+      if (ui is Map) {
+        final t = ui['texts'];
+        uiTexts = t is Map ? {for (final e in t.entries) e.key.toString(): e.value.toString()} : const {};
+        final h = ui['hidden'];
+        uiHidden = h is List ? h.map((e) => e.toString()).toSet() : const {};
+      }
+      final shape = content['categoryIconShape'];
+      if (shape == 'circle' || shape == 'rounded' || shape == 'square') categoryIconShape = shape as String;
+      final interval = content['bannerIntervalSec'];
+      if (interval is num) bannerIntervalSec = interval.toInt().clamp(2, 30);
+      final slides = content['banners'];
+      homeBanners = slides is List ? slides.map(HomeBanner.fromJson).whereType<HomeBanner>().toList() : const [];
       final banner = content['homeBanner'];
       if (banner is Map) {
         homeBannerActive = banner['active'] != false;
@@ -1447,8 +1575,9 @@ class HarajState extends ChangeNotifier {
         }
       }
       await refreshWallet();
-      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus()]);
+      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus(), fetchMyBadges()]);
       unawaited(reportDevice());
+      unawaited(resumeLiveTrackingIfEnabled());
       lastSyncAt = DateTime.now();
       notifyListeners();
       return true;
@@ -1587,6 +1716,8 @@ class HarajState extends ChangeNotifier {
     String rentalPeriod = '',
     int auctionHours = 24,
     double minIncrement = 50,
+    double? buyNowPrice,
+    String section = '',
   }) async {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
@@ -1624,6 +1755,8 @@ class HarajState extends ChangeNotifier {
       'featured': isFeatured,
       if (isAuction) 'durationHours': auctionHours,
       if (isAuction) 'minIncrement': minIncrement,
+      if (isAuction && buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
+      if (section.isNotEmpty) 'section': section,
     });
     final l = _listingFrom(data['listing']);
     if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -1766,13 +1899,15 @@ class HarajState extends ChangeNotifier {
     return list is List ? list.map(ChatMessage.fromJson).whereType<ChatMessage>().toList() : const [];
   }
 
-  Future<ChatMessage> sendChatMessage(String threadId, String text, {GeoPoint? location}) async {
+  Future<ChatMessage> sendChatMessage(String threadId, String text,
+      {GeoPoint? location, ChatAttachment? attachment}) async {
     _requireLiveSession();
     final clean = text.trim();
-    if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك أولاً.');
+    if (clean.isEmpty && attachment == null) throw const AppValidationException('اكتب رسالتك أولاً.');
     final data = await api.post('/api/chats/${Uri.encodeComponent(threadId)}/messages', {
       'text': clean,
       if (location != null) 'location': location.toJson(),
+      if (attachment != null) 'attachment': attachment.toJson(),
     });
     final m = ChatMessage.fromJson(data['message']);
     if (m == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -1834,8 +1969,43 @@ class HarajState extends ChangeNotifier {
           ..clear()
           ..addAll(list.map(AppNotification.fromJson).whereType<AppNotification>());
         notifyListeners();
+        unawaited(_pushNewToPhone());
       }
     } catch (_) {}
+  }
+
+  // ── إشعارات الجوال المنبثقة ──
+  DateTime? _lastPushedAt;
+  bool notifySound = true;
+  String notificationIconUrl = '';
+
+  Future<void> _pushNewToPhone() async {
+    final last = _lastPushedAt;
+    final newest = notifications.isEmpty
+        ? DateTime.now()
+        : notifications.map((n) => n.at).reduce((a, b) => a.isAfter(b) ? a : b);
+    if (last == null) {
+      // أول تشغيل: لا نُغرق الجوال بالإشعارات القديمة.
+      _lastPushedAt = newest;
+      notifyListeners();
+      return;
+    }
+    final fresh = notifications.where((n) => n.at.isAfter(last)).toList()..sort((a, b) => a.at.compareTo(b.at));
+    if (fresh.isEmpty) return;
+    _lastPushedAt = newest;
+    notifyListeners();
+    for (final n in fresh.length > 3 ? fresh.sublist(fresh.length - 3) : fresh) {
+      await LocalNotify.instance.show(
+        id: n.id.hashCode & 0x7fffffff,
+        title: n.title,
+        body: n.body,
+        imageUrl: n.imageUrl,
+        largeIconUrl: logoUrl.isNotEmpty ? logoUrl : notificationIconUrl,
+        payload: '${n.kind}|${n.ref ?? ''}',
+        sound: notifySound,
+        color: brandPrimary ?? const Color(0xFF059669),
+      );
+    }
   }
 
   void markNotificationsSeen() {
@@ -1864,8 +2034,90 @@ class HarajState extends ChangeNotifier {
   String get avatarSource => avatarUrl.isNotEmpty ? avatarUrl : (avatarPath ?? '');
   String get coverSource => coverUrl.isNotEmpty ? coverUrl : coverPath;
 
+  // أوسمتي ومستوى حسابي.
+  List<BadgeInfo> myBadges = const [];
+  int myTier = 0;
+  bool myStaff = false;
+  bool myVerified = false;
+
+  Future<void> fetchMyBadges() async {
+    if (!canSyncWithServer) return;
+    try {
+      _applyBadges(await api.get('/api/badges/me'));
+    } catch (_) {}
+  }
+
+  void _applyBadges(Map<String, dynamic> data) {
+    myBadges = BadgeInfo.listFrom(data['badges']);
+    myTier = ((data['tier'] as num?)?.toInt() ?? 0).clamp(0, 4);
+    myStaff = data['staff'] == true;
+    myVerified = data['verified'] == true;
+    notifyListeners();
+  }
+
+  /// إخفاء أو إظهار وسام من ملفي.
+  Future<void> setBadgeHidden(String id, bool hidden) async {
+    _requireLiveSession();
+    final ids = {for (final b in myBadges) if (b.hidden) b.id};
+    hidden ? ids.add(id) : ids.remove(id);
+    _applyBadges(await api.patch('/api/badges/me', {'hidden': ids.toList()}));
+  }
+
+  String phoneVisibility = 'nobody';
+
+  Future<void> setPhoneVisibility(String v) async {
+    _requireLiveSession();
+    await api.patch('/api/me/profile', {'phoneVisibility': v});
+    phoneVisibility = v;
+    notifyListeners();
+  }
+
+  // ── متجر زينة البروفايل ──
+  Map<String, CosmeticItem> myCosmetics = const {};
+  List<CosmeticItem> cosmeticCatalog = const [];
+  Set<String> ownedCosmetics = const {};
+
+  Future<void> fetchCosmetics() async {
+    _requireLiveSession();
+    final data = await api.get('/api/cosmetics');
+    final items = data['items'];
+    cosmeticCatalog = items is List ? items.map(CosmeticItem.fromJson).whereType<CosmeticItem>().toList() : const [];
+    ownedCosmetics = {for (final x in (data['owned'] as List? ?? const [])) x.toString()};
+    _applyEquipped(data['equipped']);
+    _applyBalance(data);
+    notifyListeners();
+  }
+
+  void _applyEquipped(Object? eq) {
+    if (eq is! Map) return;
+    final out = <String, CosmeticItem>{};
+    for (final e in eq.entries) {
+      final match = cosmeticCatalog.where((c) => c.id == e.value.toString());
+      if (match.isNotEmpty) out[e.key.toString()] = match.first;
+    }
+    myCosmetics = out;
+  }
+
+  Future<void> buyCosmetic(CosmeticItem it) async {
+    _requireLiveSession();
+    final data = await api.post('/api/cosmetics/${Uri.encodeComponent(it.id)}/buy', {});
+    ownedCosmetics = {for (final x in (data['owned'] as List? ?? const [])) x.toString()};
+    _applyEquipped(data['equipped']);
+    _applyBalance(data);
+    notifyListeners();
+  }
+
+  Future<void> equipCosmetic(String type, String? id) async {
+    _requireLiveSession();
+    final data = await api.post('/api/cosmetics/equip', {'type': type, 'id': id});
+    _applyEquipped(data['equipped']);
+    notifyListeners();
+  }
+
   void _applyMyProfile(PublicProfile p) {
     if (p.name.isNotEmpty) userName = p.name;
+    myCosmetics = p.cosmetics;
+    phoneVisibility = p.phoneVisibility;
     avatarUrl = p.avatarUrl;
     coverUrl = p.coverUrl;
     bio = p.bio;
@@ -1892,6 +2144,16 @@ class HarajState extends ChangeNotifier {
       throw const AppValidationException('الصورة كبيرة جداً (الحد 1.5 ميجا).');
     }
     final data = await api.postBytes(private ? '/api/uploads?purpose=kyc' : '/api/uploads', bytes, contentType);
+    final url = data['url']?.toString() ?? '';
+    if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
+    return url;
+  }
+
+  /// يرفع رسالة صوتية (M4A) ويعيد رابطها.
+  Future<String> uploadAudio(List<int> bytes) async {
+    _requireLiveSession();
+    if (bytes.length > 5 * 1024 * 1024) throw const AppValidationException('الرسالة الصوتية طويلة جداً.');
+    final data = await api.postBytes('/api/uploads/audio', bytes, 'audio/mp4');
     final url = data['url']?.toString() ?? '';
     if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return url;
@@ -2012,6 +2274,8 @@ class HarajState extends ChangeNotifier {
     phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
     hasPassword = store.getBool(_Keys.hasPassword) ?? false;
     installId = store.getString(_Keys.installId) ?? '';
+    liveTracking = store.getBool(_Keys.liveTracking) ?? false;
+    _lastPushedAt = DateTime.tryParse(store.getString(_Keys.lastPushedAt) ?? '');
     if (installId.isEmpty) {
       final r = Random.secure();
       installId = List.generate(32, (_) => '0123456789abcdef'[r.nextInt(16)]).join();
@@ -2093,6 +2357,8 @@ class HarajState extends ChangeNotifier {
       _Keys.phoneVerified: phoneVerified,
       _Keys.hasPassword: hasPassword,
       _Keys.installId: installId,
+      _Keys.liveTracking: liveTracking,
+      _Keys.lastPushedAt: _lastPushedAt?.toIso8601String(),
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
       _Keys.avatarPath: avatarPath,
@@ -2430,6 +2696,10 @@ class HarajState extends ChangeNotifier {
     sessionToken = null;
     hasPassword = false;
     _passwordKnown = false;
+    if (liveTracking) unawaited(stopLiveTracking());
+    myBadges = const [];
+    myTier = 0;
+    myStaff = false;
     passwordResetPending = false;
     if (liveMode) {
       // بيانات الحساب كلها من السيرفر: تُمسح من الجهاز عند الخروج.
@@ -2603,6 +2873,8 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       builder: (context, _) {
         final preset = state.themePreset;
         return MaterialApp(
+          navigatorKey: appNavigatorKey,
+          scrollBehavior: const AppScrollBehavior(),
           debugShowCheckedModeBanner: false,
           title: state.appName,
           locale: const Locale('ar', 'SA'),
@@ -2697,7 +2969,7 @@ class NetworkPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final asset = AppImages.assetFor(url);
     final img = Image(
-      image: asset == null ? NetworkImage(url) : AssetImage(asset),
+      image: asset == null ? NetworkImage(url) : AssetImage(asset, package: AppImages.assetPackage),
       height: height,
       width: width,
       fit: fit,
@@ -2858,16 +3130,15 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home_rounded, color: context.palette.primary),
-              label: 'الرئيسية'),
+              label: widget.st.tx('nav.home', 'الرئيسية')),
           NavigationDestination(
               icon: Icon(Icons.gavel_outlined),
               selectedIcon: Icon(Icons.gavel_rounded, color: context.palette.primary),
-              label: 'المزاد'),
+              label: widget.st.tx('nav.auctions', 'المزاد')),
           NavigationDestination(
-              icon: Icon(Icons.add_circle_outline_rounded),
-              selectedIcon:
-                  Icon(Icons.add_circle_rounded, color: context.palette.primary),
-              label: 'أضف إعلان'),
+              icon: const _AddNavButton(),
+              selectedIcon: const _AddNavButton(selected: true),
+              label: widget.st.tx('nav.add', 'أضف إعلان')),
           NavigationDestination(
               icon: Badge(
                 isLabelVisible: widget.st.unreadChats > 0,
@@ -2876,13 +3147,47 @@ class _MainShellState extends State<MainShell> {
               ),
               selectedIcon:
                   Icon(Icons.chat_bubble_rounded, color: context.palette.primary),
-              label: 'الرسائل'),
+              label: widget.st.tx('nav.chats', 'الرسائل')),
           NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon:
                   Icon(Icons.person_rounded, color: context.palette.primary),
-              label: 'حسابي'),
+              label: widget.st.tx('nav.profile', 'حسابي')),
         ],
+      ),
+    );
+  }
+}
+
+/// زر الإضافة في الشريط السفلي: دائرة زرقاء بارزة.
+class _AddNavButton extends StatelessWidget {
+  final bool selected;
+  const _AddNavButton({this.selected = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.translate(
+      offset: const Offset(0, -6),
+      child: Container(
+        width: 50,
+        height: 50,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1D4ED8)],
+          ),
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF2563EB).withValues(alpha: selected ? 0.6 : 0.45),
+              blurRadius: selected ? 18 : 12,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
       ),
     );
   }
@@ -3063,7 +3368,13 @@ class HomePage extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      AppAvatar(source: st.avatarSource, name: st.userName, radius: 20, ring: true),
+                      TierAvatar(
+                          source: st.avatarSource,
+                          name: st.userName,
+                          radius: 18,
+                          tier: st.myTier,
+                          staff: st.myStaff,
+                          verified: st.kycStatus == KycStatus.verified),
                       const SizedBox(width: 8),
                       Column(
                         mainAxisSize: MainAxisSize.min,
@@ -3086,7 +3397,7 @@ class HomePage extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              NotificationBell(st, color: context.palette.ink),
+              NotificationBell(st, color: const Color(0xFFF5B942)),
               const SizedBox(width: 2),
               CoinsPill(
                 st: st,
@@ -3133,7 +3444,7 @@ class HomePage extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const Text('تصفح أحدث العروض في جميع مناطق المملكة',
+                  Text(st.tx('home.subtitle', 'تصفح أحدث العروض في جميع مناطق المملكة'),
                       style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 14),
                     Row(
@@ -3142,7 +3453,7 @@ class HomePage extends StatelessWidget {
                           child: TextField(
                             onChanged: st.setQuery,
                             decoration: InputDecoration(
-                              hintText: 'ابحث عن سيارة، شقة، جوال...',
+                              hintText: st.tx('home.searchHint', 'ابحث عن سيارة، شقة، جوال...'),
                               prefixIcon: Icon(Icons.search_rounded,
                                   color: context.palette.primary),
                               contentPadding:
@@ -3206,7 +3517,14 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-        if (st.homeBannerActive)
+        if (st.homeBanners.isNotEmpty && st.shows('home.banner'))
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: HomeBannerCarousel(st: st),
+            ),
+          )
+        else if (st.homeBannerActive && st.shows('home.banner'))
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -3279,23 +3597,27 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
+        if (st.shows('home.categories'))
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 54,
+            height: 96,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               children: [
-                _CategoryChip(
+                CategoryTile(
                   label: 'الكل',
                   icon: Icons.apps_rounded,
+                  shape: st.categoryIconShape,
                   selected: st.catId == 'all',
                   onTap: () => st.setCategory('all'),
                 ),
                 ...st.categories.map(
-                  (c) => _CategoryChip(
+                  (c) => CategoryTile(
                     label: c.name,
                     icon: c.icon,
+                    iconUrl: c.iconUrl,
+                    shape: st.categoryIconShape,
                     selected: st.catId == c.id,
                     onTap: () => st.setCategory(c.id),
                   ),
@@ -3311,7 +3633,7 @@ class HomePage extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'الإعلانات المتاحة (${items.length})',
+                  '${st.tx('home.listingsTitle', 'الإعلانات المتاحة')} (${items.length})',
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -3388,61 +3710,6 @@ class HomePage extends StatelessWidget {
             ),
           ),
       ],
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CategoryChip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Material(
-        color: selected ? context.palette.primary : context.palette.card,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: selected ? context.palette.primary : context.palette.border,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon,
-                    size: 16,
-                    color: selected ? Colors.white : context.palette.primary),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : context.palette.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -3784,6 +4051,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               showAppSnack(context, 'تم نسخ بيانات الإعلان للمشاركة');
             },
           ),
+          if (!own && widget.st.liveMode)
+            IconButton(
+              tooltip: 'إبلاغ',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => showReportSheet(context, widget.st, type: 'listing', id: item.id),
+            ),
         ],
       ),
       body: ListView(
@@ -4174,7 +4447,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
 class AddListingPage extends StatefulWidget {
   final HarajState st;
   final VoidCallback onAdded;
-  const AddListingPage(this.st, {super.key, required this.onAdded});
+
+  /// أقسام متجر الجهة (حراج أعمال)؛ تظهر قائمة لاختيار القسم.
+  final List<String> sections;
+  const AddListingPage(this.st, {super.key, required this.onAdded, this.sections = const []});
   @override
   State<AddListingPage> createState() => _AddListingPageState();
 }
@@ -4185,6 +4461,8 @@ class _AddListingPageState extends State<AddListingPage> {
   final descCtrl = TextEditingController();
   final mediaKey = GlobalKey<ListingMediaPickerState>();
   final incrementCtrl = TextEditingController(text: '50');
+  final buyNowCtrl = TextEditingController();
+  String _section = '';
   late String cat = widget.st.categories
       .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
       .id;
@@ -4201,14 +4479,14 @@ class _AddListingPageState extends State<AddListingPage> {
 
   @override
   void dispose() {
-    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl]) {
+    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl, buyNowCtrl]) {
       c.dispose();
     }
     super.dispose();
   }
 
   int get _cost =>
-      widget.st.standardAdCostCoins + (isFeatured ? widget.st.featuredAdCostCoins : 0);
+      (widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? widget.st.featuredAdCostCoins : 0);
 
   Future<void> _publish() async {
     final st = widget.st;
@@ -4219,6 +4497,11 @@ class _AddListingPageState extends State<AddListingPage> {
             normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
         0;
     final increment = double.tryParse(normalizeDigits(incrementCtrl.text).trim()) ?? 0;
+    final buyNow = double.tryParse(normalizeDigits(buyNowCtrl.text).replaceAll(',', '').trim());
+    if (isAuction && buyNow != null && buyNow > 0 && buyNow <= price) {
+      showAppSnack(context, 'سعر الإغلاق الفوري يجب أن يكون أعلى من سعر البداية', error: true);
+      return;
+    }
     if (title.length < 4) {
       showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)', error: true);
       return;
@@ -4272,9 +4555,11 @@ class _AddListingPageState extends State<AddListingPage> {
         rentalPeriod: cat == 'rentals' && !isAuction ? rentalPeriod : '',
         auctionHours: auctionHours,
         minIncrement: increment,
+        buyNowPrice: isAuction ? buyNow : null,
+        section: _section,
       );
       if (!mounted) return;
-      for (final c in [titleCtrl, priceCtrl, descCtrl]) {
+      for (final c in [titleCtrl, priceCtrl, descCtrl, buyNowCtrl]) {
         c.clear();
       }
       media?.clear();
@@ -4297,7 +4582,7 @@ class _AddListingPageState extends State<AddListingPage> {
     final cats = st.categories.where((c) => c.id != 'auctions').toList();
     if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
     return Scaffold(
-      appBar: AppBar(title: const Text('إضافة إعلان جديد')),
+      appBar: AppBar(title: Text(widget.sections.isEmpty ? 'إضافة إعلان جديد' : 'إضافة منتج لمتجرك')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -4306,6 +4591,15 @@ class _AddListingPageState extends State<AddListingPage> {
             maxLength: 100,
             decoration: const InputDecoration(labelText: 'عنوان الإعلان'),
           ),
+          if (widget.sections.isNotEmpty) ...[
+            DropdownButtonFormField<String>(
+              initialValue: widget.sections.contains(_section) ? _section : null,
+              decoration: const InputDecoration(labelText: 'قسم المتجر', prefixIcon: Icon(Icons.storefront_rounded)),
+              items: [for (final x in widget.sections) DropdownMenuItem(value: x, child: Text(x))],
+              onChanged: (v) => setState(() => _section = v ?? ''),
+            ),
+            const SizedBox(height: 12),
+          ],
           DropdownButtonFormField<String>(
             initialValue: cats.any((c) => c.id == cat) ? cat : null,
             decoration: const InputDecoration(labelText: 'القسم'),
@@ -4380,6 +4674,16 @@ class _AddListingPageState extends State<AddListingPage> {
               controller: incrementCtrl,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'أقل زيادة لكل مزايدة (ر.س)'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: buyNowCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'سعر الإغلاق الفوري (اختياري)',
+                helperText: 'أول من يصل لهذا السعر يفوز فوراً، ويصلك اسمه ورقمه',
+                prefixIcon: Icon(Icons.flash_on_rounded),
+              ),
             ),
           ],
           SwitchListTile(

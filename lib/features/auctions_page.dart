@@ -237,7 +237,11 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
         item = next;
         amountCtrl.text = (next.auction?.minimumNextBid ?? amount).round().toString();
       });
-      showAppSnack(context, 'تم تسجيل مزايدتك ${formatSar(amount)}');
+      showAppSnack(
+          context,
+          next.auction?.closedByBuyNow == true
+              ? 'مبروك! فزت بالمزاد 🏆 تواصل مع البائع من الدردشة'
+              : 'تم تسجيل مزايدتك ${formatSar(amount)}');
       await _load(silent: true);
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
@@ -352,6 +356,24 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                 icon: const Icon(Icons.gavel_rounded),
                 label: Text(_bidding ? 'جاري الإرسال...' : 'زايد الآن'),
               ),
+              if (a.buyNowPrice != null) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: p.gold,
+                    side: BorderSide(color: p.gold, width: 1.6),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  onPressed: _bidding || _loading
+                      ? null
+                      : () {
+                          amountCtrl.text = a.buyNowPrice!.round().toString();
+                          _bid();
+                        },
+                  icon: const Icon(Icons.flash_on_rounded),
+                  label: Text('اشترِ الآن وأغلق المزاد بـ ${formatSar(a.buyNowPrice!)}'),
+                ),
+              ],
               if (!(a.joined) && widget.st.auctionEntryFeeCoins > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -359,7 +381,13 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                       textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
                 ),
             ] else
-              const Card(child: ListTile(leading: Icon(Icons.lock_clock), title: Text('انتهى هذا المزاد'))),
+              Card(
+                child: ListTile(
+                  leading: Icon(a?.closedByBuyNow == true ? Icons.flash_on_rounded : Icons.lock_clock, color: p.gold),
+                  title: Text(a?.closedByBuyNow == true ? 'أُغلق المزاد بسعر الإغلاق الفوري' : 'انتهى هذا المزاد'),
+                  subtitle: (a?.winnerName ?? '').isEmpty ? null : Text('الفائز: ${a!.winnerName}'),
+                ),
+              ),
             const SizedBox(height: 18),
             Text('سجل المزايدات', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink, fontSize: 16)),
             const SizedBox(height: 8),

@@ -164,7 +164,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        widget.st.appName,
+                        widget.st.displayAppName,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
@@ -181,11 +181,42 @@ class _LoginPageState extends State<LoginPage> {
                         style: const TextStyle(color: Colors.white70, fontSize: 14),
                       ),
                       const SizedBox(height: 28),
-                      GlassBox(
-                        radius: 28,
-                        blur: 22,
-                        opacity: 0.14,
-                        padding: const EdgeInsets.all(20),
+                      if (widget.st.passwordLogin && !widget.st.passwordResetPending) ...[
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: _AuthTabs(
+                              loginSelected: _usePassword,
+                              onChanged: _sending
+                                  ? null
+                                  : (login) {
+                                      widget.st.cancelPasswordReset();
+                                      setState(() => _usePassword = login);
+                                    },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(24),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 30,
+                                  offset: const Offset(0, 14),
+                                ),
+                              ],
+                            ),
+                            child: GlassBox(
+                        radius: 24,
+                        blur: 24,
+                        opacity: 0.2,
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                         child: Theme(
                           data: Theme.of(context).copyWith(
                             inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
@@ -204,46 +235,24 @@ class _LoginPageState extends State<LoginPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text(
-                                'تسجيل الدخول',
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
                               Text(
                                 _usePassword
-                                    ? 'ادخل برقم جوالك وكلمة المرور'
+                                    ? 'تسجيل الدخول'
                                     : widget.st.passwordResetPending
-                                        ? 'استعادة كلمة المرور: سنرسل رمز تحقق لرقمك'
-                                        : 'حساب جديد أو دخول برمز تحقق SMS',
-                                style: const TextStyle(color: Colors.white70, fontSize: 13),
+                                        ? 'استعادة كلمة المرور'
+                                        : 'إنشاء حساب جديد',
+                                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Colors.white),
                               ),
-                              if (widget.st.passwordLogin) ...[
-                                const SizedBox(height: 12),
-                                SegmentedButton<bool>(
-                                  style: SegmentedButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    selectedForegroundColor: p.primaryDark,
-                                    selectedBackgroundColor: Colors.white,
-                                    side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
-                                  ),
-                                  segments: const [
-                                    ButtonSegment(value: true, label: Text('كلمة المرور'), icon: Icon(Icons.lock_rounded)),
-                                    ButtonSegment(value: false, label: Text('رمز SMS'), icon: Icon(Icons.sms_rounded)),
-                                  ],
-                                  selected: {_usePassword},
-                                  onSelectionChanged: _sending
-                                      ? null
-                                      : (v) {
-                                          if (v.first) widget.st.cancelPasswordReset();
-                                          setState(() => _usePassword = v.first);
-                                        },
-                                ),
-                              ],
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 2),
+                              Text(
+                                _usePassword
+                                    ? 'أدخل رقم جوالك وكلمة المرور'
+                                    : widget.st.passwordResetPending
+                                        ? 'أدخل رقمك وسنرسل لك كود تأكيد، ثم تختار كلمة مرور جديدة'
+                                        : 'أدخل اسمك ورقم جوالك وسنرسل لك كود التأكيد',
+                                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                              ),
+                              const SizedBox(height: 12),
                               if (!_usePassword && !widget.st.passwordResetPending) ...[
                               TextField(
                                 controller: nameCtrl,
@@ -348,9 +357,7 @@ class _LoginPageState extends State<LoginPage> {
                                             color: Colors.white),
                                       )
                                     : const Icon(Icons.sms_outlined),
-                                label: Text(_sending
-                                    ? 'جاري الإرسال...'
-                                    : 'إرسال رمز التحقق'),
+                                label: Text(_sending ? 'جاري الإرسال...' : 'إرسال كود التأكيد'),
                               ),
                               if (widget.st.passwordResetPending)
                                 TextButton(
@@ -363,14 +370,25 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ],
                               const SizedBox(height: 10),
+                              if (widget.st.staffLogin != null)
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                                  onPressed: () => widget.st.staffLogin!(context),
+                                  icon: const Icon(Icons.admin_panel_settings_rounded),
+                                  label: const Text('دخول المشرفين والإدارة'),
+                                ),
+                              if (widget.st.shows('login.guest') && widget.st.allowGuest)
                               OutlinedButton(
                                 onPressed:
                                     _sending ? null : widget.st.loginAsGuest,
-                                child: const Text('تصفح كزائر بدون تسجيل'),
+                                child: Text(widget.st.tx('login.guest', 'تصفح كزائر بدون تسجيل')),
                               ),
                             ],
                           ),
                         ),
+                        ),
+                      ),
+                          ),
                         ),
                       ),
                     ],
@@ -931,6 +949,70 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
             icon: const Icon(Icons.check_rounded),
             label: Text(_saving ? 'جاري الحفظ...' : 'حفظ كلمة المرور'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// خياران فوق لوحة الدخول: «تسجيل الدخول» و«مستخدم جديد».
+class _AuthTabs extends StatelessWidget {
+  final bool loginSelected;
+  final ValueChanged<bool>? onChanged;
+  const _AuthTabs({required this.loginSelected, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget tab(String label, IconData icon, bool login) {
+      final selected = loginSelected == login;
+      return Expanded(
+        child: GestureDetector(
+          onTap: onChanged == null || selected ? null : () => onChanged!(login),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(
+              color: selected ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: selected
+                  ? [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 4))]
+                  : null,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: selected ? p.primaryDark : Colors.white),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: selected ? p.primaryDark : Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          tab('تسجيل الدخول', Icons.login_rounded, true),
+          const SizedBox(width: 4),
+          tab('مستخدم جديد', Icons.person_add_alt_1_rounded, false),
         ],
       ),
     );

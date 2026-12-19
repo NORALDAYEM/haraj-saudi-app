@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const KEY_GROUPS = [
   { id: 'wallet', label: 'المحفظة والدفع (PayPal)', icon: 'wallet' },
   { id: 'sms', label: 'رسائل التحقق SMS', icon: 'sms' },
+  { id: 'storage', label: 'التخزين السحابي للصور والفيديو (iDrive e2)', icon: 'cloud' },
   { id: 'server', label: 'السيرفر وقاعدة البيانات', icon: 'server' },
 ];
 
@@ -22,6 +23,12 @@ const KEY_DEFS = [
   { id: 'infobip.apiKey', group: 'sms', env: 'INFOBIP_API_KEY', label: 'Infobip API Key', secret: true, help: 'من portal.infobip.com ← API Keys. (اختياري)', pattern: /^\S{10,200}$/ },
   { id: 'infobip.baseUrl', group: 'sms', env: 'INFOBIP_BASE_URL', label: 'Infobip Base URL', help: 'الرابط الخاص بحسابك مثل xxxxx.api.infobip.com', pattern: /^(https:\/\/)?[a-z0-9.-]+\.[a-z]{2,}\/?$/i },
   { id: 'infobip.sender', group: 'sms', env: 'INFOBIP_SENDER', label: 'Infobip اسم المرسل', help: 'الاسم الظاهر للمستلم (حتى 11 حرفاً).', pattern: /^[A-Za-z0-9 ]{2,11}$/ },
+
+  { id: 'e2.endpoint', group: 'storage', env: 'E2_ENDPOINT', label: 'Endpoint', help: 'من لوحة iDrive e2 ← Buckets ← اختر المنطقة، انسخ عنوان Endpoint مثل xxxx.idrivee2-12.com', pattern: /^(https:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(:\d+)?\/?$/i },
+  { id: 'e2.region', group: 'storage', env: 'E2_REGION', label: 'المنطقة (Region)', help: 'اختياري. اتركه فارغاً أو اكتب us-east-1 إن لم تعرفه، iDrive e2 يقبله.', pattern: /^[a-z0-9-]{2,40}$/i },
+  { id: 'e2.bucket', group: 'storage', env: 'E2_BUCKET', label: 'اسم الـ Bucket', help: 'أنشئ Bucket خاصاً (Private) باسم مثل haraj-media، واكتب الاسم هنا. الملفات تُعرض عبر السيرفر فلا يلزم جعله عاماً.', pattern: /^[a-z0-9][a-z0-9.-]{2,62}$/ },
+  { id: 'e2.accessKeyId', group: 'storage', env: 'E2_ACCESS_KEY_ID', label: 'Access Key ID', help: 'من iDrive e2 ← Access Keys ← Create Access Key (صلاحية قراءة وكتابة على الـ Bucket).', pattern: /^[A-Za-z0-9]{10,128}$/ },
+  { id: 'e2.secretAccessKey', group: 'storage', env: 'E2_SECRET_ACCESS_KEY', label: 'Secret Access Key', secret: true, help: 'يظهر مرة واحدة عند إنشاء المفتاح في iDrive e2. لا تشاركه مع أحد.', pattern: /^\S{20,128}$/ },
 
   { id: 'server.publicBaseUrl', group: 'server', env: 'PUBLIC_BASE_URL', label: 'رابط السيرفر العام', help: 'رابط السيرفر على Render مثل https://haraj-saudi-backend.onrender.com. يُستخدم في روابط الدفع والصور.', pattern: /^https:\/\/[a-z0-9.-]+(:\d+)?$/i },
   { id: 'server.sessionSecret', group: 'server', env: 'SESSION_SECRET', label: 'مفتاح تشفير الجلسات', secret: true, readOnly: true, help: 'يولده Render تلقائياً ويشفر كل الجلسات والمفاتيح. لا يُعدّل من هنا حتى لا تنقطع كل الحسابات.' },

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../session.dart';
@@ -99,7 +100,17 @@ class _KeysPageState extends State<KeysPage> {
     'wallet': Icons.account_balance_wallet_rounded,
     'sms': Icons.sms_rounded,
     'server': Icons.dns_rounded,
+    'storage': Icons.cloud_rounded,
   };
+
+  bool _testing = false;
+
+  Future<void> _testStorage() async {
+    setState(() => _testing = true);
+    await runAction(context, widget.session, () => widget.session.api.post('/api/admin/keys/test-storage'),
+        success: 'التخزين السحابي يعمل ✅ الصور والفيديو الجديدة تُحفظ فيه الآن');
+    if (mounted) setState(() => _testing = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +159,19 @@ class _KeysPageState extends State<KeysPage> {
                               Text(g['label'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
                             ]),
                             for (final k in asMapList(g['keys'])) _keyField(k),
+                            if (g['id'] == 'storage') ...[
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: _testing ? null : _testStorage,
+                                icon: const Icon(Icons.cloud_done_rounded),
+                                label: Text(_testing ? 'جاري الاختبار...' : 'اختبار الاتصال بالتخزين (بعد الحفظ)'),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                'بعد التفعيل تُحفظ كل الصور والفيديو والرسائل الصوتية الجديدة في السحابة، والملفات القديمة تبقى تعمل كما هي.',
+                                style: TextStyle(color: AdminColors.muted, fontSize: 12),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -916,6 +940,214 @@ class ChatViewPage extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+
+// ─────────────────────────── المواقع المباشرة ───────────────────────────
+
+/// المستخدمون الذين فعّلوا مشاركة موقعهم المباشر (تتحدث كل 30 ثانية).
+class LiveLocationsPage extends StatefulWidget {
+  final AdminSession session;
+  const LiveLocationsPage({super.key, required this.session});
+
+  @override
+  State<LiveLocationsPage> createState() => _LiveLocationsPageState();
+}
+
+class _LiveLocationsPageState extends State<LiveLocationsPage> {
+  final _key = GlobalKey<LoaderState>();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _key.currentState?.reload());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      key: _key,
+      session: widget.session,
+      load: () => widget.session.api.get('/api/admin/live-locations'),
+      builder: (context, d, reload) {
+        final list = asMapList(d['users']);
+        if (list.isEmpty) {
+          return const EmptyView('لا يوجد مستخدم يشارك موقعه الآن', icon: Icons.location_searching_rounded);
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: list.length,
+          itemBuilder: (_, i) {
+            final u = list[i];
+            final stale = u['stale'] == true;
+            final trail = asMapList(u['trail']);
+            return Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: (stale ? AdminColors.gold : AdminColors.primary).withValues(alpha: 0.2),
+                  child: Icon(Icons.my_location_rounded, color: stale ? AdminColors.gold : AdminColors.primary),
+                ),
+                title: Text('${u['name']}  ${u['phone']}'),
+                subtitle: Text(
+                  'آخر تحديث: ${fmtDate(u['at'])}${u['speed'] != null ? ' • ${u['speed']} كم/س' : ''}'
+                  '${stale ? '\nلم يصل تحديث منذ أكثر من 10 دقائق (ربما أُغلق الجوال أو انقطع الإنترنت)' : ''}',
+                ),
+                isThreeLine: stale,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'الموقع الحالي',
+                      onPressed: () => launchUrl(
+                        Uri.parse('https://www.google.com/maps/search/?api=1&query=${u['lat']},${u['lng']}'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      icon: const Icon(Icons.map_rounded),
+                    ),
+                    if (trail.length > 1)
+                      IconButton(
+                        tooltip: 'المسار',
+                        onPressed: () {
+                          final pts = trail.length > 20 ? trail.sublist(trail.length - 20) : trail;
+                          final path = pts.map((p) => '${p['lat']},${p['lng']}').join('/');
+                          launchUrl(Uri.parse('https://www.google.com/maps/dir/$path'), mode: LaunchMode.externalApplication);
+                        },
+                        icon: const Icon(Icons.route_rounded),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────── نصوص وأقسام الواجهة ───────────────────────────
+
+/// تعديل نصوص تطبيق المستخدمين وإظهار أو إخفاء أقسامه بدون برمجة.
+class UiTextsPage extends StatefulWidget {
+  final AdminSession session;
+  const UiTextsPage({super.key, required this.session});
+
+  @override
+  State<UiTextsPage> createState() => _UiTextsPageState();
+}
+
+class _UiTextsPageState extends State<UiTextsPage> {
+  final Map<String, TextEditingController> _ctrls = {};
+  Set<String> _hidden = {};
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in _ctrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/ui', {
+        'texts': {for (final e in _ctrls.entries) e.key: e.value.text.trim()},
+        'hidden': _hidden.toList(),
+      }),
+      success: 'تم الحفظ، ويظهر في تطبيق المستخدمين عند فتحه',
+    );
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: widget.session,
+      load: () => widget.session.api.get('/api/admin/ui'),
+      builder: (context, d, reload) {
+        final texts = d['texts'] is Map ? Map<String, dynamic>.from(d['texts'] as Map) : const <String, dynamic>{};
+        final sections = d['sections'] is Map ? Map<String, dynamic>.from(d['sections'] as Map) : const <String, dynamic>{};
+        final current = d['current'] is Map ? Map<String, dynamic>.from(d['current'] as Map) : const <String, dynamic>{};
+        final curTexts = current['texts'] is Map ? Map<String, dynamic>.from(current['texts'] as Map) : const <String, dynamic>{};
+        if (!_loaded) {
+          _hidden = {for (final h in (current['hidden'] as List? ?? const [])) h.toString()};
+          for (final e in texts.entries) {
+            final def = (e.value as Map)['def']?.toString() ?? '';
+            _ctrls[e.key] = TextEditingController(text: curTexts[e.key]?.toString() ?? def);
+          }
+          _loaded = true;
+        }
+        return Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const SectionHeader('إظهار وإخفاء الأقسام'),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final e in sections.entries)
+                          SwitchListTile(
+                            title: Text('${e.value}'),
+                            value: !_hidden.contains(e.key),
+                            onChanged: (v) => setState(() => v ? _hidden.remove(e.key) : _hidden.add(e.key)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SectionHeader('نصوص التطبيق'),
+                  for (final e in texts.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextField(
+                        controller: _ctrls[e.key],
+                        maxLength: 80,
+                        decoration: InputDecoration(
+                          labelText: '${(e.value as Map)['label']}',
+                          helperText: 'الافتراضي: ${(e.value as Map)['def']}',
+                          suffixIcon: IconButton(
+                            tooltip: 'استرجاع الافتراضي',
+                            icon: const Icon(Icons.restart_alt_rounded),
+                            onPressed: () => setState(() => _ctrls[e.key]!.text = '${(e.value as Map)['def']}'),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: const Icon(Icons.save_rounded),
+                    label: Text(_saving ? 'جاري الحفظ...' : 'حفظ النصوص والأقسام'),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'location_service.dart';
+import 'orders.dart';
+
 /// خطأ موحّد لطبقة الاتصال برسالة عربية جاهزة للعرض للمستخدم.
 class ApiException implements Exception {
   final String message;
@@ -65,6 +68,9 @@ class ApiErrorCodes {
 /// يحوّل أي خطأ إلى رسالة عربية مفهومة بدلاً من "Exception: ...".
 String friendlyError(Object error) {
   if (error is ApiException) return error.message;
+  // رسائل التحقق والموقع مكتوبة بالعربية للمستخدم مباشرة.
+  if (error is AppValidationException) return error.message;
+  if (error is LocationException) return error.message;
   if (error is TimeoutException) {
     return 'انتهت مهلة العملية. حاول مرة أخرى.';
   }
@@ -293,6 +299,16 @@ class ApiClient {
         return 'غير مسموح لك بهذه العملية.';
       case ApiErrorCodes.unsupportedImage:
         return 'نوع الصورة غير مدعوم. استخدم JPG أو PNG.';
+      case 'ALREADY_REPORTED':
+        return 'أبلغت عن هذا من قبل، وبلاغك قيد المراجعة.';
+      case 'INVALID_BUY_NOW':
+        return 'سعر الإغلاق الفوري يجب أن يكون أعلى من سعر البداية.';
+      case 'ALREADY_OWNED':
+        return 'تملك هذه القطعة بالفعل.';
+      case 'NOT_OWNED':
+        return 'اشترِ القطعة أولاً من المتجر.';
+      case 'MEDIA_REQUIRED':
+        return 'ارفع الملف أولاً ثم أعد المحاولة.';
       case 'BAD_CREDENTIALS':
         {
           final left = (data['attemptsLeft'] as num?)?.toInt();

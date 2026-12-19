@@ -350,6 +350,40 @@ class _DeviceCard extends StatelessWidget {
   final Map<String, dynamic> user;
   const _DeviceCard({required this.user});
 
+  Widget _liveRow(Map<String, dynamic> live) {
+    final on = live['sharing'] == true;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: (on ? AdminColors.primary : AdminColors.muted).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(on ? Icons.my_location_rounded : Icons.location_disabled_rounded,
+              color: on ? AdminColors.primary : AdminColors.muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              on
+                  ? 'يشارك موقعه المباشر • آخر تحديث ${fmtDate(live['at'])}${live['speed'] != null ? ' • ${live['speed']} كم/س' : ''}'
+                  : 'أوقف مشاركة الموقع • ${fmtDate(live['stoppedAt'] ?? live['at'])}',
+              style: const TextStyle(fontSize: 12.5),
+            ),
+          ),
+          TextButton(
+            onPressed: () => launchUrl(
+              Uri.parse('https://www.google.com/maps/search/?api=1&query=${live['lat']},${live['lng']}'),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: const Text('الخريطة'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = user['device'] is Map ? Map<String, dynamic>.from(user['device'] as Map) : const <String, dynamic>{};
@@ -397,6 +431,7 @@ class _DeviceCard extends StatelessWidget {
                   label: Text('فتح في الخرائط • ${fmtDate(loc['updatedAt'])}'),
                 ),
               ),
+            if (user['liveLocation'] is Map) _liveRow(Map<String, dynamic>.from(user['liveLocation'] as Map)),
             if (user['lastSeenAt'] != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
