@@ -70,6 +70,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     'featuredAdCostCoins': 'سعر الإعلان المميز (عملة)',
     'adDurationDays': 'مدة الإعلان (يوم)',
     'featuredDurationDays': 'مدة التمييز (يوم)',
+    'bumpCostCoins': 'سعر تحديث الإعلان للأعلى (عملة)',
   };
 
   late final Map<String, bool> _flagValues = {
@@ -77,6 +78,8 @@ class _SettingsFormState extends State<_SettingsForm> {
   };
   late final maintenanceCtrl =
       TextEditingController(text: widget.appConfig['maintenanceMessage']?.toString() ?? '');
+  late final welcomeCtrl =
+      TextEditingController(text: '${widget.appConfig['welcomeBonusCoins'] ?? 50}');
   late final announcementCtrl =
       TextEditingController(text: widget.appConfig['announcement']?.toString() ?? '');
   late final Map<String, TextEditingController> _ruleCtrls = {
@@ -92,6 +95,7 @@ class _SettingsFormState extends State<_SettingsForm> {
   void dispose() {
     maintenanceCtrl.dispose();
     announcementCtrl.dispose();
+    welcomeCtrl.dispose();
     for (final c in _ruleCtrls.values) {
       c.dispose();
     }
@@ -125,6 +129,11 @@ class _SettingsFormState extends State<_SettingsForm> {
       }
       packages['$c'] = {'coins': c, 'amount': u.toStringAsFixed(2), 'currency': 'USD'};
     }
+    final welcome = int.tryParse(welcomeCtrl.text.trim());
+    if (welcome == null || welcome < 0) {
+      showMsg(context, 'هدية الترحيب رقم صحيح من 0 فأكثر', error: true);
+      return;
+    }
     if (packages.isEmpty) {
       showMsg(context, 'أضف باقة واحدة على الأقل', error: true);
       return;
@@ -136,6 +145,7 @@ class _SettingsFormState extends State<_SettingsForm> {
         ..._flagValues,
         'maintenanceMessage': maintenanceCtrl.text.trim(),
         'announcement': announcementCtrl.text.trim(),
+        'welcomeBonusCoins': welcome,
       });
       await s.api.put('/api/admin/config', {'pricingRules': rules, 'packages': packages});
     }, success: 'تم حفظ الإعدادات، وتظهر في تطبيق المستخدمين فوراً');
@@ -175,6 +185,12 @@ class _SettingsFormState extends State<_SettingsForm> {
           decoration: const InputDecoration(labelText: 'شريط إعلان عام أعلى الصفحة الرئيسية (اختياري)'),
         ),
         const SectionHeader('الأسعار والمدد'),
+        TextField(
+          controller: welcomeCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'هدية الترحيب للمستخدم الجديد (عملة)'),
+        ),
+        const SizedBox(height: 10),
         for (final e in _rules.entries) ...[
           TextField(
             controller: _ruleCtrls[e.key],

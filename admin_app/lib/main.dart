@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'pages/admins.dart';
 import 'pages/dashboard.dart';
+import 'pages/market.dart';
 import 'pages/notifications.dart';
 import 'pages/payments.dart';
 import 'pages/requests.dart';
@@ -250,8 +251,12 @@ final List<_Section> _sections = [
   _Section('لوحة الإحصائيات', Icons.space_dashboard_rounded, 'dashboard.view',
       (s) => DashboardPage(session: s)),
   _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s)),
+  _Section('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
+      (s) => ListingsPage(session: s)),
   _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
       (s) => RequestsPage(session: s)),
+  _Section('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
+      (s) => KycReviewPage(session: s)),
   _Section('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',
       (s) => PaymentsPage(session: s)),
   _Section('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s)),

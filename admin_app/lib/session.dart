@@ -20,6 +20,8 @@ const Map<String, String> kPermissionLabels = {
   'notifications.send': 'إرسال الإشعارات',
   'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
   'audit.view': 'عرض سجل العمليات',
+  'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
+  'kyc.review': 'مراجعة توثيق الهوية',
 };
 
 class AdminProfile {
