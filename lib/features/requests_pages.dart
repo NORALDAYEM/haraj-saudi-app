@@ -68,8 +68,9 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
   late final TextEditingController offerCtrl = TextEditingController(
       text: widget.listing.priceSar.round().toString());
   final noteCtrl = TextEditingController();
-  late bool _needsShipping = widget.listing.categoryId == 'furniture' ||
-      widget.listing.categoryId == 'cars';
+  late bool _needsShipping = widget.st.enableShipping &&
+      (widget.listing.categoryId == 'furniture' ||
+          widget.listing.categoryId == 'cars');
   late VehicleType _vehicle =
       ShippingPricing.suggestFor(widget.listing.categoryId);
   bool _busy = false;
@@ -210,6 +211,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
                 prefixIcon: Icon(Icons.notes_rounded),
               ),
             ),
+            if (widget.st.enableShipping)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _needsShipping,
@@ -682,6 +684,8 @@ class PurchaseRequestsPage extends StatelessWidget {
                                 style: TextStyle(color: p.muted)),
                           ),
                         const SizedBox(height: 8),
+                        if (r.adminNote.isNotEmpty)
+                          _AdminNote(r.adminNote),
                         LocationSummaryCard(
                             point: r.location, title: 'موقعك المرسل للبائع'),
                         if (r.shippingRequestId != null)
@@ -801,10 +805,21 @@ class ShippingRequestsPage extends StatelessWidget {
                               icon: Icons.groups_2_outlined,
                               label: 'العمال',
                               value: '${r.helpers}'),
+                        if (r.driverName.isNotEmpty)
+                          _RouteRow(
+                              icon: Icons.badge_outlined,
+                              label: 'السائق',
+                              value: r.driverPhone.isEmpty
+                                  ? r.driverName
+                                  : '${r.driverName} • ${r.driverPhone}'),
+                        if (r.adminNote.isNotEmpty) _AdminNote(r.adminNote),
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            Text('التكلفة التقديرية: ${formatSar(r.estimatedCost)}',
+                            Text(
+                                r.finalCost != null
+                                    ? 'التكلفة المعتمدة: ${formatSar(r.cost)}'
+                                    : 'التكلفة التقديرية: ${formatSar(r.estimatedCost)}',
                                 style: TextStyle(
                                     color: p.primary,
                                     fontWeight: FontWeight.w800)),
@@ -833,6 +848,34 @@ class ShippingRequestsPage extends StatelessWidget {
                 );
               },
             ),
+    );
+  }
+}
+
+class _AdminNote extends StatelessWidget {
+  final String text;
+  const _AdminNote(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: p.gold.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.gold.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.support_agent_rounded, size: 18, color: p.gold),
+          const SizedBox(width: 6),
+          Expanded(child: Text('من الإدارة: $text', style: TextStyle(color: p.ink))),
+        ],
+      ),
     );
   }
 }

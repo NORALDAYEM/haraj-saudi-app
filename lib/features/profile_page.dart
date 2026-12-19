@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import '../theme/theme_settings_page.dart';
@@ -294,6 +295,7 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(context,
                             stateRoute(st, () => ShippingRequestsPage(st))),
                       ),
+                      if (st.enableShipping) ...[
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.add_road_rounded),
@@ -303,6 +305,7 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(context,
                             stateRoute(st, () => ShippingRequestPage(st))),
                       ),
+                      ],
                     ],
                   ),
                 ),
@@ -310,15 +313,17 @@ class ProfilePage extends StatelessWidget {
                 Card(
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: const Icon(Icons.palette_outlined),
-                        title: const Text('المظهر والثيمات'),
-                        subtitle: Text(_themeSummary()),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => Navigator.push(
-                            context, stateRoute(st, () => ThemeSettingsPage(st))),
-                      ),
-                      const Divider(height: 1),
+                      if (st.allowUserThemeChange) ...[
+                        ListTile(
+                          leading: const Icon(Icons.palette_outlined),
+                          title: const Text('المظهر والثيمات'),
+                          subtitle: Text(_themeSummary()),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(context,
+                              stateRoute(st, () => ThemeSettingsPage(st))),
+                        ),
+                        const Divider(height: 1),
+                      ],
                       ListTile(
                         leading: const Icon(Icons.verified_user_outlined),
                         title: const Text('توثيق الهوية (KYC)'),
@@ -333,13 +338,7 @@ class ProfilePage extends StatelessWidget {
                             context, stateRoute(st, () => KycPage(st))),
                       ),
                       const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.admin_panel_settings_outlined),
-                        title: const Text('لوحة التحكم الشاملة'),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => Navigator.push(
-                            context, stateRoute(st, () => AdminPage(st))),
-                      ),
+                      _AboutTile(st: st),
                       const Divider(height: 1),
                       ListTile(
                         leading: Icon(Icons.logout_rounded, color: p.danger),
@@ -379,6 +378,125 @@ class ProfilePage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// الدعم والشروط وحالة الخدمة. لا يعرض أي بيانات للسيرفر.
+class _AboutTile extends StatelessWidget {
+  final HarajState st;
+  const _AboutTile({required this.st});
+
+  Future<void> _open(BuildContext context, Uri uri) async {
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح الرابط على هذا الجهاز')));
+    }
+  }
+
+  void _showSupport(BuildContext context) {
+    final phone = st.supportPhone.replaceAll(RegExp(r'[^0-9+]'), '');
+    final wa = st.supportWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('الدعم والمساعدة',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            if (phone.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.call_rounded),
+                title: const Text('اتصال بالدعم'),
+                subtitle: Text(st.supportPhone, textDirection: TextDirection.ltr),
+                onTap: () => _open(context, Uri(scheme: 'tel', path: phone)),
+              ),
+            if (wa.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.chat_rounded),
+                title: const Text('واتساب الدعم'),
+                subtitle: Text(st.supportWhatsapp, textDirection: TextDirection.ltr),
+                onTap: () => _open(context, Uri.parse('https://wa.me/$wa')),
+              ),
+            if (st.termsUrl.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.description_outlined),
+                title: const Text('الشروط والأحكام'),
+                onTap: () => _open(context, Uri.parse(st.termsUrl)),
+              ),
+            if (phone.isEmpty && wa.isEmpty && st.termsUrl.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('لم تُضف الإدارة وسائل تواصل بعد.'),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// للمطورين فقط: ربط السيرفر في نسخة بُنيت بدون رابط مثبّت (ضغطة مطوّلة).
+  Future<void> _linkServer(BuildContext context) async {
+    if (HarajState.hasBuiltInBackend) return;
+    final ctrl = TextEditingController(text: st.paypalBackendUrl);
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ربط السيرفر'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.url,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(hintText: 'https://...'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text),
+              child: const Text('حفظ')),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (url == null || !context.mounted) return;
+    final error = st.setPaypalBackendUrl(url);
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    await st.refreshBackend();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final (Color color, String status) = switch (st.backendStatus) {
+      BackendStatus.online || BackendStatus.degraded => (p.success, 'الخدمة متصلة'),
+      BackendStatus.checking => (p.gold, 'جاري الاتصال...'),
+      BackendStatus.offline => (p.danger, 'الخدمة غير متاحة حالياً'),
+      BackendStatus.notConfigured => (p.muted, 'وضع تجريبي بدون اتصال'),
+    };
+    return ListTile(
+      leading: const Icon(Icons.support_agent_rounded),
+      title: const Text('الدعم وعن التطبيق'),
+      subtitle: Row(
+        children: [
+          Icon(Icons.circle, size: 9, color: color),
+          const SizedBox(width: 6),
+          Text(status),
+        ],
+      ),
+      trailing: const Icon(Icons.chevron_left_rounded),
+      onTap: () => _showSupport(context),
+      onLongPress: () => _linkServer(context),
     );
   }
 }

@@ -42,6 +42,12 @@ class PurchaseRequest {
   final DateTime createdAt;
   PurchaseStatus status;
 
+  /// ملاحظة الإدارة على الطلب (تأتي من السيرفر).
+  String adminNote;
+
+  /// هل وصل الطلب إلى السيرفر.
+  bool synced;
+
   PurchaseRequest({
     required this.id,
     required this.listingId,
@@ -55,9 +61,22 @@ class PurchaseRequest {
     this.shippingRequestId,
     DateTime? createdAt,
     this.status = PurchaseStatus.pending,
+    this.adminNote = '',
+    this.synced = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
   bool get isOpen => status == PurchaseStatus.pending;
+
+  /// يطبّق تحديث الحالة القادم من السيرفر. يعيد true إذا تغيّر شيء.
+  bool applyServer(Map<String, dynamic> raw) {
+    final next = _enumByName(PurchaseStatus.values, raw['status'], status);
+    final note = raw['adminNote']?.toString() ?? adminNote;
+    final changed = next != status || note != adminNote || !synced;
+    status = next;
+    adminNote = note;
+    synced = true;
+    return changed;
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -72,6 +91,8 @@ class PurchaseRequest {
         if (shippingRequestId != null) 'shippingRequestId': shippingRequestId,
         'createdAt': createdAt.toIso8601String(),
         'status': status.name,
+        if (adminNote.isNotEmpty) 'adminNote': adminNote,
+        'synced': synced,
       };
 
   static PurchaseRequest? fromJson(Object? raw) {
@@ -93,6 +114,8 @@ class PurchaseRequest {
       createdAt: DateTime.tryParse(raw['createdAt']?.toString() ?? ''),
       status: _enumByName(
           PurchaseStatus.values, raw['status'], PurchaseStatus.pending),
+      adminNote: raw['adminNote']?.toString() ?? '',
+      synced: raw['synced'] == true,
     );
   }
 }
@@ -190,6 +213,13 @@ class ShippingRequest {
   final DateTime createdAt;
   ShippingStatus status;
 
+  // تفاصيل يضيفها فريق الإدارة بعد تعيين السائق.
+  String driverName;
+  String driverPhone;
+  double? finalCost;
+  String adminNote;
+  bool synced;
+
   ShippingRequest({
     required this.id,
     required this.listingId,
@@ -206,10 +236,40 @@ class ShippingRequest {
     required this.contactPhone,
     DateTime? createdAt,
     this.status = ShippingStatus.pending,
+    this.driverName = '',
+    this.driverPhone = '',
+    this.finalCost,
+    this.adminNote = '',
+    this.synced = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
   bool get isOpen =>
       status != ShippingStatus.delivered && status != ShippingStatus.cancelled;
+
+  /// التكلفة المعتمدة: النهائية من الإدارة إن وُجدت وإلا التقديرية.
+  double get cost => finalCost ?? estimatedCost;
+
+  /// يطبّق تحديث الحالة القادم من السيرفر. يعيد true إذا تغيّر شيء.
+  bool applyServer(Map<String, dynamic> raw) {
+    final next = _enumByName(ShippingStatus.values, raw['status'], status);
+    final dn = raw['driverName']?.toString() ?? driverName;
+    final dp = raw['driverPhone']?.toString() ?? driverPhone;
+    final fc = (raw['finalCost'] as num?)?.toDouble();
+    final note = raw['adminNote']?.toString() ?? adminNote;
+    final changed = next != status ||
+        dn != driverName ||
+        dp != driverPhone ||
+        fc != finalCost ||
+        note != adminNote ||
+        !synced;
+    status = next;
+    driverName = dn;
+    driverPhone = dp;
+    finalCost = fc;
+    adminNote = note;
+    synced = true;
+    return changed;
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -227,6 +287,11 @@ class ShippingRequest {
         'contactPhone': contactPhone,
         'createdAt': createdAt.toIso8601String(),
         'status': status.name,
+        if (driverName.isNotEmpty) 'driverName': driverName,
+        if (driverPhone.isNotEmpty) 'driverPhone': driverPhone,
+        if (finalCost != null) 'finalCost': finalCost,
+        if (adminNote.isNotEmpty) 'adminNote': adminNote,
+        'synced': synced,
       };
 
   static ShippingRequest? fromJson(Object? raw) {
@@ -253,6 +318,11 @@ class ShippingRequest {
       createdAt: DateTime.tryParse(raw['createdAt']?.toString() ?? ''),
       status: _enumByName(
           ShippingStatus.values, raw['status'], ShippingStatus.pending),
+      driverName: raw['driverName']?.toString() ?? '',
+      driverPhone: raw['driverPhone']?.toString() ?? '',
+      finalCost: (raw['finalCost'] as num?)?.toDouble(),
+      adminNote: raw['adminNote']?.toString() ?? '',
+      synced: raw['synced'] == true,
     );
   }
 }

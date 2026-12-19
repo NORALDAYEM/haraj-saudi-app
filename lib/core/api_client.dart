@@ -45,6 +45,9 @@ class ApiErrorCodes {
   static const otpExpired = 'OTP_EXPIRED';
   static const otpTooManyAttempts = 'OTP_TOO_MANY_ATTEMPTS';
   static const rateLimited = 'RATE_LIMITED';
+  static const sessionExpired = 'SESSION_EXPIRED';
+  static const userBanned = 'USER_BANNED';
+  static const maintenance = 'MAINTENANCE';
 }
 
 /// يحوّل أي خطأ إلى رسالة عربية مفهومة بدلاً من "Exception: ...".
@@ -64,13 +67,15 @@ String friendlyError(Object error) {
 class ApiClient {
   final String baseUrl;
   final String appKey;
-  final String adminKey;
+
+  /// رمز جلسة المستخدم بعد توثيق رقمه (يُرسل كـ Bearer).
+  final String userToken;
   final Duration timeout;
 
   const ApiClient({
     required this.baseUrl,
     this.appKey = '',
-    this.adminKey = '',
+    this.userToken = '',
     this.timeout = const Duration(seconds: 20),
   });
 
@@ -95,22 +100,14 @@ class ApiClient {
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) =>
       _send('POST', path, body: body);
 
-  Future<Map<String, dynamic>> put(
-    String path,
-    Map<String, dynamic> body, {
-    bool admin = false,
-  }) =>
-      _send('PUT', path, body: body, admin: admin);
-
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {
     Map<String, dynamic>? body,
-    bool admin = false,
   }) async {
     if (baseUrl.isEmpty) {
       throw const ApiException(
-        'لم يتم ضبط رابط السيرفر بعد. اضبطه من لوحة التحكم.',
+        'الخدمة غير متصلة بالسيرفر حالياً.',
         code: ApiErrorCodes.noBackend,
       );
     }
@@ -127,7 +124,9 @@ class ApiClient {
       final req = await client.openUrl(method, uri).timeout(timeout);
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (appKey.isNotEmpty) req.headers.set('x-app-key', appKey);
-      if (admin && adminKey.isNotEmpty) req.headers.set('x-admin-key', adminKey);
+      if (userToken.isNotEmpty) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $userToken');
+      }
       if (body != null) {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
@@ -230,13 +229,19 @@ class ApiClient {
         return 'خدمة الدفع غير مفعّلة على السيرفر حالياً.';
       case ApiErrorCodes.invalidPackage:
         return 'هذه الباقة غير متوفرة على السيرفر. حدّث الباقات وحاول مجدداً.';
+      case ApiErrorCodes.sessionExpired:
+        return 'انتهت جلستك. سجّل الدخول برقم جوالك مرة أخرى.';
+      case ApiErrorCodes.userBanned:
+        return 'تم إيقاف حسابك من الإدارة. تواصل مع الدعم.';
+      case ApiErrorCodes.maintenance:
+        return 'التطبيق في وضع الصيانة حالياً.';
     }
     switch (status) {
       case 400:
         return 'البيانات المرسلة غير صحيحة.';
       case 401:
       case 403:
-        return 'مفتاح الحماية غير صحيح أو غير موجود.';
+        return 'غير مصرّح بهذه العملية. سجّل الدخول مرة أخرى.';
       case 404:
         return 'المسار غير موجود على السيرفر. تأكد من رابط السيرفر.';
       case 409:

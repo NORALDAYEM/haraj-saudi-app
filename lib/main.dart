@@ -96,6 +96,9 @@ class _Keys {
   static const purchaseRequests = 'purchase_requests';
   static const shippingRequests = 'shipping_requests';
   static const myListings = 'my_listings';
+  static const remoteConfig = 'remote_config';
+  static const themeChosen = 'theme_chosen_by_user';
+  static const appliedGrants = 'applied_grant_ids';
 }
 
 /// نتيجة طلب إرسال رمز التحقق.
@@ -358,6 +361,7 @@ class HarajState extends ChangeNotifier {
   void setThemeMode(ThemeMode mode) {
     if (themeMode == mode) return;
     themeMode = mode;
+    themeChosenByUser = true;
     notifyListeners();
   }
 
@@ -365,16 +369,37 @@ class HarajState extends ChangeNotifier {
     final preset = ThemePreset.byId(id);
     if (themePresetId == preset.id) return;
     themePresetId = preset.id;
+    themeChosenByUser = true;
     notifyListeners();
   }
 
   // ─────────────────── الاتصال بالسيرفر ───────────────────
-  String paypalBackendUrl = '';
-  String appApiKey = '';
-  String adminApiKey = '';
+  // رابط السيرفر ومفتاح التطبيق يُثبّتان وقت البناء:
+  // flutter build apk --dart-define=BACKEND_URL=... --dart-define=APP_API_KEY=...
+  // لا يوجد في تطبيق المستخدم أي مفتاح إدارة أو إعدادات حساسة.
+  static const String _envBackendUrl = String.fromEnvironment('BACKEND_URL');
+  static const String _envAppKey = String.fromEnvironment('APP_API_KEY');
 
-  BackendStatus backendStatus = BackendStatus.notConfigured;
-  String backendMessage = 'لم يتم ضبط رابط السيرفر بعد';
+  static String _safeUrl(String raw) {
+    try {
+      return ApiClient.normalizeBaseUrl(raw);
+    } on ApiException {
+      return '';
+    }
+  }
+
+  /// هل رابط السيرفر مثبّت في نسخة البناء.
+  static bool get hasBuiltInBackend => _safeUrl(_envBackendUrl).isNotEmpty;
+
+  String paypalBackendUrl = _safeUrl(_envBackendUrl);
+  String appApiKey = _envAppKey;
+
+  BackendStatus backendStatus = _safeUrl(_envBackendUrl).isEmpty
+      ? BackendStatus.notConfigured
+      : BackendStatus.checking;
+  String backendMessage = _safeUrl(_envBackendUrl).isEmpty
+      ? 'لم يتم ضبط رابط السيرفر بعد'
+      : 'جاري فحص الاتصال...';
   String paypalMode = '';
   DateTime? lastSyncAt;
   String? lastBackendError;
@@ -386,18 +411,8 @@ class HarajState extends ChangeNotifier {
   ApiClient get api => ApiClient(
         baseUrl: paypalBackendUrl,
         appKey: appApiKey,
-        adminKey: adminApiKey,
+        userToken: sessionToken ?? '',
       );
-
-  void setBackendSecurityKeys({String? appKey, String? adminKey}) {
-    if (appKey != null) {
-      appApiKey = appKey.trim();
-    }
-    if (adminKey != null) {
-      adminApiKey = adminKey.trim();
-    }
-    notifyListeners();
-  }
 
   /// يحفظ رابط السيرفر بعد التحقق منه. يعيد رسالة خطأ أو null عند النجاح.
   String? setPaypalBackendUrl(String url) {
@@ -456,7 +471,9 @@ class HarajState extends ChangeNotifier {
   Future<bool> refreshBackend() async {
     final healthy = await checkBackendHealth();
     if (!healthy) return false;
-    return syncConfigFromBackend();
+    final ok = await syncConfigFromBackend();
+    if (canSyncWithServer) await syncUserData();
+    return ok;
   }
 
   /// معرف المستخدم الحالي كما يُرسل للسيرفر: معرف الرقم الموثّق إن وجد.
@@ -559,6 +576,7 @@ class HarajState extends ChangeNotifier {
       locationLabel: location.label,
     ));
     notifyListeners();
+    unawaited(_pushRequest('purchase', request.toJson()));
     return request;
   }
 
@@ -567,6 +585,7 @@ class HarajState extends ChangeNotifier {
       if (r.id == id && r.isOpen) {
         r.status = PurchaseStatus.cancelled;
         notifyListeners();
+        if (r.synced) unawaited(_cancelOnServer('purchase', id));
         return;
       }
     }
@@ -583,6 +602,9 @@ class HarajState extends ChangeNotifier {
     int helpers = 0,
     String note = '',
   }) {
+    if (!enableShipping) {
+      throw const AppValidationException('خدمة عربيات الشحن متوقفة مؤقتاً.');
+    }
     if (isGuest) {
       throw const AppValidationException('سجّل الدخول أولاً لطلب عربية شحن.');
     }
@@ -619,6 +641,7 @@ class HarajState extends ChangeNotifier {
     shippingRequests.insert(0, request);
     userLocation = dropoff;
     notifyListeners();
+    unawaited(_pushRequest('shipping', request.toJson()));
     return request;
   }
 
@@ -627,6 +650,7 @@ class HarajState extends ChangeNotifier {
       if (r.id == id && r.isOpen) {
         r.status = ShippingStatus.cancelled;
         notifyListeners();
+        if (r.synced) unawaited(_cancelOnServer('shipping', id));
         return;
       }
     }
@@ -697,6 +721,7 @@ class HarajState extends ChangeNotifier {
     final data = await api.post('/api/auth/otp/verify', {
       'phone': phoneE164,
       'code': clean,
+      if (name.trim().isNotEmpty) 'name': name.trim(),
     });
     if (data['verified'] != true) {
       throw const ApiException('تعذر تأكيد الرقم، حاول مرة أخرى.');
@@ -711,6 +736,7 @@ class HarajState extends ChangeNotifier {
     dailyLogins++;
     registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
     notifyListeners();
+    unawaited(syncUserData());
   }
 
   // ─────────────────────── PayPal ───────────────────────
@@ -814,6 +840,12 @@ class HarajState extends ChangeNotifier {
           ..clear()
           ..addAll(next);
       }
+      applyRemoteConfig(data, notify: false);
+      _remoteConfigJson = jsonEncode({
+        'appConfig': data['appConfig'],
+        'appearance': data['appearance'],
+        'content': data['content'],
+      });
       lastSyncAt = DateTime.now();
       lastBackendError = null;
       notifyListeners();
@@ -845,51 +877,286 @@ class HarajState extends ChangeNotifier {
     return next;
   }
 
-  Future<bool> pushConfigToBackend() async {
-    if (paypalBackendUrl.isEmpty) {
-      lastBackendError = 'لم يتم ضبط رابط السيرفر بعد';
-      notifyListeners();
-      return false;
+  // ─────────────── إعدادات الإدارة القادمة من السيرفر ───────────────
+  bool enableShipping = true;
+  bool themeChosenByUser = false;
+  bool allowUserThemeChange = true;
+  String maintenanceMessage = '';
+  String announcement = '';
+  String backgroundStyle = 'gradient';
+  String backgroundImageUrl = '';
+  double glassOpacity = 0.72;
+  double blurSigma = 14;
+  bool homeBannerActive = true;
+  String homeBannerBadge = 'عروض مميزة اليوم';
+  String homeBannerTitle =
+      'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم';
+  String homeBannerImageUrl = '';
+  String loginBackgroundUrl = '';
+  String supportPhone = '';
+  String supportWhatsapp = '';
+  String termsUrl = '';
+  String? _remoteConfigJson;
+
+  static const Map<String, IconData> categoryIcons = {
+    'chair': Icons.chair_rounded,
+    'apartment': Icons.apartment_rounded,
+    'car': Icons.directions_car_rounded,
+    'phone': Icons.smartphone_rounded,
+    'gavel': Icons.gavel_rounded,
+    'label': Icons.label_rounded,
+    'home': Icons.home_rounded,
+    'pets': Icons.pets_rounded,
+    'sports': Icons.sports_soccer_rounded,
+    'computer': Icons.computer_rounded,
+    'tools': Icons.handyman_rounded,
+    'fashion': Icons.checkroom_rounded,
+    'baby': Icons.child_friendly_rounded,
+    'game': Icons.sports_esports_rounded,
+    'camera': Icons.photo_camera_rounded,
+    'gift': Icons.card_giftcard_rounded,
+  };
+
+  static const Map<String, List<String>> _categoryFields = {
+    'furniture': ['جديد/مستعمل', 'الأبعاد', 'التوصيل'],
+    'rentals': ['سنوي/شهري/يومي', 'عدد الغرف', 'مؤثثة'],
+    'cars': ['الموديل', 'الممشى', 'الفحص'],
+    'phones': ['السعة', 'البطارية', 'الضمان'],
+    'auctions': ['سعر البداية', 'الزيادة', 'المدة'],
+  };
+
+  static String _httpsOrEmpty(Object? value) {
+    final v = value?.toString().trim() ?? '';
+    return v.startsWith('https://') ? v : '';
+  }
+
+  /// يطبّق إعدادات الإدارة (الخدمات، المظهر، المحتوى) القادمة من /api/config.
+  void applyRemoteConfig(Map<String, dynamic> data, {bool notify = true}) {
+    final cfg = data['appConfig'];
+    if (cfg is Map) {
+      bool flag(String key, bool current) {
+        final v = cfg[key];
+        return v is bool ? v : current;
+      }
+
+      enableAuctions = flag('enableAuctions', enableAuctions);
+      enableRentals = flag('enableRentals', enableRentals);
+      enablePayPal = flag('enablePayPal', enablePayPal);
+      enableShipping = flag('enableShipping', enableShipping);
+      requireKycToBid = flag('requireKycToBid', requireKycToBid);
+      maintenanceMode = flag('maintenanceMode', maintenanceMode);
+      maintenanceMessage = cfg['maintenanceMessage']?.toString() ?? '';
+      announcement = cfg['announcement']?.toString() ?? '';
     }
-    if (adminApiKey.isEmpty) {
-      lastBackendError = 'أدخل مفتاح ADMIN_API_KEY في لوحة التحكم أولاً';
-      notifyListeners();
-      return false;
-    }
-    try {
-      final pkgMap = <String, dynamic>{};
-      for (final p in packages) {
-        if (p.coins <= 0 || p.priceSar <= 0) {
-          continue;
-        }
-        final usd = p.usdAmount;
-        pkgMap[p.coins.toString()] = {
-          'coins': p.coins,
-          'amount': (usd < 0.01 ? 0.01 : usd).toStringAsFixed(2),
-          'currency': 'USD',
+
+    final look = data['appearance'];
+    if (look is Map) {
+      allowUserThemeChange = look['allowUserThemeChange'] != false;
+      final bg = look['backgroundStyle'];
+      backgroundStyle =
+          (bg == 'gradient' || bg == 'image' || bg == 'plain') ? bg as String : 'gradient';
+      backgroundImageUrl = _httpsOrEmpty(look['backgroundImageUrl']);
+      final opacity = look['glassOpacity'];
+      if (opacity is num) glassOpacity = opacity.toDouble().clamp(0.2, 1.0);
+      final blur = look['blurSigma'];
+      if (blur is num) blurSigma = blur.toDouble().clamp(0.0, 30.0);
+      if (!allowUserThemeChange || !themeChosenByUser) {
+        final preset = look['defaultPreset']?.toString();
+        if (preset != null) themePresetId = ThemePreset.byId(preset).id;
+        themeMode = switch (look['defaultMode']) {
+          'dark' => ThemeMode.dark,
+          'light' => ThemeMode.light,
+          'system' => ThemeMode.system,
+          _ => themeMode,
         };
       }
-      await api.put(
-        '/api/admin/config',
-        {
-          'packages': pkgMap,
-          'pricingRules': {
-            'auctionEntryFeeCoins': auctionEntryFeeCoins,
-            'standardAdCostCoins': standardAdCostCoins,
-            'featuredAdCostCoins': featuredAdCostCoins,
-            'adDurationDays': adDurationDays,
-            'featuredDurationDays': featuredDurationDays,
-          },
-        },
-        admin: true,
+    }
+
+    final content = data['content'];
+    if (content is Map) {
+      final cats = content['categories'];
+      if (cats is List) {
+        final next = <CategoryItem>[];
+        for (final c in cats) {
+          if (c is! Map || c['active'] == false) continue;
+          final id = c['id']?.toString() ?? '';
+          final name = c['name']?.toString() ?? '';
+          if (id.isEmpty || name.isEmpty || next.any((x) => x.id == id)) continue;
+          next.add(CategoryItem(
+            id,
+            name,
+            categoryIcons[c['icon']] ?? Icons.label_rounded,
+            _categoryFields[id] ?? const ['الحالة'],
+          ));
+        }
+        if (next.isNotEmpty) {
+          categories
+            ..clear()
+            ..addAll(next);
+          if (catId != 'all' && !categories.any((c) => c.id == catId)) {
+            catId = 'all';
+          }
+        }
+      }
+      final banner = content['homeBanner'];
+      if (banner is Map) {
+        homeBannerActive = banner['active'] != false;
+        final badge = banner['badge']?.toString().trim() ?? '';
+        final title = banner['title']?.toString().trim() ?? '';
+        homeBannerBadge = badge;
+        if (title.isNotEmpty) homeBannerTitle = title;
+        homeBannerImageUrl = _httpsOrEmpty(banner['imageUrl']);
+      }
+      loginBackgroundUrl = _httpsOrEmpty(content['loginBackgroundUrl']);
+      supportPhone = content['supportPhone']?.toString() ?? '';
+      supportWhatsapp = content['supportWhatsapp']?.toString() ?? '';
+      termsUrl = _httpsOrEmpty(content['termsUrl']);
+    }
+    if (notify) notifyListeners();
+  }
+
+  // ─────────────── مزامنة الطلبات والمحفظة مع السيرفر ───────────────
+  final Set<String> appliedGrantIds = {};
+
+  bool get canSyncWithServer =>
+      paypalBackendUrl.isNotEmpty &&
+      phoneVerified &&
+      (sessionToken?.isNotEmpty ?? false);
+
+  Future<void> _pushRequest(String kind, Map<String, dynamic> body) async {
+    if (!canSyncWithServer) return;
+    try {
+      final data = await api.post('/api/requests/$kind', body);
+      final raw = data['request'];
+      if (raw is Map<String, dynamic>) applyRequestUpdate(kind, raw);
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+    } catch (_) {
+      // يُعاد الإرسال تلقائياً في المزامنة القادمة.
+    }
+  }
+
+  Future<void> _cancelOnServer(String kind, String id) async {
+    if (!canSyncWithServer) return;
+    try {
+      await api.post('/api/requests/$kind/${Uri.encodeComponent(id)}/cancel', {});
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+    } catch (_) {}
+  }
+
+  void _handleSessionError(ApiException e) {
+    if (e.code == ApiErrorCodes.sessionExpired ||
+        e.code == ApiErrorCodes.userBanned) {
+      lastBackendError = e.message;
+      phoneVerified = false;
+      sessionToken = null;
+      verifiedUserId = null;
+      if (e.code == ApiErrorCodes.userBanned) {
+        isLoggedIn = false;
+        isGuest = false;
+      }
+      notifyListeners();
+    }
+  }
+
+  /// يدمج تحديث طلب قادم من السيرفر (الحالة، السائق، التكلفة النهائية، ملاحظة الإدارة).
+  bool applyRequestUpdate(String kind, Map<String, dynamic> raw) {
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return false;
+    var changed = false;
+    if (kind == 'purchase') {
+      final local = purchaseRequests.where((r) => r.id == id);
+      if (local.isNotEmpty) {
+        changed = local.first.applyServer(raw);
+      } else {
+        final created = PurchaseRequest.fromJson(raw);
+        if (created != null) {
+          created.synced = true;
+          purchaseRequests.add(created);
+          purchaseRequests.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          changed = true;
+        }
+      }
+    } else if (kind == 'shipping') {
+      final local = shippingRequests.where((r) => r.id == id);
+      if (local.isNotEmpty) {
+        changed = local.first.applyServer(raw);
+      } else {
+        final created = ShippingRequest.fromJson(raw);
+        if (created != null) {
+          created.synced = true;
+          shippingRequests.add(created);
+          shippingRequests.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          changed = true;
+        }
+      }
+    }
+    if (changed) notifyListeners();
+    return changed;
+  }
+
+  /// يطبّق منح وخصومات الإدارة من سجل المحفظة مرة واحدة لكل عملية.
+  int applyWalletTransactions(Object? raw) {
+    if (raw is! List) return 0;
+    var applied = 0;
+    for (final t in raw) {
+      if (t is! Map || t['source'] != 'admin') continue;
+      final id = t['id']?.toString() ?? '';
+      final coins = (t['coins'] as num?)?.toInt().abs() ?? 0;
+      if (id.isEmpty || coins == 0 || appliedGrantIds.contains(id)) continue;
+      appliedGrantIds.add(id);
+      final deduct = t['type'] == 'ADMIN_DEDUCT';
+      goldCoins = deduct
+          ? (goldCoins > coins ? goldCoins - coins : 0)
+          : goldCoins + coins;
+      coinGrants.insert(
+        0,
+        CoinGrantItem(
+          recipient: userName,
+          amount: deduct ? -coins : coins,
+          reason: t['reason']?.toString() ?? (deduct ? 'خصم من الإدارة' : 'منحة من الإدارة'),
+          grantedAt: DateTime.tryParse(t['recordedAt']?.toString() ?? '') ?? DateTime.now(),
+        ),
       );
+      applied++;
+    }
+    if (applied > 0) notifyListeners();
+    return applied;
+  }
+
+  /// يرفع الطلبات غير المرسلة ثم يسحب حالاتها ومنح المحفظة.
+  Future<bool> syncUserData() async {
+    if (!canSyncWithServer) return false;
+    try {
+      for (final r in purchaseRequests
+          .where((r) => !r.synced && r.status != PurchaseStatus.cancelled)
+          .toList()) {
+        await _pushRequest('purchase', r.toJson());
+      }
+      for (final r in shippingRequests
+          .where((r) => !r.synced && r.status != ShippingStatus.cancelled)
+          .toList()) {
+        await _pushRequest('shipping', r.toJson());
+      }
+      if (!canSyncWithServer) return false;
+      final mine = await api.get('/api/requests/mine');
+      for (final kind in const ['purchase', 'shipping']) {
+        final list = mine[kind];
+        if (list is! List) continue;
+        for (final raw in list) {
+          if (raw is Map<String, dynamic>) applyRequestUpdate(kind, raw);
+        }
+      }
+      final wallet = await api.get('/api/wallet');
+      applyWalletTransactions(wallet['transactions']);
       lastSyncAt = DateTime.now();
-      lastBackendError = null;
       notifyListeners();
       return true;
-    } catch (e) {
-      lastBackendError = friendlyError(e);
-      notifyListeners();
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+      return false;
+    } catch (_) {
       return false;
     }
   }
@@ -908,7 +1175,9 @@ class HarajState extends ChangeNotifier {
       orElse: () => themeMode,
     );
     themePresetId = ThemePreset.byId(store.getString(_Keys.themePreset)).id;
-    final url = store.getString(_Keys.backendUrl) ?? '';
+    themeChosenByUser = store.getBool(_Keys.themeChosen) ?? false;
+    // الرابط المحفوظ يُستخدم فقط إذا لم يُثبّت رابط في نسخة البناء.
+    final url = hasBuiltInBackend ? '' : (store.getString(_Keys.backendUrl) ?? '');
     if (url.isNotEmpty) {
       try {
         paypalBackendUrl = ApiClient.normalizeBaseUrl(url);
@@ -918,7 +1187,12 @@ class HarajState extends ChangeNotifier {
         paypalBackendUrl = '';
       }
     }
-    appApiKey = store.getString(_Keys.appKey) ?? appApiKey;
+    if (_envAppKey.isEmpty) {
+      appApiKey = store.getString(_Keys.appKey) ?? appApiKey;
+    }
+    appliedGrantIds
+      ..clear()
+      ..addAll(_decodeList(store.getString(_Keys.appliedGrants)).map((e) => e.toString()));
     goldCoins = store.getInt(_Keys.goldCoins) ?? goldCoins;
     totalPaypalOps = store.getInt(_Keys.paypalOps) ?? totalPaypalOps;
     isLoggedIn = store.getBool(_Keys.loggedIn) ?? isLoggedIn;
@@ -954,6 +1228,9 @@ class HarajState extends ChangeNotifier {
         .where((l) => !listings.any((x) => x.id == l.id))
         .toList();
     listings.insertAll(0, mine);
+    _remoteConfigJson = store.getString(_Keys.remoteConfig);
+    final cached = _decodeJson(_remoteConfigJson);
+    if (cached is Map<String, dynamic>) applyRemoteConfig(cached, notify: false);
     notifyListeners();
     if (paypalBackendUrl.isNotEmpty) {
       unawaited(refreshBackend());
@@ -974,8 +1251,11 @@ class HarajState extends ChangeNotifier {
     await store.writeAll({
       _Keys.themeMode: themeMode.name,
       _Keys.themePreset: themePresetId,
-      _Keys.backendUrl: paypalBackendUrl,
-      _Keys.appKey: appApiKey,
+      _Keys.themeChosen: themeChosenByUser,
+      _Keys.backendUrl: hasBuiltInBackend ? null : paypalBackendUrl,
+      _Keys.appKey: _envAppKey.isNotEmpty ? null : appApiKey,
+      _Keys.remoteConfig: _remoteConfigJson,
+      _Keys.appliedGrants: jsonEncode(appliedGrantIds.take(2000).toList()),
       _Keys.goldCoins: goldCoins,
       _Keys.paypalOps: totalPaypalOps,
       _Keys.loggedIn: isLoggedIn,
@@ -1784,9 +2064,22 @@ class _MainShellState extends State<MainShell> {
                     Icon(Icons.build_circle_outlined,
                         size: 64, color: context.palette.primary),
                     SizedBox(height: 12),
-                    Text('الموقع في وضع الصيانة حالياً',
+                    Text('التطبيق في وضع الصيانة حالياً',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: 20, fontWeight: FontWeight.bold)),
+                    if (widget.st.maintenanceMessage.isNotEmpty) ...[
+                      SizedBox(height: 8),
+                      Text(widget.st.maintenanceMessage,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: context.palette.muted)),
+                    ],
+                    SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: widget.st.refreshBackend,
+                      icon: Icon(Icons.refresh_rounded),
+                      label: Text('إعادة المحاولة'),
+                    ),
                   ],
                 ),
               ),
@@ -2084,6 +2377,34 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
+        if (st.announcement.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: context.palette.gold.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: context.palette.gold.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.campaign_rounded, color: context.palette.gold),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(st.announcement,
+                          style: TextStyle(
+                              color: context.palette.ink,
+                              fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (st.homeBannerActive)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -2091,8 +2412,10 @@ class HomePage extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               child: Stack(
                 children: [
-                  const NetworkPhoto(
-                    url: AppImages.homeBanner,
+                  NetworkPhoto(
+                    url: st.homeBannerImageUrl.isNotEmpty
+                        ? st.homeBannerImageUrl
+                        : AppImages.homeBanner,
                     height: 145,
                     width: double.infinity,
                   ),
@@ -2119,23 +2442,27 @@ class HomePage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: context.palette.gold,
-                            borderRadius: BorderRadius.circular(8),
+                        if (st.homeBannerBadge.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: context.palette.gold,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(st.homeBannerBadge,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold)),
                           ),
-                          child: const Text('عروض مميزة اليوم',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم',
-                          style: TextStyle(
+                          const SizedBox(height: 8),
+                        ],
+                        Text(
+                          st.homeBannerTitle,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -2867,7 +3194,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       ),
                       icon: const Icon(Icons.chat_rounded),
                     ),
-                    if (!item.isRental) ...[
+                    if (!item.isRental && widget.st.enableShipping) ...[
                       const SizedBox(width: 6),
                       IconButton.outlined(
                         tooltip: 'طلب عربية شحن',
@@ -3641,692 +3968,6 @@ class _KycPageState extends State<KycPage> {
             label: const Text('إرسال للتوثيق'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class AdminPage extends StatefulWidget {
-  final HarajState st;
-  const AdminPage(this.st, {super.key});
-  @override
-  State<AdminPage> createState() => _AdminPageState();
-}
-
-class _AdminPageState extends State<AdminPage> {
-  final newCat = TextEditingController();
-  late final TextEditingController paypalCtrl =
-      TextEditingController(text: widget.st.paypalBackendUrl);
-  late final TextEditingController appKeyCtrl =
-      TextEditingController(text: widget.st.appApiKey);
-  late final TextEditingController adminKeyCtrl =
-      TextEditingController(text: widget.st.adminApiKey);
-  String? _urlError;
-
-  @override
-  void dispose() {
-    newCat.dispose();
-    paypalCtrl.dispose();
-    appKeyCtrl.dispose();
-    adminKeyCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveAndConnect() async {
-    FocusScope.of(context).unfocus();
-    final error = widget.st.setPaypalBackendUrl(paypalCtrl.text);
-    setState(() => _urlError = error);
-    if (error != null) return;
-    paypalCtrl.text = widget.st.paypalBackendUrl;
-    widget.st.setBackendSecurityKeys(
-      appKey: appKeyCtrl.text,
-      adminKey: adminKeyCtrl.text,
-    );
-    if (widget.st.paypalBackendUrl.isEmpty) {
-      showAppSnack(context, 'تم إلغاء ربط السيرفر');
-      return;
-    }
-    final ok = await widget.st.refreshBackend();
-    if (!mounted) return;
-    showAppSnack(
-      context,
-      ok
-          ? 'تم الاتصال بالسيرفر وتحديث الأسعار والباقات'
-          : (widget.st.lastBackendError ?? widget.st.backendMessage),
-      error: !ok,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('لوحة التحكم الشاملة'),
-          bottom: const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              Tab(text: 'التحليل والأجهزة'),
-              Tab(text: 'تحكم بدون كود'),
-              Tab(text: 'توثيق الهويات'),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            ListView(
-              padding: const EdgeInsets.all(14),
-              children: [
-                Card(
-                  child: ListTile(
-                    title: const Text('إجمالي التحميلات'),
-                    trailing: Text(
-                      '${widget.st.totalDownloads}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 18),
-                    ),
-                  ),
-                ),
-                Card(
-                  child: ListTile(
-                    title: const Text('مرات الدخول اليوم'),
-                    trailing: Text(
-                      '${widget.st.dailyLogins}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 18),
-                    ),
-                  ),
-                ),
-                Card(
-                  child: ListTile(
-                    title: const Text('عمليات شحن PayPal'),
-                    trailing: Text(
-                      '${widget.st.totalPaypalOps}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 18),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ...widget.st.telemetry.map(
-                  (u) => Card(
-                    child: ListTile(
-                      title: Text('${u.name} (${u.city})'),
-                      subtitle: Text(
-                        'الهاتف: ${u.device} • دخول: ${u.logins} • شحن: ${u.recharges} (${u.totalSar.toInt()} ر.س) • شراء: ${u.purchases}',
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            ListView(
-              padding: const EdgeInsets.all(14),
-              children: [
-                Card(
-                  color: context.palette.primary.withValues(alpha: 0.08),
-                  child: ListTile(
-                    leading: Icon(Icons.monetization_on_rounded, color: context.palette.primary),
-                    title: const Text('إدارة العملات والأسعار والمنح', style: TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: const Text('تعديل أسعار المزادات والإعلانات، المدة، باقات العملات ومنح المستخدمين'),
-                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                    onTap: () => Navigator.of(context).push(
-                      stateRoute(widget.st, () => AdminEconomyPage(widget.st)),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  title: const Text('تفعيل المزادات'),
-                  value: widget.st.enableAuctions,
-                  onChanged: (v) => widget.st.setConfig(auc: v),
-                ),
-                SwitchListTile(
-                  title: const Text('تفعيل الإيجار والحجز'),
-                  value: widget.st.enableRentals,
-                  onChanged: (v) => widget.st.setConfig(rent: v),
-                ),
-                SwitchListTile(
-                  title: const Text('تفعيل PayPal'),
-                  value: widget.st.enablePayPal,
-                  onChanged: (v) => widget.st.setConfig(pp: v),
-                ),
-                SwitchListTile(
-                  title: const Text('اشتراط التوثيق للمزايدة'),
-                  value: widget.st.requireKycToBid,
-                  onChanged: (v) => widget.st.setConfig(kycBid: v),
-                ),
-                SwitchListTile(
-                  title: const Text('وضع الصيانة الشامل'),
-                  value: widget.st.maintenanceMode,
-                  onChanged: (v) => widget.st.setConfig(maint: v),
-                ),
-                const Divider(),
-                const SizedBox(height: 8),
-                const Text('ربط السيرفر (PayPal Orders v2)',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                _BackendStatusCard(widget.st),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: paypalCtrl,
-                  keyboardType: TextInputType.url,
-                  textDirection: TextDirection.ltr,
-                  decoration: InputDecoration(
-                    labelText: 'رابط السيرفر',
-                    hintText: 'https://your-service.onrender.com',
-                    errorText: _urlError,
-                    prefixIcon: const Icon(Icons.link_rounded),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: appKeyCtrl,
-                  obscureText: true,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(
-                    labelText: 'APP_API_KEY (اختياري)',
-                    hintText: 'مفتاح حماية طلبات التطبيق',
-                    prefixIcon: Icon(Icons.key_rounded),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: adminKeyCtrl,
-                  obscureText: true,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(
-                    labelText: 'ADMIN_API_KEY (اختياري)',
-                    hintText: 'لمزامنة الأسعار — لا يُحفظ على الجهاز',
-                    prefixIcon: Icon(Icons.admin_panel_settings_outlined),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.save_rounded),
-                        label: const Text('حفظ والاتصال'),
-                        onPressed: _saveAndConnect,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.wifi_tethering_rounded),
-                        label: const Text('اختبار الاتصال'),
-                        onPressed: widget.st.backendStatus ==
-                                BackendStatus.checking
-                            ? null
-                            : () async {
-                                final ok =
-                                    await widget.st.checkBackendHealth();
-                                if (!context.mounted) return;
-                                showAppSnack(context, widget.st.backendMessage,
-                                    error: !ok);
-                              },
-                      ),
-                    ),
-                  ],
-                ),
-                const Divider(),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: newCat,
-                        decoration:
-                            const InputDecoration(hintText: 'اسم قسم جديد...'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () {
-                        final name = newCat.text.trim();
-                        if (name.isEmpty) {
-                          showAppSnack(context, 'اكتب اسم القسم أولاً',
-                              error: true);
-                          return;
-                        }
-                        if (widget.st.categories.any((c) => c.name == name)) {
-                          showAppSnack(context, 'هذا القسم موجود مسبقاً',
-                              error: true);
-                          return;
-                        }
-                        widget.st.addCategory(name);
-                        newCat.clear();
-                        showAppSnack(context, 'تمت إضافة قسم «$name»');
-                      },
-                      child: const Text('إضافة قسم'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            ListView(
-              padding: const EdgeInsets.all(14),
-              children: widget.st.kycQueue
-                  .map(
-                    (k) => Card(
-                      child: ListTile(
-                        title: Text(k.userName),
-                        subtitle: Text(
-                            '${k.docType} • ${k.maskedId} • ${k.submittedAt}'),
-                        trailing: k.status == KycStatus.pendingReview
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: Icon(Icons.check_circle,
-                                        color: context.palette.primary),
-                                    onPressed: () =>
-                                        widget.st.reviewKyc(k, true),
-                                  ),
-                                  IconButton(
-                                    icon: Icon(Icons.cancel,
-                                        color: context.palette.danger),
-                                    onPressed: () =>
-                                        widget.st.reviewKyc(k, false),
-                                  ),
-                                ],
-                              )
-                            : Text(k.status == KycStatus.verified
-                                ? 'موثق'
-                                : 'مرفوض'),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BackendStatusCard extends StatelessWidget {
-  final HarajState st;
-  const _BackendStatusCard(this.st);
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final (Color color, IconData icon, String label) = switch (st.backendStatus) {
-      BackendStatus.notConfigured => (p.muted, Icons.link_off_rounded, 'غير مربوط'),
-      BackendStatus.checking => (p.gold, Icons.sync_rounded, 'جاري الفحص'),
-      BackendStatus.online => (p.success, Icons.cloud_done_rounded, 'متصل'),
-      BackendStatus.degraded => (p.gold, Icons.cloud_queue_rounded, 'متصل جزئياً'),
-      BackendStatus.offline => (p.danger, Icons.cloud_off_rounded, 'غير متصل'),
-    };
-    final sync = st.lastSyncAt;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          if (st.backendStatus == BackendStatus.checking)
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: color),
-            )
-          else
-            Icon(icon, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: TextStyle(
-                        color: color, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(st.backendMessage,
-                    style: TextStyle(color: p.ink, fontSize: 12.5)),
-                if (st.isBackendReady)
-                  Text(
-                    switch (st.smsProvider) {
-                      'twilio' => 'رسائل التحقق: Twilio (حقيقية)',
-                      'infobip' => 'رسائل التحقق: Infobip',
-                      'textbee' => 'رسائل التحقق: textbee (من هاتف أندرويد)',
-                      'dev' => 'رسائل التحقق: وضع تجريبي (بدون SMS)',
-                      _ => 'رسائل التحقق: غير مفعّلة على السيرفر',
-                    },
-                    style: TextStyle(color: p.muted, fontSize: 11.5),
-                  ),
-                if (sync != null)
-                  Text(
-                    'آخر مزامنة: ${sync.hour.toString().padLeft(2, '0')}:${sync.minute.toString().padLeft(2, '0')}',
-                    style: TextStyle(color: p.muted, fontSize: 11.5),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AdminEconomyPage extends StatefulWidget {
-  final HarajState st;
-  const AdminEconomyPage(this.st, {super.key});
-  @override
-  State<AdminEconomyPage> createState() => _AdminEconomyPageState();
-}
-
-class _AdminEconomyPageState extends State<AdminEconomyPage> {
-  late final TextEditingController auctionFeeCtrl = TextEditingController(text: '${widget.st.auctionEntryFeeCoins}');
-  late final TextEditingController standardAdCtrl = TextEditingController(text: '${widget.st.standardAdCostCoins}');
-  late final TextEditingController featuredAdCtrl = TextEditingController(text: '${widget.st.featuredAdCostCoins}');
-  late final TextEditingController adDaysCtrl = TextEditingController(text: '${widget.st.adDurationDays}');
-  late final TextEditingController featuredDaysCtrl = TextEditingController(text: '${widget.st.featuredDurationDays}');
-  final recipientCtrl = TextEditingController(text: 'المستخدم الحالي');
-  final grantAmountCtrl = TextEditingController(text: '100');
-  final grantReasonCtrl = TextEditingController(text: 'مكافأة من الإدارة');
-  final List<TextEditingController> pkgCoinsCtrls = [];
-  final List<TextEditingController> pkgPriceCtrls = [];
-  final List<TextEditingController> pkgBadgeCtrls = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _resetPackageControllers();
-  }
-
-  static String _priceText(double v) =>
-      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
-
-  /// يعيد بناء حقول الباقات لتطابق الباقات الحالية (بعد المزامنة مثلاً).
-  void _resetPackageControllers() {
-    final old = [...pkgCoinsCtrls, ...pkgPriceCtrls, ...pkgBadgeCtrls];
-    pkgCoinsCtrls
-      ..clear()
-      ..addAll(widget.st.packages
-          .map((p) => TextEditingController(text: '${p.coins}')));
-    pkgPriceCtrls
-      ..clear()
-      ..addAll(widget.st.packages
-          .map((p) => TextEditingController(text: _priceText(p.priceSar))));
-    pkgBadgeCtrls
-      ..clear()
-      ..addAll(
-          widget.st.packages.map((p) => TextEditingController(text: p.badge)));
-    if (old.isNotEmpty) {
-      // نتخلص من الحقول القديمة بعد انتهاء الإطار الحالي لتجنب استخدامها بعد الإتلاف.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        for (final c in old) {
-          c.dispose();
-        }
-      });
-    }
-  }
-
-  void _reloadPricingFields() {
-    auctionFeeCtrl.text = widget.st.auctionEntryFeeCoins.toString();
-    standardAdCtrl.text = widget.st.standardAdCostCoins.toString();
-    featuredAdCtrl.text = widget.st.featuredAdCostCoins.toString();
-    adDaysCtrl.text = widget.st.adDurationDays.toString();
-    featuredDaysCtrl.text = widget.st.featuredDurationDays.toString();
-  }
-
-  @override
-  void dispose() {
-    auctionFeeCtrl.dispose();
-    standardAdCtrl.dispose();
-    featuredAdCtrl.dispose();
-    adDaysCtrl.dispose();
-    featuredDaysCtrl.dispose();
-    recipientCtrl.dispose();
-    grantAmountCtrl.dispose();
-    grantReasonCtrl.dispose();
-    for (final c in pkgCoinsCtrls) { c.dispose(); }
-    for (final c in pkgPriceCtrls) { c.dispose(); }
-    for (final c in pkgBadgeCtrls) { c.dispose(); }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (pkgCoinsCtrls.length != widget.st.packages.length) {
-      _resetPackageControllers();
-    }
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('إدارة العملات والأسعار والمنح')),
-        body: ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('التحكم بأسعار الإعلانات والمدة والمزادات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    TextField(controller: auctionFeeCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر المشاركة في المزاد (عملة)')),
-                    const SizedBox(height: 8),
-                    TextField(controller: standardAdCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر الإعلان العادي (عملة)')),
-                    const SizedBox(height: 8),
-                    TextField(controller: featuredAdCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر الإعلان المميز (عملة)')),
-                    const SizedBox(height: 8),
-                    TextField(controller: adDaysCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة الإعلان العادي (أيام)')),
-                    const SizedBox(height: 8),
-                    TextField(controller: featuredDaysCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة التمييز (أيام)')),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.save_rounded),
-                        label: const Text('حفظ الإعدادات'),
-                        onPressed: () {
-                          int? read(TextEditingController c, int min) {
-                            final v = int.tryParse(c.text.trim());
-                            return (v == null || v < min) ? null : v;
-                          }
-                          final values = [
-                            read(auctionFeeCtrl, 0),
-                            read(standardAdCtrl, 0),
-                            read(featuredAdCtrl, 0),
-                            read(adDaysCtrl, 1),
-                            read(featuredDaysCtrl, 1),
-                          ];
-                          if (values.any((v) => v == null)) {
-                            showAppSnack(context,
-                                'تحقق من القيم: يجب أن تكون أرقاماً صحيحة (المدة يوم واحد على الأقل)',
-                                error: true);
-                            return;
-                          }
-                          widget.st.updatePricingRules(
-                            auctionFee: values[0],
-                            standardAdCost: values[1],
-                            featuredAdCost: values[2],
-                            adDays: values[3],
-                            featuredDays: values[4],
-                          );
-                          showAppSnack(context, 'تم حفظ إعدادات الأسعار والمدة');
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.cloud_upload_rounded),
-                            label: const Text('مزامنة الأسعار مع السيرفر'),
-                            onPressed: () async {
-                              final ok = await widget.st.pushConfigToBackend();
-                              if (!context.mounted) return;
-                              showAppSnack(
-                                context,
-                                ok
-                                    ? 'تمت مزامنة الأسعار والباقات مع السيرفر بنجاح'
-                                    : 'تعذرت المزامنة: ${widget.st.lastBackendError ?? ''}',
-                                error: !ok,
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.cloud_download_rounded),
-                            label: const Text('سحب الإعدادات من السيرفر'),
-                            onPressed: () async {
-                              final ok = await widget.st.syncConfigFromBackend();
-                              if (!mounted) return;
-                              if (ok) {
-                                setState(() {
-                                  _reloadPricingFields();
-                                  _resetPackageControllers();
-                                });
-                              }
-                              if (!context.mounted) return;
-                              showAppSnack(
-                                context,
-                                ok
-                                    ? 'تم سحب الإعدادات والباقات من السيرفر بنجاح'
-                                    : 'تعذر سحب الإعدادات: ${widget.st.lastBackendError ?? ''}',
-                                error: !ok,
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('إدارة باقات العملات الذهبية', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 10),
-                    ...List.generate(widget.st.packages.length, (i) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(child: TextField(controller: pkgCoinsCtrls[i], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'عملات الباقة ${i + 1}'))),
-                                const SizedBox(width: 8),
-                                Expanded(child: TextField(controller: pkgPriceCtrls[i], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر (ر.س)'))),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Expanded(child: TextField(controller: pkgBadgeCtrls[i], decoration: const InputDecoration(labelText: 'شارة الباقة (اختياري)'))),
-                                const SizedBox(width: 8),
-                                FilledButton(
-                                  onPressed: () {
-                                    final c = int.tryParse(pkgCoinsCtrls[i].text.trim());
-                                    final p = double.tryParse(pkgPriceCtrls[i].text.trim());
-                                    if (c == null || c <= 0 || p == null || p <= 0) {
-                                      showAppSnack(context, 'أدخل عدد عملات وسعراً أكبر من صفر', error: true);
-                                      return;
-                                    }
-                                    final duplicate = widget.st.packages
-                                        .asMap()
-                                        .entries
-                                        .any((e) => e.key != i && e.value.coins == c);
-                                    if (duplicate) {
-                                      showAppSnack(context, 'توجد باقة أخرى بنفس عدد العملات', error: true);
-                                      return;
-                                    }
-                                    widget.st.updateCoinPackage(i, c, p, pkgBadgeCtrls[i].text);
-                                    showAppSnack(context, 'تم تحديث الباقة ${i + 1} — اضغط «مزامنة الأسعار مع السيرفر» لاعتمادها في الدفع');
-                                  },
-                                  child: const Text('حفظ'),
-                                ),
-                              ],
-                            ),
-                            if (i < widget.st.packages.length - 1) const Divider(),
-                          ],
-                        ),
-                      );
-                    }),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('منح عملات ذهبية لمستخدم معين', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      children: ['المستخدم الحالي', widget.st.userName, ...widget.st.telemetry.map((e) => e.name)].toSet().map((name) {
-                        return ActionChip(label: Text(name), onPressed: () => recipientCtrl.text = name);
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(controller: recipientCtrl, decoration: const InputDecoration(labelText: 'اسم المستخدم أو رقم الجوال أو المعرّف')),
-                    const SizedBox(height: 8),
-                    TextField(controller: grantAmountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد العملات المراد منحها')),
-                    const SizedBox(height: 8),
-                    TextField(controller: grantReasonCtrl, decoration: const InputDecoration(labelText: 'سبب المنح')),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.card_giftcard_rounded),
-                        label: const Text('منح العملات الآن'),
-                        onPressed: () {
-                          final amt = int.tryParse(grantAmountCtrl.text.trim()) ?? 0;
-                          if (recipientCtrl.text.trim().isEmpty || amt <= 0 || amt > 1000000) {
-                            showAppSnack(context, 'يرجى إدخال المستلم وعدد عملات صحيح', error: true);
-                            return;
-                          }
-                          widget.st.grantCoinsToUser(recipient: recipientCtrl.text, amount: amt, reason: grantReasonCtrl.text);
-                          showAppSnack(context, 'تم منح $amt عملة لـ ${recipientCtrl.text.trim()}');
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text('سجل المنح الأخيرة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            if (widget.st.coinGrants.isEmpty)
-              const Card(child: ListTile(title: Text('لا توجد منح مسجلة حتى الآن')))
-            else
-              ...widget.st.coinGrants.map((g) {
-                final t = '${g.grantedAt.hour.toString().padLeft(2, '0')}:${g.grantedAt.minute.toString().padLeft(2, '0')}';
-                return Card(
-                  child: ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.card_giftcard_rounded)),
-                    title: Text('${g.recipient} • +${g.amount} عملة'),
-                    subtitle: Text('${g.reason} • الساعة $t'),
-                  ),
-                );
-              }),
-          ],
-        ),
       ),
     );
   }
