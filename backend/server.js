@@ -6,6 +6,13 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { parsePhoneNumberFromString } = require('libphonenumber-js/max');
+const {
+  registerAdminAndRequestRoutes,
+  DEFAULT_APP_CONFIG,
+  DEFAULT_APPEARANCE,
+  DEFAULT_CONTENT,
+} = require('./admin');
+const { registerMarketplaceRoutes } = require('./marketplace');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PAYPAL_MODE = (process.env.PAYPAL_MODE || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox';
@@ -16,7 +23,6 @@ const PAYPAL_BASE_URL =
   PAYPAL_MODE === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
 
 const APP_API_KEY = process.env.APP_API_KEY || '';
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY || '';
 const DATA_FILE_PATH = path.resolve(process.env.DATA_FILE_PATH || './data/store.json');
 
 const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || '')
@@ -37,6 +43,7 @@ const DEFAULT_PRICING_RULES = {
   featuredAdCostCoins: 40,
   adDurationDays: 30,
   featuredDurationDays: 7,
+  bumpCostCoins: 5,
 };
 
 function createDefaultStore() {
@@ -47,6 +54,14 @@ function createDefaultStore() {
     pricingRules: DEFAULT_PRICING_RULES,
     grants: [],
     users: {},
+    appConfig: { ...DEFAULT_APP_CONFIG },
+    appearance: { ...DEFAULT_APPEARANCE },
+    content: JSON.parse(JSON.stringify(DEFAULT_CONTENT)),
+    purchaseRequests: {},
+    shippingRequests: {},
+    auditLog: [],
+    notifications: [],
+    admins: {},
   };
 }
 
@@ -73,6 +88,29 @@ function loadStore() {
       },
       grants: Array.isArray(parsed && parsed.grants) ? parsed.grants : [],
       users: parsed && typeof parsed.users === 'object' && parsed.users ? parsed.users : {},
+      appConfig: {
+        ...DEFAULT_APP_CONFIG,
+        ...(parsed && typeof parsed.appConfig === 'object' ? parsed.appConfig : {}),
+      },
+      purchaseRequests:
+        parsed && typeof parsed.purchaseRequests === 'object' && parsed.purchaseRequests
+          ? parsed.purchaseRequests
+          : {},
+      shippingRequests:
+        parsed && typeof parsed.shippingRequests === 'object' && parsed.shippingRequests
+          ? parsed.shippingRequests
+          : {},
+      auditLog: Array.isArray(parsed && parsed.auditLog) ? parsed.auditLog : [],
+      appearance: {
+        ...DEFAULT_APPEARANCE,
+        ...(parsed && typeof parsed.appearance === 'object' ? parsed.appearance : {}),
+      },
+      content: {
+        ...JSON.parse(JSON.stringify(DEFAULT_CONTENT)),
+        ...(parsed && typeof parsed.content === 'object' ? parsed.content : {}),
+      },
+      notifications: Array.isArray(parsed && parsed.notifications) ? parsed.notifications : [],
+      admins: parsed && typeof parsed.admins === 'object' && parsed.admins ? parsed.admins : {},
     };
   } catch (err) {
     console.error('Failed to load store file, initializing defaults:', err.message);
@@ -105,7 +143,7 @@ app.use(
       }
       return callback(null, false);
     },
-    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-app-key', 'x-admin-key'],
   })
 );
@@ -122,6 +160,25 @@ const apiLimiter = rateLimit({
 
 app.use('/api/', apiLimiter);
 
+// واجهات الإدارة وطلبات المستخدمين (admin.js). الدوال المستخدمة معرّفة لاحقاً في هذا الملف.
+const adminApi = registerAdminAndRequestRoutes(app, {
+  store,
+  saveStore,
+  signToken,
+  verifyToken,
+  requireAppKey,
+  isConfigured,
+  smsProvider,
+  paypalMode: PAYPAL_MODE,
+});
+registerMarketplaceRoutes(app, {
+  store,
+  saveStore,
+  requireAppKey,
+  adminApi,
+  kycSecret: () => SESSION_SECRET,
+});
+
 function safeEqual(provided, expected) {
   if (!expected) return true;
   if (typeof provided !== 'string' || provided.length === 0) return false;
@@ -136,17 +193,6 @@ function requireAppKey(req, res, next) {
   const key = req.headers['x-app-key'];
   if (!safeEqual(String(key || ''), APP_API_KEY)) {
     return res.status(401).json({ error: 'Unauthorized app request.', code: 'UNAUTHORIZED' });
-  }
-  return next();
-}
-
-function requireAdminKey(req, res, next) {
-  if (!ADMIN_API_KEY) {
-    return res.status(503).json({ error: 'ADMIN_API_KEY is not configured on the server.', code: 'ADMIN_NOT_CONFIGURED' });
-  }
-  const key = req.headers['x-admin-key'];
-  if (!safeEqual(String(key || ''), ADMIN_API_KEY)) {
-    return res.status(401).json({ error: 'Unauthorized admin request.', code: 'UNAUTHORIZED' });
   }
   return next();
 }
@@ -330,10 +376,13 @@ app.get('/api/config', requireAppKey, (req, res) => {
     ok: true,
     packages: store.packages,
     pricingRules: store.pricingRules,
+    appConfig: store.appConfig,
+    appearance: store.appearance,
+    content: store.content,
   });
 });
 
-app.put('/api/admin/config', requireAdminKey, (req, res) => {
+app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) => {
   try {
     const body = req.body || {};
 
@@ -371,6 +420,7 @@ app.put('/api/admin/config', requireAdminKey, (req, res) => {
         ['featuredAdCostCoins', 0, 100000],
         ['adDurationDays', 1, 365],
         ['featuredDurationDays', 1, 365],
+        ['bumpCostCoins', 0, 100000],
       ];
       for (const [field, min, max] of fields) {
         if (body.pricingRules[field] !== undefined) {
@@ -417,6 +467,9 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     }
 
     const userId = sanitizeUserId(req.body && req.body.userId);
+    if (store.users[userId] && store.users[userId].banned) {
+      return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+    }
     const customId = `coins_${pkg.coins}|user_${userId}`;
 
     const token = await getAccessToken();
@@ -630,6 +683,13 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
     if (store.orders[orderId]) {
       store.orders[orderId].status = 'COMPLETED';
     }
+    adminApi.notify({
+      title: `تم شحن ${coins} عملة في رصيدك`,
+      body: 'شكراً لك، تمت عملية الدفع عبر PayPal بنجاح.',
+      audience: userId,
+      kind: 'wallet',
+      ref: orderId,
+    });
     recordGrant({
       type: 'CREDIT',
       source: 'capture-order',
@@ -1077,15 +1137,25 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
 
     otpState.delete(e164);
     const userId = userIdForPhone(e164);
+    if (store.users[userId] && store.users[userId].banned) {
+      return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+    }
     const nowIso = new Date().toISOString();
     const existing = store.users[userId] || {};
     store.users[userId] = {
+      ...existing,
       userId,
+      name:
+        String((req.body && req.body.name) || existing.name || '')
+          .replace(/[\u0000-\u001f]/g, ' ')
+          .trim()
+          .slice(0, 80),
       phone: e164,
       country,
       createdAt: existing.createdAt || nowIso,
       verifiedAt: nowIso,
     };
+    if (!existing.createdAt) adminApi.welcomeBonus(userId);
     saveStore(store);
     const token = signToken({
       uid: userId,
@@ -1108,6 +1178,9 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
   const user = store.users[payload.uid];
   if (!user) {
     return res.status(401).json({ error: 'Unknown user.', code: 'SESSION_EXPIRED' });
+  }
+  if (user.banned) {
+    return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
   }
   return res.json({ ok: true, user });
 });
@@ -1185,4 +1258,4 @@ if (require.main === module) {
   process.on('SIGINT', shutdown);
 }
 
-module.exports = { app, sanitizeUserId, parseCustomId, normalizePhone, verifyToken };
+module.exports = { app, store, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

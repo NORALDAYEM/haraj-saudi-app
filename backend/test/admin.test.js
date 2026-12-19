@@ -1,0 +1,252 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraj-admin-'));
+process.env.DATA_FILE_PATH = path.join(tmpDir, 'store.json');
+process.env.APP_API_KEY = 'app-key';
+process.env.SESSION_SECRET = 'admin-test-secret';
+process.env.OTP_DEV_MODE = 'true';
+process.env.ADMIN_USERNAME = 'boss';
+process.env.ADMIN_PASSWORD = 'S3cure!pass';
+delete process.env.TWILIO_ACCOUNT_SID;
+delete process.env.ADMIN_API_KEY;
+
+const { app } = require('../server');
+let server;
+let base;
+
+before(async () => {
+  await new Promise((r) => {
+    server = app.listen(0, r);
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => {
+  server.close();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+const call = (method, p, body, headers = {}) =>
+  fetch(base + p, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-app-key': 'app-key', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+let adminToken;
+let userToken;
+let userId;
+
+async function loginUser(phone) {
+  const sent = await (await call('POST', '/api/auth/otp/send', { phone })).json();
+  const v = await (await call('POST', '/api/auth/otp/verify', { phone, code: sent.devCode, name: 'سعد' })).json();
+  return v;
+}
+
+test('admin endpoints reject anonymous callers', async () => {
+  const res = await call('GET', '/api/admin/overview');
+  assert.equal(res.status, 401);
+});
+
+test('admin login: wrong password, then success', async () => {
+  const bad = await call('POST', '/api/admin/login', { username: 'boss', password: 'nope' });
+  assert.equal(bad.status, 401);
+  assert.equal((await bad.json()).code, 'BAD_CREDENTIALS');
+  const ok = await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' });
+  const data = await ok.json();
+  assert.equal(ok.status, 200);
+  assert.ok(data.token);
+  adminToken = data.token;
+});
+
+test('a user token cannot access admin endpoints', async () => {
+  const v = await loginUser('+966551112233');
+  userToken = v.token;
+  userId = v.userId;
+  const res = await call('GET', '/api/admin/overview', undefined, { Authorization: `Bearer ${userToken}` });
+  assert.equal(res.status, 401);
+});
+
+test('overview, users and app config', async () => {
+  const auth = { Authorization: `Bearer ${adminToken}` };
+  const ov = await (await call('GET', '/api/admin/overview', undefined, auth)).json();
+  assert.equal(ov.users.total, 1);
+  assert.equal(ov.system.smsProvider, 'dev');
+
+  const users = await (await call('GET', '/api/admin/users?q=551112233', undefined, auth)).json();
+  assert.equal(users.total, 1);
+  assert.equal(users.users[0].name, 'سعد');
+
+  const cfg = await call('PUT', '/api/admin/app-config', { maintenanceMode: true, announcement: 'عروض اليوم' }, auth);
+  assert.equal(cfg.status, 200);
+  const pub = await (await call('GET', '/api/config')).json();
+  assert.equal(pub.appConfig.maintenanceMode, true);
+  assert.equal(pub.appConfig.announcement, 'عروض اليوم');
+
+  const bad = await call('PUT', '/api/admin/app-config', { enableAuctions: 'yes' }, auth);
+  assert.equal(bad.status, 400);
+});
+
+test('coin grants appear in the user wallet', async () => {
+  const auth = { Authorization: `Bearer ${adminToken}` };
+  const g = await call('POST', '/api/admin/grants', { userId, coins: 150, reason: 'مكافأة' }, auth);
+  assert.equal(g.status, 200);
+  await call('POST', '/api/admin/grants', { userId, coins: -50 }, auth);
+  const wallet = await (await call('GET', '/api/wallet', undefined, { Authorization: `Bearer ${userToken}` })).json();
+  // 50 هدية ترحيب + 150 منحة - 50 خصم
+  assert.equal(wallet.balance, 150);
+  assert.equal(wallet.transactions.length, 3);
+  assert.ok(wallet.transactions.some((t) => t.type === 'WELCOME'));
+});
+
+test('shipping requests flow from user to admin and back', async () => {
+  const userAuth = { Authorization: `Bearer ${userToken}` };
+  const created = await call(
+    'POST',
+    '/api/requests/shipping',
+    {
+      id: 'sh123',
+      itemTitle: 'كنب',
+      vehicle: 'dyna',
+      dropoff: { lat: 24.71, lng: 46.67, city: 'الرياض' },
+      estimatedCost: 300,
+      helpers: 1,
+    },
+    userAuth
+  );
+  assert.equal(created.status, 200);
+  const missing = await call('POST', '/api/requests/shipping', { id: 'sh124', vehicle: 'dyna' }, userAuth);
+  assert.equal(missing.status, 400);
+
+  const adminAuth = { Authorization: `Bearer ${adminToken}` };
+  const list = await (await call('GET', '/api/admin/requests?kind=shipping', undefined, adminAuth)).json();
+  assert.equal(list.total, 1);
+  const upd = await call(
+    'PATCH',
+    '/api/admin/requests/shipping/sh123',
+    { status: 'assigned', driverName: 'أبو فهد', driverPhone: '0550000000', finalCost: 320 },
+    adminAuth
+  );
+  assert.equal(upd.status, 200);
+  const mine = await (await call('GET', '/api/requests/mine', undefined, userAuth)).json();
+  assert.equal(mine.shipping[0].status, 'assigned');
+  assert.equal(mine.shipping[0].driverName, 'أبو فهد');
+  assert.equal(mine.shipping[0].finalCost, 320);
+});
+
+test('banned users are blocked everywhere', async () => {
+  const adminAuth = { Authorization: `Bearer ${adminToken}` };
+  const ban = await call('POST', `/api/admin/users/${userId}/ban`, { banned: true, reason: 'احتيال' }, adminAuth);
+  assert.equal(ban.status, 200);
+  const me = await call('GET', '/api/auth/me', undefined, { Authorization: `Bearer ${userToken}` });
+  assert.equal(me.status, 403);
+  assert.equal((await me.json()).code, 'USER_BANNED');
+  const req = await call('GET', '/api/requests/mine', undefined, { Authorization: `Bearer ${userToken}` });
+  assert.equal(req.status, 403);
+
+  const audit = await (await call('GET', '/api/admin/audit', undefined, adminAuth)).json();
+  assert.ok(audit.entries.some((e) => e.action === 'user.ban'));
+
+  await call('POST', `/api/admin/users/${userId}/ban`, { banned: false }, adminAuth);
+  const me2 = await call('GET', '/api/auth/me', undefined, { Authorization: `Bearer ${userToken}` });
+  assert.equal(me2.status, 200);
+});
+
+test('admin login locks after repeated failures', async () => {
+  for (let i = 0; i < 5; i++) {
+    await call('POST', '/api/admin/login', { username: 'boss2', password: 'x' });
+  }
+  const locked = await call('POST', '/api/admin/login', { username: 'boss2', password: 'x' });
+  assert.equal(locked.status, 429);
+});
+
+test('dynamic permissions: a support admin cannot change settings', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  const created = await call('POST', '/api/admin/admins', { username: 'sara', password: 'support1', role: 'support' }, owner);
+  assert.equal(created.status, 200);
+  assert.ok((await created.json()).admin.permissions.includes('requests.manage'));
+
+  const login = await (await call('POST', '/api/admin/login', { username: 'sara', password: 'support1' })).json();
+  const sara = { Authorization: `Bearer ${login.token}` };
+  assert.equal((await call('GET', '/api/admin/requests?kind=shipping', undefined, sara)).status, 200);
+  const denied = await call('PUT', '/api/admin/app-config', { maintenanceMode: false }, sara);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, 'FORBIDDEN');
+  assert.equal((await call('GET', '/api/admin/admins', undefined, sara)).status, 403);
+
+  // تخصيص الصلاحيات ديناميكياً
+  const upd = await call('PATCH', '/api/admin/admins/sara', { role: 'custom', permissions: ['settings.edit', 'bogus'] }, owner);
+  const updData = await upd.json();
+  assert.deepEqual(updData.admin.permissions, ['settings.edit']);
+  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: false }, sara)).status, 200);
+
+  // تعطيل الحساب يُبطل رمز الدخول فوراً
+  await call('PATCH', '/api/admin/admins/sara', { active: false }, owner);
+  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: false }, sara)).status, 401);
+});
+
+test('the last owner cannot be demoted or deleted', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  const demote = await call('PATCH', '/api/admin/admins/boss', { role: 'manager' }, owner);
+  assert.equal(demote.status, 409);
+  const del = await call('DELETE', '/api/admin/admins/boss', undefined, owner);
+  assert.equal(del.status, 409);
+});
+
+test('appearance and content are validated and published to the app', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  assert.equal((await call('PUT', '/api/admin/appearance', { defaultPreset: 'pink' }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/appearance', { backgroundImageUrl: 'http://x.com/a.jpg' }, owner)).status, 400);
+  const ok = await call(
+    'PUT',
+    '/api/admin/appearance',
+    { defaultPreset: 'royal', backgroundStyle: 'image', backgroundImageUrl: 'https://example.com/bg.jpg', glassOpacity: 0.6, blurSigma: 18 },
+    owner
+  );
+  assert.equal(ok.status, 200);
+  const content = await call(
+    'PUT',
+    '/api/admin/content',
+    { categories: [{ id: 'cars', name: 'سيارات', icon: 'car' }, { id: 'pets', name: 'حيوانات', icon: 'pets' }], supportWhatsapp: '+966500000000' },
+    owner
+  );
+  assert.equal(content.status, 200);
+  const dup = await call('PUT', '/api/admin/content', { categories: [{ id: 'a!', name: 'x' }] }, owner);
+  assert.equal(dup.status, 400);
+  const pub = await (await call('GET', '/api/config')).json();
+  assert.equal(pub.appearance.defaultPreset, 'royal');
+  assert.equal(pub.content.categories.length, 2);
+  assert.equal(pub.content.supportWhatsapp, '+966500000000');
+});
+
+test('notifications: broadcast, targeted, and on request status changes', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  await call('POST', '/api/admin/notifications', { title: 'عروض الجمعة', body: 'خصم 20%' }, owner);
+  await call('POST', '/api/admin/notifications', { title: 'رسالة خاصة', audience: userId }, owner);
+  const anon = await (await call('GET', '/api/notifications')).json();
+  assert.ok(anon.notifications.some((n) => n.title === 'عروض الجمعة'));
+  assert.ok(!anon.notifications.some((n) => n.title === 'رسالة خاصة'));
+  const mine = await (await call('GET', '/api/notifications', undefined, { Authorization: `Bearer ${userToken}` })).json();
+  assert.ok(mine.notifications.some((n) => n.title === 'رسالة خاصة'));
+  assert.ok(mine.notifications.some((n) => n.title.includes('تم تعيين سائق')));
+  assert.ok(mine.notifications.some((n) => n.kind === 'wallet'));
+});
+
+test('admin can change own password; old token stops working', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  const wrong = await call('POST', '/api/admin/me/password', { currentPassword: 'x', newPassword: 'newpass1' }, owner);
+  assert.equal(wrong.status, 401);
+  const weak = await call('POST', '/api/admin/me/password', { currentPassword: 'S3cure!pass', newPassword: '123' }, owner);
+  assert.equal(weak.status, 400);
+  const ok = await call('POST', '/api/admin/me/password', { currentPassword: 'S3cure!pass', newPassword: 'N3wPass!' }, owner);
+  const data = await ok.json();
+  assert.equal(ok.status, 200);
+  assert.equal((await call('GET', '/api/admin/me', undefined, owner)).status, 401);
+  assert.equal((await call('GET', '/api/admin/me', undefined, { Authorization: `Bearer ${data.token}` })).status, 200);
+  const relog = await call('POST', '/api/admin/login', { username: 'Boss', password: 'N3wPass!' });
+  assert.equal(relog.status, 200);
+  adminToken = data.token;
+});

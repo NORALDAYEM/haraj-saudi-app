@@ -1,0 +1,189 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+
+/// كل الصلاحيات المعروفة مع أسمائها العربية (احتياطية إن لم يرسلها السيرفر).
+const Map<String, String> kPermissionLabels = {
+  'dashboard.view': 'عرض لوحة الإحصائيات',
+  'users.view': 'عرض المستخدمين',
+  'users.ban': 'حظر وفك حظر المستخدمين',
+  'coins.grant': 'منح وخصم العملات',
+  'payments.view': 'عرض المدفوعات',
+  'requests.view': 'عرض طلبات الشراء والشحن',
+  'requests.manage': 'إدارة حالات الطلبات والسائقين',
+  'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
+  'content.edit': 'المحتوى: الأقسام والبنرات ومعلومات الدعم',
+  'appearance.edit': 'المظهر: الثيم والخلفية والشفافية',
+  'notifications.send': 'إرسال الإشعارات',
+  'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
+  'audit.view': 'عرض سجل العمليات',
+  'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
+  'kyc.review': 'مراجعة توثيق الهوية',
+};
+
+class AdminProfile {
+  final String username;
+  final String role;
+  final String roleLabel;
+  final List<String> permissions;
+
+  const AdminProfile({
+    required this.username,
+    required this.role,
+    required this.roleLabel,
+    required this.permissions,
+  });
+
+  bool get isOwner => role == 'owner';
+
+  factory AdminProfile.fromJson(Map<String, dynamic> j) => AdminProfile(
+        username: j['username']?.toString() ?? '',
+        role: j['role']?.toString() ?? 'custom',
+        roleLabel: j['roleLabel']?.toString() ?? '',
+        permissions: (j['permissions'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'username': username,
+        'role': role,
+        'roleLabel': roleLabel,
+        'permissions': permissions,
+      };
+}
+
+/// جلسة المسؤول: رابط السيرفر، رمز الدخول، والصلاحيات.
+class AdminSession extends ChangeNotifier {
+  static const _kUrl = 'admin_base_url';
+  static const _kToken = 'admin_token';
+  static const _kProfile = 'admin_profile';
+  static const _kExpires = 'admin_expires';
+
+  final AdminApi api;
+  AdminProfile? profile;
+  DateTime? expiresAt;
+  SharedPreferences? _prefs;
+
+  AdminSession({String defaultBaseUrl = ''})
+      : api = AdminApi(baseUrl: defaultBaseUrl);
+
+  bool get isLoggedIn =>
+      profile != null &&
+      (api.token ?? '').isNotEmpty &&
+      (expiresAt == null || DateTime.now().isBefore(expiresAt!));
+
+  bool can(String permission) {
+    final p = profile;
+    if (p == null) return false;
+    return p.isOwner || p.permissions.contains(permission);
+  }
+
+  Future<void> restore() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      return;
+    }
+    final prefs = _prefs!;
+    final url = prefs.getString(_kUrl);
+    if (url != null && url.isNotEmpty) api.baseUrl = url;
+    api.token = prefs.getString(_kToken);
+    expiresAt = DateTime.tryParse(prefs.getString(_kExpires) ?? '');
+    final raw = prefs.getString(_kProfile);
+    if (raw != null) {
+      try {
+        profile = AdminProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      } catch (_) {
+        profile = null;
+      }
+    }
+    if (!isLoggedIn) await _clearToken();
+    notifyListeners();
+  }
+
+  Future<void> login({
+    required String baseUrl,
+    required String username,
+    required String password,
+  }) async {
+    api.baseUrl = AdminApi.normalizeBaseUrl(baseUrl);
+    api.token = null;
+    final data = await api.post('/api/admin/login', {
+      'username': username.trim(),
+      'password': password,
+    });
+    await _applyLogin(data);
+  }
+
+  Future<void> _applyLogin(Map<String, dynamic> data) async {
+    final token = data['token']?.toString() ?? '';
+    final admin = data['admin'];
+    if (token.isEmpty || admin is! Map<String, dynamic>) {
+      throw const AdminApiException('رد غير مكتمل من السيرفر.');
+    }
+    api.token = token;
+    profile = AdminProfile.fromJson(admin);
+    expiresAt = DateTime.tryParse(data['expiresAt']?.toString() ?? '');
+    await _save();
+    notifyListeners();
+  }
+
+  /// تحديث الصلاحيات من السيرفر (إن غيّرها مالك آخر).
+  Future<void> refreshProfile() async {
+    final data = await guard(() => api.get('/api/admin/me'));
+    final admin = data['admin'];
+    if (admin is Map<String, dynamic>) {
+      profile = AdminProfile.fromJson(admin);
+      await _save();
+      notifyListeners();
+    }
+  }
+
+  Future<void> changePassword(String current, String next) async {
+    final data = await guard(() => api.post('/api/admin/me/password', {
+          'currentPassword': current,
+          'newPassword': next,
+        }));
+    await _applyLogin(data);
+  }
+
+  Future<void> logout() async {
+    profile = null;
+    expiresAt = null;
+    await _clearToken();
+    notifyListeners();
+  }
+
+  /// يستدعي السيرفر، ويُخرج المسؤول تلقائياً إذا انتهت الجلسة.
+  Future<T> guard<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on AdminApiException catch (e) {
+      if (e.isSessionExpired) await logout();
+      rethrow;
+    }
+  }
+
+  Future<void> _save() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    await prefs.setString(_kUrl, api.baseUrl);
+    await prefs.setString(_kToken, api.token ?? '');
+    await prefs.setString(_kProfile, jsonEncode(profile?.toJson()));
+    await prefs.setString(_kExpires, expiresAt?.toIso8601String() ?? '');
+  }
+
+  Future<void> _clearToken() async {
+    api.token = null;
+    final prefs = _prefs;
+    if (prefs == null) return;
+    await prefs.remove(_kToken);
+    await prefs.remove(_kProfile);
+    await prefs.remove(_kExpires);
+    if (api.baseUrl.isNotEmpty) await prefs.setString(_kUrl, api.baseUrl);
+  }
+}

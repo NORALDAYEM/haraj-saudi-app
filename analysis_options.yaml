@@ -1,0 +1,6 @@
+# تطبيق الإدارة مشروع منفصل له تحليله الخاص داخل admin_app/
+analyzer:
+  exclude:
+    - admin_app/**
+    - backend/**
+    - build/**

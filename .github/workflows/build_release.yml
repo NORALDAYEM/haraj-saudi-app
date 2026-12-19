@@ -18,11 +18,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Flutter (Stable)
         uses: subosito/flutter-action@v2
@@ -134,3 +134,76 @@ jobs:
             --target "$GITHUB_SHA" --title "Haraj Saudi Demo $tag" \
             --notes "Experimental Flutter demo. Payments, login and live services are simulated." \
             --prerelease
+
+  build-admin-app:
+    needs: build-android-release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Create Android project for the admin app
+        working-directory: admin_app
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create --org sa.haraj --project-name haraj_admin --platforms=android .
+            rm -f test/widget_test.dart
+          fi
+          python3 - << 'PY'
+          path = "android/app/src/main/AndroidManifest.xml"
+          s = open(path, encoding="utf-8").read()
+          perm = '<uses-permission android:name="android.permission.INTERNET"/>'
+          if perm not in s:
+              s = s.replace("<application", f"    {perm}\n    <application", 1)
+          s = s.replace('android:label="haraj_admin"', 'android:label="حراج الإدارة"')
+          open(path, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Install packages
+        working-directory: admin_app
+        run: flutter pub get
+
+      - name: Analyze admin app
+        working-directory: admin_app
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test admin app
+        working-directory: admin_app
+        run: flutter test
+
+      - name: Build admin APK
+        working-directory: admin_app
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL"
+
+      - name: Rename admin APK
+        run: cp admin_app/build/app/outputs/flutter-apk/app-release.apk haraj-admin.apk
+
+      - name: Upload admin APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: haraj-admin-apk
+          path: haraj-admin.apk
+          retention-days: 30
+
+      - name: Attach admin APK to the release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "v1.0.0-demo.${{ github.run_number }}" haraj-admin.apk --clobber
+

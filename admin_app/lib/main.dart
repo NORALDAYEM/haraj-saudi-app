@@ -1,0 +1,357 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'api.dart';
+import 'pages/admins.dart';
+import 'pages/dashboard.dart';
+import 'pages/market.dart';
+import 'pages/notifications.dart';
+import 'pages/payments.dart';
+import 'pages/requests.dart';
+import 'pages/settings.dart';
+import 'pages/users.dart';
+import 'session.dart';
+import 'ui.dart';
+
+/// رابط السيرفر الافتراضي يُمرَّر وقت البناء: --dart-define=BACKEND_URL=https://...
+const String kDefaultBackendUrl = String.fromEnvironment('BACKEND_URL');
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final session = AdminSession(defaultBaseUrl: kDefaultBackendUrl);
+  await session.restore();
+  runApp(HarajAdminApp(session: session));
+}
+
+class HarajAdminApp extends StatelessWidget {
+  final AdminSession session;
+  const HarajAdminApp({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'حراج — الإدارة',
+        locale: const Locale('ar', 'SA'),
+        supportedLocales: const [Locale('ar', 'SA'), Locale('en', 'US')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: buildAdminTheme(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────── الدخول ───────────────────────────────
+
+class AdminLoginPage extends StatefulWidget {
+  final AdminSession session;
+  const AdminLoginPage({super.key, required this.session});
+
+  @override
+  State<AdminLoginPage> createState() => _AdminLoginPageState();
+}
+
+class _AdminLoginPageState extends State<AdminLoginPage> {
+  late final TextEditingController urlCtrl =
+      TextEditingController(text: widget.session.api.baseUrl);
+  final userCtrl = TextEditingController();
+  final passCtrl = TextEditingController();
+  bool _busy = false;
+  bool _hide = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    urlCtrl.dispose();
+    userCtrl.dispose();
+    passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    FocusScope.of(context).unfocus();
+    if (userCtrl.text.trim().isEmpty || passCtrl.text.isEmpty) {
+      setState(() => _error = 'أدخل اسم المستخدم وكلمة المرور');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.session.login(
+        baseUrl: urlCtrl.text,
+        username: userCtrl.text,
+        password: passCtrl.text,
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = adminError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF052E2B), AdminColors.bg, Color(0xFF0E1A33)],
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 84,
+                        height: 84,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(26),
+                          gradient: const LinearGradient(
+                            colors: [AdminColors.primary, Color(0xFF065F46)],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AdminColors.primary.withValues(alpha: 0.35),
+                              blurRadius: 30,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(Icons.admin_panel_settings_rounded,
+                            color: Colors.white, size: 44),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text('حراج — الإدارة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 28, fontWeight: FontWeight.w800, color: AdminColors.ink)),
+                    const SizedBox(height: 6),
+                    const Text('لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AdminColors.muted)),
+                    const SizedBox(height: 26),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: AutofillGroup(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextField(
+                                controller: urlCtrl,
+                                keyboardType: TextInputType.url,
+                                textDirection: TextDirection.ltr,
+                                decoration: const InputDecoration(
+                                  labelText: 'رابط السيرفر',
+                                  hintText: 'https://your-service.onrender.com',
+                                  prefixIcon: Icon(Icons.dns_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: userCtrl,
+                                textDirection: TextDirection.ltr,
+                                autofillHints: const [AutofillHints.username],
+                                decoration: const InputDecoration(
+                                  labelText: 'اسم المستخدم',
+                                  prefixIcon: Icon(Icons.person_outline_rounded),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: passCtrl,
+                                obscureText: _hide,
+                                textDirection: TextDirection.ltr,
+                                autofillHints: const [AutofillHints.password],
+                                onSubmitted: (_) => _login(),
+                                decoration: InputDecoration(
+                                  labelText: 'كلمة المرور',
+                                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(_hide
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined),
+                                    onPressed: () => setState(() => _hide = !_hide),
+                                  ),
+                                ),
+                              ),
+                              if (_error != null) ...[
+                                const SizedBox(height: 12),
+                                Text(_error!,
+                                    style: const TextStyle(color: AdminColors.danger)),
+                              ],
+                              const SizedBox(height: 18),
+                              FilledButton.icon(
+                                onPressed: _busy ? null : _login,
+                                icon: _busy
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : const Icon(Icons.login_rounded),
+                                label: Text(_busy ? 'جاري الدخول...' : 'دخول'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'الدخول محمي: يُقفل الحساب مؤقتاً بعد 5 محاولات خاطئة.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AdminColors.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────── الهيكل والتنقل ───────────────────────────
+
+class _Section {
+  final String title;
+  final IconData icon;
+  final String? permission;
+  final Widget Function(AdminSession s) page;
+  const _Section(this.title, this.icon, this.permission, this.page);
+}
+
+final List<_Section> _sections = [
+  _Section('لوحة الإحصائيات', Icons.space_dashboard_rounded, 'dashboard.view',
+      (s) => DashboardPage(session: s)),
+  _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s)),
+  _Section('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
+      (s) => ListingsPage(session: s)),
+  _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
+      (s) => RequestsPage(session: s)),
+  _Section('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
+      (s) => KycReviewPage(session: s)),
+  _Section('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',
+      (s) => PaymentsPage(session: s)),
+  _Section('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s)),
+  _Section('المظهر والثيم', Icons.palette_rounded, 'appearance.edit',
+      (s) => AppearancePage(session: s)),
+  _Section('المحتوى والأقسام', Icons.dashboard_customize_rounded, 'content.edit',
+      (s) => ContentPage(session: s)),
+  _Section('الإشعارات', Icons.notifications_active_rounded, 'notifications.send',
+      (s) => NotificationsPage(session: s)),
+  _Section('المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, 'admins.manage',
+      (s) => AdminsPage(session: s)),
+  _Section('سجل العمليات', Icons.history_rounded, 'audit.view', (s) => AuditPage(session: s)),
+  _Section('حسابي', Icons.account_circle_rounded, null, (s) => AccountPage(session: s)),
+];
+
+class AdminShell extends StatefulWidget {
+  final AdminSession session;
+  const AdminShell({super.key, required this.session});
+
+  @override
+  State<AdminShell> createState() => _AdminShellState();
+}
+
+class _AdminShellState extends State<AdminShell> {
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // تحديث الصلاحيات عند الفتح (قد يكون المالك عدّلها).
+    widget.session.refreshProfile().catchError((Object _) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    final visible = _sections.where((x) => x.permission == null || s.can(x.permission!)).toList();
+    if (_index >= visible.length) _index = 0;
+    final current = visible[_index];
+    final wide = MediaQuery.of(context).size.width >= 900;
+
+    final nav = NavigationDrawer(
+      selectedIndex: _index,
+      onDestinationSelected: (i) {
+        setState(() => _index = i);
+        if (!wide) Navigator.of(context).maybePop();
+      },
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Row(
+            children: [
+              const CircleAvatar(
+                backgroundColor: AdminColors.primary,
+                child: Icon(Icons.shield_rounded, color: Colors.white),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.profile?.username ?? '',
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(s.profile?.roleLabel ?? '',
+                        style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(),
+        for (final sec in visible)
+          NavigationDrawerDestination(icon: Icon(sec.icon), label: Text(sec.title)),
+      ],
+    );
+
+    final body = KeyedSubtree(key: ValueKey(current.title), child: current.page(s));
+    if (wide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SizedBox(width: 290, child: nav),
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: Scaffold(appBar: AppBar(title: Text(current.title)), body: body),
+            ),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(current.title)),
+      drawer: nav,
+      body: body,
+    );
+  }
+}

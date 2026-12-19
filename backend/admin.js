@@ -1,0 +1,1078 @@
+'use strict';
+
+// الإدارة: حسابات المسؤولين بصلاحيات ديناميكية، والتحكم الكامل بالتطبيق
+// (الإعدادات، المحتوى، المظهر، الإشعارات، المستخدمين، العملات، الطلبات).
+// وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
+
+const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
+
+const ADMIN_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const LOGIN_LOCK_AFTER = 5;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+const MIN_PASSWORD_LENGTH = 6;
+
+const PERMISSIONS = {
+  'dashboard.view': 'عرض لوحة الإحصائيات',
+  'users.view': 'عرض المستخدمين',
+  'users.ban': 'حظر وفك حظر المستخدمين',
+  'coins.grant': 'منح وخصم العملات',
+  'payments.view': 'عرض المدفوعات',
+  'requests.view': 'عرض طلبات الشراء والشحن',
+  'requests.manage': 'إدارة حالات الطلبات والسائقين',
+  'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
+  'content.edit': 'المحتوى: الأقسام والبنرات ومعلومات الدعم',
+  'appearance.edit': 'المظهر: الثيم والخلفية والشفافية',
+  'notifications.send': 'إرسال الإشعارات',
+  'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
+  'audit.view': 'عرض سجل العمليات',
+  'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
+  'kyc.review': 'مراجعة توثيق الهوية',
+};
+const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
+
+const ROLE_TEMPLATES = {
+  owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
+  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => p !== 'admins.manage') },
+  support: {
+    label: 'دعم فني',
+    permissions: [
+      'dashboard.view',
+      'users.view',
+      'requests.view',
+      'requests.manage',
+      'notifications.send',
+      'listings.manage',
+      'kyc.review',
+    ],
+  },
+  finance: { label: 'مالية', permissions: ['dashboard.view', 'users.view', 'payments.view', 'coins.grant'] },
+  content: {
+    label: 'محتوى وتسويق',
+    permissions: ['dashboard.view', 'content.edit', 'appearance.edit', 'notifications.send', 'listings.manage'],
+  },
+  custom: { label: 'مخصص', permissions: [] },
+};
+
+const PURCHASE_STATUSES = ['pending', 'accepted', 'rejected', 'cancelled'];
+const SHIPPING_STATUSES = ['pending', 'assigned', 'onTheWay', 'delivered', 'cancelled'];
+const VEHICLES = ['pickup', 'dyna', 'lorry', 'carCarrier'];
+const SCHEDULES = ['now', 'today', 'tomorrow'];
+const PRESETS = ['emerald', 'royal', 'desert', 'burgundy', 'slate'];
+const THEME_MODES = ['light', 'dark', 'system'];
+const BACKGROUNDS = ['gradient', 'image', 'plain'];
+
+const DEFAULT_APP_CONFIG = {
+  enableAuctions: true,
+  enableRentals: true,
+  enablePayPal: true,
+  enableShipping: true,
+  requireKycToBid: false,
+  maintenanceMode: false,
+  maintenanceMessage: '',
+  announcement: '',
+  welcomeBonusCoins: 50,
+};
+
+const DEFAULT_APPEARANCE = {
+  defaultPreset: 'emerald',
+  defaultMode: 'light',
+  allowUserThemeChange: true,
+  backgroundStyle: 'gradient',
+  backgroundImageUrl: '',
+  glassOpacity: 0.72,
+  blurSigma: 14,
+};
+
+const DEFAULT_CONTENT = {
+  categories: [
+    { id: 'furniture', name: 'أثاث', icon: 'chair', active: true, order: 1 },
+    { id: 'rentals', name: 'شقق وغرف', icon: 'apartment', active: true, order: 2 },
+    { id: 'cars', name: 'سيارات', icon: 'car', active: true, order: 3 },
+    { id: 'phones', name: 'هواتف', icon: 'phone', active: true, order: 4 },
+    { id: 'auctions', name: 'مزاد', icon: 'gavel', active: true, order: 5 },
+  ],
+  homeBanner: {
+    active: true,
+    badge: 'عروض مميزة اليوم',
+    title: 'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم',
+    imageUrl: '',
+  },
+  loginBackgroundUrl: '',
+  supportPhone: '',
+  supportWhatsapp: '',
+  termsUrl: '',
+};
+
+const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
+
+function str(value, max = 200) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+function num(value, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+}
+
+function httpsUrl(value) {
+  const v = str(value, 500);
+  if (!v) return '';
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' ? u.toString() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function geo(value) {
+  if (!value || typeof value !== 'object') return null;
+  const lat = num(value.lat, -90, 90);
+  const lng = num(value.lng, -180, 180);
+  if (lat === null || lng === null) return null;
+  const out = { lat, lng };
+  const acc = num(value.acc, 0, 100000);
+  if (acc !== null) out.acc = acc;
+  for (const k of ['district', 'city', 'region', 'country']) {
+    if (value[k]) out[k] = str(value[k], 80);
+  }
+  if (value.at && !Number.isNaN(Date.parse(value.at))) out.at = new Date(value.at).toISOString();
+  return out;
+}
+
+function sha(value) {
+  return crypto.createHash('sha256').update(String(value || ''), 'utf8').digest();
+}
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+function checkPassword(password, admin) {
+  if (!admin || !admin.salt || !admin.hash) return false;
+  const { hash } = hashPassword(password, admin.salt);
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(admin.hash, 'hex'));
+}
+
+function cleanPermissions(list) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.filter((p) => ALL_PERMISSIONS.includes(p)))];
+}
+
+function publicAdmin(a) {
+  return {
+    username: a.username,
+    role: a.role,
+    roleLabel: (ROLE_TEMPLATES[a.role] || ROLE_TEMPLATES.custom).label,
+    permissions: a.role === 'owner' ? ALL_PERMISSIONS : a.permissions,
+    active: a.active !== false,
+    createdAt: a.createdAt,
+    createdBy: a.createdBy || '',
+    lastLoginAt: a.lastLoginAt || null,
+    passwordChangedAt: a.passwordChangedAt || null,
+  };
+}
+
+function registerAdminAndRequestRoutes(app, deps) {
+  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode } = deps;
+
+  store.appConfig = { ...DEFAULT_APP_CONFIG, ...(store.appConfig || {}) };
+  store.appearance = { ...DEFAULT_APPEARANCE, ...(store.appearance || {}) };
+  store.content = { ...DEFAULT_CONTENT, ...(store.content || {}) };
+  store.purchaseRequests = store.purchaseRequests || {};
+  store.shippingRequests = store.shippingRequests || {};
+  store.auditLog = Array.isArray(store.auditLog) ? store.auditLog : [];
+  store.notifications = Array.isArray(store.notifications) ? store.notifications : [];
+  store.admins = store.admins && typeof store.admins === 'object' ? store.admins : {};
+
+  // إنشاء حساب المالك الأول من متغيرات البيئة (مرة واحدة فقط).
+  function bootstrapOwner() {
+    if (Object.keys(store.admins).length > 0) return;
+    const username = str(process.env.ADMIN_USERNAME, 32);
+    const password = String(process.env.ADMIN_PASSWORD || '');
+    if (!username || !password) return;
+    const { salt, hash } = hashPassword(password);
+    store.admins[username.toLowerCase()] = {
+      username,
+      salt,
+      hash,
+      role: 'owner',
+      permissions: ALL_PERMISSIONS,
+      active: true,
+      tokenVersion: 1,
+      createdAt: new Date().toISOString(),
+      createdBy: 'system',
+    };
+    saveStore(store);
+  }
+  bootstrapOwner();
+
+  const startedAt = Date.now();
+  const loginFailures = new Map();
+
+  function audit(req, action, details) {
+    store.auditLog.push({
+      at: new Date().toISOString(),
+      action,
+      by: (req.admin && req.admin.username) || 'system',
+      ip: req.ip,
+      details,
+    });
+    if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
+  }
+
+  function notify({ title, body, audience = 'all', kind = 'admin', ref = null, by = 'system' }) {
+    store.notifications.push({
+      id: 'n' + crypto.randomBytes(8).toString('hex'),
+      title: str(title, 120),
+      body: str(body, 500),
+      audience,
+      kind,
+      ref,
+      by,
+      createdAt: new Date().toISOString(),
+    });
+    if (store.notifications.length > 5000) store.notifications.splice(0, store.notifications.length - 5000);
+  }
+
+  function bearer(req) {
+    const header = String(req.headers.authorization || '');
+    return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  }
+
+  function issueAdminToken(admin) {
+    const expiresAt = Date.now() + ADMIN_TOKEN_TTL_MS;
+    return {
+      token: signToken({
+        role: 'admin',
+        username: admin.username,
+        tv: admin.tokenVersion || 1,
+        iat: Date.now(),
+        exp: expiresAt,
+      }),
+      expiresAt: new Date(expiresAt).toISOString(),
+    };
+  }
+
+  // ─────────────────────────── الصلاحيات ───────────────────────────
+
+  function resolveAdmin(req) {
+    const payload = verifyToken(bearer(req));
+    if (payload && payload.role === 'admin') {
+      const admin = store.admins[String(payload.username || '').toLowerCase()];
+      if (admin && admin.active !== false && (admin.tokenVersion || 1) === payload.tv) {
+        return admin;
+      }
+      return null;
+    }
+    // مفتاح قديم للتوافق: يعطي صلاحيات المالك.
+    const key = process.env.ADMIN_API_KEY || '';
+    const provided = String(req.headers['x-admin-key'] || '');
+    if (key && provided && crypto.timingSafeEqual(sha(provided), sha(key))) {
+      return { username: 'admin-key', role: 'owner', permissions: ALL_PERMISSIONS, active: true };
+    }
+    return null;
+  }
+
+  function hasPerm(admin, perm) {
+    if (!admin) return false;
+    if (admin.role === 'owner') return true;
+    return Array.isArray(admin.permissions) && admin.permissions.includes(perm);
+  }
+
+  function requirePerm(...perms) {
+    return (req, res, next) => {
+      const admin = resolveAdmin(req);
+      if (!admin) {
+        if (Object.keys(store.admins).length === 0 && !process.env.ADMIN_API_KEY) {
+          return res.status(503).json({ error: 'Admin access is not configured.', code: 'ADMIN_NOT_CONFIGURED' });
+        }
+        return res.status(401).json({ error: 'Admin login required.', code: 'UNAUTHORIZED' });
+      }
+      req.admin = admin;
+      if (perms.length && !perms.some((p) => hasPerm(admin, p))) {
+        return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
+      }
+      return next();
+    };
+  }
+
+  function requireUser(req, res, next) {
+    const payload = verifyToken(bearer(req));
+    if (!payload || payload.role === 'admin' || !payload.uid) {
+      return res.status(401).json({ error: 'Login required.', code: 'SESSION_EXPIRED' });
+    }
+    const user = store.users[payload.uid];
+    if (!user) {
+      return res.status(401).json({ error: 'Unknown user.', code: 'SESSION_EXPIRED' });
+    }
+    if (user.banned) {
+      return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+    }
+    req.user = user;
+    return next();
+  }
+
+  function optionalUser(req) {
+    const payload = verifyToken(bearer(req));
+    if (!payload || payload.role === 'admin' || !payload.uid) return null;
+    const user = store.users[payload.uid];
+    return user && !user.banned ? user : null;
+  }
+
+  // ─────────────────────── دخول المسؤول وحسابه ───────────────────────
+
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many login attempts.', code: 'RATE_LIMITED' },
+  });
+
+  app.post('/api/admin/login', loginLimiter, (req, res) => {
+    bootstrapOwner();
+    if (Object.keys(store.admins).length === 0) {
+      return res.status(503).json({ error: 'Admin login is not configured.', code: 'ADMIN_NOT_CONFIGURED' });
+    }
+    const username = str(req.body && req.body.username, 32);
+    const password = String((req.body && req.body.password) || '');
+    const key = username.toLowerCase();
+    const lock = loginFailures.get(key);
+    if (lock && lock.count >= LOGIN_LOCK_AFTER && Date.now() - lock.last < LOGIN_LOCK_MS) {
+      const retryAfterSec = Math.ceil((LOGIN_LOCK_MS - (Date.now() - lock.last)) / 1000);
+      return res.status(429).json({ error: 'Account temporarily locked.', code: 'ADMIN_LOCKED', retryAfterSec });
+    }
+    const admin = store.admins[key];
+    const ok = admin && admin.active !== false && checkPassword(password, admin);
+    if (!ok) {
+      const entry = lock && Date.now() - lock.last < LOGIN_LOCK_MS ? lock : { count: 0, last: 0 };
+      entry.count += 1;
+      entry.last = Date.now();
+      loginFailures.set(key, entry);
+      if (admin && admin.active === false) {
+        return res.status(403).json({ error: 'This admin account is disabled.', code: 'ADMIN_DISABLED' });
+      }
+      return res.status(401).json({ error: 'Wrong username or password.', code: 'BAD_CREDENTIALS' });
+    }
+    loginFailures.delete(key);
+    admin.lastLoginAt = new Date().toISOString();
+    req.admin = admin;
+    audit(req, 'admin.login', {});
+    saveStore(store);
+    return res.json({ ok: true, ...issueAdminToken(admin), admin: publicAdmin(admin) });
+  });
+
+  app.get('/api/admin/me', requirePerm(), (req, res) => {
+    res.json({
+      ok: true,
+      admin: publicAdmin(req.admin),
+      permissionCatalog: PERMISSIONS,
+      roleTemplates: ROLE_TEMPLATES,
+    });
+  });
+
+  app.post('/api/admin/me/password', requirePerm(), (req, res) => {
+    const admin = store.admins[String(req.admin.username).toLowerCase()];
+    if (!admin) {
+      return res.status(400).json({ error: 'Use an admin account to change the password.', code: 'INVALID_INPUT' });
+    }
+    const current = String((req.body && req.body.currentPassword) || '');
+    const next = String((req.body && req.body.newPassword) || '');
+    if (!checkPassword(current, admin)) {
+      return res.status(401).json({ error: 'Current password is wrong.', code: 'BAD_CREDENTIALS' });
+    }
+    if (next.length < MIN_PASSWORD_LENGTH || next.length > 128) {
+      return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, code: 'WEAK_PASSWORD' });
+    }
+    Object.assign(admin, hashPassword(next));
+    admin.tokenVersion = (admin.tokenVersion || 1) + 1;
+    admin.passwordChangedAt = new Date().toISOString();
+    audit(req, 'admin.password.change', {});
+    saveStore(store);
+    return res.json({ ok: true, ...issueAdminToken(admin), admin: publicAdmin(admin) });
+  });
+
+  // ───────────────────── إدارة حسابات المسؤولين ─────────────────────
+
+  function ownersCount() {
+    return Object.values(store.admins).filter((a) => a.role === 'owner' && a.active !== false).length;
+  }
+
+  app.get('/api/admin/admins', requirePerm('admins.manage'), (req, res) => {
+    res.json({
+      ok: true,
+      admins: Object.values(store.admins).map(publicAdmin),
+      permissionCatalog: PERMISSIONS,
+      roleTemplates: ROLE_TEMPLATES,
+    });
+  });
+
+  app.post('/api/admin/admins', requirePerm('admins.manage'), (req, res) => {
+    const username = str(req.body && req.body.username, 32);
+    const password = String((req.body && req.body.password) || '');
+    const role = ROLE_TEMPLATES[req.body && req.body.role] ? req.body.role : 'custom';
+    if (!/^[A-Za-z0-9_.\-\u0600-\u06FF]{3,32}$/.test(username)) {
+      return res.status(400).json({ error: 'Username must be 3–32 letters or digits.', code: 'INVALID_INPUT' });
+    }
+    if (store.admins[username.toLowerCase()]) {
+      return res.status(409).json({ error: 'This username already exists.', code: 'CONFLICT' });
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, code: 'WEAK_PASSWORD' });
+    }
+    if (role === 'owner' && req.admin.role !== 'owner') {
+      return res.status(403).json({ error: 'Only an owner can create owners.', code: 'FORBIDDEN' });
+    }
+    const permissions =
+      role === 'custom' ? cleanPermissions(req.body.permissions) : ROLE_TEMPLATES[role].permissions;
+    const admin = {
+      username,
+      ...hashPassword(password),
+      role,
+      permissions,
+      active: true,
+      tokenVersion: 1,
+      createdAt: new Date().toISOString(),
+      createdBy: req.admin.username,
+    };
+    store.admins[username.toLowerCase()] = admin;
+    audit(req, 'admins.create', { username, role, permissions });
+    saveStore(store);
+    res.json({ ok: true, admin: publicAdmin(admin) });
+  });
+
+  app.patch('/api/admin/admins/:username', requirePerm('admins.manage'), (req, res) => {
+    const admin = store.admins[str(req.params.username, 32).toLowerCase()];
+    if (!admin) return res.status(404).json({ error: 'Admin not found.', code: 'NOT_FOUND' });
+    const body = req.body || {};
+    const isSelf = admin.username.toLowerCase() === String(req.admin.username).toLowerCase();
+    if (admin.role === 'owner' && req.admin.role !== 'owner') {
+      return res.status(403).json({ error: 'Only an owner can change an owner.', code: 'FORBIDDEN' });
+    }
+    if (body.role !== undefined) {
+      if (!ROLE_TEMPLATES[body.role]) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
+      if (body.role === 'owner' && req.admin.role !== 'owner') {
+        return res.status(403).json({ error: 'Only an owner can grant ownership.', code: 'FORBIDDEN' });
+      }
+      if (admin.role === 'owner' && body.role !== 'owner' && ownersCount() <= 1) {
+        return res.status(409).json({ error: 'At least one owner must remain.', code: 'LAST_OWNER' });
+      }
+      admin.role = body.role;
+      if (body.role !== 'custom') admin.permissions = ROLE_TEMPLATES[body.role].permissions;
+    }
+    if (body.permissions !== undefined && admin.role === 'custom') {
+      admin.permissions = cleanPermissions(body.permissions);
+    }
+    if (body.active !== undefined) {
+      if (typeof body.active !== 'boolean') return res.status(400).json({ error: 'active must be boolean.', code: 'INVALID_INPUT' });
+      if (isSelf && body.active === false) {
+        return res.status(409).json({ error: 'You cannot disable your own account.', code: 'CONFLICT' });
+      }
+      if (admin.role === 'owner' && body.active === false && ownersCount() <= 1) {
+        return res.status(409).json({ error: 'At least one owner must remain.', code: 'LAST_OWNER' });
+      }
+      admin.active = body.active;
+      admin.tokenVersion = (admin.tokenVersion || 1) + 1;
+    }
+    if (body.password !== undefined) {
+      const pw = String(body.password);
+      if (pw.length < MIN_PASSWORD_LENGTH) {
+        return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, code: 'WEAK_PASSWORD' });
+      }
+      Object.assign(admin, hashPassword(pw));
+      admin.tokenVersion = (admin.tokenVersion || 1) + 1;
+      admin.passwordChangedAt = new Date().toISOString();
+    }
+    audit(req, 'admins.update', {
+      username: admin.username,
+      role: admin.role,
+      permissions: admin.permissions,
+      active: admin.active,
+      passwordReset: body.password !== undefined,
+    });
+    saveStore(store);
+    res.json({ ok: true, admin: publicAdmin(admin) });
+  });
+
+  app.delete('/api/admin/admins/:username', requirePerm('admins.manage'), (req, res) => {
+    const key = str(req.params.username, 32).toLowerCase();
+    const admin = store.admins[key];
+    if (!admin) return res.status(404).json({ error: 'Admin not found.', code: 'NOT_FOUND' });
+    if (key === String(req.admin.username).toLowerCase()) {
+      return res.status(409).json({ error: 'You cannot delete your own account.', code: 'CONFLICT' });
+    }
+    if (admin.role === 'owner' && (req.admin.role !== 'owner' || ownersCount() <= 1)) {
+      return res.status(409).json({ error: 'Cannot delete this owner.', code: 'LAST_OWNER' });
+    }
+    delete store.admins[key];
+    audit(req, 'admins.delete', { username: admin.username });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  // ─────────────────────────── نظرة عامة ───────────────────────────
+
+  function ledgerFor(userId) {
+    let balance = 0;
+    let credited = 0;
+    for (const g of store.grants) {
+      if (g.userId !== userId) continue;
+      const coins = Number(g.coins) || 0;
+      if (g.type === 'REVOKE' || g.type === 'ADMIN_DEDUCT' || g.type === 'SPEND') balance -= Math.abs(coins);
+      else {
+        balance += coins;
+        credited += coins;
+      }
+    }
+    return { balance, credited };
+  }
+
+  app.get('/api/admin/overview', requirePerm('dashboard.view'), (req, res) => {
+    const users = Object.values(store.users);
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const orders = Object.values(store.orders);
+    const captured = Object.values(store.capturedOrders);
+    const completed = captured.filter((o) => o.status === 'COMPLETED');
+    const revenue = completed.reduce((s, o) => s + (Number(o.amount) || 0), 0);
+    const purchases = Object.values(store.purchaseRequests);
+    const shipping = Object.values(store.shippingRequests);
+    const can = (p) => hasPerm(req.admin, p);
+    res.json({
+      ok: true,
+      users: {
+        total: users.length,
+        banned: users.filter((u) => u.banned).length,
+        newLast7Days: users.filter((u) => Date.parse(u.createdAt) > weekAgo).length,
+      },
+      payments: can('payments.view')
+        ? {
+            ordersCreated: orders.length,
+            completed: completed.length,
+            refundedOrReversed: captured.filter((o) => o.status !== 'COMPLETED').length,
+            revenueUsd: Number(revenue.toFixed(2)),
+            coinsSold: completed.reduce((s, o) => s + (Number(o.coins) || 0), 0),
+          }
+        : null,
+      coins: {
+        adminGranted: store.grants.filter((g) => g.type === 'ADMIN_GRANT').reduce((s, g) => s + (Number(g.coins) || 0), 0),
+        adminDeducted: store.grants.filter((g) => g.type === 'ADMIN_DEDUCT').reduce((s, g) => s + Math.abs(Number(g.coins) || 0), 0),
+      },
+      requests: {
+        purchaseOpen: purchases.filter((r) => r.status === 'pending').length,
+        purchaseTotal: purchases.length,
+        shippingOpen: shipping.filter((r) => !['delivered', 'cancelled'].includes(r.status)).length,
+        shippingTotal: shipping.length,
+      },
+      system: {
+        paypalConfigured: isConfigured(),
+        paypalMode,
+        smsProvider: smsProvider(),
+        uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+        maintenanceMode: store.appConfig.maintenanceMode,
+        admins: Object.keys(store.admins).length,
+      },
+      appConfig: store.appConfig,
+      appearance: store.appearance,
+      content: store.content,
+      pricingRules: store.pricingRules,
+      packages: store.packages,
+      recentAudit: can('audit.view') ? store.auditLog.slice(-10).reverse() : [],
+    });
+  });
+
+  // ─────────────────────────── المستخدمون ───────────────────────────
+
+  app.get('/api/admin/users', requirePerm('users.view'), (req, res) => {
+    const q = str(req.query.q, 64).toLowerCase();
+    const limit = num(req.query.limit, 1, 200) || 50;
+    const offset = num(req.query.offset, 0, 1e9) || 0;
+    const filter = str(req.query.filter, 16);
+    let list = Object.values(store.users);
+    if (q) {
+      list = list.filter(
+        (u) =>
+          String(u.phone).includes(q) ||
+          String(u.userId).toLowerCase().includes(q) ||
+          String(u.name || '').toLowerCase().includes(q)
+      );
+    }
+    if (filter === 'banned') list = list.filter((u) => u.banned);
+    list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const page = list.slice(offset, offset + limit).map((u) => {
+      const ledger = ledgerFor(u.userId);
+      return {
+        ...u,
+        balance: ledger.balance,
+        coinsCredited: ledger.credited,
+        purchaseRequests: Object.values(store.purchaseRequests).filter((r) => r.userId === u.userId).length,
+        shippingRequests: Object.values(store.shippingRequests).filter((r) => r.userId === u.userId).length,
+      };
+    });
+    res.json({ ok: true, total: list.length, users: page });
+  });
+
+  app.post('/api/admin/users/:userId/ban', requirePerm('users.ban'), (req, res) => {
+    const user = store.users[str(req.params.userId, 64)];
+    if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const banned = req.body && req.body.banned === true;
+    user.banned = banned;
+    user.bannedReason = banned ? str(req.body.reason, 200) : '';
+    user.bannedAt = banned ? new Date().toISOString() : null;
+    audit(req, banned ? 'user.ban' : 'user.unban', { userId: user.userId, reason: user.bannedReason });
+    saveStore(store);
+    res.json({ ok: true, user });
+  });
+
+  // ─────────────────────────── العملات ───────────────────────────
+
+  app.get('/api/admin/grants', requirePerm('coins.grant', 'payments.view'), (req, res) => {
+    const userId = str(req.query.userId, 64);
+    const list = store.grants.filter((g) => !userId || g.userId === userId).slice(-500).reverse();
+    res.json({ ok: true, grants: list });
+  });
+
+  app.post('/api/admin/grants', requirePerm('coins.grant'), (req, res) => {
+    const userId = str(req.body && req.body.userId, 64);
+    const coins = num(req.body && req.body.coins, -1000000, 1000000);
+    const reason = str(req.body && req.body.reason, 200);
+    if (!store.users[userId]) {
+      return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    }
+    if (coins === null || !Number.isInteger(coins) || coins === 0) {
+      return res.status(400).json({ error: 'coins must be a non-zero integer.', code: 'INVALID_INPUT' });
+    }
+    const entry = {
+      id: 'g' + crypto.randomBytes(8).toString('hex'),
+      type: coins > 0 ? 'ADMIN_GRANT' : 'ADMIN_DEDUCT',
+      source: 'admin',
+      userId,
+      coins: Math.abs(coins),
+      reason: reason || (coins > 0 ? 'منحة من الإدارة' : 'خصم من الإدارة'),
+      by: req.admin.username,
+      recordedAt: new Date().toISOString(),
+    };
+    store.grants.push(entry);
+    notify({
+      title: coins > 0 ? `أُضيفت ${entry.coins} عملة إلى رصيدك` : `خُصمت ${entry.coins} عملة من رصيدك`,
+      body: entry.reason,
+      audience: userId,
+      kind: 'wallet',
+      ref: entry.id,
+      by: req.admin.username,
+    });
+    audit(req, entry.type === 'ADMIN_GRANT' ? 'coins.grant' : 'coins.deduct', { userId, coins: entry.coins, reason: entry.reason });
+    saveStore(store);
+    res.json({ ok: true, grant: entry, balance: ledgerFor(userId).balance });
+  });
+
+  // ─────────────────────────── المدفوعات ───────────────────────────
+
+  app.get('/api/admin/orders', requirePerm('payments.view'), (req, res) => {
+    const status = str(req.query.status, 20).toUpperCase();
+    const list = Object.values(store.orders).map((o) => {
+      const cap = store.capturedOrders[o.orderId];
+      return { ...o, status: cap ? cap.status : o.status, capturedAt: cap ? cap.capturedAt : null };
+    });
+    for (const cap of Object.values(store.capturedOrders)) {
+      if (!store.orders[cap.orderId]) list.push({ ...cap });
+    }
+    const filtered = status ? list.filter((o) => o.status === status) : list;
+    filtered.sort((a, b) => String(b.createdAt || b.capturedAt).localeCompare(String(a.createdAt || a.capturedAt)));
+    res.json({ ok: true, total: filtered.length, orders: filtered.slice(0, 500) });
+  });
+
+  // ───────────────── الإعدادات والمحتوى والمظهر ─────────────────
+
+  app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
+    const body = req.body || {};
+    const next = { ...store.appConfig };
+    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode']) {
+      if (body[key] !== undefined) {
+        if (typeof body[key] !== 'boolean') {
+          return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });
+        }
+        next[key] = body[key];
+      }
+    }
+    if (body.welcomeBonusCoins !== undefined) {
+      const v = num(body.welcomeBonusCoins, 0, 100000);
+      if (v === null || !Number.isInteger(v)) {
+        return res.status(400).json({ error: 'welcomeBonusCoins must be 0–100000.', code: 'INVALID_CONFIG' });
+      }
+      next.welcomeBonusCoins = v;
+    }
+    if (body.maintenanceMessage !== undefined) next.maintenanceMessage = str(body.maintenanceMessage, 300);
+    if (body.announcement !== undefined) next.announcement = str(body.announcement, 300);
+    store.appConfig = next;
+    audit(req, 'app-config.update', next);
+    saveStore(store);
+    res.json({ ok: true, appConfig: store.appConfig });
+  });
+
+  app.put('/api/admin/appearance', requirePerm('appearance.edit'), (req, res) => {
+    const body = req.body || {};
+    const next = { ...store.appearance };
+    if (body.defaultPreset !== undefined) {
+      if (!PRESETS.includes(body.defaultPreset)) return res.status(400).json({ error: 'Invalid preset.', code: 'INVALID_CONFIG' });
+      next.defaultPreset = body.defaultPreset;
+    }
+    if (body.defaultMode !== undefined) {
+      if (!THEME_MODES.includes(body.defaultMode)) return res.status(400).json({ error: 'Invalid mode.', code: 'INVALID_CONFIG' });
+      next.defaultMode = body.defaultMode;
+    }
+    if (body.allowUserThemeChange !== undefined) {
+      if (typeof body.allowUserThemeChange !== 'boolean') return res.status(400).json({ error: 'Invalid value.', code: 'INVALID_CONFIG' });
+      next.allowUserThemeChange = body.allowUserThemeChange;
+    }
+    if (body.backgroundStyle !== undefined) {
+      if (!BACKGROUNDS.includes(body.backgroundStyle)) return res.status(400).json({ error: 'Invalid background.', code: 'INVALID_CONFIG' });
+      next.backgroundStyle = body.backgroundStyle;
+    }
+    if (body.backgroundImageUrl !== undefined) {
+      const url = httpsUrl(body.backgroundImageUrl);
+      if (url === null) return res.status(400).json({ error: 'Image URL must start with https://', code: 'INVALID_CONFIG' });
+      next.backgroundImageUrl = url;
+    }
+    if (body.glassOpacity !== undefined) {
+      const v = num(body.glassOpacity, 0.2, 1);
+      if (v === null) return res.status(400).json({ error: 'glassOpacity must be 0.2–1.', code: 'INVALID_CONFIG' });
+      next.glassOpacity = v;
+    }
+    if (body.blurSigma !== undefined) {
+      const v = num(body.blurSigma, 0, 30);
+      if (v === null) return res.status(400).json({ error: 'blurSigma must be 0–30.', code: 'INVALID_CONFIG' });
+      next.blurSigma = v;
+    }
+    store.appearance = next;
+    audit(req, 'appearance.update', next);
+    saveStore(store);
+    res.json({ ok: true, appearance: store.appearance });
+  });
+
+  app.put('/api/admin/content', requirePerm('content.edit'), (req, res) => {
+    const body = req.body || {};
+    const next = JSON.parse(JSON.stringify(store.content));
+    if (body.categories !== undefined) {
+      if (!Array.isArray(body.categories) || body.categories.length > 40) {
+        return res.status(400).json({ error: 'categories must be a list (max 40).', code: 'INVALID_CONFIG' });
+      }
+      const seen = new Set();
+      const cats = [];
+      for (const [i, c] of body.categories.entries()) {
+        const id = str(c && c.id, 32);
+        const name = str(c && c.name, 40);
+        if (!/^[a-z0-9_]{2,32}$/.test(id) || !name || seen.has(id)) {
+          return res.status(400).json({ error: `Invalid category at position ${i + 1}.`, code: 'INVALID_CONFIG' });
+        }
+        seen.add(id);
+        cats.push({
+          id,
+          name,
+          icon: ICONS.includes(c.icon) ? c.icon : 'label',
+          active: c.active !== false,
+          order: num(c.order, 0, 1000) ?? i + 1,
+        });
+      }
+      next.categories = cats.sort((a, b) => a.order - b.order);
+    }
+    if (body.homeBanner !== undefined) {
+      const b = body.homeBanner || {};
+      const url = httpsUrl(b.imageUrl);
+      if (url === null) return res.status(400).json({ error: 'Banner image URL must start with https://', code: 'INVALID_CONFIG' });
+      next.homeBanner = {
+        active: b.active !== false,
+        badge: str(b.badge, 40),
+        title: str(b.title, 160),
+        imageUrl: url,
+      };
+    }
+    for (const key of ['loginBackgroundUrl', 'termsUrl']) {
+      if (body[key] !== undefined) {
+        const url = httpsUrl(body[key]);
+        if (url === null) return res.status(400).json({ error: `${key} must start with https://`, code: 'INVALID_CONFIG' });
+        next[key] = url;
+      }
+    }
+    for (const key of ['supportPhone', 'supportWhatsapp']) {
+      if (body[key] !== undefined) next[key] = str(body[key], 32);
+    }
+    store.content = next;
+    audit(req, 'content.update', { keys: Object.keys(body) });
+    saveStore(store);
+    res.json({ ok: true, content: store.content });
+  });
+
+  // ─────────────────────────── الإشعارات ───────────────────────────
+
+  app.post('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {
+    const title = str(req.body && req.body.title, 120);
+    const body = str(req.body && req.body.body, 500);
+    const audience = str(req.body && req.body.audience, 64) || 'all';
+    if (!title) return res.status(400).json({ error: 'Title is required.', code: 'INVALID_INPUT' });
+    if (audience !== 'all' && !store.users[audience]) {
+      return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    }
+    notify({ title, body, audience, kind: 'admin', by: req.admin.username });
+    audit(req, 'notifications.send', { title, audience });
+    saveStore(store);
+    res.json({ ok: true, notification: store.notifications[store.notifications.length - 1] });
+  });
+
+  app.get('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {
+    res.json({ ok: true, notifications: store.notifications.slice(-300).reverse() });
+  });
+
+  app.get('/api/notifications', requireAppKey, (req, res) => {
+    const user = optionalUser(req);
+    const since = Date.parse(String(req.query.since || '')) || 0;
+    const list = store.notifications
+      .filter((n) => n.audience === 'all' || (user && n.audience === user.userId))
+      .filter((n) => Date.parse(n.createdAt) > since)
+      .slice(-100)
+      .reverse();
+    res.json({ ok: true, notifications: list });
+  });
+
+  // ─────────────────────── طلبات الشراء والشحن ───────────────────────
+
+  function collection(kind) {
+    if (kind === 'purchase') return store.purchaseRequests;
+    if (kind === 'shipping') return store.shippingRequests;
+    return null;
+  }
+
+  function sanitizeRequest(kind, body, user) {
+    const id = str(body.id, 64);
+    if (!/^[A-Za-z0-9_-]{3,64}$/.test(id)) return { error: 'Invalid request id.' };
+    const base = {
+      id,
+      kind,
+      userId: user.userId,
+      phone: user.phone,
+      userName: user.name || '',
+      createdAt: Number.isNaN(Date.parse(body.createdAt)) ? new Date().toISOString() : new Date(body.createdAt).toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    if (kind === 'purchase') {
+      const location = geo(body.location);
+      const offerPrice = num(body.offerPrice, 1, 1e9);
+      if (!location) return { error: 'Location is required.' };
+      if (offerPrice === null) return { error: 'Invalid offer price.' };
+      return {
+        value: {
+          ...base,
+          listingId: str(body.listingId, 64),
+          listingTitle: str(body.listingTitle, 150),
+          sellerName: str(body.sellerName, 80),
+          listedPrice: num(body.listedPrice, 0, 1e9) || 0,
+          offerPrice,
+          note: str(body.note, 300),
+          location,
+          shippingRequestId: body.shippingRequestId ? str(body.shippingRequestId, 64) : null,
+          status: 'pending',
+          adminNote: '',
+        },
+      };
+    }
+    if (!store.appConfig.enableShipping) return { error: 'Shipping is currently disabled.' };
+    const dropoff = geo(body.dropoff);
+    if (!dropoff) return { error: 'Drop-off location is required.' };
+    const vehicle = VEHICLES.includes(body.vehicle) ? body.vehicle : null;
+    if (!vehicle) return { error: 'Invalid vehicle type.' };
+    return {
+      value: {
+        ...base,
+        listingId: body.listingId ? str(body.listingId, 64) : null,
+        itemTitle: str(body.itemTitle, 150),
+        vehicle,
+        pickup: geo(body.pickup),
+        pickupLabel: str(body.pickupLabel, 150),
+        dropoff,
+        distanceKm: num(body.distanceKm, 0, 5000),
+        estimatedCost: num(body.estimatedCost, 0, 1e7) || 0,
+        schedule: SCHEDULES.includes(body.schedule) ? body.schedule : 'now',
+        helpers: num(body.helpers, 0, 4) || 0,
+        note: str(body.note, 300),
+        contactPhone: user.phone,
+        status: 'pending',
+        driverName: '',
+        driverPhone: '',
+        finalCost: null,
+        adminNote: '',
+      },
+    };
+  }
+
+  app.post('/api/requests/:kind', requireAppKey, requireUser, (req, res) => {
+    const kind = req.params.kind;
+    const coll = collection(kind);
+    if (!coll) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    const result = sanitizeRequest(kind, req.body || {}, req.user);
+    if (result.error) return res.status(400).json({ error: result.error, code: 'INVALID_INPUT' });
+    const existing = coll[result.value.id];
+    if (existing) {
+      if (existing.userId !== req.user.userId) {
+        return res.status(409).json({ error: 'Request id conflict.', code: 'CONFLICT' });
+      }
+      return res.json({ ok: true, request: existing, duplicate: true });
+    }
+    const userOpen = Object.values(coll).filter((r) => r.userId === req.user.userId && r.status === 'pending').length;
+    if (userOpen >= 30) {
+      return res.status(429).json({ error: 'Too many open requests.', code: 'RATE_LIMITED' });
+    }
+    coll[result.value.id] = result.value;
+    saveStore(store);
+    return res.json({ ok: true, request: result.value });
+  });
+
+  app.post('/api/requests/:kind/:id/cancel', requireAppKey, requireUser, (req, res) => {
+    const coll = collection(req.params.kind);
+    const item = coll && coll[str(req.params.id, 64)];
+    if (!item || item.userId !== req.user.userId) {
+      return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    }
+    if (['delivered', 'cancelled', 'rejected'].includes(item.status)) {
+      return res.status(409).json({ error: 'Request can no longer be cancelled.', code: 'CONFLICT' });
+    }
+    item.status = 'cancelled';
+    item.updatedAt = new Date().toISOString();
+    saveStore(store);
+    return res.json({ ok: true, request: item });
+  });
+
+  app.get('/api/requests/mine', requireAppKey, requireUser, (req, res) => {
+    const mine = (coll) => Object.values(coll).filter((r) => r.userId === req.user.userId);
+    res.json({ ok: true, purchase: mine(store.purchaseRequests), shipping: mine(store.shippingRequests) });
+  });
+
+  app.get('/api/wallet', requireAppKey, requireUser, (req, res) => {
+    const txs = store.grants.filter((g) => g.userId === req.user.userId).slice(-200);
+    res.json({ ok: true, balance: ledgerFor(req.user.userId).balance, transactions: txs });
+  });
+
+  app.get('/api/admin/requests', requirePerm('requests.view'), (req, res) => {
+    const kind = str(req.query.kind, 16) || 'shipping';
+    const coll = collection(kind);
+    if (!coll) return res.status(400).json({ error: 'kind must be purchase or shipping.', code: 'INVALID_INPUT' });
+    const status = str(req.query.status, 16);
+    let list = Object.values(coll);
+    if (status) list = list.filter((r) => r.status === status);
+    list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    res.json({ ok: true, total: list.length, requests: list.slice(0, 500) });
+  });
+
+  const STATUS_TEXT = {
+    accepted: 'قُبل طلب الشراء',
+    rejected: 'رُفض طلب الشراء',
+    assigned: 'تم تعيين سائق لطلب الشحن',
+    onTheWay: 'السائق في الطريق إليك',
+    delivered: 'تم توصيل الشحنة',
+    cancelled: 'أُلغي الطلب',
+  };
+
+  app.patch('/api/admin/requests/:kind/:id', requirePerm('requests.manage'), (req, res) => {
+    const kind = req.params.kind;
+    const coll = collection(kind);
+    const item = coll && coll[str(req.params.id, 64)];
+    if (!item) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    const body = req.body || {};
+    const allowed = kind === 'purchase' ? PURCHASE_STATUSES : SHIPPING_STATUSES;
+    const before = item.status;
+    if (body.status !== undefined) {
+      if (!allowed.includes(body.status)) {
+        return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+      }
+      item.status = body.status;
+    }
+    if (kind === 'shipping') {
+      if (body.driverName !== undefined) item.driverName = str(body.driverName, 80);
+      if (body.driverPhone !== undefined) item.driverPhone = str(body.driverPhone, 32);
+      if (body.finalCost !== undefined) {
+        const cost = body.finalCost === null ? null : num(body.finalCost, 0, 1e7);
+        if (body.finalCost !== null && cost === null) {
+          return res.status(400).json({ error: 'Invalid final cost.', code: 'INVALID_INPUT' });
+        }
+        item.finalCost = cost;
+      }
+    }
+    if (body.adminNote !== undefined) item.adminNote = str(body.adminNote, 300);
+    item.updatedAt = new Date().toISOString();
+    if (item.status !== before && STATUS_TEXT[item.status]) {
+      const title = item.listingTitle || item.itemTitle || '';
+      notify({
+        title: STATUS_TEXT[item.status],
+        body:
+          title +
+          (item.driverName ? ` • السائق: ${item.driverName}${item.driverPhone ? ' ' + item.driverPhone : ''}` : '') +
+          (item.adminNote ? ` • ${item.adminNote}` : ''),
+        audience: item.userId,
+        kind,
+        ref: item.id,
+        by: req.admin.username,
+      });
+    }
+    audit(req, `request.${kind}.update`, { id: item.id, status: item.status });
+    saveStore(store);
+    return res.json({ ok: true, request: item });
+  });
+
+  app.get('/api/admin/audit', requirePerm('audit.view'), (req, res) => {
+    res.json({ ok: true, entries: store.auditLog.slice(-500).reverse() });
+  });
+
+  /// يمنح هدية الترحيب مرة واحدة لكل مستخدم جديد.
+  function welcomeBonus(userId) {
+    const coins = Number(store.appConfig.welcomeBonusCoins) || 0;
+    if (coins <= 0 || store.grants.some((g) => g.userId === userId && g.type === 'WELCOME')) return;
+    store.grants.push({
+      id: 'g' + crypto.randomBytes(8).toString('hex'),
+      type: 'WELCOME',
+      source: 'system',
+      userId,
+      coins,
+      reason: 'هدية الترحيب',
+      recordedAt: new Date().toISOString(),
+    });
+  }
+
+  /// يخصم عملات من محفظة المستخدم على السيرفر. يعيد null عند نقص الرصيد.
+  function spend(userId, coins, reason, ref = null) {
+    const amount = Math.max(0, Math.round(Number(coins) || 0));
+    if (amount === 0) return { id: null, coins: 0 };
+    if (ledgerFor(userId).balance < amount) return null;
+    const entry = {
+      id: 'g' + crypto.randomBytes(8).toString('hex'),
+      type: 'SPEND',
+      source: 'app',
+      userId,
+      coins: amount,
+      reason: str(reason, 200),
+      ref,
+      recordedAt: new Date().toISOString(),
+    };
+    store.grants.push(entry);
+    return entry;
+  }
+
+  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus };
+}
+
+module.exports = {
+  registerAdminAndRequestRoutes,
+  str,
+  num,
+  geo,
+  httpsUrl,
+  DEFAULT_APP_CONFIG,
+  DEFAULT_APPEARANCE,
+  DEFAULT_CONTENT,
+  PERMISSIONS,
+  ROLE_TEMPLATES,
+};
