@@ -13,8 +13,16 @@ delete process.env.TWILIO_ACCOUNT_SID;
 
 const realFetch = global.fetch;
 const twilioCalls = [];
+const textbeeCalls = [];
 global.fetch = async (url, options) => {
   const u = String(url);
+  if (u.includes('api.textbee.dev')) {
+    textbeeCalls.push({ url: u, headers: options.headers, body: JSON.parse(options.body) });
+    return new Response(JSON.stringify({ data: { success: true } }), {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   if (!u.includes('verify.twilio.com')) return realFetch(url, options);
   twilioCalls.push({ url: u, body: String(options.body) });
   const params = new URLSearchParams(String(options.body));
@@ -142,5 +150,31 @@ test('verification is refused when no SMS provider is configured', async () => {
     assert.equal((await res.json()).code, 'SMS_NOT_CONFIGURED');
   } finally {
     process.env.OTP_DEV_MODE = 'true';
+  }
+});
+
+test('textbee provider sends our own code from the Android gateway', async () => {
+  process.env.TEXTBEE_API_KEY = 'tb-key';
+  process.env.TEXTBEE_DEVICE_ID = 'dev1';
+  try {
+    const health = await realFetch(base + '/health');
+    assert.equal((await health.json()).smsProvider, 'textbee');
+
+    const sent = await post('/api/auth/otp/send', { phone: '+971501234567' });
+    const s = await sent.json();
+    assert.equal(sent.status, 200);
+    assert.equal(s.devCode, undefined);
+    const call = textbeeCalls[textbeeCalls.length - 1];
+    assert.ok(call.url.endsWith('/devices/dev1/send-sms'));
+    assert.equal(call.headers['x-api-key'], 'tb-key');
+    assert.deepEqual(call.body.recipients, ['+971501234567']);
+    const code = call.body.message.match(/\d{6}/)[0];
+
+    const ok = await post('/api/auth/otp/verify', { phone: '+971501234567', code });
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).verified, true);
+  } finally {
+    delete process.env.TEXTBEE_API_KEY;
+    delete process.env.TEXTBEE_DEVICE_ID;
   }
 });

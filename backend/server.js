@@ -777,14 +777,49 @@ function twilioConfig() {
   return sid && token && service ? { sid, token, service } : null;
 }
 
+// textbee.dev: يرسل الرسائل من هاتف أندرويد خاص بك (خطة مجانية محدودة)
+function textbeeConfig() {
+  const apiKey = process.env.TEXTBEE_API_KEY || '';
+  const deviceId = process.env.TEXTBEE_DEVICE_ID || '';
+  return apiKey ? { apiKey, deviceId } : null;
+}
+
 function otpDevMode() {
-  return !twilioConfig() && String(process.env.OTP_DEV_MODE || '').toLowerCase() === 'true';
+  return (
+    !twilioConfig() &&
+    !textbeeConfig() &&
+    String(process.env.OTP_DEV_MODE || '').toLowerCase() === 'true'
+  );
 }
 
 function smsProvider() {
   if (twilioConfig()) return 'twilio';
+  if (textbeeConfig()) return 'textbee';
   if (otpDevMode()) return 'dev';
   return 'none';
+}
+
+async function sendTextbeeSms(to, message) {
+  const cfg = textbeeConfig();
+  const url = cfg.deviceId
+    ? `https://api.textbee.dev/api/v1/gateway/devices/${encodeURIComponent(cfg.deviceId)}/send-sms`
+    : 'https://api.textbee.dev/api/v1/gateway/send-sms';
+  const res = await timedFetch(
+    url,
+    {
+      method: 'POST',
+      headers: { 'x-api-key': cfg.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipients: [to], message }),
+    },
+    'SMS'
+  );
+  if (!res.ok) {
+    console.error('textbee send failed:', res.status);
+    if (res.status === 429) {
+      throw new HttpError(429, 'OTP_TOO_MANY_SENDS', 'SMS daily limit reached.');
+    }
+    throw new HttpError(502, 'SMS_SEND_FAILED', 'Failed to send verification SMS.');
+  }
 }
 
 function normalizePhone(rawPhone, rawCountry) {
@@ -902,10 +937,19 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
         return res.status(502).json({ error: 'Failed to send verification SMS.', code: 'SMS_SEND_FAILED' });
       }
     } else {
-      devCode = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-      state.devCode = devCode;
+      // رمز يولّده السيرفر نفسه (textbee أو الوضع التجريبي)
+      const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+      if (provider === 'textbee') {
+        await sendTextbeeSms(
+          e164,
+          `رمز التحقق في حراج السعودية: ${code}\nلا تشاركه مع أحد. صالح 10 دقائق.`
+        );
+      } else {
+        devCode = code;
+        console.log(`[OTP_DEV_MODE] code for ${e164}: ${code}`);
+      }
+      state.devCode = code;
       state.devExpiresAt = now + OTP_TTL_SECONDS * 1000;
-      console.log(`[OTP_DEV_MODE] code for ${e164}: ${devCode}`);
     }
     state.sends.push(now);
     state.attempts = 0;

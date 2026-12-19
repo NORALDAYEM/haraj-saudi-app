@@ -3772,6 +3772,7 @@ class _BackendStatusCard extends StatelessWidget {
                   Text(
                     switch (st.smsProvider) {
                       'twilio' => 'رسائل التحقق: Twilio (حقيقية)',
+                      'textbee' => 'رسائل التحقق: textbee (من هاتف أندرويد)',
                       'dev' => 'رسائل التحقق: وضع تجريبي (بدون SMS)',
                       _ => 'رسائل التحقق: غير مفعّلة على السيرفر',
                     },
