@@ -26,6 +26,10 @@ Map<String, dynamic> remote({
         'videoMode': 'optional',
         'maxVideoMB': 30,
         'maxVideoSeconds': 45,
+        'passwordLogin': false,
+        'kycEnabled': true,
+        'kycDocumentPhoto': 'optional',
+        'kycSelfieVideo': 'required',
       },
       'appearance': {
         'defaultPreset': preset,
@@ -73,6 +77,23 @@ void main() {
     expect(st.videoMode, 'optional');
     expect(st.maxVideoMB, 30);
     expect(st.maxVideoSeconds, 45);
+  });
+
+  test('admin controls password login and KYC attachments', () {
+    final st = HarajState();
+    expect(st.passwordLogin, isTrue);
+    expect(st.kycDocumentPhoto, 'required');
+    st.applyRemoteConfig(remote());
+    expect(st.passwordLogin, isFalse);
+    expect(st.kycEnabled, isTrue);
+    expect(st.kycDocumentPhoto, 'optional');
+    expect(st.kycSelfieVideo, 'required');
+    // بدون جلسة حقيقية لا تُطلب كلمة مرور.
+    expect(st.mustSetPassword, isFalse);
+    st.startPasswordReset();
+    expect(st.passwordResetPending, isTrue);
+    st.cancelPasswordReset();
+    expect(st.passwordResetPending, isFalse);
   });
 
   test('chat threads split into ongoing and previous', () {

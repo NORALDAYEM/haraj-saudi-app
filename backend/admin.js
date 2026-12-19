@@ -78,6 +78,11 @@ const DEFAULT_APP_CONFIG = {
   videoMode: 'required', // required | optional | off
   maxVideoMB: 25,
   maxVideoSeconds: 60,
+  // الدخول والتوثيق
+  passwordLogin: true,
+  kycEnabled: true,
+  kycDocumentPhoto: 'required', // required | optional | off
+  kycSelfieVideo: 'optional', // required | optional | off
 };
 
 const VIDEO_MODES = ['required', 'optional', 'off'];
@@ -166,6 +171,13 @@ function checkPassword(password, admin) {
   if (!admin || !admin.salt || !admin.hash) return false;
   const { hash } = hashPassword(password, admin.salt);
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(admin.hash, 'hex'));
+}
+
+/** بيانات المستخدم بدون أي أسرار (بصمة كلمة المرور). */
+function publicUserRecord(u) {
+  if (!u) return u;
+  const { pw, ...rest } = u;
+  return { ...rest, hasPassword: Boolean(pw && pw.hash) };
 }
 
 function cleanPermissions(list) {
@@ -723,7 +735,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const page = list.slice(offset, offset + limit).map((u) => {
       const ledger = ledgerFor(u.userId);
       return {
-        ...u,
+        ...publicUserRecord(u),
         balance: ledger.balance,
         coinsCredited: ledger.credited,
         purchaseRequests: Object.values(store.purchaseRequests).filter((r) => r.userId === u.userId).length,
@@ -742,7 +754,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     user.bannedAt = banned ? new Date().toISOString() : null;
     audit(req, banned ? 'user.ban' : 'user.unban', { userId: user.userId, reason: user.bannedReason });
     saveStore(store);
-    res.json({ ok: true, user });
+    res.json({ ok: true, user: publicUserRecord(user) });
   });
 
   // ─────────────────────────── العملات ───────────────────────────
@@ -808,7 +820,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
     const body = req.body || {};
     const next = { ...store.appConfig };
-    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode']) {
+    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled']) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
           return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });
@@ -844,6 +856,13 @@ function registerAdminAndRequestRoutes(app, deps) {
         return res.status(400).json({ error: 'videoMode must be required, optional or off.', code: 'INVALID_CONFIG' });
       }
       next.videoMode = body.videoMode;
+    }
+    for (const key of ['kycDocumentPhoto', 'kycSelfieVideo']) {
+      if (body[key] === undefined) continue;
+      if (!VIDEO_MODES.includes(body[key])) {
+        return res.status(400).json({ error: `${key} must be required, optional or off.`, code: 'INVALID_CONFIG' });
+      }
+      next[key] = body[key];
     }
     if (next.minPhotos > next.maxPhotos) {
       return res.status(400).json({ error: 'minPhotos cannot exceed maxPhotos.', code: 'INVALID_CONFIG' });
@@ -1199,11 +1218,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     return entry;
   }
 
-  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus };
+  /// مسؤول صالح يملك صلاحية معينة (لعرض مرفقات التوثيق الخاصة).
+  function adminWithPerm(req, perm) {
+    const admin = resolveAdmin(req);
+    return admin && hasPerm(admin, perm) ? admin : null;
+  }
+
+  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm };
 }
 
 module.exports = {
   registerAdminAndRequestRoutes,
+  publicUserRecord,
+  hashPassword,
+  checkPassword,
   str,
   num,
   geo,

@@ -103,8 +103,8 @@ test('image upload: real bytes only, served back with caching', async () => {
   assert.equal(fake.status, 415);
   const up = await call('POST', '/api/uploads', undefined, a.token, { type: 'image/jpeg', data: jpeg });
   assert.equal(up.status, 201);
-  assert.match(up.data.url, /^https:\/\/.+\/api\/images\/[a-f0-9]{32}$/);
-  const res = await fetch(`${base}/api/images/${up.data.id}`);
+  assert.match(up.data.url, /^https:\/\/.+\/api\/media\/[a-f0-9]{32}$/);
+  const res = await fetch(`${base}/api/media/${up.data.id}`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'image/jpeg');
   assert.match(res.headers.get('cache-control'), /immutable/);

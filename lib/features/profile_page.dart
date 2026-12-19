@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../auth/phone_auth_pages.dart';
 import '../main.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
@@ -299,6 +300,17 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(
                             context, stateRoute(st, () => KycPage(st))),
                       ),
+                      if (st.liveMode && st.passwordLogin && st.phoneVerified) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.password_rounded),
+                          title: Text(st.hasPassword ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور للدخول'),
+                          subtitle: const Text('ادخل برقمك وكلمة المرور بدون رسائل SMS'),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(
+                              context, stateRoute(st, () => SetPasswordPage(st, change: st.hasPassword))),
+                        ),
+                      ],
                       const Divider(height: 1),
                       _AboutTile(st: st),
                       const Divider(height: 1),

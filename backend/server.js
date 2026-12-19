@@ -11,6 +11,9 @@ const {
   DEFAULT_APP_CONFIG,
   DEFAULT_APPEARANCE,
   DEFAULT_CONTENT,
+  publicUserRecord,
+  hashPassword,
+  checkPassword,
 } = require('./admin');
 const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
@@ -1188,10 +1191,22 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
     const token = signToken({
       uid: userId,
       phone: e164,
+      otp: true,
       iat: Date.now(),
       exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
     });
-    return res.json({ ok: true, verified: true, phone: e164, country, userId, token });
+    const u = store.users[userId];
+    return res.json({
+      ok: true,
+      verified: true,
+      phone: e164,
+      country,
+      userId,
+      token,
+      name: u.name || '',
+      hasPassword: Boolean(u.pw && u.pw.hash),
+      passwordLogin: store.appConfig.passwordLogin !== false,
+    });
   } catch (err) {
     return sendError(res, err, 'Unable to verify code.');
   }
@@ -1210,7 +1225,82 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
   if (user.banned) {
     return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
   }
-  return res.json({ ok: true, user });
+  return res.json({ ok: true, user: publicUserRecord(user) });
+});
+
+// ─────────────── كلمة مرور ثابتة: دخول بدون رسائل SMS متكررة ───────────────
+const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
+const passwordFailures = new Map();
+const passwordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many login attempts.', code: 'RATE_LIMITED' },
+});
+
+function validNewPassword(pw) {
+  return typeof pw === 'string' && pw.length >= 6 && pw.length <= 128 && /\S/.test(pw);
+}
+
+/** تعيين كلمة المرور أول مرة، أو تغييرها بالحالية، أو إعادة تعيينها خلال 15 دقيقة من التحقق برمز SMS. */
+app.post('/api/auth/password', requireAppKey, (req, res) => {
+  const header = String(req.headers.authorization || '');
+  const payload = verifyToken(header.startsWith('Bearer ') ? header.slice(7) : '');
+  const user = payload && payload.uid ? store.users[payload.uid] : null;
+  if (!user) return res.status(401).json({ error: 'Login required.', code: 'SESSION_EXPIRED' });
+  if (user.banned) return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+  const next = req.body && req.body.password;
+  if (!validNewPassword(next)) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.', code: 'WEAK_PASSWORD' });
+  }
+  const has = Boolean(user.pw && user.pw.hash);
+  const viaFreshOtp = payload.otp === true && Date.now() - Number(payload.iat || 0) < PASSWORD_RESET_WINDOW_MS;
+  const current = req.body && req.body.currentPassword;
+  if (has && !viaFreshOtp && !(typeof current === 'string' && checkPassword(current, user.pw))) {
+    return res.status(403).json({ error: 'Current password is incorrect.', code: 'WRONG_PASSWORD' });
+  }
+  user.pw = hashPassword(next);
+  user.pwUpdatedAt = new Date().toISOString();
+  saveStore(store);
+  return res.json({ ok: true, hasPassword: true });
+});
+
+app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
+  if (store.appConfig.passwordLogin === false) {
+    return res.status(403).json({ error: 'Password login is disabled.', code: 'FEATURE_DISABLED' });
+  }
+  const normalized = normalizePhone(req.body && req.body.phone, req.body && req.body.country);
+  if (!normalized) return res.status(400).json({ error: 'Invalid mobile number.', code: 'INVALID_PHONE' });
+  const { e164, country } = normalized;
+  const lock = passwordFailures.get(e164);
+  if (lock && lock.count >= 5 && Date.now() - lock.last < 15 * 60 * 1000) {
+    const retryAfterSec = Math.ceil((15 * 60 * 1000 - (Date.now() - lock.last)) / 1000);
+    return res.status(429).json({ error: 'Too many wrong attempts.', code: 'LOGIN_LOCKED', retryAfterSec });
+  }
+  const userId = userIdForPhone(e164);
+  const user = store.users[userId];
+  const password = String((req.body && req.body.password) || '');
+  const ok = user && user.pw && user.pw.hash && checkPassword(password, user.pw);
+  if (!ok) {
+    const entry = lock && Date.now() - lock.last < 15 * 60 * 1000 ? lock : { count: 0, last: 0 };
+    entry.count += 1;
+    entry.last = Date.now();
+    passwordFailures.set(e164, entry);
+    if (passwordFailures.size > 10000) passwordFailures.clear();
+    // رسالة واحدة لكل الحالات حتى لا يُعرف إن كان الرقم مسجلاً.
+    return res.status(401).json({
+      error: 'Wrong phone or password.',
+      code: 'BAD_CREDENTIALS',
+      attemptsLeft: Math.max(0, 5 - entry.count),
+    });
+  }
+  if (user.banned) return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+  passwordFailures.delete(e164);
+  user.lastLoginAt = new Date().toISOString();
+  saveStore(store);
+  const token = signToken({ uid: userId, phone: e164, iat: Date.now(), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+  return res.json({ ok: true, verified: true, phone: e164, country, userId, token, name: user.name || '', hasPassword: true });
 });
 
 app.get('/paypal/return', (req, res) => {

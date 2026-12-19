@@ -579,13 +579,42 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, kyc: kycView(store.kyc[req.user.userId]) });
   });
 
+  app.get('/api/kyc/rules', requireAppKey, (req, res) => {
+    const cfg = store.appConfig || {};
+    res.json({
+      ok: true,
+      enabled: cfg.kycEnabled !== false,
+      documentPhoto: cfg.kycDocumentPhoto || 'required',
+      selfieVideo: cfg.kycSelfieVideo || 'optional',
+    });
+  });
+
   app.post('/api/kyc', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
+    const cfg = store.appConfig || {};
+    if (cfg.kycEnabled === false) {
+      return res.status(403).json({ error: 'Verification is disabled.', code: 'FEATURE_DISABLED' });
+    }
     const docType = KYC_DOCS.includes(req.body && req.body.docType) ? req.body.docType : null;
     const idNumber = str(req.body && req.body.idNumber, 30).replace(/\s+/g, '');
     if (!docType) return res.status(400).json({ error: 'Invalid document type.', code: 'INVALID_INPUT' });
     if (!/^[A-Za-z0-9]{6,20}$/.test(idNumber)) {
       return res.status(400).json({ error: 'Invalid document number.', code: 'INVALID_INPUT' });
+    }
+    // المرفقات يجب أن تكون من رفع المستخدم نفسه عبر /api/uploads?purpose=kyc
+    const ownMedia = (v) => {
+      const url = httpsUrl(v);
+      return url && /\/api\/media\/[a-f0-9]{32}$/.test(url) ? url : '';
+    };
+    const documentUrl = ownMedia(req.body && req.body.documentUrl);
+    const selfieVideoUrl = ownMedia(req.body && req.body.selfieVideoUrl);
+    const docMode = cfg.kycDocumentPhoto || 'required';
+    const videoMode = cfg.kycSelfieVideo || 'optional';
+    if (docMode === 'required' && !documentUrl) {
+      return res.status(400).json({ error: 'A photo of the document is required.', code: 'KYC_DOCUMENT_REQUIRED' });
+    }
+    if (videoMode === 'required' && !selfieVideoUrl) {
+      return res.status(400).json({ error: 'A selfie video is required.', code: 'KYC_VIDEO_REQUIRED' });
     }
     const current = store.kyc[me];
     if (current && current.status === 'verified') {
@@ -597,6 +626,9 @@ function registerMarketplaceRoutes(app, deps) {
       docType,
       idHash: crypto.createHmac('sha256', typeof kycSecret === 'function' ? kycSecret() : String(kycSecret || '')).update(idNumber.toUpperCase()).digest('hex'),
       maskedId: '•'.repeat(Math.max(idNumber.length - 4, 2)) + idNumber.slice(-4),
+      documentUrl: docMode === 'off' ? '' : documentUrl,
+      selfieVideoUrl: videoMode === 'off' ? '' : selfieVideoUrl,
+      livenessCode: /^\d{4}$/.test(String((req.body && req.body.livenessCode) || '')) ? String(req.body.livenessCode) : '',
       status: 'pending',
       submittedAt: iso(),
       note: '',
@@ -616,7 +648,16 @@ function registerMarketplaceRoutes(app, deps) {
         const duplicate = Object.values(store.kyc).some(
           (o) => o.userId !== k.userId && o.idHash === k.idHash && o.status === 'verified',
         );
-        return { ...kycView(k), userId: k.userId, name: u.name || '', phone: u.phone || '', duplicate };
+        return {
+          ...kycView(k),
+          userId: k.userId,
+          name: u.name || '',
+          phone: u.phone || '',
+          duplicate,
+          documentUrl: k.documentUrl || '',
+          selfieVideoUrl: k.selfieVideoUrl || '',
+          livenessCode: k.livenessCode || '',
+        };
       });
     res.json({ ok: true, items: list });
   });

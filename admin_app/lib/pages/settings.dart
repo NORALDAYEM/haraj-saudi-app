@@ -83,6 +83,10 @@ class _SettingsFormState extends State<_SettingsForm> {
   late final maxVideoMbCtrl = TextEditingController(text: '${widget.appConfig['maxVideoMB'] ?? 25}');
   late final maxVideoSecCtrl = TextEditingController(text: '${widget.appConfig['maxVideoSeconds'] ?? 60}');
   late String _videoMode = widget.appConfig['videoMode']?.toString() ?? 'required';
+  late bool _passwordLogin = widget.appConfig['passwordLogin'] != false;
+  late bool _kycEnabled = widget.appConfig['kycEnabled'] != false;
+  late String _kycDoc = widget.appConfig['kycDocumentPhoto']?.toString() ?? 'required';
+  late String _kycVideo = widget.appConfig['kycSelfieVideo']?.toString() ?? 'optional';
   late final welcomeCtrl =
       TextEditingController(text: '${widget.appConfig['welcomeBonusCoins'] ?? 50}');
   late final announcementCtrl =
@@ -174,6 +178,10 @@ class _SettingsFormState extends State<_SettingsForm> {
         'videoMode': _videoMode,
         'maxVideoMB': maxVideoMb,
         'maxVideoSeconds': maxVideoSec,
+        'passwordLogin': _passwordLogin,
+        'kycEnabled': _kycEnabled,
+        'kycDocumentPhoto': _kycDoc,
+        'kycSelfieVideo': _kycVideo,
       });
       await s.api.put('/api/admin/config', {'pricingRules': rules, 'packages': packages});
     }, success: 'تم حفظ الإعدادات، وتظهر في تطبيق المستخدمين فوراً');
@@ -181,12 +189,45 @@ class _SettingsFormState extends State<_SettingsForm> {
     if (ok) widget.onSaved();
   }
 
+  Widget _modes(String value, ValueChanged<String> onChanged, {String offLabel = 'معطّل'}) => SegmentedButton<String>(
+        segments: [
+          const ButtonSegment(value: 'required', label: Text('إجباري'), icon: Icon(Icons.priority_high_rounded)),
+          const ButtonSegment(value: 'optional', label: Text('اختياري'), icon: Icon(Icons.tune_rounded)),
+          ButtonSegment(value: 'off', label: Text(offLabel), icon: const Icon(Icons.block_rounded)),
+        ],
+        selected: {value},
+        onSelectionChanged: (v) => onChanged(v.first),
+      );
+
+  Widget _tab(List<Widget> children) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: children,
+      );
+
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _SmsIntegrationCard(session: widget.session),
+    return DefaultTabController(
+      length: 5,
+      child: Column(
+        children: [
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              tabs: [
+                Tab(icon: Icon(Icons.toggle_on_outlined), text: 'الخدمات'),
+                Tab(icon: Icon(Icons.perm_media_outlined), text: 'الإعلانات'),
+                Tab(icon: Icon(Icons.verified_user_outlined), text: 'الدخول والتوثيق'),
+                Tab(icon: Icon(Icons.payments_outlined), text: 'الأسعار والباقات'),
+                Tab(icon: Icon(Icons.sms_outlined), text: 'الرسائل'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _tab([
         const SectionHeader('تشغيل وإيقاف الخدمات'),
         Card(
           child: Column(
@@ -213,6 +254,8 @@ class _SettingsFormState extends State<_SettingsForm> {
           maxLines: 2,
           decoration: const InputDecoration(labelText: 'شريط إعلان عام أعلى الصفحة الرئيسية (اختياري)'),
         ),
+                ]),
+                _tab([
         const SectionHeader('صور وفيديو الإعلان'),
         Card(
           child: Padding(
@@ -277,6 +320,9 @@ class _SettingsFormState extends State<_SettingsForm> {
             ),
           ),
         ),
+                ]),
+                _tab(_securityTab()),
+                _tab([
         const SectionHeader('الأسعار والمدد'),
         TextField(
           controller: welcomeCtrl,
@@ -328,15 +374,92 @@ class _SettingsFormState extends State<_SettingsForm> {
               ],
             ),
           ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: _saving ? null : _save,
-          icon: const Icon(Icons.save_rounded),
-          label: Text(_saving ? 'جاري الحفظ...' : 'حفظ كل الإعدادات'),
-        ),
-      ],
+                ]),
+                _tab([_SmsIntegrationCard(session: widget.session)]),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, -2))],
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: _saving
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.save_rounded),
+                  label: Text(_saving ? 'جاري الحفظ...' : 'حفظ كل الإعدادات'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  List<Widget> _securityTab() => [
+        const SectionHeader('تسجيل الدخول'),
+        Card(
+          child: Column(
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.password_rounded),
+                title: const Text('الدخول بكلمة مرور ثابتة'),
+                subtitle: const Text(
+                    'بعد أول تحقق برمز SMS يختار المستخدم كلمة مرور ويدخل بها لاحقاً بدون رسائل. «نسيت كلمة المرور» يرسل رمزاً واحداً فقط.'),
+                value: _passwordLogin,
+                onChanged: (v) => setState(() => _passwordLogin = v),
+              ),
+              const ListTile(
+                leading: Icon(Icons.shield_moon_outlined),
+                title: Text('حماية تلقائية'),
+                subtitle: Text('قفل الرقم 15 دقيقة بعد 5 محاولات خاطئة، وكلمات المرور مشفرة ولا تُعرض لأحد.'),
+              ),
+            ],
+          ),
+        ),
+        const SectionHeader('توثيق الهوية'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.verified_rounded),
+                  title: const Text('استقبال طلبات التوثيق'),
+                  value: _kycEnabled,
+                  onChanged: (v) => setState(() => _kycEnabled = v),
+                ),
+                if (_kycEnabled) ...[
+                  const Divider(),
+                  const Text('صورة الهوية أو الجواز', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  _modes(_kycDoc, (v) => setState(() => _kycDoc = v)),
+                  const SizedBox(height: 16),
+                  const Text('فيديو التحقق الحي (سيلفي)', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  const Text('يسجّل المستخدم مقطعاً بالكاميرا الأمامية يقول فيه رمزاً عشوائياً ويدير رأسه.',
+                      style: TextStyle(fontSize: 12, color: AdminColors.muted)),
+                  const SizedBox(height: 6),
+                  _modes(_kycVideo, (v) => setState(() => _kycVideo = v)),
+                  const SizedBox(height: 10),
+                  const Text('المرفقات خاصة: لا يراها إلا صاحبها ومن لديه صلاحية «مراجعة التوثيق».',
+                      style: TextStyle(fontSize: 12, color: AdminColors.muted)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ];
 }
 
 // ─────────────────────────── المظهر والثيم ───────────────────────────

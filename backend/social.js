@@ -11,7 +11,10 @@ const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, isVerified } = deps;
-  const { requireUser, optionalUser, notify } = adminApi;
+  const { requireUser, optionalUser, notify, adminWithPerm } = adminApi;
+
+  /// مرفقات التوثيق خاصة: يراها صاحبها والمشرف المخوّل فقط.
+  const ownerTag = (req) => (req.query && req.query.purpose === 'kyc' ? `kyc:${req.user.userId}` : req.user.userId);
 
   store.follows = store.follows && typeof store.follows === 'object' ? store.follows : {};
   const uploadsToday = new Map();
@@ -167,8 +170,8 @@ function registerSocialRoutes(app, deps) {
         uploadsToday.set(key, count + 1);
         if (uploadsToday.size > 5000) uploadsToday.clear();
         const id = crypto.randomBytes(16).toString('hex');
-        await storage.putImage(id, me, mime, buf);
-        const url = `https://${req.get('host')}/api/images/${id}`;
+        await storage.putImage(id, ownerTag(req), mime, buf);
+        const url = `https://${req.get('host')}/api/media/${id}`;
         res.status(201).json({ ok: true, id, url, mime, bytes: buf.length });
       } catch (err) {
         next(err);
@@ -185,7 +188,7 @@ function registerSocialRoutes(app, deps) {
     async (req, res, next) => {
       try {
         const cfg = store.appConfig || {};
-        if (cfg.videoMode === 'off') {
+        if (cfg.videoMode === 'off' && !(req.query && req.query.purpose === 'kyc')) {
           return res.status(403).json({ error: 'Videos are disabled.', code: 'FEATURE_DISABLED' });
         }
         const buf = req.body;
@@ -205,7 +208,7 @@ function registerSocialRoutes(app, deps) {
         if (count >= 10) return res.status(429).json({ error: 'Daily video limit reached.', code: 'LIMIT' });
         uploadsToday.set(key, count + 1);
         const id = crypto.randomBytes(16).toString('hex');
-        await storage.putImage(id, me, mime, buf);
+        await storage.putImage(id, ownerTag(req), mime, buf);
         res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime, bytes: buf.length });
       } catch (err) {
         next(err);
@@ -218,9 +221,17 @@ function registerSocialRoutes(app, deps) {
     try {
       const img = await storage.getImage(String(req.params.id || ''));
       if (!img) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+      if (String(img.owner || '').startsWith('kyc:')) {
+        const ownerId = String(img.owner).slice(4);
+        const viewer = optionalUser(req);
+        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.review')) {
+          return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+        }
+        res.set('Cache-Control', 'private, no-store');
+      }
       const data = Buffer.isBuffer(img.data) ? img.data : Buffer.from(img.data);
       res.set('Content-Type', img.mime);
-      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      if (!res.get('Cache-Control')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
       res.set('Cross-Origin-Resource-Policy', 'cross-origin');
       res.set('Accept-Ranges', 'bytes');
       const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));

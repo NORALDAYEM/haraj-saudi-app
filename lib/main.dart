@@ -98,6 +98,7 @@ class _Keys {
   static const pendingOrderCoins = 'pending_order_coins';
   static const countryIso = 'country_iso';
   static const phoneVerified = 'phone_verified';
+  static const hasPassword = 'has_password';
   static const verifiedUserId = 'verified_user_id';
   static const sessionToken = 'session_token';
   static const avatarPath = 'avatar_path';
@@ -781,16 +782,99 @@ class HarajState extends ChangeNotifier {
     if (data['verified'] != true) {
       throw const ApiException('تعذر تأكيد الرقم، حاول مرة أخرى.');
     }
-    userPhone = data['phone']?.toString() ?? phoneE164;
-    if (name.trim().isNotEmpty) userName = name.trim();
+    _applyAuth(data, fallbackPhone: phoneE164, name: name);
+    hasPassword = data['hasPassword'] == true;
+    _passwordKnown = true;
+    if (data['passwordLogin'] is bool) passwordLogin = data['passwordLogin'] as bool;
+    notifyListeners();
+    unawaited(syncUserData());
+  }
+
+  // ───────────── كلمة المرور الثابتة (تقلل رسائل SMS) ─────────────
+  bool passwordLogin = true;
+  bool hasPassword = false;
+
+  /// true بعد «نسيت كلمة المرور» حتى يعيّن المستخدم كلمة جديدة.
+  bool passwordResetPending = false;
+
+  /// بعد أول تحقق برمز SMS يجب تعيين كلمة مرور ثابتة قبل دخول التطبيق.
+  bool get mustSetPassword =>
+      liveMode && passwordLogin && phoneVerified && (sessionToken?.isNotEmpty ?? false) &&
+      ((_passwordKnown && !hasPassword) || passwordResetPending);
+
+  /// لا نطلب كلمة مرور قبل أن يؤكد السيرفر حالتها (يمنع وميض الصفحة للجلسات القديمة).
+  bool _passwordKnown = false;
+
+  void _applyAuth(Map<String, dynamic> data, {required String fallbackPhone, String name = ''}) {
+    userPhone = data['phone']?.toString() ?? fallbackPhone;
+    final serverName = data['name']?.toString() ?? '';
+    if (name.trim().isNotEmpty) {
+      userName = name.trim();
+    } else if (serverName.isNotEmpty) {
+      userName = serverName;
+    }
     verifiedUserId = data['userId']?.toString();
     sessionToken = data['token']?.toString();
     phoneVerified = true;
     isLoggedIn = true;
     isGuest = false;
     registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
+  }
+
+  /// الدخول برقم الجوال وكلمة المرور بدون رسالة SMS.
+  Future<void> loginWithPassword(String rawPhone, String password) async {
+    final phoneInput = normalizeDigits(rawPhone);
+    final localError = validateLocalPhone(phoneInput);
+    if (localError != null) throw ApiException(localError, code: ApiErrorCodes.invalidPhone);
+    if (password.isEmpty) throw const AppValidationException('أدخل كلمة المرور');
+    final data = await api.post('/api/auth/login', {
+      'phone': phoneInput.trim(),
+      'country': countryIso,
+      'password': password,
+    });
+    if (data['verified'] != true) throw const ApiException('تعذر تسجيل الدخول، حاول مرة أخرى.');
+    _applyAuth(data, fallbackPhone: phoneInput);
+    hasPassword = true;
+    _passwordKnown = true;
+    passwordResetPending = false;
     notifyListeners();
     unawaited(syncUserData());
+  }
+
+  /// تعيين كلمة المرور (أول مرة أو بعد نسيانها) أو تغييرها بالحالية.
+  Future<void> setPassword(String password, {String? currentPassword}) async {
+    if (password.length < 6) throw const AppValidationException('كلمة المرور 6 خانات على الأقل');
+    _requireLiveSession();
+    await api.post('/api/auth/password', {
+      'password': password,
+      if (currentPassword != null && currentPassword.isNotEmpty) 'currentPassword': currentPassword,
+    });
+    hasPassword = true;
+    passwordResetPending = false;
+    notifyListeners();
+  }
+
+  Future<void> _fetchAuthStatus() async {
+    try {
+      final data = await api.get('/api/auth/me');
+      final u = data['user'];
+      if (u is Map) {
+        hasPassword = u['hasPassword'] == true;
+        _passwordKnown = true;
+      }
+    } catch (_) {
+      // تبقى الحالة كما هي، ولا نجبر المستخدم على شيء.
+    }
+  }
+
+  void startPasswordReset() {
+    passwordResetPending = true;
+    notifyListeners();
+  }
+
+  void cancelPasswordReset() {
+    passwordResetPending = false;
+    notifyListeners();
   }
 
   // ─────────────────────── PayPal ───────────────────────
@@ -968,6 +1052,11 @@ class HarajState extends ChangeNotifier {
   int maxVideoMB = 25;
   int maxVideoSeconds = 60;
 
+  // قواعد التوثيق من الإدارة.
+  bool kycEnabled = true;
+  String kycDocumentPhoto = 'required';
+  String kycSelfieVideo = 'optional';
+
   static const Map<String, IconData> categoryIcons = {
     'chair': Icons.chair_rounded,
     'apartment': Icons.apartment_rounded,
@@ -1020,6 +1109,12 @@ class HarajState extends ChangeNotifier {
       maxPhotos = intOf('maxPhotos', maxPhotos);
       maxVideoMB = intOf('maxVideoMB', maxVideoMB);
       maxVideoSeconds = intOf('maxVideoSeconds', maxVideoSeconds);
+      if (cfg['passwordLogin'] is bool) passwordLogin = cfg['passwordLogin'] as bool;
+      if (cfg['kycEnabled'] is bool) kycEnabled = cfg['kycEnabled'] as bool;
+      String mode(Object? v, String current) =>
+          (v == 'required' || v == 'optional' || v == 'off') ? v as String : current;
+      kycDocumentPhoto = mode(cfg['kycDocumentPhoto'], kycDocumentPhoto);
+      kycSelfieVideo = mode(cfg['kycSelfieVideo'], kycSelfieVideo);
       final vm = cfg['videoMode'];
       if (vm == 'required' || vm == 'optional' || vm == 'off') videoMode = vm as String;
       maintenanceMessage = cfg['maintenanceMessage']?.toString() ?? '';
@@ -1237,7 +1332,7 @@ class HarajState extends ChangeNotifier {
         }
       }
       await refreshWallet();
-      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile()]);
+      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus()]);
       lastSyncAt = DateTime.now();
       notifyListeners();
       return true;
@@ -1585,7 +1680,8 @@ class HarajState extends ChangeNotifier {
   }
 
   /// docType: national_id | iqama | passport
-  Future<void> submitKycToServer(String docType, String idNumber) async {
+  Future<void> submitKycToServer(String docType, String idNumber,
+      {String documentUrl = '', String selfieVideoUrl = '', String livenessCode = ''}) async {
     final clean = normalizeDigits(idNumber).replaceAll(RegExp(r'\s'), '');
     if (!RegExp(r'^[A-Za-z0-9]{6,20}$').hasMatch(clean)) {
       throw const AppValidationException('رقم المستند غير صحيح.');
@@ -1595,7 +1691,13 @@ class HarajState extends ChangeNotifier {
       return;
     }
     _requireLiveSession();
-    final data = await api.post('/api/kyc', {'docType': docType, 'idNumber': clean});
+    final data = await api.post('/api/kyc', {
+      'docType': docType,
+      'idNumber': clean,
+      if (documentUrl.isNotEmpty) 'documentUrl': documentUrl,
+      if (selfieVideoUrl.isNotEmpty) 'selfieVideoUrl': selfieVideoUrl,
+      if (livenessCode.isNotEmpty) 'livenessCode': livenessCode,
+    });
     _applyKyc(KycInfo.fromJson(data['kyc']));
   }
 
@@ -1661,26 +1763,27 @@ class HarajState extends ChangeNotifier {
   }
 
   /// يرفع صورة (JPEG/PNG/WEBP) للسيرفر ويعيد رابطها الدائم.
-  Future<String> uploadImage(List<int> bytes, {String contentType = 'image/jpeg'}) async {
+  Future<String> uploadImage(List<int> bytes, {String contentType = 'image/jpeg', bool private = false}) async {
     _requireLiveSession();
     if (bytes.isEmpty) throw const AppValidationException('الصورة فارغة.');
     if (bytes.length > 1500 * 1024) {
       throw const AppValidationException('الصورة كبيرة جداً (الحد 1.5 ميجا).');
     }
-    final data = await api.postBytes('/api/uploads', bytes, contentType);
+    final data = await api.postBytes(private ? '/api/uploads?purpose=kyc' : '/api/uploads', bytes, contentType);
     final url = data['url']?.toString() ?? '';
     if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return url;
   }
 
   /// يرفع فيديو الإعلان (MP4) ويعيد رابطه.
-  Future<String> uploadVideo(List<int> bytes) async {
+  Future<String> uploadVideo(List<int> bytes, {bool private = false}) async {
     _requireLiveSession();
     if (bytes.isEmpty) throw const AppValidationException('الفيديو فارغ.');
-    if (bytes.length > maxVideoMB * 1024 * 1024) {
-      throw AppValidationException('حجم الفيديو أكبر من $maxVideoMB ميجا. صوّر مقطعاً أقصر.');
+    if (bytes.length > (private ? 25 : maxVideoMB) * 1024 * 1024) {
+      throw AppValidationException('حجم الفيديو كبير. صوّر مقطعاً أقصر.');
     }
-    final data = await api.postBytes('/api/uploads/video', bytes, 'video/mp4');
+    final data = await api.postBytes(
+        private ? '/api/uploads/video?purpose=kyc' : '/api/uploads/video', bytes, 'video/mp4');
     final url = data['url']?.toString() ?? '';
     if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return url;
@@ -1785,6 +1888,7 @@ class HarajState extends ChangeNotifier {
     if (pendingOrderId == null) pendingOrderCoins = null;
     countryIso = Countries.byIso(store.getString(_Keys.countryIso)).iso;
     phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
+    hasPassword = store.getBool(_Keys.hasPassword) ?? false;
     verifiedUserId = store.getString(_Keys.verifiedUserId);
     sessionToken = store.getString(_Keys.sessionToken);
     if (!phoneVerified) {
@@ -1860,6 +1964,7 @@ class HarajState extends ChangeNotifier {
       _Keys.pendingOrderCoins: pendingOrderCoins,
       _Keys.countryIso: countryIso,
       _Keys.phoneVerified: phoneVerified,
+      _Keys.hasPassword: hasPassword,
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
       _Keys.avatarPath: avatarPath,
@@ -2195,6 +2300,9 @@ class HarajState extends ChangeNotifier {
     phoneVerified = false;
     verifiedUserId = null;
     sessionToken = null;
+    hasPassword = false;
+    _passwordKnown = false;
+    passwordResetPending = false;
     if (liveMode) {
       // بيانات الحساب كلها من السيرفر: تُمسح من الجهاز عند الخروج.
       avatarUrl = '';
@@ -2388,7 +2496,11 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
               child: child ?? const SizedBox.shrink(),
             ),
           ),
-          home: state.isLoggedIn ? MainShell(state) : LoginPage(state),
+          home: !state.isLoggedIn
+              ? LoginPage(state)
+              : state.mustSetPassword
+                  ? SetPasswordPage(state)
+                  : MainShell(state),
         );
       },
     );

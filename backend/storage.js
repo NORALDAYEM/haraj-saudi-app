@@ -138,14 +138,14 @@ async function putImage(id, owner, mime, buf) {
 async function getImage(id) {
   if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return null;
   if (pool) {
-    const r = await pool.query('SELECT mime, data FROM app_images WHERE id = $1', [id]);
-    return r.rows.length ? { mime: r.rows[0].mime, data: r.rows[0].data } : null;
+    const r = await pool.query('SELECT mime, data, owner FROM app_images WHERE id = $1', [id]);
+    return r.rows.length ? { mime: r.rows[0].mime, data: r.rows[0].data, owner: r.rows[0].owner } : null;
   }
   const dir = imagesPath();
   const bin = path.join(dir, `${id}.bin`);
   if (!fs.existsSync(bin)) return null;
   const meta = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
-  return { mime: meta.mime, data: fs.readFileSync(bin) };
+  return { mime: meta.mime, data: fs.readFileSync(bin), owner: meta.owner };
 }
 
 module.exports = { init, usingDatabase, scheduleSave, flush, close, detectImageMime, detectVideoMime, putImage, getImage };

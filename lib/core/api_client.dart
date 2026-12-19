@@ -293,6 +293,28 @@ class ApiClient {
         return 'غير مسموح لك بهذه العملية.';
       case ApiErrorCodes.unsupportedImage:
         return 'نوع الصورة غير مدعوم. استخدم JPG أو PNG.';
+      case 'BAD_CREDENTIALS':
+        {
+          final left = (data['attemptsLeft'] as num?)?.toInt();
+          return left == null
+              ? 'رقم الجوال أو كلمة المرور غير صحيحة.'
+              : 'رقم الجوال أو كلمة المرور غير صحيحة. المحاولات المتبقية: $left';
+        }
+      case 'LOGIN_LOCKED':
+        {
+          final wait = (data['retryAfterSec'] as num?)?.toInt();
+          return wait == null
+              ? 'تم إيقاف الدخول مؤقتاً بسبب محاولات كثيرة.'
+              : 'تم إيقاف الدخول مؤقتاً. حاول بعد ${(wait / 60).ceil()} دقيقة، أو استخدم «نسيت كلمة المرور».';
+        }
+      case 'WRONG_PASSWORD':
+        return 'كلمة المرور الحالية غير صحيحة.';
+      case 'WEAK_PASSWORD':
+        return 'كلمة المرور 6 خانات على الأقل.';
+      case 'KYC_DOCUMENT_REQUIRED':
+        return 'أرفق صورة واضحة للهوية أو الجواز.';
+      case 'KYC_VIDEO_REQUIRED':
+        return 'سجّل فيديو التحقق الحي (صورة وجهك).';
       case 'PHOTOS_REQUIRED':
         {
           final n = (data['minPhotos'] as num?)?.toInt();
