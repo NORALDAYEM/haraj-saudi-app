@@ -58,6 +58,8 @@ class ApiErrorCodes {
   static const listingLimit = 'LISTING_LIMIT';
   static const notFound = 'NOT_FOUND';
   static const forbidden = 'FORBIDDEN';
+  static const unsupportedImage = 'UNSUPPORTED_IMAGE';
+  static const limit = 'LIMIT';
 }
 
 /// يحوّل أي خطأ إلى رسالة عربية مفهومة بدلاً من "Exception: ...".
@@ -115,10 +117,16 @@ class ApiClient {
 
   Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
 
+  /// رفع ملف ثنائي (صورة) كما هو.
+  Future<Map<String, dynamic>> postBytes(String path, List<int> bytes, String contentType) =>
+      _send('POST', path, bytes: bytes, contentType: contentType);
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {
     Map<String, dynamic>? body,
+    List<int>? bytes,
+    String? contentType,
   }) async {
     if (baseUrl.isEmpty) {
       throw const ApiException(
@@ -142,7 +150,11 @@ class ApiClient {
       if (userToken.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $userToken');
       }
-      if (body != null) {
+      if (bytes != null) {
+        req.headers.contentType = ContentType.parse(contentType ?? 'application/octet-stream');
+        req.contentLength = bytes.length;
+        req.add(bytes);
+      } else if (body != null) {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
       }
@@ -279,6 +291,12 @@ class ApiClient {
         return 'العنصر غير موجود أو تم حذفه.';
       case ApiErrorCodes.forbidden:
         return 'غير مسموح لك بهذه العملية.';
+      case ApiErrorCodes.unsupportedImage:
+        return 'نوع الصورة غير مدعوم. استخدم JPG أو PNG.';
+      case 'BODY_TOO_LARGE':
+        return 'الملف كبير جداً. اختر صورة أصغر.';
+      case ApiErrorCodes.limit:
+        return 'وصلت للحد المسموح مؤقتاً. حاول لاحقاً.';
     }
     switch (status) {
       case 400:

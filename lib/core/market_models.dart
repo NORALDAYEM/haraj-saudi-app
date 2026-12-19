@@ -209,3 +209,78 @@ class KycInfo {
     );
   }
 }
+
+/// ملف مستخدم عام (البائع أو أي مستخدم).
+class PublicProfile {
+  final String id;
+  final String name;
+  final String avatarUrl;
+  final String coverUrl;
+  final String bio;
+  final String city;
+  final bool verified;
+  final DateTime? joinedAt;
+  final int followers;
+  final int following;
+  final int listings;
+  final int sold;
+  final bool isMe;
+  final bool isFollowing;
+
+  const PublicProfile({
+    required this.id,
+    required this.name,
+    this.avatarUrl = '',
+    this.coverUrl = '',
+    this.bio = '',
+    this.city = '',
+    this.verified = false,
+    this.joinedAt,
+    this.followers = 0,
+    this.following = 0,
+    this.listings = 0,
+    this.sold = 0,
+    this.isMe = false,
+    this.isFollowing = false,
+  });
+
+  static PublicProfile? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    int n(String k) => (raw[k] as num?)?.toInt() ?? 0;
+    return PublicProfile(
+      id: id,
+      name: raw['name']?.toString() ?? 'مستخدم حراج',
+      avatarUrl: raw['avatarUrl']?.toString() ?? '',
+      coverUrl: raw['coverUrl']?.toString() ?? '',
+      bio: raw['bio']?.toString() ?? '',
+      city: raw['city']?.toString() ?? '',
+      verified: raw['verified'] == true,
+      joinedAt: _date(raw['joinedAt']),
+      followers: n('followers'),
+      following: n('following'),
+      listings: n('listings'),
+      sold: n('sold'),
+      isMe: raw['isMe'] == true,
+      isFollowing: raw['isFollowing'] == true,
+    );
+  }
+}
+
+/// مستخدم مختصر في قوائم المتابعين.
+class UserMini {
+  final String id;
+  final String name;
+  final String avatarUrl;
+  final bool verified;
+  const UserMini(this.id, this.name, this.avatarUrl, {this.verified = false});
+
+  static UserMini? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return UserMini(id, raw['name']?.toString() ?? 'مستخدم حراج', raw['avatarUrl']?.toString() ?? '',
+        verified: raw['verified'] == true);
+  }
+}

@@ -4,6 +4,7 @@ import '../main.dart';
 import 'auctions_page.dart';
 import 'chats_page.dart';
 import 'kyc_page.dart';
+import 'user_profile_page.dart';
 
 /// جرس الإشعارات مع عدّاد غير المقروء.
 class NotificationBell extends StatelessWidget {
@@ -48,6 +49,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'listing' => Icons.storefront_rounded,
         'wallet' => Icons.monetization_on_rounded,
         'request' => Icons.local_shipping_rounded,
+        'follow' => Icons.person_add_alt_1_rounded,
         _ => Icons.campaign_rounded,
       };
 
@@ -58,6 +60,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
         Navigator.push(context, stateRoute(st, () => ChatsPage(st)));
       case 'kyc':
         Navigator.push(context, stateRoute(st, () => KycPage(st)));
+      case 'follow':
+        final id = n.ref;
+        if (id != null) {
+          Navigator.push(context, stateRoute(st, () => UserProfilePage(st, userId: id)));
+        }
       case 'auction':
       case 'listing':
         final id = n.ref;

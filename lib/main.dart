@@ -18,6 +18,9 @@ import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
 import 'features/notifications_page.dart';
+import 'features/ui_kit.dart';
+import 'features/user_profile_page.dart';
+import 'features/coin_store_page.dart';
 import 'features/profile_page.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
@@ -97,6 +100,10 @@ class _Keys {
   static const verifiedUserId = 'verified_user_id';
   static const sessionToken = 'session_token';
   static const avatarPath = 'avatar_path';
+  static const avatarUrl = 'avatar_url';
+  static const coverUrl = 'cover_url';
+  static const coverPath = 'cover_path';
+  static const bio = 'bio';
   static const userLocation = 'user_location';
   static const purchaseRequests = 'purchase_requests';
   static const shippingRequests = 'shipping_requests';
@@ -214,6 +221,7 @@ class ListingItem {
 
   /// معرّف البائع على السيرفر (فارغ في الوضع التجريبي).
   final String sellerId;
+  final String sellerAvatar;
   final int views;
 
   /// active | sold | hidden | expired
@@ -244,6 +252,7 @@ class ListingItem {
     this.createdByMe = false,
     DateTime? bumpedAt,
     this.sellerId = '',
+    this.sellerAvatar = '',
     this.views = 0,
     this.status = 'active',
     this.auction,
@@ -278,6 +287,7 @@ class ListingItem {
         'createdByMe': createdByMe,
         'bumpedAt': bumpedAt.toIso8601String(),
         if (sellerId.isNotEmpty) 'sellerId': sellerId,
+        if (sellerAvatar.isNotEmpty) 'sellerAvatar': sellerAvatar,
         'views': views,
         'status': status,
         if (auction != null) 'auction': auction!.toJson(),
@@ -312,6 +322,7 @@ class ListingItem {
       createdByMe: raw['createdByMe'] == true || raw['mine'] == true,
       bumpedAt: DateTime.tryParse(str('bumpedAt'))?.toLocal(),
       sellerId: str('sellerId'),
+      sellerAvatar: str('sellerAvatar'),
       views: (raw['views'] as num?)?.toInt() ?? 0,
       status: raw['status']?.toString().isNotEmpty == true ? raw['status'].toString() : 'active',
       auction: AuctionInfo.fromJson(raw['auction']),
@@ -464,10 +475,15 @@ class HarajState extends ChangeNotifier {
       return false;
     }
     backendStatus = BackendStatus.checking;
-    backendMessage = 'جاري فحص الاتصال...';
+    backendMessage = 'جاري الاتصال بالسيرفر...';
     notifyListeners();
     try {
-      final data = await api.get('/health');
+      // السيرفر المجاني ينام بعد فترة خمول ويحتاج حتى دقيقة ليستيقظ.
+      final data = await ApiClient(
+        baseUrl: paypalBackendUrl,
+        appKey: appApiKey,
+        timeout: const Duration(seconds: 75),
+      ).get('/health');
       final paypalOk = data['paypalConfigured'] == true;
       paypalMode = data['mode']?.toString() ?? '';
       smsProvider = data['smsProvider']?.toString() ?? '';
@@ -508,6 +524,11 @@ class HarajState extends ChangeNotifier {
   GeoPoint? userLocation;
   final List<PurchaseRequest> purchaseRequests = [];
   final List<ShippingRequest> shippingRequests = [];
+
+  void setCoverPath(String path) {
+    coverPath = path.trim();
+    notifyListeners();
+  }
 
   void setAvatarPath(String? path) {
     final clean = (path ?? '').trim();
@@ -1191,7 +1212,7 @@ class HarajState extends ChangeNotifier {
         }
       }
       await refreshWallet();
-      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats()]);
+      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile()]);
       lastSyncAt = DateTime.now();
       notifyListeners();
       return true;
@@ -1569,6 +1590,111 @@ class HarajState extends ChangeNotifier {
     if (canSyncWithServer) await fetchMyListings();
   }
 
+  // ───────────────────── الملف الشخصي والمتابعة ─────────────────────
+  /// روابط الصورة الشخصية والغلاف على السيرفر (https).
+  String avatarUrl = '';
+  String coverUrl = '';
+  String coverPath = '';
+  String bio = '';
+  int followersCount = 0;
+  int followingCount = 0;
+
+  /// صورة شخصية قابلة للعرض: رابط السيرفر أو الملف المحلي.
+  String get avatarSource => avatarUrl.isNotEmpty ? avatarUrl : (avatarPath ?? '');
+  String get coverSource => coverUrl.isNotEmpty ? coverUrl : coverPath;
+
+  void _applyMyProfile(PublicProfile p) {
+    if (p.name.isNotEmpty) userName = p.name;
+    avatarUrl = p.avatarUrl;
+    coverUrl = p.coverUrl;
+    bio = p.bio;
+    followersCount = p.followers;
+    followingCount = p.following;
+    notifyListeners();
+  }
+
+  Future<void> fetchMyProfile() async {
+    if (!canSyncWithServer) return;
+    try {
+      final p = PublicProfile.fromJson((await api.get('/api/me/profile'))['profile']);
+      if (p != null) _applyMyProfile(p);
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+    } catch (_) {}
+  }
+
+  /// يرفع صورة (JPEG/PNG/WEBP) للسيرفر ويعيد رابطها الدائم.
+  Future<String> uploadImage(List<int> bytes, {String contentType = 'image/jpeg'}) async {
+    _requireLiveSession();
+    if (bytes.isEmpty) throw const AppValidationException('الصورة فارغة.');
+    if (bytes.length > 1500 * 1024) {
+      throw const AppValidationException('الصورة كبيرة جداً (الحد 1.5 ميجا).');
+    }
+    final data = await api.postBytes('/api/uploads', bytes, contentType);
+    final url = data['url']?.toString() ?? '';
+    if (!url.startsWith('https://')) throw const ApiException('رد غير مكتمل من السيرفر.');
+    return url;
+  }
+
+  /// تحديث الاسم والنبذة والصور على السيرفر (أو محلياً في الوضع التجريبي).
+  Future<void> updateMyProfile({String? name, String? bio, String? avatarUrl, String? coverUrl}) async {
+    if (name != null && name.trim().length < 2) {
+      throw const AppValidationException('الاسم يجب أن يكون حرفين على الأقل.');
+    }
+    if (!liveMode) {
+      if (name != null) userName = name.trim();
+      if (bio != null) this.bio = bio.trim();
+      notifyListeners();
+      return;
+    }
+    _requireLiveSession();
+    final data = await api.patch('/api/me/profile', {
+      if (name != null) 'name': name.trim(),
+      if (bio != null) 'bio': bio.trim(),
+      if (avatarUrl != null) 'avatarUrl': avatarUrl,
+      if (coverUrl != null) 'coverUrl': coverUrl,
+    });
+    final p = PublicProfile.fromJson(data['profile']);
+    if (p != null) _applyMyProfile(p);
+  }
+
+  Future<PublicProfile?> fetchUserProfile(String userId) async {
+    if (!liveMode || userId.isEmpty) return null;
+    return PublicProfile.fromJson((await api.get('/api/users/${Uri.encodeComponent(userId)}'))['profile']);
+  }
+
+  Future<List<ListingItem>> fetchUserListings(String userId) async {
+    if (!liveMode || userId.isEmpty) return const [];
+    final data = await api.get('/api/listings?seller=${Uri.encodeQueryComponent(userId)}&limit=60');
+    final list = data['listings'];
+    return list is List ? list.map(_listingFrom).whereType<ListingItem>().toList() : const [];
+  }
+
+  Future<List<ListingItem>> fetchFollowingFeed() async {
+    if (!canSyncWithServer) return const [];
+    final data = await api.get('/api/listings?following=1&limit=60');
+    final list = data['listings'];
+    return list is List ? list.map(_listingFrom).whereType<ListingItem>().toList() : const [];
+  }
+
+  /// متابعة أو إلغاء متابعة مستخدم. يعيد الملف المحدّث.
+  Future<PublicProfile?> setFollowing(String userId, bool follow) async {
+    _requireLiveSession();
+    final path = '/api/users/${Uri.encodeComponent(userId)}/follow';
+    final data = follow ? await api.post(path, {}) : await api.delete(path);
+    followingCount = (followingCount + (follow ? 1 : -1)).clamp(0, 1 << 30);
+    unawaited(fetchMyProfile());
+    notifyListeners();
+    return PublicProfile.fromJson(data['profile']);
+  }
+
+  Future<List<UserMini>> fetchFollowList(String userId, {required bool followers}) async {
+    if (!liveMode) return const [];
+    final data = await api.get('/api/users/${Uri.encodeComponent(userId)}/${followers ? 'followers' : 'following'}');
+    final list = data['users'];
+    return list is List ? list.map(UserMini.fromJson).whereType<UserMini>().toList() : const [];
+  }
+
   // ─────────────────── الحفظ المحلي ───────────────────
   LocalStore? _store;
   Timer? _persistTimer;
@@ -1616,6 +1742,10 @@ class HarajState extends ChangeNotifier {
       sessionToken = null;
     }
     avatarPath = store.getString(_Keys.avatarPath);
+    avatarUrl = store.getString(_Keys.avatarUrl) ?? '';
+    coverUrl = store.getString(_Keys.coverUrl) ?? '';
+    coverPath = store.getString(_Keys.coverPath) ?? '';
+    bio = store.getString(_Keys.bio) ?? '';
     userLocation = GeoPoint.fromJson(_decodeJson(store.getString(_Keys.userLocation)));
     purchaseRequests
       ..clear()
@@ -1683,6 +1813,10 @@ class HarajState extends ChangeNotifier {
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
       _Keys.avatarPath: avatarPath,
+      _Keys.avatarUrl: avatarUrl,
+      _Keys.coverUrl: coverUrl,
+      _Keys.coverPath: coverPath,
+      _Keys.bio: bio,
       _Keys.userLocation:
           userLocation == null ? null : jsonEncode(userLocation!.toJson()),
       _Keys.purchaseRequests:
@@ -2011,6 +2145,23 @@ class HarajState extends ChangeNotifier {
     phoneVerified = false;
     verifiedUserId = null;
     sessionToken = null;
+    if (liveMode) {
+      // بيانات الحساب كلها من السيرفر: تُمسح من الجهاز عند الخروج.
+      avatarUrl = '';
+      coverUrl = '';
+      bio = '';
+      followersCount = 0;
+      followingCount = 0;
+      chats.clear();
+      notifications.clear();
+      _myServerListings.clear();
+      purchaseRequests.clear();
+      shippingRequests.clear();
+      coinGrants.clear();
+      kyc = const KycInfo();
+      kycStatus = KycStatus.unverified;
+      goldCoins = 0;
+    }
     notifyListeners();
   }
 
@@ -2175,14 +2326,17 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: AppTheme.build(preset, Brightness.light),
-          darkTheme: AppTheme.build(preset, Brightness.dark),
+          theme: applyGlass(AppTheme.build(preset, Brightness.light), state),
+          darkTheme: applyGlass(AppTheme.build(preset, Brightness.dark), state),
           themeMode: state.themeMode,
           themeAnimationDuration: const Duration(milliseconds: 320),
           themeAnimationCurve: Curves.easeOutCubic,
           builder: (context, child) => Directionality(
             textDirection: TextDirection.rtl,
-            child: child ?? const SizedBox.shrink(),
+            child: AppBackground(
+              st: state,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
           home: state.isLoggedIn ? MainShell(state) : LoginPage(state),
         );
@@ -2362,7 +2516,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(widget.st),
+      HomePage(widget.st, onOpenProfile: () => setState(() => idx = 4)),
       AuctionsPage(widget.st),
       AddListingPage(widget.st, onAdded: () => setState(() => idx = 0)),
       ChatsPage(widget.st),
@@ -2439,7 +2593,8 @@ class _MainShellState extends State<MainShell> {
 
 class HomePage extends StatelessWidget {
   final HarajState st;
-  const HomePage(this.st, {super.key});
+  final VoidCallback? onOpenProfile;
+  const HomePage(this.st, {super.key, this.onOpenProfile});
 
   void _openFilters(BuildContext context) {
     String r = st.region;
@@ -2587,14 +2742,69 @@ class HomePage extends StatelessWidget {
       child: CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
+        SliverAppBar(
+          pinned: true,
+          automaticallyImplyLeading: false,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          toolbarHeight: 66,
+          titleSpacing: 12,
+          centerTitle: false,
+          systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          flexibleSpace: const GlassBar(),
+          title: Row(
+            children: [
+              InkWell(
+                onTap: onOpenProfile,
+                borderRadius: BorderRadius.circular(30),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppAvatar(source: st.avatarSource, name: st.userName, radius: 20, ring: true),
+                      const SizedBox(width: 8),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('أهلاً بك', style: TextStyle(color: context.palette.muted, fontSize: 11)),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 140),
+                            child: Text(
+                              st.isGuest ? 'زائر' : st.userName,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: context.palette.ink, fontWeight: FontWeight.w800, fontSize: 15),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Spacer(),
+              NotificationBell(st, color: context.palette.ink),
+              const SizedBox(width: 2),
+              CoinsPill(
+                st: st,
+                onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+              ),
+            ],
+          ),
+        ),
         if (!st.liveMode)
           SliverToBoxAdapter(
             child: Container(
               width: double.infinity,
               color: context.palette.gold,
               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-              child: const SafeArea(
-                bottom: false,
+              child: const Center(
                 child: Text(
                   'نسخة تجريبية غير مربوطة بالسيرفر — البيانات للعرض فقط',
                   textAlign: TextAlign.center,
@@ -2605,6 +2815,7 @@ class HomePage extends StatelessWidget {
           ),
         SliverToBoxAdapter(
           child: Container(
+            margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
@@ -2615,70 +2826,24 @@ class HomePage extends StatelessWidget {
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
               ),
-              borderRadius:
-                  BorderRadius.vertical(bottom: Radius.circular(28)),
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [
+                BoxShadow(
+                    color: context.palette.primary.withValues(alpha: 0.28),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8)),
+              ],
             ),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(Icons.storefront_rounded,
-                              color: Colors.white, size: 22),
-                        ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('حراج السعودية',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800)),
-                              Text('تصفح أحدث العروض في جميع مناطق المملكة',
-                                  style: TextStyle(
-                                      color: Colors.white70, fontSize: 12)),
-                            ],
-                          ),
-                        ),
-                        NotificationBell(st),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: context.palette.goldLight,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.monetization_on_rounded,
-                                  color: context.palette.gold, size: 16),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${st.goldCoins}',
-                                style: TextStyle(
-                                    color: context.palette.gold,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('حراج السعودية',
+                      style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                  const Text('تصفح أحدث العروض في جميع مناطق المملكة',
+                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(height: 14),
                     Row(
                       children: [
                         Expanded(
@@ -2717,8 +2882,7 @@ class HomePage extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
@@ -3410,25 +3574,30 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Card(
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: item.sellerId.isEmpty || !widget.st.liveMode
+                      ? null
+                      : () => Navigator.push(
+                            context,
+                            stateRoute(
+                              widget.st,
+                              () => UserProfilePage(widget.st,
+                                  userId: item.sellerId, name: item.seller, avatar: item.sellerAvatar),
+                            ),
+                          ),
+                  child: Card(
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
-                        if (widget.st.isOwnListing(item))
-                          UserAvatar(
-                            path: widget.st.avatarPath,
-                            name: item.seller,
-                            radius: 24,
-                          )
-                        else
-                          CircleAvatar(
-                            radius: 24,
-                            backgroundColor:
-                                context.palette.primary.withValues(alpha: 0.12),
-                            child: Icon(Icons.storefront_rounded,
-                                color: context.palette.primary),
-                          ),
+                        AppAvatar(
+                          source: widget.st.isOwnListing(item)
+                              ? widget.st.avatarSource
+                              : item.sellerAvatar,
+                          name: item.seller,
+                          radius: 24,
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -3460,9 +3629,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                             ],
                           ),
                         ),
+                        if (item.sellerId.isNotEmpty && widget.st.liveMode)
+                          Icon(Icons.chevron_left_rounded, color: context.palette.muted),
                       ],
                     ),
                   ),
+                ),
                 ),
                 const SizedBox(height: 12),
                 if (item.location != null)

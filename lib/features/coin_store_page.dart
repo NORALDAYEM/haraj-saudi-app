@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+
+import '../main.dart';
+
+/// متجر العملات: الرصيد، باقات الشحن عبر PayPal، أسعار الخدمات، وسجل العمليات.
+class CoinStorePage extends StatefulWidget {
+  final HarajState st;
+  const CoinStorePage(this.st, {super.key});
+
+  @override
+  State<CoinStorePage> createState() => _CoinStorePageState();
+}
+
+class _CoinStorePageState extends State<CoinStorePage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.st.refreshWallet();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = widget.st;
+    final p = context.palette;
+    return Scaffold(
+      appBar: AppBar(title: const Text('متجر العملات')),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await st.refreshWallet();
+          await st.refreshBackend();
+        },
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [p.primaryDark, p.primary, Color.lerp(p.primary, p.gold, 0.45)!],
+                ),
+                boxShadow: [BoxShadow(color: p.primary.withValues(alpha: 0.3), blurRadius: 18, offset: const Offset(0, 8))],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle),
+                    child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 30),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('رصيدك الحالي', style: TextStyle(color: Colors.white70)),
+                        Text('${st.goldCoins} عملة',
+                            style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900)),
+                        if (st.liveMode && !st.canSyncWithServer)
+                          const Text('سجّل دخولك برقم جوالك ليُحفظ رصيدك',
+                              style: TextStyle(color: Colors.white, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text('ماذا تفعل بالعملات؟', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _Use(icon: Icons.post_add_rounded, label: 'نشر إعلان', coins: st.standardAdCostCoins),
+                _Use(icon: Icons.star_rounded, label: 'تمييز ${st.featuredDurationDays} أيام', coins: st.featuredAdCostCoins),
+                _Use(icon: Icons.arrow_upward_rounded, label: 'رفع للأعلى', coins: st.bumpCostCoins),
+                _Use(icon: Icons.gavel_rounded, label: 'دخول مزاد', coins: st.auctionEntryFeeCoins),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text('اشحن رصيدك', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
+            const SizedBox(height: 8),
+            PayPalTopUpSection(st),
+            const SizedBox(height: 18),
+            Text('سجل العمليات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
+            const SizedBox(height: 8),
+            if (st.coinGrants.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text('لا توجد عمليات بعد', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
+                ),
+              )
+            else
+              Card(
+                child: Column(
+                  children: [
+                    for (final g in st.coinGrants.take(50))
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          g.amount >= 0 ? Icons.add_circle_outline_rounded : Icons.remove_circle_outline_rounded,
+                          color: g.amount >= 0 ? p.success : p.danger,
+                        ),
+                        title: Text(g.reason),
+                        subtitle: Text(formatAgo(g.grantedAt)),
+                        trailing: Text(
+                          '${g.amount >= 0 ? '+' : ''}${g.amount}',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: g.amount >= 0 ? p.success : p.danger),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Use extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int coins;
+  const _Use({required this.icon, required this.label, required this.coins});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: p.primary),
+          const SizedBox(width: 6),
+          Text(label, style: TextStyle(color: p.ink)),
+          const SizedBox(width: 6),
+          Text('$coins', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900)),
+        ],
+      ),
+    );
+  }
+}

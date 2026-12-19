@@ -1,0 +1,480 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../main.dart';
+import 'requests_pages.dart';
+import 'ui_kit.dart';
+
+/// رأس الملف الشخصي: صورة الغلاف، الصورة الشخصية، الاسم، النبذة، والإحصاءات.
+class ProfileHero extends StatelessWidget {
+  final String name;
+  final String avatar;
+  final String cover;
+  final String bio;
+  final bool verified;
+  final int followers;
+  final int following;
+  final int listings;
+  final int sold;
+  final VoidCallback? onEditAvatar;
+  final VoidCallback? onEditCover;
+  final VoidCallback? onFollowers;
+  final VoidCallback? onFollowing;
+  final List<Widget> actions;
+
+  const ProfileHero({
+    super.key,
+    required this.name,
+    required this.avatar,
+    required this.cover,
+    this.bio = '',
+    this.verified = false,
+    this.followers = 0,
+    this.following = 0,
+    this.listings = 0,
+    this.sold = 0,
+    this.onEditAvatar,
+    this.onEditCover,
+    this.onFollowers,
+    this.onFollowing,
+    this.actions = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget coverImage;
+    if (cover.startsWith('https://')) {
+      coverImage = Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink());
+    } else if (cover.isNotEmpty && File(cover).existsSync()) {
+      coverImage = Image.file(File(cover), fit: BoxFit.cover);
+    } else {
+      coverImage = NetworkPhoto(url: AppImages.riyadhHero, height: 210, width: double.infinity);
+    }
+    return Column(
+      children: [
+        SizedBox(
+          height: 270,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                bottom: 60,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      coverImage,
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.black.withValues(alpha: 0.05), p.primaryDark.withValues(alpha: 0.55)],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (onEditCover != null)
+                PositionedDirectional(
+                  top: MediaQuery.of(context).padding.top + 10,
+                  end: 12,
+                  child: GlassBox(
+                    radius: 18,
+                    opacity: 0.22,
+                    child: IconButton(
+                      tooltip: 'تغيير صورة الغلاف',
+                      onPressed: onEditCover,
+                      icon: const Icon(Icons.photo_camera_back_outlined, color: Colors.white),
+                    ),
+                  ),
+                ),
+              PositionedDirectional(
+                start: 18,
+                bottom: 0,
+                child: Stack(
+                  children: [
+                    AppAvatar(source: avatar, name: name, radius: 52, ring: true),
+                    if (onEditAvatar != null)
+                      PositionedDirectional(
+                        end: 0,
+                        bottom: 4,
+                        child: Material(
+                          color: p.primary,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: onEditAvatar,
+                            child: const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Icon(Icons.camera_alt_rounded, color: Colors.white, size: 18),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              PositionedDirectional(
+                end: 16,
+                bottom: 8,
+                child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
+                  ),
+                  if (verified) ...[
+                    const SizedBox(width: 6),
+                    Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 22),
+                  ],
+                ],
+              ),
+              if (bio.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(bio, style: TextStyle(color: p.muted, height: 1.4)),
+              ],
+              const SizedBox(height: 14),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: [
+                      _Count(value: followers, label: 'متابِع', onTap: onFollowers),
+                      _Count(value: following, label: 'يتابع', onTap: onFollowing),
+                      _Count(value: listings, label: 'إعلان'),
+                      _Count(value: sold, label: 'مباع'),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Count extends StatelessWidget {
+  final int value;
+  final String label;
+  final VoidCallback? onTap;
+  const _Count({required this.value, required this.label, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          children: [
+            Text('$value', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: p.ink)),
+            Text(label, style: TextStyle(color: p.muted, fontSize: 12)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// شبكة إعلانات بصور حقيقية.
+class ListingGrid extends StatelessWidget {
+  final HarajState st;
+  final List<ListingItem> items;
+  const ListingGrid({super.key, required this.st, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SliverGrid.builder(
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 220,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.78,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final l = items[i];
+        return Card(
+          clipBehavior: Clip.antiAlias,
+          margin: EdgeInsets.zero,
+          child: InkWell(
+            onTap: () => Navigator.push(context, stateRoute(st, () => ListingDetailPage(st, l))),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      NetworkPhoto(url: l.primaryImage, width: double.infinity),
+                      if (l.isFeatured || l.isAuction)
+                        PositionedDirectional(
+                          top: 8,
+                          start: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: l.isAuction ? p.danger : p.gold,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(l.isAuction ? 'مزاد' : 'مميز',
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                      const SizedBox(height: 2),
+                      Text(formatSar(l.displayPrice),
+                          style: TextStyle(color: p.primary, fontWeight: FontWeight.w900)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// صفحة أي مستخدم: ملفه، زر المتابعة، وإعلاناته.
+class UserProfilePage extends StatefulWidget {
+  final HarajState st;
+  final String userId;
+  final String name;
+  final String avatar;
+  const UserProfilePage(this.st, {super.key, required this.userId, this.name = '', this.avatar = ''});
+
+  @override
+  State<UserProfilePage> createState() => _UserProfilePageState();
+}
+
+class _UserProfilePageState extends State<UserProfilePage> {
+  PublicProfile? profile;
+  List<ListingItem> listings = const [];
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final results = await Future.wait([
+        widget.st.fetchUserProfile(widget.userId),
+        widget.st.fetchUserListings(widget.userId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        profile = results[0] as PublicProfile?;
+        listings = results[1] as List<ListingItem>;
+        _error = profile == null ? 'هذا الحساب غير متاح' : null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _toggleFollow() async {
+    final st = widget.st;
+    final current = profile;
+    if (current == null) return;
+    if (!await ensureSignedIn(context, st)) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      final next = await st.setFollowing(current.id, !current.isFollowing);
+      if (mounted && next != null) {
+        setState(() => profile = next);
+        showAppSnack(context, next.isFollowing ? 'أصبحت تتابع ${next.name}' : 'ألغيت المتابعة');
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final pr = profile;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: ProfileHero(
+                name: pr?.name ?? widget.name,
+                avatar: pr?.avatarUrl ?? widget.avatar,
+                cover: pr?.coverUrl ?? '',
+                bio: pr?.bio ?? '',
+                verified: pr?.verified ?? false,
+                followers: pr?.followers ?? 0,
+                following: pr?.following ?? 0,
+                listings: pr?.listings ?? listings.length,
+                sold: pr?.sold ?? 0,
+                onFollowers: pr == null
+                    ? null
+                    : () => Navigator.push(context,
+                        stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: true))),
+                onFollowing: pr == null
+                    ? null
+                    : () => Navigator.push(context,
+                        stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: false))),
+                actions: [
+                  if (pr != null && !pr.isMe)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: pr.isFollowing ? p.card : p.primary,
+                        foregroundColor: pr.isFollowing ? p.primary : Colors.white,
+                        side: pr.isFollowing ? BorderSide(color: p.primary) : null,
+                      ),
+                      onPressed: _busy ? null : _toggleFollow,
+                      icon: Icon(pr.isFollowing ? Icons.check_rounded : Icons.person_add_alt_1_rounded),
+                      label: Text(pr.isFollowing ? 'تتابعه' : 'متابعة'),
+                    ),
+                ],
+              ),
+            ),
+            if (_loading && pr == null)
+              const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
+            else if (_error != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: Text(_error!, style: TextStyle(color: p.muted))),
+              )
+            else ...[
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                sliver: SliverToBoxAdapter(
+                  child: Text('الإعلانات (${listings.length})',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
+                ),
+              ),
+              if (listings.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(30),
+                    child: Text('لا توجد إعلانات نشطة', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  sliver: ListingGrid(st: widget.st, items: listings),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// قائمة المتابعين أو من يتابعهم المستخدم.
+class FollowListPage extends StatefulWidget {
+  final HarajState st;
+  final String userId;
+  final bool followers;
+  const FollowListPage(this.st, {super.key, required this.userId, required this.followers});
+
+  @override
+  State<FollowListPage> createState() => _FollowListPageState();
+}
+
+class _FollowListPageState extends State<FollowListPage> {
+  List<UserMini>? users;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.st.fetchFollowList(widget.userId, followers: widget.followers).then(
+      (v) {
+        if (mounted) setState(() => users = v);
+      },
+      onError: (Object e) {
+        if (mounted) setState(() => _error = friendlyError(e));
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final list = users;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.followers ? 'المتابِعون' : 'يتابع')),
+      body: _error != null
+          ? Center(child: Text(_error!, style: TextStyle(color: p.muted)))
+          : list == null
+              ? const Center(child: CircularProgressIndicator())
+              : list.isEmpty
+                  ? Center(child: Text('القائمة فارغة', style: TextStyle(color: p.muted)))
+                  : ListView.separated(
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final u = list[i];
+                        return ListTile(
+                          leading: AppAvatar(source: u.avatarUrl, name: u.name),
+                          title: Row(children: [
+                            Flexible(child: Text(u.name)),
+                            if (u.verified) ...[
+                              const SizedBox(width: 4),
+                              Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue),
+                            ],
+                          ]),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(
+                            context,
+                            stateRoute(widget.st,
+                                () => UserProfilePage(widget.st, userId: u.id, name: u.name, avatar: u.avatarUrl)),
+                          ),
+                        );
+                      },
+                    ),
+    );
+  }
+}
