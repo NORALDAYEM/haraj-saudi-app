@@ -9,15 +9,70 @@ void main() {
 
 class AppColors {
   static const Color primary = Color(0xFF065F46);
+  static const Color primaryLight = Color(0xFF059669);
   static const Color primaryDark = Color(0xFF064E3B);
+  static const Color accent = Color(0xFF10B981);
   static const Color gold = Color(0xFFB45309);
   static const Color goldLight = Color(0xFFFFFBEB);
   static const Color paypalBlue = Color(0xFF0070BA);
   static const Color verifiedBlue = Color(0xFF1D9BF0);
   static const Color danger = Color(0xFFDC2626);
-  static const Color surface = Color(0xFFF4F7F6);
+  static const Color surface = Color(0xFFF3F6F5);
+  static const Color card = Color(0xFFFFFFFF);
   static const Color ink = Color(0xFF0F172A);
-  static const Color muted = Color(0xFF475569);
+  static const Color muted = Color(0xFF64748B);
+  static const Color border = Color(0xFFE2E8F0);
+}
+
+class AppImages {
+  static const String riyadhHero =
+      'https://images.unsplash.com/photo-1586724237569-f3d0c1dee8c6?auto=format&fit=crop&w=1400&q=85';
+  static const String homeBanner =
+      'https://images.unsplash.com/photo-1578895101408-1a36b834405b?auto=format&fit=crop&w=1400&q=85';
+
+  static const String landCruiser =
+      'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=1200&q=80';
+  static const String landCruiserInterior =
+      'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=1200&q=80';
+  static const String landCruiserRoad =
+      'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80';
+
+  static const String apartment =
+      'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1200&q=80';
+  static const String apartmentLiving =
+      'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1200&q=80';
+  static const String apartmentKitchen =
+      'https://images.unsplash.com/photo-1556911220-bff31c812dba?auto=format&fit=crop&w=1200&q=80';
+
+  static const String room =
+      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1200&q=80';
+  static const String roomDesk =
+      'https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=1200&q=80';
+
+  static const String sofa =
+      'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=1200&q=80';
+  static const String sofaDetail =
+      'https://images.unsplash.com/photo-1493663284031-b7e3aefcae8e?auto=format&fit=crop&w=1200&q=80';
+
+  static const String iphone =
+      'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=1200&q=80';
+  static const String iphoneSide =
+      'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1200&q=80';
+
+  static String fallbackForCategory(String categoryId) {
+    switch (categoryId) {
+      case 'cars':
+        return landCruiser;
+      case 'rentals':
+        return apartment;
+      case 'furniture':
+        return sofa;
+      case 'phones':
+        return iphone;
+      default:
+        return riyadhHero;
+    }
+  }
 }
 
 enum KycStatus { unverified, pendingReview, verified, rejected }
@@ -33,8 +88,12 @@ class ListingItem {
   final String id, title, categoryId, condition, region, gov, district, seller, rentalPeriod;
   final double priceSar;
   final bool sellerVerified, isAuction, isRental;
+  final String imageUrl;
+  final List<String> gallery;
+  final String description;
   bool isFeatured;
   DateTime bumpedAt;
+
   ListingItem({
     required this.id,
     required this.title,
@@ -50,8 +109,17 @@ class ListingItem {
     this.isAuction = false,
     this.isRental = false,
     this.rentalPeriod = '',
+    this.imageUrl = '',
+    this.gallery = const [],
+    this.description = 'إعلان موثوق على منصة حراج السعودية مع إمكانية المعاينة المباشرة والتواصل الفوري مع البائع.',
     DateTime? bumpedAt,
   }) : bumpedAt = bumpedAt ?? DateTime.now();
+
+  String get primaryImage =>
+      imageUrl.isNotEmpty ? imageUrl : AppImages.fallbackForCategory(categoryId);
+
+  List<String> get allImages =>
+      gallery.isNotEmpty ? gallery : [primaryImage];
 }
 
 class BidItem {
@@ -65,13 +133,15 @@ class ChatItem {
   final String text, time;
   final bool isMe, isLiveLocation;
   final String? locationLabel;
-  const ChatItem(this.text, this.isMe, this.time, {this.isLiveLocation = false, this.locationLabel});
+  const ChatItem(this.text, this.isMe, this.time,
+      {this.isLiveLocation = false, this.locationLabel});
 }
 
 class KycItem {
   final String id, userName, docType, maskedId, submittedAt;
   KycStatus status;
-  KycItem(this.id, this.userName, this.docType, this.maskedId, this.submittedAt, {this.status = KycStatus.pendingReview});
+  KycItem(this.id, this.userName, this.docType, this.maskedId, this.submittedAt,
+      {this.status = KycStatus.pendingReview});
 }
 
 class TelemetryItem {
@@ -79,7 +149,8 @@ class TelemetryItem {
   final int logins, recharges, purchases;
   final double totalSar;
   final bool verified;
-  const TelemetryItem(this.name, this.device, this.os, this.city, this.logins, this.recharges, this.totalSar, this.purchases, this.verified);
+  const TelemetryItem(this.name, this.device, this.os, this.city, this.logins,
+      this.recharges, this.totalSar, this.purchases, this.verified);
 }
 
 class CoinPkg {
@@ -91,7 +162,11 @@ class CoinPkg {
 
 class HarajState extends ChangeNotifier {
   Color primaryColor = AppColors.primary;
-  bool enableAuctions = true, enableRentals = true, enablePayPal = true, requireKycToBid = false, maintenanceMode = false;
+  bool enableAuctions = true,
+      enableRentals = true,
+      enablePayPal = true,
+      requireKycToBid = false,
+      maintenanceMode = false;
   int bumpCost = 15, featureCost = 50, goldCoins = 1250;
   int totalDownloads = 48200, dailyLogins = 12450, totalPaypalOps = 3180;
 
@@ -101,28 +176,150 @@ class HarajState extends ChangeNotifier {
   KycStatus kycStatus = KycStatus.unverified;
 
   final Map<String, Map<String, List<String>>> geo = {
-    'منطقة الرياض': {'الرياض': ['حي الملقا', 'حي الياسمين', 'حي النرجس'], 'الخرج': ['حي الخزامى', 'حي الهدا']},
-    'منطقة القصيم': {'بريدة': ['حي الصفراء', 'حي الريان', 'حي النهضة'], 'عنيزة': ['حي الفاخرية', 'حي الأشرفية']},
-    'منطقة مكة المكرمة': {'جدة': ['حي الشاطئ', 'حي السلامة'], 'مكة': ['حي العوالي', 'حي الشوقية']},
-    'المنطقة الشرقية': {'الدمام': ['حي الفيصلية', 'حي الشاطئ'], 'الخبر': ['حي الحزام الذهبي', 'حي العقربية']},
+    'منطقة الرياض': {
+      'الرياض': ['حي الملقا', 'حي الياسمين', 'حي النرجس'],
+      'الخرج': ['حي الخزامى', 'حي الهدا'],
+    },
+    'منطقة القصيم': {
+      'بريدة': ['حي الصفراء', 'حي الريان', 'حي النهضة'],
+      'عنيزة': ['حي الفاخرية', 'حي الأشرفية'],
+    },
+    'منطقة مكة المكرمة': {
+      'جدة': ['حي الشاطئ', 'حي السلامة'],
+      'مكة': ['حي العوالي', 'حي الشوقية'],
+    },
+    'المنطقة الشرقية': {
+      'الدمام': ['حي الفيصلية', 'حي الشاطئ'],
+      'الخبر': ['حي الحزام الذهبي', 'حي العقربية'],
+    },
   };
 
-  String region = 'منطقة الرياض', gov = 'الرياض', district = 'حي الملقا', catId = 'all', query = '', conditionFilter = 'الكل';
+  String region = 'منطقة الرياض',
+      gov = 'الرياض',
+      district = 'حي الملقا',
+      catId = 'all',
+      query = '',
+      conditionFilter = 'الكل';
 
   final List<CategoryItem> categories = [
-    const CategoryItem('furniture', 'أثاث', Icons.chair_rounded, ['جديد/مستعمل', 'الأبعاد', 'التوصيل']),
-    const CategoryItem('rentals', 'شقق وغرف', Icons.apartment_rounded, ['سنوي/شهري/يومي', 'عدد الغرف', 'مؤثثة']),
-    const CategoryItem('cars', 'سيارات', Icons.directions_car_rounded, ['الموديل', 'الممشى', 'الفحص']),
-    const CategoryItem('phones', 'هواتف', Icons.smartphone_rounded, ['السعة', 'البطارية', 'الضمان']),
-    const CategoryItem('auctions', 'مزاد', Icons.gavel_rounded, ['سعر البداية', 'الزيادة', 'المدة']),
+    const CategoryItem('furniture', 'أثاث', Icons.chair_rounded,
+        ['جديد/مستعمل', 'الأبعاد', 'التوصيل']),
+    const CategoryItem('rentals', 'شقق وغرف', Icons.apartment_rounded,
+        ['سنوي/شهري/يومي', 'عدد الغرف', 'مؤثثة']),
+    const CategoryItem('cars', 'سيارات', Icons.directions_car_rounded,
+        ['الموديل', 'الممشى', 'الفحص']),
+    const CategoryItem('phones', 'هواتف', Icons.smartphone_rounded,
+        ['السعة', 'البطارية', 'الضمان']),
+    const CategoryItem('auctions', 'مزاد', Icons.gavel_rounded,
+        ['سعر البداية', 'الزيادة', 'المدة']),
   ];
 
   final List<ListingItem> listings = [
-    ListingItem(id: '1', title: 'تويوتا لاندكروزر VXR 2023 فل كامل', categoryId: 'cars', priceSar: 285000, condition: 'مستعمل', region: 'منطقة الرياض', gov: 'الرياض', district: 'حي الملقا', seller: 'معرض النخبة', sellerVerified: true, isFeatured: true, isAuction: true),
-    ListingItem(id: '2', title: 'شقة مفروشة فاخرة — إيجار شهري وسنوي', categoryId: 'rentals', priceSar: 3200, condition: 'جديد', region: 'منطقة الرياض', gov: 'الرياض', district: 'حي الياسمين', seller: 'عقارات المملكة', sellerVerified: true, isFeatured: true, isRental: true, rentalPeriod: 'شهري'),
-    ListingItem(id: '3', title: 'غرفة مفروشة وسرير خاص — يومي وشهري', categoryId: 'rentals', priceSar: 120, condition: 'جديد', region: 'منطقة القصيم', gov: 'بريدة', district: 'حي الصفراء', seller: 'سكن الواحة', sellerVerified: true, isRental: true, rentalPeriod: 'يومي'),
-    ListingItem(id: '4', title: 'طقم كنب مودرن تركي 7 مقاعد', categoryId: 'furniture', priceSar: 2400, condition: 'مستعمل', region: 'منطقة الرياض', gov: 'الرياض', district: 'حي الملقا', seller: 'أحمد الشمري', sellerVerified: true),
-    ListingItem(id: '5', title: 'آيفون 16 برو ماكس 256 جيجا ضمان', categoryId: 'phones', priceSar: 4350, condition: 'جديد', region: 'منطقة مكة المكرمة', gov: 'جدة', district: 'حي الشاطئ', seller: 'متجر التقنية', sellerVerified: true, isFeatured: true),
+    ListingItem(
+      id: '1',
+      title: 'تويوتا لاندكروزر VXR 2023 فل كامل',
+      categoryId: 'cars',
+      priceSar: 285000,
+      condition: 'مستعمل',
+      region: 'منطقة الرياض',
+      gov: 'الرياض',
+      district: 'حي الملقا',
+      seller: 'معرض النخبة',
+      sellerVerified: true,
+      isFeatured: true,
+      isAuction: true,
+      imageUrl: AppImages.landCruiser,
+      gallery: [
+        AppImages.landCruiser,
+        AppImages.landCruiserInterior,
+        AppImages.landCruiserRoad,
+      ],
+      description:
+          'لاندكروزر VXR 2023 فل كامل بحالة الوكالة، ممشى قليل، صيانة دورية منتظمة، فحص كامل جاهز للنقل الفوري مع إمكانية المزايدة المباشرة.',
+    ),
+    ListingItem(
+      id: '2',
+      title: 'شقة مفروشة فاخرة — إيجار شهري وسنوي',
+      categoryId: 'rentals',
+      priceSar: 3200,
+      condition: 'جديد',
+      region: 'منطقة الرياض',
+      gov: 'الرياض',
+      district: 'حي الياسمين',
+      seller: 'عقارات المملكة',
+      sellerVerified: true,
+      isFeatured: true,
+      isRental: true,
+      rentalPeriod: 'شهري',
+      imageUrl: AppImages.apartment,
+      gallery: [
+        AppImages.apartment,
+        AppImages.apartmentLiving,
+        AppImages.apartmentKitchen,
+      ],
+      description:
+          'شقة مودرن مؤثثة بالكامل في حي الياسمين قريبة من طريق أنس بن مالك، تضم صالة واسعة ومطبخ مجهز وموقف خاص.',
+    ),
+    ListingItem(
+      id: '3',
+      title: 'غرفة مفروشة وسرير خاص — يومي وشهري',
+      categoryId: 'rentals',
+      priceSar: 120,
+      condition: 'جديد',
+      region: 'منطقة القصيم',
+      gov: 'بريدة',
+      district: 'حي الصفراء',
+      seller: 'سكن الواحة',
+      sellerVerified: true,
+      isRental: true,
+      rentalPeriod: 'يومي',
+      imageUrl: AppImages.room,
+      gallery: [
+        AppImages.room,
+        AppImages.roomDesk,
+      ],
+      description:
+          'غرفة هادئة ونظيفة ومفروشة بالكامل في حي الصفراء ببريدة، إنترنت سريع وتكييف سبليت ومناسبة للإقامة اليومية والشهرية.',
+    ),
+    ListingItem(
+      id: '4',
+      title: 'طقم كنب مودرن تركي 7 مقاعد',
+      categoryId: 'furniture',
+      priceSar: 2400,
+      condition: 'مستعمل',
+      region: 'منطقة الرياض',
+      gov: 'الرياض',
+      district: 'حي الملقا',
+      seller: 'أحمد الشمري',
+      sellerVerified: true,
+      imageUrl: AppImages.sofa,
+      gallery: [
+        AppImages.sofa,
+        AppImages.sofaDetail,
+      ],
+      description:
+          'طقم كنب تركي فاخر نظيف جداً يتسع لـ 7 أشخاص، قماش مخملي مقاوم للبقع ولون عصري يناسب المجالس والصالات.',
+    ),
+    ListingItem(
+      id: '5',
+      title: 'آيفون 16 برو ماكس 256 جيجا ضمان',
+      categoryId: 'phones',
+      priceSar: 4350,
+      condition: 'جديد',
+      region: 'منطقة مكة المكرمة',
+      gov: 'جدة',
+      district: 'حي الشاطئ',
+      seller: 'متجر التقنية',
+      sellerVerified: true,
+      isFeatured: true,
+      imageUrl: AppImages.iphone,
+      gallery: [
+        AppImages.iphone,
+        AppImages.iphoneSide,
+      ],
+      description:
+          'آيفون 16 برو ماكس سعة 256 جيجا نسخة الشرق الأوسط مع ضمان الوكيل سنتين، جديد بتغليف المصنع الأصلي.',
+    ),
   ];
 
   double auctionBid = 85500;
@@ -134,7 +331,8 @@ class HarajState extends ChangeNotifier {
 
   final List<ChatItem> messages = [
     const ChatItem('مرحباً! تم تجهيز طلبك وجاهز للاستلام.', false, '10:28 ص'),
-    const ChatItem('موقع مباشر • 1.5 كم (5 دقائق)', false, '10:28 ص', isLiveLocation: true, locationLabel: 'حي الياسمين، الرياض'),
+    const ChatItem('موقع مباشر • 1.5 كم (5 دقائق)', false, '10:28 ص',
+        isLiveLocation: true, locationLabel: 'حي الياسمين، الرياض'),
     const ChatItem('تمام، أنا في الطريق إليك الآن.', true, '10:30 ص'),
   ];
 
@@ -145,79 +343,218 @@ class HarajState extends ChangeNotifier {
   ];
 
   final List<KycItem> kycQueue = [
-    KycItem('k1', 'خالد العتيبي', 'هوية وطنية', '1042****91', 'اليوم 10:30 ص'),
-    KycItem('k2', 'سارة الحربي', 'هوية وطنية', '1028****43', 'اليوم 09:15 ص'),
-    KycItem('k3', 'يوسف السديري', 'إقامة', '2341****82', 'أمس 04:45 م'),
+    KycItem('k1', 'خالد العتيبي', 'هوية وطنية', '1092****44', 'قبل 10 دقائق'),
+    KycItem('k2', 'نورة السالم', 'إقامة', '2451****82', 'قبل ساعة'),
   ];
 
   final List<TelemetryItem> telemetry = const [
-    TelemetryItem('عبدالرحمن الشمري', 'iPhone 15 Pro', 'iOS 18', 'الرياض', 24, 4, 450, 3, true),
-    TelemetryItem('سارة العتيبي', 'Samsung S24', 'Android 15', 'جدة', 18, 3, 320, 2, true),
-    TelemetryItem('خالد الحربي', 'iPhone 15 Pro', 'iOS 18', 'بريدة', 31, 6, 780, 5, true),
-    TelemetryItem('محمد القحطاني', 'Xiaomi 14', 'Android 14', 'الدمام', 14, 2, 190, 1, false),
+    TelemetryItem('أحمد الشمري', 'iPhone 15 Pro', 'iOS 18', 'الرياض', 14, 3,
+        148, 2, true),
+    TelemetryItem('فهد الدوسري', 'Galaxy S24', 'Android 14', 'جدة', 9, 2, 98,
+        1, true),
+    TelemetryItem('سارة القصيم', 'iPhone 14', 'iOS 17', 'بريدة', 21, 5, 245, 4,
+        false),
   ];
 
   List<ListingItem> get filtered {
-    final list = listings.where((a) {
-      if (catId == 'auctions' && !a.isAuction) return false;
-      if (catId != 'all' && catId != 'auctions' && a.categoryId != catId) return false;
-      if (verifiedOnly && !a.sellerVerified) return false;
-      if (!enableRentals && a.isRental) return false;
-      if (!enableAuctions && a.isAuction) return false;
-      if (useGeoFilter && (a.region != region || a.gov != gov || a.district != district)) return false;
-      if (conditionFilter != 'الكل' && a.condition != conditionFilter) return false;
-      if (query.trim().isNotEmpty && !a.title.contains(query.trim()) && !a.district.contains(query.trim())) return false;
+    final q = query.trim().toLowerCase();
+    final list = listings.where((l) {
+      if (!enableAuctions && l.isAuction) return false;
+      if (!enableRentals && l.isRental) return false;
+      if (catId != 'all') {
+        if (catId == 'auctions') {
+          if (!l.isAuction) return false;
+        } else if (l.categoryId != catId) {
+          return false;
+        }
+      }
+      if (conditionFilter != 'الكل' && l.condition != conditionFilter) {
+        return false;
+      }
+      if (verifiedOnly && !l.sellerVerified) return false;
+      if (useGeoFilter) {
+        if (l.region != region) return false;
+        if (gov.isNotEmpty && l.gov != gov) return false;
+        if (district.isNotEmpty && l.district != district) return false;
+      }
+      if (q.isNotEmpty) {
+        final hay =
+            '${l.title} ${l.district} ${l.gov} ${l.seller}'.toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
       return true;
     }).toList();
-    list.sort((a, b) => a.isFeatured != b.isFeatured ? (a.isFeatured ? -1 : 1) : b.bumpedAt.compareTo(a.bumpedAt));
+    list.sort((a, b) {
+      if (a.isFeatured != b.isFeatured) return a.isFeatured ? -1 : 1;
+      return b.bumpedAt.compareTo(a.bumpedAt);
+    });
     return list;
   }
 
-  void login(String phone) { userPhone = phone; isLoggedIn = true; isGuest = false; dailyLogins++; notifyListeners(); }
-  void guest() { isGuest = true; isLoggedIn = false; notifyListeners(); }
-  void setGeo(String r, String g, String d) { region = r; gov = g; district = d; notifyListeners(); }
-  void setCat(String id) { catId = id; notifyListeners(); }
-  void setQuery(String q) { query = q; notifyListeners(); }
-  void setFilters(String r, String g, String d, String cond, bool ver, bool geoEnabled) { region = r; gov = g; district = d; conditionFilter = cond; verifiedOnly = ver; useGeoFilter = geoEnabled; notifyListeners(); }
-  void clearFilters() { useGeoFilter = false; verifiedOnly = false; conditionFilter = 'الكل'; catId = 'all'; query = ''; notifyListeners(); }
-
-  bool addListing(String title, String cId, double price, String cond, bool auc, bool feat, String rentPeriod) {
-    if (feat) {
-      if (goldCoins < featureCost) return false;
-      goldCoins -= featureCost;
-    }
-    listings.insert(0, ListingItem(id: '${DateTime.now().millisecondsSinceEpoch}', title: title, categoryId: cId, priceSar: price, condition: cond, region: region, gov: gov, district: district, seller: userName, sellerVerified: kycStatus == KycStatus.verified, isFeatured: feat, isAuction: auc, isRental: cId == 'rentals', rentalPeriod: rentPeriod));
-    notifyListeners();
-    return true;
-  }
-
-  String? placeBid(double inc) {
-    if (requireKycToBid && kycStatus != KycStatus.verified) return 'يجب توثيق الهوية للمزايدة';
-    auctionBid += inc;
-    if (auctionSeconds < 60) auctionSeconds += 180;
-    bids.insert(0, BidItem(userName, auctionBid, 'الآن', verified: kycStatus == KycStatus.verified));
-    notifyListeners();
-    return null;
-  }
-
-  void sendMsg(String text, {bool loc = false}) {
-    messages.add(ChatItem(text, true, 'الآن', isLiveLocation: loc, locationLabel: loc ? '$district، $gov' : null));
+  void login(String name, String phone) {
+    if (name.isNotEmpty) userName = name;
+    if (phone.isNotEmpty) userPhone = phone;
+    isLoggedIn = true;
+    isGuest = false;
+    dailyLogins++;
     notifyListeners();
   }
 
-  void payPalRecharge(CoinPkg p) { goldCoins += p.coins + p.bonus; totalPaypalOps++; notifyListeners(); }
-  bool bump(ListingItem a) { if (goldCoins < bumpCost) return false; goldCoins -= bumpCost; a.bumpedAt = DateTime.now(); notifyListeners(); return true; }
-  bool feature(ListingItem a) { if (goldCoins < featureCost) return false; goldCoins -= featureCost; a.isFeatured = true; notifyListeners(); return true; }
-  void submitKyc(String doc, String id) { kycStatus = KycStatus.pendingReview; kycQueue.insert(0, KycItem('k_${DateTime.now().millisecondsSinceEpoch}', userName, doc, id, 'الآن')); notifyListeners(); }
-  void reviewKyc(KycItem k, bool ok) { k.status = ok ? KycStatus.verified : KycStatus.rejected; if (k.userName == userName) kycStatus = k.status; notifyListeners(); }
-  void addCategory(String name) { categories.add(CategoryItem('c_${DateTime.now().millisecondsSinceEpoch}', name, Icons.category_rounded, ['الحالة', 'السعر'])); notifyListeners(); }
-  void setConfig({Color? color, bool? auc, bool? rent, bool? pp, bool? kycBid, bool? maint}) {
-    if (color != null) primaryColor = color;
+  void loginAsGuest() {
+    isLoggedIn = true;
+    isGuest = true;
+    notifyListeners();
+  }
+
+  void logout() {
+    isLoggedIn = false;
+    isGuest = false;
+    notifyListeners();
+  }
+
+  void setCategory(String id) {
+    catId = id;
+    notifyListeners();
+  }
+
+  void setQuery(String v) {
+    query = v;
+    notifyListeners();
+  }
+
+  void setFilters(String r, String g, String d, String cond, bool verOnly,
+      bool geoOn) {
+    region = r;
+    gov = g;
+    district = d;
+    conditionFilter = cond;
+    verifiedOnly = verOnly;
+    useGeoFilter = geoOn;
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    catId = 'all';
+    query = '';
+    conditionFilter = 'الكل';
+    verifiedOnly = false;
+    useGeoFilter = false;
+    notifyListeners();
+  }
+
+  void setConfig({bool? auc, bool? rent, bool? pp, bool? kycBid, bool? maint}) {
     if (auc != null) enableAuctions = auc;
     if (rent != null) enableRentals = rent;
     if (pp != null) enablePayPal = pp;
     if (kycBid != null) requireKycToBid = kycBid;
     if (maint != null) maintenanceMode = maint;
+    notifyListeners();
+  }
+
+  void addCategory(String name) {
+    final id = 'cat_${DateTime.now().millisecondsSinceEpoch}';
+    categories.add(CategoryItem(id, name, Icons.label_rounded, const ['الحالة']));
+    notifyListeners();
+  }
+
+  bool addListing(
+    String title,
+    String categoryId,
+    double priceSar,
+    String condition,
+    bool isAuction,
+    bool isFeatured,
+    String rentalPeriod, {
+    bool isRental = false,
+    String imageUrl = '',
+  }) {
+    if (isFeatured && goldCoins < featureCost) {
+      return false;
+    }
+    if (isFeatured) {
+      goldCoins -= featureCost;
+    }
+    final rental = isRental || categoryId == 'rentals' || rentalPeriod.isNotEmpty;
+    listings.insert(
+      0,
+      ListingItem(
+        id: '${DateTime.now().millisecondsSinceEpoch}',
+        title: title,
+        categoryId: categoryId,
+        priceSar: priceSar,
+        condition: condition,
+        region: region,
+        gov: gov,
+        district: district,
+        seller: userName,
+        sellerVerified: kycStatus == KycStatus.verified,
+        isFeatured: isFeatured,
+        isAuction: isAuction,
+        isRental: rental,
+        rentalPeriod: rentalPeriod,
+        imageUrl: imageUrl.isNotEmpty
+            ? imageUrl
+            : AppImages.fallbackForCategory(categoryId),
+      ),
+    );
+    notifyListeners();
+    return true;
+  }
+
+  bool bumpListing(ListingItem item) {
+    if (goldCoins < bumpCost) return false;
+    goldCoins -= bumpCost;
+    item.bumpedAt = DateTime.now();
+    notifyListeners();
+    return true;
+  }
+
+  bool featureListing(ListingItem item) {
+    if (item.isFeatured) return true;
+    if (goldCoins < featureCost) return false;
+    goldCoins -= featureCost;
+    item.isFeatured = true;
+    notifyListeners();
+    return true;
+  }
+
+  bool placeBid(double inc) {
+    if (requireKycToBid && kycStatus != KycStatus.verified) return false;
+    auctionBid += inc;
+    bids.insert(0, BidItem(userName, auctionBid, 'الآن'));
+    notifyListeners();
+    return true;
+  }
+
+  void sendMessage(String text) {
+    if (text.trim().isEmpty) return;
+    messages.add(ChatItem(text.trim(), true, 'الآن'));
+    notifyListeners();
+  }
+
+  void buyCoins(CoinPkg pkg) {
+    goldCoins += pkg.coins + pkg.bonus;
+    totalPaypalOps++;
+    notifyListeners();
+  }
+
+  void submitKyc(String docType, String idNum) {
+    final masked = idNum.length >= 6
+        ? '${idNum.substring(0, 4)}****${idNum.substring(idNum.length - 2)}'
+        : idNum;
+    kycStatus = KycStatus.pendingReview;
+    kycQueue.insert(
+        0,
+        KycItem('k_${DateTime.now().millisecondsSinceEpoch}', userName, docType,
+            masked, 'الآن'));
+    notifyListeners();
+  }
+
+  void reviewKyc(KycItem item, bool approve) {
+    item.status = approve ? KycStatus.verified : KycStatus.rejected;
+    if (item.userName == userName) {
+      kycStatus = item.status;
+    }
     notifyListeners();
   }
 }
@@ -229,77 +566,392 @@ class HarajSaudiApp extends StatefulWidget {
 }
 
 class _HarajSaudiAppState extends State<HarajSaudiApp> {
-  final HarajState st = HarajState();
+  final HarajState state = HarajState();
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: st,
-      builder: (_, __) => MaterialApp(
-        title: 'حراج السعودية',
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('ar', 'SA'),
-        supportedLocales: const [Locale('ar', 'SA')],
-        localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-        theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: st.primaryColor, primary: st.primaryColor), scaffoldBackgroundColor: AppColors.surface),
-        home: st.maintenanceMode
-            ? Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.build_circle, size: 64, color: AppColors.gold), const SizedBox(height: 12), const Text('وضع الصيانة مفعل من لوحة الإدارة'), const SizedBox(height: 12), FilledButton(onPressed: () => st.setConfig(maint: false), child: const Text('إيقاف الصيانة'))])))
-            : (!st.isLoggedIn && !st.isGuest) ? LoginPage(st) : ShellPage(st),
-      ),
+      animation: state,
+      builder: (context, _) {
+        final scheme = ColorScheme.fromSeed(
+          seedColor: state.primaryColor,
+          primary: state.primaryColor,
+          secondary: AppColors.gold,
+          surface: AppColors.surface,
+        );
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'حراج السعودية',
+          locale: const Locale('ar', 'SA'),
+          supportedLocales: const [Locale('ar', 'SA'), Locale('en', 'US')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: scheme,
+            scaffoldBackgroundColor: AppColors.surface,
+            appBarTheme: const AppBarTheme(
+              centerTitle: true,
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            cardTheme: CardThemeData(
+              color: AppColors.card,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: const BorderSide(color: AppColors.border),
+              ),
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide:
+                    const BorderSide(color: AppColors.primary, width: 1.6),
+              ),
+            ),
+            filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
+          builder: (context, child) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: child ?? const SizedBox.shrink(),
+          ),
+          home: state.isLoggedIn ? MainShell(state) : LoginPage(state),
+        );
+      },
     );
   }
 }
 
-class LoginPage extends StatelessWidget {
-  final HarajState st;
-  const LoginPage(this.st, {super.key});
+class NetworkPhoto extends StatelessWidget {
+  final String url;
+  final double? height;
+  final double? width;
+  final BoxFit fit;
+  final BorderRadius? borderRadius;
+
+  const NetworkPhoto({
+    super.key,
+    required this.url,
+    this.height,
+    this.width,
+    this.fit = BoxFit.cover,
+    this.borderRadius,
+  });
+
   @override
   Widget build(BuildContext context) {
-    final ctrl = TextEditingController(text: '551234567');
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Icon(Icons.storefront_rounded, size: 68, color: st.primaryColor),
-            const SizedBox(height: 10),
-            const Text('حراج السعودية', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.primaryDark)),
-            const SizedBox(height: 28),
-            TextField(controller: ctrl, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الجوال السعودي', prefixText: '+966 ', border: OutlineInputBorder())),
-            const SizedBox(height: 14),
-            FilledButton(onPressed: () => st.login('+966 ${ctrl.text.trim()}'), child: const Text('دخول تجريبي')),
-            const SizedBox(height: 10),
-            OutlinedButton(onPressed: st.guest, child: const Text('تصفح كزائر')),
-          ]),
+    final img = Image.network(
+      url,
+      height: height,
+      width: width,
+      fit: fit,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return Container(
+          height: height,
+          width: width,
+          color: const Color(0xFFE2ECE8),
+          child: const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+        );
+      },
+      errorBuilder: (context, _, __) => Container(
+        height: height,
+        width: width,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [AppColors.primaryDark, AppColors.primaryLight],
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+          ),
+        ),
+        child: const Center(
+          child: Icon(Icons.image_outlined, color: Colors.white70, size: 40),
         ),
       ),
     );
+    if (borderRadius != null) {
+      return ClipRRect(borderRadius: borderRadius!, child: img);
+    }
+    return img;
   }
 }
 
-class ShellPage extends StatefulWidget {
-  final HarajState st;
-  const ShellPage(this.st, {super.key});
-  @override
-  State<ShellPage> createState() => _ShellPageState();
+String formatSar(double price) {
+  final intVal = price.toInt();
+  final str = intVal.toString();
+  final buffer = StringBuffer();
+  for (int i = 0; i < str.length; i++) {
+    final fromEnd = str.length - i;
+    buffer.write(str[i]);
+    if (fromEnd > 1 && fromEnd % 3 == 1) buffer.write(',');
+  }
+  return '${buffer.toString()} ر.س';
 }
 
-class _ShellPageState extends State<ShellPage> {
-  int idx = 0;
+class LoginPage extends StatefulWidget {
+  final HarajState st;
+  const LoginPage(this.st, {super.key});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  late final TextEditingController nameCtrl =
+      TextEditingController(text: widget.st.userName);
+  late final TextEditingController phoneCtrl =
+      TextEditingController(text: widget.st.userPhone);
+
   @override
   Widget build(BuildContext context) {
-    final pages = [HomePage(widget.st), widget.st.enableAuctions ? AuctionPage(widget.st) : const Scaffold(body: Center(child: Text('المزادات غير متاحة حالياً'))), AddAdPage(widget.st, () => setState(() => idx = 0)), ChatPage(widget.st), ProfilePage(widget.st)];
     return Scaffold(
-      body: IndexedStack(index: idx, children: pages),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const NetworkPhoto(
+            url: AppImages.riyadhHero,
+            fit: BoxFit.cover,
+          ),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.primaryDark.withOpacity(0.55),
+                  AppColors.primaryDark.withOpacity(0.88),
+                  const Color(0xFF042F2E).withOpacity(0.96),
+                ],
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 12),
+                      Center(
+                        child: Container(
+                          width: 78,
+                          height: 78,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                                color: Colors.white.withOpacity(0.35),
+                                width: 1.4),
+                          ),
+                          child: const Icon(Icons.storefront_rounded,
+                              color: Colors.white, size: 42),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'حراج السعودية',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'سوق المملكة الأول للسيارات والعقارات والمزادات المباشرة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.96),
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.2),
+                              blurRadius: 24,
+                              offset: const Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'تسجيل الدخول السريع',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            TextField(
+                              controller: nameCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'الاسم الكامل',
+                                prefixIcon: Icon(Icons.person_outline_rounded),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                labelText: 'رقم الجوال السعودي',
+                                prefixIcon: Icon(Icons.phone_android_rounded),
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            FilledButton.icon(
+                              onPressed: () => widget.st.login(
+                                  nameCtrl.text.trim(), phoneCtrl.text.trim()),
+                              icon: const Icon(Icons.login_rounded),
+                              label: const Text(
+                                'دخول إلى السوق',
+                                style: TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton(
+                              onPressed: widget.st.loginAsGuest,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(
+                                    color: AppColors.primary),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              child: const Text('تصفح كزائر بدون تسجيل'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MainShell extends StatefulWidget {
+  final HarajState st;
+  const MainShell(this.st, {super.key});
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int idx = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      HomePage(widget.st),
+      AuctionPage(widget.st),
+      AddListingPage(widget.st, onAdded: () => setState(() => idx = 0)),
+      ChatPage(widget.st),
+      ProfilePage(widget.st),
+    ];
+    return Scaffold(
+      body: widget.st.maintenanceMode
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.build_circle_outlined,
+                        size: 64, color: AppColors.primary),
+                    SizedBox(height: 12),
+                    Text('الموقع في وضع الصيانة حالياً',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+            )
+          : pages[idx],
       bottomNavigationBar: NavigationBar(
         selectedIndex: idx,
+        backgroundColor: Colors.white,
+        indicatorColor: AppColors.primary.withOpacity(0.14),
         onDestinationSelected: (i) => setState(() => idx = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
-          NavigationDestination(icon: Icon(Icons.gavel_outlined), selectedIcon: Icon(Icons.gavel), label: 'مزادات'),
-          NavigationDestination(icon: Icon(Icons.add_circle_outline), selectedIcon: Icon(Icons.add_circle), label: 'أضف'),
-          NavigationDestination(icon: Icon(Icons.chat_outlined), selectedIcon: Icon(Icons.chat), label: 'الدردشة'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+          NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded, color: AppColors.primary),
+              label: 'الرئيسية'),
+          NavigationDestination(
+              icon: Icon(Icons.gavel_outlined),
+              selectedIcon: Icon(Icons.gavel_rounded, color: AppColors.primary),
+              label: 'المزاد'),
+          NavigationDestination(
+              icon: Icon(Icons.add_circle_outline_rounded),
+              selectedIcon:
+                  Icon(Icons.add_circle_rounded, color: AppColors.primary),
+              label: 'أضف إعلان'),
+          NavigationDestination(
+              icon: Icon(Icons.chat_bubble_outline_rounded),
+              selectedIcon:
+                  Icon(Icons.chat_bubble_rounded, color: AppColors.primary),
+              label: 'الرسائل'),
+          NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon:
+                  Icon(Icons.person_rounded, color: AppColors.primary),
+              label: 'حسابي'),
         ],
       ),
     );
@@ -309,184 +961,1007 @@ class _ShellPageState extends State<ShellPage> {
 class HomePage extends StatelessWidget {
   final HarajState st;
   const HomePage(this.st, {super.key});
+
+  void _openFilters(BuildContext context) {
+    String r = st.region;
+    String g = st.gov;
+    String d = st.district;
+    String cond = st.conditionFilter;
+    bool ver = st.verifiedOnly;
+    bool geoOn = st.useGeoFilter;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final govs = st.geo[r]?.keys.toList() ?? [];
+          if (!govs.contains(g) && govs.isNotEmpty) g = govs.first;
+          final dists = st.geo[r]?[g] ?? [];
+          if (!dists.contains(d) && dists.isNotEmpty) d = dists.first;
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text('تصفية النتائج',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تفعيل التصفية الجغرافية'),
+                  value: geoOn,
+                  onChanged: (v) => setS(() => geoOn = v),
+                ),
+                if (geoOn) ...[
+                  DropdownButtonFormField<String>(
+                    value: r,
+                    decoration: const InputDecoration(labelText: 'المنطقة'),
+                    items: st.geo.keys
+                        .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                        .toList(),
+                    onChanged: (v) => setS(() => r = v ?? r),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: g,
+                          decoration: const InputDecoration(labelText: 'المدينة'),
+                          items: govs
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (v) => setS(() => g = v ?? g),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: d,
+                          decoration: const InputDecoration(labelText: 'الحي'),
+                          items: dists
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (v) => setS(() => d = v ?? d),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                DropdownButtonFormField<String>(
+                  value: cond,
+                  decoration: const InputDecoration(labelText: 'الحالة'),
+                  items: ['الكل', 'جديد', 'مستعمل']
+                      .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                      .toList(),
+                  onChanged: (v) => setS(() => cond = v ?? cond),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('البائعين الموثقين فقط'),
+                  value: ver,
+                  onChanged: (v) => setS(() => ver = v),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          st.clearFilters();
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('مسح الكل'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          st.setFilters(r, g, d, cond, ver, geoOn);
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('تطبيق'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final items = st.filtered;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  AppColors.primaryDark,
+                  AppColors.primary,
+                  AppColors.primaryLight
+                ],
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+              ),
+              borderRadius:
+                  BorderRadius.vertical(bottom: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.storefront_rounded,
+                              color: Colors.white, size: 22),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('حراج السعودية',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800)),
+                              Text('تصفح أحدث العروض في جميع مناطق المملكة',
+                                  style: TextStyle(
+                                      color: Colors.white70, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.goldLight,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.monetization_on_rounded,
+                                  color: AppColors.gold, size: 16),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${st.goldCoins}',
+                                style: const TextStyle(
+                                    color: AppColors.gold,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            onChanged: st.setQuery,
+                            decoration: InputDecoration(
+                              hintText: 'ابحث عن سيارة، شقة، جوال...',
+                              prefixIcon: const Icon(Icons.search_rounded,
+                                  color: AppColors.primary),
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                              filled: true,
+                              fillColor: Colors.white,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => _openFilters(context),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: const EdgeInsets.all(13),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                  color: Colors.white.withOpacity(0.3)),
+                            ),
+                            child: const Icon(Icons.tune_rounded,
+                                color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(
+                children: [
+                  const NetworkPhoto(
+                    url: AppImages.homeBanner,
+                    height: 145,
+                    width: double.infinity,
+                  ),
+                  Container(
+                    height: 145,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerRight,
+                        end: Alignment.centerLeft,
+                        colors: [
+                          AppColors.primaryDark.withOpacity(0.9),
+                          AppColors.primaryDark.withOpacity(0.35),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 18,
+                    top: 22,
+                    bottom: 22,
+                    left: 90,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppColors.gold,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text('عروض مميزة اليوم',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold)),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 54,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              children: [
+                _CategoryChip(
+                  label: 'الكل',
+                  icon: Icons.apps_rounded,
+                  selected: st.catId == 'all',
+                  onTap: () => st.setCategory('all'),
+                ),
+                ...st.categories.map(
+                  (c) => _CategoryChip(
+                    label: c.name,
+                    icon: c.icon,
+                    selected: st.catId == c.id,
+                    onTap: () => st.setCategory(c.id),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'الإعلانات المتاحة (${items.length})',
+                  style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink),
+                ),
+                if (st.useGeoFilter ||
+                    st.catId != 'all' ||
+                    st.conditionFilter != 'الكل' ||
+                    st.verifiedOnly ||
+                    st.query.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: st.clearFilters,
+                    icon: const Icon(Icons.clear_all_rounded, size: 18),
+                    label: const Text('مسح التصفية'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (items.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.search_off_rounded,
+                        size: 56, color: AppColors.muted),
+                    SizedBox(height: 10),
+                    Text('لا توجد إعلانات مطابقة لخيارات البحث الحالية',
+                        style: TextStyle(color: AppColors.muted, fontSize: 15)),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            sliver: SliverList.separated(
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 14),
+              itemBuilder: (context, i) => ListingCard(
+                item: items[i],
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ListingDetailPage(st, items[i]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _CategoryChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _CategoryChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Material(
+        color: selected ? AppColors.primary : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: selected ? AppColors.primary : AppColors.border,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon,
+                    size: 16,
+                    color: selected ? Colors.white : AppColors.primary),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? Colors.white : AppColors.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  final String label;
+  final Color color;
+  final IconData icon;
+
+  const _Badge({required this.label, required this.color, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.18),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Colors.white),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+                color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ListingCard extends StatelessWidget {
+  final ListingItem item;
+  final VoidCallback onTap;
+
+  const ListingCard({super.key, required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      elevation: 0,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  NetworkPhoto(
+                    url: item.primaryImage,
+                    height: 195,
+                    width: double.infinity,
+                  ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withOpacity(0.05),
+                            Colors.black.withOpacity(0.45),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (item.isFeatured)
+                          const _Badge(
+                              label: 'مميز',
+                              color: AppColors.gold,
+                              icon: Icons.star_rounded),
+                        if (item.isAuction)
+                          const _Badge(
+                              label: 'مزاد',
+                              color: AppColors.danger,
+                              icon: Icons.gavel_rounded),
+                        if (item.isRental)
+                          _Badge(
+                              label: item.rentalPeriod.isNotEmpty
+                                  ? 'إيجار ${item.rentalPeriod}'
+                                  : 'إيجار',
+                              color: AppColors.primaryLight,
+                              icon: Icons.apartment_rounded),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 12,
+                    left: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryDark.withOpacity(0.92),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        item.isRental && item.rentalPeriod.isNotEmpty
+                            ? '${formatSar(item.priceSar)} / ${item.rentalPeriod}'
+                            : formatSar(item.priceSar),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.55),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        item.condition,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 16, color: AppColors.primary),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '${item.gov} • ${item.district}',
+                            style: const TextStyle(
+                                color: AppColors.muted, fontSize: 13),
+                          ),
+                        ),
+                        Icon(
+                          Icons.verified_rounded,
+                          size: 16,
+                          color: item.sellerVerified
+                              ? AppColors.verifiedBlue
+                              : AppColors.muted,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          item.seller,
+                          style: const TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ListingDetailPage extends StatefulWidget {
+  final HarajState st;
+  final ListingItem item;
+  const ListingDetailPage(this.st, this.item, {super.key});
+
+  @override
+  State<ListingDetailPage> createState() => _ListingDetailPageState();
+}
+
+class _ListingDetailPageState extends State<ListingDetailPage> {
+  final PageController _pageCtrl = PageController();
+  int _current = 0;
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final gallery = item.allImages;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('حراج السعودية'),
-        leading: IconButton(icon: const Icon(Icons.admin_panel_settings_rounded), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AdminPage(st)))),
+        title: const Text('تفاصيل الإعلان'),
         actions: [
-          TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletPage(st))), icon: const Icon(Icons.monetization_on, color: AppColors.gold), label: Text('${st.goldCoins}')),
+          IconButton(
+            icon: const Icon(Icons.share_outlined),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('تم نسخ رابط الإعلان')),
+              );
+            },
+          ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.only(bottom: 100),
         children: [
-          ListTile(
-            tileColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            leading: const Icon(Icons.location_on, color: AppColors.primary),
-            title: Text('${st.region} • ${st.gov} • ${st.district}'),
-            trailing: const Icon(Icons.arrow_drop_down),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LocationPage(st))),
+          Stack(
+            children: [
+              SizedBox(
+                height: 280,
+                child: PageView.builder(
+                  controller: _pageCtrl,
+                  itemCount: gallery.length,
+                  onPageChanged: (i) => setState(() => _current = i),
+                  itemBuilder: (_, i) => NetworkPhoto(
+                    url: gallery[i],
+                    height: 280,
+                    width: double.infinity,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 14,
+                right: 14,
+                child: Wrap(
+                  spacing: 6,
+                  children: [
+                    if (item.isFeatured)
+                      const _Badge(
+                          label: 'مميز',
+                          color: AppColors.gold,
+                          icon: Icons.star_rounded),
+                    if (item.isAuction)
+                      const _Badge(
+                          label: 'مزاد',
+                          color: AppColors.danger,
+                          icon: Icons.gavel_rounded),
+                    if (item.isRental)
+                      _Badge(
+                          label: item.rentalPeriod.isNotEmpty
+                              ? 'إيجار ${item.rentalPeriod}'
+                              : 'إيجار',
+                          color: AppColors.primaryLight,
+                          icon: Icons.apartment_rounded),
+                  ],
+                ),
+              ),
+              Positioned(
+                bottom: 14,
+                left: 14,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.6),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    '${_current + 1} / ${gallery.length}',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: TextField(onChanged: st.setQuery, decoration: const InputDecoration(hintText: 'ابحث عن سيارات، شقق، أثاث...', prefixIcon: Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder()))),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(icon: const Icon(Icons.tune), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FilterPage(st)))),
-          ]),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 42,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              Padding(padding: const EdgeInsets.only(left: 6), child: FilterChip(label: const Text('الكل'), selected: st.catId == 'all', onSelected: (_) => st.setCat('all'))),
-              ...st.categories.where((c) => (c.id != 'auctions' || st.enableAuctions) && (c.id != 'rentals' || st.enableRentals)).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: FilterChip(label: Text(c.name), selected: st.catId == c.id, onSelected: (_) => st.setCat(c.id)))),
-            ]),
-          ),
-          const SizedBox(height: 12),
-          ...st.filtered.map((a) => Card(
-            color: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: a.isFeatured ? AppColors.gold : Colors.grey.shade200, width: a.isFeatured ? 1.5 : 1)),
-            child: ListTile(
-              title: Text(a.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('${a.priceSar.toInt()} ر.س${a.rentalPeriod.isNotEmpty ? ' / ${a.rentalPeriod}' : ''} • ${a.gov} - ${a.district}'),
-              trailing: a.isFeatured ? const Chip(label: Text('مميز', style: TextStyle(color: Colors.white, fontSize: 11)), backgroundColor: AppColors.gold) : (a.sellerVerified ? const Icon(Icons.verified, color: AppColors.verifiedBlue) : null),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => a.isRental ? RentalPage(a, st) : (a.isAuction ? AuctionPage(st) : ChatPage(st)))),
+          if (gallery.length > 1)
+            SizedBox(
+              height: 76,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                itemCount: gallery.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, i) => GestureDetector(
+                  onTap: () => _pageCtrl.animateToPage(
+                    i,
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOut,
+                  ),
+                  child: Container(
+                    width: 72,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: i == _current
+                            ? AppColors.primary
+                            : AppColors.border,
+                        width: i == _current ? 2.2 : 1,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: NetworkPhoto(url: gallery[i], fit: BoxFit.cover),
+                  ),
+                ),
+              ),
             ),
-          )),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.payments_outlined,
+                          color: AppColors.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        item.isRental && item.rentalPeriod.isNotEmpty
+                            ? '${formatSar(item.priceSar)} / ${item.rentalPeriod}'
+                            : formatSar(item.priceSar),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: AppColors.primary.withOpacity(0.12),
+                          child: const Icon(Icons.storefront_rounded,
+                              color: AppColors.primary),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(item.seller,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15)),
+                                  if (item.sellerVerified) ...[
+                                    const SizedBox(width: 4),
+                                    const Icon(Icons.verified_rounded,
+                                        size: 16,
+                                        color: AppColors.verifiedBlue),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${item.region} • ${item.gov} • ${item.district}',
+                                style: const TextStyle(
+                                    color: AppColors.muted, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text('وصف الإعلان',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Text(
+                  item.description,
+                  style: const TextStyle(
+                      fontSize: 15, color: AppColors.ink, height: 1.6),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          final ok = widget.st.bumpListing(item);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(ok
+                                  ? 'تم رفع الإعلان للأعلى'
+                                  : 'رصيد العملات غير كافٍ'),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.arrow_upward_rounded),
+                        label: Text('رفع (${widget.st.bumpCost})'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          final ok = widget.st.featureListing(item);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(ok
+                                  ? 'تم تمييز الإعلان بنجاح'
+                                  : 'رصيد العملات غير كافٍ'),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.star_outline_rounded,
+                            color: AppColors.gold),
+                        label: Text('تمييز (${widget.st.featureCost})'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
-    );
-  }
-}
-
-class FilterPage extends StatefulWidget {
-  final HarajState st;
-  const FilterPage(this.st, {super.key});
-  @override
-  State<FilterPage> createState() => _FilterPageState();
-}
-
-class _FilterPageState extends State<FilterPage> {
-  late String r, g, d, cond;
-  late bool ver, geoEnabled;
-  @override
-  void initState() { super.initState(); r = widget.st.region; g = widget.st.gov; d = widget.st.district; cond = widget.st.conditionFilter; ver = widget.st.verifiedOnly; geoEnabled = widget.st.useGeoFilter; }
-  @override
-  Widget build(BuildContext context) {
-    final gMap = widget.st.geo[r]!;
-    final dists = gMap[g] ?? gMap.values.first;
-    return Scaffold(
-      appBar: AppBar(title: const Text('الفلترة المتقدمة')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        DropdownButtonFormField<String>(value: r, decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder()), items: widget.st.geo.keys.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) { if (v == null) return; final fg = widget.st.geo[v]!.keys.first; setState(() { r = v; g = fg; d = widget.st.geo[v]![fg]!.first; }); }),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(value: gMap.containsKey(g) ? g : gMap.keys.first, decoration: const InputDecoration(labelText: 'المحافظة', border: OutlineInputBorder()), items: gMap.keys.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) { if (v == null) return; setState(() { g = v; d = gMap[v]!.first; }); }),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(value: dists.contains(d) ? d : dists.first, decoration: const InputDecoration(labelText: 'الحي', border: OutlineInputBorder()), items: dists.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setState(() => d = v ?? d)),
-        const SizedBox(height: 12),
-        SwitchListTile(title: const Text('عرض إعلانات الحي المحدد فقط'), value: geoEnabled, onChanged: (v) => setState(() => geoEnabled = v)),
-        DropdownButtonFormField<String>(value: cond, decoration: const InputDecoration(labelText: 'الحالة'), items: ['الكل', 'جديد', 'مستعمل'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setState(() => cond = v ?? cond)),
-        SwitchListTile(title: const Text('البائعون الموثقون فقط'), value: ver, onChanged: (v) => setState(() => ver = v)),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: () { widget.st.setFilters(r, g, d, cond, ver, geoEnabled); Navigator.pop(context); }, child: const Text('تطبيق الفلتر')),
-      ]),
-    );
-  }
-}
-
-class AddAdPage extends StatefulWidget {
-  final HarajState st;
-  final VoidCallback onDone;
-  const AddAdPage(this.st, this.onDone, {super.key});
-  @override
-  State<AddAdPage> createState() => _AddAdPageState();
-}
-
-class _AddAdPageState extends State<AddAdPage> {
-  final title = TextEditingController(), price = TextEditingController();
-  String cId = 'furniture', period = 'شهري';
-  bool auc = false, feat = false;
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('إضافة إعلان جديد')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        DropdownButtonFormField<String>(value: cId, decoration: const InputDecoration(labelText: 'القسم', border: OutlineInputBorder()), items: widget.st.categories.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(), onChanged: (v) => setState(() => cId = v ?? cId)),
-        const SizedBox(height: 10),
-        TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان الإعلان', border: OutlineInputBorder())),
-        const SizedBox(height: 10),
-        TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر (ر.س)', border: OutlineInputBorder())),
-        if (cId == 'rentals') ...[const SizedBox(height: 10), DropdownButtonFormField<String>(value: period, decoration: const InputDecoration(labelText: 'نوع الإيجار', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'سنوي', child: Text('سنوي')), DropdownMenuItem(value: 'شهري', child: Text('شهري')), DropdownMenuItem(value: 'يومي', child: Text('غرف وأسرة يومي'))], onChanged: (v) => setState(() => period = v ?? period))],
-        if (widget.st.enableAuctions) SwitchListTile(title: const Text('تفعيل المزاد'), value: auc, onChanged: (v) => setState(() => auc = v)),
-        SwitchListTile(title: Text('تمييز بالعملة الذهبية (${widget.st.featureCost})'), value: feat, onChanged: (v) => setState(() => feat = v)),
-        OutlinedButton.icon(icon: const Icon(Icons.pin_drop), label: Text('${widget.st.gov} - ${widget.st.district}'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LocationPage(widget.st)))),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: () {
-          final p = double.tryParse(price.text.trim()) ?? 0;
-          if (title.text.trim().isEmpty || p <= 0) return;
-          if (!widget.st.addListing(title.text.trim(), cId, p, 'جديد', auc, feat, period)) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('رصيد العملات غير كافٍ'))); return; }
-          title.clear(); price.clear(); setState(() { auc = false; feat = false; cId = 'furniture'; period = 'شهري'; }); widget.onDone();
-        }, child: const Text('نشر الإعلان')),
-      ]),
-    );
-  }
-}
-
-class RentalPage extends StatefulWidget {
-  final ListingItem ad;
-  final HarajState st;
-  const RentalPage(this.ad, this.st, {super.key});
-  @override
-  State<RentalPage> createState() => _RentalPageState();
-}
-
-class _RentalPageState extends State<RentalPage> {
-  String tab = 'شهري';
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('تفاصيل العقار والحجز')),
-      body: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SegmentedButton<String>(segments: const [ButtonSegment(value: 'سنوي', label: Text('سنوي')), ButtonSegment(value: 'شهري', label: Text('شهري')), ButtonSegment(value: 'غرف وأسرة', label: Text('غرف وأسرة'))], selected: {tab}, onSelectionChanged: (s) => setState(() => tab = s.first)),
-        const SizedBox(height: 16),
-        Card(color: Colors.white, child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.ad.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 8), Text('${widget.ad.priceSar.toInt()} ر.س / $tab', style: const TextStyle(fontSize: 22, color: AppColors.primary, fontWeight: FontWeight.bold))]))),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('عرض تجريبي لطلب الحجز ($tab)'))), child: const Text('تجربة الحجز')),
-      ])),
-    );
-  }
-}
-
-class LocationPage extends StatefulWidget {
-  final HarajState st;
-  const LocationPage(this.st, {super.key});
-  @override
-  State<LocationPage> createState() => _LocationPageState();
-}
-
-class _LocationPageState extends State<LocationPage> {
-  late String r, g, d;
-  @override
-  void initState() { super.initState(); r = widget.st.region; g = widget.st.gov; d = widget.st.district; }
-  @override
-  Widget build(BuildContext context) {
-    final gMap = widget.st.geo[r]!;
-    final dists = gMap[g] ?? gMap.values.first;
-    return Scaffold(
-      appBar: AppBar(title: const Text('تحديد موقع البيع')),
-      body: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        DropdownButtonFormField<String>(value: r, decoration: const InputDecoration(labelText: 'المنطقة', border: OutlineInputBorder()), items: widget.st.geo.keys.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) { if (v == null) return; final fg = widget.st.geo[v]!.keys.first; setState(() { r = v; g = fg; d = widget.st.geo[v]![fg]!.first; }); }),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(value: gMap.containsKey(g) ? g : gMap.keys.first, decoration: const InputDecoration(labelText: 'المحافظة', border: OutlineInputBorder()), items: gMap.keys.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) { if (v == null) return; setState(() { g = v; d = gMap[v]!.first; }); }),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(value: dists.contains(d) ? d : dists.first, decoration: const InputDecoration(labelText: 'الحي', border: OutlineInputBorder()), items: dists.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setState(() => d = v ?? d)),
-        const SizedBox(height: 16),
-        Expanded(child: Container(decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(14)), child: Center(child: Text('دبوس الموقع: $d، $g', style: const TextStyle(fontWeight: FontWeight.bold))))),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: () { widget.st.setGeo(r, g, d); Navigator.pop(context); }, child: const Text('تأكيد موقع البيع')),
-      ])),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => ChatPage(widget.st)),
+                  ),
+                  icon: const Icon(Icons.chat_rounded),
+                  label: const Text('مراسلة البائع'),
+                ),
+              ),
+              if (item.isAuction) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.danger),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => AuctionPage(widget.st)),
+                    ),
+                    icon: const Icon(Icons.gavel_rounded),
+                    label: const Text('دخول المزاد'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -499,30 +1974,242 @@ class AuctionPage extends StatefulWidget {
 }
 
 class _AuctionPageState extends State<AuctionPage> {
-  Timer? t;
+  Timer? _timer;
+  late int secs = widget.st.auctionSeconds;
+
   @override
-  void initState() { super.initState(); t = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && widget.st.auctionSeconds > 0) setState(() => widget.st.auctionSeconds--); }); }
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && secs > 0) setState(() => secs--);
+    });
+  }
+
   @override
-  void dispose() { t?.cancel(); super.dispose(); }
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = widget.st.auctionSeconds;
-    final clock = '${(s ~/ 3600).toString().padLeft(2, '0')}:${((s % 3600) ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+    final h = secs ~/ 3600;
+    final m = (secs % 3600) ~/ 60;
+    final s = secs % 60;
     return Scaffold(
       appBar: AppBar(title: const Text('المزاد المباشر')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: AppColors.primaryDark, borderRadius: BorderRadius.circular(14)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('الوقت المتبقي', style: TextStyle(color: Colors.white)), Text(clock, style: const TextStyle(color: Colors.amberAccent, fontSize: 22, fontWeight: FontWeight.bold))])),
-        const SizedBox(height: 12),
-        Card(color: Colors.white, child: ListTile(title: const Text('أعلى سومة حالياً'), subtitle: Text('${widget.st.auctionBid.toInt()} ر.س', style: const TextStyle(fontSize: 26, color: AppColors.primary, fontWeight: FontWeight.bold)))),
-        const SizedBox(height: 10),
-        Row(children: [
-          Expanded(child: FilledButton(onPressed: () { final e = widget.st.placeBid(500); if (e != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e))); }, child: const Text('زايد +500'))),
-          const SizedBox(width: 8),
-          Expanded(child: FilledButton(onPressed: () { final e = widget.st.placeBid(1000); if (e != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e))); }, child: const Text('زايد +1000'))),
-        ]),
-        const SizedBox(height: 14),
-        ...widget.st.bids.map((b) => Card(color: Colors.white, child: ListTile(title: Text(b.name), subtitle: Text(b.time), trailing: Text('${b.amount.toInt()} ر.س', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary))))),
-      ]),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              children: [
+                const NetworkPhoto(
+                  url: AppImages.landCruiser,
+                  height: 210,
+                  width: double.infinity,
+                ),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: _Badge(
+                    label:
+                        '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}',
+                    color: AppColors.danger,
+                    icon: Icons.timer_outlined,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('تويوتا لاندكروزر VXR 2023 فل كامل',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'أعلى سومة حالية: ${formatSar(widget.st.auctionBid)}',
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [500.0, 1000.0, 5000.0].map((inc) {
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: FilledButton(
+                            onPressed: () {
+                              final ok = widget.st.placeBid(inc);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(ok
+                                      ? 'تم تسجيل مزايدتك بنجاح'
+                                      : 'يجب توثيق الهوية للمزايدة'),
+                                ),
+                              );
+                            },
+                            child: Text('+${inc.toInt()}'),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text('سجل المزايدات',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ...widget.st.bids.map(
+            (b) => Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.surface,
+                  child: Icon(Icons.gavel_rounded, color: AppColors.primary),
+                ),
+                title: Text(b.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(b.time),
+                trailing: Text(
+                  formatSar(b.amount),
+                  style: const TextStyle(
+                      color: AppColors.primary, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AddListingPage extends StatefulWidget {
+  final HarajState st;
+  final VoidCallback onAdded;
+  const AddListingPage(this.st, {super.key, required this.onAdded});
+  @override
+  State<AddListingPage> createState() => _AddListingPageState();
+}
+
+class _AddListingPageState extends State<AddListingPage> {
+  final titleCtrl = TextEditingController();
+  final priceCtrl = TextEditingController();
+  String cat = 'furniture';
+  String cond = 'مستعمل';
+  String rentalPeriod = '';
+  bool isAuction = false;
+  bool isFeatured = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('إضافة إعلان جديد')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: titleCtrl,
+            decoration: const InputDecoration(labelText: 'عنوان الإعلان'),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: cat,
+            decoration: const InputDecoration(labelText: 'القسم'),
+            items: widget.st.categories
+                .where((c) => c.id != 'auctions')
+                .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
+                .toList(),
+            onChanged: (v) => setState(() => cat = v ?? cat),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: priceCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'السعر (ر.س)'),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: cond,
+            decoration: const InputDecoration(labelText: 'الحالة'),
+            items: ['جديد', 'مستعمل']
+                .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                .toList(),
+            onChanged: (v) => setState(() => cond = v ?? cond),
+          ),
+          if (cat == 'rentals') ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: rentalPeriod.isEmpty ? 'شهري' : rentalPeriod,
+              decoration: const InputDecoration(labelText: 'مدة الإيجار'),
+              items: ['يومي', 'شهري', 'سنوي']
+                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                  .toList(),
+              onChanged: (v) => setState(() => rentalPeriod = v ?? 'شهري'),
+            ),
+          ],
+          SwitchListTile(
+            title: const Text('عرض في المزاد'),
+            value: isAuction,
+            onChanged: (v) => setState(() => isAuction = v),
+          ),
+          SwitchListTile(
+            title: Text('تمييز الإعلان (${widget.st.featureCost} عملة)'),
+            value: isFeatured,
+            onChanged: (v) => setState(() => isFeatured = v),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () {
+              final title = titleCtrl.text.trim();
+              final price = double.tryParse(priceCtrl.text.trim()) ?? 0;
+              if (title.isEmpty || price <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text('الرجاء إدخال العنوان والسعر بشكل صحيح')),
+                );
+                return;
+              }
+              final ok = widget.st.addListing(
+                title,
+                cat,
+                price,
+                cond,
+                isAuction,
+                isFeatured,
+                cat == 'rentals'
+                    ? (rentalPeriod.isEmpty ? 'شهري' : rentalPeriod)
+                    : '',
+              );
+              if (!ok) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text('رصيد العملات لا يكفي لتمييز الإعلان')),
+                );
+                return;
+              }
+              titleCtrl.clear();
+              priceCtrl.clear();
+              widget.onAdded();
+            },
+            icon: const Icon(Icons.publish_rounded),
+            label: const Text('نشر الإعلان الآن'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -535,50 +2222,97 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
-  final ctrl = TextEditingController();
+  final msgCtrl = TextEditingController();
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الدردشة والموقع المباشر')),
-      body: Column(children: [
-        Expanded(child: ListView.builder(padding: const EdgeInsets.all(14), itemCount: widget.st.messages.length, itemBuilder: (_, i) {
-          final m = widget.st.messages[i];
-          return Align(alignment: m.isMe ? Alignment.centerRight : Alignment.centerLeft, child: Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: m.isMe ? AppColors.primary : Colors.white, borderRadius: BorderRadius.circular(12)), child: Text(m.isLiveLocation ? '📍 ${m.text} (${m.locationLabel ?? ''})' : m.text, style: TextStyle(color: m.isMe ? Colors.white : AppColors.ink))));
-        })),
-        Container(color: Colors.white, padding: const EdgeInsets.all(8), child: Row(children: [
-          IconButton(icon: const Icon(Icons.my_location, color: AppColors.primary), onPressed: () => widget.st.sendMsg('موقع مباشر لمدة 30 دقيقة', loc: true)),
-          Expanded(child: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'اكتب رسالة...', border: InputBorder.none))),
-          IconButton.filled(icon: const Icon(Icons.send), onPressed: () { if (ctrl.text.trim().isEmpty) return; widget.st.sendMsg(ctrl.text.trim()); ctrl.clear(); }),
-        ])),
-      ]),
-    );
-  }
-}
-
-class WalletPage extends StatefulWidget {
-  final HarajState st;
-  const WalletPage(this.st, {super.key});
-  @override
-  State<WalletPage> createState() => _WalletPageState();
-}
-
-class _WalletPageState extends State<WalletPage> {
-  int sel = 1;
-  @override
-  Widget build(BuildContext context) {
-    final pkg = widget.st.packages[sel];
-    return Scaffold(
-      appBar: AppBar(title: const Text('محفظة العملات الذهبية')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(16)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الرصيد الحالي', style: TextStyle(color: Colors.white70)), Text('${widget.st.goldCoins} عملة ذهبية', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold))])),
-        const SizedBox(height: 14),
-        ...List.generate(widget.st.packages.length, (i) {
-          final p = widget.st.packages[i];
-          return Card(color: sel == i ? AppColors.goldLight : Colors.white, child: ListTile(onTap: () => setState(() => sel = i), title: Text(p.title), subtitle: Text(p.bonus > 0 ? '+${p.bonus} هدية' : 'شحن فوري'), trailing: Text('${p.priceSar.toInt()} ر.س', style: const TextStyle(fontWeight: FontWeight.bold))));
-        }),
-        const SizedBox(height: 14),
-        if (widget.st.enablePayPal) FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: AppColors.paypalBlue), icon: const Icon(Icons.account_balance_wallet), label: Text('شحن تجريبي (${pkg.priceSar.toInt()} ر.س)'), onPressed: () { widget.st.payPalRecharge(pkg); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الشحن التجريبي محلياً'))); }),
-      ]),
+      appBar: AppBar(title: const Text('المحادثة الفورية')),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(14),
+              itemCount: widget.st.messages.length,
+              itemBuilder: (_, i) {
+                final m = widget.st.messages[i];
+                return Align(
+                  alignment:
+                      m.isMe ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    constraints: const BoxConstraints(maxWidth: 280),
+                    decoration: BoxDecoration(
+                      color: m.isMe ? AppColors.primary : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border:
+                          m.isMe ? null : Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (m.isLiveLocation)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.location_on_rounded,
+                                  color: AppColors.danger, size: 18),
+                              const SizedBox(width: 4),
+                              Text(m.locationLabel ?? '',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12)),
+                            ],
+                          ),
+                        Text(
+                          m.text,
+                          style: TextStyle(
+                              color: m.isMe ? Colors.white : AppColors.ink),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          m.time,
+                          style: TextStyle(
+                              fontSize: 10,
+                              color: m.isMe ? Colors.white70 : AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: msgCtrl,
+                      decoration:
+                          const InputDecoration(hintText: 'اكتب رسالتك...'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    style: IconButton.styleFrom(
+                        backgroundColor: AppColors.primary),
+                    onPressed: () {
+                      widget.st.sendMessage(msgCtrl.text);
+                      msgCtrl.clear();
+                    },
+                    icon: const Icon(Icons.send_rounded, color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -586,17 +2320,90 @@ class _WalletPageState extends State<WalletPage> {
 class ProfilePage extends StatelessWidget {
   final HarajState st;
   const ProfilePage(this.st, {super.key});
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('حسابي وإعلاناتي')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Card(color: Colors.white, child: ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Row(children: [Text(st.userName), if (st.kycStatus == KycStatus.verified) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.verified, color: AppColors.verifiedBlue, size: 18))]), subtitle: Text(st.userPhone))),
-        Card(color: Colors.white, child: ListTile(leading: const Icon(Icons.badge, color: AppColors.primary), title: const Text('توثيق الحساب بإثبات الهوية'), trailing: const Icon(Icons.chevron_left), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KycPage(st))))),
-        Card(color: AppColors.goldLight, child: ListTile(leading: const Icon(Icons.monetization_on, color: AppColors.gold), title: Text('${st.goldCoins} عملة ذهبية'), trailing: const Text('شحن عبر PayPal'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletPage(st))))),
-        const SizedBox(height: 12),
-        ...st.listings.where((a) => st.isLoggedIn && a.seller == st.userName).map((a) => Card(color: Colors.white, child: ListTile(title: Text(a.title), trailing: Wrap(spacing: 4, children: [TextButton(onPressed: () => st.bump(a), child: const Text('رفع')), TextButton(onPressed: () => st.feature(a), child: const Text('تمييز'))])))),
-      ]),
+      appBar: AppBar(title: const Text('حسابي والمحفظة')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                radius: 26,
+                backgroundColor: AppColors.primary.withOpacity(0.12),
+                child: const Icon(Icons.person_rounded,
+                    color: AppColors.primary, size: 30),
+              ),
+              title: Text(st.userName,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(st.userPhone),
+              trailing: Chip(
+                label: Text('${st.goldCoins} عملة'),
+                backgroundColor: AppColors.goldLight,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.verified_user_outlined,
+                      color: AppColors.primary),
+                  title: const Text('توثيق الهوية (KYC)'),
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  onTap: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => KycPage(st))),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.admin_panel_settings_outlined,
+                      color: AppColors.primary),
+                  title: const Text('لوحة التحكم الشاملة'),
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => AdminPage(st))),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading:
+                      const Icon(Icons.logout_rounded, color: AppColors.danger),
+                  title: const Text('تسجيل الخروج',
+                      style: TextStyle(color: AppColors.danger)),
+                  onTap: st.logout,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text('شحن العملات الذهبية',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ...st.packages.map(
+            (p) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.monetization_on_rounded,
+                    color: AppColors.gold),
+                title: Text(p.title),
+                subtitle: p.bonus > 0 ? Text('هدية +${p.bonus} عملة') : null,
+                trailing: FilledButton(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.paypalBlue),
+                  onPressed: () {
+                    st.buyCoins(p);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تم شحن ${p.title}')),
+                    );
+                  },
+                  child: Text('${p.priceSar.toInt()} ر.س'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -611,17 +2418,43 @@ class KycPage extends StatefulWidget {
 class _KycPageState extends State<KycPage> {
   String doc = 'هوية وطنية';
   final idCtrl = TextEditingController(text: '1088123456');
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('توثيق الحساب')),
-      body: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        DropdownButtonFormField<String>(value: doc, decoration: const InputDecoration(labelText: 'نوع الوثيقة', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'هوية وطنية', child: Text('هوية وطنية')), DropdownMenuItem(value: 'إقامة', child: Text('إقامة'))], onChanged: (v) => setState(() => doc = v ?? doc)),
-        const SizedBox(height: 10),
-        TextField(controller: idCtrl, decoration: const InputDecoration(labelText: 'رقم الهوية / الإقامة', border: OutlineInputBorder())),
-        const SizedBox(height: 14),
-        FilledButton(onPressed: () { widget.st.submitKyc(doc, idCtrl.text.trim()); Navigator.pop(context); }, child: const Text('إرسال للتوثيق')),
-      ])),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              value: doc,
+              decoration: const InputDecoration(labelText: 'نوع الوثيقة'),
+              items: const [
+                DropdownMenuItem(
+                    value: 'هوية وطنية', child: Text('هوية وطنية')),
+                DropdownMenuItem(value: 'إقامة', child: Text('إقامة')),
+              ],
+              onChanged: (v) => setState(() => doc = v ?? doc),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: idCtrl,
+              decoration:
+                  const InputDecoration(labelText: 'رقم الهوية / الإقامة'),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () {
+                widget.st.submitKyc(doc, idCtrl.text.trim());
+                Navigator.pop(context);
+              },
+              child: const Text('إرسال للتوثيق'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -635,39 +2468,161 @@ class AdminPage extends StatefulWidget {
 
 class _AdminPageState extends State<AdminPage> {
   final newCat = TextEditingController();
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
       child: Scaffold(
-        appBar: AppBar(title: const Text('لوحة التحكم الشاملة'), bottom: const TabBar(tabs: [Tab(text: 'التحليل والأجهزة'), Tab(text: 'تحكم بدون كود'), Tab(text: 'توثيق الهويات')])),
-        body: TabBarView(children: [
-          ListView(padding: const EdgeInsets.all(14), children: [
-            Card(color: Colors.white, child: ListTile(title: const Text('إجمالي التحميلات'), trailing: Text('${widget.st.totalDownloads}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)))),
-            Card(color: Colors.white, child: ListTile(title: const Text('مرات الدخول اليوم'), trailing: Text('${widget.st.dailyLogins}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)))),
-            Card(color: Colors.white, child: ListTile(title: const Text('عمليات شحن PayPal'), trailing: Text('${widget.st.totalPaypalOps}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)))),
-            const SizedBox(height: 10),
-            ...widget.st.telemetry.map((u) => Card(color: Colors.white, child: ListTile(title: Text('${u.name} (${u.city})'), subtitle: Text('الهاتف: ${u.device} • دخول: ${u.logins} • شحن: ${u.recharges} (${u.totalSar.toInt()} ر.س) • شراء: ${u.purchases}')))),
-          ]),
-          ListView(padding: const EdgeInsets.all(14), children: [
-            SwitchListTile(title: const Text('تفعيل المزادات'), value: widget.st.enableAuctions, onChanged: (v) => widget.st.setConfig(auc: v)),
-            SwitchListTile(title: const Text('تفعيل الإيجار والحجز'), value: widget.st.enableRentals, onChanged: (v) => widget.st.setConfig(rent: v)),
-            SwitchListTile(title: const Text('تفعيل PayPal'), value: widget.st.enablePayPal, onChanged: (v) => widget.st.setConfig(pp: v)),
-            SwitchListTile(title: const Text('اشتراط التوثيق للمزايدة'), value: widget.st.requireKycToBid, onChanged: (v) => widget.st.setConfig(kycBid: v)),
-            SwitchListTile(title: const Text('وضع الصيانة الشامل'), value: widget.st.maintenanceMode, onChanged: (v) => widget.st.setConfig(maint: v)),
-            const Divider(),
-            Row(children: [
-              Expanded(child: TextField(controller: newCat, decoration: const InputDecoration(hintText: 'اسم قسم جديد...', border: OutlineInputBorder()))),
-              const SizedBox(width: 8),
-              FilledButton(onPressed: () { if (newCat.text.trim().isEmpty) return; widget.st.addCategory(newCat.text.trim()); newCat.clear(); }, child: const Text('إضافة قسم')),
-            ]),
-          ]),
-          ListView(padding: const EdgeInsets.all(14), children: widget.st.kycQueue.map((k) => Card(color: Colors.white, child: ListTile(
-            title: Text(k.userName),
-            subtitle: Text('${k.docType} • ${k.maskedId} • ${k.submittedAt}'),
-            trailing: k.status == KycStatus.pendingReview ? Row(mainAxisSize: MainAxisSize.min, children: [IconButton(icon: const Icon(Icons.check_circle, color: AppColors.primary), onPressed: () => widget.st.reviewKyc(k, true)), IconButton(icon: const Icon(Icons.cancel, color: AppColors.danger), onPressed: () => widget.st.reviewKyc(k, false))]) : Text(k.status == KycStatus.verified ? 'موثق' : 'مرفوض'),
-          ))).toList()),
-        ]),
+        appBar: AppBar(
+          title: const Text('لوحة التحكم الشاملة'),
+          bottom: const TabBar(
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: Colors.white,
+            tabs: [
+              Tab(text: 'التحليل والأجهزة'),
+              Tab(text: 'تحكم بدون كود'),
+              Tab(text: 'توثيق الهويات'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                Card(
+                  child: ListTile(
+                    title: const Text('إجمالي التحميلات'),
+                    trailing: Text(
+                      '${widget.st.totalDownloads}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 18),
+                    ),
+                  ),
+                ),
+                Card(
+                  child: ListTile(
+                    title: const Text('مرات الدخول اليوم'),
+                    trailing: Text(
+                      '${widget.st.dailyLogins}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 18),
+                    ),
+                  ),
+                ),
+                Card(
+                  child: ListTile(
+                    title: const Text('عمليات شحن PayPal'),
+                    trailing: Text(
+                      '${widget.st.totalPaypalOps}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 18),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...widget.st.telemetry.map(
+                  (u) => Card(
+                    child: ListTile(
+                      title: Text('${u.name} (${u.city})'),
+                      subtitle: Text(
+                        'الهاتف: ${u.device} • دخول: ${u.logins} • شحن: ${u.recharges} (${u.totalSar.toInt()} ر.س) • شراء: ${u.purchases}',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                SwitchListTile(
+                  title: const Text('تفعيل المزادات'),
+                  value: widget.st.enableAuctions,
+                  onChanged: (v) => widget.st.setConfig(auc: v),
+                ),
+                SwitchListTile(
+                  title: const Text('تفعيل الإيجار والحجز'),
+                  value: widget.st.enableRentals,
+                  onChanged: (v) => widget.st.setConfig(rent: v),
+                ),
+                SwitchListTile(
+                  title: const Text('تفعيل PayPal'),
+                  value: widget.st.enablePayPal,
+                  onChanged: (v) => widget.st.setConfig(pp: v),
+                ),
+                SwitchListTile(
+                  title: const Text('اشتراط التوثيق للمزايدة'),
+                  value: widget.st.requireKycToBid,
+                  onChanged: (v) => widget.st.setConfig(kycBid: v),
+                ),
+                SwitchListTile(
+                  title: const Text('وضع الصيانة الشامل'),
+                  value: widget.st.maintenanceMode,
+                  onChanged: (v) => widget.st.setConfig(maint: v),
+                ),
+                const Divider(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: newCat,
+                        decoration:
+                            const InputDecoration(hintText: 'اسم قسم جديد...'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        if (newCat.text.trim().isEmpty) return;
+                        widget.st.addCategory(newCat.text.trim());
+                        newCat.clear();
+                      },
+                      child: const Text('إضافة قسم'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            ListView(
+              padding: const EdgeInsets.all(14),
+              children: widget.st.kycQueue
+                  .map(
+                    (k) => Card(
+                      child: ListTile(
+                        title: Text(k.userName),
+                        subtitle: Text(
+                            '${k.docType} • ${k.maskedId} • ${k.submittedAt}'),
+                        trailing: k.status == KycStatus.pendingReview
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.check_circle,
+                                        color: AppColors.primary),
+                                    onPressed: () =>
+                                        widget.st.reviewKyc(k, true),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.cancel,
+                                        color: AppColors.danger),
+                                    onPressed: () =>
+                                        widget.st.reviewKyc(k, false),
+                                  ),
+                                ],
+                              )
+                            : Text(k.status == KycStatus.verified
+                                ? 'موثق'
+                                : 'مرفوض'),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
       ),
     );
   }
