@@ -96,6 +96,7 @@ class HarajState extends ChangeNotifier {
   int totalDownloads = 48200, dailyLogins = 12450, totalPaypalOps = 3180;
 
   bool isLoggedIn = false, isGuest = false, verifiedOnly = false;
+  bool useGeoFilter = false;
   String userName = 'أحمد الشمري', userPhone = '+966 55 123 4567';
   KycStatus kycStatus = KycStatus.unverified;
 
@@ -161,6 +162,9 @@ class HarajState extends ChangeNotifier {
       if (catId == 'auctions' && !a.isAuction) return false;
       if (catId != 'all' && catId != 'auctions' && a.categoryId != catId) return false;
       if (verifiedOnly && !a.sellerVerified) return false;
+      if (!enableRentals && a.isRental) return false;
+      if (!enableAuctions && a.isAuction) return false;
+      if (useGeoFilter && (a.region != region || a.gov != gov || a.district != district)) return false;
       if (conditionFilter != 'الكل' && a.condition != conditionFilter) return false;
       if (query.trim().isNotEmpty && !a.title.contains(query.trim()) && !a.district.contains(query.trim())) return false;
       return true;
@@ -174,7 +178,8 @@ class HarajState extends ChangeNotifier {
   void setGeo(String r, String g, String d) { region = r; gov = g; district = d; notifyListeners(); }
   void setCat(String id) { catId = id; notifyListeners(); }
   void setQuery(String q) { query = q; notifyListeners(); }
-  void setFilters(String r, String g, String d, String cond, bool ver) { region = r; gov = g; district = d; conditionFilter = cond; verifiedOnly = ver; notifyListeners(); }
+  void setFilters(String r, String g, String d, String cond, bool ver, bool geoEnabled) { region = r; gov = g; district = d; conditionFilter = cond; verifiedOnly = ver; useGeoFilter = geoEnabled; notifyListeners(); }
+  void clearFilters() { useGeoFilter = false; verifiedOnly = false; conditionFilter = 'الكل'; catId = 'all'; query = ''; notifyListeners(); }
 
   bool addListing(String title, String cId, double price, String cond, bool auc, bool feat, String rentPeriod) {
     if (feat) {
@@ -262,7 +267,7 @@ class LoginPage extends StatelessWidget {
             const SizedBox(height: 28),
             TextField(controller: ctrl, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الجوال السعودي', prefixText: '+966 ', border: OutlineInputBorder())),
             const SizedBox(height: 14),
-            FilledButton(onPressed: () => st.login('+966 ${ctrl.text.trim()}'), child: const Text('إرسال رمز التحقق')),
+            FilledButton(onPressed: () => st.login('+966 ${ctrl.text.trim()}'), child: const Text('دخول تجريبي')),
             const SizedBox(height: 10),
             OutlinedButton(onPressed: st.guest, child: const Text('تصفح كزائر')),
           ]),
@@ -283,7 +288,7 @@ class _ShellPageState extends State<ShellPage> {
   int idx = 0;
   @override
   Widget build(BuildContext context) {
-    final pages = [HomePage(widget.st), AuctionPage(widget.st), AddAdPage(widget.st, () => setState(() => idx = 0)), ChatPage(widget.st), ProfilePage(widget.st)];
+    final pages = [HomePage(widget.st), widget.st.enableAuctions ? AuctionPage(widget.st) : const Scaffold(body: Center(child: Text('المزادات غير متاحة حالياً'))), AddAdPage(widget.st, () => setState(() => idx = 0)), ChatPage(widget.st), ProfilePage(widget.st)];
     return Scaffold(
       body: IndexedStack(index: idx, children: pages),
       bottomNavigationBar: NavigationBar(
@@ -336,7 +341,7 @@ class HomePage extends StatelessWidget {
             height: 42,
             child: ListView(scrollDirection: Axis.horizontal, children: [
               Padding(padding: const EdgeInsets.only(left: 6), child: FilterChip(label: const Text('الكل'), selected: st.catId == 'all', onSelected: (_) => st.setCat('all'))),
-              ...st.categories.where((c) => c.id != 'auctions' || st.enableAuctions).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: FilterChip(label: Text(c.name), selected: st.catId == c.id, onSelected: (_) => st.setCat(c.id)))),
+              ...st.categories.where((c) => (c.id != 'auctions' || st.enableAuctions) && (c.id != 'rentals' || st.enableRentals)).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: FilterChip(label: Text(c.name), selected: st.catId == c.id, onSelected: (_) => st.setCat(c.id)))),
             ]),
           ),
           const SizedBox(height: 12),
@@ -365,9 +370,9 @@ class FilterPage extends StatefulWidget {
 
 class _FilterPageState extends State<FilterPage> {
   late String r, g, d, cond;
-  late bool ver;
+  late bool ver, geoEnabled;
   @override
-  void initState() { super.initState(); r = widget.st.region; g = widget.st.gov; d = widget.st.district; cond = widget.st.conditionFilter; ver = widget.st.verifiedOnly; }
+  void initState() { super.initState(); r = widget.st.region; g = widget.st.gov; d = widget.st.district; cond = widget.st.conditionFilter; ver = widget.st.verifiedOnly; geoEnabled = widget.st.useGeoFilter; }
   @override
   Widget build(BuildContext context) {
     final gMap = widget.st.geo[r]!;
@@ -381,9 +386,11 @@ class _FilterPageState extends State<FilterPage> {
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(value: dists.contains(d) ? d : dists.first, decoration: const InputDecoration(labelText: 'الحي', border: OutlineInputBorder()), items: dists.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setState(() => d = v ?? d)),
         const SizedBox(height: 12),
+        SwitchListTile(title: const Text('عرض إعلانات الحي المحدد فقط'), value: geoEnabled, onChanged: (v) => setState(() => geoEnabled = v)),
+        DropdownButtonFormField<String>(value: cond, decoration: const InputDecoration(labelText: 'الحالة'), items: ['الكل', 'جديد', 'مستعمل'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setState(() => cond = v ?? cond)),
         SwitchListTile(title: const Text('البائعون الموثقون فقط'), value: ver, onChanged: (v) => setState(() => ver = v)),
         const SizedBox(height: 16),
-        FilledButton(onPressed: () { widget.st.setFilters(r, g, d, cond, ver); Navigator.pop(context); }, child: const Text('تطبيق الفلتر')),
+        FilledButton(onPressed: () { widget.st.setFilters(r, g, d, cond, ver, geoEnabled); Navigator.pop(context); }, child: const Text('تطبيق الفلتر')),
       ]),
     );
   }
@@ -412,7 +419,7 @@ class _AddAdPageState extends State<AddAdPage> {
         const SizedBox(height: 10),
         TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر (ر.س)', border: OutlineInputBorder())),
         if (cId == 'rentals') ...[const SizedBox(height: 10), DropdownButtonFormField<String>(value: period, decoration: const InputDecoration(labelText: 'نوع الإيجار', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'سنوي', child: Text('سنوي')), DropdownMenuItem(value: 'شهري', child: Text('شهري')), DropdownMenuItem(value: 'يومي', child: Text('غرف وأسرة يومي'))], onChanged: (v) => setState(() => period = v ?? period))],
-        SwitchListTile(title: const Text('تفعيل المزاد'), value: auc, onChanged: (v) => setState(() => auc = v)),
+        if (widget.st.enableAuctions) SwitchListTile(title: const Text('تفعيل المزاد'), value: auc, onChanged: (v) => setState(() => auc = v)),
         SwitchListTile(title: Text('تمييز بالعملة الذهبية (${widget.st.featureCost})'), value: feat, onChanged: (v) => setState(() => feat = v)),
         OutlinedButton.icon(icon: const Icon(Icons.pin_drop), label: Text('${widget.st.gov} - ${widget.st.district}'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LocationPage(widget.st)))),
         const SizedBox(height: 12),
@@ -420,7 +427,7 @@ class _AddAdPageState extends State<AddAdPage> {
           final p = double.tryParse(price.text.trim()) ?? 0;
           if (title.text.trim().isEmpty || p <= 0) return;
           if (!widget.st.addListing(title.text.trim(), cId, p, 'جديد', auc, feat, period)) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('رصيد العملات غير كافٍ'))); return; }
-          title.clear(); price.clear(); widget.onDone();
+          title.clear(); price.clear(); setState(() { auc = false; feat = false; cId = 'furniture'; period = 'شهري'; }); widget.onDone();
         }, child: const Text('نشر الإعلان')),
       ]),
     );
@@ -446,7 +453,7 @@ class _RentalPageState extends State<RentalPage> {
         const SizedBox(height: 16),
         Card(color: Colors.white, child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.ad.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 8), Text('${widget.ad.priceSar.toInt()} ر.س / $tab', style: const TextStyle(fontSize: 22, color: AppColors.primary, fontWeight: FontWeight.bold))]))),
         const SizedBox(height: 16),
-        FilledButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم إرسال طلب حجز ($tab) بنجاح'))), child: const Text('احجز الآن')),
+        FilledButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('عرض تجريبي لطلب الحجز ($tab)'))), child: const Text('تجربة الحجز')),
       ])),
     );
   }
@@ -570,7 +577,7 @@ class _WalletPageState extends State<WalletPage> {
           return Card(color: sel == i ? AppColors.goldLight : Colors.white, child: ListTile(onTap: () => setState(() => sel = i), title: Text(p.title), subtitle: Text(p.bonus > 0 ? '+${p.bonus} هدية' : 'شحن فوري'), trailing: Text('${p.priceSar.toInt()} ر.س', style: const TextStyle(fontWeight: FontWeight.bold))));
         }),
         const SizedBox(height: 14),
-        if (widget.st.enablePayPal) FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: AppColors.paypalBlue), icon: const Icon(Icons.account_balance_wallet), label: Text('الدفع عبر PayPal (${pkg.priceSar.toInt()} ر.س)'), onPressed: () { widget.st.payPalRecharge(pkg); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم شحن العملات الذهبية عبر PayPal!'))); }),
+        if (widget.st.enablePayPal) FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: AppColors.paypalBlue), icon: const Icon(Icons.account_balance_wallet), label: Text('شحن تجريبي (${pkg.priceSar.toInt()} ر.س)'), onPressed: () { widget.st.payPalRecharge(pkg); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الشحن التجريبي محلياً'))); }),
       ]),
     );
   }
@@ -588,7 +595,7 @@ class ProfilePage extends StatelessWidget {
         Card(color: Colors.white, child: ListTile(leading: const Icon(Icons.badge, color: AppColors.primary), title: const Text('توثيق الحساب بإثبات الهوية'), trailing: const Icon(Icons.chevron_left), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KycPage(st))))),
         Card(color: AppColors.goldLight, child: ListTile(leading: const Icon(Icons.monetization_on, color: AppColors.gold), title: Text('${st.goldCoins} عملة ذهبية'), trailing: const Text('شحن عبر PayPal'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletPage(st))))),
         const SizedBox(height: 12),
-        ...st.listings.take(2).map((a) => Card(color: Colors.white, child: ListTile(title: Text(a.title), trailing: Wrap(spacing: 4, children: [TextButton(onPressed: () => st.bump(a), child: const Text('رفع')), TextButton(onPressed: () => st.feature(a), child: const Text('تمييز'))])))),
+        ...st.listings.where((a) => st.isLoggedIn && a.seller == st.userName).map((a) => Card(color: Colors.white, child: ListTile(title: Text(a.title), trailing: Wrap(spacing: 4, children: [TextButton(onPressed: () => st.bump(a), child: const Text('رفع')), TextButton(onPressed: () => st.feature(a), child: const Text('تمييز'))])))),
       ]),
     );
   }
