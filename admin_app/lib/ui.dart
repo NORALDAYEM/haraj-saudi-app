@@ -35,6 +35,7 @@ ThemeData buildAdminTheme() {
       );
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Tajawal',
     brightness: Brightness.dark,
     colorScheme: scheme,
     scaffoldBackgroundColor: AdminColors.bg,

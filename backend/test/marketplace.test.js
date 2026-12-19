@@ -48,6 +48,7 @@ async function loginUser(phone, name) {
   return v.data;
 }
 
+const MEDIA = { images: ['https://cdn.example.com/1.jpg', 'https://cdn.example.com/2.jpg', 'https://cdn.example.com/3.jpg', 'https://cdn.example.com/4.jpg'], videoUrl: 'https://cdn.example.com/v.mp4' };
 const riyadh = { lat: 24.7136, lng: 46.6753, district: 'العليا', city: 'الرياض', region: 'منطقة الرياض' };
 let seller;
 let buyer;
@@ -76,7 +77,7 @@ test('posting a listing needs a session, valid data and location', async () => {
   const badImg = await call(
     'POST',
     '/api/listings',
-    { title: 'كنب', priceSar: 5, categoryId: 'furniture', location: riyadh, imageUrl: 'http://x.com/a.jpg' },
+    { ...MEDIA, title: 'كنب', priceSar: 5, categoryId: 'furniture', location: riyadh, images: ['http://x.com/a.jpg', 'https://a/2.jpg', 'https://a/3.jpg', 'https://a/4.jpg'] },
     seller.token,
   );
   assert.equal(badImg.status, 400);
@@ -86,7 +87,7 @@ test('posting charges coins from the server wallet', async () => {
   const res = await call(
     'POST',
     '/api/listings',
-    { title: 'كنب زاوية نظيف', description: 'استخدام خفيف', priceSar: 900, categoryId: 'furniture', condition: 'مستعمل نظيف', location: riyadh },
+    { ...MEDIA, title: 'كنب زاوية نظيف', description: 'استخدام خفيف', priceSar: 900, categoryId: 'furniture', condition: 'مستعمل نظيف', location: riyadh },
     seller.token,
   );
   assert.equal(res.status, 201);
@@ -99,7 +100,7 @@ test('posting charges coins from the server wallet', async () => {
   const tooExpensive = await call(
     'POST',
     '/api/listings',
-    { title: 'إعلان مميز', priceSar: 100, categoryId: 'phones', location: riyadh, featured: true },
+    { ...MEDIA, title: 'إعلان مميز', priceSar: 100, categoryId: 'phones', location: riyadh, featured: true },
     seller.token,
   );
   assert.equal(tooExpensive.status, 402);
@@ -161,7 +162,7 @@ test('auctions: entry fee, minimum bid, outbid notifications', async () => {
   const created = await call(
     'POST',
     '/api/listings',
-    { title: 'ساعة فاخرة', priceSar: 1000, categoryId: 'auctions', location: riyadh, isAuction: true, durationHours: 24, minIncrement: 50 },
+    { ...MEDIA, title: 'ساعة فاخرة', priceSar: 1000, categoryId: 'auctions', location: riyadh, isAuction: true, durationHours: 24, minIncrement: 50 },
     seller.token,
   );
   assert.equal(created.status, 201);
@@ -236,4 +237,46 @@ test('banned users cannot post, bid or chat', async () => {
   const res = await call('POST', `/api/listings/${auctionId}/bids`, { amount: 5000 }, buyer2.token);
   assert.equal(res.status, 403);
   assert.equal(res.data.code, 'USER_BANNED');
+});
+
+test('media rules: minimum photos and a required video, controlled by the admin', async () => {
+  const riyadh2 = { lat: 24.7, lng: 46.6 };
+  const few = await call(
+    'POST',
+    '/api/listings',
+    { title: 'جوال', priceSar: 500, categoryId: 'phones', location: riyadh2, images: ['https://a/1.jpg'], videoUrl: 'https://a/v.mp4' },
+    seller.token,
+  );
+  assert.equal(few.data.code, 'PHOTOS_REQUIRED');
+  assert.equal(few.data.minPhotos, 4);
+  const noVideo = await call(
+    'POST',
+    '/api/listings',
+    { title: 'جوال', priceSar: 500, categoryId: 'phones', location: riyadh2, images: MEDIA.images },
+    seller.token,
+  );
+  assert.equal(noVideo.data.code, 'VIDEO_REQUIRED');
+
+  const cfg = await call('PUT', '/api/admin/app-config', { minPhotos: 1, videoMode: 'optional' }, admin);
+  assert.equal(cfg.status, 200);
+  const bad = await call('PUT', '/api/admin/app-config', { minPhotos: 9, maxPhotos: 3 }, admin);
+  assert.equal(bad.status, 400);
+  const publicCfg = await call('GET', '/api/config');
+  assert.equal(publicCfg.data.appConfig.minPhotos, 1);
+  assert.equal(publicCfg.data.appConfig.videoMode, 'optional');
+  const ok = await call(
+    'POST',
+    '/api/listings',
+    { title: 'جوال مستعمل', priceSar: 500, categoryId: 'phones', location: riyadh2, images: ['https://a/1.jpg'] },
+    seller.token,
+  );
+  assert.equal(ok.status, 201);
+  assert.deepEqual(ok.data.listing.images, ['https://a/1.jpg']);
+  await call('PUT', '/api/admin/app-config', { minPhotos: 4, videoMode: 'required' }, admin);
+});
+
+test('chats report whether the listing is still active', async () => {
+  const list = await call('GET', '/api/chats', undefined, buyer.token);
+  assert.equal(typeof list.data.chats[0].listingActive, 'boolean');
+  assert.ok(['active', 'hidden', 'sold', 'expired', 'deleted'].includes(list.data.chats[0].listingStatus));
 });

@@ -21,6 +21,11 @@ Map<String, dynamic> remote({
         'maintenanceMode': maintenance,
         'maintenanceMessage': 'نعود قريباً',
         'announcement': 'خصم اليوم',
+        'minPhotos': 5,
+        'maxPhotos': 12,
+        'videoMode': 'optional',
+        'maxVideoMB': 30,
+        'maxVideoSeconds': 45,
       },
       'appearance': {
         'defaultPreset': preset,
@@ -63,6 +68,41 @@ void main() {
     expect(st.themeMode, ThemeMode.dark);
     expect(st.glassOpacity, 0.5);
     expect(st.termsUrl, 'https://example.com/terms');
+    expect(st.minPhotos, 5);
+    expect(st.maxPhotos, 12);
+    expect(st.videoMode, 'optional');
+    expect(st.maxVideoMB, 30);
+    expect(st.maxVideoSeconds, 45);
+  });
+
+  test('chat threads split into ongoing and previous', () {
+    final now = DateTime.now().toUtc();
+    final ongoing = ChatThread.fromJson({
+      'id': 'C1', 'listingId': 'L1', 'listingTitle': 'كنب', 'otherName': 'سعد',
+      'updatedAt': now.toIso8601String(), 'listingActive': true, 'listingStatus': 'active',
+    })!;
+    final sold = ChatThread.fromJson({
+      'id': 'C2', 'listingId': 'L2', 'listingTitle': 'جوال', 'otherName': 'نورة',
+      'updatedAt': now.toIso8601String(), 'listingActive': false, 'listingStatus': 'sold',
+    })!;
+    final stale = ChatThread.fromJson({
+      'id': 'C3', 'listingId': 'L3', 'listingTitle': 'سيارة', 'otherName': 'فهد',
+      'updatedAt': now.subtract(const Duration(days: 45)).toIso8601String(), 'listingActive': true,
+    })!;
+    expect(ongoing.isOngoing, isTrue);
+    expect(sold.isOngoing, isFalse);
+    expect(stale.isOngoing, isFalse);
+  });
+
+  test('listing photos and video survive the round trip', () {
+    final l = ListingItem.fromJson({
+      'id': 'L9', 'title': 'شقة', 'categoryId': 'rentals', 'priceSar': 3000,
+      'images': ['https://a/1.jpg', 'https://a/2.jpg', 'http://insecure/3.jpg'],
+      'videoUrl': 'https://a/v.mp4',
+    })!;
+    expect(l.allImages, ['https://a/1.jpg', 'https://a/2.jpg']);
+    expect(l.videoUrl, 'https://a/v.mp4');
+    expect(ListingItem.fromJson(l.toJson())!.gallery.length, 2);
   });
 
   test('user theme choice is kept unless the admin locks theming', () {

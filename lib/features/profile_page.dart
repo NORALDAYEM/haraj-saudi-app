@@ -402,61 +402,14 @@ class _AboutTile extends StatelessWidget {
     );
   }
 
-  /// للمطورين فقط: ربط السيرفر في نسخة بُنيت بدون رابط مثبّت (ضغطة مطوّلة).
-  Future<void> _linkServer(BuildContext context) async {
-    if (HarajState.hasBuiltInBackend) return;
-    final ctrl = TextEditingController(text: st.paypalBackendUrl);
-    final url = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ربط السيرفر'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(hintText: 'https://...'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text),
-              child: const Text('حفظ')),
-        ],
-      ),
-    );
-    ctrl.dispose();
-    if (url == null || !context.mounted) return;
-    final error = st.setPaypalBackendUrl(url);
-    if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
-      return;
-    }
-    await st.refreshBackend();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    final (Color color, String status) = switch (st.backendStatus) {
-      BackendStatus.online || BackendStatus.degraded => (p.success, 'الخدمة متصلة'),
-      BackendStatus.checking => (p.gold, 'جاري الاتصال...'),
-      BackendStatus.offline => (p.danger, 'الخدمة غير متاحة حالياً'),
-      BackendStatus.notConfigured => (p.muted, 'وضع تجريبي بدون اتصال'),
-    };
     return ListTile(
       leading: const Icon(Icons.support_agent_rounded),
-      title: const Text('الدعم وعن التطبيق'),
-      subtitle: Row(
-        children: [
-          Icon(Icons.circle, size: 9, color: color),
-          const SizedBox(width: 6),
-          Text(status),
-        ],
-      ),
+      title: const Text('الدعم والمساعدة'),
+      subtitle: const Text('تواصل معنا، الشروط والأحكام'),
       trailing: const Icon(Icons.chevron_left_rounded),
       onTap: () => _showSupport(context),
-      onLongPress: () => _linkServer(context),
     );
   }
 }

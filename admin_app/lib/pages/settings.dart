@@ -78,6 +78,11 @@ class _SettingsFormState extends State<_SettingsForm> {
   };
   late final maintenanceCtrl =
       TextEditingController(text: widget.appConfig['maintenanceMessage']?.toString() ?? '');
+  late final minPhotosCtrl = TextEditingController(text: '${widget.appConfig['minPhotos'] ?? 4}');
+  late final maxPhotosCtrl = TextEditingController(text: '${widget.appConfig['maxPhotos'] ?? 10}');
+  late final maxVideoMbCtrl = TextEditingController(text: '${widget.appConfig['maxVideoMB'] ?? 25}');
+  late final maxVideoSecCtrl = TextEditingController(text: '${widget.appConfig['maxVideoSeconds'] ?? 60}');
+  late String _videoMode = widget.appConfig['videoMode']?.toString() ?? 'required';
   late final welcomeCtrl =
       TextEditingController(text: '${widget.appConfig['welcomeBonusCoins'] ?? 50}');
   late final announcementCtrl =
@@ -96,6 +101,9 @@ class _SettingsFormState extends State<_SettingsForm> {
     maintenanceCtrl.dispose();
     announcementCtrl.dispose();
     welcomeCtrl.dispose();
+    for (final c in [minPhotosCtrl, maxPhotosCtrl, maxVideoMbCtrl, maxVideoSecCtrl]) {
+      c.dispose();
+    }
     for (final c in _ruleCtrls.values) {
       c.dispose();
     }
@@ -129,6 +137,21 @@ class _SettingsFormState extends State<_SettingsForm> {
       }
       packages['$c'] = {'coins': c, 'amount': u.toStringAsFixed(2), 'currency': 'USD'};
     }
+    final minPhotos = int.tryParse(minPhotosCtrl.text.trim());
+    final maxPhotos = int.tryParse(maxPhotosCtrl.text.trim());
+    final maxVideoMb = int.tryParse(maxVideoMbCtrl.text.trim());
+    final maxVideoSec = int.tryParse(maxVideoSecCtrl.text.trim());
+    if (minPhotos == null || minPhotos < 0 || minPhotos > 20 ||
+        maxPhotos == null || maxPhotos < 1 || maxPhotos > 20 ||
+        minPhotos > maxPhotos) {
+      showMsg(context, 'عدد الصور: الأدنى من 0 إلى 20، والأقصى من 1 إلى 20، والأدنى لا يتجاوز الأقصى', error: true);
+      return;
+    }
+    if (maxVideoMb == null || maxVideoMb < 1 || maxVideoMb > 50 ||
+        maxVideoSec == null || maxVideoSec < 5 || maxVideoSec > 300) {
+      showMsg(context, 'حجم الفيديو من 1 إلى 50 ميجا، ومدته من 5 إلى 300 ثانية', error: true);
+      return;
+    }
     final welcome = int.tryParse(welcomeCtrl.text.trim());
     if (welcome == null || welcome < 0) {
       showMsg(context, 'هدية الترحيب رقم صحيح من 0 فأكثر', error: true);
@@ -146,6 +169,11 @@ class _SettingsFormState extends State<_SettingsForm> {
         'maintenanceMessage': maintenanceCtrl.text.trim(),
         'announcement': announcementCtrl.text.trim(),
         'welcomeBonusCoins': welcome,
+        'minPhotos': minPhotos,
+        'maxPhotos': maxPhotos,
+        'videoMode': _videoMode,
+        'maxVideoMB': maxVideoMb,
+        'maxVideoSeconds': maxVideoSec,
       });
       await s.api.put('/api/admin/config', {'pricingRules': rules, 'packages': packages});
     }, success: 'تم حفظ الإعدادات، وتظهر في تطبيق المستخدمين فوراً');
@@ -184,6 +212,70 @@ class _SettingsFormState extends State<_SettingsForm> {
           controller: announcementCtrl,
           maxLines: 2,
           decoration: const InputDecoration(labelText: 'شريط إعلان عام أعلى الصفحة الرئيسية (اختياري)'),
+        ),
+        const SectionHeader('صور وفيديو الإعلان'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: minPhotosCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'أقل عدد صور (إجباري)'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: maxPhotosCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'أقصى عدد صور'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text('فيديو الإعلان', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'required', label: Text('إجباري'), icon: Icon(Icons.videocam_rounded)),
+                    ButtonSegment(value: 'optional', label: Text('اختياري'), icon: Icon(Icons.video_call_outlined)),
+                    ButtonSegment(value: 'off', label: Text('معطّل'), icon: Icon(Icons.videocam_off_outlined)),
+                  ],
+                  selected: {_videoMode},
+                  onSelectionChanged: (v) => setState(() => _videoMode = v.first),
+                ),
+                if (_videoMode != 'off') ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: maxVideoSecCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'أقصى مدة (ثانية)'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: maxVideoMbCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'أقصى حجم (ميجا)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
         const SectionHeader('الأسعار والمدد'),
         TextField(

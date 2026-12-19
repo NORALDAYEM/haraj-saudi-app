@@ -17,6 +17,7 @@ import 'core/orders.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
+import 'features/media.dart';
 import 'features/notifications_page.dart';
 import 'features/ui_kit.dart';
 import 'features/user_profile_page.dart';
@@ -211,6 +212,9 @@ class ListingItem {
   final bool sellerVerified, isAuction, isRental;
   final String imageUrl;
   final List<String> gallery;
+
+  /// فيديو الإعلان (رابط https على السيرفر).
+  final String videoUrl;
   final String description;
   /// موقع الإعلان الفعلي (GPS) إن توفر.
   final GeoPoint? location;
@@ -247,6 +251,7 @@ class ListingItem {
     this.rentalPeriod = '',
     this.imageUrl = '',
     this.gallery = const [],
+    this.videoUrl = '',
     this.description = 'إعلان موثوق على منصة حراج السعودية مع إمكانية المعاينة المباشرة والتواصل الفوري مع البائع.',
     this.location,
     this.createdByMe = false,
@@ -288,6 +293,8 @@ class ListingItem {
         'bumpedAt': bumpedAt.toIso8601String(),
         if (sellerId.isNotEmpty) 'sellerId': sellerId,
         if (sellerAvatar.isNotEmpty) 'sellerAvatar': sellerAvatar,
+        if (gallery.isNotEmpty) 'images': gallery,
+        if (videoUrl.isNotEmpty) 'videoUrl': videoUrl,
         'views': views,
         'status': status,
         if (auction != null) 'auction': auction!.toJson(),
@@ -323,6 +330,10 @@ class ListingItem {
       bumpedAt: DateTime.tryParse(str('bumpedAt'))?.toLocal(),
       sellerId: str('sellerId'),
       sellerAvatar: str('sellerAvatar'),
+      gallery: raw['images'] is List
+          ? (raw['images'] as List).map((e) => e.toString()).where((e) => e.startsWith('https://')).toList()
+          : const [],
+      videoUrl: str('videoUrl'),
       views: (raw['views'] as num?)?.toInt() ?? 0,
       status: raw['status']?.toString().isNotEmpty == true ? raw['status'].toString() : 'active',
       auction: AuctionInfo.fromJson(raw['auction']),
@@ -739,7 +750,7 @@ class HarajState extends ChangeNotifier {
     });
     final phone = data['phone']?.toString() ?? '';
     if (!phone.startsWith('+')) {
-      throw const ApiException('وصل رد غير مكتمل من السيرفر.');
+      throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     }
     final returnedCountry = data['country']?.toString();
     if (returnedCountry != null && returnedCountry.isNotEmpty) {
@@ -807,7 +818,7 @@ class HarajState extends ChangeNotifier {
       final orderId = data['orderId']?.toString() ?? '';
       final approveUrl = data['approveUrl']?.toString() ?? '';
       if (orderId.isEmpty || Uri.tryParse(approveUrl)?.hasScheme != true) {
-        throw const ApiException('وصل رد غير مكتمل من السيرفر عند إنشاء الطلب.');
+        throw const ApiException('تعذر إنشاء طلب الدفع. حاول مرة أخرى.');
       }
       pendingOrderId = orderId;
       pendingOrderCoins = (data['coins'] as num?)?.toInt() ?? coins;
@@ -950,6 +961,13 @@ class HarajState extends ChangeNotifier {
   String termsUrl = '';
   String? _remoteConfigJson;
 
+  // قواعد وسائط الإعلان من الإدارة.
+  int minPhotos = 4;
+  int maxPhotos = 10;
+  String videoMode = 'required'; // required | optional | off
+  int maxVideoMB = 25;
+  int maxVideoSeconds = 60;
+
   static const Map<String, IconData> categoryIcons = {
     'chair': Icons.chair_rounded,
     'apartment': Icons.apartment_rounded,
@@ -997,6 +1015,13 @@ class HarajState extends ChangeNotifier {
       enableShipping = flag('enableShipping', enableShipping);
       requireKycToBid = flag('requireKycToBid', requireKycToBid);
       maintenanceMode = flag('maintenanceMode', maintenanceMode);
+      int intOf(String key, int current) => (cfg[key] as num?)?.toInt() ?? current;
+      minPhotos = intOf('minPhotos', minPhotos);
+      maxPhotos = intOf('maxPhotos', maxPhotos);
+      maxVideoMB = intOf('maxVideoMB', maxVideoMB);
+      maxVideoSeconds = intOf('maxVideoSeconds', maxVideoSeconds);
+      final vm = cfg['videoMode'];
+      if (vm == 'required' || vm == 'optional' || vm == 'off') videoMode = vm as String;
       maintenanceMessage = cfg['maintenanceMessage']?.toString() ?? '';
       announcement = cfg['announcement']?.toString() ?? '';
     }
@@ -1344,6 +1369,8 @@ class HarajState extends ChangeNotifier {
     required GeoPoint location,
     String description = '',
     String imageUrl = '',
+    List<String> images = const [],
+    String videoUrl = '',
     bool isAuction = false,
     bool isFeatured = false,
     String rentalPeriod = '',
@@ -1353,7 +1380,9 @@ class HarajState extends ChangeNotifier {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
           isFeatured, rentalPeriod,
-          location: location, imageUrl: imageUrl, description: description);
+          location: location,
+          imageUrl: images.isNotEmpty ? images.first : imageUrl,
+          description: description);
       if (!ok) {
         final need = isFeatured ? featuredAdCostCoins : standardAdCostCoins;
         throw AppValidationException(
@@ -1362,6 +1391,12 @@ class HarajState extends ChangeNotifier {
       return listings.first;
     }
     _requireLiveSession();
+    if (images.length < minPhotos) {
+      throw AppValidationException('أضف $minPhotos صور على الأقل للإعلان.');
+    }
+    if (videoMode == 'required' && videoUrl.isEmpty) {
+      throw const AppValidationException('أضف مقطع فيديو للإعلان.');
+    }
     final data = await api.post('/api/listings', {
       'title': title,
       'description': description,
@@ -1370,6 +1405,8 @@ class HarajState extends ChangeNotifier {
       'condition': condition,
       'location': location.toJson(),
       if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
+      'images': images,
+      if (videoUrl.isNotEmpty) 'videoUrl': videoUrl,
       'isAuction': isAuction,
       'isRental': rentalPeriod.isNotEmpty || categoryId == 'rentals',
       if (rentalPeriod.isNotEmpty) 'rentalPeriod': rentalPeriod,
@@ -1378,7 +1415,7 @@ class HarajState extends ChangeNotifier {
       if (isAuction) 'minIncrement': minIncrement,
     });
     final l = _listingFrom(data['listing']);
-    if (l == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     _applyBalance(data);
     userLocation = location;
     _replaceListing(l);
@@ -1448,7 +1485,7 @@ class HarajState extends ChangeNotifier {
 
   Future<ListingItem> placeBidOn(ListingItem item, double amount) async {
     if (!liveMode) {
-      throw const AppValidationException('المزايدة تحتاج اتصالاً بالسيرفر.');
+      throw const AppValidationException('المزايدة غير متاحة حالياً.');
     }
     _requireLiveSession();
     if (requireKycToBid && kyc.status != 'verified') {
@@ -1457,7 +1494,7 @@ class HarajState extends ChangeNotifier {
     final data = await api.post('/api/listings/${Uri.encodeComponent(item.id)}/bids', {'amount': amount});
     final l = _listingFrom(data['listing']);
     _applyBalance(data);
-    if (l == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     _replaceListing(l);
     notifyListeners();
     return l;
@@ -1491,7 +1528,7 @@ class HarajState extends ChangeNotifier {
       if (location != null) 'location': location.toJson(),
     });
     final t = ChatThread.fromJson(data['chat']);
-    if (t == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (t == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     chats
       ..removeWhere((c) => c.id == t.id)
       ..insert(0, t);
@@ -1521,7 +1558,7 @@ class HarajState extends ChangeNotifier {
       if (location != null) 'location': location.toJson(),
     });
     final m = ChatMessage.fromJson(data['message']);
-    if (m == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (m == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return m;
   }
 
@@ -1632,7 +1669,20 @@ class HarajState extends ChangeNotifier {
     }
     final data = await api.postBytes('/api/uploads', bytes, contentType);
     final url = data['url']?.toString() ?? '';
-    if (!url.startsWith('https://')) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
+    return url;
+  }
+
+  /// يرفع فيديو الإعلان (MP4) ويعيد رابطه.
+  Future<String> uploadVideo(List<int> bytes) async {
+    _requireLiveSession();
+    if (bytes.isEmpty) throw const AppValidationException('الفيديو فارغ.');
+    if (bytes.length > maxVideoMB * 1024 * 1024) {
+      throw AppValidationException('حجم الفيديو أكبر من $maxVideoMB ميجا. صوّر مقطعاً أقصر.');
+    }
+    final data = await api.postBytes('/api/uploads/video', bytes, 'video/mp4');
+    final url = data['url']?.toString() ?? '';
+    if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return url;
   }
 
@@ -2798,21 +2848,6 @@ class HomePage extends StatelessWidget {
             ],
           ),
         ),
-        if (!st.liveMode)
-          SliverToBoxAdapter(
-            child: Container(
-              width: double.infinity,
-              color: context.palette.gold,
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-              child: const Center(
-                child: Text(
-                  'نسخة تجريبية غير مربوطة بالسيرفر — البيانات للعرض فقط',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                ),
-              ),
-            ),
-          ),
         SliverToBoxAdapter(
           child: Container(
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -3573,6 +3608,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     ],
                   ),
                 ),
+                if (item.videoUrl.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  ListingVideoCard(url: item.videoUrl, cover: item.primaryImage),
+                ],
                 const SizedBox(height: 16),
                 InkWell(
                   borderRadius: BorderRadius.circular(20),
@@ -3823,7 +3862,7 @@ class _AddListingPageState extends State<AddListingPage> {
   final titleCtrl = TextEditingController();
   final priceCtrl = TextEditingController();
   final descCtrl = TextEditingController();
-  final imageCtrl = TextEditingController();
+  final mediaKey = GlobalKey<ListingMediaPickerState>();
   final incrementCtrl = TextEditingController(text: '50');
   late String cat = widget.st.categories
       .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
@@ -3841,7 +3880,7 @@ class _AddListingPageState extends State<AddListingPage> {
 
   @override
   void dispose() {
-    for (final c in [titleCtrl, priceCtrl, descCtrl, imageCtrl, incrementCtrl]) {
+    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl]) {
       c.dispose();
     }
     super.dispose();
@@ -3858,7 +3897,6 @@ class _AddListingPageState extends State<AddListingPage> {
     final price = double.tryParse(
             normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
         0;
-    final image = imageCtrl.text.trim();
     final increment = double.tryParse(normalizeDigits(incrementCtrl.text).trim()) ?? 0;
     if (title.length < 4) {
       showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)', error: true);
@@ -3868,8 +3906,10 @@ class _AddListingPageState extends State<AddListingPage> {
       showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
       return;
     }
-    if (image.isNotEmpty && !image.startsWith('https://')) {
-      showAppSnack(context, 'رابط الصورة يجب أن يبدأ بـ https://', error: true);
+    final media = mediaKey.currentState;
+    final mediaProblem = st.liveMode ? media?.validate() : null;
+    if (mediaProblem != null) {
+      showAppSnack(context, mediaProblem, error: true);
       return;
     }
     if (isAuction && increment < 1) {
@@ -3904,7 +3944,8 @@ class _AddListingPageState extends State<AddListingPage> {
         condition: cond,
         location: location,
         description: descCtrl.text.trim(),
-        imageUrl: image,
+        images: media?.photoUrls ?? const [],
+        videoUrl: media?.videoUrl ?? '',
         isAuction: isAuction,
         isFeatured: isFeatured,
         rentalPeriod: cat == 'rentals' && !isAuction ? rentalPeriod : '',
@@ -3912,9 +3953,10 @@ class _AddListingPageState extends State<AddListingPage> {
         minIncrement: increment,
       );
       if (!mounted) return;
-      for (final c in [titleCtrl, priceCtrl, descCtrl, imageCtrl]) {
+      for (final c in [titleCtrl, priceCtrl, descCtrl]) {
         c.clear();
       }
+      media?.clear();
       setState(() {
         isAuction = false;
         isFeatured = false;
@@ -3978,13 +4020,11 @@ class _AddListingPageState extends State<AddListingPage> {
               hintText: 'المواصفات، سبب البيع، العيوب إن وجدت...',
             ),
           ),
-          TextField(
-            controller: imageCtrl,
-            keyboardType: TextInputType.url,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(
-              labelText: 'رابط صورة الإعلان (اختياري، https)',
-              helperText: 'إذا تركته فارغاً تظهر صورة القسم',
+          const SizedBox(height: 4),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: ListingMediaPicker(key: mediaKey, st: st),
             ),
           ),
           if (cat == 'rentals' && !isAuction) ...[
@@ -4123,13 +4163,14 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
     if (!st.enablePayPal) {
       text = 'الشحن عبر PayPal متوقف مؤقتاً من الإدارة.';
     } else if (st.paypalBackendUrl.isEmpty) {
-      text = 'خدمة الشحن غير مهيأة بعد. اضبط رابط السيرفر من لوحة التحكم.';
+      text = 'الشحن غير متاح حالياً. حاول لاحقاً.';
     } else if (st.backendStatus == BackendStatus.offline) {
-      text = st.backendMessage;
+      text = 'تعذر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
       color = p.danger;
-      icon = Icons.cloud_off_rounded;
+      icon = Icons.wifi_off_rounded;
     } else if (st.backendStatus == BackendStatus.degraded) {
-      text = st.backendMessage;
+      // تفاصيل إعداد PayPal تظهر للمشرفين في تطبيق الإدارة فقط.
+      text = 'الشحن الإلكتروني غير متاح حالياً. حاول لاحقاً.';
     }
     if (text == null) return const SizedBox.shrink();
     return Container(
@@ -4267,7 +4308,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              'الأسعار محدّثة من السيرفر',
+              'الأسعار محدّثة',
               textAlign: TextAlign.center,
               style: TextStyle(color: p.muted, fontSize: 12),
             ),

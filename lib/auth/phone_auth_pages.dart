@@ -77,7 +77,6 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final country = widget.st.country;
-    final backendMissing = widget.st.paypalBackendUrl.isEmpty;
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
@@ -255,26 +254,6 @@ class _LoginPageState extends State<LoginPage> {
                                     _sending ? null : widget.st.loginAsGuest,
                                 child: const Text('تصفح كزائر بدون تسجيل'),
                               ),
-                              if (backendMissing) ...[
-                                const SizedBox(height: 12),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Icon(Icons.info_outline_rounded,
-                                        size: 18, color: p.goldLight),
-                                    const SizedBox(width: 6),
-                                    const Expanded(
-                                      child: Text(
-                                        'هذه نسخة تجريبية غير مربوطة بالسيرفر. تصفح كزائر لتجربة التطبيق.',
-                                        style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                            height: 1.5),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
                             ],
                           ),
                         ),
@@ -608,7 +587,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
                 border: Border.all(color: p.gold.withValues(alpha: 0.4)),
               ),
               child: Text(
-                'وضع تجريبي (السيرفر بدون مزود SMS): الرمز هو $devCode',
+                'رمز التجربة: $devCode',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
               ),

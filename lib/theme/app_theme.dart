@@ -287,6 +287,7 @@ class AppTheme {
 
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: 'Tajawal',
       brightness: brightness,
       colorScheme: scheme,
       visualDensity: VisualDensity.adaptivePlatformDensity,
@@ -297,7 +298,10 @@ class AppTheme {
     final textTheme = colored.copyWith(
       titleLarge: colored.titleLarge?.copyWith(fontWeight: FontWeight.w800),
       titleMedium: colored.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      bodyMedium: colored.bodyMedium?.copyWith(height: 1.45),
+      bodyMedium: colored.bodyMedium?.copyWith(height: 1.5),
+      bodyLarge: colored.bodyLarge?.copyWith(height: 1.5),
+      headlineSmall: colored.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+      labelLarge: colored.labelLarge?.copyWith(fontWeight: FontWeight.w700),
     );
 
     OutlineInputBorder inputBorder(Color color, [double width = 1]) =>

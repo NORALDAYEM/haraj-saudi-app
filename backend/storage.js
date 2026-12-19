@@ -116,6 +116,14 @@ function detectImageMime(buf) {
   return hit ? hit.mime : null;
 }
 
+/** فيديو MP4/MOV: صندوق ftyp في البايت 4. */
+function detectVideoMime(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf.slice(4, 8).toString('ascii') !== 'ftyp') return null;
+  const brand = buf.slice(8, 12).toString('ascii');
+  return brand.startsWith('qt') ? 'video/quicktime' : 'video/mp4';
+}
+
 async function putImage(id, owner, mime, buf) {
   if (pool) {
     await pool.query('INSERT INTO app_images (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, owner, mime, buf]);
@@ -140,4 +148,4 @@ async function getImage(id) {
   return { mime: meta.mime, data: fs.readFileSync(bin) };
 }
 
-module.exports = { init, usingDatabase, scheduleSave, flush, close, detectImageMime, putImage, getImage };
+module.exports = { init, usingDatabase, scheduleSave, flush, close, detectImageMime, detectVideoMime, putImage, getImage };

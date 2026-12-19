@@ -72,7 +72,15 @@ const DEFAULT_APP_CONFIG = {
   maintenanceMessage: '',
   announcement: '',
   welcomeBonusCoins: 50,
+  // قواعد وسائط الإعلان (تتحكم بها الإدارة)
+  minPhotos: 4,
+  maxPhotos: 10,
+  videoMode: 'required', // required | optional | off
+  maxVideoMB: 25,
+  maxVideoSeconds: 60,
 };
+
+const VIDEO_MODES = ['required', 'optional', 'off'];
 
 const DEFAULT_APPEARANCE = {
   defaultPreset: 'emerald',
@@ -670,7 +678,21 @@ function registerAdminAndRequestRoutes(app, deps) {
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
         maintenanceMode: store.appConfig.maintenanceMode,
         admins: Object.keys(store.admins).length,
+        storage: require('./storage').usingDatabase() ? 'postgres' : 'file',
       },
+      market: (() => {
+        const now = Date.now();
+        const listings = Object.values(store.listings || {});
+        const live = listings.filter((l) => l.status === 'active' && Date.parse(l.expiresAt) > now);
+        return {
+          activeListings: live.length,
+          openAuctions: live.filter((l) => l.isAuction && l.auction && Date.parse(l.auction.endsAt) > now).length,
+          hiddenListings: listings.filter((l) => l.status === 'hidden').length,
+          newListings7d: listings.filter((l) => Date.parse(l.createdAt) > weekAgo).length,
+          chats: Object.keys(store.chats || {}).length,
+          kycPending: Object.values(store.kyc || {}).filter((k) => k.status === 'pending').length,
+        };
+      })(),
       appConfig: store.appConfig,
       appearance: store.appearance,
       content: store.content,
@@ -803,6 +825,29 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (body.maintenanceMessage !== undefined) next.maintenanceMessage = str(body.maintenanceMessage, 300);
     if (body.announcement !== undefined) next.announcement = str(body.announcement, 300);
+    const ints = [
+      ['minPhotos', 0, 20],
+      ['maxPhotos', 1, 20],
+      ['maxVideoMB', 1, 50],
+      ['maxVideoSeconds', 5, 300],
+    ];
+    for (const [key, min, max] of ints) {
+      if (body[key] === undefined) continue;
+      const v = num(body[key], min, max);
+      if (v === null || !Number.isInteger(v)) {
+        return res.status(400).json({ error: `${key} must be ${min}–${max}.`, code: 'INVALID_CONFIG' });
+      }
+      next[key] = v;
+    }
+    if (body.videoMode !== undefined) {
+      if (!VIDEO_MODES.includes(body.videoMode)) {
+        return res.status(400).json({ error: 'videoMode must be required, optional or off.', code: 'INVALID_CONFIG' });
+      }
+      next.videoMode = body.videoMode;
+    }
+    if (next.minPhotos > next.maxPhotos) {
+      return res.status(400).json({ error: 'minPhotos cannot exceed maxPhotos.', code: 'INVALID_CONFIG' });
+    }
     store.appConfig = next;
     audit(req, 'app-config.update', next);
     saveStore(store);

@@ -115,7 +115,7 @@ test('image upload: real bytes only, served back with caching', async () => {
 
 test('listings show the seller avatar and the following feed', async () => {
   const riyadh = { lat: 24.7, lng: 46.6, city: 'الرياض' };
-  const post = await call('POST', '/api/listings', { title: 'جمس يوكن', priceSar: 90000, categoryId: 'cars', location: riyadh }, a.token);
+  const post = await call('POST', '/api/listings', { title: 'جمس يوكن', priceSar: 90000, categoryId: 'cars', location: riyadh, images: ['https://c/1.jpg', 'https://c/2.jpg', 'https://c/3.jpg', 'https://c/4.jpg'], videoUrl: 'https://c/v.mp4' }, a.token);
   assert.equal(post.status, 201);
   assert.equal(post.data.listing.sellerAvatar, 'https://cdn.example.com/a.jpg');
   const none = await call('GET', '/api/listings?following=1', undefined, b.token);
@@ -133,4 +133,17 @@ test('stored data keeps listings, chats and follows after a restart', () => {
   assert.deepEqual(restored.follows.u1, ['u2']);
   assert.ok(restored.chats.C1);
   assert.ok(restored.pricingRules.standardAdCostCoins >= 0);
+});
+
+test('video upload: real MP4 only, size limit, streamed with Range', async () => {
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(4000, 3)]);
+  const bad = await call('POST', '/api/uploads/video', undefined, a.token, { type: 'video/mp4', data: Buffer.from('not a video file at all') });
+  assert.equal(bad.status, 415);
+  const up = await call('POST', '/api/uploads/video', undefined, a.token, { type: 'video/mp4', data: mp4 });
+  assert.equal(up.status, 201);
+  assert.match(up.data.url, /\/api\/media\/[a-f0-9]{32}$/);
+  const part = await fetch(`${base}/api/media/${up.data.id}`, { headers: { Range: 'bytes=0-99' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 0-99/${mp4.length}`);
+  assert.equal(Buffer.from(await part.arrayBuffer()).length, 100);
 });

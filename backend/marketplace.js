@@ -63,6 +63,8 @@ function registerMarketplaceRoutes(app, deps) {
       isRental: l.isRental,
       rentalPeriod: l.rentalPeriod,
       imageUrl: l.imageUrl,
+      images: Array.isArray(l.images) && l.images.length ? l.images : l.imageUrl ? [l.imageUrl] : [],
+      videoUrl: l.videoUrl || '',
       region: l.region,
       gov: l.gov,
       district: l.district,
@@ -184,6 +186,36 @@ function registerMarketplaceRoutes(app, deps) {
     return { value: out };
   }
 
+  /// قواعد الصور والفيديو من إعدادات الإدارة.
+  function validateMedia(body, cfg) {
+    const minPhotos = Number.isInteger(cfg.minPhotos) ? cfg.minPhotos : 4;
+    const maxPhotos = Number.isInteger(cfg.maxPhotos) ? cfg.maxPhotos : 10;
+    const videoMode = cfg.videoMode || 'required';
+    const raw = Array.isArray(body.images) ? body.images : body.imageUrl ? [body.imageUrl] : [];
+    const images = [];
+    for (const u of raw.slice(0, 30)) {
+      const url = httpsUrl(u);
+      if (url === null) return { error: 'Image URLs must be https.', code: 'INVALID_INPUT' };
+      if (url && !images.includes(url)) images.push(url);
+    }
+    if (images.length < minPhotos) {
+      return { error: `At least ${minPhotos} photos are required.`, code: 'PHOTOS_REQUIRED', extra: { minPhotos } };
+    }
+    if (images.length > maxPhotos) {
+      return { error: `At most ${maxPhotos} photos.`, code: 'TOO_MANY_PHOTOS', extra: { maxPhotos } };
+    }
+    let videoUrl = '';
+    if (videoMode !== 'off' && body.videoUrl) {
+      const v = httpsUrl(body.videoUrl);
+      if (v === null) return { error: 'Video URL must be https.', code: 'INVALID_INPUT' };
+      videoUrl = v;
+    }
+    if (videoMode === 'required' && !videoUrl) {
+      return { error: 'A video is required.', code: 'VIDEO_REQUIRED' };
+    }
+    return { images, videoUrl };
+  }
+
   app.post('/api/listings', requireAppKey, requireUser, (req, res) => {
     const body = req.body || {};
     const user = req.user;
@@ -196,6 +228,8 @@ function registerMarketplaceRoutes(app, deps) {
     }
     const location = geo(body.location);
     if (!location) return res.status(400).json({ error: 'Location is required.', code: 'LOCATION_REQUIRED' });
+    const media = validateMedia(body, cfg);
+    if (media.error) return res.status(400).json({ error: media.error, code: media.code, ...media.extra });
     const isAuction = body.isAuction === true;
     const isRental = body.isRental === true && !isAuction;
     if (isAuction && cfg.enableAuctions === false) {
@@ -239,6 +273,9 @@ function registerMarketplaceRoutes(app, deps) {
       userId: user.userId,
       sellerName: user.name || 'مستخدم حراج',
       ...base.value,
+      images: media.images,
+      imageUrl: media.images[0] || base.value.imageUrl || '',
+      videoUrl: media.videoUrl,
       categoryId,
       isAuction,
       isRental,
@@ -426,6 +463,8 @@ function registerMarketplaceRoutes(app, deps) {
       imageUrl: listing ? listing.imageUrl : '',
       otherName: (store.users[other] && store.users[other].name) || 'مستخدم حراج',
       iAmSeller: me === t.sellerId,
+      listingActive: Boolean(listing && isLive(listing)),
+      listingStatus: listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',
       lastMessage: last ? { text: last.text, at: last.at, mine: last.from === me } : null,
       unread: t.messages.filter((m) => m.from !== me && !(m.readBy || []).includes(me)).length,
       updatedAt: t.updatedAt,

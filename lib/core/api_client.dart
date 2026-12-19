@@ -130,14 +130,14 @@ class ApiClient {
   }) async {
     if (baseUrl.isEmpty) {
       throw const ApiException(
-        'الخدمة غير متصلة بالسيرفر حالياً.',
+        'الخدمة غير متاحة حالياً. حاول لاحقاً.',
         code: ApiErrorCodes.noBackend,
       );
     }
     final uri = Uri.tryParse('$baseUrl$path');
     if (uri == null || uri.host.isEmpty) {
       throw const ApiException(
-        'رابط السيرفر غير صالح.',
+        'الخدمة غير متاحة حالياً. حاول لاحقاً.',
         code: ApiErrorCodes.invalidUrl,
       );
     }
@@ -172,7 +172,7 @@ class ApiClient {
         } on FormatException {
           if (ok) {
             throw ApiException(
-              'وصل رد غير مفهوم من السيرفر. تأكد أن الرابط يشير لسيرفر حراج.',
+              'حدث خطأ غير متوقع. حاول مرة أخرى.',
               statusCode: res.statusCode,
               code: ApiErrorCodes.badResponse,
             );
@@ -194,22 +194,22 @@ class ApiClient {
       rethrow;
     } on TimeoutException {
       throw const ApiException(
-        'انتهت مهلة الاتصال بالسيرفر. تحقق من الإنترنت وحاول مجدداً.',
+        'الاتصال بطيء. تحقق من الإنترنت وحاول مجدداً.',
         code: ApiErrorCodes.timeout,
       );
     } on HandshakeException {
       throw const ApiException(
-        'تعذر إنشاء اتصال آمن مع السيرفر (شهادة SSL).',
+        'تعذر إنشاء اتصال آمن. تحقق من الشبكة وحاول مجدداً.',
         code: ApiErrorCodes.ssl,
       );
     } on SocketException {
       throw const ApiException(
-        'لا يوجد اتصال بالإنترنت أو أن السيرفر غير متاح حالياً.',
+        'لا يوجد اتصال بالإنترنت. تحقق من الشبكة وحاول مجدداً.',
         code: ApiErrorCodes.offline,
       );
     } on HttpException {
       throw const ApiException(
-        'انقطع الاتصال بالسيرفر أثناء الطلب. حاول مرة أخرى.',
+        'انقطع الاتصال. حاول مرة أخرى.',
         code: ApiErrorCodes.offline,
       );
     } finally {
@@ -223,7 +223,7 @@ class ApiClient {
       case ApiErrorCodes.invalidPhone:
         return 'رقم الجوال غير صحيح لهذه الدولة أو لا يستقبل رسائل SMS.';
       case ApiErrorCodes.smsNotConfigured:
-        return 'خدمة رسائل التحقق غير مفعّلة على السيرفر حالياً.';
+        return 'تعذر إرسال رمز التحقق حالياً. حاول بعد قليل.';
       case ApiErrorCodes.smsSendFailed:
         return 'تعذر إرسال رسالة التحقق. حاول بعد قليل.';
       case ApiErrorCodes.otpCooldown:
@@ -253,9 +253,9 @@ class ApiClient {
       case ApiErrorCodes.alreadyCaptured:
         return 'تم تأكيد هذا الطلب مسبقاً ولا يمكن احتسابه مرتين.';
       case ApiErrorCodes.paypalNotConfigured:
-        return 'خدمة الدفع غير مفعّلة على السيرفر حالياً.';
+        return 'الدفع غير متاح حالياً. حاول لاحقاً.';
       case ApiErrorCodes.invalidPackage:
-        return 'هذه الباقة غير متوفرة على السيرفر. حدّث الباقات وحاول مجدداً.';
+        return 'هذه الباقة لم تعد متوفرة. حدّث الصفحة وحاول مجدداً.';
       case ApiErrorCodes.sessionExpired:
         return 'انتهت جلستك. سجّل الدخول برقم جوالك مرة أخرى.';
       case ApiErrorCodes.userBanned:
@@ -293,6 +293,19 @@ class ApiClient {
         return 'غير مسموح لك بهذه العملية.';
       case ApiErrorCodes.unsupportedImage:
         return 'نوع الصورة غير مدعوم. استخدم JPG أو PNG.';
+      case 'PHOTOS_REQUIRED':
+        {
+          final n = (data['minPhotos'] as num?)?.toInt();
+          return n == null ? 'أضف صوراً أكثر للإعلان.' : 'أضف $n صور على الأقل للإعلان.';
+        }
+      case 'TOO_MANY_PHOTOS':
+        return 'عدد الصور أكثر من المسموح.';
+      case 'VIDEO_REQUIRED':
+        return 'أضف مقطع فيديو للإعلان.';
+      case 'VIDEO_TOO_LARGE':
+        return 'حجم الفيديو أكبر من المسموح. صوّر مقطعاً أقصر.';
+      case 'UNSUPPORTED_VIDEO':
+        return 'صيغة الفيديو غير مدعومة. استخدم MP4.';
       case 'BODY_TOO_LARGE':
         return 'الملف كبير جداً. اختر صورة أصغر.';
       case ApiErrorCodes.limit:
@@ -305,7 +318,7 @@ class ApiClient {
       case 403:
         return 'غير مصرّح بهذه العملية. سجّل الدخول مرة أخرى.';
       case 404:
-        return 'المسار غير موجود على السيرفر. تأكد من رابط السيرفر.';
+        return 'الخدمة غير متاحة حالياً. حاول لاحقاً.';
       case 409:
         return 'تعارض في البيانات: العملية نُفذت مسبقاً.';
       case 429:
@@ -316,7 +329,7 @@ class ApiClient {
         return 'الخدمة غير متاحة مؤقتاً. حاول بعد قليل.';
       default:
         return status >= 500
-            ? 'حدث خطأ في السيرفر. حاول لاحقاً.'
+            ? 'حدث خطأ مؤقت. حاول لاحقاً.'
             : 'تعذر إتمام الطلب (رمز $status).';
     }
   }

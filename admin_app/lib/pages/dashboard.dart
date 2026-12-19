@@ -20,6 +20,25 @@ class DashboardPage extends StatelessWidget {
         final sys = asMap(d['system']);
         final cfg = asMap(d['appConfig']);
         final audit = asMapList(d['recentAudit']);
+        final market = asMap(d['market']);
+        // تنبيهات تقنية للمشرفين فقط (لا تظهر للمستخدمين أبداً).
+        final alerts = <(IconData, Color, String, String)>[
+          if (sys['smsProvider'] == 'none')
+            (Icons.sms_failed_rounded, AdminColors.danger, 'رسائل التحقق غير مفعّلة',
+                'لا يستطيع المستخدمون الدخول برقم الجوال. أضف مفتاح textbee من الإعدادات.'),
+          if (sys['smsProvider'] == 'dev')
+            (Icons.bug_report_rounded, AdminColors.gold, 'رسائل التحقق في وضع التجربة',
+                'الرمز يظهر داخل التطبيق بدون SMS — غير آمن للمستخدمين الحقيقيين.'),
+          if (sys['storage'] == 'file')
+            (Icons.storage_rounded, AdminColors.danger, 'التخزين مؤقت',
+                'البيانات تُحفظ في ملف وقد تُمسح عند إعادة التشغيل. اربط قاعدة بيانات.'),
+          if (sys['paypalConfigured'] != true)
+            (Icons.payments_outlined, AdminColors.gold, 'الدفع عبر PayPal غير مضبوط',
+                'شحن العملات معطّل للمستخدمين حتى تُضاف مفاتيح PayPal على السيرفر.'),
+          if ((market['kycPending'] as num? ?? 0) > 0)
+            (Icons.verified_user_outlined, AdminColors.info, 'طلبات توثيق بانتظارك',
+                '${fmtNum(market['kycPending'])} طلب توثيق هوية بحاجة لمراجعة.'),
+        ];
         final width = MediaQuery.of(context).size.width;
         final cols = width > 1100 ? 4 : (width > 700 ? 3 : 2);
 
@@ -45,6 +64,41 @@ class DashboardPage extends StatelessWidget {
                   subtitle: Text('المستخدمون لا يستطيعون التصفح حتى تُلغيه من الإعدادات.'),
                 ),
               ),
+            if (alerts.isNotEmpty) ...[
+              const SectionHeader('تنبيهات المشرف'),
+              for (final a in alerts)
+                Card(
+                  color: a.$2.withValues(alpha: 0.10),
+                  child: ListTile(
+                    leading: Icon(a.$1, color: a.$2),
+                    title: Text(a.$3, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text(a.$4),
+                  ),
+                ),
+            ],
+            const SectionHeader('السوق'),
+            grid([
+              StatTile(
+                  label: 'إعلانات نشطة',
+                  value: fmtNum(market['activeListings']),
+                  hint: '+${fmtNum(market['newListings7d'])} خلال 7 أيام',
+                  icon: Icons.storefront_rounded),
+              StatTile(
+                  label: 'مزادات جارية',
+                  value: fmtNum(market['openAuctions']),
+                  icon: Icons.gavel_rounded,
+                  color: AdminColors.gold),
+              StatTile(
+                  label: 'محادثات',
+                  value: fmtNum(market['chats']),
+                  icon: Icons.forum_rounded,
+                  color: AdminColors.info),
+              StatTile(
+                  label: 'إعلانات مخفية',
+                  value: fmtNum(market['hiddenListings']),
+                  icon: Icons.visibility_off_rounded,
+                  color: AdminColors.danger),
+            ]),
             const SectionHeader('المستخدمون'),
             grid([
               StatTile(
@@ -125,6 +179,9 @@ class DashboardPage extends StatelessWidget {
                     'dev' => 'وضع تجريبي',
                     _ => 'غير مفعّل',
                   }, sys['smsProvider'] != 'none' && sys['smsProvider'] != 'dev'),
+                  const Divider(),
+                  _sysRow('قاعدة البيانات', sys['storage'] == 'postgres' ? 'PostgreSQL (دائمة)' : 'ملف مؤقت',
+                      sys['storage'] == 'postgres'),
                   const Divider(),
                   _sysRow('مدة التشغيل',
                       '${((sys['uptimeSec'] as num? ?? 0) / 3600).toStringAsFixed(1)} ساعة', true),
