@@ -3069,9 +3069,8 @@ class _MainShellState extends State<MainShell> {
               selectedIcon: Icon(Icons.gavel_rounded, color: context.palette.primary),
               label: widget.st.tx('nav.auctions', 'المزاد')),
           NavigationDestination(
-              icon: Icon(Icons.add_circle_outline_rounded),
-              selectedIcon:
-                  Icon(Icons.add_circle_rounded, color: context.palette.primary),
+              icon: const _AddNavButton(),
+              selectedIcon: const _AddNavButton(selected: true),
               label: widget.st.tx('nav.add', 'أضف إعلان')),
           NavigationDestination(
               icon: Badge(
@@ -3088,6 +3087,44 @@ class _MainShellState extends State<MainShell> {
                   Icon(Icons.person_rounded, color: context.palette.primary),
               label: widget.st.tx('nav.profile', 'حسابي')),
         ],
+      ),
+    );
+  }
+}
+
+/// زر الإضافة في الشريط السفلي: دائرة زرقاء بارزة.
+class _AddNavButton extends StatelessWidget {
+  final bool selected;
+  const _AddNavButton({this.selected = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.translate(
+      offset: const Offset(0, -6),
+      child: Container(
+        width: 50,
+        height: 50,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1D4ED8)],
+          ),
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF2563EB).withValues(alpha: selected ? 0.6 : 0.45),
+              blurRadius: selected ? 18 : 12,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: AnimatedRotation(
+          turns: selected ? 0.125 : 0,
+          duration: const Duration(milliseconds: 250),
+          child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
+        ),
       ),
     );
   }
