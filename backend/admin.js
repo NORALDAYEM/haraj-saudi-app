@@ -142,6 +142,31 @@ const DEFAULT_CONTENT = {
   termsUrl: '',
 };
 
+// نصوص وأقسام واجهة تطبيق المستخدمين قابلة للتعديل من الإدارة بدون برمجة.
+const UI_TEXTS = {
+  'nav.home': { label: 'شريط التنقل: الرئيسية', def: 'الرئيسية' },
+  'nav.auctions': { label: 'شريط التنقل: المزاد', def: 'المزاد' },
+  'nav.add': { label: 'شريط التنقل: أضف إعلان', def: 'أضف إعلان' },
+  'nav.chats': { label: 'شريط التنقل: الرسائل', def: 'الرسائل' },
+  'nav.profile': { label: 'شريط التنقل: حسابي', def: 'حسابي' },
+  'home.subtitle': { label: 'الرئيسية: السطر تحت اسم التطبيق', def: 'تصفح أحدث العروض في جميع مناطق المملكة' },
+  'home.searchHint': { label: 'الرئيسية: نص خانة البحث', def: 'ابحث عن سيارة، شقة، جوال...' },
+  'home.listingsTitle': { label: 'الرئيسية: عنوان قائمة الإعلانات', def: 'الإعلانات المتاحة' },
+  'login.guest': { label: 'الدخول: زر التصفح كزائر', def: 'تصفح كزائر بدون تسجيل' },
+  'chat.placeholder': { label: 'الدردشة: نص خانة الكتابة', def: 'اكتب رسالة...' },
+  'support.welcome': { label: 'الدعم: رسالة الترحيب', def: 'كيف نقدر نساعدك؟' },
+};
+const UI_SECTIONS = {
+  'home.banner': 'الرئيسية: البنر والإعلانات المتحركة',
+  'home.categories': 'الرئيسية: أيقونات الأقسام',
+  'login.guest': 'الدخول: زر التصفح كزائر',
+  'chat.media': 'الدردشة: إرسال الصور والفيديو',
+  'chat.voice': 'الدردشة: الرسائل الصوتية',
+  'chat.location': 'الدردشة: مشاركة الموقع',
+  'profile.support': 'الحساب: الدعم الفني',
+  'profile.coins': 'الحساب: متجر العملات',
+};
+
 const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
 
 function str(value, max = 200) {
@@ -1112,6 +1137,27 @@ function registerAdminAndRequestRoutes(app, deps) {
     audit(req, 'content.update', { keys: Object.keys(body) });
     saveStore(store);
     res.json({ ok: true, content: store.content });
+  });
+
+  // ─────────────────────── نصوص وأقسام الواجهة ───────────────────────
+  app.get('/api/admin/ui', requirePerm('content.edit'), (req, res) => {
+    const ui = store.content.ui || { texts: {}, hidden: [] };
+    res.json({ ok: true, texts: UI_TEXTS, sections: UI_SECTIONS, current: ui });
+  });
+
+  app.put('/api/admin/ui', requirePerm('content.edit'), (req, res) => {
+    const body = req.body || {};
+    const texts = {};
+    for (const [k, v] of Object.entries(body.texts && typeof body.texts === 'object' ? body.texts : {})) {
+      if (!UI_TEXTS[k]) continue;
+      const t = str(v, 80);
+      if (t && t !== UI_TEXTS[k].def) texts[k] = t;
+    }
+    const hidden = [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter((k) => UI_SECTIONS[k]))];
+    store.content = { ...store.content, ui: { texts, hidden } };
+    audit(req, 'ui.update', { texts: Object.keys(texts), hidden });
+    saveStore(store);
+    res.json({ ok: true, current: store.content.ui });
   });
 
   // ─────────────────────────── الإشعارات ───────────────────────────

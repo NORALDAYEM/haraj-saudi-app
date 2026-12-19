@@ -261,6 +261,7 @@ class ProfilePage extends StatelessWidget {
                       icon: Icons.storefront_rounded,
                       onTap: () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
                     ),
+                    if (st.shows('profile.coins'))
                     _PhotoAction(
                       image: AppImages.homeBanner,
                       title: 'متجر العملات',
@@ -410,7 +411,7 @@ class ProfilePage extends StatelessWidget {
                           onChanged: (on) => toggleLiveTracking(context, st, on),
                         ),
                       ],
-                      if (st.liveMode) ...[
+                      if (st.liveMode && st.shows('profile.support')) ...[
                         const Divider(height: 1),
                         ListTile(
                           leading: const Icon(Icons.support_agent_rounded),

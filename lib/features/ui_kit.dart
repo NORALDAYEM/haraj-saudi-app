@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -18,8 +19,53 @@ ThemeData applyGlass(ThemeData t, HarajState st) {
     navigationBarTheme: t.navigationBarTheme.copyWith(
       backgroundColor: p.card.withValues(alpha: 0.86),
     ),
-    bottomSheetTheme: t.bottomSheetTheme.copyWith(backgroundColor: p.card),
+    // النوافذ المنبثقة شفافة وبارزة بإطار ذهبي خفيف.
+    bottomSheetTheme: t.bottomSheetTheme.copyWith(
+      backgroundColor: p.card.withValues(alpha: 0.9),
+      modalBackgroundColor: p.card.withValues(alpha: 0.9),
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      modalElevation: 16,
+      showDragHandle: true,
+      dragHandleColor: p.gold,
+      dragHandleSize: const Size(44, 5),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        side: BorderSide(color: p.gold.withValues(alpha: 0.35), width: 1.2),
+      ),
+    ),
+    dialogTheme: t.dialogTheme.copyWith(
+      backgroundColor: p.card.withValues(alpha: 0.93),
+      surfaceTintColor: Colors.transparent,
+      elevation: 18,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: BorderSide(color: p.gold.withValues(alpha: 0.35), width: 1.2),
+      ),
+    ),
+    // مؤشر التمرير: بارز بلون مميز على اليسار (اتجاه عربي).
+    scrollbarTheme: ScrollbarThemeData(
+      thumbColor: WidgetStatePropertyAll(p.gold.withValues(alpha: 0.9)),
+      trackColor: WidgetStatePropertyAll(p.gold.withValues(alpha: 0.12)),
+      thickness: const WidgetStatePropertyAll(6),
+      radius: const Radius.circular(10),
+      crossAxisMargin: 2,
+      mainAxisMargin: 6,
+      interactive: true,
+      minThumbLength: 42,
+    ),
   );
+}
+
+/// يظهر مؤشر التمرير في كل القوائم الرأسية الطويلة (حتى على الجوال).
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    if (axisDirectionToAxis(details.direction) != Axis.vertical) return child;
+    return Scrollbar(controller: details.controller, child: child);
+  }
 }
 
 /// الخلفية الفاخرة خلف كل الشاشات: متدرجة من ألوان الهوية، أو صورة من الإدارة،
@@ -160,38 +206,132 @@ class CoinsPill extends StatelessWidget {
   final VoidCallback onTap;
   const CoinsPill({super.key, required this.st, required this.onTap});
 
+  static const gold = Color(0xFFF5B942);
+
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 5, 4),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [p.gold, Color.lerp(p.gold, Colors.white, 0.35)!]),
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 3))],
+            color: (dark ? Colors.black : Colors.white).withValues(alpha: dark ? 0.35 : 0.55),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: gold.withValues(alpha: 0.7), width: 1.2),
+            boxShadow: [BoxShadow(color: gold.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 3))],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.monetization_on_rounded, color: Colors.white, size: 18),
-              const SizedBox(width: 4),
-              Text('${st.goldCoins}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.all(1),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.3), shape: BoxShape.circle),
-                child: const Icon(Icons.add_rounded, color: Colors.white, size: 14),
+              ShaderMask(
+                shaderCallback: (r) => const LinearGradient(
+                  colors: [Color(0xFFB8860B), Color(0xFFFFE08A), Color(0xFFD4A017)],
+                ).createShader(r),
+                child: Text(
+                  '${st.goldCoins}',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13.5),
+                ),
               ),
+              const SizedBox(width: 6),
+              const GoldCoin3D(size: 24),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// قطعة نقدية ذهبية بمظهر ثلاثي الأبعاد مع دوران ولمعة خفيفة.
+class GoldCoin3D extends StatefulWidget {
+  final double size;
+  const GoldCoin3D({super.key, this.size = 24});
+
+  @override
+  State<GoldCoin3D> createState() => _GoldCoin3DState();
+}
+
+class _GoldCoin3DState extends State<GoldCoin3D> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.size;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        // ميلان ذهاباً وإياباً حول المحور الرأسي يعطي إحساس العمق.
+        final angle = math.sin(_c.value * 2 * math.pi) * 0.55;
+        final edge = (math.sin(angle).abs() * s * 0.12).clamp(0.0, s * 0.12);
+        return Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.002)
+            ..rotateY(angle),
+          child: SizedBox(
+            width: s + edge,
+            height: s,
+            child: Stack(
+              children: [
+                // حافة القطعة (سماكتها).
+                Positioned(
+                  left: edge,
+                  child: Container(
+                    width: s,
+                    height: s,
+                    decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF8A6209)),
+                  ),
+                ),
+                Container(
+                  width: s,
+                  height: s,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const RadialGradient(
+                      center: Alignment(-0.35, -0.4),
+                      radius: 0.9,
+                      colors: [Color(0xFFFFF4C2), Color(0xFFF5C542), Color(0xFFC8920E), Color(0xFF9A6B08)],
+                      stops: [0.0, 0.35, 0.8, 1.0],
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: const Color(0xFF9A6B08).withValues(alpha: 0.55), blurRadius: 4, offset: const Offset(1, 2)),
+                    ],
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: s * 0.72,
+                      height: s * 0.72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFFFE9A0).withValues(alpha: 0.9), width: s * 0.05),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFFE5AE1F), Color(0xFFFFD966), Color(0xFFC08A0C)],
+                        ),
+                      ),
+                      child: Icon(Icons.star_rounded,
+                          size: s * 0.42,
+                          color: const Color(0xFFFFF6D0),
+                          shadows: const [Shadow(color: Color(0xAA7A5205), offset: Offset(0.6, 0.8), blurRadius: 0.5)]),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

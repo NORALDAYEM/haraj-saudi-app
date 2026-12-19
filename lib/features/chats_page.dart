@@ -520,11 +520,13 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                     )
                   : Row(
                 children: [
+                  if (widget.st.shows('chat.location'))
                   IconButton(
                     tooltip: 'مشاركة موقعي',
                     onPressed: _sending ? null : _shareLocation,
                     icon: Icon(Icons.my_location_rounded, color: p.primary),
                   ),
+                  if (widget.st.shows('chat.media'))
                   IconButton(
                     tooltip: 'صورة أو فيديو',
                     onPressed: _sending ? null : _pickMedia,
@@ -538,9 +540,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                       maxLength: 1000,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(hintText: 'اكتب رسالة...', counterText: ''),
+                      decoration: InputDecoration(hintText: widget.st.tx('chat.placeholder', 'اكتب رسالة...'), counterText: ''),
                     ),
                   ),
+                  if (widget.st.shows('chat.voice'))
                   IconButton(
                     tooltip: 'رسالة صوتية',
                     onPressed: _sending ? null : _startVoice,

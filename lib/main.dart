@@ -18,6 +18,7 @@ import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
+import 'features/badges_ui.dart';
 import 'features/home_banners.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
@@ -1192,6 +1193,16 @@ class HarajState extends ChangeNotifier {
   double blurSigma = 14;
   bool homeBannerActive = true;
   List<HomeBanner> homeBanners = const [];
+
+  // نصوص وأقسام الواجهة من لوحة الإدارة.
+  Map<String, String> uiTexts = const {};
+  Set<String> uiHidden = const {};
+  String tx(String key, String fallback) {
+    final v = uiTexts[key];
+    return v == null || v.trim().isEmpty ? fallback : v;
+  }
+
+  bool shows(String section) => !uiHidden.contains(section);
   int bannerIntervalSec = 5;
   String categoryIconShape = 'rounded';
   String homeBannerBadge = 'عروض مميزة اليوم';
@@ -1367,6 +1378,13 @@ class HarajState extends ChangeNotifier {
             catId = 'all';
           }
         }
+      }
+      final ui = content['ui'];
+      if (ui is Map) {
+        final t = ui['texts'];
+        uiTexts = t is Map ? {for (final e in t.entries) e.key.toString(): e.value.toString()} : const {};
+        final h = ui['hidden'];
+        uiHidden = h is List ? h.map((e) => e.toString()).toSet() : const {};
       }
       final shape = content['categoryIconShape'];
       if (shape == 'circle' || shape == 'rounded' || shape == 'square') categoryIconShape = shape as String;
@@ -2789,6 +2807,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
         final preset = state.themePreset;
         return MaterialApp(
           navigatorKey: appNavigatorKey,
+          scrollBehavior: const AppScrollBehavior(),
           debugShowCheckedModeBanner: false,
           title: state.appName,
           locale: const Locale('ar', 'SA'),
@@ -3044,16 +3063,16 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home_rounded, color: context.palette.primary),
-              label: 'الرئيسية'),
+              label: widget.st.tx('nav.home', 'الرئيسية')),
           NavigationDestination(
               icon: Icon(Icons.gavel_outlined),
               selectedIcon: Icon(Icons.gavel_rounded, color: context.palette.primary),
-              label: 'المزاد'),
+              label: widget.st.tx('nav.auctions', 'المزاد')),
           NavigationDestination(
               icon: Icon(Icons.add_circle_outline_rounded),
               selectedIcon:
                   Icon(Icons.add_circle_rounded, color: context.palette.primary),
-              label: 'أضف إعلان'),
+              label: widget.st.tx('nav.add', 'أضف إعلان')),
           NavigationDestination(
               icon: Badge(
                 isLabelVisible: widget.st.unreadChats > 0,
@@ -3062,12 +3081,12 @@ class _MainShellState extends State<MainShell> {
               ),
               selectedIcon:
                   Icon(Icons.chat_bubble_rounded, color: context.palette.primary),
-              label: 'الرسائل'),
+              label: widget.st.tx('nav.chats', 'الرسائل')),
           NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon:
                   Icon(Icons.person_rounded, color: context.palette.primary),
-              label: 'حسابي'),
+              label: widget.st.tx('nav.profile', 'حسابي')),
         ],
       ),
     );
@@ -3249,7 +3268,13 @@ class HomePage extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      AppAvatar(source: st.avatarSource, name: st.userName, radius: 20, ring: true),
+                      TierAvatar(
+                          source: st.avatarSource,
+                          name: st.userName,
+                          radius: 18,
+                          tier: st.myTier,
+                          staff: st.myStaff,
+                          verified: st.kycStatus == KycStatus.verified),
                       const SizedBox(width: 8),
                       Column(
                         mainAxisSize: MainAxisSize.min,
@@ -3272,7 +3297,7 @@ class HomePage extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              NotificationBell(st, color: context.palette.ink),
+              NotificationBell(st, color: const Color(0xFFF5B942)),
               const SizedBox(width: 2),
               CoinsPill(
                 st: st,
@@ -3319,7 +3344,7 @@ class HomePage extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const Text('تصفح أحدث العروض في جميع مناطق المملكة',
+                  Text(st.tx('home.subtitle', 'تصفح أحدث العروض في جميع مناطق المملكة'),
                       style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 14),
                     Row(
@@ -3328,7 +3353,7 @@ class HomePage extends StatelessWidget {
                           child: TextField(
                             onChanged: st.setQuery,
                             decoration: InputDecoration(
-                              hintText: 'ابحث عن سيارة، شقة، جوال...',
+                              hintText: st.tx('home.searchHint', 'ابحث عن سيارة، شقة، جوال...'),
                               prefixIcon: Icon(Icons.search_rounded,
                                   color: context.palette.primary),
                               contentPadding:
@@ -3392,14 +3417,14 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-        if (st.homeBanners.isNotEmpty)
+        if (st.homeBanners.isNotEmpty && st.shows('home.banner'))
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 12, bottom: 4),
               child: HomeBannerCarousel(st: st),
             ),
           )
-        else if (st.homeBannerActive)
+        else if (st.homeBannerActive && st.shows('home.banner'))
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -3472,6 +3497,7 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
+        if (st.shows('home.categories'))
         SliverToBoxAdapter(
           child: SizedBox(
             height: 96,
@@ -3507,7 +3533,7 @@ class HomePage extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'الإعلانات المتاحة (${items.length})',
+                  '${st.tx('home.listingsTitle', 'الإعلانات المتاحة')} (${items.length})',
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,

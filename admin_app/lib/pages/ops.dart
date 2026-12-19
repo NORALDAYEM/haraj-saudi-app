@@ -1033,3 +1033,121 @@ class _LiveLocationsPageState extends State<LiveLocationsPage> {
     );
   }
 }
+
+// ─────────────────────────── نصوص وأقسام الواجهة ───────────────────────────
+
+/// تعديل نصوص تطبيق المستخدمين وإظهار أو إخفاء أقسامه بدون برمجة.
+class UiTextsPage extends StatefulWidget {
+  final AdminSession session;
+  const UiTextsPage({super.key, required this.session});
+
+  @override
+  State<UiTextsPage> createState() => _UiTextsPageState();
+}
+
+class _UiTextsPageState extends State<UiTextsPage> {
+  final Map<String, TextEditingController> _ctrls = {};
+  Set<String> _hidden = {};
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in _ctrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/ui', {
+        'texts': {for (final e in _ctrls.entries) e.key: e.value.text.trim()},
+        'hidden': _hidden.toList(),
+      }),
+      success: 'تم الحفظ، ويظهر في تطبيق المستخدمين عند فتحه',
+    );
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: widget.session,
+      load: () => widget.session.api.get('/api/admin/ui'),
+      builder: (context, d, reload) {
+        final texts = d['texts'] is Map ? Map<String, dynamic>.from(d['texts'] as Map) : const <String, dynamic>{};
+        final sections = d['sections'] is Map ? Map<String, dynamic>.from(d['sections'] as Map) : const <String, dynamic>{};
+        final current = d['current'] is Map ? Map<String, dynamic>.from(d['current'] as Map) : const <String, dynamic>{};
+        final curTexts = current['texts'] is Map ? Map<String, dynamic>.from(current['texts'] as Map) : const <String, dynamic>{};
+        if (!_loaded) {
+          _hidden = {for (final h in (current['hidden'] as List? ?? const [])) h.toString()};
+          for (final e in texts.entries) {
+            final def = (e.value as Map)['def']?.toString() ?? '';
+            _ctrls[e.key] = TextEditingController(text: curTexts[e.key]?.toString() ?? def);
+          }
+          _loaded = true;
+        }
+        return Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const SectionHeader('إظهار وإخفاء الأقسام'),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final e in sections.entries)
+                          SwitchListTile(
+                            title: Text('${e.value}'),
+                            value: !_hidden.contains(e.key),
+                            onChanged: (v) => setState(() => v ? _hidden.remove(e.key) : _hidden.add(e.key)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SectionHeader('نصوص التطبيق'),
+                  for (final e in texts.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextField(
+                        controller: _ctrls[e.key],
+                        maxLength: 80,
+                        decoration: InputDecoration(
+                          labelText: '${(e.value as Map)['label']}',
+                          helperText: 'الافتراضي: ${(e.value as Map)['def']}',
+                          suffixIcon: IconButton(
+                            tooltip: 'استرجاع الافتراضي',
+                            icon: const Icon(Icons.restart_alt_rounded),
+                            onPressed: () => setState(() => _ctrls[e.key]!.text = '${(e.value as Map)['def']}'),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: const Icon(Icons.save_rounded),
+                    label: Text(_saving ? 'جاري الحفظ...' : 'حفظ النصوص والأقسام'),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

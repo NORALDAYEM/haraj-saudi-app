@@ -325,3 +325,20 @@ test('home banners carousel and category images: uploaded images only, links val
   assert.equal(pub.content.categoryIconShape, 'circle');
   assert.equal(pub.content.categories[0].iconUrl, up.url);
 });
+
+test('ui texts and sections are editable without code and published', async () => {
+  const owner = { Authorization: `Bearer ${adminToken}` };
+  const defs = await (await call('GET', '/api/admin/ui', undefined, owner)).json();
+  assert.ok(defs.texts['nav.home']);
+  assert.ok(defs.sections['home.banner']);
+  const ok = await call(
+    'PUT',
+    '/api/admin/ui',
+    { texts: { 'nav.home': 'السوق', 'bogus.key': 'x', 'nav.chats': 'الرسائل' }, hidden: ['chat.voice', 'nope'] },
+    owner,
+  );
+  assert.equal(ok.status, 200);
+  const pub = await (await call('GET', '/api/config')).json();
+  assert.deepEqual(pub.content.ui.texts, { 'nav.home': 'السوق' }, 'defaults and unknown keys are dropped');
+  assert.deepEqual(pub.content.ui.hidden, ['chat.voice']);
+});

@@ -141,7 +141,7 @@ class _SupportChatPageState extends State<SupportChatPage> {
                                 children: [
                                   Icon(Icons.headset_mic_rounded, size: 64, color: p.primary),
                                   const SizedBox(height: 10),
-                                  Text('كيف نقدر نساعدك؟',
+                                  Text(st.tx('support.welcome', 'كيف نقدر نساعدك؟'),
                                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: p.ink)),
                                   const SizedBox(height: 6),
                                   Text('مشاكل الشحن، الدفع، الإعلانات أو الحساب.',

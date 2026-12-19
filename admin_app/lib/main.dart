@@ -360,6 +360,7 @@ final List<_Section> _sections = [
   _Section('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',
       (s) => PaymentsPage(session: s), 'السوق والعمليات'),
   _Section('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s), 'التحكم بالتطبيق'),
+  _Section('النصوص والأقسام', Icons.text_fields_rounded, 'content.edit', (s) => UiTextsPage(session: s), 'التحكم بالتطبيق'),
   _Section('المظهر والثيم', Icons.palette_rounded, 'appearance.edit',
       (s) => AppearancePage(session: s), 'التحكم بالتطبيق'),
   _Section('المحتوى والأقسام', Icons.dashboard_customize_rounded, 'content.edit',

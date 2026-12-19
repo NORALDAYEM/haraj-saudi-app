@@ -370,10 +370,11 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ],
                               const SizedBox(height: 10),
+                              if (widget.st.shows('login.guest'))
                               OutlinedButton(
                                 onPressed:
                                     _sending ? null : widget.st.loginAsGuest,
-                                child: const Text('تصفح كزائر بدون تسجيل'),
+                                child: Text(widget.st.tx('login.guest', 'تصفح كزائر بدون تسجيل')),
                               ),
                             ],
                           ),
