@@ -153,6 +153,26 @@ class AppImages {
   static const String iphoneSide =
       'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1200&q=80';
 
+  static String? assetFor(String url) {
+    const assets = <String, String>{
+      riyadhHero: 'assets/design/riyadhHero.jpg',
+      homeBanner: 'assets/design/homeBanner.jpg',
+      landCruiser: 'assets/design/landCruiser.jpg',
+      landCruiserInterior: 'assets/design/landCruiserInterior.jpg',
+      landCruiserRoad: 'assets/design/landCruiserRoad.jpg',
+      apartment: 'assets/design/apartment.jpg',
+      apartmentLiving: 'assets/design/apartmentLiving.jpg',
+      apartmentKitchen: 'assets/design/apartmentKitchen.jpg',
+      room: 'assets/design/room.jpg',
+      roomDesk: 'assets/design/roomDesk.jpg',
+      sofa: 'assets/design/sofa.jpg',
+      sofaDetail: 'assets/design/sofaDetail.jpg',
+      iphone: 'assets/design/iphone.jpg',
+      iphoneSide: 'assets/design/iphoneSide.jpg',
+    };
+    return assets[url];
+  }
+
   static String fallbackForCategory(String categoryId) {
     switch (categoryId) {
       case 'cars':
@@ -2225,8 +2245,9 @@ class NetworkPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final img = Image.network(
-      url,
+    final asset = AppImages.assetFor(url);
+    final img = Image(
+      image: asset == null ? NetworkImage(url) : AssetImage(asset),
       height: height,
       width: width,
       fit: fit,
