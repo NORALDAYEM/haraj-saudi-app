@@ -197,7 +197,8 @@ class CoinsPill extends StatelessWidget {
 }
 
 /// يختار صورة من المعرض أو الكاميرا ويعيد بايتاتها بعد التصغير.
-Future<List<int>?> pickImageBytes(BuildContext context, {bool cover = false, bool allowRemove = false}) async {
+Future<List<int>?> pickImageBytes(BuildContext context,
+    {bool cover = false, bool allowRemove = false, bool document = false}) async {
   final source = await showModalBottomSheet<String>(
     context: context,
     useSafeArea: true,
@@ -230,8 +231,8 @@ Future<List<int>?> pickImageBytes(BuildContext context, {bool cover = false, boo
   try {
     final picked = await ImagePicker().pickImage(
       source: source == 'camera' ? ImageSource.camera : ImageSource.gallery,
-      maxWidth: cover ? 1400 : 700,
-      maxHeight: cover ? 900 : 700,
+      maxWidth: document ? 1400 : (cover ? 1400 : 700),
+      maxHeight: document ? 1400 : (cover ? 900 : 700),
       imageQuality: 82,
     );
     if (picked == null) return null;
@@ -269,5 +270,31 @@ class GlassBar extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// شعار التطبيق: صورة من لوحة الإدارة، أو أيقونة المتجر الافتراضية.
+class AppLogo extends StatelessWidget {
+  final HarajState st;
+  final double size;
+  final bool framed;
+  const AppLogo({super.key, required this.st, this.size = 40, this.framed = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Icon(Icons.storefront_rounded, color: Colors.white, size: size * 0.86);
+    final img = st.logoUrl.isEmpty
+        ? fallback
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(size * 0.22),
+            child: Image.network(
+              st.logoUrl,
+              width: size,
+              height: size,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stack) => fallback,
+            ),
+          );
+    return SizedBox(width: size, height: size, child: Center(child: img));
   }
 }

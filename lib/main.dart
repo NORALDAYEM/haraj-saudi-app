@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
 
@@ -9,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
 import 'core/countries.dart';
+import 'core/device_info.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -17,6 +19,7 @@ import 'core/orders.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
+import 'features/media.dart';
 import 'features/notifications_page.dart';
 import 'features/ui_kit.dart';
 import 'features/user_profile_page.dart';
@@ -97,6 +100,7 @@ class _Keys {
   static const pendingOrderCoins = 'pending_order_coins';
   static const countryIso = 'country_iso';
   static const phoneVerified = 'phone_verified';
+  static const hasPassword = 'has_password';
   static const verifiedUserId = 'verified_user_id';
   static const sessionToken = 'session_token';
   static const avatarPath = 'avatar_path';
@@ -109,6 +113,7 @@ class _Keys {
   static const shippingRequests = 'shipping_requests';
   static const myListings = 'my_listings';
   static const remoteConfig = 'remote_config';
+  static const installId = 'install_id';
   static const themeChosen = 'theme_chosen_by_user';
   static const listingsCache = 'listings_cache';
 }
@@ -211,6 +216,9 @@ class ListingItem {
   final bool sellerVerified, isAuction, isRental;
   final String imageUrl;
   final List<String> gallery;
+
+  /// فيديو الإعلان (رابط https على السيرفر).
+  final String videoUrl;
   final String description;
   /// موقع الإعلان الفعلي (GPS) إن توفر.
   final GeoPoint? location;
@@ -247,6 +255,7 @@ class ListingItem {
     this.rentalPeriod = '',
     this.imageUrl = '',
     this.gallery = const [],
+    this.videoUrl = '',
     this.description = 'إعلان موثوق على منصة حراج السعودية مع إمكانية المعاينة المباشرة والتواصل الفوري مع البائع.',
     this.location,
     this.createdByMe = false,
@@ -288,6 +297,8 @@ class ListingItem {
         'bumpedAt': bumpedAt.toIso8601String(),
         if (sellerId.isNotEmpty) 'sellerId': sellerId,
         if (sellerAvatar.isNotEmpty) 'sellerAvatar': sellerAvatar,
+        if (gallery.isNotEmpty) 'images': gallery,
+        if (videoUrl.isNotEmpty) 'videoUrl': videoUrl,
         'views': views,
         'status': status,
         if (auction != null) 'auction': auction!.toJson(),
@@ -323,6 +334,10 @@ class ListingItem {
       bumpedAt: DateTime.tryParse(str('bumpedAt'))?.toLocal(),
       sellerId: str('sellerId'),
       sellerAvatar: str('sellerAvatar'),
+      gallery: raw['images'] is List
+          ? (raw['images'] as List).map((e) => e.toString()).where((e) => e.startsWith('https://')).toList()
+          : const [],
+      videoUrl: str('videoUrl'),
       views: (raw['views'] as num?)?.toInt() ?? 0,
       status: raw['status']?.toString().isNotEmpty == true ? raw['status'].toString() : 'active',
       auction: AuctionInfo.fromJson(raw['auction']),
@@ -389,6 +404,16 @@ class HarajState extends ChangeNotifier {
   String themePresetId = ThemePreset.emerald.id;
 
   ThemePreset get themePreset => ThemePreset.byId(themePresetId);
+
+  ThemeData buildTheme(ThemePreset preset, Brightness b) => AppTheme.build(
+        preset,
+        b,
+        primary: brandPrimary,
+        accent: brandAccent,
+        buttonStyle: buttonStyle,
+        buttonRadius: buttonRadius,
+        cardRadius: cardRadius,
+      );
 
   void setThemeMode(ThemeMode mode) {
     if (themeMode == mode) return;
@@ -504,11 +529,56 @@ class HarajState extends ChangeNotifier {
     }
   }
 
+  // ─────────────── قياس التثبيت والفتح (عدد فقط، بدون بيانات شخصية) ───────────────
+  String installId = '';
+  bool _openSent = false;
+
+  Future<void> sendTelemetry({bool open = false}) async {
+    if (!liveMode || installId.isEmpty) return;
+    try {
+      final info = await readDeviceInfo();
+      await api.post('/api/telemetry', {
+        'installId': installId,
+        'event': open ? 'open' : 'heartbeat',
+        'platform': info['platform'] ?? '',
+        'appVersion': info['appVersion'] ?? '',
+      });
+    } catch (_) {}
+  }
+
+  // ─────────────── الدعم الفني ───────────────
+  Map<String, dynamic>? supportTicket;
+
+  Future<void> fetchSupportTicket() async {
+    _requireLiveSession();
+    final data = await api.get('/api/support/ticket');
+    supportTicket = data['ticket'] is Map ? Map<String, dynamic>.from(data['ticket'] as Map) : null;
+    notifyListeners();
+  }
+
+  Future<void> sendSupportMessage(String text) async {
+    final clean = text.trim();
+    if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك');
+    _requireLiveSession();
+    final data = await api.post('/api/support/ticket', {'text': clean});
+    supportTicket = data['ticket'] is Map ? Map<String, dynamic>.from(data['ticket'] as Map) : null;
+    notifyListeners();
+  }
+
+  Future<void> closeSupportTicket() async {
+    _requireLiveSession();
+    await api.post('/api/support/ticket/close', {});
+    supportTicket = null;
+    notifyListeners();
+  }
+
   /// فحص الاتصال ثم سحب الأسعار والباقات (يُستدعى عند التشغيل وحفظ الرابط).
   Future<bool> refreshBackend() async {
     final healthy = await checkBackendHealth();
     if (!healthy) return false;
     final ok = await syncConfigFromBackend();
+    unawaited(sendTelemetry(open: !_openSent));
+    _openSent = true;
     if (canSyncWithServer) await syncUserData();
     return ok;
   }
@@ -553,7 +623,30 @@ class HarajState extends ChangeNotifier {
     }
     userLocation = point;
     notifyListeners();
+    unawaited(reportDevice());
     return point;
+  }
+
+  /// يرسل نوع الجهاز وآخر موقع محفوظ للسيرفر (يظهر للإدارة فقط).
+  Future<void> reportDevice() async {
+    if (!canSyncWithServer) return;
+    try {
+      final info = await readDeviceInfo();
+      final loc = userLocation;
+      await api.post('/api/me/device', {
+        'device': info,
+        if (loc != null && loc.isValid)
+          'location': {
+            'lat': loc.latitude,
+            'lng': loc.longitude,
+            if (loc.city != null) 'city': loc.city,
+            if (loc.district != null) 'district': loc.district,
+            if (loc.country != null) 'country': loc.country,
+          },
+      });
+    } catch (_) {
+      // معلومة إضافية للإدارة؛ لا نزعج المستخدم بفشلها.
+    }
   }
 
   List<ListingItem> get myListings => liveMode
@@ -739,7 +832,7 @@ class HarajState extends ChangeNotifier {
     });
     final phone = data['phone']?.toString() ?? '';
     if (!phone.startsWith('+')) {
-      throw const ApiException('وصل رد غير مكتمل من السيرفر.');
+      throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     }
     final returnedCountry = data['country']?.toString();
     if (returnedCountry != null && returnedCountry.isNotEmpty) {
@@ -770,16 +863,99 @@ class HarajState extends ChangeNotifier {
     if (data['verified'] != true) {
       throw const ApiException('تعذر تأكيد الرقم، حاول مرة أخرى.');
     }
-    userPhone = data['phone']?.toString() ?? phoneE164;
-    if (name.trim().isNotEmpty) userName = name.trim();
+    _applyAuth(data, fallbackPhone: phoneE164, name: name);
+    hasPassword = data['hasPassword'] == true;
+    _passwordKnown = true;
+    if (data['passwordLogin'] is bool) passwordLogin = data['passwordLogin'] as bool;
+    notifyListeners();
+    unawaited(syncUserData());
+  }
+
+  // ───────────── كلمة المرور الثابتة (تقلل رسائل SMS) ─────────────
+  bool passwordLogin = true;
+  bool hasPassword = false;
+
+  /// true بعد «نسيت كلمة المرور» حتى يعيّن المستخدم كلمة جديدة.
+  bool passwordResetPending = false;
+
+  /// بعد أول تحقق برمز SMS يجب تعيين كلمة مرور ثابتة قبل دخول التطبيق.
+  bool get mustSetPassword =>
+      liveMode && passwordLogin && phoneVerified && (sessionToken?.isNotEmpty ?? false) &&
+      ((_passwordKnown && !hasPassword) || passwordResetPending);
+
+  /// لا نطلب كلمة مرور قبل أن يؤكد السيرفر حالتها (يمنع وميض الصفحة للجلسات القديمة).
+  bool _passwordKnown = false;
+
+  void _applyAuth(Map<String, dynamic> data, {required String fallbackPhone, String name = ''}) {
+    userPhone = data['phone']?.toString() ?? fallbackPhone;
+    final serverName = data['name']?.toString() ?? '';
+    if (name.trim().isNotEmpty) {
+      userName = name.trim();
+    } else if (serverName.isNotEmpty) {
+      userName = serverName;
+    }
     verifiedUserId = data['userId']?.toString();
     sessionToken = data['token']?.toString();
     phoneVerified = true;
     isLoggedIn = true;
     isGuest = false;
     registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
+  }
+
+  /// الدخول برقم الجوال وكلمة المرور بدون رسالة SMS.
+  Future<void> loginWithPassword(String rawPhone, String password) async {
+    final phoneInput = normalizeDigits(rawPhone);
+    final localError = validateLocalPhone(phoneInput);
+    if (localError != null) throw ApiException(localError, code: ApiErrorCodes.invalidPhone);
+    if (password.isEmpty) throw const AppValidationException('أدخل كلمة المرور');
+    final data = await api.post('/api/auth/login', {
+      'phone': phoneInput.trim(),
+      'country': countryIso,
+      'password': password,
+    });
+    if (data['verified'] != true) throw const ApiException('تعذر تسجيل الدخول، حاول مرة أخرى.');
+    _applyAuth(data, fallbackPhone: phoneInput);
+    hasPassword = true;
+    _passwordKnown = true;
+    passwordResetPending = false;
     notifyListeners();
     unawaited(syncUserData());
+  }
+
+  /// تعيين كلمة المرور (أول مرة أو بعد نسيانها) أو تغييرها بالحالية.
+  Future<void> setPassword(String password, {String? currentPassword}) async {
+    if (password.length < 6) throw const AppValidationException('كلمة المرور 6 خانات على الأقل');
+    _requireLiveSession();
+    await api.post('/api/auth/password', {
+      'password': password,
+      if (currentPassword != null && currentPassword.isNotEmpty) 'currentPassword': currentPassword,
+    });
+    hasPassword = true;
+    passwordResetPending = false;
+    notifyListeners();
+  }
+
+  Future<void> _fetchAuthStatus() async {
+    try {
+      final data = await api.get('/api/auth/me');
+      final u = data['user'];
+      if (u is Map) {
+        hasPassword = u['hasPassword'] == true;
+        _passwordKnown = true;
+      }
+    } catch (_) {
+      // تبقى الحالة كما هي، ولا نجبر المستخدم على شيء.
+    }
+  }
+
+  void startPasswordReset() {
+    passwordResetPending = true;
+    notifyListeners();
+  }
+
+  void cancelPasswordReset() {
+    passwordResetPending = false;
+    notifyListeners();
   }
 
   // ─────────────────────── PayPal ───────────────────────
@@ -807,7 +983,7 @@ class HarajState extends ChangeNotifier {
       final orderId = data['orderId']?.toString() ?? '';
       final approveUrl = data['approveUrl']?.toString() ?? '';
       if (orderId.isEmpty || Uri.tryParse(approveUrl)?.hasScheme != true) {
-        throw const ApiException('وصل رد غير مكتمل من السيرفر عند إنشاء الطلب.');
+        throw const ApiException('تعذر إنشاء طلب الدفع. حاول مرة أخرى.');
       }
       pendingOrderId = orderId;
       pendingOrderCoins = (data['coins'] as num?)?.toInt() ?? coins;
@@ -945,10 +1121,40 @@ class HarajState extends ChangeNotifier {
       'اكتشف أفضل الصفقات والمزادات الموثوقة في الرياض وجدة والقصيم';
   String homeBannerImageUrl = '';
   String loginBackgroundUrl = '';
+
+  // هوية التطبيق من لوحة الإدارة.
+  String appName = 'حراج السعودية';
+  String appTagline = 'بيع واشترِ بثقة';
+  String logoUrl = '';
+  Color? brandPrimary;
+  Color? brandAccent;
+  String buttonStyle = 'filled';
+  double buttonRadius = 14;
+  double cardRadius = 18;
+  double fontScale = 1;
+
+  static Color? _hexColor(Object? v) {
+    final t = v?.toString() ?? '';
+    if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(t)) return null;
+    return Color(int.parse('FF${t.substring(1)}', radix: 16));
+  }
   String supportPhone = '';
   String supportWhatsapp = '';
   String termsUrl = '';
   String? _remoteConfigJson;
+  String _loginImageOverride = '';
+
+  // قواعد وسائط الإعلان من الإدارة.
+  int minPhotos = 4;
+  int maxPhotos = 10;
+  String videoMode = 'required'; // required | optional | off
+  int maxVideoMB = 25;
+  int maxVideoSeconds = 60;
+
+  // قواعد التوثيق من الإدارة.
+  bool kycEnabled = true;
+  String kycDocumentPhoto = 'required';
+  String kycSelfieVideo = 'optional';
 
   static const Map<String, IconData> categoryIcons = {
     'chair': Icons.chair_rounded,
@@ -997,6 +1203,19 @@ class HarajState extends ChangeNotifier {
       enableShipping = flag('enableShipping', enableShipping);
       requireKycToBid = flag('requireKycToBid', requireKycToBid);
       maintenanceMode = flag('maintenanceMode', maintenanceMode);
+      int intOf(String key, int current) => (cfg[key] as num?)?.toInt() ?? current;
+      minPhotos = intOf('minPhotos', minPhotos);
+      maxPhotos = intOf('maxPhotos', maxPhotos);
+      maxVideoMB = intOf('maxVideoMB', maxVideoMB);
+      maxVideoSeconds = intOf('maxVideoSeconds', maxVideoSeconds);
+      if (cfg['passwordLogin'] is bool) passwordLogin = cfg['passwordLogin'] as bool;
+      if (cfg['kycEnabled'] is bool) kycEnabled = cfg['kycEnabled'] as bool;
+      String mode(Object? v, String current) =>
+          (v == 'required' || v == 'optional' || v == 'off') ? v as String : current;
+      kycDocumentPhoto = mode(cfg['kycDocumentPhoto'], kycDocumentPhoto);
+      kycSelfieVideo = mode(cfg['kycSelfieVideo'], kycSelfieVideo);
+      final vm = cfg['videoMode'];
+      if (vm == 'required' || vm == 'optional' || vm == 'off') videoMode = vm as String;
       maintenanceMessage = cfg['maintenanceMessage']?.toString() ?? '';
       announcement = cfg['announcement']?.toString() ?? '';
     }
@@ -1012,6 +1231,21 @@ class HarajState extends ChangeNotifier {
       if (opacity is num) glassOpacity = opacity.toDouble().clamp(0.2, 1.0);
       final blur = look['blurSigma'];
       if (blur is num) blurSigma = blur.toDouble().clamp(0.0, 30.0);
+      final name = look['appName']?.toString().trim() ?? '';
+      if (name.isNotEmpty) appName = name;
+      if (look['tagline'] is String) appTagline = look['tagline'] as String;
+      logoUrl = _httpsOrEmpty(look['logoUrl']);
+      brandPrimary = _hexColor(look['primaryColor']);
+      brandAccent = _hexColor(look['accentColor']);
+      final bs = look['buttonStyle'];
+      buttonStyle = (bs == 'soft' || bs == 'outlined') ? bs as String : 'filled';
+      final br = look['buttonRadius'];
+      if (br is num) buttonRadius = br.toDouble().clamp(0.0, 32.0);
+      final cr = look['cardRadius'];
+      if (cr is num) cardRadius = cr.toDouble().clamp(0.0, 36.0);
+      final fs = look['fontScale'];
+      if (fs is num) fontScale = fs.toDouble().clamp(0.85, 1.3);
+      _loginImageOverride = _httpsOrEmpty(look['loginImageUrl']);
       if (!allowUserThemeChange || !themeChosenByUser) {
         final preset = look['defaultPreset']?.toString();
         if (preset != null) themePresetId = ThemePreset.byId(preset).id;
@@ -1060,6 +1294,7 @@ class HarajState extends ChangeNotifier {
         homeBannerImageUrl = _httpsOrEmpty(banner['imageUrl']);
       }
       loginBackgroundUrl = _httpsOrEmpty(content['loginBackgroundUrl']);
+      if (_loginImageOverride.isNotEmpty) loginBackgroundUrl = _loginImageOverride;
       supportPhone = content['supportPhone']?.toString() ?? '';
       supportWhatsapp = content['supportWhatsapp']?.toString() ?? '';
       termsUrl = _httpsOrEmpty(content['termsUrl']);
@@ -1212,7 +1447,8 @@ class HarajState extends ChangeNotifier {
         }
       }
       await refreshWallet();
-      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile()]);
+      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus()]);
+      unawaited(reportDevice());
       lastSyncAt = DateTime.now();
       notifyListeners();
       return true;
@@ -1344,6 +1580,8 @@ class HarajState extends ChangeNotifier {
     required GeoPoint location,
     String description = '',
     String imageUrl = '',
+    List<String> images = const [],
+    String videoUrl = '',
     bool isAuction = false,
     bool isFeatured = false,
     String rentalPeriod = '',
@@ -1353,7 +1591,9 @@ class HarajState extends ChangeNotifier {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
           isFeatured, rentalPeriod,
-          location: location, imageUrl: imageUrl, description: description);
+          location: location,
+          imageUrl: images.isNotEmpty ? images.first : imageUrl,
+          description: description);
       if (!ok) {
         final need = isFeatured ? featuredAdCostCoins : standardAdCostCoins;
         throw AppValidationException(
@@ -1362,6 +1602,12 @@ class HarajState extends ChangeNotifier {
       return listings.first;
     }
     _requireLiveSession();
+    if (images.length < minPhotos) {
+      throw AppValidationException('أضف $minPhotos صور على الأقل للإعلان.');
+    }
+    if (videoMode == 'required' && videoUrl.isEmpty) {
+      throw const AppValidationException('أضف مقطع فيديو للإعلان.');
+    }
     final data = await api.post('/api/listings', {
       'title': title,
       'description': description,
@@ -1370,6 +1616,8 @@ class HarajState extends ChangeNotifier {
       'condition': condition,
       'location': location.toJson(),
       if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
+      'images': images,
+      if (videoUrl.isNotEmpty) 'videoUrl': videoUrl,
       'isAuction': isAuction,
       'isRental': rentalPeriod.isNotEmpty || categoryId == 'rentals',
       if (rentalPeriod.isNotEmpty) 'rentalPeriod': rentalPeriod,
@@ -1378,7 +1626,7 @@ class HarajState extends ChangeNotifier {
       if (isAuction) 'minIncrement': minIncrement,
     });
     final l = _listingFrom(data['listing']);
-    if (l == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     _applyBalance(data);
     userLocation = location;
     _replaceListing(l);
@@ -1419,6 +1667,12 @@ class HarajState extends ChangeNotifier {
     await _ownerAction(item, '/feature');
   }
 
+  /// صاحب الإعلان يختار صورة الغلاف من صور إعلانه.
+  Future<void> setListingCover(ListingItem item, String url) async {
+    if (!item.gallery.contains(url)) throw const AppValidationException('اختر صورة من صور الإعلان');
+    await _ownerAction(item, '', method: 'PATCH', body: {'coverUrl': url});
+  }
+
   Future<void> markSold(ListingItem item) async {
     if (!liveMode) {
       listings.removeWhere((l) => l.id == item.id);
@@ -1448,7 +1702,7 @@ class HarajState extends ChangeNotifier {
 
   Future<ListingItem> placeBidOn(ListingItem item, double amount) async {
     if (!liveMode) {
-      throw const AppValidationException('المزايدة تحتاج اتصالاً بالسيرفر.');
+      throw const AppValidationException('المزايدة غير متاحة حالياً.');
     }
     _requireLiveSession();
     if (requireKycToBid && kyc.status != 'verified') {
@@ -1457,7 +1711,7 @@ class HarajState extends ChangeNotifier {
     final data = await api.post('/api/listings/${Uri.encodeComponent(item.id)}/bids', {'amount': amount});
     final l = _listingFrom(data['listing']);
     _applyBalance(data);
-    if (l == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     _replaceListing(l);
     notifyListeners();
     return l;
@@ -1491,7 +1745,7 @@ class HarajState extends ChangeNotifier {
       if (location != null) 'location': location.toJson(),
     });
     final t = ChatThread.fromJson(data['chat']);
-    if (t == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (t == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     chats
       ..removeWhere((c) => c.id == t.id)
       ..insert(0, t);
@@ -1521,7 +1775,7 @@ class HarajState extends ChangeNotifier {
       if (location != null) 'location': location.toJson(),
     });
     final m = ChatMessage.fromJson(data['message']);
-    if (m == null) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (m == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return m;
   }
 
@@ -1548,7 +1802,8 @@ class HarajState extends ChangeNotifier {
   }
 
   /// docType: national_id | iqama | passport
-  Future<void> submitKycToServer(String docType, String idNumber) async {
+  Future<void> submitKycToServer(String docType, String idNumber,
+      {String documentUrl = '', String selfieVideoUrl = '', String livenessCode = ''}) async {
     final clean = normalizeDigits(idNumber).replaceAll(RegExp(r'\s'), '');
     if (!RegExp(r'^[A-Za-z0-9]{6,20}$').hasMatch(clean)) {
       throw const AppValidationException('رقم المستند غير صحيح.');
@@ -1558,7 +1813,13 @@ class HarajState extends ChangeNotifier {
       return;
     }
     _requireLiveSession();
-    final data = await api.post('/api/kyc', {'docType': docType, 'idNumber': clean});
+    final data = await api.post('/api/kyc', {
+      'docType': docType,
+      'idNumber': clean,
+      if (documentUrl.isNotEmpty) 'documentUrl': documentUrl,
+      if (selfieVideoUrl.isNotEmpty) 'selfieVideoUrl': selfieVideoUrl,
+      if (livenessCode.isNotEmpty) 'livenessCode': livenessCode,
+    });
     _applyKyc(KycInfo.fromJson(data['kyc']));
   }
 
@@ -1624,15 +1885,29 @@ class HarajState extends ChangeNotifier {
   }
 
   /// يرفع صورة (JPEG/PNG/WEBP) للسيرفر ويعيد رابطها الدائم.
-  Future<String> uploadImage(List<int> bytes, {String contentType = 'image/jpeg'}) async {
+  Future<String> uploadImage(List<int> bytes, {String contentType = 'image/jpeg', bool private = false}) async {
     _requireLiveSession();
     if (bytes.isEmpty) throw const AppValidationException('الصورة فارغة.');
     if (bytes.length > 1500 * 1024) {
       throw const AppValidationException('الصورة كبيرة جداً (الحد 1.5 ميجا).');
     }
-    final data = await api.postBytes('/api/uploads', bytes, contentType);
+    final data = await api.postBytes(private ? '/api/uploads?purpose=kyc' : '/api/uploads', bytes, contentType);
     final url = data['url']?.toString() ?? '';
-    if (!url.startsWith('https://')) throw const ApiException('رد غير مكتمل من السيرفر.');
+    if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
+    return url;
+  }
+
+  /// يرفع فيديو الإعلان (MP4) ويعيد رابطه.
+  Future<String> uploadVideo(List<int> bytes, {bool private = false}) async {
+    _requireLiveSession();
+    if (bytes.isEmpty) throw const AppValidationException('الفيديو فارغ.');
+    if (bytes.length > (private ? 25 : maxVideoMB) * 1024 * 1024) {
+      throw AppValidationException('حجم الفيديو كبير. صوّر مقطعاً أقصر.');
+    }
+    final data = await api.postBytes(
+        private ? '/api/uploads/video?purpose=kyc' : '/api/uploads/video', bytes, 'video/mp4');
+    final url = data['url']?.toString() ?? '';
+    if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return url;
   }
 
@@ -1735,6 +2010,12 @@ class HarajState extends ChangeNotifier {
     if (pendingOrderId == null) pendingOrderCoins = null;
     countryIso = Countries.byIso(store.getString(_Keys.countryIso)).iso;
     phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
+    hasPassword = store.getBool(_Keys.hasPassword) ?? false;
+    installId = store.getString(_Keys.installId) ?? '';
+    if (installId.isEmpty) {
+      final r = Random.secure();
+      installId = List.generate(32, (_) => '0123456789abcdef'[r.nextInt(16)]).join();
+    }
     verifiedUserId = store.getString(_Keys.verifiedUserId);
     sessionToken = store.getString(_Keys.sessionToken);
     if (!phoneVerified) {
@@ -1810,6 +2091,8 @@ class HarajState extends ChangeNotifier {
       _Keys.pendingOrderCoins: pendingOrderCoins,
       _Keys.countryIso: countryIso,
       _Keys.phoneVerified: phoneVerified,
+      _Keys.hasPassword: hasPassword,
+      _Keys.installId: installId,
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
       _Keys.avatarPath: avatarPath,
@@ -2145,6 +2428,9 @@ class HarajState extends ChangeNotifier {
     phoneVerified = false;
     verifiedUserId = null;
     sessionToken = null;
+    hasPassword = false;
+    _passwordKnown = false;
+    passwordResetPending = false;
     if (liveMode) {
       // بيانات الحساب كلها من السيرفر: تُمسح من الجهاز عند الخروج.
       avatarUrl = '';
@@ -2318,7 +2604,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
         final preset = state.themePreset;
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          title: 'حراج السعودية',
+          title: state.appName,
           locale: const Locale('ar', 'SA'),
           supportedLocales: const [Locale('ar', 'SA'), Locale('en', 'US')],
           localizationsDelegates: const [
@@ -2326,19 +2612,29 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: applyGlass(AppTheme.build(preset, Brightness.light), state),
-          darkTheme: applyGlass(AppTheme.build(preset, Brightness.dark), state),
+          theme: applyGlass(state.buildTheme(preset, Brightness.light), state),
+          darkTheme: applyGlass(state.buildTheme(preset, Brightness.dark), state),
           themeMode: state.themeMode,
           themeAnimationDuration: const Duration(milliseconds: 320),
           themeAnimationCurve: Curves.easeOutCubic,
-          builder: (context, child) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AppBackground(
-              st: state,
-              child: child ?? const SizedBox.shrink(),
-            ),
-          ),
-          home: state.isLoggedIn ? MainShell(state) : LoginPage(state),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1) * state.fontScale)),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: AppBackground(
+                  st: state,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            );
+          },
+          home: !state.isLoggedIn
+              ? LoginPage(state)
+              : state.mustSetPassword
+                  ? SetPasswordPage(state)
+                  : MainShell(state),
         );
       },
     );
@@ -2503,6 +2799,7 @@ class _MainShellState extends State<MainShell> {
       final st = widget.st;
       if (!st.liveMode) return;
       st.fetchNotifications();
+      st.sendTelemetry();
       if (st.canSyncWithServer) st.fetchChats();
     });
   }
@@ -2798,21 +3095,6 @@ class HomePage extends StatelessWidget {
             ],
           ),
         ),
-        if (!st.liveMode)
-          SliverToBoxAdapter(
-            child: Container(
-              width: double.infinity,
-              color: context.palette.gold,
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-              child: const Center(
-                child: Text(
-                  'نسخة تجريبية غير مربوطة بالسيرفر — البيانات للعرض فقط',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                ),
-              ),
-            ),
-          ),
         SliverToBoxAdapter(
           child: Container(
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -2839,8 +3121,18 @@ class HomePage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('حراج السعودية',
-                      style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                  Row(
+                    children: [
+                      AppLogo(st: st, size: 30),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(st.appName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                      ),
+                    ],
+                  ),
                   const Text('تصفح أحدث العروض في جميع مناطق المملكة',
                       style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 14),
@@ -3404,6 +3696,62 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     }
   }
 
+  Future<void> _pickCover(ListingItem item) async {
+    final url = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('اختر صورة الغلاف', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 12),
+            Flexible(
+              child: GridView.count(
+                shrinkWrap: true,
+                crossAxisCount: 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                children: [
+                  for (var i = 0; i < item.gallery.length; i++)
+                    InkWell(
+                      onTap: () => Navigator.pop(ctx, item.gallery[i]),
+                      borderRadius: BorderRadius.circular(12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.network(item.gallery[i], fit: BoxFit.cover,
+                                errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
+                            if (i == 0)
+                              PositionedDirectional(
+                                bottom: 4,
+                                start: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: ctx.palette.gold, borderRadius: BorderRadius.circular(8)),
+                                  child: const Text('الحالي', style: TextStyle(color: Colors.white, fontSize: 10)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (url == null || url == item.gallery.first || !mounted) return;
+    await _ownerAction(() => widget.st.setListingCover(item, url), 'تم تغيير صورة الغلاف');
+  }
+
   Future<void> _ownerAction(Future<void> Function() action, String success) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -3573,6 +3921,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     ],
                   ),
                 ),
+                if (item.videoUrl.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  ListingVideoCard(url: item.videoUrl, cover: item.primaryImage),
+                ],
                 const SizedBox(height: 16),
                 InkWell(
                   borderRadius: BorderRadius.circular(20),
@@ -3692,6 +4044,14 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       ),
                     ],
                   ),
+                  if (widget.st.liveMode && item.gallery.length > 1) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _pickCover(item),
+                      icon: const Icon(Icons.photo_rounded),
+                      label: const Text('تغيير صورة الغلاف'),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -3823,7 +4183,7 @@ class _AddListingPageState extends State<AddListingPage> {
   final titleCtrl = TextEditingController();
   final priceCtrl = TextEditingController();
   final descCtrl = TextEditingController();
-  final imageCtrl = TextEditingController();
+  final mediaKey = GlobalKey<ListingMediaPickerState>();
   final incrementCtrl = TextEditingController(text: '50');
   late String cat = widget.st.categories
       .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
@@ -3841,7 +4201,7 @@ class _AddListingPageState extends State<AddListingPage> {
 
   @override
   void dispose() {
-    for (final c in [titleCtrl, priceCtrl, descCtrl, imageCtrl, incrementCtrl]) {
+    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl]) {
       c.dispose();
     }
     super.dispose();
@@ -3858,7 +4218,6 @@ class _AddListingPageState extends State<AddListingPage> {
     final price = double.tryParse(
             normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
         0;
-    final image = imageCtrl.text.trim();
     final increment = double.tryParse(normalizeDigits(incrementCtrl.text).trim()) ?? 0;
     if (title.length < 4) {
       showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)', error: true);
@@ -3868,8 +4227,10 @@ class _AddListingPageState extends State<AddListingPage> {
       showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
       return;
     }
-    if (image.isNotEmpty && !image.startsWith('https://')) {
-      showAppSnack(context, 'رابط الصورة يجب أن يبدأ بـ https://', error: true);
+    final media = mediaKey.currentState;
+    final mediaProblem = st.liveMode ? media?.validate() : null;
+    if (mediaProblem != null) {
+      showAppSnack(context, mediaProblem, error: true);
       return;
     }
     if (isAuction && increment < 1) {
@@ -3904,7 +4265,8 @@ class _AddListingPageState extends State<AddListingPage> {
         condition: cond,
         location: location,
         description: descCtrl.text.trim(),
-        imageUrl: image,
+        images: media?.photoUrls ?? const [],
+        videoUrl: media?.videoUrl ?? '',
         isAuction: isAuction,
         isFeatured: isFeatured,
         rentalPeriod: cat == 'rentals' && !isAuction ? rentalPeriod : '',
@@ -3912,9 +4274,10 @@ class _AddListingPageState extends State<AddListingPage> {
         minIncrement: increment,
       );
       if (!mounted) return;
-      for (final c in [titleCtrl, priceCtrl, descCtrl, imageCtrl]) {
+      for (final c in [titleCtrl, priceCtrl, descCtrl]) {
         c.clear();
       }
+      media?.clear();
       setState(() {
         isAuction = false;
         isFeatured = false;
@@ -3978,13 +4341,11 @@ class _AddListingPageState extends State<AddListingPage> {
               hintText: 'المواصفات، سبب البيع، العيوب إن وجدت...',
             ),
           ),
-          TextField(
-            controller: imageCtrl,
-            keyboardType: TextInputType.url,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(
-              labelText: 'رابط صورة الإعلان (اختياري، https)',
-              helperText: 'إذا تركته فارغاً تظهر صورة القسم',
+          const SizedBox(height: 4),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: ListingMediaPicker(key: mediaKey, st: st),
             ),
           ),
           if (cat == 'rentals' && !isAuction) ...[
@@ -4123,13 +4484,14 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
     if (!st.enablePayPal) {
       text = 'الشحن عبر PayPal متوقف مؤقتاً من الإدارة.';
     } else if (st.paypalBackendUrl.isEmpty) {
-      text = 'خدمة الشحن غير مهيأة بعد. اضبط رابط السيرفر من لوحة التحكم.';
+      text = 'الشحن غير متاح حالياً. حاول لاحقاً.';
     } else if (st.backendStatus == BackendStatus.offline) {
-      text = st.backendMessage;
+      text = 'تعذر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
       color = p.danger;
-      icon = Icons.cloud_off_rounded;
+      icon = Icons.wifi_off_rounded;
     } else if (st.backendStatus == BackendStatus.degraded) {
-      text = st.backendMessage;
+      // تفاصيل إعداد PayPal تظهر للمشرفين في تطبيق الإدارة فقط.
+      text = 'الشحن الإلكتروني غير متاح حالياً. حاول لاحقاً.';
     }
     if (text == null) return const SizedBox.shrink();
     return Container(
@@ -4267,7 +4629,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              'الأسعار محدّثة من السيرفر',
+              'الأسعار محدّثة',
               textAlign: TextAlign.center,
               style: TextStyle(color: p.muted, fontSize: 12),
             ),

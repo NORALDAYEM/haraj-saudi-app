@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../auth/phone_auth_pages.dart';
 import '../main.dart';
+import 'support_page.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
 import 'location_gate.dart';
@@ -299,6 +301,27 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(
                             context, stateRoute(st, () => KycPage(st))),
                       ),
+                      if (st.liveMode) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.support_agent_rounded),
+                          title: const Text('الدعم الفني'),
+                          subtitle: const Text('دردشة مباشرة مع فريق الدعم'),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
+                        ),
+                      ],
+                      if (st.liveMode && st.passwordLogin && st.phoneVerified) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.password_rounded),
+                          title: Text(st.hasPassword ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور للدخول'),
+                          subtitle: const Text('ادخل برقمك وكلمة المرور بدون رسائل SMS'),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(
+                              context, stateRoute(st, () => SetPasswordPage(st, change: st.hasPassword))),
+                        ),
+                      ],
                       const Divider(height: 1),
                       _AboutTile(st: st),
                       const Divider(height: 1),
@@ -370,6 +393,16 @@ class _AboutTile extends StatelessWidget {
               child: Text('الدعم والمساعدة',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             ),
+            if (st.liveMode)
+              ListTile(
+                leading: const Icon(Icons.support_agent_rounded),
+                title: const Text('محادثة مع الدعم الفني'),
+                subtitle: const Text('مشاكل الشحن والدفع والإعلانات'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, stateRoute(st, () => SupportChatPage(st)));
+                },
+              ),
             if (phone.isNotEmpty)
               ListTile(
                 leading: const Icon(Icons.call_rounded),
@@ -402,61 +435,14 @@ class _AboutTile extends StatelessWidget {
     );
   }
 
-  /// للمطورين فقط: ربط السيرفر في نسخة بُنيت بدون رابط مثبّت (ضغطة مطوّلة).
-  Future<void> _linkServer(BuildContext context) async {
-    if (HarajState.hasBuiltInBackend) return;
-    final ctrl = TextEditingController(text: st.paypalBackendUrl);
-    final url = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ربط السيرفر'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(hintText: 'https://...'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text),
-              child: const Text('حفظ')),
-        ],
-      ),
-    );
-    ctrl.dispose();
-    if (url == null || !context.mounted) return;
-    final error = st.setPaypalBackendUrl(url);
-    if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
-      return;
-    }
-    await st.refreshBackend();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    final (Color color, String status) = switch (st.backendStatus) {
-      BackendStatus.online || BackendStatus.degraded => (p.success, 'الخدمة متصلة'),
-      BackendStatus.checking => (p.gold, 'جاري الاتصال...'),
-      BackendStatus.offline => (p.danger, 'الخدمة غير متاحة حالياً'),
-      BackendStatus.notConfigured => (p.muted, 'وضع تجريبي بدون اتصال'),
-    };
     return ListTile(
       leading: const Icon(Icons.support_agent_rounded),
-      title: const Text('الدعم وعن التطبيق'),
-      subtitle: Row(
-        children: [
-          Icon(Icons.circle, size: 9, color: color),
-          const SizedBox(width: 6),
-          Text(status),
-        ],
-      ),
+      title: const Text('الدعم والمساعدة'),
+      subtitle: const Text('تواصل معنا، الشروط والأحكام'),
       trailing: const Icon(Icons.chevron_left_rounded),
       onTap: () => _showSupport(context),
-      onLongPress: () => _linkServer(context),
     );
   }
 }

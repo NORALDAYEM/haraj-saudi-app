@@ -19,14 +19,52 @@ class _LoginPageState extends State<LoginPage> {
   late final TextEditingController nameCtrl = TextEditingController(
       text: widget.st.userName == 'أحمد الشمري' ? '' : widget.st.userName);
   final TextEditingController phoneCtrl = TextEditingController();
+  final TextEditingController passCtrl = TextEditingController();
   bool _sending = false;
+  bool _hidePass = true;
   String? _phoneError;
+
+  /// الدخول بكلمة المرور هو الافتراضي (يقلل رسائل SMS) إن فعّلته الإدارة.
+  late bool _usePassword = widget.st.passwordLogin && !widget.st.passwordResetPending;
 
   @override
   void dispose() {
     nameCtrl.dispose();
     phoneCtrl.dispose();
+    passCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loginPassword() async {
+    FocusScope.of(context).unfocus();
+    final localError = HarajState.validateLocalPhone(normalizeDigits(phoneCtrl.text));
+    setState(() => _phoneError = localError);
+    if (localError != null) return;
+    if (passCtrl.text.isEmpty) {
+      showAppSnack(context, 'أدخل كلمة المرور', error: true);
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await widget.st.loginWithPassword(phoneCtrl.text, passCtrl.text);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code == ApiErrorCodes.invalidPhone) {
+        setState(() => _phoneError = e.message);
+      } else {
+        showAppSnack(context, e.message, error: true);
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  void _forgotPassword() {
+    widget.st.startPasswordReset();
+    setState(() => _usePassword = false);
+    showAppSnack(context, 'أدخل رقمك وسنرسل رمز تحقق، ثم تختار كلمة مرور جديدة');
   }
 
   Future<void> _pickCountry() async {
@@ -40,7 +78,7 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _sendCode() async {
     FocusScope.of(context).unfocus();
     final name = nameCtrl.text.trim();
-    if (name.length < 2) {
+    if (name.length < 2 && !widget.st.passwordResetPending) {
       showAppSnack(context, 'أدخل اسمك الكامل', error: true);
       return;
     }
@@ -77,7 +115,6 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final country = widget.st.country;
-    final backendMissing = widget.st.paypalBackendUrl.isEmpty;
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
@@ -122,25 +159,26 @@ class _LoginPageState extends State<LoginPage> {
                                 color: Colors.white.withValues(alpha: 0.35),
                                 width: 1.4),
                           ),
-                          child: const Icon(Icons.storefront_rounded,
-                              color: Colors.white, size: 42),
+                          child: Center(child: AppLogo(st: widget.st, size: 50)),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'حراج السعودية',
+                      Text(
+                        widget.st.appName,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 32,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'بيع واشترِ بثقة — حسابات موثّقة برقم الجوال',
+                      Text(
+                        widget.st.appTagline.isEmpty
+                            ? 'حسابات موثّقة برقم الجوال'
+                            : '${widget.st.appTagline} — حسابات موثّقة برقم الجوال',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70, fontSize: 14),
+                        style: const TextStyle(color: Colors.white70, fontSize: 14),
                       ),
                       const SizedBox(height: 28),
                       GlassBox(
@@ -175,11 +213,38 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
-                                'سنرسل رمز تحقق برسالة SMS لتأكيد رقمك',
-                                style: TextStyle(color: Colors.white70, fontSize: 13),
+                              Text(
+                                _usePassword
+                                    ? 'ادخل برقم جوالك وكلمة المرور'
+                                    : widget.st.passwordResetPending
+                                        ? 'استعادة كلمة المرور: سنرسل رمز تحقق لرقمك'
+                                        : 'حساب جديد أو دخول برمز تحقق SMS',
+                                style: const TextStyle(color: Colors.white70, fontSize: 13),
                               ),
+                              if (widget.st.passwordLogin) ...[
+                                const SizedBox(height: 12),
+                                SegmentedButton<bool>(
+                                  style: SegmentedButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    selectedForegroundColor: p.primaryDark,
+                                    selectedBackgroundColor: Colors.white,
+                                    side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                                  ),
+                                  segments: const [
+                                    ButtonSegment(value: true, label: Text('كلمة المرور'), icon: Icon(Icons.lock_rounded)),
+                                    ButtonSegment(value: false, label: Text('رمز SMS'), icon: Icon(Icons.sms_rounded)),
+                                  ],
+                                  selected: {_usePassword},
+                                  onSelectionChanged: _sending
+                                      ? null
+                                      : (v) {
+                                          if (v.first) widget.st.cancelPasswordReset();
+                                          setState(() => _usePassword = v.first);
+                                        },
+                                ),
+                              ],
                               const SizedBox(height: 14),
+                              if (!_usePassword && !widget.st.passwordResetPending) ...[
                               TextField(
                                 controller: nameCtrl,
                                 textInputAction: TextInputAction.next,
@@ -190,6 +255,7 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                               const SizedBox(height: 12),
+                              ],
                               // الرقم يُكتب من اليسار لليمين دائماً
                               Directionality(
                                 textDirection: TextDirection.ltr,
@@ -214,7 +280,7 @@ class _LoginPageState extends State<LoginPage> {
                                               RegExp(r'[0-9٠-٩۰-۹+\s\-()]')),
                                           LengthLimitingTextInputFormatter(20),
                                         ],
-                                        onSubmitted: (_) => _sendCode(),
+                                        onSubmitted: (_) => _usePassword ? null : _sendCode(),
                                         onChanged: (_) {
                                           if (_phoneError != null) {
                                             setState(() => _phoneError = null);
@@ -233,6 +299,43 @@ class _LoginPageState extends State<LoginPage> {
                                   ],
                                 ),
                               ),
+                              if (_usePassword) ...[
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: passCtrl,
+                                  obscureText: _hidePass,
+                                  textDirection: TextDirection.ltr,
+                                  autofillHints: const [AutofillHints.password],
+                                  onSubmitted: (_) => _loginPassword(),
+                                  decoration: InputDecoration(
+                                    labelText: 'كلمة المرور',
+                                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                    suffixIcon: IconButton(
+                                      icon: Icon(_hidePass ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                                      onPressed: () => setState(() => _hidePass = !_hidePass),
+                                    ),
+                                  ),
+                                ),
+                                Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: TextButton(
+                                    style: TextButton.styleFrom(foregroundColor: Colors.white),
+                                    onPressed: _sending ? null : _forgotPassword,
+                                    child: const Text('نسيت كلمة المرور؟'),
+                                  ),
+                                ),
+                                FilledButton.icon(
+                                  onPressed: _sending ? null : _loginPassword,
+                                  icon: _sending
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                        )
+                                      : const Icon(Icons.login_rounded),
+                                  label: Text(_sending ? 'جاري الدخول...' : 'تسجيل الدخول'),
+                                ),
+                              ] else ...[
                               const SizedBox(height: 18),
                               FilledButton.icon(
                                 onPressed: _sending ? null : _sendCode,
@@ -249,32 +352,22 @@ class _LoginPageState extends State<LoginPage> {
                                     ? 'جاري الإرسال...'
                                     : 'إرسال رمز التحقق'),
                               ),
+                              if (widget.st.passwordResetPending)
+                                TextButton(
+                                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                                  onPressed: () {
+                                    widget.st.cancelPasswordReset();
+                                    setState(() => _usePassword = true);
+                                  },
+                                  child: const Text('رجوع لتسجيل الدخول بكلمة المرور'),
+                                ),
+                              ],
                               const SizedBox(height: 10),
                               OutlinedButton(
                                 onPressed:
                                     _sending ? null : widget.st.loginAsGuest,
                                 child: const Text('تصفح كزائر بدون تسجيل'),
                               ),
-                              if (backendMissing) ...[
-                                const SizedBox(height: 12),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Icon(Icons.info_outline_rounded,
-                                        size: 18, color: p.goldLight),
-                                    const SizedBox(width: 6),
-                                    const Expanded(
-                                      child: Text(
-                                        'هذه نسخة تجريبية غير مربوطة بالسيرفر. تصفح كزائر لتجربة التطبيق.',
-                                        style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                            height: 1.5),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
                             ],
                           ),
                         ),
@@ -608,7 +701,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
                 border: Border.all(color: p.gold.withValues(alpha: 0.4)),
               ),
               child: Text(
-                'وضع تجريبي (السيرفر بدون مزود SMS): الرمز هو $devCode',
+                'رمز التجربة: $devCode',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
               ),
@@ -676,6 +769,167 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
               onPressed: () => Navigator.pop(context),
               child: const Text('تغيير رقم الجوال'),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// تعيين كلمة مرور ثابتة بعد أول تحقق برمز SMS (أو بعد «نسيت كلمة المرور»).
+/// بعدها يدخل المستخدم برقمه وكلمة المرور بدون رسائل جديدة.
+class SetPasswordPage extends StatefulWidget {
+  final HarajState st;
+
+  /// تغيير كلمة المرور من الإعدادات (يتطلب الحالية).
+  final bool change;
+  const SetPasswordPage(this.st, {super.key, this.change = false});
+
+  @override
+  State<SetPasswordPage> createState() => _SetPasswordPageState();
+}
+
+class _SetPasswordPageState extends State<SetPasswordPage> {
+  final currentCtrl = TextEditingController();
+  final passCtrl = TextEditingController();
+  final confirmCtrl = TextEditingController();
+  bool _hide = true;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    currentCtrl.dispose();
+    passCtrl.dispose();
+    confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  int get _strength {
+    final v = passCtrl.text;
+    var score = 0;
+    if (v.length >= 6) score++;
+    if (v.length >= 10) score++;
+    if (RegExp(r'[0-9]').hasMatch(v) && RegExp(r'[A-Za-z\u0600-\u06FF]').hasMatch(v)) score++;
+    if (RegExp(r'[^A-Za-z0-9\u0600-\u06FF]').hasMatch(v)) score++;
+    return score;
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    if (passCtrl.text.length < 6) {
+      showAppSnack(context, 'كلمة المرور 6 خانات على الأقل', error: true);
+      return;
+    }
+    if (passCtrl.text != confirmCtrl.text) {
+      showAppSnack(context, 'تأكيد كلمة المرور غير مطابق', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.st.setPassword(passCtrl.text, currentPassword: widget.change ? currentCtrl.text : null);
+      if (!mounted) return;
+      showAppSnack(context, 'تم حفظ كلمة المرور. ادخل بها في المرات القادمة بدون رسائل.');
+      if (widget.change && Navigator.canPop(context)) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final strength = _strength;
+    final labels = ['ضعيفة', 'مقبولة', 'جيدة', 'قوية', 'ممتازة'];
+    final colors = [p.danger, p.gold, p.gold, p.success, p.success];
+    Widget field(TextEditingController c, String label, {TextInputAction action = TextInputAction.next}) =>
+        TextField(
+          controller: c,
+          obscureText: _hide,
+          textDirection: TextDirection.ltr,
+          textInputAction: action,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: action == TextInputAction.done ? (_) => _save() : null,
+          decoration: InputDecoration(
+            labelText: label,
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+            suffixIcon: IconButton(
+              icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+              onPressed: () => setState(() => _hide = !_hide),
+            ),
+          ),
+        );
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.change ? 'تغيير كلمة المرور' : 'كلمة مرور حسابك'),
+        automaticallyImplyLeading: widget.change,
+        actions: [
+          if (!widget.change)
+            TextButton(
+              onPressed: widget.st.logout,
+              child: const Text('خروج', style: TextStyle(color: Colors.white)),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Center(
+            child: Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
+              ),
+              child: const Icon(Icons.password_rounded, color: Colors.white, size: 42),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            widget.change
+                ? 'أدخل كلمة المرور الحالية ثم الجديدة.'
+                : widget.st.passwordResetPending
+                    ? 'تم التحقق من رقمك ✅ اختر كلمة مرور جديدة.'
+                    : 'تم التحقق من رقمك ✅\nاختر كلمة مرور ثابتة لتدخل بها لاحقاً بدون رسائل SMS.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.ink, fontSize: 15, height: 1.6, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 20),
+          if (widget.change) ...[
+            field(currentCtrl, 'كلمة المرور الحالية'),
+            const SizedBox(height: 12),
+          ],
+          field(passCtrl, 'كلمة المرور الجديدة'),
+          const SizedBox(height: 8),
+          if (passCtrl.text.isNotEmpty)
+            Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: (strength + 1) / 5,
+                      minHeight: 6,
+                      color: colors[strength],
+                      backgroundColor: p.border,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(labels[strength], style: TextStyle(color: colors[strength], fontWeight: FontWeight.w800)),
+              ],
+            ),
+          const SizedBox(height: 12),
+          field(confirmCtrl, 'تأكيد كلمة المرور', action: TextInputAction.done),
+          const SizedBox(height: 8),
+          Text('6 خانات على الأقل. يفضّل خلط الحروف والأرقام.', style: TextStyle(color: p.muted, fontSize: 12)),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: const Icon(Icons.check_rounded),
+            label: Text(_saving ? 'جاري الحفظ...' : 'حفظ كلمة المرور'),
           ),
         ],
       ),

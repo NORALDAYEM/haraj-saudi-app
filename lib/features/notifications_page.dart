@@ -91,7 +91,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('الإشعارات')),
       body: !st.liveMode
-          ? Center(child: Text('الإشعارات تحتاج اتصال التطبيق بالسيرفر', style: TextStyle(color: p.muted)))
+          ? Center(child: Text('لا توجد إشعارات', style: TextStyle(color: p.muted)))
           : RefreshIndicator(
               onRefresh: st.fetchNotifications,
               child: st.notifications.isEmpty

@@ -116,6 +116,14 @@ function detectImageMime(buf) {
   return hit ? hit.mime : null;
 }
 
+/** فيديو MP4/MOV: صندوق ftyp في البايت 4. */
+function detectVideoMime(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf.slice(4, 8).toString('ascii') !== 'ftyp') return null;
+  const brand = buf.slice(8, 12).toString('ascii');
+  return brand.startsWith('qt') ? 'video/quicktime' : 'video/mp4';
+}
+
 async function putImage(id, owner, mime, buf) {
   if (pool) {
     await pool.query('INSERT INTO app_images (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, owner, mime, buf]);
@@ -130,14 +138,14 @@ async function putImage(id, owner, mime, buf) {
 async function getImage(id) {
   if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return null;
   if (pool) {
-    const r = await pool.query('SELECT mime, data FROM app_images WHERE id = $1', [id]);
-    return r.rows.length ? { mime: r.rows[0].mime, data: r.rows[0].data } : null;
+    const r = await pool.query('SELECT mime, data, owner FROM app_images WHERE id = $1', [id]);
+    return r.rows.length ? { mime: r.rows[0].mime, data: r.rows[0].data, owner: r.rows[0].owner } : null;
   }
   const dir = imagesPath();
   const bin = path.join(dir, `${id}.bin`);
   if (!fs.existsSync(bin)) return null;
   const meta = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
-  return { mime: meta.mime, data: fs.readFileSync(bin) };
+  return { mime: meta.mime, data: fs.readFileSync(bin), owner: meta.owner };
 }
 
-module.exports = { init, usingDatabase, scheduleSave, flush, close, detectImageMime, putImage, getImage };
+module.exports = { init, usingDatabase, scheduleSave, flush, close, detectImageMime, detectVideoMime, putImage, getImage };

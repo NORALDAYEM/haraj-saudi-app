@@ -96,6 +96,12 @@ class ChatThread {
   final bool lastMine;
   final DateTime updatedAt;
   final int unread;
+  final bool listingActive;
+  final String listingStatus;
+
+  /// جارية: الإعلان ما زال معروضاً ونشاط خلال آخر 30 يوماً.
+  bool get isOngoing =>
+      listingActive && DateTime.now().difference(updatedAt) < const Duration(days: 30);
 
   const ChatThread({
     required this.id,
@@ -108,6 +114,8 @@ class ChatThread {
     required this.lastMine,
     required this.updatedAt,
     required this.unread,
+    this.listingActive = true,
+    this.listingStatus = 'active',
   });
 
   static ChatThread? fromJson(Object? raw) {
@@ -126,6 +134,8 @@ class ChatThread {
       lastMine: last is Map && last['mine'] == true,
       updatedAt: _date(raw['updatedAt']) ?? DateTime.now(),
       unread: (raw['unread'] as num?)?.toInt() ?? 0,
+      listingActive: raw['listingActive'] != false,
+      listingStatus: raw['listingStatus']?.toString() ?? 'active',
     );
   }
 }

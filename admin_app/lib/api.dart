@@ -47,10 +47,16 @@ class AdminApi {
       _send('PATCH', path, body: body);
   Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
 
+  /// رفع بايتات (صورة) مثل الشعار وخلفية الدخول.
+  Future<Map<String, dynamic>> postBytes(String path, List<int> bytes, String contentType) =>
+      _send('POST', path, bytes: bytes, bytesType: contentType);
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {
     Map<String, dynamic>? body,
+    List<int>? bytes,
+    String? bytesType,
   }) async {
     if (baseUrl.isEmpty) {
       throw const AdminApiException('اضبط رابط السيرفر أولاً.');
@@ -67,7 +73,11 @@ class AdminApi {
       if (t != null && t.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $t');
       }
-      if (body != null) {
+      if (bytes != null) {
+        req.headers.contentType = ContentType.parse(bytesType ?? 'application/octet-stream');
+        req.contentLength = bytes.length;
+        req.add(bytes);
+      } else if (body != null) {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
       }

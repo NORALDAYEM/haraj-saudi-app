@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../session.dart';
 import '../ui.dart';
@@ -343,6 +344,7 @@ class _KycReviewPageState extends State<KycReviewPage> {
                             ),
                           if ((k['note']?.toString() ?? '').isNotEmpty)
                             Text('ملاحظة: ${k['note']}', style: const TextStyle(color: AdminColors.muted)),
+                          _KycAttachments(session: widget.session, item: k),
                           if (pending) ...[
                             const SizedBox(height: 10),
                             Row(
@@ -375,6 +377,185 @@ class _KycReviewPageState extends State<KycReviewPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+
+/// مرفقات التوثيق (خاصة): تُحمّل بتوكن المسؤول لأن السيرفر لا يعرضها للعامة.
+class _KycAttachments extends StatelessWidget {
+  final AdminSession session;
+  final Map<String, dynamic> item;
+  const _KycAttachments({required this.session, required this.item});
+
+  String _abs(String url) => url.startsWith('http') ? url : '${session.api.baseUrl}$url';
+
+  @override
+  Widget build(BuildContext context) {
+    final doc = item['documentUrl']?.toString() ?? '';
+    final video = item['selfieVideoUrl']?.toString() ?? '';
+    final code = item['livenessCode']?.toString() ?? '';
+    if (doc.isEmpty && video.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('بدون مرفقات', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+      );
+    }
+    final headers = {if (session.api.token != null) 'Authorization': 'Bearer ${session.api.token}'};
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          if (doc.isNotEmpty)
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('صورة المستند')),
+                      backgroundColor: Colors.black,
+                      body: InteractiveViewer(
+                        maxScale: 5,
+                        child: Center(child: Image.network(_abs(doc), headers: headers)),
+                      ),
+                    ),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: AspectRatio(
+                    aspectRatio: 1.6,
+                    child: Image.network(
+                      _abs(doc),
+                      headers: headers,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stack) => const ColoredBox(
+                        color: AdminColors.card,
+                        child: Center(child: Icon(Icons.broken_image_outlined)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (doc.isNotEmpty && video.isNotEmpty) const SizedBox(width: 10),
+          if (video.isNotEmpty)
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => _KycVideoPage(url: _abs(video), headers: headers, code: code)),
+                ),
+                child: AspectRatio(
+                  aspectRatio: 1.6,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AdminColors.card,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AdminColors.border),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.play_circle_fill_rounded, size: 42, color: AdminColors.primary),
+                        const SizedBox(height: 4),
+                        const Text('فيديو التحقق الحي', style: TextStyle(fontWeight: FontWeight.w700)),
+                        if (code.isNotEmpty)
+                          Text('الرمز المطلوب: $code', style: const TextStyle(color: AdminColors.gold, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KycVideoPage extends StatefulWidget {
+  final String url;
+  final Map<String, String> headers;
+  final String code;
+  const _KycVideoPage({required this.url, required this.headers, required this.code});
+
+  @override
+  State<_KycVideoPage> createState() => _KycVideoPageState();
+}
+
+class _KycVideoPageState extends State<_KycVideoPage> {
+  late final VideoPlayerController _c =
+      VideoPlayerController.networkUrl(Uri.parse(widget.url), httpHeaders: widget.headers);
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.initialize().then((_) {
+      if (!mounted) return;
+      setState(() {});
+      _c.play();
+    }).catchError((_) {
+      if (mounted) setState(() => _failed = true);
+    });
+    _c.addListener(_tick);
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_tick);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(title: const Text('فيديو التحقق الحي')),
+      body: Column(
+        children: [
+          if (widget.code.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              color: AdminColors.card,
+              child: Text('تأكد أن الشخص يقول الرمز ${widget.code} ويدير رأسه، وأن وجهه يطابق صورة المستند.',
+                  textAlign: TextAlign.center),
+            ),
+          Expanded(
+            child: Center(
+              child: _failed
+                  ? const Text('تعذر تشغيل الفيديو')
+                  : !_c.value.isInitialized
+                      ? const CircularProgressIndicator()
+                      : AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c)),
+            ),
+          ),
+          if (_c.value.isInitialized)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: Icon(_c.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        color: Colors.white, size: 32),
+                    onPressed: () => _c.value.isPlaying ? _c.pause() : _c.play(),
+                  ),
+                  Expanded(child: VideoProgressIndicator(_c, allowScrubbing: true)),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

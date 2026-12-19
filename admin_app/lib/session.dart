@@ -22,6 +22,9 @@ const Map<String, String> kPermissionLabels = {
   'audit.view': 'عرض سجل العمليات',
   'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
   'kyc.review': 'مراجعة توثيق الهوية',
+  'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
+  'support.chat': 'الرد على دردشات الدعم الفني',
+  'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
 };
 
 class AdminProfile {

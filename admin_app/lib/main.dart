@@ -6,6 +6,7 @@ import 'pages/admins.dart';
 import 'pages/dashboard.dart';
 import 'pages/market.dart';
 import 'pages/notifications.dart';
+import 'pages/ops.dart';
 import 'pages/payments.dart';
 import 'pages/requests.dart';
 import 'pages/settings.dart';
@@ -336,32 +337,37 @@ class _Section {
   final IconData icon;
   final String? permission;
   final Widget Function(AdminSession s) page;
-  const _Section(this.title, this.icon, this.permission, this.page);
+  final String group;
+  const _Section(this.title, this.icon, this.permission, this.page, [this.group = '']);
 }
 
 final List<_Section> _sections = [
   _Section('لوحة الإحصائيات', Icons.space_dashboard_rounded, 'dashboard.view',
-      (s) => DashboardPage(session: s)),
-  _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s)),
+      (s) => DashboardPage(session: s), 'نظرة عامة'),
+  _Section('التثبيت والمتصلون', Icons.insights_rounded, 'stats.view', (s) => StatsPage(session: s), 'نظرة عامة'),
+  _Section('الدعم الفني', Icons.support_agent_rounded, 'support.chat', (s) => SupportPage(session: s), 'الدعم والمراقبة'),
+  _Section('مراقبة الدردشات', Icons.forum_rounded, 'chats.monitor', (s) => ChatMonitorPage(session: s), 'الدعم والمراقبة'),
+  _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s), 'السوق والعمليات'),
   _Section('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
-      (s) => ListingsPage(session: s)),
+      (s) => ListingsPage(session: s), 'السوق والعمليات'),
   _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
-      (s) => RequestsPage(session: s)),
+      (s) => RequestsPage(session: s), 'السوق والعمليات'),
   _Section('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
-      (s) => KycReviewPage(session: s)),
+      (s) => KycReviewPage(session: s), 'السوق والعمليات'),
   _Section('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',
-      (s) => PaymentsPage(session: s)),
-  _Section('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s)),
+      (s) => PaymentsPage(session: s), 'السوق والعمليات'),
+  _Section('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s), 'التحكم بالتطبيق'),
   _Section('المظهر والثيم', Icons.palette_rounded, 'appearance.edit',
-      (s) => AppearancePage(session: s)),
+      (s) => AppearancePage(session: s), 'التحكم بالتطبيق'),
   _Section('المحتوى والأقسام', Icons.dashboard_customize_rounded, 'content.edit',
-      (s) => ContentPage(session: s)),
+      (s) => ContentPage(session: s), 'التحكم بالتطبيق'),
   _Section('الإشعارات', Icons.notifications_active_rounded, 'notifications.send',
-      (s) => NotificationsPage(session: s)),
+      (s) => NotificationsPage(session: s), 'التحكم بالتطبيق'),
   _Section('المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, 'admins.manage',
-      (s) => AdminsPage(session: s)),
-  _Section('سجل العمليات', Icons.history_rounded, 'audit.view', (s) => AuditPage(session: s)),
-  _Section('حسابي', Icons.account_circle_rounded, null, (s) => AccountPage(session: s)),
+      (s) => AdminsPage(session: s), 'الأمان والحساب'),
+  _Section('المفاتيح والربط', Icons.key_rounded, '#owner', (s) => KeysPage(session: s), 'الأمان والحساب'),
+  _Section('سجل العمليات', Icons.history_rounded, 'audit.view', (s) => AuditPage(session: s), 'الأمان والحساب'),
+  _Section('حسابي', Icons.account_circle_rounded, null, (s) => AccountPage(session: s), 'الأمان والحساب'),
 ];
 
 class AdminShell extends StatefulWidget {
@@ -385,7 +391,10 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final visible = _sections.where((x) => x.permission == null || s.can(x.permission!)).toList();
+    final visible = _sections
+        .where((x) => x.permission == null ||
+            (x.permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(x.permission!)))
+        .toList();
     if (_index >= visible.length) _index = 0;
     final current = visible[_index];
     final wide = MediaQuery.of(context).size.width >= 900;
@@ -421,8 +430,15 @@ class _AdminShellState extends State<AdminShell> {
           ),
         ),
         const Divider(),
-        for (final sec in visible)
-          NavigationDrawerDestination(icon: Icon(sec.icon), label: Text(sec.title)),
+        for (var i = 0; i < visible.length; i++) ...[
+          if (i == 0 || visible[i].group != visible[i - 1].group)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 14, 28, 6),
+              child: Text(visible[i].group,
+                  style: const TextStyle(color: AdminColors.muted, fontSize: 12, fontWeight: FontWeight.w800)),
+            ),
+          NavigationDrawerDestination(icon: Icon(visible[i].icon), label: Text(visible[i].title)),
+        ],
       ],
     );
 

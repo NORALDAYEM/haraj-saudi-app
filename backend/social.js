@@ -11,7 +11,44 @@ const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, isVerified } = deps;
-  const { requireUser, optionalUser, notify } = adminApi;
+  const { requireUser, optionalUser, notify, adminWithPerm } = adminApi;
+
+  // ── معلومات الجهاز والموقع (تظهر للإدارة فقط في صفحة المستخدم) ──
+  app.post('/api/me/device', requireAppKey, requireUser, (req, res) => {
+    const user = store.users[req.user.userId];
+    if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const b = req.body || {};
+    const d = b.device && typeof b.device === 'object' ? b.device : {};
+    user.device = {
+      platform: str(d.platform, 20),
+      brand: str(d.brand, 40),
+      model: str(d.model, 60),
+      osVersion: str(d.osVersion, 40),
+      appVersion: str(d.appVersion, 20),
+      updatedAt: new Date().toISOString(),
+    };
+    const loc = b.location && typeof b.location === 'object' ? b.location : null;
+    if (loc) {
+      const lat = Number(loc.lat);
+      const lng = Number(loc.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        user.location = {
+          lat: Math.round(lat * 1e5) / 1e5,
+          lng: Math.round(lng * 1e5) / 1e5,
+          city: str(loc.city, 60),
+          district: str(loc.district, 60),
+          country: str(loc.country, 60),
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    }
+    user.lastSeenAt = new Date().toISOString();
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  /// مرفقات التوثيق خاصة: يراها صاحبها والمشرف المخوّل فقط.
+  const ownerTag = (req) => (req.query && req.query.purpose === 'kyc' ? `kyc:${req.user.userId}` : req.user.userId);
 
   store.follows = store.follows && typeof store.follows === 'object' ? store.follows : {};
   const uploadsToday = new Map();
@@ -167,8 +204,8 @@ function registerSocialRoutes(app, deps) {
         uploadsToday.set(key, count + 1);
         if (uploadsToday.size > 5000) uploadsToday.clear();
         const id = crypto.randomBytes(16).toString('hex');
-        await storage.putImage(id, me, mime, buf);
-        const url = `https://${req.get('host')}/api/images/${id}`;
+        await storage.putImage(id, ownerTag(req), mime, buf);
+        const url = `https://${req.get('host')}/api/media/${id}`;
         res.status(201).json({ ok: true, id, url, mime, bytes: buf.length });
       } catch (err) {
         next(err);
@@ -176,18 +213,110 @@ function registerSocialRoutes(app, deps) {
     },
   );
 
-  app.get('/api/images/:id', async (req, res, next) => {
+  // رفع صور المظهر من لوحة الإدارة (الشعار، خلفية الدخول، البنر...). صور عامة.
+  app.post(
+    '/api/admin/uploads',
+    (req, res, next) => {
+      const a = adminWithPerm(req, 'appearance.edit') || adminWithPerm(req, 'content.edit');
+      if (!a) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
+      req.adminUser = a;
+      next();
+    },
+    express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'], limit: 3 * 1024 * 1024 }),
+    async (req, res, next) => {
+      try {
+        const buf = req.body;
+        if (!Buffer.isBuffer(buf) || buf.length === 0) {
+          return res.status(400).json({ error: 'Send the image bytes.', code: 'INVALID_INPUT' });
+        }
+        const mime = storage.detectImageMime(buf);
+        if (!mime) return res.status(415).json({ error: 'Only JPEG, PNG or WEBP images.', code: 'UNSUPPORTED_IMAGE' });
+        const id = crypto.randomBytes(16).toString('hex');
+        await storage.putImage(id, 'admin', mime, buf);
+        res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime, bytes: buf.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // رفع فيديو الإعلان (MP4/MOV) بحد حجم من إعدادات الإدارة.
+  app.post(
+    '/api/uploads/video',
+    requireAppKey,
+    requireUser,
+    express.raw({ type: ['video/mp4', 'video/quicktime', 'application/octet-stream'], limit: 50 * 1024 * 1024 }),
+    async (req, res, next) => {
+      try {
+        const cfg = store.appConfig || {};
+        if (cfg.videoMode === 'off' && !(req.query && req.query.purpose === 'kyc')) {
+          return res.status(403).json({ error: 'Videos are disabled.', code: 'FEATURE_DISABLED' });
+        }
+        const buf = req.body;
+        if (!Buffer.isBuffer(buf) || buf.length === 0) {
+          return res.status(400).json({ error: 'Send the video bytes.', code: 'INVALID_INPUT' });
+        }
+        const maxMb = Number(cfg.maxVideoMB) || 25;
+        if (buf.length > maxMb * 1024 * 1024) {
+          return res.status(413).json({ error: `Video is larger than ${maxMb} MB.`, code: 'VIDEO_TOO_LARGE', maxVideoMB: maxMb });
+        }
+        const mime = storage.detectVideoMime(buf);
+        if (!mime) return res.status(415).json({ error: 'Only MP4 videos.', code: 'UNSUPPORTED_VIDEO' });
+        const me = req.user.userId;
+        const day = new Date().toISOString().slice(0, 10);
+        const key = `v|${me}|${day}`;
+        const count = uploadsToday.get(key) || 0;
+        if (count >= 10) return res.status(429).json({ error: 'Daily video limit reached.', code: 'LIMIT' });
+        uploadsToday.set(key, count + 1);
+        const id = crypto.randomBytes(16).toString('hex');
+        await storage.putImage(id, ownerTag(req), mime, buf);
+        res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime, bytes: buf.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  /// يقدّم الصور والفيديو مع دعم Range لتشغيل الفيديو بسلاسة.
+  async function serveMedia(req, res, next) {
     try {
       const img = await storage.getImage(String(req.params.id || ''));
-      if (!img) return res.status(404).json({ error: 'Image not found.', code: 'NOT_FOUND' });
+      if (!img) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+      if (String(img.owner || '').startsWith('kyc:')) {
+        const ownerId = String(img.owner).slice(4);
+        const viewer = optionalUser(req);
+        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.review')) {
+          return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+        }
+        res.set('Cache-Control', 'private, no-store');
+      }
+      const data = Buffer.isBuffer(img.data) ? img.data : Buffer.from(img.data);
       res.set('Content-Type', img.mime);
-      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      if (!res.get('Cache-Control')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
       res.set('Cross-Origin-Resource-Policy', 'cross-origin');
-      res.send(img.data);
+      res.set('Accept-Ranges', 'bytes');
+      const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+      if (range && (range[1] || range[2])) {
+        let start = range[1] ? parseInt(range[1], 10) : data.length - parseInt(range[2], 10);
+        let end = range[1] && range[2] ? parseInt(range[2], 10) : data.length - 1;
+        start = Math.max(0, start);
+        end = Math.min(end, data.length - 1);
+        if (start > end || start >= data.length) {
+          res.set('Content-Range', `bytes */${data.length}`);
+          return res.status(416).end();
+        }
+        res.status(206);
+        res.set('Content-Range', `bytes ${start}-${end}/${data.length}`);
+        return res.send(data.subarray(start, end + 1));
+      }
+      res.send(data);
     } catch (err) {
       next(err);
     }
-  });
+  }
+
+  app.get('/api/images/:id', serveMedia);
+  app.get('/api/media/:id', serveMedia);
 
   return { profileView, miniView };
 }

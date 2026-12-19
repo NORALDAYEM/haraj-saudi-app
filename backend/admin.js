@@ -28,6 +28,9 @@ const PERMISSIONS = {
   'audit.view': 'عرض سجل العمليات',
   'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
   'kyc.review': 'مراجعة توثيق الهوية',
+  'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
+  'support.chat': 'الرد على دردشات الدعم الفني',
+  'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
 };
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
@@ -44,6 +47,8 @@ const ROLE_TEMPLATES = {
       'notifications.send',
       'listings.manage',
       'kyc.review',
+      'support.chat',
+      'chats.monitor',
     ],
   },
   finance: { label: 'مالية', permissions: ['dashboard.view', 'users.view', 'payments.view', 'coins.grant'] },
@@ -72,7 +77,20 @@ const DEFAULT_APP_CONFIG = {
   maintenanceMessage: '',
   announcement: '',
   welcomeBonusCoins: 50,
+  // قواعد وسائط الإعلان (تتحكم بها الإدارة)
+  minPhotos: 4,
+  maxPhotos: 10,
+  videoMode: 'required', // required | optional | off
+  maxVideoMB: 25,
+  maxVideoSeconds: 60,
+  // الدخول والتوثيق
+  passwordLogin: true,
+  kycEnabled: true,
+  kycDocumentPhoto: 'required', // required | optional | off
+  kycSelfieVideo: 'optional', // required | optional | off
 };
+
+const VIDEO_MODES = ['required', 'optional', 'off'];
 
 const DEFAULT_APPEARANCE = {
   defaultPreset: 'emerald',
@@ -82,7 +100,19 @@ const DEFAULT_APPEARANCE = {
   backgroundImageUrl: '',
   glassOpacity: 0.72,
   blurSigma: 14,
+  // هوية التطبيق داخل تطبيق المستخدمين.
+  appName: 'حراج السعودية',
+  tagline: 'بيع واشترِ بثقة',
+  logoUrl: '',
+  loginImageUrl: '',
+  primaryColor: '',
+  accentColor: '',
+  buttonStyle: 'filled',
+  buttonRadius: 14,
+  cardRadius: 18,
+  fontScale: 1,
 };
+const BUTTON_STYLES = ['filled', 'soft', 'outlined'];
 
 const DEFAULT_CONTENT = {
   categories: [
@@ -160,6 +190,13 @@ function checkPassword(password, admin) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(admin.hash, 'hex'));
 }
 
+/** بيانات المستخدم بدون أي أسرار (بصمة كلمة المرور). */
+function publicUserRecord(u) {
+  if (!u) return u;
+  const { pw, ...rest } = u;
+  return { ...rest, hasPassword: Boolean(pw && pw.hash) };
+}
+
 function cleanPermissions(list) {
   if (!Array.isArray(list)) return [];
   return [...new Set(list.filter((p) => ALL_PERMISSIONS.includes(p)))];
@@ -180,7 +217,7 @@ function publicAdmin(a) {
 }
 
 function registerAdminAndRequestRoutes(app, deps) {
-  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode } = deps;
+  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode, keys } = deps;
 
   store.appConfig = { ...DEFAULT_APP_CONFIG, ...(store.appConfig || {}) };
   store.appearance = { ...DEFAULT_APPEARANCE, ...(store.appearance || {}) };
@@ -267,6 +304,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (payload && payload.role === 'admin') {
       const admin = store.admins[String(payload.username || '').toLowerCase()];
       if (admin && admin.active !== false && (admin.tokenVersion || 1) === payload.tv) {
+        admin.lastActiveAt = new Date().toISOString();
         return admin;
       }
       return null;
@@ -387,17 +425,43 @@ function registerAdminAndRequestRoutes(app, deps) {
   const hint = (v) => (v ? `••••${String(v).slice(-4)}` : '');
 
   function integrationsView() {
-    const t = integrations().textbee || {};
-    const envKey = Boolean(process.env.TEXTBEE_API_KEY);
+    const k = keys();
+    const apiKey = k.get('textbee.apiKey');
     return {
       textbee: {
-        configured: Boolean(process.env.TEXTBEE_API_KEY || t.apiKey),
-        source: envKey ? 'env' : t.apiKey ? 'admin' : 'none',
-        keyHint: envKey ? hint(process.env.TEXTBEE_API_KEY) : hint(t.apiKey),
-        deviceId: process.env.TEXTBEE_DEVICE_ID || t.deviceId || '',
+        configured: Boolean(apiKey),
+        source: k.source('textbee.apiKey'),
+        keyHint: hint(apiKey),
+        deviceId: k.get('textbee.deviceId'),
       },
     };
   }
+
+  // ───────────── صفحة المفاتيح (المالك فقط) ─────────────
+  const ownerOnly = (req, res) => {
+    if (req.admin.role !== 'owner') {
+      res.status(403).json({ error: 'Only the owner can view or change keys.', code: 'FORBIDDEN' });
+      return false;
+    }
+    return true;
+  };
+  app.get('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
+  });
+  app.put('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const values = req.body && typeof req.body.values === 'object' && req.body.values ? req.body.values : {};
+    const changed = [];
+    for (const [id, value] of Object.entries(values).slice(0, 40)) {
+      const r = keys().set(id, value);
+      if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_KEY', key: id });
+      changed.push(`${id}:${String(value || '').trim() ? 'set' : 'cleared'}`);
+    }
+    audit(req, 'keys.update', { changed });
+    saveStore(store);
+    res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
+  });
 
   app.get('/api/admin/integrations', requirePerm('settings.edit'), (req, res) => {
     res.json({ ok: true, integrations: integrationsView() });
@@ -408,23 +472,13 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(403).json({ error: 'Only the owner can change integrations.', code: 'FORBIDDEN' });
     }
     const body = req.body || {};
-    const t = { ...(integrations().textbee || {}) };
-    if (body.textbeeApiKey !== undefined) {
-      const key = str(body.textbeeApiKey, 200).trim();
-      if (key && !/^\S{10,200}$/.test(key)) {
-        return res.status(400).json({ error: 'Invalid API key.', code: 'INVALID_INPUT' });
-      }
-      t.apiKey = key;
+    for (const [field, id] of [['textbeeApiKey', 'textbee.apiKey'], ['textbeeDeviceId', 'textbee.deviceId']]) {
+      if (body[field] === undefined) continue;
+      const r = keys().set(id, str(body[field], 200));
+      if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
     }
-    if (body.textbeeDeviceId !== undefined) {
-      const dev = str(body.textbeeDeviceId, 64).trim();
-      if (dev && !/^[A-Za-z0-9_-]{6,64}$/.test(dev)) {
-        return res.status(400).json({ error: 'Invalid device ID.', code: 'INVALID_INPUT' });
-      }
-      t.deviceId = dev;
-    }
-    integrations().textbee = t;
-    audit(req, 'integrations.update', { textbee: t.apiKey ? 'set' : 'cleared' });
+    integrations();
+    audit(req, 'integrations.update', { textbee: keys().get('textbee.apiKey') ? 'set' : 'cleared' });
     saveStore(store);
     res.json({ ok: true, integrations: integrationsView() });
   });
@@ -665,12 +719,26 @@ function registerAdminAndRequestRoutes(app, deps) {
       },
       system: {
         paypalConfigured: isConfigured(),
-        paypalMode,
+        paypalMode: typeof paypalMode === 'function' ? paypalMode() : paypalMode,
         smsProvider: smsProvider(),
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
         maintenanceMode: store.appConfig.maintenanceMode,
         admins: Object.keys(store.admins).length,
+        storage: require('./storage').usingDatabase() ? 'postgres' : 'file',
       },
+      market: (() => {
+        const now = Date.now();
+        const listings = Object.values(store.listings || {});
+        const live = listings.filter((l) => l.status === 'active' && Date.parse(l.expiresAt) > now);
+        return {
+          activeListings: live.length,
+          openAuctions: live.filter((l) => l.isAuction && l.auction && Date.parse(l.auction.endsAt) > now).length,
+          hiddenListings: listings.filter((l) => l.status === 'hidden').length,
+          newListings7d: listings.filter((l) => Date.parse(l.createdAt) > weekAgo).length,
+          chats: Object.keys(store.chats || {}).length,
+          kycPending: Object.values(store.kyc || {}).filter((k) => k.status === 'pending').length,
+        };
+      })(),
       appConfig: store.appConfig,
       appearance: store.appearance,
       content: store.content,
@@ -701,7 +769,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const page = list.slice(offset, offset + limit).map((u) => {
       const ledger = ledgerFor(u.userId);
       return {
-        ...u,
+        ...publicUserRecord(u),
         balance: ledger.balance,
         coinsCredited: ledger.credited,
         purchaseRequests: Object.values(store.purchaseRequests).filter((r) => r.userId === u.userId).length,
@@ -720,7 +788,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     user.bannedAt = banned ? new Date().toISOString() : null;
     audit(req, banned ? 'user.ban' : 'user.unban', { userId: user.userId, reason: user.bannedReason });
     saveStore(store);
-    res.json({ ok: true, user });
+    res.json({ ok: true, user: publicUserRecord(user) });
   });
 
   // ─────────────────────────── العملات ───────────────────────────
@@ -786,7 +854,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
     const body = req.body || {};
     const next = { ...store.appConfig };
-    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode']) {
+    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled']) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
           return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });
@@ -803,6 +871,36 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (body.maintenanceMessage !== undefined) next.maintenanceMessage = str(body.maintenanceMessage, 300);
     if (body.announcement !== undefined) next.announcement = str(body.announcement, 300);
+    const ints = [
+      ['minPhotos', 0, 20],
+      ['maxPhotos', 1, 20],
+      ['maxVideoMB', 1, 50],
+      ['maxVideoSeconds', 5, 300],
+    ];
+    for (const [key, min, max] of ints) {
+      if (body[key] === undefined) continue;
+      const v = num(body[key], min, max);
+      if (v === null || !Number.isInteger(v)) {
+        return res.status(400).json({ error: `${key} must be ${min}–${max}.`, code: 'INVALID_CONFIG' });
+      }
+      next[key] = v;
+    }
+    if (body.videoMode !== undefined) {
+      if (!VIDEO_MODES.includes(body.videoMode)) {
+        return res.status(400).json({ error: 'videoMode must be required, optional or off.', code: 'INVALID_CONFIG' });
+      }
+      next.videoMode = body.videoMode;
+    }
+    for (const key of ['kycDocumentPhoto', 'kycSelfieVideo']) {
+      if (body[key] === undefined) continue;
+      if (!VIDEO_MODES.includes(body[key])) {
+        return res.status(400).json({ error: `${key} must be required, optional or off.`, code: 'INVALID_CONFIG' });
+      }
+      next[key] = body[key];
+    }
+    if (next.minPhotos > next.maxPhotos) {
+      return res.status(400).json({ error: 'minPhotos cannot exceed maxPhotos.', code: 'INVALID_CONFIG' });
+    }
     store.appConfig = next;
     audit(req, 'app-config.update', next);
     saveStore(store);
@@ -842,6 +940,39 @@ function registerAdminAndRequestRoutes(app, deps) {
       const v = num(body.blurSigma, 0, 30);
       if (v === null) return res.status(400).json({ error: 'blurSigma must be 0–30.', code: 'INVALID_CONFIG' });
       next.blurSigma = v;
+    }
+    for (const k of ['appName', 'tagline']) {
+      if (body[k] !== undefined) {
+        const v = str(body[k], k === 'appName' ? 30 : 60);
+        if (k === 'appName' && !v) return res.status(400).json({ error: 'App name is required.', code: 'INVALID_CONFIG' });
+        next[k] = v;
+      }
+    }
+    for (const k of ['logoUrl', 'loginImageUrl']) {
+      if (body[k] !== undefined) {
+        const url = httpsUrl(body[k]);
+        if (url === null) return res.status(400).json({ error: 'Image URL must start with https://', code: 'INVALID_CONFIG' });
+        next[k] = url;
+      }
+    }
+    for (const k of ['primaryColor', 'accentColor']) {
+      if (body[k] !== undefined) {
+        const v = String(body[k] || '').trim();
+        if (v && !/^#[0-9a-fA-F]{6}$/.test(v)) return res.status(400).json({ error: 'Colors must be #RRGGBB.', code: 'INVALID_CONFIG' });
+        next[k] = v.toUpperCase();
+      }
+    }
+    if (body.buttonStyle !== undefined) {
+      if (!BUTTON_STYLES.includes(body.buttonStyle)) return res.status(400).json({ error: 'Invalid button style.', code: 'INVALID_CONFIG' });
+      next.buttonStyle = body.buttonStyle;
+    }
+    const ranges = { buttonRadius: [0, 32], cardRadius: [0, 36], fontScale: [0.85, 1.3] };
+    for (const [k, [lo, hi]] of Object.entries(ranges)) {
+      if (body[k] !== undefined) {
+        const v = num(body[k], lo, hi);
+        if (v === null) return res.status(400).json({ error: `${k} must be ${lo}–${hi}.`, code: 'INVALID_CONFIG' });
+        next[k] = v;
+      }
     }
     store.appearance = next;
     audit(req, 'appearance.update', next);
@@ -1154,11 +1285,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     return entry;
   }
 
-  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus };
+  /// مسؤول صالح يملك صلاحية معينة (لعرض مرفقات التوثيق الخاصة).
+  function adminWithPerm(req, perm) {
+    const admin = resolveAdmin(req);
+    return admin && hasPerm(admin, perm) ? admin : null;
+  }
+
+  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm };
 }
 
 module.exports = {
   registerAdminAndRequestRoutes,
+  publicUserRecord,
+  hashPassword,
+  checkPassword,
   str,
   num,
   geo,

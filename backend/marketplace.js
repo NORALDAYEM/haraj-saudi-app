@@ -63,6 +63,8 @@ function registerMarketplaceRoutes(app, deps) {
       isRental: l.isRental,
       rentalPeriod: l.rentalPeriod,
       imageUrl: l.imageUrl,
+      images: Array.isArray(l.images) && l.images.length ? l.images : l.imageUrl ? [l.imageUrl] : [],
+      videoUrl: l.videoUrl || '',
       region: l.region,
       gov: l.gov,
       district: l.district,
@@ -184,6 +186,36 @@ function registerMarketplaceRoutes(app, deps) {
     return { value: out };
   }
 
+  /// قواعد الصور والفيديو من إعدادات الإدارة.
+  function validateMedia(body, cfg) {
+    const minPhotos = Number.isInteger(cfg.minPhotos) ? cfg.minPhotos : 4;
+    const maxPhotos = Number.isInteger(cfg.maxPhotos) ? cfg.maxPhotos : 10;
+    const videoMode = cfg.videoMode || 'required';
+    const raw = Array.isArray(body.images) ? body.images : body.imageUrl ? [body.imageUrl] : [];
+    const images = [];
+    for (const u of raw.slice(0, 30)) {
+      const url = httpsUrl(u);
+      if (url === null) return { error: 'Image URLs must be https.', code: 'INVALID_INPUT' };
+      if (url && !images.includes(url)) images.push(url);
+    }
+    if (images.length < minPhotos) {
+      return { error: `At least ${minPhotos} photos are required.`, code: 'PHOTOS_REQUIRED', extra: { minPhotos } };
+    }
+    if (images.length > maxPhotos) {
+      return { error: `At most ${maxPhotos} photos.`, code: 'TOO_MANY_PHOTOS', extra: { maxPhotos } };
+    }
+    let videoUrl = '';
+    if (videoMode !== 'off' && body.videoUrl) {
+      const v = httpsUrl(body.videoUrl);
+      if (v === null) return { error: 'Video URL must be https.', code: 'INVALID_INPUT' };
+      videoUrl = v;
+    }
+    if (videoMode === 'required' && !videoUrl) {
+      return { error: 'A video is required.', code: 'VIDEO_REQUIRED' };
+    }
+    return { images, videoUrl };
+  }
+
   app.post('/api/listings', requireAppKey, requireUser, (req, res) => {
     const body = req.body || {};
     const user = req.user;
@@ -196,6 +228,8 @@ function registerMarketplaceRoutes(app, deps) {
     }
     const location = geo(body.location);
     if (!location) return res.status(400).json({ error: 'Location is required.', code: 'LOCATION_REQUIRED' });
+    const media = validateMedia(body, cfg);
+    if (media.error) return res.status(400).json({ error: media.error, code: media.code, ...media.extra });
     const isAuction = body.isAuction === true;
     const isRental = body.isRental === true && !isAuction;
     if (isAuction && cfg.enableAuctions === false) {
@@ -239,6 +273,9 @@ function registerMarketplaceRoutes(app, deps) {
       userId: user.userId,
       sellerName: user.name || 'مستخدم حراج',
       ...base.value,
+      images: media.images,
+      imageUrl: media.images[0] || base.value.imageUrl || '',
+      videoUrl: media.videoUrl,
       categoryId,
       isAuction,
       isRental,
@@ -286,6 +323,19 @@ function registerMarketplaceRoutes(app, deps) {
     if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
     if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
       return res.status(409).json({ error: 'Cannot change the start price after bids.', code: 'CONFLICT' });
+    }
+    // اختيار صورة الغلاف: يجب أن تكون من صور الإعلان نفسه.
+    if (body.coverUrl !== undefined) {
+      const imgs = Array.isArray(l.images) ? l.images : [];
+      const cover = String(body.coverUrl || '');
+      if (!imgs.includes(cover)) {
+        return res.status(400).json({ error: 'Cover must be one of the listing photos.', code: 'INVALID_INPUT' });
+      }
+      l.images = [cover, ...imgs.filter((u) => u !== cover)];
+      l.imageUrl = cover;
+    }
+    if (v.value.imageUrl !== undefined && body.coverUrl === undefined && Array.isArray(l.images) && l.images.length) {
+      delete v.value.imageUrl;
     }
     Object.assign(l, v.value);
     if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
@@ -426,6 +476,8 @@ function registerMarketplaceRoutes(app, deps) {
       imageUrl: listing ? listing.imageUrl : '',
       otherName: (store.users[other] && store.users[other].name) || 'مستخدم حراج',
       iAmSeller: me === t.sellerId,
+      listingActive: Boolean(listing && isLive(listing)),
+      listingStatus: listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',
       lastMessage: last ? { text: last.text, at: last.at, mine: last.from === me } : null,
       unread: t.messages.filter((m) => m.from !== me && !(m.readBy || []).includes(me)).length,
       updatedAt: t.updatedAt,
@@ -540,13 +592,42 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, kyc: kycView(store.kyc[req.user.userId]) });
   });
 
+  app.get('/api/kyc/rules', requireAppKey, (req, res) => {
+    const cfg = store.appConfig || {};
+    res.json({
+      ok: true,
+      enabled: cfg.kycEnabled !== false,
+      documentPhoto: cfg.kycDocumentPhoto || 'required',
+      selfieVideo: cfg.kycSelfieVideo || 'optional',
+    });
+  });
+
   app.post('/api/kyc', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
+    const cfg = store.appConfig || {};
+    if (cfg.kycEnabled === false) {
+      return res.status(403).json({ error: 'Verification is disabled.', code: 'FEATURE_DISABLED' });
+    }
     const docType = KYC_DOCS.includes(req.body && req.body.docType) ? req.body.docType : null;
     const idNumber = str(req.body && req.body.idNumber, 30).replace(/\s+/g, '');
     if (!docType) return res.status(400).json({ error: 'Invalid document type.', code: 'INVALID_INPUT' });
     if (!/^[A-Za-z0-9]{6,20}$/.test(idNumber)) {
       return res.status(400).json({ error: 'Invalid document number.', code: 'INVALID_INPUT' });
+    }
+    // المرفقات يجب أن تكون من رفع المستخدم نفسه عبر /api/uploads?purpose=kyc
+    const ownMedia = (v) => {
+      const url = httpsUrl(v);
+      return url && /\/api\/media\/[a-f0-9]{32}$/.test(url) ? url : '';
+    };
+    const documentUrl = ownMedia(req.body && req.body.documentUrl);
+    const selfieVideoUrl = ownMedia(req.body && req.body.selfieVideoUrl);
+    const docMode = cfg.kycDocumentPhoto || 'required';
+    const videoMode = cfg.kycSelfieVideo || 'optional';
+    if (docMode === 'required' && !documentUrl) {
+      return res.status(400).json({ error: 'A photo of the document is required.', code: 'KYC_DOCUMENT_REQUIRED' });
+    }
+    if (videoMode === 'required' && !selfieVideoUrl) {
+      return res.status(400).json({ error: 'A selfie video is required.', code: 'KYC_VIDEO_REQUIRED' });
     }
     const current = store.kyc[me];
     if (current && current.status === 'verified') {
@@ -558,6 +639,9 @@ function registerMarketplaceRoutes(app, deps) {
       docType,
       idHash: crypto.createHmac('sha256', typeof kycSecret === 'function' ? kycSecret() : String(kycSecret || '')).update(idNumber.toUpperCase()).digest('hex'),
       maskedId: '•'.repeat(Math.max(idNumber.length - 4, 2)) + idNumber.slice(-4),
+      documentUrl: docMode === 'off' ? '' : documentUrl,
+      selfieVideoUrl: videoMode === 'off' ? '' : selfieVideoUrl,
+      livenessCode: /^\d{4}$/.test(String((req.body && req.body.livenessCode) || '')) ? String(req.body.livenessCode) : '',
       status: 'pending',
       submittedAt: iso(),
       note: '',
@@ -577,7 +661,16 @@ function registerMarketplaceRoutes(app, deps) {
         const duplicate = Object.values(store.kyc).some(
           (o) => o.userId !== k.userId && o.idHash === k.idHash && o.status === 'verified',
         );
-        return { ...kycView(k), userId: k.userId, name: u.name || '', phone: u.phone || '', duplicate };
+        return {
+          ...kycView(k),
+          userId: k.userId,
+          name: u.name || '',
+          phone: u.phone || '',
+          duplicate,
+          documentUrl: k.documentUrl || '',
+          selfieVideoUrl: k.selfieVideoUrl || '',
+          livenessCode: k.livenessCode || '',
+        };
       });
     res.json({ ok: true, items: list });
   });

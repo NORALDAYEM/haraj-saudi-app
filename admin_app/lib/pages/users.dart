@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../session.dart';
 import '../ui.dart';
@@ -94,7 +95,12 @@ class _UsersPageState extends State<UsersPage> {
                             color: banned ? AdminColors.danger : AdminColors.primary),
                       ),
                       title: Text(name),
-                      subtitle: Text('${u['phone']} • ${u['country'] ?? ''}',
+                      subtitle: Text(
+                          [
+                            '${u['phone']}',
+                            '${flagOf(u['country'])} ${u['country'] ?? ''}',
+                            if (u['device'] is Map) '${(u['device'] as Map)['brand'] ?? ''} ${(u['device'] as Map)['model'] ?? ''}'.trim(),
+                          ].where((e) => e.trim().isNotEmpty).join(' • '),
                           textDirection: TextDirection.ltr,
                           textAlign: TextAlign.right),
                       trailing: Column(
@@ -252,9 +258,12 @@ class _UserSheetState extends State<UserSheet> {
                 Pill('طلبات شراء: ${fmtNum(u['purchaseRequests'])}', color: AdminColors.info),
                 Pill('طلبات شحن: ${fmtNum(u['shippingRequests'])}'),
                 Pill('انضم: ${fmtDate(u['createdAt'])}', color: AdminColors.muted),
+                Pill(u['hasPassword'] == true ? 'لديه كلمة مرور' : 'دخول برمز SMS فقط', color: AdminColors.info),
                 if (banned) Pill('محظور: ${u['bannedReason'] ?? ''}', color: AdminColors.danger),
               ],
             ),
+            const SectionHeader('الجهاز والموقع'),
+            _DeviceCard(user: u),
             if (s.can('users.ban')) ...[
               const SizedBox(height: 14),
               FilledButton.icon(
@@ -314,6 +323,86 @@ class _UserSheetState extends State<UserSheet> {
                 label: const Text('إرسال للمستخدم'),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// علم الدولة من رمزها (SA → 🇸🇦).
+String flagOf(Object? iso) {
+  final c = iso?.toString().toUpperCase() ?? '';
+  if (!RegExp(r'^[A-Z]{2}$').hasMatch(c)) return '';
+  return String.fromCharCodes(c.codeUnits.map((u) => 0x1F1E6 + u - 65));
+}
+
+const _countryNames = {
+  'SA': 'السعودية', 'AE': 'الإمارات', 'KW': 'الكويت', 'QA': 'قطر', 'BH': 'البحرين', 'OM': 'عُمان',
+  'YE': 'اليمن', 'EG': 'مصر', 'JO': 'الأردن', 'SY': 'سوريا', 'IQ': 'العراق', 'LB': 'لبنان',
+  'PS': 'فلسطين', 'SD': 'السودان', 'MA': 'المغرب', 'DZ': 'الجزائر', 'TN': 'تونس', 'LY': 'ليبيا',
+  'TR': 'تركيا', 'PK': 'باكستان', 'IN': 'الهند', 'BD': 'بنغلاديش', 'PH': 'الفلبين', 'ID': 'إندونيسيا',
+  'US': 'أمريكا', 'GB': 'بريطانيا',
+};
+
+class _DeviceCard extends StatelessWidget {
+  final Map<String, dynamic> user;
+  const _DeviceCard({required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = user['device'] is Map ? Map<String, dynamic>.from(user['device'] as Map) : const <String, dynamic>{};
+    final loc = user['location'] is Map ? Map<String, dynamic>.from(user['location'] as Map) : const <String, dynamic>{};
+    final iso = user['country']?.toString() ?? '';
+    final platform = d['platform']?.toString() ?? '';
+    Widget row(IconData icon, String label, String value) => ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: AdminColors.primary),
+          title: Text(label, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+          subtitle: Text(value.isEmpty ? 'غير متوفر' : value,
+              style: const TextStyle(color: AdminColors.ink, fontWeight: FontWeight.w700)),
+        );
+    final lat = loc['lat'];
+    final lng = loc['lng'];
+    final place = [loc['district'], loc['city'], loc['country']]
+        .map((e) => e?.toString() ?? '')
+        .where((e) => e.isNotEmpty)
+        .join('، ');
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row(Icons.public_rounded, 'الدولة (من رقم الجوال)',
+                iso.isEmpty ? '' : '${flagOf(iso)} ${_countryNames[iso] ?? iso}'),
+            row(platform == 'ios' ? Icons.phone_iphone_rounded : Icons.phone_android_rounded, 'نوع الجوال',
+                '${d['brand'] ?? ''} ${d['model'] ?? ''}'.trim()),
+            row(Icons.settings_cell_rounded, 'النظام وإصدار التطبيق',
+                [d['osVersion'], d['appVersion'] == null ? null : 'التطبيق ${d['appVersion']}']
+                    .where((e) => e != null && e.toString().isNotEmpty)
+                    .join(' • ')),
+            row(Icons.location_on_rounded, 'آخر موقع محفوظ', place.isEmpty && lat != null ? '$lat, $lng' : place),
+            if (lat is num && lng is num)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton.icon(
+                  onPressed: () => launchUrl(
+                    Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng'),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  icon: const Icon(Icons.map_rounded),
+                  label: Text('فتح في الخرائط • ${fmtDate(loc['updatedAt'])}'),
+                ),
+              ),
+            if (user['lastSeenAt'] != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('آخر نشاط: ${fmtDate(user['lastSeenAt'])}',
+                    style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+              ),
           ],
         ),
       ),

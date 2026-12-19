@@ -9,6 +9,8 @@ process.env.DATA_FILE_PATH = path.join(tmpDir, 'store.json');
 process.env.APP_API_KEY = 'app-key';
 process.env.SESSION_SECRET = 'social-test-secret';
 process.env.OTP_DEV_MODE = 'true';
+process.env.ADMIN_USERNAME = 'boss';
+process.env.ADMIN_PASSWORD = 'S3cure!pass';
 delete process.env.DATABASE_URL;
 delete process.env.TWILIO_ACCOUNT_SID;
 
@@ -103,8 +105,8 @@ test('image upload: real bytes only, served back with caching', async () => {
   assert.equal(fake.status, 415);
   const up = await call('POST', '/api/uploads', undefined, a.token, { type: 'image/jpeg', data: jpeg });
   assert.equal(up.status, 201);
-  assert.match(up.data.url, /^https:\/\/.+\/api\/images\/[a-f0-9]{32}$/);
-  const res = await fetch(`${base}/api/images/${up.data.id}`);
+  assert.match(up.data.url, /^https:\/\/.+\/api\/media\/[a-f0-9]{32}$/);
+  const res = await fetch(`${base}/api/media/${up.data.id}`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'image/jpeg');
   assert.match(res.headers.get('cache-control'), /immutable/);
@@ -115,7 +117,7 @@ test('image upload: real bytes only, served back with caching', async () => {
 
 test('listings show the seller avatar and the following feed', async () => {
   const riyadh = { lat: 24.7, lng: 46.6, city: 'الرياض' };
-  const post = await call('POST', '/api/listings', { title: 'جمس يوكن', priceSar: 90000, categoryId: 'cars', location: riyadh }, a.token);
+  const post = await call('POST', '/api/listings', { title: 'جمس يوكن', priceSar: 90000, categoryId: 'cars', location: riyadh, images: ['https://c/1.jpg', 'https://c/2.jpg', 'https://c/3.jpg', 'https://c/4.jpg'], videoUrl: 'https://c/v.mp4' }, a.token);
   assert.equal(post.status, 201);
   assert.equal(post.data.listing.sellerAvatar, 'https://cdn.example.com/a.jpg');
   const none = await call('GET', '/api/listings?following=1', undefined, b.token);
@@ -133,4 +135,43 @@ test('stored data keeps listings, chats and follows after a restart', () => {
   assert.deepEqual(restored.follows.u1, ['u2']);
   assert.ok(restored.chats.C1);
   assert.ok(restored.pricingRules.standardAdCostCoins >= 0);
+});
+
+test('video upload: real MP4 only, size limit, streamed with Range', async () => {
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(4000, 3)]);
+  const bad = await call('POST', '/api/uploads/video', undefined, a.token, { type: 'video/mp4', data: Buffer.from('not a video file at all') });
+  assert.equal(bad.status, 415);
+  const up = await call('POST', '/api/uploads/video', undefined, a.token, { type: 'video/mp4', data: mp4 });
+  assert.equal(up.status, 201);
+  assert.match(up.data.url, /\/api\/media\/[a-f0-9]{32}$/);
+  const part = await fetch(`${base}/api/media/${up.data.id}`, { headers: { Range: 'bytes=0-99' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 0-99/${mp4.length}`);
+  assert.equal(Buffer.from(await part.arrayBuffer()).length, 100);
+});
+
+test('device and location info: saved for the admin, never public', async () => {
+  const admin = (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data.token;
+  const u = await loginUser('+966551000077', 'جهاز');
+  const bad = await call('POST', '/api/me/device', { device: { model: 'x' } });
+  assert.equal(bad.status, 401);
+  const ok = await call(
+    'POST',
+    '/api/me/device',
+    {
+      device: { platform: 'android', brand: 'samsung', model: 'SM-A536E', osVersion: 'Android 14', appVersion: '1.0.0' },
+      location: { lat: 24.7136123, lng: 46.6753456, city: 'الرياض', district: 'العليا', country: 'السعودية' },
+    },
+    u.token,
+  );
+  assert.equal(ok.status, 200);
+  const users = await call('GET', '/api/admin/users?q=966551000077', undefined, admin);
+  const rec = users.data.users[0];
+  assert.equal(rec.device.model, 'SM-A536E');
+  assert.equal(rec.location.city, 'الرياض');
+  assert.equal(rec.location.lat, 24.71361);
+  assert.equal(rec.country, 'SA');
+  const pub = await call('GET', `/api/users/${u.userId}`);
+  assert.equal(pub.data.profile?.device, undefined);
+  assert.equal(pub.data.profile?.location, undefined);
 });

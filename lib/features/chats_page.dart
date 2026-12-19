@@ -17,7 +17,7 @@ String _clock(DateTime t) {
 /// يفتح محادثة مع بائع الإعلان (أو المحادثة الموجودة).
 Future<void> openChatWithSeller(BuildContext context, HarajState st, ListingItem listing) async {
   if (!st.liveMode) {
-    showAppSnack(context, 'المحادثات تحتاج اتصال التطبيق بالسيرفر', error: true);
+    showAppSnack(context, 'المراسلة غير متاحة حالياً', error: true);
     return;
   }
   if (!await ensureSignedIn(context, st)) return;
@@ -66,78 +66,151 @@ class _ChatsPageState extends State<ChatsPage> {
     super.dispose();
   }
 
+  Widget _list(BuildContext context, List<ChatThread> items, String emptyText) {
+    final st = widget.st;
+    final p = context.palette;
+    if (items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: st.fetchChats,
+        child: ListView(children: [
+          const SizedBox(height: 110),
+          _Notice(icon: Icons.chat_bubble_outline_rounded, text: emptyText),
+        ]),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: st.fetchChats,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
+        itemBuilder: (_, i) {
+          final c = items[i];
+          final status = switch (c.listingStatus) {
+            'sold' => 'تم البيع',
+            'expired' => 'انتهى الإعلان',
+            'hidden' || 'deleted' => 'الإعلان غير متاح',
+            _ => null,
+          };
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            leading: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: NetworkPhoto(
+                    url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
+                    width: 56,
+                    height: 56,
+                  ),
+                ),
+                PositionedDirectional(
+                  bottom: -4,
+                  end: -4,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
+                    child: Icon(c.iAmSeller ? Icons.storefront_rounded : Icons.shopping_bag_rounded,
+                        size: 14, color: c.iAmSeller ? p.gold : p.primary),
+                  ),
+                ),
+              ],
+            ),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(c.otherName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: c.unread > 0 ? FontWeight.w900 : FontWeight.w700)),
+                ),
+                Text(_clock(c.updatedAt), style: TextStyle(color: c.unread > 0 ? p.primary : p.muted, fontSize: 11)),
+              ],
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  status == null ? c.listingTitle : '${c.listingTitle} • $status',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: status == null ? p.primary : p.muted, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('${c.lastMine ? 'أنت: ' : ''}${c.lastText}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c.unread > 0 ? p.ink : p.muted)),
+                    ),
+                    if (c.unread > 0)
+                      Container(
+                        margin: const EdgeInsetsDirectional.only(start: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(color: p.primary, borderRadius: BorderRadius.circular(10)),
+                        child: Text('${c.unread}', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            onTap: () => Navigator.push(
+              context,
+              stateRoute(st, () => ChatThreadPage(st, threadId: c.id, title: c.otherName)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final p = context.palette;
-    Widget body;
-    if (!st.liveMode) {
-      body = const _Notice(icon: Icons.cloud_off_rounded, text: 'المحادثات تحتاج اتصال التطبيق بالسيرفر');
-    } else if (!st.canSyncWithServer) {
-      body = Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const _Notice(icon: Icons.lock_outline_rounded, text: 'سجّل الدخول برقم جوالك لمراسلة البائعين'),
-          FilledButton(
-            onPressed: () => ensureSignedIn(context, st),
-            child: const Text('تسجيل الدخول'),
+    if (!st.canSyncWithServer) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('الرسائل')),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _Notice(icon: Icons.forum_outlined, text: 'سجّل الدخول برقم جوالك لتصلك رسائل المشترين والبائعين'),
+              FilledButton.icon(
+                onPressed: () => ensureSignedIn(context, st),
+                icon: const Icon(Icons.login_rounded),
+                label: const Text('تسجيل الدخول'),
+              ),
+            ],
           ),
-        ],
-      );
-    } else if (st.chats.isEmpty) {
-      body = RefreshIndicator(
-        onRefresh: st.fetchChats,
-        child: ListView(children: const [
-          SizedBox(height: 120),
-          _Notice(icon: Icons.chat_bubble_outline_rounded, text: 'لا توجد محادثات بعد\nابدأ من زر «مراسلة البائع» في أي إعلان'),
-        ]),
-      );
-    } else {
-      body = RefreshIndicator(
-        onRefresh: st.fetchChats,
-        child: ListView.separated(
-          itemCount: st.chats.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
-          itemBuilder: (_, i) {
-            final c = st.chats[i];
-            return ListTile(
-              leading: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: NetworkPhoto(
-                  url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
-                  width: 52,
-                  height: 52,
-                ),
-              ),
-              title: Text('${c.otherName} • ${c.iAmSeller ? 'مشترٍ' : 'بائع'}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${c.listingTitle}\n${c.lastMine ? 'أنت: ' : ''}${c.lastText}',
-                  maxLines: 2, overflow: TextOverflow.ellipsis),
-              isThreeLine: true,
-              trailing: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(_clock(c.updatedAt), style: TextStyle(color: p.muted, fontSize: 11)),
-                  if (c.unread > 0)
-                    Container(
-                      margin: const EdgeInsets.only(top: 4),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(color: p.danger, borderRadius: BorderRadius.circular(10)),
-                      child: Text('${c.unread}', style: const TextStyle(color: Colors.white, fontSize: 11)),
-                    ),
-                ],
-              ),
-              onTap: () => Navigator.push(
-                context,
-                stateRoute(st, () => ChatThreadPage(st, threadId: c.id, title: c.otherName)),
-              ),
-            );
-          },
         ),
       );
     }
-    return Scaffold(appBar: AppBar(title: const Text('الرسائل')), body: body);
+    final ongoing = st.chats.where((c) => c.isOngoing).toList();
+    final old = st.chats.where((c) => !c.isOngoing).toList();
+    final unreadOngoing = ongoing.fold<int>(0, (s, c) => s + c.unread);
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الرسائل'),
+          bottom: TabBar(
+            tabs: [
+              Tab(text: unreadOngoing > 0 ? 'الجارية ($unreadOngoing)' : 'الجارية (${ongoing.length})'),
+              Tab(text: 'السابقة (${old.length})'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            _list(context, ongoing, 'لا توجد محادثات جارية\nابدأ من زر «مراسلة البائع» في أي إعلان'),
+            _list(context, old, 'لا توجد محادثات سابقة'),
+          ],
+        ),
+      ),
+    );
   }
 }
 

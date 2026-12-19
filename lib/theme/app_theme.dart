@@ -263,12 +263,33 @@ class AppTheme {
   static const double radiusLg = 18;
   static const double radiusXl = 24;
 
-  static ThemeData build(ThemePreset preset, Brightness brightness) {
-    final p = HarajPalette.from(preset, brightness);
+  /// [primary] و[accent] و[buttonStyle] وأنصاف الأقطار تأتي من لوحة الإدارة.
+  static ThemeData build(
+    ThemePreset preset,
+    Brightness brightness, {
+    Color? primary,
+    Color? accent,
+    String buttonStyle = 'filled',
+    double buttonRadius = radiusMd,
+    double cardRadius = radiusLg,
+  }) {
+    var p = HarajPalette.from(preset, brightness);
     final isDark = brightness == Brightness.dark;
+    if (primary != null) {
+      final hsl = HSLColor.fromColor(primary);
+      p = p.copyWith(
+        primary: isDark ? hsl.withLightness((hsl.lightness + 0.08).clamp(0.0, 1.0)).toColor() : primary,
+        primaryDark: hsl.withLightness((hsl.lightness - 0.14).clamp(0.0, 1.0)).toColor(),
+        primaryLight: hsl.withLightness((hsl.lightness + 0.18).clamp(0.0, 1.0)).toColor(),
+      );
+    }
+    if (accent != null) {
+      final hsl = HSLColor.fromColor(accent);
+      p = p.copyWith(gold: accent, goldLight: hsl.withLightness((hsl.lightness + 0.2).clamp(0.0, 1.0)).toColor());
+    }
 
     final scheme = ColorScheme.fromSeed(
-      seedColor: preset.primary,
+      seedColor: primary ?? preset.primary,
       brightness: brightness,
     ).copyWith(
       primary: p.primary,
@@ -287,6 +308,7 @@ class AppTheme {
 
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: 'Tajawal',
       brightness: brightness,
       colorScheme: scheme,
       visualDensity: VisualDensity.adaptivePlatformDensity,
@@ -297,7 +319,10 @@ class AppTheme {
     final textTheme = colored.copyWith(
       titleLarge: colored.titleLarge?.copyWith(fontWeight: FontWeight.w800),
       titleMedium: colored.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      bodyMedium: colored.bodyMedium?.copyWith(height: 1.45),
+      bodyMedium: colored.bodyMedium?.copyWith(height: 1.5),
+      bodyLarge: colored.bodyLarge?.copyWith(height: 1.5),
+      headlineSmall: colored.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+      labelLarge: colored.labelLarge?.copyWith(fontWeight: FontWeight.w700),
     );
 
     OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
@@ -307,8 +332,14 @@ class AppTheme {
         );
 
     final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radiusMd),
+      borderRadius: BorderRadius.circular(buttonRadius),
     );
+    // شكل الأزرار الرئيسية: ممتلئ، ناعم، أو بإطار.
+    final (Color btnBg, Color btnFg, BorderSide btnSide) = switch (buttonStyle) {
+      'soft' => (p.primary.withValues(alpha: isDark ? 0.28 : 0.14), isDark ? Colors.white : p.primaryDark, BorderSide.none),
+      'outlined' => (Colors.transparent, p.primary, BorderSide(color: p.primary, width: 1.6)),
+      _ => (p.primary, Colors.white, BorderSide.none),
+    };
     const buttonPadding = EdgeInsets.symmetric(horizontal: 20, vertical: 14);
     const buttonText = TextStyle(fontWeight: FontWeight.w700, fontSize: 15);
 
@@ -338,7 +369,7 @@ class AppTheme {
         elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 4),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusLg),
+          borderRadius: BorderRadius.circular(cardRadius),
           side: BorderSide(color: p.border),
         ),
       ),
@@ -359,19 +390,21 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: p.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: btnBg,
+          foregroundColor: btnFg,
           disabledBackgroundColor: p.border,
           disabledForegroundColor: p.muted,
           padding: buttonPadding,
           textStyle: buttonText,
           shape: buttonShape,
+          side: btnSide,
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: p.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: btnBg,
+          foregroundColor: btnFg,
+          side: btnSide,
           elevation: 0,
           padding: buttonPadding,
           textStyle: buttonText,
