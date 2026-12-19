@@ -138,6 +138,7 @@ class ProfilePage extends StatelessWidget {
               sold: st.myListings.where((l) => l.status == 'sold').length,
               onEditAvatar: st.isGuest ? null : () => changeProfileImage(context, st, cover: false),
               onEditCover: st.isGuest ? null : () => changeProfileImage(context, st, cover: true),
+              onEditProfile: st.isGuest ? null : () => editProfileInfo(context, st),
               onFollowers: st.verifiedUserId == null
                   ? null
                   : () => Navigator.push(context,

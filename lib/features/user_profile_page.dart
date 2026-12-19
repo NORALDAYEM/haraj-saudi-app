@@ -188,11 +188,11 @@ if (onEditProfile != null) ...[
                   child: Row(
                     children: [
                       _Count(value: followers, label: 'متابِع', onTap: onFollowers),
-Container(width: 1, height: 28, color: p.line),
+Container(width: 1, height: 28, color: p.border),
                       _Count(value: following, label: 'يتابع', onTap: onFollowing),
-Container(width: 1, height: 28, color: p.line),
+Container(width: 1, height: 28, color: p.border),
                       _Count(value: listings, label: 'إعلان'),
-Container(width: 1, height: 28, color: p.line),
+Container(width: 1, height: 28, color: p.border),
                       _Count(value: sold, label: 'مباع'),
                     ],
                   ),
