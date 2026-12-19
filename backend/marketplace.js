@@ -1,0 +1,655 @@
+'use strict';
+
+// السوق: الإعلانات، المزادات والمزايدات، المحادثات بين المشتري والبائع،
+// وتوثيق الهوية. كل العمليات تُحفظ على السيرفر وتُخصم العملات من المحفظة
+// المركزية، فلا يوجد في التطبيق أي رصيد أو إعلان وهمي.
+
+const crypto = require('crypto');
+const { str, num, geo, httpsUrl } = require('./admin');
+
+const CONDITIONS = ['جديد', 'مستعمل', 'مستعمل نظيف', 'يحتاج صيانة'];
+const RENTAL_PERIODS = ['', 'يومي', 'شهري', 'سنوي'];
+const KYC_DOCS = ['national_id', 'iqama', 'passport'];
+const MAX_ACTIVE_LISTINGS = 50;
+const MAX_MESSAGES_PER_THREAD = 500;
+
+function id(prefix) {
+  return prefix + crypto.randomBytes(9).toString('hex');
+}
+
+function registerMarketplaceRoutes(app, deps) {
+  const { store, saveStore, requireAppKey, adminApi, kycSecret } = deps;
+  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend } = adminApi;
+
+  store.listings = store.listings && typeof store.listings === 'object' ? store.listings : {};
+  store.bids = store.bids && typeof store.bids === 'object' ? store.bids : {};
+  store.chats = store.chats && typeof store.chats === 'object' ? store.chats : {};
+  store.kyc = store.kyc && typeof store.kyc === 'object' ? store.kyc : {};
+
+  const rules = () => store.pricingRules || {};
+  const now = () => Date.now();
+  const iso = (t = now()) => new Date(t).toISOString();
+
+  function isVerified(userId) {
+    const k = store.kyc[userId];
+    return Boolean(k && k.status === 'verified');
+  }
+
+  function isLive(l) {
+    return l.status === 'active' && Date.parse(l.expiresAt) > now();
+  }
+
+  function auctionOpen(l) {
+    return l.isAuction && l.auction && isLive(l) && Date.parse(l.auction.endsAt) > now();
+  }
+
+  function featured(l) {
+    return Boolean(l.featuredUntil && Date.parse(l.featuredUntil) > now());
+  }
+
+  function publicListing(l, viewerId = null) {
+    const out = {
+      id: l.id,
+      sellerId: l.userId,
+      seller: l.sellerName,
+      sellerVerified: isVerified(l.userId),
+      title: l.title,
+      description: l.description,
+      categoryId: l.categoryId,
+      condition: l.condition,
+      priceSar: l.priceSar,
+      isAuction: l.isAuction,
+      isRental: l.isRental,
+      rentalPeriod: l.rentalPeriod,
+      imageUrl: l.imageUrl,
+      region: l.region,
+      gov: l.gov,
+      district: l.district,
+      location: l.location,
+      isFeatured: featured(l),
+      featuredUntil: l.featuredUntil || null,
+      bumpedAt: l.bumpedAt,
+      createdAt: l.createdAt,
+      expiresAt: l.expiresAt,
+      status: isLive(l) ? l.status : l.status === 'active' ? 'expired' : l.status,
+      views: l.views || 0,
+      mine: Boolean(viewerId && viewerId === l.userId),
+    };
+    if (l.isAuction && l.auction) {
+      out.auction = {
+        startPrice: l.auction.startPrice,
+        minIncrement: l.auction.minIncrement,
+        endsAt: l.auction.endsAt,
+        currentBid: l.auction.currentBid,
+        bidCount: l.auction.bidCount,
+        open: auctionOpen(l),
+        joined: Boolean(viewerId && (l.auction.entrants || []).includes(viewerId)),
+        leading: Boolean(viewerId && l.auction.leaderId === viewerId),
+      };
+    }
+    return out;
+  }
+
+  function insufficient(res, needed, userId) {
+    return res.status(402).json({
+      error: 'Not enough coins.',
+      code: 'INSUFFICIENT_COINS',
+      needed,
+      balance: ledgerFor(userId).balance,
+    });
+  }
+
+  function categoryExists(catId) {
+    const cats = (store.content && store.content.categories) || [];
+    return cats.some((c) => c.id === catId && c.active !== false);
+  }
+
+  // ───────────────────────────── الإعلانات ─────────────────────────────
+
+  app.get('/api/listings', requireAppKey, (req, res) => {
+    const viewer = optionalUser(req);
+    const viewerId = viewer ? viewer.userId : null;
+    const category = str(req.query.category, 32);
+    const q = str(req.query.q, 80).toLowerCase();
+    const region = str(req.query.region, 60);
+    const mine = req.query.mine === '1';
+    const seller = str(req.query.seller, 64);
+    const type = str(req.query.type, 16);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 60);
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    const cfg = store.appConfig || {};
+
+    let list = Object.values(store.listings).filter((l) => {
+      if (mine) return viewerId && l.userId === viewerId && l.status !== 'deleted';
+      if (!isLive(l)) return false;
+      if (store.users[l.userId] && store.users[l.userId].banned) return false;
+      if (seller && l.userId !== seller) return false;
+      if (category && category !== 'all' && l.categoryId !== category) return false;
+      if (region && l.region !== region) return false;
+      if (type === 'auction' && !l.isAuction) return false;
+      if (l.isAuction && cfg.enableAuctions === false) return false;
+      if (l.isRental && cfg.enableRentals === false) return false;
+      if (q && !`${l.title} ${l.description}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    list.sort((a, b) => {
+      const fa = featured(a) ? 1 : 0;
+      const fb = featured(b) ? 1 : 0;
+      if (fa !== fb) return fb - fa;
+      return Date.parse(b.bumpedAt) - Date.parse(a.bumpedAt);
+    });
+    const total = list.length;
+    list = list.slice(offset, offset + limit).map((l) => publicListing(l, viewerId));
+    res.json({ ok: true, total, listings: list });
+  });
+
+  app.get('/api/listings/:id', requireAppKey, (req, res) => {
+    const l = store.listings[str(req.params.id, 64)];
+    const viewer = optionalUser(req);
+    const viewerId = viewer ? viewer.userId : null;
+    if (!l || l.status === 'deleted' || (l.status === 'hidden' && l.userId !== viewerId)) {
+      return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
+    }
+    if (viewerId !== l.userId) l.views = (l.views || 0) + 1;
+    res.json({ ok: true, listing: publicListing(l, viewerId) });
+  });
+
+  function validateListing(body, { partial = false } = {}) {
+    const out = {};
+    if (!partial || body.title !== undefined) {
+      const title = str(body.title, 100);
+      if (title.length < 3) return { error: 'Title must be at least 3 characters.' };
+      out.title = title;
+    }
+    if (!partial || body.description !== undefined) out.description = str(body.description, 2000);
+    if (!partial || body.priceSar !== undefined) {
+      const price = num(body.priceSar, 1, 1e9);
+      if (price === null) return { error: 'Invalid price.' };
+      out.priceSar = Math.round(price * 100) / 100;
+    }
+    if (!partial || body.condition !== undefined) {
+      out.condition = CONDITIONS.includes(body.condition) ? body.condition : 'مستعمل';
+    }
+    if (!partial || body.imageUrl !== undefined) {
+      const url = httpsUrl(body.imageUrl);
+      if (url === null) return { error: 'Image URL must start with https://' };
+      out.imageUrl = url;
+    }
+    return { value: out };
+  }
+
+  app.post('/api/listings', requireAppKey, requireUser, (req, res) => {
+    const body = req.body || {};
+    const user = req.user;
+    const cfg = store.appConfig || {};
+    const base = validateListing(body);
+    if (base.error) return res.status(400).json({ error: base.error, code: 'INVALID_INPUT' });
+    const categoryId = str(body.categoryId, 32);
+    if (!categoryExists(categoryId)) {
+      return res.status(400).json({ error: 'Unknown category.', code: 'INVALID_INPUT' });
+    }
+    const location = geo(body.location);
+    if (!location) return res.status(400).json({ error: 'Location is required.', code: 'LOCATION_REQUIRED' });
+    const isAuction = body.isAuction === true;
+    const isRental = body.isRental === true && !isAuction;
+    if (isAuction && cfg.enableAuctions === false) {
+      return res.status(403).json({ error: 'Auctions are disabled.', code: 'FEATURE_DISABLED' });
+    }
+    if (isRental && cfg.enableRentals === false) {
+      return res.status(403).json({ error: 'Rentals are disabled.', code: 'FEATURE_DISABLED' });
+    }
+    const active = Object.values(store.listings).filter((l) => l.userId === user.userId && isLive(l)).length;
+    if (active >= MAX_ACTIVE_LISTINGS) {
+      return res.status(429).json({ error: 'Too many active listings.', code: 'LISTING_LIMIT' });
+    }
+    let auction = null;
+    if (isAuction) {
+      const hours = num(body.durationHours, 1, 24 * 14);
+      const minIncrement = num(body.minIncrement, 1, 1e7);
+      if (hours === null || minIncrement === null) {
+        return res.status(400).json({ error: 'Auction needs duration (1h–14d) and a minimum increment.', code: 'INVALID_INPUT' });
+      }
+      auction = {
+        startPrice: base.value.priceSar,
+        minIncrement: Math.round(minIncrement),
+        endsAt: iso(now() + Math.round(hours) * 3600 * 1000),
+        currentBid: null,
+        leaderId: null,
+        bidCount: 0,
+        entrants: [],
+        closed: false,
+      };
+    }
+    const wantsFeatured = body.featured === true;
+    const r = rules();
+    const cost = (Number(r.standardAdCostCoins) || 0) + (wantsFeatured ? Number(r.featuredAdCostCoins) || 0 : 0);
+    const listingId = id('L');
+    const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId);
+    if (!charge) return insufficient(res, cost, user.userId);
+
+    const t = now();
+    const listing = {
+      id: listingId,
+      userId: user.userId,
+      sellerName: user.name || 'مستخدم حراج',
+      ...base.value,
+      categoryId,
+      isAuction,
+      isRental,
+      rentalPeriod: isRental && RENTAL_PERIODS.includes(body.rentalPeriod) ? body.rentalPeriod : '',
+      location,
+      region: str(body.region || location.region, 60),
+      gov: str(body.gov || location.city, 60),
+      district: str(body.district || location.district, 60),
+      status: 'active',
+      createdAt: iso(t),
+      bumpedAt: iso(t),
+      expiresAt: iso(t + (Number(r.adDurationDays) || 30) * 86400000),
+      featuredUntil: wantsFeatured ? iso(t + (Number(r.featuredDurationDays) || 7) * 86400000) : null,
+      views: 0,
+      auction,
+    };
+    store.listings[listingId] = listing;
+    saveStore(store);
+    res.status(201).json({
+      ok: true,
+      listing: publicListing(listing, user.userId),
+      charged: charge.coins,
+      balance: ledgerFor(user.userId).balance,
+    });
+  });
+
+  function ownListing(req, res) {
+    const l = store.listings[str(req.params.id, 64)];
+    if (!l || l.status === 'deleted') {
+      res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
+      return null;
+    }
+    if (l.userId !== req.user.userId) {
+      res.status(403).json({ error: 'Not your listing.', code: 'FORBIDDEN' });
+      return null;
+    }
+    return l;
+  }
+
+  app.patch('/api/listings/:id', requireAppKey, requireUser, (req, res) => {
+    const l = ownListing(req, res);
+    if (!l) return;
+    const body = req.body || {};
+    const v = validateListing(body, { partial: true });
+    if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
+    if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
+      return res.status(409).json({ error: 'Cannot change the start price after bids.', code: 'CONFLICT' });
+    }
+    Object.assign(l, v.value);
+    if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
+    if (body.status !== undefined) {
+      if (!['active', 'sold'].includes(body.status) || l.status === 'hidden') {
+        return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+      }
+      l.status = body.status;
+    }
+    l.updatedAt = iso();
+    saveStore(store);
+    res.json({ ok: true, listing: publicListing(l, req.user.userId) });
+  });
+
+  app.delete('/api/listings/:id', requireAppKey, requireUser, (req, res) => {
+    const l = ownListing(req, res);
+    if (!l) return;
+    if (auctionOpen(l) && l.auction.bidCount > 0) {
+      return res.status(409).json({ error: 'Auction has bids.', code: 'CONFLICT' });
+    }
+    l.status = 'deleted';
+    l.updatedAt = iso();
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/listings/:id/bump', requireAppKey, requireUser, (req, res) => {
+    const l = ownListing(req, res);
+    if (!l) return;
+    if (!isLive(l)) return res.status(409).json({ error: 'Listing is not active.', code: 'CONFLICT' });
+    const cost = Number(rules().bumpCostCoins) || 0;
+    const charge = spend(req.user.userId, cost, 'تحديث إعلان', l.id);
+    if (!charge) return insufficient(res, cost, req.user.userId);
+    l.bumpedAt = iso();
+    saveStore(store);
+    res.json({ ok: true, listing: publicListing(l, req.user.userId), balance: ledgerFor(req.user.userId).balance });
+  });
+
+  app.post('/api/listings/:id/feature', requireAppKey, requireUser, (req, res) => {
+    const l = ownListing(req, res);
+    if (!l) return;
+    if (!isLive(l)) return res.status(409).json({ error: 'Listing is not active.', code: 'CONFLICT' });
+    const r = rules();
+    const cost = Number(r.featuredAdCostCoins) || 0;
+    const charge = spend(req.user.userId, cost, 'تمييز إعلان', l.id);
+    if (!charge) return insufficient(res, cost, req.user.userId);
+    const from = featured(l) ? Date.parse(l.featuredUntil) : now();
+    l.featuredUntil = iso(from + (Number(r.featuredDurationDays) || 7) * 86400000);
+    saveStore(store);
+    res.json({ ok: true, listing: publicListing(l, req.user.userId), balance: ledgerFor(req.user.userId).balance });
+  });
+
+  // ───────────────────────────── المزايدات ─────────────────────────────
+
+  app.get('/api/listings/:id/bids', requireAppKey, (req, res) => {
+    const l = store.listings[str(req.params.id, 64)];
+    if (!l || !l.isAuction) return res.status(404).json({ error: 'Auction not found.', code: 'NOT_FOUND' });
+    const list = (store.bids[l.id] || [])
+      .slice(-100)
+      .reverse()
+      .map((b) => ({ id: b.id, name: b.name, amount: b.amount, at: b.at, verified: isVerified(b.userId) }));
+    res.json({ ok: true, bids: list });
+  });
+
+  app.post('/api/listings/:id/bids', requireAppKey, requireUser, (req, res) => {
+    const l = store.listings[str(req.params.id, 64)];
+    const user = req.user;
+    const cfg = store.appConfig || {};
+    if (cfg.enableAuctions === false) {
+      return res.status(403).json({ error: 'Auctions are disabled.', code: 'FEATURE_DISABLED' });
+    }
+    if (!l || !auctionOpen(l)) return res.status(409).json({ error: 'Auction is closed.', code: 'AUCTION_CLOSED' });
+    if (l.userId === user.userId) return res.status(403).json({ error: 'Cannot bid on your own auction.', code: 'FORBIDDEN' });
+    if (cfg.requireKycToBid && !isVerified(user.userId)) {
+      return res.status(403).json({ error: 'Identity verification required.', code: 'KYC_REQUIRED' });
+    }
+    const a = l.auction;
+    const minimum = a.currentBid === null ? a.startPrice : a.currentBid + a.minIncrement;
+    const amount = num(req.body && req.body.amount, 1, 1e10);
+    if (amount === null || amount < minimum) {
+      return res.status(400).json({ error: 'Bid is too low.', code: 'BID_TOO_LOW', minimum });
+    }
+    if (a.leaderId === user.userId) {
+      return res.status(409).json({ error: 'You are already the highest bidder.', code: 'ALREADY_LEADING' });
+    }
+    let charged = 0;
+    if (!a.entrants.includes(user.userId)) {
+      const fee = Number(rules().auctionEntryFeeCoins) || 0;
+      const charge = spend(user.userId, fee, 'رسوم دخول مزاد', l.id);
+      if (!charge) return insufficient(res, fee, user.userId);
+      charged = charge.coins;
+      a.entrants.push(user.userId);
+    }
+    const previousLeader = a.leaderId;
+    const bid = { id: id('B'), userId: user.userId, name: user.name || 'مزايد', amount: Math.round(amount), at: iso() };
+    store.bids[l.id] = store.bids[l.id] || [];
+    store.bids[l.id].push(bid);
+    a.currentBid = bid.amount;
+    a.leaderId = user.userId;
+    a.bidCount += 1;
+    // تمديد تلقائي إذا جاءت المزايدة في آخر دقيقتين لمنع القنص.
+    if (Date.parse(a.endsAt) - now() < 2 * 60 * 1000) a.endsAt = iso(now() + 2 * 60 * 1000);
+    notify({
+      title: `مزايدة جديدة على «${l.title}»`,
+      body: `أعلى سعر الآن ${bid.amount} ريال`,
+      audience: l.userId,
+      kind: 'auction',
+      ref: l.id,
+    });
+    if (previousLeader && previousLeader !== user.userId) {
+      notify({
+        title: 'تم تجاوز مزايدتك',
+        body: `«${l.title}» — أعلى سعر الآن ${bid.amount} ريال`,
+        audience: previousLeader,
+        kind: 'auction',
+        ref: l.id,
+      });
+    }
+    saveStore(store);
+    res.json({
+      ok: true,
+      listing: publicListing(l, user.userId),
+      charged,
+      balance: ledgerFor(user.userId).balance,
+    });
+  });
+
+  // ───────────────────────────── المحادثات ─────────────────────────────
+
+  function threadView(t, me) {
+    const other = me === t.buyerId ? t.sellerId : t.buyerId;
+    const last = t.messages[t.messages.length - 1] || null;
+    const listing = store.listings[t.listingId];
+    return {
+      id: t.id,
+      listingId: t.listingId,
+      listingTitle: listing ? listing.title : t.listingTitle,
+      imageUrl: listing ? listing.imageUrl : '',
+      otherName: (store.users[other] && store.users[other].name) || 'مستخدم حراج',
+      iAmSeller: me === t.sellerId,
+      lastMessage: last ? { text: last.text, at: last.at, mine: last.from === me } : null,
+      unread: t.messages.filter((m) => m.from !== me && !(m.readBy || []).includes(me)).length,
+      updatedAt: t.updatedAt,
+    };
+  }
+
+  function myThread(req, res) {
+    const t = store.chats[str(req.params.id, 64)];
+    const me = req.user.userId;
+    if (!t || (t.buyerId !== me && t.sellerId !== me)) {
+      res.status(404).json({ error: 'Chat not found.', code: 'NOT_FOUND' });
+      return null;
+    }
+    return t;
+  }
+
+  function pushMessage(t, from, text, location) {
+    const msg = { id: id('M'), from, text, at: iso(), readBy: [from] };
+    if (location) msg.location = location;
+    t.messages.push(msg);
+    if (t.messages.length > MAX_MESSAGES_PER_THREAD) t.messages.splice(0, t.messages.length - MAX_MESSAGES_PER_THREAD);
+    t.updatedAt = msg.at;
+    const to = from === t.buyerId ? t.sellerId : t.buyerId;
+    const fromName = (store.users[from] && store.users[from].name) || 'مستخدم';
+    notify({ title: `رسالة من ${fromName}`, body: text.slice(0, 120), audience: to, kind: 'chat', ref: t.id });
+    return msg;
+  }
+
+  app.get('/api/chats', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const list = Object.values(store.chats)
+      .filter((t) => t.buyerId === me || t.sellerId === me)
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      .slice(0, 200)
+      .map((t) => threadView(t, me));
+    res.json({ ok: true, chats: list });
+  });
+
+  app.post('/api/chats', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const l = store.listings[str(req.body && req.body.listingId, 64)];
+    const text = str(req.body && req.body.text, 1000);
+    if (!l || l.status === 'deleted' || l.status === 'hidden') {
+      return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
+    }
+    if (l.userId === me) return res.status(400).json({ error: 'This is your own listing.', code: 'INVALID_INPUT' });
+    if (!text) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
+    const threadId = 'C' + crypto.createHash('sha256').update(`${l.id}|${me}`).digest('hex').slice(0, 20);
+    let t = store.chats[threadId];
+    if (!t) {
+      t = {
+        id: threadId,
+        listingId: l.id,
+        listingTitle: l.title,
+        buyerId: me,
+        sellerId: l.userId,
+        createdAt: iso(),
+        updatedAt: iso(),
+        messages: [],
+      };
+      store.chats[threadId] = t;
+    }
+    const msg = pushMessage(t, me, text, geo(req.body && req.body.location));
+    saveStore(store);
+    res.status(201).json({ ok: true, chat: threadView(t, me), message: { ...msg, mine: true } });
+  });
+
+  app.get('/api/chats/:id/messages', requireAppKey, requireUser, (req, res) => {
+    const t = myThread(req, res);
+    if (!t) return;
+    const me = req.user.userId;
+    let changed = false;
+    for (const m of t.messages) {
+      if (m.from !== me && !(m.readBy || []).includes(me)) {
+        m.readBy = [...(m.readBy || []), me];
+        changed = true;
+      }
+    }
+    if (changed) saveStore(store);
+    res.json({
+      ok: true,
+      chat: threadView(t, me),
+      messages: t.messages.slice(-200).map((m) => ({
+        id: m.id,
+        text: m.text,
+        at: m.at,
+        mine: m.from === me,
+        location: m.location || null,
+      })),
+    });
+  });
+
+  app.post('/api/chats/:id/messages', requireAppKey, requireUser, (req, res) => {
+    const t = myThread(req, res);
+    if (!t) return;
+    const text = str(req.body && req.body.text, 1000);
+    if (!text) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
+    const msg = pushMessage(t, req.user.userId, text, geo(req.body && req.body.location));
+    saveStore(store);
+    res.status(201).json({ ok: true, message: { id: msg.id, text: msg.text, at: msg.at, mine: true, location: msg.location || null } });
+  });
+
+  // ─────────────────────────── توثيق الهوية ───────────────────────────
+
+  function kycView(k) {
+    return k
+      ? { status: k.status, docType: k.docType, maskedId: k.maskedId, submittedAt: k.submittedAt, note: k.note || '' }
+      : { status: 'unverified' };
+  }
+
+  app.get('/api/kyc/me', requireAppKey, requireUser, (req, res) => {
+    res.json({ ok: true, kyc: kycView(store.kyc[req.user.userId]) });
+  });
+
+  app.post('/api/kyc', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const docType = KYC_DOCS.includes(req.body && req.body.docType) ? req.body.docType : null;
+    const idNumber = str(req.body && req.body.idNumber, 30).replace(/\s+/g, '');
+    if (!docType) return res.status(400).json({ error: 'Invalid document type.', code: 'INVALID_INPUT' });
+    if (!/^[A-Za-z0-9]{6,20}$/.test(idNumber)) {
+      return res.status(400).json({ error: 'Invalid document number.', code: 'INVALID_INPUT' });
+    }
+    const current = store.kyc[me];
+    if (current && current.status === 'verified') {
+      return res.status(409).json({ error: 'Already verified.', code: 'CONFLICT' });
+    }
+    // لا يُحفظ رقم الهوية كاملاً: بصمة مشفرة + آخر 4 خانات فقط.
+    store.kyc[me] = {
+      userId: me,
+      docType,
+      idHash: crypto.createHmac('sha256', typeof kycSecret === 'function' ? kycSecret() : String(kycSecret || '')).update(idNumber.toUpperCase()).digest('hex'),
+      maskedId: '•'.repeat(Math.max(idNumber.length - 4, 2)) + idNumber.slice(-4),
+      status: 'pending',
+      submittedAt: iso(),
+      note: '',
+    };
+    saveStore(store);
+    res.status(201).json({ ok: true, kyc: kycView(store.kyc[me]) });
+  });
+
+  app.get('/api/admin/kyc', requirePerm('kyc.review'), (req, res) => {
+    const status = str(req.query.status, 16) || 'pending';
+    const list = Object.values(store.kyc)
+      .filter((k) => status === 'all' || k.status === status)
+      .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))
+      .slice(0, 500)
+      .map((k) => {
+        const u = store.users[k.userId] || {};
+        const duplicate = Object.values(store.kyc).some(
+          (o) => o.userId !== k.userId && o.idHash === k.idHash && o.status === 'verified',
+        );
+        return { ...kycView(k), userId: k.userId, name: u.name || '', phone: u.phone || '', duplicate };
+      });
+    res.json({ ok: true, items: list });
+  });
+
+  app.patch('/api/admin/kyc/:userId', requirePerm('kyc.review'), (req, res) => {
+    const k = store.kyc[str(req.params.userId, 64)];
+    if (!k) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    const status = req.body && req.body.status;
+    if (!['verified', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+    }
+    k.status = status;
+    k.note = str(req.body && req.body.note, 200);
+    k.reviewedAt = iso();
+    k.reviewedBy = req.admin.username;
+    notify({
+      title: status === 'verified' ? 'تم توثيق هويتك ✅' : 'تعذر توثيق هويتك',
+      body: status === 'verified' ? 'أصبح حسابك موثقاً ويظهر شعار التوثيق على إعلاناتك.' : k.note || 'أعد إرسال بيانات صحيحة.',
+      audience: k.userId,
+      kind: 'kyc',
+    });
+    audit(req, `kyc.${status}`, { userId: k.userId });
+    saveStore(store);
+    res.json({ ok: true, kyc: kycView(k) });
+  });
+
+  // ─────────────────────── إدارة الإعلانات ───────────────────────
+
+  app.get('/api/admin/listings', requirePerm('listings.manage'), (req, res) => {
+    const status = str(req.query.status, 16) || 'active';
+    const q = str(req.query.q, 80).toLowerCase();
+    const list = Object.values(store.listings)
+      .filter((l) => (status === 'all' ? l.status !== 'deleted' : l.status === status))
+      .filter((l) => !q || `${l.title} ${l.sellerName} ${l.id}`.toLowerCase().includes(q))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, 500)
+      .map((l) => ({
+        ...publicListing(l),
+        rawStatus: l.status,
+        adminNote: l.adminNote || '',
+        phone: (store.users[l.userId] || {}).phone || '',
+      }));
+    res.json({ ok: true, total: list.length, listings: list });
+  });
+
+  app.patch('/api/admin/listings/:id', requirePerm('listings.manage'), (req, res) => {
+    const l = store.listings[str(req.params.id, 64)];
+    if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    const body = req.body || {};
+    const before = l.status;
+    if (body.status !== undefined) {
+      if (!['active', 'hidden'].includes(body.status)) {
+        return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+      }
+      l.status = body.status;
+    }
+    if (body.featuredDays !== undefined) {
+      const days = num(body.featuredDays, 0, 365);
+      if (days === null) return res.status(400).json({ error: 'Invalid featuredDays.', code: 'INVALID_INPUT' });
+      l.featuredUntil = days === 0 ? null : iso(now() + days * 86400000);
+    }
+    if (body.adminNote !== undefined) l.adminNote = str(body.adminNote, 300);
+    l.updatedAt = iso();
+    if (before !== l.status && l.status === 'hidden') {
+      notify({
+        title: `تم إخفاء إعلانك «${l.title}»`,
+        body: l.adminNote || 'تواصل مع الدعم لمعرفة السبب.',
+        audience: l.userId,
+        kind: 'listing',
+        ref: l.id,
+      });
+    }
+    audit(req, 'listing.update', { id: l.id, status: l.status, featuredUntil: l.featuredUntil });
+    saveStore(store);
+    res.json({ ok: true, listing: { ...publicListing(l), rawStatus: l.status, adminNote: l.adminNote || '' } });
+  });
+
+  return { isVerified };
+}
+
+module.exports = { registerMarketplaceRoutes, CONDITIONS, KYC_DOCS };

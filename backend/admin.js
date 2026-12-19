@@ -26,6 +26,8 @@ const PERMISSIONS = {
   'notifications.send': 'إرسال الإشعارات',
   'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
   'audit.view': 'عرض سجل العمليات',
+  'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
+  'kyc.review': 'مراجعة توثيق الهوية',
 };
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
@@ -34,12 +36,20 @@ const ROLE_TEMPLATES = {
   manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => p !== 'admins.manage') },
   support: {
     label: 'دعم فني',
-    permissions: ['dashboard.view', 'users.view', 'requests.view', 'requests.manage', 'notifications.send'],
+    permissions: [
+      'dashboard.view',
+      'users.view',
+      'requests.view',
+      'requests.manage',
+      'notifications.send',
+      'listings.manage',
+      'kyc.review',
+    ],
   },
   finance: { label: 'مالية', permissions: ['dashboard.view', 'users.view', 'payments.view', 'coins.grant'] },
   content: {
     label: 'محتوى وتسويق',
-    permissions: ['dashboard.view', 'content.edit', 'appearance.edit', 'notifications.send'],
+    permissions: ['dashboard.view', 'content.edit', 'appearance.edit', 'notifications.send', 'listings.manage'],
   },
   custom: { label: 'مخصص', permissions: [] },
 };
@@ -61,6 +71,7 @@ const DEFAULT_APP_CONFIG = {
   maintenanceMode: false,
   maintenanceMessage: '',
   announcement: '',
+  welcomeBonusCoins: 50,
 };
 
 const DEFAULT_APPEARANCE = {
@@ -514,7 +525,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     for (const g of store.grants) {
       if (g.userId !== userId) continue;
       const coins = Number(g.coins) || 0;
-      if (g.type === 'REVOKE' || g.type === 'ADMIN_DEDUCT') balance -= Math.abs(coins);
+      if (g.type === 'REVOKE' || g.type === 'ADMIN_DEDUCT' || g.type === 'SPEND') balance -= Math.abs(coins);
       else {
         balance += coins;
         credited += coins;
@@ -689,6 +700,13 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
         next[key] = body[key];
       }
+    }
+    if (body.welcomeBonusCoins !== undefined) {
+      const v = num(body.welcomeBonusCoins, 0, 100000);
+      if (v === null || !Number.isInteger(v)) {
+        return res.status(400).json({ error: 'welcomeBonusCoins must be 0–100000.', code: 'INVALID_CONFIG' });
+      }
+      next.welcomeBonusCoins = v;
     }
     if (body.maintenanceMessage !== undefined) next.maintenanceMessage = str(body.maintenanceMessage, 300);
     if (body.announcement !== undefined) next.announcement = str(body.announcement, 300);
@@ -1009,11 +1027,49 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, entries: store.auditLog.slice(-500).reverse() });
   });
 
-  return { requirePerm, requireUser, audit, notify };
+  /// يمنح هدية الترحيب مرة واحدة لكل مستخدم جديد.
+  function welcomeBonus(userId) {
+    const coins = Number(store.appConfig.welcomeBonusCoins) || 0;
+    if (coins <= 0 || store.grants.some((g) => g.userId === userId && g.type === 'WELCOME')) return;
+    store.grants.push({
+      id: 'g' + crypto.randomBytes(8).toString('hex'),
+      type: 'WELCOME',
+      source: 'system',
+      userId,
+      coins,
+      reason: 'هدية الترحيب',
+      recordedAt: new Date().toISOString(),
+    });
+  }
+
+  /// يخصم عملات من محفظة المستخدم على السيرفر. يعيد null عند نقص الرصيد.
+  function spend(userId, coins, reason, ref = null) {
+    const amount = Math.max(0, Math.round(Number(coins) || 0));
+    if (amount === 0) return { id: null, coins: 0 };
+    if (ledgerFor(userId).balance < amount) return null;
+    const entry = {
+      id: 'g' + crypto.randomBytes(8).toString('hex'),
+      type: 'SPEND',
+      source: 'app',
+      userId,
+      coins: amount,
+      reason: str(reason, 200),
+      ref,
+      recordedAt: new Date().toISOString(),
+    };
+    store.grants.push(entry);
+    return entry;
+  }
+
+  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus };
 }
 
 module.exports = {
   registerAdminAndRequestRoutes,
+  str,
+  num,
+  geo,
+  httpsUrl,
   DEFAULT_APP_CONFIG,
   DEFAULT_APPEARANCE,
   DEFAULT_CONTENT,

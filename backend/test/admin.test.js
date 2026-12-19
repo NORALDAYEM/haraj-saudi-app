@@ -96,8 +96,10 @@ test('coin grants appear in the user wallet', async () => {
   assert.equal(g.status, 200);
   await call('POST', '/api/admin/grants', { userId, coins: -50 }, auth);
   const wallet = await (await call('GET', '/api/wallet', undefined, { Authorization: `Bearer ${userToken}` })).json();
-  assert.equal(wallet.balance, 100);
-  assert.equal(wallet.transactions.length, 2);
+  // 50 هدية ترحيب + 150 منحة - 50 خصم
+  assert.equal(wallet.balance, 150);
+  assert.equal(wallet.transactions.length, 3);
+  assert.ok(wallet.transactions.some((t) => t.type === 'WELCOME'));
 });
 
 test('shipping requests flow from user to admin and back', async () => {

@@ -12,6 +12,7 @@ const {
   DEFAULT_APPEARANCE,
   DEFAULT_CONTENT,
 } = require('./admin');
+const { registerMarketplaceRoutes } = require('./marketplace');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PAYPAL_MODE = (process.env.PAYPAL_MODE || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox';
@@ -42,6 +43,7 @@ const DEFAULT_PRICING_RULES = {
   featuredAdCostCoins: 40,
   adDurationDays: 30,
   featuredDurationDays: 7,
+  bumpCostCoins: 5,
 };
 
 function createDefaultStore() {
@@ -168,6 +170,13 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   isConfigured,
   smsProvider,
   paypalMode: PAYPAL_MODE,
+});
+registerMarketplaceRoutes(app, {
+  store,
+  saveStore,
+  requireAppKey,
+  adminApi,
+  kycSecret: () => SESSION_SECRET,
 });
 
 function safeEqual(provided, expected) {
@@ -411,6 +420,7 @@ app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) =
         ['featuredAdCostCoins', 0, 100000],
         ['adDurationDays', 1, 365],
         ['featuredDurationDays', 1, 365],
+        ['bumpCostCoins', 0, 100000],
       ];
       for (const [field, min, max] of fields) {
         if (body.pricingRules[field] !== undefined) {
@@ -1145,6 +1155,7 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
       createdAt: existing.createdAt || nowIso,
       verifiedAt: nowIso,
     };
+    if (!existing.createdAt) adminApi.welcomeBonus(userId);
     saveStore(store);
     const token = signToken({
       uid: userId,
