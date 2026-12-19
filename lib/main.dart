@@ -30,7 +30,7 @@ Future<void> main() async {
     return true;
   };
   // في نسخة الإصدار نعرض رسالة لطيفة بدل الشاشة الحمراء.
-  if (kReleaseMode) {
+  if (const bool.fromEnvironment('dart.vm.product')) {
     ErrorWidget.builder = (_) => const _FriendlyErrorBox();
   }
 
