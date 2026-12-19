@@ -12,6 +12,7 @@ import 'core/api_client.dart';
 import 'core/countries.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
+import 'core/local_notify.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -39,6 +40,9 @@ export 'core/market_models.dart';
 export 'core/orders.dart';
 export 'theme/app_theme.dart';
 
+/// مفتاح التنقل العام (لفتح صفحة عند الضغط على إشعار الجوال).
+final appNavigatorKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -61,6 +65,13 @@ Future<void> main() async {
   await store.init();
   final state = HarajState();
   await state.attachStore(store);
+  await LocalNotify.instance.init();
+  LocalNotify.instance.onTap = (_) {
+    final nav = appNavigatorKey.currentState;
+    if (nav != null && state.isLoggedIn) {
+      nav.push(MaterialPageRoute(builder: (_) => NotificationsPage(state)));
+    }
+  };
   runApp(HarajSaudiApp(state: state));
 }
 
@@ -118,6 +129,7 @@ class _Keys {
   static const remoteConfig = 'remote_config';
   static const installId = 'install_id';
   static const liveTracking = 'live_tracking';
+  static const lastPushedAt = 'last_pushed_at';
   static const themeChosen = 'theme_chosen_by_user';
   static const listingsCache = 'listings_cache';
 }
@@ -1275,6 +1287,7 @@ class HarajState extends ChangeNotifier {
       maxVideoMB = intOf('maxVideoMB', maxVideoMB);
       maxVideoSeconds = intOf('maxVideoSeconds', maxVideoSeconds);
       if (cfg['passwordLogin'] is bool) passwordLogin = cfg['passwordLogin'] as bool;
+      if (cfg['notificationSound'] is bool) notifySound = cfg['notificationSound'] as bool;
       if (cfg['enableLiveTracking'] is bool) {
         enableLiveTracking = cfg['enableLiveTracking'] as bool;
         if (!enableLiveTracking && liveTracking) unawaited(stopLiveTracking());
@@ -1844,13 +1857,15 @@ class HarajState extends ChangeNotifier {
     return list is List ? list.map(ChatMessage.fromJson).whereType<ChatMessage>().toList() : const [];
   }
 
-  Future<ChatMessage> sendChatMessage(String threadId, String text, {GeoPoint? location}) async {
+  Future<ChatMessage> sendChatMessage(String threadId, String text,
+      {GeoPoint? location, ChatAttachment? attachment}) async {
     _requireLiveSession();
     final clean = text.trim();
-    if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك أولاً.');
+    if (clean.isEmpty && attachment == null) throw const AppValidationException('اكتب رسالتك أولاً.');
     final data = await api.post('/api/chats/${Uri.encodeComponent(threadId)}/messages', {
       'text': clean,
       if (location != null) 'location': location.toJson(),
+      if (attachment != null) 'attachment': attachment.toJson(),
     });
     final m = ChatMessage.fromJson(data['message']);
     if (m == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -1912,8 +1927,43 @@ class HarajState extends ChangeNotifier {
           ..clear()
           ..addAll(list.map(AppNotification.fromJson).whereType<AppNotification>());
         notifyListeners();
+        unawaited(_pushNewToPhone());
       }
     } catch (_) {}
+  }
+
+  // ── إشعارات الجوال المنبثقة ──
+  DateTime? _lastPushedAt;
+  bool notifySound = true;
+  String notificationIconUrl = '';
+
+  Future<void> _pushNewToPhone() async {
+    final last = _lastPushedAt;
+    final newest = notifications.isEmpty
+        ? DateTime.now()
+        : notifications.map((n) => n.at).reduce((a, b) => a.isAfter(b) ? a : b);
+    if (last == null) {
+      // أول تشغيل: لا نُغرق الجوال بالإشعارات القديمة.
+      _lastPushedAt = newest;
+      notifyListeners();
+      return;
+    }
+    final fresh = notifications.where((n) => n.at.isAfter(last)).toList()..sort((a, b) => a.at.compareTo(b.at));
+    if (fresh.isEmpty) return;
+    _lastPushedAt = newest;
+    notifyListeners();
+    for (final n in fresh.length > 3 ? fresh.sublist(fresh.length - 3) : fresh) {
+      await LocalNotify.instance.show(
+        id: n.id.hashCode & 0x7fffffff,
+        title: n.title,
+        body: n.body,
+        imageUrl: n.imageUrl,
+        largeIconUrl: logoUrl.isNotEmpty ? logoUrl : notificationIconUrl,
+        payload: '${n.kind}|${n.ref ?? ''}',
+        sound: notifySound,
+        color: brandPrimary ?? const Color(0xFF059669),
+      );
+    }
   }
 
   void markNotificationsSeen() {
@@ -1971,8 +2021,18 @@ class HarajState extends ChangeNotifier {
     _applyBadges(await api.patch('/api/badges/me', {'hidden': ids.toList()}));
   }
 
+  String phoneVisibility = 'nobody';
+
+  Future<void> setPhoneVisibility(String v) async {
+    _requireLiveSession();
+    await api.patch('/api/me/profile', {'phoneVisibility': v});
+    phoneVisibility = v;
+    notifyListeners();
+  }
+
   void _applyMyProfile(PublicProfile p) {
     if (p.name.isNotEmpty) userName = p.name;
+    phoneVisibility = p.phoneVisibility;
     avatarUrl = p.avatarUrl;
     coverUrl = p.coverUrl;
     bio = p.bio;
@@ -1999,6 +2059,16 @@ class HarajState extends ChangeNotifier {
       throw const AppValidationException('الصورة كبيرة جداً (الحد 1.5 ميجا).');
     }
     final data = await api.postBytes(private ? '/api/uploads?purpose=kyc' : '/api/uploads', bytes, contentType);
+    final url = data['url']?.toString() ?? '';
+    if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
+    return url;
+  }
+
+  /// يرفع رسالة صوتية (M4A) ويعيد رابطها.
+  Future<String> uploadAudio(List<int> bytes) async {
+    _requireLiveSession();
+    if (bytes.length > 5 * 1024 * 1024) throw const AppValidationException('الرسالة الصوتية طويلة جداً.');
+    final data = await api.postBytes('/api/uploads/audio', bytes, 'audio/mp4');
     final url = data['url']?.toString() ?? '';
     if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return url;
@@ -2120,6 +2190,7 @@ class HarajState extends ChangeNotifier {
     hasPassword = store.getBool(_Keys.hasPassword) ?? false;
     installId = store.getString(_Keys.installId) ?? '';
     liveTracking = store.getBool(_Keys.liveTracking) ?? false;
+    _lastPushedAt = DateTime.tryParse(store.getString(_Keys.lastPushedAt) ?? '');
     if (installId.isEmpty) {
       final r = Random.secure();
       installId = List.generate(32, (_) => '0123456789abcdef'[r.nextInt(16)]).join();
@@ -2202,6 +2273,7 @@ class HarajState extends ChangeNotifier {
       _Keys.hasPassword: hasPassword,
       _Keys.installId: installId,
       _Keys.liveTracking: liveTracking,
+      _Keys.lastPushedAt: _lastPushedAt?.toIso8601String(),
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
       _Keys.avatarPath: avatarPath,
@@ -2716,6 +2788,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       builder: (context, _) {
         final preset = state.themePreset;
         return MaterialApp(
+          navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
           title: state.appName,
           locale: const Locale('ar', 'SA'),

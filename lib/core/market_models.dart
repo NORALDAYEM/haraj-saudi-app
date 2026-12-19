@@ -140,12 +140,31 @@ class ChatThread {
   }
 }
 
+/// مرفق رسالة: صورة أو فيديو أو مقطع صوتي.
+class ChatAttachment {
+  final String type; // image | video | audio
+  final String url;
+  final int? durationSec;
+  const ChatAttachment(this.type, this.url, {this.durationSec});
+
+  static ChatAttachment? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final type = raw['type']?.toString() ?? '';
+    final url = raw['url']?.toString() ?? '';
+    if (!const ['image', 'video', 'audio'].contains(type) || !url.startsWith('https://')) return null;
+    return ChatAttachment(type, url, durationSec: (raw['durationSec'] as num?)?.toInt());
+  }
+
+  Map<String, dynamic> toJson() => {'type': type, 'url': url, if (durationSec != null) 'durationSec': durationSec};
+}
+
 class ChatMessage {
   final String id;
   final String text;
   final DateTime at;
   final bool mine;
   final GeoPoint? location;
+  final ChatAttachment? attachment;
 
   const ChatMessage({
     required this.id,
@@ -153,6 +172,7 @@ class ChatMessage {
     required this.at,
     required this.mine,
     this.location,
+    this.attachment,
   });
 
   static ChatMessage? fromJson(Object? raw) {
@@ -165,6 +185,7 @@ class ChatMessage {
       at: _date(raw['at']) ?? DateTime.now(),
       mine: raw['mine'] == true,
       location: GeoPoint.fromJson(raw['location']),
+      attachment: ChatAttachment.fromJson(raw['attachment']),
     );
   }
 }
@@ -176,6 +197,7 @@ class AppNotification {
   final String kind;
   final String? ref;
   final DateTime at;
+  final String imageUrl;
 
   const AppNotification({
     required this.id,
@@ -184,6 +206,7 @@ class AppNotification {
     required this.kind,
     required this.at,
     this.ref,
+    this.imageUrl = '',
   });
 
   static AppNotification? fromJson(Object? raw) {
@@ -197,6 +220,7 @@ class AppNotification {
       kind: raw['kind']?.toString() ?? 'admin',
       ref: raw['ref']?.toString(),
       at: _date(raw['createdAt']) ?? DateTime.now(),
+      imageUrl: raw['imageUrl']?.toString() ?? '',
     );
   }
 }
@@ -239,6 +263,8 @@ class PublicProfile {
   final List<BadgeInfo> badges;
   final int tier;
   final bool staff;
+  final String phone;
+  final String phoneVisibility;
 
   const PublicProfile({
     required this.id,
@@ -258,6 +284,8 @@ class PublicProfile {
     this.badges = const [],
     this.tier = 0,
     this.staff = false,
+    this.phone = '',
+    this.phoneVisibility = 'nobody',
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -283,6 +311,8 @@ class PublicProfile {
       badges: BadgeInfo.listFrom(raw['badges']),
       tier: n('tier').clamp(0, 4),
       staff: raw['staff'] == true,
+      phone: raw['phone']?.toString() ?? '',
+      phoneVisibility: raw['phoneVisibility']?.toString() ?? 'nobody',
     );
   }
 }

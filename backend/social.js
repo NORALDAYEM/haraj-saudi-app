@@ -129,6 +129,25 @@ function registerSocialRoutes(app, deps) {
     return Object.values(store.listings || {}).filter((l) => l.userId === uid && l.status === 'sold').length;
   }
 
+  // من يرى رقم الجوال: nobody | everyone | followers | contacts (من تحادثهم).
+  const PHONE_VIS = ['nobody', 'everyone', 'followers', 'contacts'];
+  function canSeePhone(u, viewerId) {
+    if (!viewerId) return u.phoneVisibility === 'everyone';
+    if (viewerId === u.userId) return true;
+    switch (u.phoneVisibility) {
+      case 'everyone':
+        return true;
+      case 'followers':
+        return followingOf(viewerId).includes(u.userId);
+      case 'contacts':
+        return Object.values(store.chats || {}).some(
+          (t) => (t.buyerId === viewerId && t.sellerId === u.userId) || (t.sellerId === viewerId && t.buyerId === u.userId),
+        );
+      default:
+        return false;
+    }
+  }
+
   function profileView(uid, viewerId) {
     const u = store.users[uid];
     if (!u || u.banned) return null;
@@ -149,6 +168,8 @@ function registerSocialRoutes(app, deps) {
       isMe: viewerId === uid,
       isFollowing: Boolean(viewerId && followingOf(viewerId).includes(uid)),
       ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
+      phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
+      phone: canSeePhone(u, viewerId) ? u.phone : undefined,
     };
   }
 
@@ -168,6 +189,12 @@ function registerSocialRoutes(app, deps) {
   app.patch('/api/me/profile', requireAppKey, requireUser, (req, res) => {
     const u = store.users[req.user.userId];
     const body = req.body || {};
+    if (body.phoneVisibility !== undefined) {
+      if (!PHONE_VIS.includes(body.phoneVisibility)) {
+        return res.status(400).json({ error: 'Invalid phone visibility.', code: 'INVALID_INPUT' });
+      }
+      u.phoneVisibility = body.phoneVisibility;
+    }
     if (body.name !== undefined) {
       const name = str(body.name, 40);
       if (name.length < 2) return res.status(400).json({ error: 'Name is too short.', code: 'INVALID_INPUT' });
@@ -296,6 +323,32 @@ function registerSocialRoutes(app, deps) {
         const id = crypto.randomBytes(16).toString('hex');
         await storage.putImage(id, 'admin', mime, buf);
         res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime, bytes: buf.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // رسائل صوتية للدردشة (AAC/M4A من مسجّل الجوال) حتى 5 ميجا.
+  app.post(
+    '/api/uploads/audio',
+    requireAppKey,
+    requireUser,
+    express.raw({ type: ['audio/mp4', 'audio/m4a', 'audio/aac', 'audio/x-m4a', 'application/octet-stream'], limit: 5 * 1024 * 1024 }),
+    async (req, res, next) => {
+      try {
+        const buf = req.body;
+        if (!Buffer.isBuffer(buf) || buf.length < 12 || buf.slice(4, 8).toString('ascii') !== 'ftyp') {
+          return res.status(415).json({ error: 'Only M4A/AAC voice notes.', code: 'UNSUPPORTED_MEDIA' });
+        }
+        const me = req.user.userId;
+        const key = `${me}|${new Date().toISOString().slice(0, 10)}`;
+        const count = uploadsToday.get(key) || 0;
+        if (count >= MAX_UPLOADS_PER_DAY) return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
+        uploadsToday.set(key, count + 1);
+        const id = crypto.randomBytes(16).toString('hex');
+        await storage.putImage(id, me, 'audio/mp4', buf);
+        res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime: 'audio/mp4', bytes: buf.length });
       } catch (err) {
         next(err);
       }

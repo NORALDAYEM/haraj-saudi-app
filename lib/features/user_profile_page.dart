@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
@@ -452,6 +453,20 @@ class _UserProfilePageState extends State<UserProfilePage> {
                     : () => Navigator.push(context,
                         stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: false))),
                 actions: [
+                  if (pr != null && !pr.isMe && pr.phone.isNotEmpty) ...[
+                    IconButton.filledTonal(
+                      tooltip: 'اتصال',
+                      onPressed: () => launchUrl(Uri(scheme: 'tel', path: pr.phone)),
+                      icon: const Icon(Icons.call_rounded),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: 'واتساب',
+                      onPressed: () => launchUrl(Uri.parse('https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}'),
+                          mode: LaunchMode.externalApplication),
+                      icon: const Icon(Icons.chat_rounded),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   if (pr != null && !pr.isMe)
                     FilledButton.icon(
                       style: FilledButton.styleFrom(

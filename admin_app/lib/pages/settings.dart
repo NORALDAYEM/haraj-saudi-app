@@ -64,6 +64,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     'enablePayPal': 'تفعيل الشحن عبر PayPal',
     'enableShipping': 'تفعيل طلب عربيات الشحن',
     'enableLiveTracking': 'إتاحة خيار «مشاركة موقعي المباشر» للمستخدمين',
+    'notificationSound': 'نغمة حراج الخاصة مع إشعارات الجوال',
     'requireKycToBid': 'اشتراط توثيق الهوية للمزايدة',
     'maintenanceMode': 'وضع الصيانة (إيقاف التطبيق مؤقتاً)',
   };

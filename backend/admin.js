@@ -74,6 +74,7 @@ const DEFAULT_APP_CONFIG = {
   enablePayPal: true,
   enableShipping: true,
   enableLiveTracking: true,
+  notificationSound: true,
   requireKycToBid: false,
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -271,7 +272,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
   }
 
-  function notify({ title, body, audience = 'all', kind = 'admin', ref = null, by = 'system' }) {
+  function notify({ title, body, audience = 'all', kind = 'admin', ref = null, by = 'system', imageUrl = '' }) {
     store.notifications.push({
       id: 'n' + crypto.randomBytes(8).toString('hex'),
       title: str(title, 120),
@@ -280,6 +281,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       kind,
       ref,
       by,
+      imageUrl: /^https:\/\//.test(String(imageUrl || '')) ? String(imageUrl).slice(0, 300) : '',
       createdAt: new Date().toISOString(),
     });
     if (store.notifications.length > 5000) store.notifications.splice(0, store.notifications.length - 5000);
@@ -861,7 +863,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
     const body = req.body || {};
     const next = { ...store.appConfig };
-    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled', 'enableLiveTracking']) {
+    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled', 'enableLiveTracking', 'notificationSound']) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
           return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });
@@ -1104,7 +1106,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (audience !== 'all' && !store.users[audience]) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
-    notify({ title, body, audience, kind: 'admin', by: req.admin.username });
+    const imageUrl = String((req.body && req.body.imageUrl) || '').trim();
+    if (imageUrl && !MEDIA_URL.test(imageUrl)) {
+      return res.status(400).json({ error: 'Upload the notification image first.', code: 'MEDIA_REQUIRED' });
+    }
+    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl });
     audit(req, 'notifications.send', { title, audience });
     saveStore(store);
     res.json({ ok: true, notification: store.notifications[store.notifications.length - 1] });

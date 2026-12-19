@@ -444,6 +444,7 @@ function registerMarketplaceRoutes(app, deps) {
       audience: l.userId,
       kind: 'auction',
       ref: l.id,
+      imageUrl: l.imageUrl || '',
     });
     if (previousLeader && previousLeader !== user.userId) {
       notify({
@@ -452,6 +453,7 @@ function registerMarketplaceRoutes(app, deps) {
         audience: previousLeader,
         kind: 'auction',
         ref: l.id,
+        imageUrl: l.imageUrl || '',
       });
     }
     saveStore(store);
@@ -478,7 +480,9 @@ function registerMarketplaceRoutes(app, deps) {
       iAmSeller: me === t.sellerId,
       listingActive: Boolean(listing && isLive(listing)),
       listingStatus: listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',
-      lastMessage: last ? { text: last.text, at: last.at, mine: last.from === me } : null,
+      lastMessage: last
+        ? { text: last.text || (last.attachment ? attachmentLabel[last.attachment.type] : ''), at: last.at, mine: last.from === me }
+        : null,
       unread: t.messages.filter((m) => m.from !== me && !(m.readBy || []).includes(me)).length,
       updatedAt: t.updatedAt,
     };
@@ -494,15 +498,37 @@ function registerMarketplaceRoutes(app, deps) {
     return t;
   }
 
-  function pushMessage(t, from, text, location) {
+  // مرفق الدردشة: صورة أو فيديو أو مقطع صوتي مرفوع على السيرفر نفسه.
+  const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
+  function attachmentFrom(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const type = ['image', 'video', 'audio'].includes(raw.type) ? raw.type : null;
+    const url = String(raw.url || '');
+    if (!type || !MEDIA_URL.test(url)) return undefined;
+    const out = { type, url };
+    const dur = Number(raw.durationSec);
+    if (Number.isFinite(dur) && dur > 0 && dur < 3600) out.durationSec = Math.round(dur);
+    return out;
+  }
+  const attachmentLabel = { image: '📷 صورة', video: '🎬 فيديو', audio: '🎤 رسالة صوتية' };
+
+  function pushMessage(t, from, text, location, attachment) {
     const msg = { id: id('M'), from, text, at: iso(), readBy: [from] };
     if (location) msg.location = location;
+    if (attachment) msg.attachment = attachment;
     t.messages.push(msg);
     if (t.messages.length > MAX_MESSAGES_PER_THREAD) t.messages.splice(0, t.messages.length - MAX_MESSAGES_PER_THREAD);
     t.updatedAt = msg.at;
     const to = from === t.buyerId ? t.sellerId : t.buyerId;
     const fromName = (store.users[from] && store.users[from].name) || 'مستخدم';
-    notify({ title: `رسالة من ${fromName}`, body: text.slice(0, 120), audience: to, kind: 'chat', ref: t.id });
+    notify({
+      title: `رسالة من ${fromName}`,
+      body: (text || (attachment ? attachmentLabel[attachment.type] : '')).slice(0, 120),
+      audience: to,
+      kind: 'chat',
+      ref: t.id,
+      imageUrl: attachment && attachment.type === 'image' ? attachment.url : '',
+    });
     return msg;
   }
 
@@ -566,6 +592,7 @@ function registerMarketplaceRoutes(app, deps) {
         at: m.at,
         mine: m.from === me,
         location: m.location || null,
+        attachment: m.attachment || null,
       })),
     });
   });
@@ -574,10 +601,17 @@ function registerMarketplaceRoutes(app, deps) {
     const t = myThread(req, res);
     if (!t) return;
     const text = str(req.body && req.body.text, 1000);
-    if (!text) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
-    const msg = pushMessage(t, req.user.userId, text, geo(req.body && req.body.location));
+    const attachment = attachmentFrom(req.body && req.body.attachment);
+    if (attachment === undefined) {
+      return res.status(400).json({ error: 'Upload the file first.', code: 'MEDIA_REQUIRED' });
+    }
+    if (!text && !attachment) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
+    const msg = pushMessage(t, req.user.userId, text, geo(req.body && req.body.location), attachment);
     saveStore(store);
-    res.status(201).json({ ok: true, message: { id: msg.id, text: msg.text, at: msg.at, mine: true, location: msg.location || null } });
+    res.status(201).json({
+      ok: true,
+      message: { id: msg.id, text: msg.text, at: msg.at, mine: true, location: msg.location || null, attachment: msg.attachment || null },
+    });
   });
 
   // ─────────────────────────── توثيق الهوية ───────────────────────────

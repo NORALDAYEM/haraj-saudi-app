@@ -54,6 +54,48 @@ Future<void> changeProfileImage(BuildContext context, HarajState st, {required b
 }
 
 /// تعديل الاسم والنبذة.
+const _phoneVis = {
+  'nobody': ('لا أحد (مخفي)', Icons.visibility_off_rounded),
+  'contacts': ('من أتحدث معهم فقط', Icons.forum_rounded),
+  'followers': ('متابعيني فقط', Icons.group_rounded),
+  'everyone': ('الجميع', Icons.public_rounded),
+};
+
+String phoneVisibilityLabel(String v) => (_phoneVis[v] ?? _phoneVis['nobody']!).$1;
+
+Future<void> choosePhoneVisibility(BuildContext context, HarajState st) async {
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 6),
+            child: Text('من يرى رقم جوالي؟', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          for (final e in _phoneVis.entries)
+            ListTile(
+              leading: Icon(e.value.$2),
+              title: Text(e.value.$1),
+              trailing: st.phoneVisibility == e.key ? Icon(Icons.check_circle_rounded, color: ctx.palette.success) : null,
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (picked == null || picked == st.phoneVisibility) return;
+  try {
+    await st.setPhoneVisibility(picked);
+    if (context.mounted) showAppSnack(context, 'تم الحفظ: ${phoneVisibilityLabel(picked)}');
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+  }
+}
+
 /// تفعيل أو إيقاف مشاركة الموقع المباشر بموافقة واضحة من المستخدم.
 Future<void> toggleLiveTracking(BuildContext context, HarajState st, bool on) async {
   if (!on) {
@@ -345,6 +387,16 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(
                             context, stateRoute(st, () => KycPage(st))),
                       ),
+                      if (st.liveMode && !st.isGuest) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.phone_locked_rounded),
+                          title: const Text('من يرى رقم جوالي'),
+                          subtitle: Text(phoneVisibilityLabel(st.phoneVisibility)),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => choosePhoneVisibility(context, st),
+                        ),
+                      ],
                       if (st.liveMode && st.enableLiveTracking && !st.isGuest) ...[
                         const Divider(height: 1),
                         SwitchListTile(

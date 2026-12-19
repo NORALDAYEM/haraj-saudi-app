@@ -196,3 +196,43 @@ test('live location sharing: opt-in, throttled, visible to admins only, can stop
   const after = await call('GET', '/api/admin/live-locations', undefined, admin);
   assert.ok(!after.data.users.some((x) => x.userId === u.userId));
 });
+
+test('phone visibility: hidden by default, everyone, followers, contacts', async () => {
+  const owner = await loginUser('+966551000091', 'صاحب الرقم');
+  const viewer = await loginUser('+966551000092', 'زائر');
+  const view = async (token) => (await call('GET', `/api/users/${owner.userId}`, undefined, token)).data.profile;
+  assert.equal((await view(viewer.token)).phone, undefined, 'hidden by default');
+  assert.equal((await view(owner.token)).phone, '+966551000091');
+  assert.equal((await view(owner.token)).phoneVisibility, 'nobody');
+  assert.equal((await call('PATCH', '/api/me/profile', { phoneVisibility: 'all' }, owner.token)).status, 400);
+  await call('PATCH', '/api/me/profile', { phoneVisibility: 'everyone' }, owner.token);
+  assert.equal((await view(viewer.token)).phone, '+966551000091');
+  assert.equal((await view()).phone, '+966551000091');
+  await call('PATCH', '/api/me/profile', { phoneVisibility: 'followers' }, owner.token);
+  assert.equal((await view(viewer.token)).phone, undefined);
+  await call('POST', `/api/users/${owner.userId}/follow`, {}, viewer.token);
+  assert.equal((await view(viewer.token)).phone, '+966551000091');
+  await call('PATCH', '/api/me/profile', { phoneVisibility: 'contacts' }, owner.token);
+  assert.equal((await view(viewer.token)).phone, undefined, 'no chat yet');
+});
+
+test('voice notes upload: m4a only', async () => {
+  const u = await loginUser('+966551000093', 'صوت');
+  const m4a = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypM4A '), Buffer.alloc(200, 1)]);
+  const bad = await fetch(`${base}/api/uploads/audio`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'audio/mp4', 'x-app-key': 'app-key', Authorization: `Bearer ${u.token}` },
+    body: Buffer.alloc(100, 1),
+  });
+  assert.equal(bad.status, 415);
+  const ok = await (
+    await fetch(`${base}/api/uploads/audio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/mp4', 'x-app-key': 'app-key', Authorization: `Bearer ${u.token}` },
+      body: m4a,
+    })
+  ).json();
+  assert.match(ok.url, /\/api\/media\/[a-f0-9]{32}$/);
+  const res = await fetch(`${base}/api/media/${ok.id}`);
+  assert.equal(res.headers.get('content-type'), 'audio/mp4');
+});

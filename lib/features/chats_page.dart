@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
+import 'chat_media.dart';
 import 'location_gate.dart';
 import 'requests_pages.dart';
+import 'ui_kit.dart';
 
 String _clock(DateTime t) {
   final now = DateTime.now();
@@ -236,6 +239,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   bool _sending = false;
   String? _error;
   Timer? _poll;
+  final VoiceRecorder _voice = VoiceRecorder();
+  Timer? _recTick;
+  bool _recording = false;
 
   @override
   void initState() {
@@ -249,6 +255,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   @override
   void dispose() {
     _poll?.cancel();
+    _recTick?.cancel();
+    _voice.dispose();
     textCtrl.dispose();
     scrollCtrl.dispose();
     super.dispose();
@@ -296,6 +304,109 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       }
       if (location == null) textCtrl.clear();
       await _load(silent: true);
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  bool _needThread() {
+    if (threadId != null) return false;
+    showAppSnack(context, 'اكتب أول رسالة نصية لبدء المحادثة، ثم أرسل الصور والصوت', error: true);
+    return true;
+  }
+
+  Future<void> _sendAttachment(ChatAttachment a) async {
+    final id = threadId;
+    if (id == null) return;
+    await widget.st.sendChatMessage(id, '', attachment: a);
+    await _load(silent: true);
+  }
+
+  Future<void> _pickMedia() async {
+    if (_needThread()) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('صورة من المعرض'), onTap: () => Navigator.pop(ctx, 'gallery')),
+            ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('التقاط صورة'), onTap: () => Navigator.pop(ctx, 'camera')),
+            ListTile(leading: const Icon(Icons.video_library_rounded), title: const Text('فيديو من المعرض'), onTap: () => Navigator.pop(ctx, 'video')),
+            ListTile(leading: const Icon(Icons.videocam_rounded), title: const Text('تصوير فيديو'), onTap: () => Navigator.pop(ctx, 'record')),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      final picker = ImagePicker();
+      if (choice == 'gallery' || choice == 'camera') {
+        final f = await picker.pickImage(
+          source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+          maxWidth: 1400,
+          maxHeight: 1400,
+          imageQuality: 80,
+        );
+        if (f == null) return;
+        final bytes = await f.readAsBytes();
+        final url = await widget.st.uploadImage(bytes, contentType: imageMimeOf(bytes));
+        await _sendAttachment(ChatAttachment('image', url));
+      } else {
+        final f = await picker.pickVideo(
+          source: choice == 'record' ? ImageSource.camera : ImageSource.gallery,
+          maxDuration: const Duration(seconds: 60),
+        );
+        if (f == null) return;
+        final url = await widget.st.uploadVideo(await f.readAsBytes());
+        await _sendAttachment(ChatAttachment('video', url));
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _startVoice() async {
+    if (_needThread()) return;
+    try {
+      final ok = await _voice.start();
+      if (!ok) {
+        if (mounted) showAppSnack(context, 'اسمح للتطبيق باستخدام الميكروفون من الإعدادات', error: true);
+        return;
+      }
+      setState(() => _recording = true);
+      _recTick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {});
+        if (_voice.elapsed.inSeconds >= 120) _finishVoice();
+      });
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'تعذر بدء التسجيل', error: true);
+    }
+  }
+
+  Future<void> _finishVoice({bool cancel = false}) async {
+    _recTick?.cancel();
+    setState(() => _recording = false);
+    if (cancel) {
+      await _voice.cancel();
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final r = await _voice.stop();
+      if (r == null) {
+        if (mounted) showAppSnack(context, 'التسجيل قصير جداً', error: true);
+        return;
+      }
+      final url = await widget.st.uploadAudio(r.$1);
+      await _sendAttachment(ChatAttachment('audio', url, durationSec: r.$2));
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
     } finally {
@@ -361,7 +472,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(m.text, style: TextStyle(color: m.mine ? Colors.white : p.ink)),
+                                  if (m.attachment != null) AttachmentView(a: m.attachment!, mine: m.mine),
+                                  if (m.text.isNotEmpty)
+                                    Text(m.text, style: TextStyle(color: m.mine ? Colors.white : p.ink)),
                                   if (m.location != null)
                                     TextButton.icon(
                                       style: TextButton.styleFrom(
@@ -386,12 +499,36 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-              child: Row(
+              child: _recording
+                  ? Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'إلغاء',
+                          onPressed: () => _finishVoice(cancel: true),
+                          icon: Icon(Icons.delete_outline_rounded, color: p.danger),
+                        ),
+                        Icon(Icons.fiber_manual_record_rounded, color: p.danger, size: 14),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'جاري التسجيل ${_voice.elapsed.inMinutes}:${(_voice.elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
+                            style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton.filled(onPressed: () => _finishVoice(), icon: const Icon(Icons.send_rounded)),
+                      ],
+                    )
+                  : Row(
                 children: [
                   IconButton(
                     tooltip: 'مشاركة موقعي',
                     onPressed: _sending ? null : _shareLocation,
                     icon: Icon(Icons.my_location_rounded, color: p.primary),
+                  ),
+                  IconButton(
+                    tooltip: 'صورة أو فيديو',
+                    onPressed: _sending ? null : _pickMedia,
+                    icon: Icon(Icons.attach_file_rounded, color: p.primary),
                   ),
                   Expanded(
                     child: TextField(
@@ -404,7 +541,11 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                       decoration: const InputDecoration(hintText: 'اكتب رسالة...', counterText: ''),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: 'رسالة صوتية',
+                    onPressed: _sending ? null : _startVoice,
+                    icon: Icon(Icons.mic_rounded, color: p.primary),
+                  ),
                   IconButton.filled(
                     onPressed: _sending ? null : _send,
                     icon: _sending
