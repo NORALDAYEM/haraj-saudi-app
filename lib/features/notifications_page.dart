@@ -52,6 +52,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'request' => Icons.local_shipping_rounded,
         'follow' => Icons.person_add_alt_1_rounded,
         'support' => Icons.support_agent_rounded,
+        'badge' => Icons.military_tech_rounded,
         _ => Icons.campaign_rounded,
       };
 

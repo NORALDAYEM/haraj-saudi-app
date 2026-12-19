@@ -17,6 +17,7 @@ const {
 } = require('./admin');
 const { createKeyStore } = require('./keys');
 const { registerOpsRoutes } = require('./ops');
+const { registerBadgeRoutes } = require('./badges');
 const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
@@ -205,7 +206,9 @@ const marketplace = registerMarketplaceRoutes(app, {
   kycSecret: () => SESSION_SECRET,
 });
 registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi });
+const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
 registerSocialRoutes(app, {
+  badges,
   store,
   saveStore,
   requireAppKey,

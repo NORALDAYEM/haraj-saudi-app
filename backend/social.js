@@ -10,7 +10,7 @@ const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, isVerified } = deps;
+  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges } = deps;
   const { requireUser, optionalUser, notify, adminWithPerm } = adminApi;
 
   // ── معلومات الجهاز والموقع (تظهر للإدارة فقط في صفحة المستخدم) ──
@@ -88,13 +88,15 @@ function registerSocialRoutes(app, deps) {
       sold: soldListings(uid),
       isMe: viewerId === uid,
       isFollowing: Boolean(viewerId && followingOf(viewerId).includes(uid)),
+      ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
     };
   }
 
   function miniView(uid) {
     const u = store.users[uid];
     if (!u || u.banned) return null;
-    return { id: uid, name: u.name || 'مستخدم حراج', avatarUrl: u.avatarUrl || '', verified: isVerified(uid) };
+    const t = badges ? badges.profileTier(uid) : {};
+    return { id: uid, name: u.name || 'مستخدم حراج', avatarUrl: u.avatarUrl || '', verified: isVerified(uid), tier: t.tier || 0, staff: Boolean(t.staff) };
   }
 
   // ─────────────────────────── الملف الشخصي ───────────────────────────

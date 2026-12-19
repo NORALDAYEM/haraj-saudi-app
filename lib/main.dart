@@ -1449,7 +1449,7 @@ class HarajState extends ChangeNotifier {
         }
       }
       await refreshWallet();
-      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus()]);
+      await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus(), fetchMyBadges()]);
       unawaited(reportDevice());
       lastSyncAt = DateTime.now();
       notifyListeners();
@@ -1865,6 +1865,35 @@ class HarajState extends ChangeNotifier {
   /// صورة شخصية قابلة للعرض: رابط السيرفر أو الملف المحلي.
   String get avatarSource => avatarUrl.isNotEmpty ? avatarUrl : (avatarPath ?? '');
   String get coverSource => coverUrl.isNotEmpty ? coverUrl : coverPath;
+
+  // أوسمتي ومستوى حسابي.
+  List<BadgeInfo> myBadges = const [];
+  int myTier = 0;
+  bool myStaff = false;
+  bool myVerified = false;
+
+  Future<void> fetchMyBadges() async {
+    if (!canSyncWithServer) return;
+    try {
+      _applyBadges(await api.get('/api/badges/me'));
+    } catch (_) {}
+  }
+
+  void _applyBadges(Map<String, dynamic> data) {
+    myBadges = BadgeInfo.listFrom(data['badges']);
+    myTier = ((data['tier'] as num?)?.toInt() ?? 0).clamp(0, 4);
+    myStaff = data['staff'] == true;
+    myVerified = data['verified'] == true;
+    notifyListeners();
+  }
+
+  /// إخفاء أو إظهار وسام من ملفي.
+  Future<void> setBadgeHidden(String id, bool hidden) async {
+    _requireLiveSession();
+    final ids = {for (final b in myBadges) if (b.hidden) b.id};
+    hidden ? ids.add(id) : ids.remove(id);
+    _applyBadges(await api.patch('/api/badges/me', {'hidden': ids.toList()}));
+  }
 
   void _applyMyProfile(PublicProfile p) {
     if (p.name.isNotEmpty) userName = p.name;
@@ -2432,6 +2461,9 @@ class HarajState extends ChangeNotifier {
     sessionToken = null;
     hasPassword = false;
     _passwordKnown = false;
+    myBadges = const [];
+    myTier = 0;
+    myStaff = false;
     passwordResetPending = false;
     if (liveMode) {
       // بيانات الحساب كلها من السيرفر: تُمسح من الجهاز عند الخروج.

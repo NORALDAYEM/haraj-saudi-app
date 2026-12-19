@@ -236,6 +236,9 @@ class PublicProfile {
   final int sold;
   final bool isMe;
   final bool isFollowing;
+  final List<BadgeInfo> badges;
+  final int tier;
+  final bool staff;
 
   const PublicProfile({
     required this.id,
@@ -252,6 +255,9 @@ class PublicProfile {
     this.sold = 0,
     this.isMe = false,
     this.isFollowing = false,
+    this.badges = const [],
+    this.tier = 0,
+    this.staff = false,
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -274,8 +280,70 @@ class PublicProfile {
       sold: n('sold'),
       isMe: raw['isMe'] == true,
       isFollowing: raw['isFollowing'] == true,
+      badges: BadgeInfo.listFrom(raw['badges']),
+      tier: n('tier').clamp(0, 4),
+      staff: raw['staff'] == true,
     );
   }
+}
+
+/// وسام/شارة المستخدم ومستواها (0 برونزي .. 3 ماسي).
+class BadgeInfo {
+  final String id;
+  final String name;
+  final String description;
+  final String kind; // auto | manual | staff
+  final int level;
+  final int maxLevel;
+  final String levelName;
+  final String color;
+  final String icon;
+  final String iconUrl;
+  final int? value;
+  final int? next;
+  final bool hidden;
+
+  const BadgeInfo({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.kind = 'auto',
+    this.level = 0,
+    this.maxLevel = 3,
+    this.levelName = '',
+    this.color = '#F5B942',
+    this.icon = 'award',
+    this.iconUrl = '',
+    this.value,
+    this.next,
+    this.hidden = false,
+  });
+
+  bool get isStaff => kind == 'staff';
+
+  static BadgeInfo? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return BadgeInfo(
+      id: id,
+      name: raw['name']?.toString() ?? '',
+      description: raw['description']?.toString() ?? '',
+      kind: raw['kind']?.toString() ?? 'auto',
+      level: (raw['level'] as num?)?.toInt() ?? 0,
+      maxLevel: (raw['maxLevel'] as num?)?.toInt() ?? 3,
+      levelName: raw['levelName']?.toString() ?? '',
+      color: raw['color']?.toString() ?? '#F5B942',
+      icon: raw['icon']?.toString() ?? 'award',
+      iconUrl: raw['iconUrl']?.toString() ?? '',
+      value: (raw['value'] as num?)?.toInt(),
+      next: (raw['next'] as num?)?.toInt(),
+      hidden: raw['hidden'] == true,
+    );
+  }
+
+  static List<BadgeInfo> listFrom(Object? raw) =>
+      raw is List ? raw.map(BadgeInfo.fromJson).whereType<BadgeInfo>().toList() : const [];
 }
 
 /// مستخدم مختصر في قوائم المتابعين.

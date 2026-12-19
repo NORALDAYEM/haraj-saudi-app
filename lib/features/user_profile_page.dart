@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import 'badges_ui.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
 
@@ -24,6 +25,10 @@ class ProfileHero extends StatelessWidget {
   final VoidCallback? onFollowers;
   final VoidCallback? onFollowing;
   final List<Widget> actions;
+  final int tier;
+  final bool staff;
+  final List<BadgeInfo> badges;
+  final void Function(BadgeInfo)? onBadgeTap;
 
   const ProfileHero({
     super.key,
@@ -42,6 +47,10 @@ class ProfileHero extends StatelessWidget {
     this.onFollowers,
     this.onFollowing,
     this.actions = const [],
+    this.tier = 0,
+    this.staff = false,
+    this.badges = const [],
+    this.onBadgeTap,
   });
 
   @override
@@ -102,7 +111,7 @@ class ProfileHero extends StatelessWidget {
                 bottom: 0,
                 child: Stack(
                   children: [
-                    AppAvatar(source: avatar, name: name, radius: 46, ring: true),
+                    TierAvatar(source: avatar, name: name, radius: 46, tier: tier, staff: staff, verified: verified),
                     if (onEditAvatar != null)
                       Positioned(
                         top: 2,
@@ -144,9 +153,9 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
                   ),
-                  if (verified) ...[
+                  if (tier > 0 || staff) ...[
                     const SizedBox(width: 6),
-                    Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 22),
+                    _TierChip(tier: tier, staff: staff),
                   ],
 if (onEditProfile != null) ...[
   const SizedBox(width: 6),
@@ -201,7 +210,50 @@ Container(width: 1, height: 28, color: p.border),
             ],
           ),
         ),
+        if (onBadgeTap != null ? badges.isNotEmpty : badges.any((b) => !b.hidden)) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            child: Row(
+              children: [
+                Icon(Icons.military_tech_rounded, color: p.gold, size: 20),
+                const SizedBox(width: 6),
+                Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+              ],
+            ),
+          ),
+          BadgesStrip(badges: badges, onTap: onBadgeTap, showHidden: onBadgeTap != null),
+        ],
       ],
+    );
+  }
+}
+
+/// شارة مستوى الحساب بجانب الاسم.
+class _TierChip extends StatelessWidget {
+  final int tier;
+  final bool staff;
+  const _TierChip({required this.tier, required this.staff});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = tierColors(tier, staff);
+    const labels = ['', 'برونزي', 'فضي', 'ذهبي', 'ماسي'];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: colors.take(3).toList()),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: colors[1].withValues(alpha: 0.4), blurRadius: 8)],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(staff ? Icons.shield_rounded : Icons.workspace_premium_rounded, size: 13, color: Colors.black87),
+          const SizedBox(width: 3),
+          Text(staff ? 'الإدارة' : labels[tier.clamp(0, 4)],
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.black87)),
+        ],
+      ),
     );
   }
 }
@@ -388,6 +440,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 following: pr?.following ?? 0,
                 listings: pr?.listings ?? listings.length,
                 sold: pr?.sold ?? 0,
+                tier: pr?.tier ?? 0,
+                staff: pr?.staff ?? false,
+                badges: pr?.badges ?? const [],
                 onFollowers: pr == null
                     ? null
                     : () => Navigator.push(context,
