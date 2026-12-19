@@ -14,8 +14,26 @@ delete process.env.TWILIO_ACCOUNT_SID;
 const realFetch = global.fetch;
 const twilioCalls = [];
 const textbeeCalls = [];
+const infobipCalls = [];
 global.fetch = async (url, options) => {
   const u = String(url);
+  if (u.includes('infobip.test')) {
+    infobipCalls.push({ url: u, headers: options.headers, body: JSON.parse(options.body) });
+    const rejected = infobipCalls[infobipCalls.length - 1].body.messages[0].destinations[0].to === '966559999999';
+    return new Response(
+      JSON.stringify({
+        messages: [
+          {
+            to: 'x',
+            status: rejected
+              ? { groupName: 'REJECTED', name: 'REJECTED_DESTINATION_NOT_REGISTERED' }
+              : { groupName: 'PENDING', name: 'PENDING_ACCEPTED' },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
   if (u.includes('api.textbee.dev')) {
     textbeeCalls.push({ url: u, headers: options.headers, body: JSON.parse(options.body) });
     return new Response(JSON.stringify({ data: { success: true } }), {
@@ -176,5 +194,32 @@ test('textbee provider sends our own code from the Android gateway', async () =>
   } finally {
     delete process.env.TEXTBEE_API_KEY;
     delete process.env.TEXTBEE_DEVICE_ID;
+  }
+});
+
+test('infobip provider sends our code and reports rejected numbers', async () => {
+  process.env.INFOBIP_API_KEY = 'ib-key';
+  process.env.INFOBIP_BASE_URL = 'abc123.infobip.test/';
+  try {
+    const health = await realFetch(base + '/health');
+    assert.equal((await health.json()).smsProvider, 'infobip');
+
+    const sent = await post('/api/auth/otp/send', { phone: '+96550012345' });
+    assert.equal(sent.status, 200);
+    const call = infobipCalls[infobipCalls.length - 1];
+    assert.equal(call.url, 'https://abc123.infobip.test/sms/2/text/advanced');
+    assert.equal(call.headers.Authorization, 'App ib-key');
+    assert.equal(call.body.messages[0].destinations[0].to, '96550012345');
+    assert.equal(call.body.messages[0].from, 'InfoSMS');
+    const code = call.body.messages[0].text.match(/\d{6}/)[0];
+    const ok = await post('/api/auth/otp/verify', { phone: '+96550012345', code });
+    assert.equal(ok.status, 200);
+
+    const rejected = await post('/api/auth/otp/send', { phone: '+966559999999' });
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).code, 'INVALID_PHONE');
+  } finally {
+    delete process.env.INFOBIP_API_KEY;
+    delete process.env.INFOBIP_BASE_URL;
   }
 });

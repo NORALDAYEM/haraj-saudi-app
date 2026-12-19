@@ -784,9 +784,19 @@ function textbeeConfig() {
   return apiKey ? { apiKey, deviceId } : null;
 }
 
+// Infobip: إرسال SMS عبر حسابك في Infobip (التجربة المجانية للأرقام الموثّقة فقط)
+function infobipConfig() {
+  const apiKey = process.env.INFOBIP_API_KEY || '';
+  const rawBase = (process.env.INFOBIP_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (!apiKey || !rawBase) return null;
+  const baseUrl = /^https?:\/\//i.test(rawBase) ? rawBase : `https://${rawBase}`;
+  return { apiKey, baseUrl, sender: process.env.INFOBIP_SENDER || 'InfoSMS' };
+}
+
 function otpDevMode() {
   return (
     !twilioConfig() &&
+    !infobipConfig() &&
     !textbeeConfig() &&
     String(process.env.OTP_DEV_MODE || '').toLowerCase() === 'true'
   );
@@ -794,9 +804,45 @@ function otpDevMode() {
 
 function smsProvider() {
   if (twilioConfig()) return 'twilio';
+  if (infobipConfig()) return 'infobip';
   if (textbeeConfig()) return 'textbee';
   if (otpDevMode()) return 'dev';
   return 'none';
+}
+
+async function sendInfobipSms(to, message) {
+  const cfg = infobipConfig();
+  const res = await timedFetch(
+    `${cfg.baseUrl}/sms/2/text/advanced`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `App ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        messages: [{ destinations: [{ to: to.replace(/^\+/, '') }], from: cfg.sender, text: message }],
+      }),
+    },
+    'SMS'
+  );
+  const data = await readJsonSafe(res);
+  const status =
+    data && Array.isArray(data.messages) && data.messages[0] && data.messages[0].status
+      ? data.messages[0].status
+      : null;
+  // groupName REJECTED يعني رفض الرسالة (مثلاً رقم غير موثّق في التجربة المجانية)
+  if (!res.ok || (status && status.groupName === 'REJECTED')) {
+    console.error('Infobip send failed:', res.status, status && status.name);
+    if (res.status === 429) {
+      throw new HttpError(429, 'OTP_TOO_MANY_SENDS', 'SMS rate limit reached.');
+    }
+    if (status && /DESTINATION|NOT_ALLOWED|INVALID/i.test(String(status.name))) {
+      throw new HttpError(400, 'INVALID_PHONE', 'This number cannot receive SMS from this account.');
+    }
+    throw new HttpError(502, 'SMS_SEND_FAILED', 'Failed to send verification SMS.');
+  }
 }
 
 async function sendTextbeeSms(to, message) {
@@ -939,11 +985,11 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
     } else {
       // رمز يولّده السيرفر نفسه (textbee أو الوضع التجريبي)
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-      if (provider === 'textbee') {
-        await sendTextbeeSms(
-          e164,
-          `رمز التحقق في حراج السعودية: ${code}\nلا تشاركه مع أحد. صالح 10 دقائق.`
-        );
+      const smsText = `رمز التحقق في حراج السعودية: ${code}\nلا تشاركه مع أحد. صالح 10 دقائق.`;
+      if (provider === 'infobip') {
+        await sendInfobipSms(e164, smsText);
+      } else if (provider === 'textbee') {
+        await sendTextbeeSms(e164, smsText);
       } else {
         devCode = code;
         console.log(`[OTP_DEV_MODE] code for ${e164}: ${code}`);
