@@ -15,6 +15,9 @@ dependencies:
   haraj_saudi_app:
     path: ../
   url_launcher: ^6.3.1
+  # لوحة الإدارة الكاملة لدخول المشرفين من نفس التطبيق.
+  haraj_admin:
+    path: ../admin_app
 
 dev_dependencies:
   flutter_test:

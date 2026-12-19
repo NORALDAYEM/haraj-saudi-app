@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:haraj_admin/main.dart' show AdminPortal, kDefaultBackendUrl;
+import 'package:haraj_admin/session.dart';
 import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
 import 'package:haraj_saudi_app/core/live_tracker.dart';
 import 'package:haraj_saudi_app/core/local_notify.dart';
@@ -28,6 +30,10 @@ Future<void> main() async {
     ..appTitleOverride = 'حراج أعمال';
   await st.attachStore(store);
   await LocalNotify.instance.init();
+  // المشرفون والمسؤولون يدخلون لوحة الإدارة الكاملة من نفس التطبيق.
+  final admin = AdminSession(defaultBaseUrl: kDefaultBackendUrl);
+  await admin.restore();
+  st.staffLogin = (ctx) => Navigator.push(ctx, MaterialPageRoute(builder: (_) => AdminPortal(session: admin)));
   final ps = PartnerState(st);
   runApp(PartnerApp(st: st, ps: ps));
 }
@@ -38,6 +44,7 @@ const _typeIcons = {
   'furniture_showroom': Icons.chair_rounded,
   'real_estate': Icons.apartment_rounded,
   'hotel': Icons.hotel_rounded,
+  'merchant': Icons.store_mall_directory_rounded,
   'apartment_owner': Icons.house_rounded,
 };
 
@@ -858,6 +865,12 @@ class _AccountTab extends StatelessWidget {
                 title: const Text('الدعم الفني'),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupportChatPage(st))),
               ),
+              if (st.staffLogin != null)
+                ListTile(
+                  leading: const Icon(Icons.admin_panel_settings_rounded),
+                  title: const Text('لوحة الإدارة (للمشرفين)'),
+                  onTap: () => st.staffLogin!(context),
+                ),
               ListTile(
                 leading: Icon(Icons.logout_rounded, color: p.danger),
                 title: Text('تسجيل الخروج', style: TextStyle(color: p.danger)),

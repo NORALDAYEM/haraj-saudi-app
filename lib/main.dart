@@ -576,6 +576,9 @@ class HarajState extends ChangeNotifier {
   bool allowGuest = true;
   String appTitleOverride = '';
   String get displayAppName => appTitleOverride.isNotEmpty ? appTitleOverride : appName;
+
+  /// دخول المشرفين والإدارة (يظهر في شاشة الدخول لتطبيق حراج أعمال فقط).
+  void Function(BuildContext context)? staffLogin;
   bool liveTracking = false;
   DateTime? liveTrackingLastSent;
   final LiveTracker _tracker = LiveTracker();

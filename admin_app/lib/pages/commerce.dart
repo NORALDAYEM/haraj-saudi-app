@@ -434,6 +434,7 @@ class _PartnersPageState extends State<PartnersPage> {
     'furniture_showroom': Icons.chair_rounded,
     'real_estate': Icons.apartment_rounded,
     'hotel': Icons.hotel_rounded,
+    'merchant': Icons.store_mall_directory_rounded,
     'apartment_owner': Icons.house_rounded,
   };
   String _status = 'pending';
@@ -497,6 +498,7 @@ class _PartnersPageState extends State<PartnersPage> {
                       'furniture_showroom': 'معارض أثاث',
                       'real_estate': 'مكاتب عقار',
                       'hotel': 'فنادق',
+                      'merchant': 'تجار',
                       'apartment_owner': 'أصحاب شقق',
                     }[t]!),
                     selected: _type == t,

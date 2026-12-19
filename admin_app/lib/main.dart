@@ -471,3 +471,20 @@ class _AdminShellState extends State<AdminShell> {
     );
   }
 }
+
+/// لوحة الإدارة كاملة داخل تطبيق آخر (حراج أعمال): دخول المشرفين والمسؤولين.
+class AdminPortal extends StatelessWidget {
+  final AdminSession session;
+  const AdminPortal({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: buildAdminTheme(),
+      child: ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
+      ),
+    );
+  }
+}

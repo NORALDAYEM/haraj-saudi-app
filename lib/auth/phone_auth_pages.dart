@@ -370,6 +370,13 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ],
                               const SizedBox(height: 10),
+                              if (widget.st.staffLogin != null)
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                                  onPressed: () => widget.st.staffLogin!(context),
+                                  icon: const Icon(Icons.admin_panel_settings_rounded),
+                                  label: const Text('دخول المشرفين والإدارة'),
+                                ),
                               if (widget.st.shows('login.guest') && widget.st.allowGuest)
                               OutlinedButton(
                                 onPressed:

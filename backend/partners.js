@@ -24,6 +24,10 @@ const PARTNER_TYPES = {
     label: 'فندق أو شقق فندقية',
     docs: { commercial_register: 'السجل التجاري', tourism_license: 'ترخيص السياحة', id_photo: 'هوية المالك' },
   },
+  merchant: {
+    label: 'تاجر',
+    docs: { commercial_register: 'السجل التجاري أو وثيقة العمل الحر', id_photo: 'الهوية' },
+  },
   apartment_owner: {
     label: 'صاحب شقق',
     docs: { id_photo: 'الهوية', ownership_deed: 'صك الملكية أو عقد الإيجار' },
