@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+
+import '../session.dart';
+import '../ui.dart';
+
+class DashboardPage extends StatelessWidget {
+  final AdminSession session;
+  const DashboardPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/overview'),
+      builder: (context, d, reload) {
+        final users = asMap(d['users']);
+        final payments = d['payments'] is Map<String, dynamic> ? asMap(d['payments']) : null;
+        final coins = asMap(d['coins']);
+        final req = asMap(d['requests']);
+        final sys = asMap(d['system']);
+        final cfg = asMap(d['appConfig']);
+        final audit = asMapList(d['recentAudit']);
+        final width = MediaQuery.of(context).size.width;
+        final cols = width > 1100 ? 4 : (width > 700 ? 3 : 2);
+
+        Widget grid(List<Widget> tiles) => GridView.count(
+              crossAxisCount: cols,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.35,
+              children: tiles,
+            );
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (cfg['maintenanceMode'] == true)
+              Card(
+                color: AdminColors.gold.withValues(alpha: 0.15),
+                child: const ListTile(
+                  leading: Icon(Icons.construction_rounded, color: AdminColors.gold),
+                  title: Text('التطبيق في وضع الصيانة الآن'),
+                  subtitle: Text('المستخدمون لا يستطيعون التصفح حتى تُلغيه من الإعدادات.'),
+                ),
+              ),
+            const SectionHeader('المستخدمون'),
+            grid([
+              StatTile(
+                  label: 'إجمالي المستخدمين',
+                  value: fmtNum(users['total']),
+                  icon: Icons.groups_rounded),
+              StatTile(
+                  label: 'جدد آخر 7 أيام',
+                  value: fmtNum(users['newLast7Days']),
+                  icon: Icons.person_add_alt_1_rounded,
+                  color: AdminColors.info),
+              StatTile(
+                  label: 'محظورون',
+                  value: fmtNum(users['banned']),
+                  icon: Icons.block_rounded,
+                  color: AdminColors.danger),
+            ]),
+            if (payments != null) ...[
+              const SectionHeader('المدفوعات'),
+              grid([
+                StatTile(
+                    label: 'الإيرادات (USD)',
+                    value: '\$${fmtNum(payments['revenueUsd'])}',
+                    icon: Icons.payments_rounded,
+                    color: AdminColors.gold),
+                StatTile(
+                    label: 'عمليات مكتملة',
+                    value: fmtNum(payments['completed']),
+                    icon: Icons.check_circle_rounded),
+                StatTile(
+                    label: 'عملات مُباعة',
+                    value: fmtNum(payments['coinsSold']),
+                    icon: Icons.monetization_on_rounded,
+                    color: AdminColors.gold),
+                StatTile(
+                    label: 'مستردة أو ملغاة',
+                    value: fmtNum(payments['refundedOrReversed']),
+                    icon: Icons.undo_rounded,
+                    color: AdminColors.danger),
+              ]),
+            ],
+            const SectionHeader('الطلبات والعملات'),
+            grid([
+              StatTile(
+                  label: 'طلبات شراء مفتوحة',
+                  value: fmtNum(req['purchaseOpen']),
+                  hint: 'من ${fmtNum(req['purchaseTotal'])}',
+                  icon: Icons.shopping_bag_rounded,
+                  color: AdminColors.info),
+              StatTile(
+                  label: 'طلبات شحن نشطة',
+                  value: fmtNum(req['shippingOpen']),
+                  hint: 'من ${fmtNum(req['shippingTotal'])}',
+                  icon: Icons.local_shipping_rounded),
+              StatTile(
+                  label: 'عملات ممنوحة',
+                  value: fmtNum(coins['adminGranted']),
+                  icon: Icons.card_giftcard_rounded,
+                  color: AdminColors.gold),
+              StatTile(
+                  label: 'عملات مخصومة',
+                  value: fmtNum(coins['adminDeducted']),
+                  icon: Icons.remove_circle_outline_rounded,
+                  color: AdminColors.danger),
+            ]),
+            const SectionHeader('حالة النظام'),
+            Card(
+              child: Column(
+                children: [
+                  _sysRow('PayPal', sys['paypalConfigured'] == true
+                      ? 'مفعّل (${sys['paypalMode']})'
+                      : 'غير مضبوط', sys['paypalConfigured'] == true),
+                  const Divider(),
+                  _sysRow('مزود رسائل التحقق', switch (sys['smsProvider']) {
+                    'twilio' => 'Twilio',
+                    'infobip' => 'Infobip',
+                    'textbee' => 'textbee',
+                    'dev' => 'وضع تجريبي',
+                    _ => 'غير مفعّل',
+                  }, sys['smsProvider'] != 'none' && sys['smsProvider'] != 'dev'),
+                  const Divider(),
+                  _sysRow('مدة التشغيل',
+                      '${((sys['uptimeSec'] as num? ?? 0) / 3600).toStringAsFixed(1)} ساعة', true),
+                  const Divider(),
+                  _sysRow('حسابات المسؤولين', fmtNum(sys['admins']), true),
+                ],
+              ),
+            ),
+            if (audit.isNotEmpty) ...[
+              const SectionHeader('آخر العمليات'),
+              Card(
+                child: Column(
+                  children: audit
+                      .map((e) => ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.history_rounded),
+                            title: Text(auditLabel(e['action']?.toString() ?? '')),
+                            subtitle: Text('${e['by']} • ${fmtDate(e['at'])}'),
+                          ))
+                      .toList(),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _sysRow(String label, String value, bool ok) => ListTile(
+        dense: true,
+        leading: Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+            color: ok ? AdminColors.primary : AdminColors.gold),
+        title: Text(label),
+        trailing: Text(value, style: const TextStyle(color: AdminColors.muted)),
+      );
+}
+
+String auditLabel(String action) => switch (action) {
+      'admin.login' => 'تسجيل دخول مسؤول',
+      'admin.password.change' => 'تغيير كلمة المرور',
+      'admins.create' => 'إضافة مسؤول',
+      'admins.update' => 'تعديل مسؤول',
+      'admins.delete' => 'حذف مسؤول',
+      'user.ban' => 'حظر مستخدم',
+      'user.unban' => 'فك حظر مستخدم',
+      'coins.grant' => 'منح عملات',
+      'coins.deduct' => 'خصم عملات',
+      'app-config.update' => 'تعديل إعدادات التطبيق',
+      'appearance.update' => 'تعديل المظهر',
+      'content.update' => 'تعديل المحتوى',
+      'notifications.send' => 'إرسال إشعار',
+      'request.shipping.update' => 'تحديث طلب شحن',
+      'request.purchase.update' => 'تحديث طلب شراء',
+      _ => action,
+    };

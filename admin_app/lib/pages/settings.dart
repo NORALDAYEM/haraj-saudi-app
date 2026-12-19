@@ -1,0 +1,733 @@
+import 'package:flutter/material.dart';
+
+import '../session.dart';
+import '../ui.dart';
+
+// ─────────────────────────── إعدادات التطبيق ───────────────────────────
+
+class SettingsPage extends StatelessWidget {
+  final AdminSession session;
+  const SettingsPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/overview'),
+      builder: (context, d, reload) => _SettingsForm(
+        session: session,
+        appConfig: asMap(d['appConfig']),
+        pricing: asMap(d['pricingRules']),
+        packages: asMap(d['packages']),
+        onSaved: reload,
+      ),
+    );
+  }
+}
+
+class _SettingsForm extends StatefulWidget {
+  final AdminSession session;
+  final Map<String, dynamic> appConfig;
+  final Map<String, dynamic> pricing;
+  final Map<String, dynamic> packages;
+  final VoidCallback onSaved;
+  const _SettingsForm({
+    required this.session,
+    required this.appConfig,
+    required this.pricing,
+    required this.packages,
+    required this.onSaved,
+  });
+
+  @override
+  State<_SettingsForm> createState() => _SettingsFormState();
+}
+
+class _PkgRow {
+  final TextEditingController coins;
+  final TextEditingController usd;
+  _PkgRow(String c, String u)
+      : coins = TextEditingController(text: c),
+        usd = TextEditingController(text: u);
+  void dispose() {
+    coins.dispose();
+    usd.dispose();
+  }
+}
+
+class _SettingsFormState extends State<_SettingsForm> {
+  static const _flags = {
+    'enableAuctions': 'تفعيل المزادات',
+    'enableRentals': 'تفعيل الإيجار والحجز',
+    'enablePayPal': 'تفعيل الشحن عبر PayPal',
+    'enableShipping': 'تفعيل طلب عربيات الشحن',
+    'requireKycToBid': 'اشتراط توثيق الهوية للمزايدة',
+    'maintenanceMode': 'وضع الصيانة (إيقاف التطبيق مؤقتاً)',
+  };
+  static const _rules = {
+    'auctionEntryFeeCoins': 'رسوم دخول المزاد (عملة)',
+    'standardAdCostCoins': 'سعر الإعلان العادي (عملة)',
+    'featuredAdCostCoins': 'سعر الإعلان المميز (عملة)',
+    'adDurationDays': 'مدة الإعلان (يوم)',
+    'featuredDurationDays': 'مدة التمييز (يوم)',
+  };
+
+  late final Map<String, bool> _flagValues = {
+    for (final k in _flags.keys) k: widget.appConfig[k] == true,
+  };
+  late final maintenanceCtrl =
+      TextEditingController(text: widget.appConfig['maintenanceMessage']?.toString() ?? '');
+  late final announcementCtrl =
+      TextEditingController(text: widget.appConfig['announcement']?.toString() ?? '');
+  late final Map<String, TextEditingController> _ruleCtrls = {
+    for (final k in _rules.keys) k: TextEditingController(text: '${widget.pricing[k] ?? ''}'),
+  };
+  late final List<_PkgRow> _pkgs = widget.packages.values
+      .whereType<Map<String, dynamic>>()
+      .map((p) => _PkgRow('${p['coins']}', '${p['amount']}'))
+      .toList();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    maintenanceCtrl.dispose();
+    announcementCtrl.dispose();
+    for (final c in _ruleCtrls.values) {
+      c.dispose();
+    }
+    for (final p in _pkgs) {
+      p.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final rules = <String, dynamic>{};
+    for (final e in _ruleCtrls.entries) {
+      final v = int.tryParse(e.value.text.trim());
+      if (v == null || v < 0) {
+        showMsg(context, 'قيمة غير صحيحة في: ${_rules[e.key]}', error: true);
+        return;
+      }
+      rules[e.key] = v;
+    }
+    final packages = <String, dynamic>{};
+    for (final p in _pkgs) {
+      final c = int.tryParse(p.coins.text.trim());
+      final u = double.tryParse(p.usd.text.trim());
+      if (c == null || c <= 0 || u == null || u <= 0) {
+        showMsg(context, 'تحقق من الباقات: العملات والسعر يجب أن تكون أكبر من صفر', error: true);
+        return;
+      }
+      if (packages.containsKey('$c')) {
+        showMsg(context, 'يوجد باقتان بنفس عدد العملات ($c)', error: true);
+        return;
+      }
+      packages['$c'] = {'coins': c, 'amount': u.toStringAsFixed(2), 'currency': 'USD'};
+    }
+    if (packages.isEmpty) {
+      showMsg(context, 'أضف باقة واحدة على الأقل', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    final s = widget.session;
+    final ok = await runAction(context, s, () async {
+      await s.api.put('/api/admin/app-config', {
+        ..._flagValues,
+        'maintenanceMessage': maintenanceCtrl.text.trim(),
+        'announcement': announcementCtrl.text.trim(),
+      });
+      await s.api.put('/api/admin/config', {'pricingRules': rules, 'packages': packages});
+    }, success: 'تم حفظ الإعدادات، وتظهر في تطبيق المستخدمين فوراً');
+    if (mounted) setState(() => _saving = false);
+    if (ok) widget.onSaved();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const SectionHeader('تشغيل وإيقاف الخدمات'),
+        Card(
+          child: Column(
+            children: [
+              for (final e in _flags.entries)
+                SwitchListTile(
+                  title: Text(e.value),
+                  value: _flagValues[e.key] ?? false,
+                  activeThumbColor: e.key == 'maintenanceMode' ? AdminColors.gold : null,
+                  onChanged: (v) => setState(() => _flagValues[e.key] = v),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: maintenanceCtrl,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'رسالة الصيانة (تظهر للمستخدمين)'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: announcementCtrl,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'شريط إعلان عام أعلى الصفحة الرئيسية (اختياري)'),
+        ),
+        const SectionHeader('الأسعار والمدد'),
+        for (final e in _rules.entries) ...[
+          TextField(
+            controller: _ruleCtrls[e.key],
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: e.value),
+          ),
+          const SizedBox(height: 10),
+        ],
+        SectionHeader(
+          'باقات العملات (السعر بالدولار)',
+          trailing: TextButton.icon(
+            onPressed: () => setState(() => _pkgs.add(_PkgRow('', ''))),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('باقة'),
+          ),
+        ),
+        for (var i = 0; i < _pkgs.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _pkgs[i].coins,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'العملات'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _pkgs[i].usd,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'السعر USD'),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'حذف',
+                  onPressed: () => setState(() => _pkgs.removeAt(i).dispose()),
+                  icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.save_rounded),
+          label: Text(_saving ? 'جاري الحفظ...' : 'حفظ كل الإعدادات'),
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────── المظهر والثيم ───────────────────────────
+
+const _presets = {
+  'emerald': ('الزمردي', [Color(0xFF064E3B), Color(0xFF065F46), Color(0xFF059669)]),
+  'royal': ('الأزرق الملكي', [Color(0xFF172554), Color(0xFF1E3A8A), Color(0xFF2563EB)]),
+  'desert': ('الصحراوي', [Color(0xFF7C2D12), Color(0xFF9A3412), Color(0xFFC2410C)]),
+  'burgundy': ('العنابي', [Color(0xFF4C0519), Color(0xFF881337), Color(0xFFBE123C)]),
+  'slate': ('الرمادي الفاخر', [Color(0xFF0F172A), Color(0xFF334155), Color(0xFF475569)]),
+};
+
+class AppearancePage extends StatelessWidget {
+  final AdminSession session;
+  const AppearancePage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/overview'),
+      builder: (context, d, reload) =>
+          _AppearanceForm(session: session, initial: asMap(d['appearance']), onSaved: reload),
+    );
+  }
+}
+
+class _AppearanceForm extends StatefulWidget {
+  final AdminSession session;
+  final Map<String, dynamic> initial;
+  final VoidCallback onSaved;
+  const _AppearanceForm({required this.session, required this.initial, required this.onSaved});
+
+  @override
+  State<_AppearanceForm> createState() => _AppearanceFormState();
+}
+
+class _AppearanceFormState extends State<_AppearanceForm> {
+  late String _preset = widget.initial['defaultPreset']?.toString() ?? 'emerald';
+  late String _mode = widget.initial['defaultMode']?.toString() ?? 'light';
+  late bool _allowUser = widget.initial['allowUserThemeChange'] != false;
+  late String _bg = widget.initial['backgroundStyle']?.toString() ?? 'gradient';
+  late final bgUrlCtrl = TextEditingController(text: widget.initial['backgroundImageUrl']?.toString() ?? '');
+  late double _opacity = ((widget.initial['glassOpacity'] as num?) ?? 0.72).toDouble().clamp(0.2, 1.0);
+  late double _blur = ((widget.initial['blurSigma'] as num?) ?? 14).toDouble().clamp(0.0, 30.0);
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    bgUrlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/appearance', {
+        'defaultPreset': _preset,
+        'defaultMode': _mode,
+        'allowUserThemeChange': _allowUser,
+        'backgroundStyle': _bg,
+        'backgroundImageUrl': bgUrlCtrl.text.trim(),
+        'glassOpacity': double.parse(_opacity.toStringAsFixed(2)),
+        'blurSigma': _blur.roundToDouble(),
+      }),
+      success: 'تم حفظ المظهر، ويُطبّق في تطبيق المستخدمين عند فتحه',
+    );
+    if (mounted) setState(() => _saving = false);
+    if (ok) widget.onSaved();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = (_presets[_preset] ?? _presets['emerald']!).$2;
+    final url = bgUrlCtrl.text.trim();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const SectionHeader('معاينة'),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: SizedBox(
+            height: 170,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_bg == 'image' && url.startsWith('https://'))
+                  Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                else if (_bg == 'plain')
+                  ColoredBox(color: _mode == 'dark' ? const Color(0xFF0B1120) : const Color(0xFFF3F6F5))
+                else
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: colors,
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                      ),
+                    ),
+                  ),
+                Center(
+                  child: Container(
+                    width: 240,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: (_mode == 'dark' ? const Color(0xFF151C2C) : Colors.white)
+                          .withValues(alpha: _opacity),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('بطاقة زجاجية',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: _mode == 'dark' ? Colors.white : const Color(0xFF0F172A))),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: colors[1],
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Text('زر', style: TextStyle(color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SectionHeader('الهوية اللونية الافتراضية'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final e in _presets.entries)
+              ChoiceChip(
+                avatar: CircleAvatar(backgroundColor: e.value.$2[1]),
+                label: Text(e.value.$1),
+                selected: _preset == e.key,
+                onSelected: (_) => setState(() => _preset = e.key),
+              ),
+          ],
+        ),
+        const SectionHeader('وضع العرض الافتراضي'),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'light', label: Text('فاتح'), icon: Icon(Icons.light_mode_rounded)),
+            ButtonSegment(value: 'dark', label: Text('داكن'), icon: Icon(Icons.dark_mode_rounded)),
+            ButtonSegment(value: 'system', label: Text('تلقائي'), icon: Icon(Icons.brightness_auto_rounded)),
+          ],
+          selected: {_mode},
+          onSelectionChanged: (v) => setState(() => _mode = v.first),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('السماح للمستخدم بتغيير الثيم بنفسه'),
+          value: _allowUser,
+          onChanged: (v) => setState(() => _allowUser = v),
+        ),
+        const SectionHeader('الخلفية'),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'gradient', label: Text('متدرجة')),
+            ButtonSegment(value: 'image', label: Text('صورة')),
+            ButtonSegment(value: 'plain', label: Text('سادة')),
+          ],
+          selected: {_bg},
+          onSelectionChanged: (v) => setState(() => _bg = v.first),
+        ),
+        if (_bg == 'image') ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: bgUrlCtrl,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'رابط صورة الخلفية (https)',
+              hintText: 'https://example.com/background.jpg',
+            ),
+          ),
+        ],
+        const SectionHeader('الزجاج والشفافية'),
+        Text('عتامة البطاقات: ${(_opacity * 100).round()}%'),
+        Slider(
+          value: _opacity,
+          min: 0.2,
+          max: 1,
+          divisions: 16,
+          onChanged: (v) => setState(() => _opacity = v),
+        ),
+        Text('قوة الضبابية خلف البطاقات: ${_blur.round()}'),
+        Slider(
+          value: _blur,
+          min: 0,
+          max: 30,
+          divisions: 30,
+          onChanged: (v) => setState(() => _blur = v),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.save_rounded),
+          label: Text(_saving ? 'جاري الحفظ...' : 'حفظ المظهر'),
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────── المحتوى والأقسام ───────────────────────────
+
+const _icons = {
+  'chair': Icons.chair_rounded,
+  'apartment': Icons.apartment_rounded,
+  'car': Icons.directions_car_rounded,
+  'phone': Icons.smartphone_rounded,
+  'gavel': Icons.gavel_rounded,
+  'label': Icons.label_rounded,
+  'home': Icons.home_rounded,
+  'pets': Icons.pets_rounded,
+  'sports': Icons.sports_soccer_rounded,
+  'computer': Icons.computer_rounded,
+  'tools': Icons.handyman_rounded,
+  'fashion': Icons.checkroom_rounded,
+  'baby': Icons.child_friendly_rounded,
+  'game': Icons.sports_esports_rounded,
+  'camera': Icons.photo_camera_rounded,
+  'gift': Icons.card_giftcard_rounded,
+};
+
+class ContentPage extends StatelessWidget {
+  final AdminSession session;
+  const ContentPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/overview'),
+      builder: (context, d, reload) =>
+          _ContentForm(session: session, initial: asMap(d['content']), onSaved: reload),
+    );
+  }
+}
+
+class _Cat {
+  String id;
+  final TextEditingController name;
+  String icon;
+  bool active;
+  _Cat(this.id, String n, this.icon, this.active) : name = TextEditingController(text: n);
+}
+
+class _ContentForm extends StatefulWidget {
+  final AdminSession session;
+  final Map<String, dynamic> initial;
+  final VoidCallback onSaved;
+  const _ContentForm({required this.session, required this.initial, required this.onSaved});
+
+  @override
+  State<_ContentForm> createState() => _ContentFormState();
+}
+
+class _ContentFormState extends State<_ContentForm> {
+  late final List<_Cat> _cats = asMapList(widget.initial['categories'])
+      .map((c) => _Cat(
+            c['id']?.toString() ?? '',
+            c['name']?.toString() ?? '',
+            _icons.containsKey(c['icon']) ? c['icon'].toString() : 'label',
+            c['active'] != false,
+          ))
+      .toList();
+  late final Map<String, dynamic> _banner = asMap(widget.initial['homeBanner']);
+  late bool _bannerOn = _banner['active'] != false;
+  late final badgeCtrl = TextEditingController(text: _banner['badge']?.toString() ?? '');
+  late final bannerTitleCtrl = TextEditingController(text: _banner['title']?.toString() ?? '');
+  late final bannerImgCtrl = TextEditingController(text: _banner['imageUrl']?.toString() ?? '');
+  late final loginBgCtrl = TextEditingController(text: widget.initial['loginBackgroundUrl']?.toString() ?? '');
+  late final phoneCtrl = TextEditingController(text: widget.initial['supportPhone']?.toString() ?? '');
+  late final waCtrl = TextEditingController(text: widget.initial['supportWhatsapp']?.toString() ?? '');
+  late final termsCtrl = TextEditingController(text: widget.initial['termsUrl']?.toString() ?? '');
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in _cats) {
+      c.name.dispose();
+    }
+    for (final c in [badgeCtrl, bannerTitleCtrl, bannerImgCtrl, loginBgCtrl, phoneCtrl, waCtrl, termsCtrl]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _addCategory() async {
+    final idCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('قسم جديد'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم القسم')),
+            const SizedBox(height: 10),
+            TextField(
+              controller: idCtrl,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(
+                labelText: 'المعرّف بالإنجليزية',
+                hintText: 'electronics',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+        ],
+      ),
+    );
+    final id = idCtrl.text.trim().toLowerCase();
+    final name = nameCtrl.text.trim();
+    idCtrl.dispose();
+    nameCtrl.dispose();
+    if (ok != true || !mounted) return;
+    if (!RegExp(r'^[a-z0-9_]{2,32}$').hasMatch(id) || name.isEmpty) {
+      showMsg(context, 'المعرّف أحرف إنجليزية صغيرة وأرقام فقط، والاسم مطلوب', error: true);
+      return;
+    }
+    if (_cats.any((c) => c.id == id)) {
+      showMsg(context, 'هذا المعرّف مستخدم', error: true);
+      return;
+    }
+    setState(() => _cats.add(_Cat(id, name, 'label', true)));
+  }
+
+  Future<void> _save() async {
+    if (_cats.any((c) => c.name.text.trim().isEmpty)) {
+      showMsg(context, 'لكل قسم اسم مطلوب', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/content', {
+        'categories': [
+          for (var i = 0; i < _cats.length; i++)
+            {
+              'id': _cats[i].id,
+              'name': _cats[i].name.text.trim(),
+              'icon': _cats[i].icon,
+              'active': _cats[i].active,
+              'order': i + 1,
+            },
+        ],
+        'homeBanner': {
+          'active': _bannerOn,
+          'badge': badgeCtrl.text.trim(),
+          'title': bannerTitleCtrl.text.trim(),
+          'imageUrl': bannerImgCtrl.text.trim(),
+        },
+        'loginBackgroundUrl': loginBgCtrl.text.trim(),
+        'supportPhone': phoneCtrl.text.trim(),
+        'supportWhatsapp': waCtrl.text.trim(),
+        'termsUrl': termsCtrl.text.trim(),
+      }),
+      success: 'تم حفظ المحتوى',
+    );
+    if (mounted) setState(() => _saving = false);
+    if (ok) widget.onSaved();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        SectionHeader(
+          'أقسام الإعلانات',
+          trailing: TextButton.icon(
+            onPressed: _addCategory,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('قسم'),
+          ),
+        ),
+        for (var i = 0; i < _cats.length; i++)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  PopupMenuButton<String>(
+                    tooltip: 'الأيقونة',
+                    icon: Icon(_icons[_cats[i].icon], color: AdminColors.primary),
+                    onSelected: (v) => setState(() => _cats[i].icon = v),
+                    itemBuilder: (_) => [
+                      for (final e in _icons.entries)
+                        PopupMenuItem(value: e.key, child: Row(children: [Icon(e.value), const SizedBox(width: 8), Text(e.key)])),
+                    ],
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _cats[i].name,
+                      decoration: InputDecoration(labelText: _cats[i].id, isDense: true),
+                    ),
+                  ),
+                  Switch(
+                    value: _cats[i].active,
+                    onChanged: (v) => setState(() => _cats[i].active = v),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: i == 0 ? null : () => setState(() => _cats.insert(i - 1, _cats.removeAt(i))),
+                        child: const Icon(Icons.keyboard_arrow_up_rounded),
+                      ),
+                      InkWell(
+                        onTap: i == _cats.length - 1
+                            ? null
+                            : () => setState(() => _cats.insert(i + 1, _cats.removeAt(i))),
+                        child: const Icon(Icons.keyboard_arrow_down_rounded),
+                      ),
+                    ],
+                  ),
+                  IconButton(
+                    tooltip: 'حذف',
+                    onPressed: () async {
+                      if (await confirm(context, 'حذف القسم', 'حذف قسم «${_cats[i].name.text}»؟',
+                          ok: 'حذف', danger: true)) {
+                        setState(() => _cats.removeAt(i).name.dispose());
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        const SectionHeader('بنر الصفحة الرئيسية'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('إظهار البنر'),
+          value: _bannerOn,
+          onChanged: (v) => setState(() => _bannerOn = v),
+        ),
+        TextField(controller: badgeCtrl, decoration: const InputDecoration(labelText: 'الشارة (مثل: عروض اليوم)')),
+        const SizedBox(height: 10),
+        TextField(controller: bannerTitleCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'العنوان')),
+        const SizedBox(height: 10),
+        TextField(
+          controller: bannerImgCtrl,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'رابط صورة البنر (https، اختياري)'),
+        ),
+        const SectionHeader('صفحة الدخول'),
+        TextField(
+          controller: loginBgCtrl,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'رابط صورة خلفية صفحة الدخول (https، اختياري)'),
+        ),
+        const SectionHeader('الدعم والشروط'),
+        TextField(
+          controller: phoneCtrl,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'رقم الدعم'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: waCtrl,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'واتساب الدعم'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: termsCtrl,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'رابط الشروط والأحكام (https)'),
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.save_rounded),
+          label: Text(_saving ? 'جاري الحفظ...' : 'حفظ المحتوى'),
+        ),
+      ],
+    );
+  }
+}

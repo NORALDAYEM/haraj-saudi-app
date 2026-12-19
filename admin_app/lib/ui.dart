@@ -1,0 +1,356 @@
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'session.dart';
+
+/// ألوان تطبيق الإدارة (هوية داكنة فاخرة).
+class AdminColors {
+  static const Color bg = Color(0xFF0B1220);
+  static const Color surface = Color(0xFF121A2B);
+  static const Color card = Color(0xFF172036);
+  static const Color border = Color(0xFF26324D);
+  static const Color primary = Color(0xFF10B981);
+  static const Color gold = Color(0xFFF5B942);
+  static const Color danger = Color(0xFFF87171);
+  static const Color info = Color(0xFF60A5FA);
+  static const Color ink = Color(0xFFE6EAF2);
+  static const Color muted = Color(0xFF94A3B8);
+}
+
+ThemeData buildAdminTheme() {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: AdminColors.primary,
+    brightness: Brightness.dark,
+  ).copyWith(
+    primary: AdminColors.primary,
+    secondary: AdminColors.gold,
+    surface: AdminColors.card,
+    onSurface: AdminColors.ink,
+    error: AdminColors.danger,
+    outline: AdminColors.border,
+  );
+  OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: c, width: w),
+      );
+  return ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: AdminColors.bg,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: AdminColors.bg,
+      foregroundColor: AdminColors.ink,
+      elevation: 0,
+      centerTitle: true,
+      surfaceTintColor: Colors.transparent,
+    ),
+    cardTheme: CardThemeData(
+      color: AdminColors.card,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AdminColors.border),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: AdminColors.surface,
+      labelStyle: const TextStyle(color: AdminColors.muted),
+      hintStyle: const TextStyle(color: AdminColors.muted),
+      border: border(AdminColors.border),
+      enabledBorder: border(AdminColors.border),
+      focusedBorder: border(AdminColors.primary, 1.6),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AdminColors.primary,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AdminColors.ink,
+        side: const BorderSide(color: AdminColors.border),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xFF1F2A40),
+      contentTextStyle: const TextStyle(color: Colors.white),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    dividerTheme: const DividerThemeData(color: AdminColors.border, space: 1),
+    listTileTheme: const ListTileThemeData(
+      iconColor: AdminColors.primary,
+      textColor: AdminColors.ink,
+    ),
+    navigationDrawerTheme: const NavigationDrawerThemeData(
+      backgroundColor: AdminColors.surface,
+      indicatorColor: Color(0x3310B981),
+    ),
+  );
+}
+
+void showMsg(BuildContext context, String text, {bool error = false}) {
+  final m = ScaffoldMessenger.maybeOf(context);
+  if (m == null) return;
+  m
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      backgroundColor: error ? AdminColors.danger : null,
+      content: Text(text),
+    ));
+}
+
+/// ينفذ عملية على السيرفر مع رسالة نجاح أو خطأ.
+Future<bool> runAction(
+  BuildContext context,
+  AdminSession session,
+  Future<void> Function() action, {
+  String? success,
+}) async {
+  try {
+    await session.guard(action);
+    if (context.mounted && success != null) showMsg(context, success);
+    return true;
+  } catch (e) {
+    if (context.mounted) showMsg(context, adminError(e), error: true);
+    return false;
+  }
+}
+
+Future<bool> confirm(BuildContext context, String title, String body,
+    {String ok = 'تأكيد', bool danger = false}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(
+          style: danger ? FilledButton.styleFrom(backgroundColor: AdminColors.danger) : null,
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(ok),
+        ),
+      ],
+    ),
+  );
+  return r == true;
+}
+
+/// صفحة تحمّل بيانات من السيرفر مع حالات التحميل والخطأ والسحب للتحديث.
+class Loader extends StatefulWidget {
+  final AdminSession session;
+  final Future<Map<String, dynamic>> Function() load;
+  final Widget Function(BuildContext context, Map<String, dynamic> data, VoidCallback reload) builder;
+
+  const Loader({super.key, required this.session, required this.load, required this.builder});
+
+  @override
+  State<Loader> createState() => LoaderState();
+}
+
+class LoaderState extends State<Loader> {
+  Map<String, dynamic>? _data;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  Future<void> reload() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final d = await widget.session.guard(widget.load);
+      if (!mounted) return;
+      setState(() => _data = d);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = adminError(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _data;
+    if (data == null) {
+      if (_loading) return const Center(child: CircularProgressIndicator());
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded, size: 48, color: AdminColors.danger),
+              const SizedBox(height: 10),
+              Text(_error ?? '', textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: reload, child: const Text('إعادة المحاولة')),
+            ],
+          ),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: reload,
+      child: Stack(
+        children: [
+          widget.builder(context, data, reload),
+          if (_loading)
+            const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator()),
+        ],
+      ),
+    );
+  }
+}
+
+class StatTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final String? hint;
+
+  const StatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.color = AdminColors.primary,
+    this.hint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [color.withValues(alpha: 0.18), AdminColors.card],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(height: 8),
+          Text(value,
+              style: const TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w800, color: AdminColors.ink)),
+          Text(label, style: const TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+          if (hint != null)
+            Text(hint!, style: TextStyle(color: color, fontSize: 11.5)),
+        ],
+      ),
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  final String text;
+  final Widget? trailing;
+  const SectionHeader(this.text, {super.key, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(text,
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800, color: AdminColors.ink)),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
+}
+
+class Pill extends StatelessWidget {
+  final String text;
+  final Color color;
+  const Pill(this.text, {super.key, this.color = AdminColors.primary});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(text,
+          style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w700)),
+    );
+  }
+}
+
+class EmptyView extends StatelessWidget {
+  final String text;
+  final IconData icon;
+  const EmptyView(this.text, {super.key, this.icon = Icons.inbox_outlined});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      children: [
+        const SizedBox(height: 80),
+        Icon(icon, size: 52, color: AdminColors.muted),
+        const SizedBox(height: 10),
+        Text(text, textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted)),
+      ],
+    );
+  }
+}
+
+String fmtDate(Object? iso) {
+  final d = DateTime.tryParse(iso?.toString() ?? '')?.toLocal();
+  if (d == null) return '—';
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${d.year}/${two(d.month)}/${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+}
+
+String fmtNum(Object? v) {
+  final n = (v is num) ? v : num.tryParse(v?.toString() ?? '');
+  if (n == null) return '—';
+  final isInt = n == n.roundToDouble();
+  final s = isInt ? n.toInt().toString() : n.toStringAsFixed(2);
+  final parts = s.split('.');
+  final buf = StringBuffer();
+  final digits = parts[0].replaceAll('-', '');
+  for (var i = 0; i < digits.length; i++) {
+    final fromEnd = digits.length - i;
+    buf.write(digits[i]);
+    if (fromEnd > 1 && fromEnd % 3 == 1) buf.write(',');
+  }
+  return '${n < 0 ? '-' : ''}$buf${parts.length > 1 ? '.${parts[1]}' : ''}';
+}
+
+List<Map<String, dynamic>> asMapList(Object? v) =>
+    (v is List ? v : const []).whereType<Map<String, dynamic>>().toList();
+
+Map<String, dynamic> asMap(Object? v) => v is Map<String, dynamic> ? v : <String, dynamic>{};
