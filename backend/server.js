@@ -5,6 +5,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const { parsePhoneNumberFromString } = require('libphonenumber-js/max');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PAYPAL_MODE = (process.env.PAYPAL_MODE || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox';
@@ -45,6 +46,7 @@ function createDefaultStore() {
     packages: DEFAULT_PACKAGES,
     pricingRules: DEFAULT_PRICING_RULES,
     grants: [],
+    users: {},
   };
 }
 
@@ -70,6 +72,7 @@ function loadStore() {
         ...(parsed && typeof parsed.pricingRules === 'object' ? parsed.pricingRules : {}),
       },
       grants: Array.isArray(parsed && parsed.grants) ? parsed.grants : [],
+      users: parsed && typeof parsed.users === 'object' && parsed.users ? parsed.users : {},
     };
   } catch (err) {
     console.error('Failed to load store file, initializing defaults:', err.message);
@@ -189,16 +192,18 @@ class HttpError extends Error {
   }
 }
 
-async function paypalFetch(url, options) {
+async function timedFetch(url, options, service = 'PAYPAL') {
   try {
     return await fetch(url, { ...options, signal: AbortSignal.timeout(PAYPAL_TIMEOUT_MS) });
   } catch (err) {
     if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-      throw new HttpError(504, 'PAYPAL_TIMEOUT', 'PayPal did not respond in time.');
+      throw new HttpError(504, `${service}_TIMEOUT`, `${service} did not respond in time.`);
     }
-    throw new HttpError(502, 'PAYPAL_UNREACHABLE', 'Unable to reach PayPal.');
+    throw new HttpError(502, `${service}_UNREACHABLE`, `Unable to reach ${service}.`);
   }
 }
+
+const paypalFetch = (url, options) => timedFetch(url, options, 'PAYPAL');
 
 async function readJsonSafe(res) {
   try {
@@ -315,6 +320,7 @@ app.get('/health', (req, res) => {
     paypalConfigured: isConfigured(),
     webhookConfigured: Boolean(PAYPAL_WEBHOOK_ID),
     appKeyRequired: Boolean(APP_API_KEY),
+    smsProvider: smsProvider(),
     time: new Date().toISOString(),
   });
 });
@@ -738,6 +744,284 @@ app.post('/api/paypal/webhook', async (req, res) => {
   }
 });
 
+// ───────────────────── التحقق من رقم الجوال (OTP عبر SMS) ─────────────────────
+// الإرسال الحقيقي عبر Twilio Verify. الوضع التجريبي (OTP_DEV_MODE=true) يعمل فقط
+// إذا لم تُضبط مفاتيح Twilio، ويُرجع الرمز في الرد لأغراض الاختبار فقط.
+
+const OTP_RESEND_SECONDS = 60;
+const OTP_MAX_SENDS_PER_HOUR = 5;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_TTL_SECONDS = 600;
+const NON_SMS_TYPES = new Set([
+  'FIXED_LINE',
+  'TOLL_FREE',
+  'PREMIUM_RATE',
+  'SHARED_COST',
+  'VOICEMAIL',
+  'UAN',
+  'PAGER',
+]);
+
+const SESSION_SECRET =
+  process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+if (!process.env.SESSION_SECRET) {
+  console.warn('SESSION_SECRET is not set: verification tokens will be invalid after a restart.');
+}
+
+const otpState = new Map();
+
+function twilioConfig() {
+  const sid = process.env.TWILIO_ACCOUNT_SID || '';
+  const token = process.env.TWILIO_AUTH_TOKEN || '';
+  const service = process.env.TWILIO_VERIFY_SERVICE_SID || '';
+  return sid && token && service ? { sid, token, service } : null;
+}
+
+function otpDevMode() {
+  return !twilioConfig() && String(process.env.OTP_DEV_MODE || '').toLowerCase() === 'true';
+}
+
+function smsProvider() {
+  if (twilioConfig()) return 'twilio';
+  if (otpDevMode()) return 'dev';
+  return 'none';
+}
+
+function normalizePhone(rawPhone, rawCountry) {
+  const phone = String(rawPhone || '').trim();
+  const country = String(rawCountry || '').trim().toUpperCase() || undefined;
+  if (!phone || phone.length > 32) return null;
+  const parsed = parsePhoneNumberFromString(phone, country);
+  if (!parsed || !parsed.isValid()) return null;
+  const type = parsed.getType();
+  if (type && NON_SMS_TYPES.has(type)) return null;
+  return { e164: parsed.number, country: parsed.country || country || null };
+}
+
+function userIdForPhone(e164) {
+  return 'u' + crypto.createHash('sha256').update(e164).digest('hex').slice(0, 20);
+}
+
+function signToken(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (typeof token !== 'string' || !token.includes('.')) return null;
+  const [body, sig] = token.split('.');
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
+  if (!safeEqual(sig, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!payload.exp || Date.now() > payload.exp) return null;
+    return payload;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function twilioRequest(path, params) {
+  const cfg = twilioConfig();
+  const auth = Buffer.from(`${cfg.sid}:${cfg.token}`).toString('base64');
+  const res = await timedFetch(
+    `https://verify.twilio.com/v2/Services/${encodeURIComponent(cfg.service)}/${path}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams(params).toString(),
+    },
+    'SMS'
+  );
+  const data = await readJsonSafe(res);
+  return { res, data };
+}
+
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many verification requests.', code: 'RATE_LIMITED' },
+});
+
+app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
+  try {
+    const provider = smsProvider();
+    if (provider === 'none') {
+      return res.status(503).json({
+        error: 'SMS verification is not configured on the server.',
+        code: 'SMS_NOT_CONFIGURED',
+      });
+    }
+    const normalized = normalizePhone(req.body && req.body.phone, req.body && req.body.country);
+    if (!normalized) {
+      return res.status(400).json({ error: 'Invalid mobile number.', code: 'INVALID_PHONE' });
+    }
+    const { e164, country } = normalized;
+    const now = Date.now();
+    const state = otpState.get(e164) || { sends: [], attempts: 0 };
+    state.sends = state.sends.filter((t) => now - t < 60 * 60 * 1000);
+    const last = state.sends[state.sends.length - 1];
+    if (last && now - last < OTP_RESEND_SECONDS * 1000) {
+      const retryAfter = Math.ceil((OTP_RESEND_SECONDS * 1000 - (now - last)) / 1000);
+      return res.status(429).json({
+        error: 'Please wait before requesting a new code.',
+        code: 'OTP_COOLDOWN',
+        retryAfterSec: retryAfter,
+      });
+    }
+    if (state.sends.length >= OTP_MAX_SENDS_PER_HOUR) {
+      return res.status(429).json({
+        error: 'Too many codes requested for this number.',
+        code: 'OTP_TOO_MANY_SENDS',
+      });
+    }
+
+    const locale = String((req.body && req.body.locale) || 'ar').slice(0, 5);
+    let devCode;
+    if (provider === 'twilio') {
+      const { res: tRes, data } = await twilioRequest('Verifications', {
+        To: e164,
+        Channel: 'sms',
+        Locale: locale,
+      });
+      if (!tRes.ok) {
+        const tCode = Number(data && data.code);
+        console.error('Twilio send failed:', tRes.status, tCode);
+        if (tCode === 60203 || tRes.status === 429) {
+          return res.status(429).json({ error: 'Too many codes requested.', code: 'OTP_TOO_MANY_SENDS' });
+        }
+        if ([60200, 60205, 21211, 21408, 21614].includes(tCode)) {
+          return res.status(400).json({ error: 'This number cannot receive SMS.', code: 'INVALID_PHONE' });
+        }
+        return res.status(502).json({ error: 'Failed to send verification SMS.', code: 'SMS_SEND_FAILED' });
+      }
+    } else {
+      devCode = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+      state.devCode = devCode;
+      state.devExpiresAt = now + OTP_TTL_SECONDS * 1000;
+      console.log(`[OTP_DEV_MODE] code for ${e164}: ${devCode}`);
+    }
+    state.sends.push(now);
+    state.attempts = 0;
+    otpState.set(e164, state);
+
+    const body = {
+      ok: true,
+      phone: e164,
+      country,
+      channel: 'sms',
+      resendAfterSec: OTP_RESEND_SECONDS,
+      expiresInSec: OTP_TTL_SECONDS,
+    };
+    if (provider === 'dev') {
+      body.devMode = true;
+      body.devCode = devCode;
+    }
+    return res.json(body);
+  } catch (err) {
+    return sendError(res, err, 'Unable to send verification code.');
+  }
+});
+
+app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => {
+  try {
+    const provider = smsProvider();
+    if (provider === 'none') {
+      return res.status(503).json({
+        error: 'SMS verification is not configured on the server.',
+        code: 'SMS_NOT_CONFIGURED',
+      });
+    }
+    const normalized = normalizePhone(req.body && req.body.phone, req.body && req.body.country);
+    if (!normalized) {
+      return res.status(400).json({ error: 'Invalid mobile number.', code: 'INVALID_PHONE' });
+    }
+    const code = String((req.body && req.body.code) || '').trim();
+    if (!/^\d{4,8}$/.test(code)) {
+      return res.status(400).json({ error: 'Invalid code format.', code: 'OTP_INVALID' });
+    }
+    const { e164, country } = normalized;
+    const state = otpState.get(e164);
+    if (!state || state.sends.length === 0) {
+      return res.status(400).json({ error: 'No code was requested for this number.', code: 'OTP_EXPIRED' });
+    }
+    if (state.attempts >= OTP_MAX_ATTEMPTS) {
+      return res.status(429).json({ error: 'Too many wrong attempts.', code: 'OTP_TOO_MANY_ATTEMPTS' });
+    }
+    state.attempts += 1;
+
+    let approved = false;
+    if (provider === 'twilio') {
+      const { res: tRes, data } = await twilioRequest('VerificationCheck', { To: e164, Code: code });
+      if (tRes.status === 404) {
+        return res.status(400).json({ error: 'Code expired. Request a new one.', code: 'OTP_EXPIRED' });
+      }
+      if (!tRes.ok) {
+        const tCode = Number(data && data.code);
+        if (tCode === 60202 || tRes.status === 429) {
+          return res.status(429).json({ error: 'Too many wrong attempts.', code: 'OTP_TOO_MANY_ATTEMPTS' });
+        }
+        return res.status(502).json({ error: 'Failed to verify the code.', code: 'SMS_VERIFY_FAILED' });
+      }
+      approved = data.status === 'approved';
+    } else {
+      if (!state.devCode || Date.now() > state.devExpiresAt) {
+        return res.status(400).json({ error: 'Code expired. Request a new one.', code: 'OTP_EXPIRED' });
+      }
+      approved = safeEqual(code, state.devCode);
+    }
+
+    if (!approved) {
+      return res.status(400).json({
+        error: 'Incorrect code.',
+        code: 'OTP_INVALID',
+        attemptsLeft: Math.max(0, OTP_MAX_ATTEMPTS - state.attempts),
+      });
+    }
+
+    otpState.delete(e164);
+    const userId = userIdForPhone(e164);
+    const nowIso = new Date().toISOString();
+    const existing = store.users[userId] || {};
+    store.users[userId] = {
+      userId,
+      phone: e164,
+      country,
+      createdAt: existing.createdAt || nowIso,
+      verifiedAt: nowIso,
+    };
+    saveStore(store);
+    const token = signToken({
+      uid: userId,
+      phone: e164,
+      iat: Date.now(),
+      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    });
+    return res.json({ ok: true, verified: true, phone: e164, country, userId, token });
+  } catch (err) {
+    return sendError(res, err, 'Unable to verify code.');
+  }
+});
+
+app.get('/api/auth/me', requireAppKey, (req, res) => {
+  const header = String(req.headers.authorization || '');
+  const payload = verifyToken(header.startsWith('Bearer ') ? header.slice(7) : '');
+  if (!payload) {
+    return res.status(401).json({ error: 'Invalid or expired session.', code: 'SESSION_EXPIRED' });
+  }
+  const user = store.users[payload.uid];
+  if (!user) {
+    return res.status(401).json({ error: 'Unknown user.', code: 'SESSION_EXPIRED' });
+  }
+  return res.json({ ok: true, user });
+});
+
 app.get('/paypal/return', (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(`<!DOCTYPE html>
@@ -811,4 +1095,4 @@ if (require.main === module) {
   process.on('SIGINT', shutdown);
 }
 
-module.exports = { app, sanitizeUserId, parseCustomId };
+module.exports = { app, sanitizeUserId, parseCustomId, normalizePhone, verifyToken };

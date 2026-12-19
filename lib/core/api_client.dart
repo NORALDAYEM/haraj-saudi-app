@@ -36,6 +36,15 @@ class ApiErrorCodes {
   static const orderNotApproved = 'ORDER_NOT_APPROVED';
   static const paypalNotConfigured = 'PAYPAL_NOT_CONFIGURED';
   static const invalidPackage = 'INVALID_PACKAGE';
+  static const invalidPhone = 'INVALID_PHONE';
+  static const smsNotConfigured = 'SMS_NOT_CONFIGURED';
+  static const smsSendFailed = 'SMS_SEND_FAILED';
+  static const otpCooldown = 'OTP_COOLDOWN';
+  static const otpTooManySends = 'OTP_TOO_MANY_SENDS';
+  static const otpInvalid = 'OTP_INVALID';
+  static const otpExpired = 'OTP_EXPIRED';
+  static const otpTooManyAttempts = 'OTP_TOO_MANY_ATTEMPTS';
+  static const rateLimited = 'RATE_LIMITED';
 }
 
 /// يحوّل أي خطأ إلى رسالة عربية مفهومة بدلاً من "Exception: ...".
@@ -148,7 +157,7 @@ class ApiClient {
       if (!ok) {
         final code = data['code']?.toString();
         throw ApiException(
-          _messageFor(res.statusCode, code),
+          _messageFor(res.statusCode, code, data),
           statusCode: res.statusCode,
           code: code,
           data: data,
@@ -182,8 +191,37 @@ class ApiClient {
     }
   }
 
-  static String _messageFor(int status, String? code) {
+  static String _messageFor(
+      int status, String? code, Map<String, dynamic> data) {
     switch (code) {
+      case ApiErrorCodes.invalidPhone:
+        return 'رقم الجوال غير صحيح لهذه الدولة أو لا يستقبل رسائل SMS.';
+      case ApiErrorCodes.smsNotConfigured:
+        return 'خدمة رسائل التحقق غير مفعّلة على السيرفر حالياً.';
+      case ApiErrorCodes.smsSendFailed:
+        return 'تعذر إرسال رسالة التحقق. حاول بعد قليل.';
+      case ApiErrorCodes.otpCooldown:
+        {
+          final wait = (data['retryAfterSec'] as num?)?.toInt();
+          return wait == null
+              ? 'انتظر قليلاً قبل طلب رمز جديد.'
+              : 'انتظر $wait ثانية قبل طلب رمز جديد.';
+        }
+      case ApiErrorCodes.otpTooManySends:
+        return 'طلبت رموزاً كثيرة لهذا الرقم. حاول بعد ساعة.';
+      case ApiErrorCodes.otpInvalid:
+        {
+          final left = (data['attemptsLeft'] as num?)?.toInt();
+          return left == null
+              ? 'رمز التحقق غير صحيح.'
+              : 'رمز التحقق غير صحيح. المحاولات المتبقية: $left';
+        }
+      case ApiErrorCodes.otpExpired:
+        return 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.';
+      case ApiErrorCodes.otpTooManyAttempts:
+        return 'محاولات خاطئة كثيرة. اطلب رمزاً جديداً لاحقاً.';
+      case ApiErrorCodes.rateLimited:
+        return 'طلبات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول.';
       case ApiErrorCodes.orderNotApproved:
         return 'لم تكتمل الموافقة على الدفع في PayPal بعد. أكمل الدفع ثم أعد المحاولة.';
       case ApiErrorCodes.alreadyCaptured:

@@ -180,4 +180,56 @@ void main() {
     );
     expect(state.paymentInProgress, isFalse);
   });
+
+  test('countries cover the world with unique ISO codes and dial codes', () {
+    expect(Countries.all.length, greaterThan(240));
+    final isos = Countries.all.map((c) => c.iso).toSet();
+    expect(isos.length, Countries.all.length);
+    for (final iso in Countries.popularIsos) {
+      expect(isos.contains(iso), isTrue, reason: iso);
+    }
+    final sa = Countries.byIso('sa');
+    expect(sa.dialCode, '966');
+    expect(sa.flag, '🇸🇦');
+    expect(Countries.byIso('ZZ').iso, 'SA');
+    expect(Countries.byIso('EG').matches('مصر'), isTrue);
+    expect(Countries.byIso('EG').matches('+20'), isTrue);
+    expect(Countries.byIso('GB').matches('united'), isTrue);
+  });
+
+  test('local phone pre-validation', () {
+    expect(HarajState.validateLocalPhone(''), isNotNull);
+    expect(HarajState.validateLocalPhone('05abc'), isNotNull);
+    expect(HarajState.validateLocalPhone('123'), isNotNull);
+    expect(HarajState.validateLocalPhone('055 123 4567'), isNull);
+    expect(HarajState.validateLocalPhone('+44 7911 123456'), isNull);
+    expect(normalizeDigits('٠٥٥١٢٣٤٥٦٧'), '0551234567');
+  });
+
+  test('otp requests fail clearly without a backend', () async {
+    final state = HarajState();
+    await expectLater(
+      state.requestOtp('0551234567'),
+      throwsA(isA<ApiException>()
+          .having((e) => e.code, 'code', ApiErrorCodes.noBackend)),
+    );
+    await expectLater(
+      state.requestOtp('abc'),
+      throwsA(isA<ApiException>()
+          .having((e) => e.code, 'code', ApiErrorCodes.invalidPhone)),
+    );
+    expect(state.phoneVerified, isFalse);
+  });
+
+  test('logout clears the verified session', () {
+    final state = HarajState()
+      ..phoneVerified = true
+      ..verifiedUserId = 'u123'
+      ..sessionToken = 't';
+    expect(state.currentUserId, 'u123');
+    state.logout();
+    expect(state.phoneVerified, isFalse);
+    expect(state.sessionToken, isNull);
+    expect(state.currentUserId, isNot('u123'));
+  });
 }

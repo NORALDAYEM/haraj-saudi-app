@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
+import 'core/countries.dart';
 import 'core/local_store.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_settings_page.dart';
 
 export 'core/api_client.dart';
+export 'core/countries.dart';
 export 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -75,6 +78,22 @@ class _Keys {
   static const userPhone = 'user_phone';
   static const pendingOrderId = 'pending_order_id';
   static const pendingOrderCoins = 'pending_order_coins';
+  static const countryIso = 'country_iso';
+  static const phoneVerified = 'phone_verified';
+  static const verifiedUserId = 'verified_user_id';
+  static const sessionToken = 'session_token';
+}
+
+/// نتيجة طلب إرسال رمز التحقق.
+class OtpRequest {
+  final String phoneE164;
+  final int resendAfterSec;
+  final String? devCode;
+  const OtpRequest({
+    required this.phoneE164,
+    required this.resendAfterSec,
+    this.devCode,
+  });
 }
 
 class AppImages {
@@ -339,6 +358,7 @@ class HarajState extends ChangeNotifier {
       final data = await api.get('/health');
       final paypalOk = data['paypalConfigured'] == true;
       paypalMode = data['mode']?.toString() ?? '';
+      smsProvider = data['smsProvider']?.toString() ?? '';
       backendStatus =
           paypalOk ? BackendStatus.online : BackendStatus.degraded;
       backendMessage = paypalOk
@@ -363,9 +383,91 @@ class HarajState extends ChangeNotifier {
     return syncConfigFromBackend();
   }
 
-  /// معرف المستخدم الحالي كما يُرسل للسيرفر (أحرف وأرقام ونقاط فقط).
+  /// معرف المستخدم الحالي كما يُرسل للسيرفر: معرف الرقم الموثّق إن وجد.
   String get currentUserId =>
+      verifiedUserId ??
       registerOrGetUser(name: userName, phone: userPhone).uniqueIp;
+
+  // ─────────────── التحقق من رقم الجوال (SMS) ───────────────
+  String countryIso = Countries.defaultIso;
+  bool phoneVerified = false;
+  String? verifiedUserId;
+  String? sessionToken;
+  String smsProvider = '';
+
+  Country get country => Countries.byIso(countryIso);
+
+  void setCountry(String iso) {
+    countryIso = Countries.byIso(iso).iso;
+    notifyListeners();
+  }
+
+  /// فحص أولي على الجهاز قبل الإرسال (التحقق الكامل لكل دولة يتم في السيرفر).
+  static String? validateLocalPhone(String input) {
+    final digits = input.replaceAll(RegExp(r'[\s\-().]'), '');
+    if (digits.isEmpty) return 'أدخل رقم الجوال';
+    if (!RegExp(r'^\+?\d+$').hasMatch(digits)) {
+      return 'رقم الجوال يجب أن يحتوي على أرقام فقط';
+    }
+    final count = digits.replaceAll('+', '').length;
+    if (count < 6 || count > 15) return 'طول رقم الجوال غير صحيح';
+    return null;
+  }
+
+  Future<OtpRequest> requestOtp(String rawInput) async {
+    final phoneInput = normalizeDigits(rawInput);
+    final localError = validateLocalPhone(phoneInput);
+    if (localError != null) {
+      throw ApiException(localError, code: ApiErrorCodes.invalidPhone);
+    }
+    final data = await api.post('/api/auth/otp/send', {
+      'phone': phoneInput.trim(),
+      'country': countryIso,
+      'locale': 'ar',
+    });
+    final phone = data['phone']?.toString() ?? '';
+    if (!phone.startsWith('+')) {
+      throw const ApiException('وصل رد غير مكتمل من السيرفر.');
+    }
+    final returnedCountry = data['country']?.toString();
+    if (returnedCountry != null && returnedCountry.isNotEmpty) {
+      countryIso = Countries.byIso(returnedCountry).iso;
+    }
+    return OtpRequest(
+      phoneE164: phone,
+      resendAfterSec: (data['resendAfterSec'] as num?)?.toInt() ?? 60,
+      devCode: data['devCode']?.toString(),
+    );
+  }
+
+  Future<void> verifyOtp({
+    required String phoneE164,
+    required String code,
+    required String name,
+  }) async {
+    final clean = normalizeDigits(code).trim();
+    if (!RegExp(r'^\d{4,8}$').hasMatch(clean)) {
+      throw const ApiException('أدخل الرمز المكوّن من 6 أرقام',
+          code: ApiErrorCodes.otpInvalid);
+    }
+    final data = await api.post('/api/auth/otp/verify', {
+      'phone': phoneE164,
+      'code': clean,
+    });
+    if (data['verified'] != true) {
+      throw const ApiException('تعذر تأكيد الرقم، حاول مرة أخرى.');
+    }
+    userPhone = data['phone']?.toString() ?? phoneE164;
+    if (name.trim().isNotEmpty) userName = name.trim();
+    verifiedUserId = data['userId']?.toString();
+    sessionToken = data['token']?.toString();
+    phoneVerified = true;
+    isLoggedIn = true;
+    isGuest = false;
+    dailyLogins++;
+    registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
+    notifyListeners();
+  }
 
   // ─────────────────────── PayPal ───────────────────────
   String? pendingOrderId;
@@ -582,6 +684,14 @@ class HarajState extends ChangeNotifier {
     pendingOrderId = store.getString(_Keys.pendingOrderId);
     pendingOrderCoins = store.getInt(_Keys.pendingOrderCoins);
     if (pendingOrderId == null) pendingOrderCoins = null;
+    countryIso = Countries.byIso(store.getString(_Keys.countryIso)).iso;
+    phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
+    verifiedUserId = store.getString(_Keys.verifiedUserId);
+    sessionToken = store.getString(_Keys.sessionToken);
+    if (!phoneVerified) {
+      verifiedUserId = null;
+      sessionToken = null;
+    }
     notifyListeners();
     if (paypalBackendUrl.isNotEmpty) {
       unawaited(refreshBackend());
@@ -612,6 +722,10 @@ class HarajState extends ChangeNotifier {
       _Keys.userPhone: userPhone,
       _Keys.pendingOrderId: pendingOrderId,
       _Keys.pendingOrderCoins: pendingOrderCoins,
+      _Keys.countryIso: countryIso,
+      _Keys.phoneVerified: phoneVerified,
+      _Keys.verifiedUserId: verifiedUserId,
+      _Keys.sessionToken: sessionToken,
     });
   }
 
@@ -980,6 +1094,9 @@ class HarajState extends ChangeNotifier {
   void logout() {
     isLoggedIn = false;
     isGuest = false;
+    phoneVerified = false;
+    verifiedUserId = null;
+    sessionToken = null;
     notifyListeners();
   }
 
@@ -1063,7 +1180,7 @@ class HarajState extends ChangeNotifier {
         gov: gov,
         district: district,
         seller: userName,
-        sellerVerified: kycStatus == KycStatus.verified,
+        sellerVerified: kycStatus == KycStatus.verified || phoneVerified,
         isFeatured: isFeatured,
         isAuction: isAuction,
         isRental: rental,
@@ -1277,7 +1394,7 @@ class NetworkPhoto extends StatelessWidget {
 }
 
 /// يحوّل الأرقام العربية الهندية (٠١٢...) إلى أرقام لاتينية قبل التحويل لرقم.
-String _normalizeDigits(String input) {
+String normalizeDigits(String input) {
   const arabic = '٠١٢٣٤٥٦٧٨٩';
   const persian = '۰۱۲۳۴۵۶۷۸۹';
   final b = StringBuffer();
@@ -1313,191 +1430,6 @@ String formatSar(double price) {
     buffer.write('.${fraction.toString().padLeft(2, '0')}');
   }
   return '${negative ? '-' : ''}${buffer.toString()} ر.س';
-}
-
-class LoginPage extends StatefulWidget {
-  final HarajState st;
-  const LoginPage(this.st, {super.key});
-  @override
-  State<LoginPage> createState() => _LoginPageState();
-}
-
-class _LoginPageState extends State<LoginPage> {
-  late final TextEditingController nameCtrl =
-      TextEditingController(text: widget.st.userName);
-  late final TextEditingController phoneCtrl =
-      TextEditingController(text: widget.st.userPhone);
-
-  @override
-  void dispose() {
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final name = nameCtrl.text.trim();
-    final phone = phoneCtrl.text.replaceAll(RegExp(r'[\s-]'), '');
-    if (name.length < 2) {
-      showAppSnack(context, 'أدخل اسمك الكامل', error: true);
-      return;
-    }
-    // يقبل 05xxxxxxxx أو 5xxxxxxxx أو +9665xxxxxxxx أو 009665xxxxxxxx
-    if (!RegExp(r'^(?:\+966|00966|0)?5\d{8}$').hasMatch(phone)) {
-      showAppSnack(context, 'رقم الجوال غير صحيح. مثال: 0551234567', error: true);
-      return;
-    }
-    widget.st.login(name, phoneCtrl.text.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const NetworkPhoto(
-            url: AppImages.riyadhHero,
-            fit: BoxFit.cover,
-          ),
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  context.palette.primaryDark.withValues(alpha: 0.55),
-                  context.palette.primaryDark.withValues(alpha: 0.88),
-                  const Color(0xFF042F2E).withValues(alpha: 0.96),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 12),
-                      Center(
-                        child: Container(
-                          width: 78,
-                          height: 78,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.35),
-                                width: 1.4),
-                          ),
-                          child: const Icon(Icons.storefront_rounded,
-                              color: Colors.white, size: 42),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'حراج السعودية',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'سوق المملكة الأول للسيارات والعقارات والمزادات المباشرة',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 14,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 28),
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: context.palette.card.withValues(alpha: 0.97),
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 24,
-                              offset: const Offset(0, 12),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'تسجيل الدخول السريع',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: context.palette.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            TextField(
-                              controller: nameCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'الاسم الكامل',
-                                prefixIcon: Icon(Icons.person_outline_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: phoneCtrl,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                labelText: 'رقم الجوال السعودي',
-                                prefixIcon: Icon(Icons.phone_android_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            FilledButton.icon(
-                              onPressed: _submit,
-                              icon: const Icon(Icons.login_rounded),
-                              label: const Text(
-                                'دخول إلى السوق',
-                                style: TextStyle(
-                                    fontSize: 16, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            OutlinedButton(
-                              onPressed: widget.st.loginAsGuest,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: context.palette.primary,
-                                side: BorderSide(
-                                    color: context.palette.primary),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14)),
-                              ),
-                              child: const Text('تصفح كزائر بدون تسجيل'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class MainShell extends StatefulWidget {
@@ -2805,7 +2737,7 @@ class _AddListingPageState extends State<AddListingPage> {
             onPressed: () {
               final title = titleCtrl.text.trim();
               final price = double.tryParse(
-                      _normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
+                      normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
                   0;
               if (title.length < 4) {
                 showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)',
@@ -3016,7 +2948,35 @@ class ProfilePage extends StatelessWidget {
                 st.isGuest ? 'زائر' : st.userName,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              subtitle: Text(st.isGuest ? 'سجّل الدخول لحفظ إعلاناتك' : st.userPhone),
+              subtitle: st.isGuest
+                  ? const Text('سجّل الدخول لحفظ إعلاناتك')
+                  : Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            st.userPhone,
+                            textDirection: TextDirection.ltr,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          st.phoneVerified
+                              ? Icons.verified_rounded
+                              : Icons.error_outline_rounded,
+                          size: 16,
+                          color: st.phoneVerified ? p.verifiedBlue : p.gold,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          st.phoneVerified ? 'موثّق' : 'غير موثّق',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: st.phoneVerified ? p.verifiedBlue : p.gold,
+                          ),
+                        ),
+                      ],
+                    ),
               trailing: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -3042,6 +3002,17 @@ class ProfilePage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
+          if (st.isGuest || !st.phoneVerified)
+            Card(
+              color: p.primary.withValues(alpha: 0.08),
+              child: ListTile(
+                leading: const Icon(Icons.sms_outlined),
+                title: const Text('سجّل بالجوال ووثّق رقمك'),
+                subtitle: const Text('برسالة SMS — يزيد ثقة المشترين بإعلاناتك'),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: st.logout,
+              ),
+            ),
           Card(
             child: Column(
               children: [
@@ -3368,7 +3339,7 @@ class _KycPageState extends State<KycPage> {
 
   /// الهوية الوطنية تبدأ بـ 1 والإقامة بـ 2، وكلاهما 10 أرقام.
   String? _validate(String raw) {
-    final v = _normalizeDigits(raw).replaceAll(RegExp(r'\s'), '');
+    final v = normalizeDigits(raw).replaceAll(RegExp(r'\s'), '');
     if (v.isEmpty) return 'أدخل رقم الوثيقة';
     if (!RegExp(r'^\d{10}$').hasMatch(v)) return 'الرقم يجب أن يتكون من 10 أرقام';
     final expected = doc == 'إقامة' ? '2' : '1';
@@ -3440,7 +3411,7 @@ class _KycPageState extends State<KycPage> {
                     setState(() => _error = err);
                     if (err != null) return;
                     widget.st.submitKyc(
-                        doc, _normalizeDigits(idCtrl.text).replaceAll(RegExp(r'\s'), ''));
+                        doc, normalizeDigits(idCtrl.text).replaceAll(RegExp(r'\s'), ''));
                     showAppSnack(context, 'تم إرسال طلب التوثيق للمراجعة');
                     Navigator.pop(context);
                   },
@@ -3797,6 +3768,15 @@ class _BackendStatusCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(st.backendMessage,
                     style: TextStyle(color: p.ink, fontSize: 12.5)),
+                if (st.isBackendReady)
+                  Text(
+                    switch (st.smsProvider) {
+                      'twilio' => 'رسائل التحقق: Twilio (حقيقية)',
+                      'dev' => 'رسائل التحقق: وضع تجريبي (بدون SMS)',
+                      _ => 'رسائل التحقق: غير مفعّلة على السيرفر',
+                    },
+                    style: TextStyle(color: p.muted, fontSize: 11.5),
+                  ),
                 if (sync != null)
                   Text(
                     'آخر مزامنة: ${sync.hour.toString().padLeft(2, '0')}:${sync.minute.toString().padLeft(2, '0')}',

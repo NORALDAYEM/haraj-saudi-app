@@ -18,6 +18,8 @@
 | `lib/theme/theme_settings_page.dart` | صفحة اختيار المظهر مع معاينة |
 | `lib/core/api_client.dart` | الاتصال بالسيرفر: مهلة، مفاتيح حماية، ورسائل أخطاء عربية |
 | `lib/core/local_store.dart` | الحفظ المحلي (shared_preferences) |
+| `lib/core/countries.dart` | قائمة كل الدول (ملف مولَّد) |
+| `lib/auth/phone_auth_pages.dart` | الدخول واختيار الدولة وإدخال رمز التحقق |
 | `backend/server.js` | سيرفر PayPal والأسعار والباقات |
 
 ## ربط التطبيق بالسيرفر
@@ -30,10 +32,28 @@
 ما يُحفظ على الجهاز: المظهر، ورابط السيرفر، ومفتاح `APP_API_KEY`، والرصيد، والجلسة، وطلب PayPal المعلّق (حتى لا يضيع الدفع لو أُغلق التطبيق).
 أما مفتاح `ADMIN_API_KEY` فلا يُحفظ لأسباب أمنية.
 
+## التحقق من رقم الجوال (SMS) لكل دول العالم
+
+- شاشة الدخول فيها اختيار الدولة (245 دولة وإقليماً بالأعلام والأسماء العربية، مع بحث)، ثم رمز تحقق من 6 أرقام يصل برسالة SMS.
+- السيرفر يتحقق من صحة الرقم حسب قواعد كل دولة (libphonenumber)، ويرفض الأرقام الأرضية التي لا تستقبل SMS.
+- الإرسال يتم عبر **Twilio Verify**، مع حماية من الإساءة: انتظار 60 ثانية بين كل إرسال، و5 رموز كحد أقصى في الساعة، و5 محاولات خاطئة كحد أقصى.
+- بعد التأكيد يحصل المستخدم على معرّف ثابت مرتبط برقمه، وتُربط به مدفوعات PayPal، وتظهر علامة «موثّق» على حسابه.
+
+### الإعداد على Render
+
+| المتغير | من أين تحصل عليه |
+|---|---|
+| `TWILIO_ACCOUNT_SID` | Twilio Console ← Account Info |
+| `TWILIO_AUTH_TOKEN` | Twilio Console ← Account Info (سرّي، لا تشاركه) |
+| `TWILIO_VERIFY_SERVICE_SID` | Twilio Console ← Verify ← Services (يبدأ بـ VA) |
+| `SESSION_SECRET` | أي نص عشوائي طويل |
+
+للتجربة فقط بدون Twilio: `OTP_DEV_MODE=true`، فيظهر الرمز في التطبيق بدل إرساله. لا تفعّله في الإنتاج.
+
 ## أكواد أخطاء السيرفر
 
 كل رد خطأ يحتوي على `code` يحوّله التطبيق إلى رسالة عربية، مثل:
-`UNAUTHORIZED`، `INVALID_PACKAGE`، `ORDER_NOT_APPROVED`، `ALREADY_CAPTURED`، `PAYPAL_NOT_CONFIGURED`، `PAYPAL_TIMEOUT`، `INVALID_JSON`، `RATE_LIMITED`.
+`UNAUTHORIZED`، `INVALID_PACKAGE`، `ORDER_NOT_APPROVED`، `ALREADY_CAPTURED`، `PAYPAL_NOT_CONFIGURED`، `PAYPAL_TIMEOUT`، `INVALID_JSON`، `RATE_LIMITED`، `INVALID_PHONE`، `OTP_INVALID`، `OTP_EXPIRED`، `OTP_COOLDOWN`، `SMS_NOT_CONFIGURED`.
 
 ## الاختبارات
 
