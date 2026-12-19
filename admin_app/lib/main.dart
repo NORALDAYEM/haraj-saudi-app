@@ -67,16 +67,76 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       TextEditingController(text: widget.session.api.baseUrl);
   final userCtrl = TextEditingController();
   final passCtrl = TextEditingController();
+  final confirmCtrl = TextEditingController();
   bool _busy = false;
   bool _hide = true;
+  bool _setup = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (urlCtrl.text.isNotEmpty) _detectSetup();
+  }
 
   @override
   void dispose() {
     urlCtrl.dispose();
     userCtrl.dispose();
     passCtrl.dispose();
+    confirmCtrl.dispose();
     super.dispose();
+  }
+
+  /// أول تشغيل: السيرفر بلا مسؤولين → نعرض إنشاء حساب المالك.
+  Future<void> _detectSetup() async {
+    try {
+      final suggested = await widget.session.checkSetup(urlCtrl.text);
+      if (!mounted) return;
+      setState(() {
+        _setup = suggested != null;
+        if (_setup && userCtrl.text.isEmpty) userCtrl.text = suggested!;
+      });
+    } catch (_) {
+      // السيرفر قد يكون نائماً؛ المحاولة تتكرر عند الضغط على الزر.
+    }
+  }
+
+  Future<void> _createOwner() async {
+    FocusScope.of(context).unfocus();
+    if (userCtrl.text.trim().length < 3) {
+      setState(() => _error = 'اسم المستخدم 3 أحرف على الأقل');
+      return;
+    }
+    if (passCtrl.text.length < 6) {
+      setState(() => _error = 'كلمة المرور 6 خانات على الأقل');
+      return;
+    }
+    if (passCtrl.text != confirmCtrl.text) {
+      setState(() => _error = 'تأكيد كلمة المرور غير مطابق');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.session.setupOwner(
+        baseUrl: urlCtrl.text,
+        username: userCtrl.text,
+        password: passCtrl.text,
+      );
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        if (e.code == 'SETUP_DONE') _setup = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = adminError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _login() async {
@@ -95,6 +155,15 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
         username: userCtrl.text,
         password: passCtrl.text,
       );
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        if (e.code == 'ADMIN_NOT_CONFIGURED') {
+          _setup = true;
+          if (userCtrl.text.trim().isEmpty) userCtrl.text = 'ADMIN';
+        }
+      });
     } catch (e) {
       if (mounted) setState(() => _error = adminError(e));
     } finally {
@@ -185,9 +254,9 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                                 obscureText: _hide,
                                 textDirection: TextDirection.ltr,
                                 autofillHints: const [AutofillHints.password],
-                                onSubmitted: (_) => _login(),
+                                onSubmitted: (_) => _setup ? null : _login(),
                                 decoration: InputDecoration(
-                                  labelText: 'كلمة المرور',
+                                  labelText: _setup ? 'كلمة المرور الجديدة' : 'كلمة المرور',
                                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                                   suffixIcon: IconButton(
                                     icon: Icon(_hide
@@ -197,12 +266,33 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                                   ),
                                 ),
                               ),
+                              if (_setup) ...[
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: confirmCtrl,
+                                  obscureText: _hide,
+                                  textDirection: TextDirection.ltr,
+                                  onSubmitted: (_) => _createOwner(),
+                                  decoration: const InputDecoration(
+                                    labelText: 'تأكيد كلمة المرور',
+                                    prefixIcon: Icon(Icons.lock_reset_rounded),
+                                  ),
+                                ),
+                              ],
                               if (_error != null) ...[
                                 const SizedBox(height: 12),
                                 Text(_error!,
                                     style: const TextStyle(color: AdminColors.danger)),
                               ],
                               const SizedBox(height: 18),
+                              if (_setup)
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(backgroundColor: AdminColors.gold),
+                                  onPressed: _busy ? null : _createOwner,
+                                  icon: const Icon(Icons.workspace_premium_rounded),
+                                  label: Text(_busy ? 'جاري الإنشاء...' : 'إنشاء حساب المالك'),
+                                )
+                              else
                               FilledButton.icon(
                                 onPressed: _busy ? null : _login,
                                 icon: _busy
@@ -221,8 +311,10 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
-                      'الدخول محمي: يُقفل الحساب مؤقتاً بعد 5 محاولات خاطئة.',
+                    Text(
+                      _setup
+                          ? 'أول تشغيل: أنشئ حساب المالك. يمكنك تغيير كلمة المرور لاحقاً من «حسابي».'
+                          : 'الدخول محمي: يُقفل الحساب مؤقتاً بعد 5 محاولات خاطئة.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AdminColors.muted, fontSize: 12),
                     ),

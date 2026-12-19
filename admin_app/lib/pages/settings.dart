@@ -158,6 +158,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        _SmsIntegrationCard(session: widget.session),
         const SectionHeader('تشغيل وإيقاف الخدمات'),
         Card(
           child: Column(
@@ -744,6 +745,154 @@ class _ContentFormState extends State<_ContentForm> {
           label: Text(_saving ? 'جاري الحفظ...' : 'حفظ المحتوى'),
         ),
       ],
+    );
+  }
+}
+
+
+// ─────────────────────── رسائل التحقق SMS (textbee) ───────────────────────
+
+class _SmsIntegrationCard extends StatefulWidget {
+  final AdminSession session;
+  const _SmsIntegrationCard({required this.session});
+
+  @override
+  State<_SmsIntegrationCard> createState() => _SmsIntegrationCardState();
+}
+
+class _SmsIntegrationCardState extends State<_SmsIntegrationCard> {
+  final keyCtrl = TextEditingController();
+  final deviceCtrl = TextEditingController();
+  Map<String, dynamic> _info = const {};
+  bool _loading = true;
+  bool _saving = false;
+  bool _hide = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    keyCtrl.dispose();
+    deviceCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/integrations'));
+      if (!mounted) return;
+      setState(() {
+        _info = asMap(asMap(d['integrations'])['textbee']);
+        if (deviceCtrl.text.isEmpty) deviceCtrl.text = _info['deviceId']?.toString() ?? '';
+      });
+    } catch (_) {
+      // تظهر البطاقة فارغة إن تعذر التحميل.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _save() async {
+    final key = keyCtrl.text.trim();
+    final device = deviceCtrl.text.trim();
+    if (key.isEmpty && _info['configured'] != true) {
+      showMsg(context, 'الصق مفتاح API من لوحة textbee', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/integrations', {
+        if (key.isNotEmpty) 'textbeeApiKey': key,
+        'textbeeDeviceId': device,
+      }),
+      success: 'تم حفظ إعدادات الرسائل — رموز التحقق تُرسل الآن من جوالك',
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) {
+      keyCtrl.clear();
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final configured = _info['configured'] == true;
+    final fromEnv = _info['source'] == 'env';
+    final owner = widget.session.profile?.isOwner ?? false;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.sms_rounded, color: AdminColors.primary),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('رسائل التحقق SMS (textbee)',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                ),
+                if (_loading)
+                  const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                else
+                  Pill(configured ? 'مفعّل ${_info['keyHint'] ?? ''}' : 'غير مفعّل',
+                      color: configured ? AdminColors.primary : AdminColors.danger),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'رموز تسجيل الدخول تُرسل من جوال أندرويد عليه تطبيق textbee. '
+              'المفتاح من textbee.dev/dashboard ← API Keys، ورقم الجهاز من التطبيق.',
+              style: TextStyle(color: AdminColors.muted, fontSize: 12.5),
+            ),
+            if (fromEnv)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text('المفتاح الحالي مضبوط من إعدادات Render وله الأولوية.',
+                    style: TextStyle(color: AdminColors.gold, fontSize: 12)),
+              ),
+            if (owner) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: keyCtrl,
+                obscureText: _hide,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: configured ? 'مفتاح API جديد (اتركه فارغاً لعدم التغيير)' : 'مفتاح API',
+                  suffixIcon: IconButton(
+                    icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    onPressed: () => setState(() => _hide = !_hide),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: deviceCtrl,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'رقم الجهاز Device ID'),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: const Icon(Icons.save_rounded),
+                label: Text(_saving ? 'جاري الحفظ...' : 'حفظ إعدادات الرسائل'),
+              ),
+            ] else
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('تعديل المفاتيح للمالك فقط.', style: TextStyle(color: AdminColors.muted)),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

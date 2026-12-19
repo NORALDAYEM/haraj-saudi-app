@@ -865,8 +865,10 @@ function twilioConfig() {
 
 // textbee.dev: يرسل الرسائل من هاتف أندرويد خاص بك (خطة مجانية محدودة)
 function textbeeConfig() {
-  const apiKey = process.env.TEXTBEE_API_KEY || '';
-  const deviceId = process.env.TEXTBEE_DEVICE_ID || '';
+  // متغيرات البيئة أولاً، وإلا المفاتيح المحفوظة من تطبيق الإدارة.
+  const saved = (store.integrations && store.integrations.textbee) || {};
+  const apiKey = process.env.TEXTBEE_API_KEY || saved.apiKey || '';
+  const deviceId = process.env.TEXTBEE_DEVICE_ID || saved.deviceId || '';
   return apiKey ? { apiKey, deviceId } : null;
 }
 
