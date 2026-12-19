@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,12 +9,21 @@ import 'package:url_launcher/url_launcher.dart';
 import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
 import 'core/countries.dart';
+import 'core/geo.dart';
 import 'core/local_store.dart';
+import 'core/location_service.dart';
+import 'core/orders.dart';
+import 'features/location_gate.dart';
+import 'features/profile_page.dart';
+import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_settings_page.dart';
 
 export 'core/api_client.dart';
 export 'core/countries.dart';
+export 'core/geo.dart';
+export 'core/location_service.dart';
+export 'core/orders.dart';
 export 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -82,6 +92,11 @@ class _Keys {
   static const phoneVerified = 'phone_verified';
   static const verifiedUserId = 'verified_user_id';
   static const sessionToken = 'session_token';
+  static const avatarPath = 'avatar_path';
+  static const userLocation = 'user_location';
+  static const purchaseRequests = 'purchase_requests';
+  static const shippingRequests = 'shipping_requests';
+  static const myListings = 'my_listings';
 }
 
 /// نتيجة طلب إرسال رمز التحقق.
@@ -163,6 +178,10 @@ class ListingItem {
   final String imageUrl;
   final List<String> gallery;
   final String description;
+  /// موقع الإعلان الفعلي (GPS) إن توفر.
+  final GeoPoint? location;
+  /// إعلان أنشأه المستخدم الحالي من هذا الجهاز.
+  final bool createdByMe;
   bool isFeatured;
   DateTime bumpedAt;
 
@@ -184,8 +203,66 @@ class ListingItem {
     this.imageUrl = '',
     this.gallery = const [],
     this.description = 'إعلان موثوق على منصة حراج السعودية مع إمكانية المعاينة المباشرة والتواصل الفوري مع البائع.',
+    this.location,
+    this.createdByMe = false,
     DateTime? bumpedAt,
   }) : bumpedAt = bumpedAt ?? DateTime.now();
+
+  String get locationLabel =>
+      location?.label ?? [district, gov].where((e) => e.isNotEmpty).join('، ');
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'categoryId': categoryId,
+        'priceSar': priceSar,
+        'condition': condition,
+        'region': region,
+        'gov': gov,
+        'district': district,
+        'seller': seller,
+        'sellerVerified': sellerVerified,
+        'isFeatured': isFeatured,
+        'isAuction': isAuction,
+        'isRental': isRental,
+        'rentalPeriod': rentalPeriod,
+        'imageUrl': imageUrl,
+        'description': description,
+        if (location != null) 'location': location!.toJson(),
+        'createdByMe': createdByMe,
+        'bumpedAt': bumpedAt.toIso8601String(),
+      };
+
+  static ListingItem? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    final title = raw['title']?.toString() ?? '';
+    if (id.isEmpty || title.isEmpty) return null;
+    String str(String k) => raw[k]?.toString() ?? '';
+    return ListingItem(
+      id: id,
+      title: title,
+      categoryId: str('categoryId'),
+      priceSar: (raw['priceSar'] as num?)?.toDouble() ?? 0,
+      condition: str('condition'),
+      region: str('region'),
+      gov: str('gov'),
+      district: str('district'),
+      seller: str('seller'),
+      sellerVerified: raw['sellerVerified'] == true,
+      isFeatured: raw['isFeatured'] == true,
+      isAuction: raw['isAuction'] == true,
+      isRental: raw['isRental'] == true,
+      rentalPeriod: str('rentalPeriod'),
+      imageUrl: str('imageUrl'),
+      description: raw['description']?.toString().isNotEmpty == true
+          ? raw['description'].toString()
+          : 'إعلان موثوق على منصة حراج السعودية مع إمكانية المعاينة المباشرة والتواصل الفوري مع البائع.',
+      location: GeoPoint.fromJson(raw['location']),
+      createdByMe: raw['createdByMe'] == true,
+      bumpedAt: DateTime.tryParse(str('bumpedAt')),
+    );
+  }
 
   String get primaryImage =>
       imageUrl.isNotEmpty ? imageUrl : AppImages.fallbackForCategory(categoryId);
@@ -387,6 +464,174 @@ class HarajState extends ChangeNotifier {
   String get currentUserId =>
       verifiedUserId ??
       registerOrGetUser(name: userName, phone: userPhone).uniqueIp;
+
+  // ─────────── الملف الشخصي، الموقع، طلبات الشراء والشحن ───────────
+  LocationService locationService = const DeviceLocationService();
+  String? avatarPath;
+  GeoPoint? userLocation;
+  final List<PurchaseRequest> purchaseRequests = [];
+  final List<ShippingRequest> shippingRequests = [];
+
+  void setAvatarPath(String? path) {
+    final clean = (path ?? '').trim();
+    avatarPath = clean.isEmpty ? null : clean;
+    notifyListeners();
+  }
+
+  void setUserName(String name) {
+    final clean = name.trim();
+    if (clean.length < 2) {
+      throw const AppValidationException('الاسم يجب أن يكون حرفين على الأقل.');
+    }
+    userName = clean;
+    notifyListeners();
+  }
+
+  /// يحدد موقع المستخدم الحالي ويحفظه (يرمي LocationException عند الفشل).
+  Future<GeoPoint> captureLocation() async {
+    final point = await locationService.currentLocation();
+    if (!point.isValid) {
+      throw const LocationException(LocationFailure.unavailable);
+    }
+    userLocation = point;
+    notifyListeners();
+    return point;
+  }
+
+  List<ListingItem> get myListings =>
+      listings.where((l) => l.createdByMe).toList();
+
+  bool isOwnListing(ListingItem l) =>
+      l.createdByMe || (!isGuest && l.seller == userName);
+
+  /// المسافة بين المستخدم والإعلان بالمتر (null إن لم يتوفر أحد الموقعين).
+  double? distanceToListing(ListingItem l) {
+    final me = userLocation;
+    final there = l.location;
+    if (me == null || there == null) return null;
+    return me.distanceTo(there);
+  }
+
+  String _newId(String prefix) =>
+      '$prefix${DateTime.now().microsecondsSinceEpoch}';
+
+  PurchaseRequest createPurchaseRequest({
+    required ListingItem listing,
+    required double offerPrice,
+    required GeoPoint location,
+    String note = '',
+    String? shippingRequestId,
+  }) {
+    if (isGuest) {
+      throw const AppValidationException('سجّل الدخول أولاً لإرسال طلب شراء.');
+    }
+    if (isOwnListing(listing)) {
+      throw const AppValidationException('لا يمكنك إرسال طلب شراء على إعلانك.');
+    }
+    if (!offerPrice.isFinite || offerPrice <= 0) {
+      throw const AppValidationException('أدخل سعراً صحيحاً لعرضك.');
+    }
+    if (!location.isValid) {
+      throw const AppValidationException('الموقع غير صالح، حدّده مرة أخرى.');
+    }
+    if (purchaseRequests.any((r) => r.listingId == listing.id && r.isOpen)) {
+      throw const AppValidationException(
+          'لديك طلب شراء مفتوح على هذا الإعلان بالفعل.');
+    }
+    final request = PurchaseRequest(
+      id: _newId('pr'),
+      listingId: listing.id,
+      listingTitle: listing.title,
+      sellerName: listing.seller,
+      imageUrl: listing.primaryImage,
+      listedPrice: listing.priceSar,
+      offerPrice: offerPrice,
+      note: note.trim(),
+      location: location,
+      shippingRequestId: shippingRequestId,
+    );
+    purchaseRequests.insert(0, request);
+    userLocation = location;
+    messages.add(ChatItem(
+      'طلب شراء: ${listing.title}\nعرضي: ${formatSar(offerPrice)}${note.trim().isEmpty ? '' : '\nملاحظة: ${note.trim()}'}',
+      true,
+      'الآن',
+      isLiveLocation: true,
+      locationLabel: location.label,
+    ));
+    notifyListeners();
+    return request;
+  }
+
+  void cancelPurchaseRequest(String id) {
+    for (final r in purchaseRequests) {
+      if (r.id == id && r.isOpen) {
+        r.status = PurchaseStatus.cancelled;
+        notifyListeners();
+        return;
+      }
+    }
+  }
+
+  ShippingRequest createShippingRequest({
+    required String itemTitle,
+    required VehicleType vehicle,
+    required GeoPoint dropoff,
+    ListingItem? listing,
+    GeoPoint? pickup,
+    String pickupLabel = '',
+    ShippingSchedule schedule = ShippingSchedule.now,
+    int helpers = 0,
+    String note = '',
+  }) {
+    if (isGuest) {
+      throw const AppValidationException('سجّل الدخول أولاً لطلب عربية شحن.');
+    }
+    if (itemTitle.trim().isEmpty) {
+      throw const AppValidationException('اكتب وصفاً لما سيتم نقله.');
+    }
+    if (helpers < 0 || helpers > 4) {
+      throw const AppValidationException('عدد العمال من 0 إلى 4.');
+    }
+    if (!dropoff.isValid) {
+      throw const AppValidationException('موقع التسليم غير صالح.');
+    }
+    final from = pickup ?? listing?.location;
+    final distanceKm = from == null ? null : from.distanceTo(dropoff) / 1000;
+    final request = ShippingRequest(
+      id: _newId('sh'),
+      listingId: listing?.id,
+      itemTitle: itemTitle.trim(),
+      vehicle: vehicle,
+      pickup: from,
+      pickupLabel: from?.label ??
+          (pickupLabel.trim().isNotEmpty
+              ? pickupLabel.trim()
+              : (listing?.locationLabel ?? 'يُحدد مع البائع')),
+      dropoff: dropoff,
+      distanceKm: distanceKm,
+      estimatedCost: ShippingPricing.estimate(
+          vehicle: vehicle, distanceKm: distanceKm, helpers: helpers),
+      schedule: schedule,
+      helpers: helpers,
+      note: note.trim(),
+      contactPhone: userPhone,
+    );
+    shippingRequests.insert(0, request);
+    userLocation = dropoff;
+    notifyListeners();
+    return request;
+  }
+
+  void cancelShippingRequest(String id) {
+    for (final r in shippingRequests) {
+      if (r.id == id && r.isOpen) {
+        r.status = ShippingStatus.cancelled;
+        notifyListeners();
+        return;
+      }
+    }
+  }
 
   // ─────────────── التحقق من رقم الجوال (SMS) ───────────────
   String countryIso = Countries.defaultIso;
@@ -692,6 +937,24 @@ class HarajState extends ChangeNotifier {
       verifiedUserId = null;
       sessionToken = null;
     }
+    avatarPath = store.getString(_Keys.avatarPath);
+    userLocation = GeoPoint.fromJson(_decodeJson(store.getString(_Keys.userLocation)));
+    purchaseRequests
+      ..clear()
+      ..addAll(_decodeList(store.getString(_Keys.purchaseRequests))
+          .map(PurchaseRequest.fromJson)
+          .whereType<PurchaseRequest>());
+    shippingRequests
+      ..clear()
+      ..addAll(_decodeList(store.getString(_Keys.shippingRequests))
+          .map(ShippingRequest.fromJson)
+          .whereType<ShippingRequest>());
+    final mine = _decodeList(store.getString(_Keys.myListings))
+        .map(ListingItem.fromJson)
+        .whereType<ListingItem>()
+        .where((l) => !listings.any((x) => x.id == l.id))
+        .toList();
+    listings.insertAll(0, mine);
     notifyListeners();
     if (paypalBackendUrl.isNotEmpty) {
       unawaited(refreshBackend());
@@ -726,7 +989,36 @@ class HarajState extends ChangeNotifier {
       _Keys.phoneVerified: phoneVerified,
       _Keys.verifiedUserId: verifiedUserId,
       _Keys.sessionToken: sessionToken,
+      _Keys.avatarPath: avatarPath,
+      _Keys.userLocation:
+          userLocation == null ? null : jsonEncode(userLocation!.toJson()),
+      _Keys.purchaseRequests:
+          jsonEncode(purchaseRequests.take(100).map((r) => r.toJson()).toList()),
+      _Keys.shippingRequests:
+          jsonEncode(shippingRequests.take(100).map((r) => r.toJson()).toList()),
+      _Keys.myListings:
+          jsonEncode(myListings.take(200).map((l) => l.toJson()).toList()),
     });
+  }
+
+  /// يحفظ فوراً دون انتظار (عند خروج التطبيق للخلفية مثلاً).
+  Future<void> saveNow() async {
+    _persistTimer?.cancel();
+    await _persistNow();
+  }
+
+  static Object? _decodeJson(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static List<Object?> _decodeList(String? raw) {
+    final decoded = _decodeJson(raw);
+    return decoded is List ? decoded : const [];
   }
 
   @override
@@ -917,6 +1209,7 @@ class HarajState extends ChangeNotifier {
         AppImages.landCruiserInterior,
         AppImages.landCruiserRoad,
       ],
+      location: GeoPoint(latitude: 24.8106, longitude: 46.6136, district: 'حي الملقا', city: 'الرياض', region: 'منطقة الرياض'),
       description:
           'لاندكروزر VXR 2023 فل كامل بحالة الوكالة، ممشى قليل، صيانة دورية منتظمة، فحص كامل جاهز للنقل الفوري مع إمكانية المزايدة المباشرة.',
     ),
@@ -940,6 +1233,7 @@ class HarajState extends ChangeNotifier {
         AppImages.apartmentLiving,
         AppImages.apartmentKitchen,
       ],
+      location: GeoPoint(latitude: 24.8270, longitude: 46.6420, district: 'حي الياسمين', city: 'الرياض', region: 'منطقة الرياض'),
       description:
           'شقة مودرن مؤثثة بالكامل في حي الياسمين قريبة من طريق أنس بن مالك، تضم صالة واسعة ومطبخ مجهز وموقف خاص.',
     ),
@@ -961,6 +1255,7 @@ class HarajState extends ChangeNotifier {
         AppImages.room,
         AppImages.roomDesk,
       ],
+      location: GeoPoint(latitude: 26.3592, longitude: 43.9818, district: 'حي الصفراء', city: 'بريدة', region: 'منطقة القصيم'),
       description:
           'غرفة هادئة ونظيفة ومفروشة بالكامل في حي الصفراء ببريدة، إنترنت سريع وتكييف سبليت ومناسبة للإقامة اليومية والشهرية.',
     ),
@@ -980,6 +1275,7 @@ class HarajState extends ChangeNotifier {
         AppImages.sofa,
         AppImages.sofaDetail,
       ],
+      location: GeoPoint(latitude: 24.8030, longitude: 46.6050, district: 'حي الملقا', city: 'الرياض', region: 'منطقة الرياض'),
       description:
           'طقم كنب تركي فاخر نظيف جداً يتسع لـ 7 أشخاص، قماش مخملي مقاوم للبقع ولون عصري يناسب المجالس والصالات.',
     ),
@@ -1000,6 +1296,7 @@ class HarajState extends ChangeNotifier {
         AppImages.iphone,
         AppImages.iphoneSide,
       ],
+      location: GeoPoint(latitude: 21.5955, longitude: 39.1067, district: 'حي الشاطئ', city: 'جدة', region: 'منطقة مكة المكرمة'),
       description:
           'آيفون 16 برو ماكس سعة 256 جيجا نسخة الشرق الأوسط مع ضمان الوكيل سنتين، جديد بتغليف المصنع الأصلي.',
     ),
@@ -1155,6 +1452,7 @@ class HarajState extends ChangeNotifier {
     String rentalPeriod, {
     bool isRental = false,
     String imageUrl = '',
+    GeoPoint? location,
   }) {
     final requiredCoins = isFeatured ? featuredAdCostCoins : standardAdCostCoins;
     if (goldCoins < requiredCoins) {
@@ -1164,6 +1462,7 @@ class HarajState extends ChangeNotifier {
       goldCoins -= requiredCoins;
     }
     final rental = isRental || categoryId == 'rentals' || rentalPeriod.isNotEmpty;
+    if (location != null) userLocation = location;
     final newId = '${DateTime.now().millisecondsSinceEpoch}';
     final ownerRec = registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
     ownerRec.walletCoins = goldCoins;
@@ -1176,11 +1475,13 @@ class HarajState extends ChangeNotifier {
         categoryId: categoryId,
         priceSar: priceSar,
         condition: condition,
-        region: region,
-        gov: gov,
-        district: district,
+        region: location?.region ?? region,
+        gov: location?.city ?? gov,
+        district: location?.district ?? district,
         seller: userName,
         sellerVerified: kycStatus == KycStatus.verified || phoneVerified,
+        location: location,
+        createdByMe: true,
         isFeatured: isFeatured,
         isAuction: isAuction,
         isRental: rental,
@@ -1259,8 +1560,30 @@ class HarajSaudiApp extends StatefulWidget {
   State<HarajSaudiApp> createState() => _HarajSaudiAppState();
 }
 
-class _HarajSaudiAppState extends State<HarajSaudiApp> {
+class _HarajSaudiAppState extends State<HarajSaudiApp>
+    with WidgetsBindingObserver {
   late final HarajState state = widget.state ?? HarajState();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    // حفظ فوري عند خروج المستخدم من التطبيق حتى لا تضيع البيانات.
+    if (lifecycle == AppLifecycleState.paused ||
+        lifecycle == AppLifecycleState.detached) {
+      unawaited(state.saveNow());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2373,12 +2696,20 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor: context.palette.primary.withValues(alpha: 0.12),
-                          child: Icon(Icons.storefront_rounded,
-                              color: context.palette.primary),
-                        ),
+                        if (widget.st.isOwnListing(item))
+                          UserAvatar(
+                            path: widget.st.avatarPath,
+                            name: item.seller,
+                            radius: 24,
+                          )
+                        else
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor:
+                                context.palette.primary.withValues(alpha: 0.12),
+                            child: Icon(Icons.storefront_rounded,
+                                color: context.palette.primary),
+                          ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -2386,10 +2717,13 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                             children: [
                               Row(
                                 children: [
-                                  Text(item.seller,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15)),
+                                  Flexible(
+                                    child: Text(item.seller,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 15)),
+                                  ),
                                   if (item.sellerVerified) ...[
                                     const SizedBox(width: 4),
                                     Icon(Icons.verified_rounded,
@@ -2411,6 +2745,22 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                if (item.location != null)
+                  LocationSummaryCard(
+                    point: item.location!,
+                    title: 'موقع الإعلان',
+                    distanceMeters: widget.st.distanceToListing(item),
+                  )
+                else
+                  Card(
+                    child: ListTile(
+                      leading: Icon(Icons.location_on_outlined,
+                          color: context.palette.primary),
+                      title: Text(item.locationLabel),
+                      subtitle: const Text('الموقع الدقيق يُحدد مع البائع'),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 const Text('وصف الإعلان',
                     style:
@@ -2475,35 +2825,65 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             color: context.palette.card,
             border: Border(top: BorderSide(color: context.palette.border)),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    stateRoute(widget.st, () => ChatPage(widget.st)),
-                  ),
-                  icon: const Icon(Icons.chat_rounded),
-                  label: const Text('مراسلة البائع'),
-                ),
-              ),
-              if (item.isAuction) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: context.palette.danger),
-                    onPressed: () => Navigator.push(
-                      context,
-                      stateRoute(widget.st, () => AuctionPage(widget.st)),
+          child: widget.st.isOwnListing(item)
+              ? Row(
+                  children: [
+                    Icon(Icons.storefront_rounded,
+                        color: context.palette.primary),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('هذا إعلانك • يمكنك رفعه أو تمييزه من الأعلى'),
                     ),
-                    icon: const Icon(Icons.gavel_rounded),
-                    label: const Text('دخول المزاد'),
-                  ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: item.isAuction
+                          ? FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                  backgroundColor: context.palette.danger),
+                              onPressed: () => Navigator.push(
+                                context,
+                                stateRoute(
+                                    widget.st, () => AuctionPage(widget.st)),
+                              ),
+                              icon: const Icon(Icons.gavel_rounded),
+                              label: const Text('دخول المزاد'),
+                            )
+                          : FilledButton.icon(
+                              onPressed: () => showPurchaseRequestSheet(
+                                  context, widget.st, item),
+                              icon: const Icon(Icons.shopping_bag_outlined),
+                              label: Text(
+                                  item.isRental ? 'طلب حجز' : 'طلب شراء'),
+                            ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: 'مراسلة البائع',
+                      onPressed: () => Navigator.push(
+                        context,
+                        stateRoute(widget.st, () => ChatPage(widget.st)),
+                      ),
+                      icon: const Icon(Icons.chat_rounded),
+                    ),
+                    if (!item.isRental) ...[
+                      const SizedBox(width: 6),
+                      IconButton.outlined(
+                        tooltip: 'طلب عربية شحن',
+                        onPressed: () => Navigator.push(
+                          context,
+                          stateRoute(
+                            widget.st,
+                            () => ShippingRequestPage(widget.st, listing: item),
+                          ),
+                        ),
+                        icon: const Icon(Icons.local_shipping_outlined),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
-          ),
         ),
       ),
     );
@@ -2666,6 +3046,7 @@ class _AddListingPageState extends State<AddListingPage> {
   String rentalPeriod = '';
   bool isAuction = false;
   bool isFeatured = false;
+  bool _publishing = false;
 
   @override
   void dispose() {
@@ -2734,7 +3115,9 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: () {
+            onPressed: _publishing ? null : () async {
+              if (!await ensureSignedIn(context, widget.st)) return;
+              if (!context.mounted) return;
               final title = titleCtrl.text.trim();
               final price = double.tryParse(
                       normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
@@ -2748,6 +3131,21 @@ class _AddListingPageState extends State<AddListingPage> {
                 showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
                 return;
               }
+              setState(() => _publishing = true);
+              final location = await requireLocation(
+                context,
+                widget.st,
+                reason:
+                    'موقع الإعلان إجباري حتى يرى المشترون المسافة ويطلبوا الشحن بدقة.',
+              );
+              if (mounted) setState(() => _publishing = false);
+              if (location == null || !context.mounted) {
+                if (context.mounted) {
+                  showAppSnack(context, 'لا يمكن نشر الإعلان بدون تحديد الموقع',
+                      error: true);
+                }
+                return;
+              }
               final ok = widget.st.addListing(
                 title,
                 cat,
@@ -2758,6 +3156,7 @@ class _AddListingPageState extends State<AddListingPage> {
                 cat == 'rentals'
                     ? (rentalPeriod.isEmpty ? 'شهري' : rentalPeriod)
                     : '',
+                location: location,
               );
               if (!ok) {
                 final need = isFeatured
@@ -2780,7 +3179,7 @@ class _AddListingPageState extends State<AddListingPage> {
               widget.onAdded();
             },
             icon: const Icon(Icons.publish_rounded),
-            label: const Text('نشر الإعلان الآن'),
+            label: Text(_publishing ? 'جاري تحديد الموقع...' : 'نشر الإعلان الآن'),
           ),
         ],
       ),
@@ -2908,181 +3307,6 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class ProfilePage extends StatelessWidget {
-  final HarajState st;
-  const ProfilePage(this.st, {super.key});
-
-  String _themeSummary() {
-    final mode = switch (st.themeMode) {
-      ThemeMode.light => 'فاتح',
-      ThemeMode.dark => 'داكن',
-      ThemeMode.system => 'تلقائي',
-    };
-    return '${st.themePreset.name} • $mode';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Scaffold(
-      appBar: AppBar(title: const Text('حسابي والمحفظة')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              leading: CircleAvatar(
-                radius: 26,
-                backgroundColor: p.primary.withValues(alpha: 0.12),
-                child: Icon(Icons.person_rounded, color: p.primary, size: 30),
-              ),
-              title: Text(
-                st.isGuest ? 'زائر' : st.userName,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: st.isGuest
-                  ? const Text('سجّل الدخول لحفظ إعلاناتك')
-                  : Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            st.userPhone,
-                            textDirection: TextDirection.ltr,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          st.phoneVerified
-                              ? Icons.verified_rounded
-                              : Icons.error_outline_rounded,
-                          size: 16,
-                          color: st.phoneVerified ? p.verifiedBlue : p.gold,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          st.phoneVerified ? 'موثّق' : 'غير موثّق',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: st.phoneVerified ? p.verifiedBlue : p.gold,
-                          ),
-                        ),
-                      ],
-                    ),
-              trailing: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: p.goldLight,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.monetization_on_rounded, color: p.gold, size: 16),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${st.goldCoins} عملة',
-                      style: TextStyle(
-                        color: p.gold,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (st.isGuest || !st.phoneVerified)
-            Card(
-              color: p.primary.withValues(alpha: 0.08),
-              child: ListTile(
-                leading: const Icon(Icons.sms_outlined),
-                title: const Text('سجّل بالجوال ووثّق رقمك'),
-                subtitle: const Text('برسالة SMS — يزيد ثقة المشترين بإعلاناتك'),
-                trailing: const Icon(Icons.chevron_left_rounded),
-                onTap: st.logout,
-              ),
-            ),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.palette_outlined),
-                  title: const Text('المظهر والثيمات'),
-                  subtitle: Text(_themeSummary()),
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => Navigator.push(
-                    context,
-                    stateRoute(st, () => ThemeSettingsPage(st)),
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.verified_user_outlined),
-                  title: const Text('توثيق الهوية (KYC)'),
-                  subtitle: Text(switch (st.kycStatus) {
-                    KycStatus.unverified => 'غير موثق',
-                    KycStatus.pendingReview => 'قيد المراجعة',
-                    KycStatus.verified => 'موثق',
-                    KycStatus.rejected => 'مرفوض — أعد الإرسال',
-                  }),
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => Navigator.push(
-                      context, stateRoute(st, () => KycPage(st))),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.admin_panel_settings_outlined),
-                  title: const Text('لوحة التحكم الشاملة'),
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => Navigator.push(context,
-                      stateRoute(st, () => AdminPage(st))),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.logout_rounded, color: p.danger),
-                  title: Text('تسجيل الخروج', style: TextStyle(color: p.danger)),
-                  onTap: () async {
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('تسجيل الخروج'),
-                        content: const Text('هل تريد تسجيل الخروج من حسابك؟'),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(ctx, false),
-                            child: const Text('إلغاء'),
-                          ),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                                backgroundColor: p.danger),
-                            onPressed: () => Navigator.pop(ctx, true),
-                            child: const Text('خروج'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (ok == true) st.logout();
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text('شحن العملات الذهبية',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          PayPalTopUpSection(st),
         ],
       ),
     );
