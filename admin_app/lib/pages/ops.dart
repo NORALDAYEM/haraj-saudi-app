@@ -100,7 +100,17 @@ class _KeysPageState extends State<KeysPage> {
     'wallet': Icons.account_balance_wallet_rounded,
     'sms': Icons.sms_rounded,
     'server': Icons.dns_rounded,
+    'storage': Icons.cloud_rounded,
   };
+
+  bool _testing = false;
+
+  Future<void> _testStorage() async {
+    setState(() => _testing = true);
+    await runAction(context, widget.session, () => widget.session.api.post('/api/admin/keys/test-storage'),
+        success: 'التخزين السحابي يعمل ✅ الصور والفيديو الجديدة تُحفظ فيه الآن');
+    if (mounted) setState(() => _testing = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +159,19 @@ class _KeysPageState extends State<KeysPage> {
                               Text(g['label'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
                             ]),
                             for (final k in asMapList(g['keys'])) _keyField(k),
+                            if (g['id'] == 'storage') ...[
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: _testing ? null : _testStorage,
+                                icon: const Icon(Icons.cloud_done_rounded),
+                                label: Text(_testing ? 'جاري الاختبار...' : 'اختبار الاتصال بالتخزين (بعد الحفظ)'),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                'بعد التفعيل تُحفظ كل الصور والفيديو والرسائل الصوتية الجديدة في السحابة، والملفات القديمة تبقى تعمل كما هي.',
+                                style: TextStyle(color: AdminColors.muted, fontSize: 12),
+                              ),
+                            ],
                           ],
                         ),
                       ),

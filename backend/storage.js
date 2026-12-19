@@ -48,6 +48,8 @@ async function init({ databaseUrl, dataFilePath }) {
       mime TEXT NOT NULL,
       data BYTEA NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  // الملفات المحفوظة في التخزين السحابي: نحفظ هنا البيانات الوصفية فقط.
+  await pool.query('ALTER TABLE app_images ADD COLUMN IF NOT EXISTS remote TEXT');
   const r = await pool.query('SELECT data FROM app_store WHERE id = 1');
   return r.rows.length ? r.rows[0].data : null;
 }
@@ -124,7 +126,39 @@ function detectVideoMime(buf) {
   return brand.startsWith('qt') ? 'video/quicktime' : 'video/mp4';
 }
 
+// مزود التخزين السحابي (S3 متوافق مثل iDrive e2). يعيد null إذا لم تُضبط مفاتيحه.
+let objectStoreProvider = () => null;
+function setObjectStore(fn) {
+  objectStoreProvider = typeof fn === 'function' ? fn : () => null;
+}
+function objectStore() {
+  try {
+    return objectStoreProvider();
+  } catch (_) {
+    return null;
+  }
+}
+const mediaKey = (id) => `media/${id}`;
+
 async function putImage(id, owner, mime, buf) {
+  const os = objectStore();
+  if (os) {
+    await os.put(mediaKey(id), buf, mime);
+    if (pool) {
+      await pool.query('INSERT INTO app_images (id, owner, mime, data, remote) VALUES ($1, $2, $3, $4, $5)', [
+        id,
+        owner,
+        mime,
+        Buffer.alloc(0),
+        os.name,
+      ]);
+      return;
+    }
+    const dir = imagesPath();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ owner, mime, remote: os.name }));
+    return;
+  }
   if (pool) {
     await pool.query('INSERT INTO app_images (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, owner, mime, buf]);
     return;
@@ -138,14 +172,31 @@ async function putImage(id, owner, mime, buf) {
 async function getImage(id) {
   if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return null;
   if (pool) {
-    const r = await pool.query('SELECT mime, data, owner FROM app_images WHERE id = $1', [id]);
-    return r.rows.length ? { mime: r.rows[0].mime, data: r.rows[0].data, owner: r.rows[0].owner } : null;
+    const r = await pool.query('SELECT mime, data, owner, remote FROM app_images WHERE id = $1', [id]);
+    if (!r.rows.length) return null;
+    const row = r.rows[0];
+    return { mime: row.mime, data: row.remote ? null : row.data, owner: row.owner, remote: row.remote || null, key: mediaKey(id) };
   }
   const dir = imagesPath();
+  const metaPath = path.join(dir, `${id}.json`);
+  if (!fs.existsSync(metaPath)) return null;
+  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+  if (meta.remote) return { mime: meta.mime, data: null, owner: meta.owner, remote: meta.remote, key: mediaKey(id) };
   const bin = path.join(dir, `${id}.bin`);
   if (!fs.existsSync(bin)) return null;
-  const meta = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
   return { mime: meta.mime, data: fs.readFileSync(bin), owner: meta.owner };
 }
 
-module.exports = { init, usingDatabase, scheduleSave, flush, close, detectImageMime, detectVideoMime, putImage, getImage };
+module.exports = {
+  init,
+  usingDatabase,
+  scheduleSave,
+  flush,
+  close,
+  detectImageMime,
+  detectVideoMime,
+  putImage,
+  getImage,
+  setObjectStore,
+  objectStore,
+};

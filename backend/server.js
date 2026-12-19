@@ -18,6 +18,7 @@ const {
 const { createKeyStore } = require('./keys');
 const { registerOpsRoutes } = require('./ops');
 const { registerBadgeRoutes } = require('./badges');
+const { createCloudProvider } = require('./cloud');
 const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
@@ -197,6 +198,7 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   smsProvider,
   paypalMode: paypalModeNow,
   keys,
+  storage,
 });
 const marketplace = registerMarketplaceRoutes(app, {
   store,
@@ -206,6 +208,8 @@ const marketplace = registerMarketplaceRoutes(app, {
   kycSecret: () => SESSION_SECRET,
 });
 registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi });
+// الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
+storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
 registerSocialRoutes(app, {
   badges,
@@ -414,6 +418,7 @@ app.get('/health', (req, res) => {
     appKeyRequired: Boolean(APP_API_KEY),
     smsProvider: smsProvider(),
     storage: storage.usingDatabase() ? 'postgres' : 'file',
+    mediaStorage: storage.objectStore() ? 'cloud' : 'database',
     time: new Date().toISOString(),
   });
 });

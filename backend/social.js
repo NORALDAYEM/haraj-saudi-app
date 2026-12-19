@@ -405,6 +405,25 @@ function registerSocialRoutes(app, deps) {
         }
         res.set('Cache-Control', 'private, no-store');
       }
+      if (img.remote) {
+        // الملف في التخزين السحابي: نمرره للمستخدم مع دعم المقاطع (Range) للفيديو والصوت.
+        const os = storage.objectStore();
+        if (!os) return res.status(503).json({ error: 'Cloud storage is not configured.', code: 'STORAGE_UNAVAILABLE' });
+        const obj = await os.get(img.key, req.headers.range ? String(req.headers.range) : undefined);
+        if (!obj) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+        res.set('Content-Type', img.mime);
+        if (!res.get('Cache-Control')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.set('Accept-Ranges', 'bytes');
+        if (obj.contentLength != null) res.set('Content-Length', String(obj.contentLength));
+        if (obj.contentRange) {
+          res.status(206);
+          res.set('Content-Range', obj.contentRange);
+        }
+        if (Buffer.isBuffer(obj.body)) return res.end(obj.body);
+        obj.body.on('error', next);
+        return obj.body.pipe(res);
+      }
       const data = Buffer.isBuffer(img.data) ? img.data : Buffer.from(img.data);
       res.set('Content-Type', img.mime);
       if (!res.get('Cache-Control')) res.set('Cache-Control', 'public, max-age=31536000, immutable');

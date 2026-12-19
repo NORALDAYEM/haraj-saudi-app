@@ -458,6 +458,23 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!ownerOnly(req, res)) return;
     res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
   });
+  // اختبار التخزين السحابي: رفع ملف صغير ثم قراءته وحذفه.
+  app.post('/api/admin/keys/test-storage', requirePerm('settings.edit'), async (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const os = deps.storage && deps.storage.objectStore();
+    if (!os) return res.status(400).json({ error: 'Cloud storage keys are incomplete.', code: 'STORAGE_NOT_CONFIGURED' });
+    const key = `healthcheck/${crypto.randomBytes(6).toString('hex')}.txt`;
+    try {
+      await os.put(key, Buffer.from('haraj ok'), 'text/plain');
+      const got = await os.get(key);
+      await os.del(key);
+      if (!got) throw new Error('Object not found after upload');
+      res.json({ ok: true, storage: os.name });
+    } catch (e) {
+      res.status(502).json({ error: `Storage test failed: ${String((e && e.name) || e).slice(0, 120)}`, code: 'STORAGE_TEST_FAILED' });
+    }
+  });
+
   app.put('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
     if (!ownerOnly(req, res)) return;
     const values = req.body && typeof req.body.values === 'object' && req.body.values ? req.body.values : {};
@@ -734,6 +751,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         maintenanceMode: store.appConfig.maintenanceMode,
         admins: Object.keys(store.admins).length,
         storage: require('./storage').usingDatabase() ? 'postgres' : 'file',
+        mediaStorage: require('./storage').objectStore() ? 'cloud' : 'database',
       },
       market: (() => {
         const now = Date.now();

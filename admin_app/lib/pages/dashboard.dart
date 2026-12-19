@@ -182,6 +182,8 @@ class DashboardPage extends StatelessWidget {
                   const Divider(),
                   _sysRow('قاعدة البيانات', sys['storage'] == 'postgres' ? 'PostgreSQL (دائمة)' : 'ملف مؤقت',
                       sys['storage'] == 'postgres'),
+                  _sysRow('تخزين الصور والفيديو', sys['mediaStorage'] == 'cloud' ? 'سحابي (iDrive e2)' : 'داخل قاعدة البيانات',
+                      sys['mediaStorage'] == 'cloud'),
                   const Divider(),
                   _sysRow('مدة التشغيل',
                       '${((sys['uptimeSec'] as num? ?? 0) / 3600).toStringAsFixed(1)} ساعة', true),
