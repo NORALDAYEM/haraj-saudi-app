@@ -468,14 +468,17 @@ class ListingVideoCard extends StatelessWidget {
 /// مشغّل فيديو بملء الشاشة.
 class VideoPlayerPage extends StatefulWidget {
   final String url;
-  const VideoPlayerPage({super.key, required this.url});
+  /// ترويسات للملفات الخاصة (مثل فيديو التوثيق للمشرفين).
+  final Map<String, String> headers;
+  const VideoPlayerPage({super.key, required this.url, this.headers = const {}});
 
   @override
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
 }
 
 class _VideoPlayerPageState extends State<VideoPlayerPage> {
-  late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+  late final VideoPlayerController _c =
+      VideoPlayerController.networkUrl(Uri.parse(widget.url), httpHeaders: widget.headers);
   String? _error;
 
   @override

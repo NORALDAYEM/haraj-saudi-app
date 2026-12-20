@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../main.dart';
+import '../media.dart';
 import '../ui_kit.dart';
 
 /// لوحة الإشراف داخل تطبيق المستخدمين: للمستخدمين الذين رقّتهم الإدارة العليا لمشرفين.
@@ -377,10 +377,35 @@ Future<String?> _askText(BuildContext context, String title, {String hint = 'ا�
   );
 }
 
-Future<void> _openMedia(HarajState st, String url) async {
+/// مستندات التوثيق والجهات خاصة: تُعرض داخل التطبيق مع رمز دخول المشرف.
+Future<void> _openMedia(BuildContext context, HarajState st, String url, {bool video = false}) async {
   if (url.isEmpty) return;
   final full = url.startsWith('/') ? '${st.api.baseUrl}$url' : url;
-  await launchUrl(Uri.parse(full), mode: LaunchMode.externalApplication);
+  final headers = {
+    if ((st.sessionToken ?? '').isNotEmpty) 'Authorization': 'Bearer ${st.sessionToken}',
+  };
+  final isVideo = video || RegExp(r'\.(mp4|mov|webm)(\?|$)', caseSensitive: false).hasMatch(full);
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => isVideo
+          ? VideoPlayerPage(url: full, headers: headers)
+          : Scaffold(
+              backgroundColor: Colors.black,
+              appBar: AppBar(title: const Text('المستند')),
+              body: InteractiveViewer(
+                maxScale: 5,
+                child: Center(
+                  child: Image.network(
+                    full,
+                    headers: headers,
+                    errorBuilder: (_, __, ___) => const Text('تعذر فتح الملف', style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+              ),
+            ),
+    ),
+  );
 }
 
 String _shortDate(Object? iso) {
@@ -896,12 +921,12 @@ class KycModPage extends StatelessWidget {
                   children: [
                     if ((k['documentUrl'] ?? '').toString().isNotEmpty)
                       OutlinedButton.icon(
-                          onPressed: () => _openMedia(st, k['documentUrl'].toString()),
+                          onPressed: () => _openMedia(context, st, k['documentUrl'].toString()),
                           icon: const Icon(Icons.badge_rounded),
                           label: const Text('صورة الهوية')),
                     if ((k['selfieVideoUrl'] ?? '').toString().isNotEmpty)
                       OutlinedButton.icon(
-                          onPressed: () => _openMedia(st, k['selfieVideoUrl'].toString()),
+                          onPressed: () => _openMedia(context, st, k['selfieVideoUrl'].toString(), video: true),
                           icon: const Icon(Icons.videocam_rounded),
                           label: const Text('الفيديو الحي')),
                   ],
@@ -974,7 +999,7 @@ class PartnersModPage extends StatelessWidget {
                           ActionChip(
                             avatar: const Icon(Icons.description_rounded, size: 16),
                             label: Text(labels[d.key]?.toString() ?? d.key),
-                            onPressed: () => _openMedia(st, d.value.toString()),
+                            onPressed: () => _openMedia(context, st, d.value.toString()),
                           ),
                     ],
                   ),

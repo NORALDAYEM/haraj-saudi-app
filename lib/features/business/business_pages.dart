@@ -392,6 +392,8 @@ class _DriverHomeState extends State<DriverHome> {
   void dispose() {
     _poll?.cancel();
     _tracker.stop();
+    // الخروج من وضع الأعمال يوقف استقبال الطلبات حتى لا تُسند طلبات لسائق لا يراها.
+    if (widget.ps.online) unawaited(widget.ps.setOnline(false).catchError((_) {}));
     super.dispose();
   }
 
