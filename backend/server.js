@@ -1400,17 +1400,28 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: 'Internal server error.', code: 'INTERNAL_ERROR' });
 });
 
+/**
+ * يستبدل محتوى الذاكرة بالبيانات المحمّلة من القاعدة، مع الإبقاء على الأقسام التي
+ * أنشأتها الوحدات عند التشغيل (الدعم الفني، الأجهزة والإحصائيات، البلاغات، الجهات...)
+ * إذا لم تكن موجودة في القاعدة بعد. بدون ذلك تختفي هذه الأقسام بعد كل إعادة تشغيل
+ * فتفشل صفحاتها في تطبيق الإدارة بخطأ في السيرفر.
+ */
+function applyLoadedStore(loaded) {
+  const prev = { ...store };
+  const next = normalizeStore(loaded);
+  for (const k of Object.keys(store)) delete store[k];
+  Object.assign(store, next);
+  for (const [k, v] of Object.entries(prev)) {
+    if (store[k] === undefined || store[k] === null) store[k] = v;
+  }
+  // أول مالك من متغيرات البيئة يبقى متاحاً إذا كانت القاعدة بلا مسؤولين.
+  if (!store.admins || Object.keys(store.admins).length === 0) store.admins = prev.admins || {};
+}
+
 /** يحمّل البيانات من القاعدة المجانية (إن وُجدت) ويستبدل محتوى الذاكرة بها. */
 async function initStorage() {
   const loaded = await storage.init({ databaseUrl: process.env.DATABASE_URL, dataFilePath: DATA_FILE_PATH });
-  if (loaded) {
-    const bootstrapped = store.admins || {};
-    const next = normalizeStore(loaded);
-    for (const k of Object.keys(store)) delete store[k];
-    Object.assign(store, next);
-    // أول مالك من متغيرات البيئة يبقى متاحاً إذا كانت القاعدة بلا مسؤولين.
-    if (Object.keys(store.admins).length === 0) store.admins = bootstrapped;
-  } else if (storage.usingDatabase()) {
+  if (loaded) applyLoadedStore(loaded); else if (storage.usingDatabase()) {
     // قاعدة جديدة فارغة: انقل البيانات الحالية إليها.
     storage.scheduleSave(store);
   }
@@ -1433,4 +1444,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, store, initStorage, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+module.exports = { app, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
