@@ -219,11 +219,32 @@ class ProfilePage extends StatelessWidget {
     final openPurchases = st.purchaseRequests.where((r) => r.isOpen).length;
     final openShipping = st.shippingRequests.where((r) => r.isOpen).length;
     final location = st.userLocation;
+    void onBadge(BadgeInfo b) => showBadgeDetails(context, b, onToggleHidden: (hidden) async {
+          try {
+            await st.setBadgeHidden(b.id, hidden);
+          } catch (e) {
+            if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+          }
+        });
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
+      // الجزء العلوي ثابت (الغلاف والاسم والإحصاءات)، والتصفح أسفله فقط.
+      body: Column(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+              border: Border(bottom: BorderSide(color: p.gold.withValues(alpha: 0.55), width: 1.4)),
+              boxShadow: [
+                BoxShadow(color: p.primaryDark.withValues(alpha: 0.18), blurRadius: 22, offset: const Offset(0, 8)),
+              ],
+            ),
             child: ProfileHero(
+              compact: true,
+              showBadges: false,
+              bought: st.purchaseRequests.where((r) => r.status == PurchaseStatus.accepted).length,
+              onSold: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
+              onBought: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
               name: st.isGuest ? 'زائر' : st.userName,
               avatar: st.avatarSource,
               cover: st.coverSource,
@@ -240,13 +261,7 @@ class ProfilePage extends StatelessWidget {
               staff: st.myStaff,
               cosmetics: st.myCosmetics,
               badges: st.myBadges,
-              onBadgeTap: (b) => showBadgeDetails(context, b, onToggleHidden: (hidden) async {
-                try {
-                  await st.setBadgeHidden(b.id, hidden);
-                } catch (e) {
-                  if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
-                }
-              }),
+              onBadgeTap: onBadge,
               onFollowers: st.verifiedUserId == null
                   ? null
                   : () => Navigator.push(context,
@@ -257,6 +272,31 @@ class ProfilePage extends StatelessWidget {
                       stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: false))),
             ),
           ),
+          Expanded(
+            child: CustomScrollView(
+              slivers: [
+          if (st.myBadges.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Icon(Icons.military_tech_rounded, color: p.gold, size: 20),
+                          const SizedBox(width: 6),
+                          Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                        ],
+                      ),
+                    ),
+                    BadgesStrip(badges: st.myBadges, onTap: onBadge, showHidden: true),
+                  ],
+                ),
+              ),
+            ),
           if (st.pendingName != null)
             SliverToBoxAdapter(
               child: Padding(
@@ -528,6 +568,9 @@ class ProfilePage extends StatelessWidget {
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
               ],
             ),
           ),
