@@ -32,6 +32,8 @@ const PROFILE_TILE_KEYS = {
   cosmetics: 'متجر الزينة',
   business: 'حساب الأعمال (ترقية / رحلاتي / متجري...)',
   moderation: 'لوحة الإشراف',
+  myPurchases: 'مشترياتي',
+  ids: 'الأرقام المميزة',
 };
 
 const f = (key, type, label, extra = {}) => ({ key, type, label, ...extra });

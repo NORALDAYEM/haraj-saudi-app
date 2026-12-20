@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import 'rides/parcel_widgets.dart';
 
 /// متابعة حركة سيارة الشحن مباشرة على الخريطة (تحديث كل 5 ثوانٍ)،
 /// مع عروض السائقين قبل التعيين.
@@ -117,6 +118,10 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
     final status = d?['status']?.toString() ?? '';
     final offers = (d?['offers'] as List? ?? const []).whereType<Map>().toList();
     final phone = d?['driverPhone']?.toString() ?? '';
+    final isParcel = d?['service'] == 'parcel';
+    final parcel = d?['parcel'] is Map ? Map<String, dynamic>.from(d!['parcel'] as Map) : null;
+    final pickupPhotos = [for (final x in (d?['pickupPhotos'] as List? ?? const [])) x.toString()];
+    final deliveryPhotos = [for (final x in (d?['deliveryPhotos'] as List? ?? const [])) x.toString()];
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: Stack(
@@ -189,13 +194,26 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
             child: SafeArea(
               child: Card(
                 elevation: 10,
-                child: Padding(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.58),
+                  child: SingleChildScrollView(
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_error != null) Text(_error!, style: TextStyle(color: p.danger)),
+                      // الطرد: كودا الاستلام والتسليم لصاحب الطلب.
+                      if (d != null && isParcel && status != 'cancelled') ...[
+                        HandoverCodesCard(
+                          pickupCode: d['pickupCode']?.toString() ?? '',
+                          deliveryCode: d['deliveryCode']?.toString() ?? '',
+                          recipientName: parcel?['recipientName']?.toString() ?? '',
+                          recipientPhone: parcel?['recipientPhone']?.toString() ?? '',
+                          status: status,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       if (d == null && _error == null) const Center(child: CircularProgressIndicator()),
                       if (d != null && status == 'pending') ...[
                         Row(
@@ -256,9 +274,10 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
                         const SizedBox(height: 6),
                         Text(
                           switch (status) {
-                            'assigned' => 'السائق في طريقه للاستلام',
-                            'onTheWay' => 'الشحنة في الطريق إليك',
-                            'delivered' => 'تم التوصيل ✅',
+                            'assigned' => isParcel ? 'السائق في طريقه لاستلام الطرد منك' : 'السائق في طريقه للاستلام',
+                            'onTheWay' => isParcel ? 'استلم السائق الطرد وهو في الطريق للمستلم' : 'الشحنة في الطريق إليك',
+                            'delivered' => isParcel ? 'تم تسليم الطرد للمستلم ✅' : 'تم التوصيل ✅',
+                            'cancelled' => 'أُلغي الطلب',
                             _ => status,
                           },
                           style: TextStyle(color: p.muted),
@@ -281,8 +300,19 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
                           label: const Text('فتح موقع السائق في خرائط Google'),
                         ),
                       ],
+                      if (d != null && isParcel) ...[
+                        const SizedBox(height: 10),
+                        NetPhotosRow(title: 'صور السائق عند الاستلام', urls: pickupPhotos),
+                        if (pickupPhotos.isNotEmpty) const SizedBox(height: 8),
+                        NetPhotosRow(title: 'صور السائق عند التسليم', urls: deliveryPhotos),
+                        if (parcel != null) ...[
+                          const SizedBox(height: 10),
+                          ParcelSummary(parcel: parcel),
+                        ],
+                      ],
                     ],
                   ),
+                ),
                 ),
               ),
             ),

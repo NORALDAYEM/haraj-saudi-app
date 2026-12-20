@@ -22,6 +22,7 @@ import 'core/orders.dart';
 import 'features/badges_ui.dart';
 import 'features/home_banners.dart';
 import 'features/listings_map_page.dart';
+import 'features/live_edit.dart';
 import 'features/comments_page.dart';
 import 'features/rides/ride_request_page.dart';
 import 'features/auctions_page.dart';
@@ -864,6 +865,9 @@ class HarajState extends ChangeNotifier {
     ShippingSchedule schedule = ShippingSchedule.now,
     int helpers = 0,
     String note = '',
+    String service = '',
+    Map<String, dynamic>? parcel,
+    bool push = true,
   }) {
     if (!enableShipping) {
       throw const AppValidationException('خدمة طلب السيارات متوقفة مؤقتاً.');
@@ -900,16 +904,34 @@ class HarajState extends ChangeNotifier {
       helpers: helpers,
       note: note.trim(),
       contactPhone: userPhone,
+      service: service,
+      parcel: parcel,
     );
     shippingRequests.insert(0, request);
     userLocation = dropoff;
     notifyListeners();
-    unawaited(_pushRequest('shipping', request.toJson()));
+    if (push) unawaited(_pushRequest('shipping', request.toJson()));
     return request;
   }
 
   /// يرسل طلب السيارة للسيرفر وينتظر التأكيد (السيرفر يحسب السعر ويبدأ الإرسال لأقرب سائق).
-  Future<void> confirmShippingRequest(ShippingRequest r) => _pushRequest('shipping', r.toJson());
+  /// إذا رفض السيرفر البيانات يُحذف الطلب محلياً وتظهر رسالة الخطأ للمستخدم.
+  Future<void> confirmShippingRequest(ShippingRequest r) async {
+    if (!canSyncWithServer) return;
+    try {
+      final data = await api.post('/api/requests/shipping', r.toJson());
+      final raw = data['request'];
+      if (raw is Map<String, dynamic>) applyRequestUpdate('shipping', raw);
+    } on ApiException catch (e) {
+      _handleSessionError(e);
+      final rejected = e.statusCode != null && e.statusCode! >= 400 && e.statusCode! < 500 && e.statusCode != 401 && e.statusCode != 429;
+      if (rejected) {
+        shippingRequests.removeWhere((x) => x.id == r.id);
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
 
   void cancelShippingRequest(String id) {
     for (final r in shippingRequests) {
@@ -1503,8 +1525,30 @@ class HarajState extends ChangeNotifier {
     return v.startsWith('https://') ? v : '';
   }
 
+  /// آخر إعدادات وصلت من السيرفر (أساس المعاينة في وضع التحرير المباشر).
+  Map<String, dynamic> lastRemoteConfig = const {};
+
+  /// وضع التحرير المباشر: يعرض التعديلات فوراً قبل حفظها.
+  void previewRemote({Map<String, dynamic>? appearance, Map<String, dynamic>? ui, List<dynamic>? categories}) {
+    final base = Map<String, dynamic>.from(lastRemoteConfig);
+    if (appearance != null) base['appearance'] = appearance;
+    if (ui != null || categories != null) {
+      final content = Map<String, dynamic>.from((base['content'] as Map?) ?? const {});
+      if (ui != null) content['ui'] = ui;
+      if (categories != null) content['categories'] = categories;
+      base['content'] = content;
+    }
+    applyRemoteConfig(base, preview: true);
+  }
+
+  /// يلغي المعاينة ويعيد آخر إعدادات محفوظة.
+  void revertPreview() {
+    if (lastRemoteConfig.isNotEmpty) applyRemoteConfig(lastRemoteConfig, preview: true);
+  }
+
   /// يطبّق إعدادات الإدارة (الخدمات، المظهر، المحتوى) القادمة من /api/config.
-  void applyRemoteConfig(Map<String, dynamic> data, {bool notify = true}) {
+  void applyRemoteConfig(Map<String, dynamic> data, {bool notify = true, bool preview = false}) {
+    if (!preview) lastRemoteConfig = data;
     final cfg = data['appConfig'];
     if (cfg is Map) {
       bool flag(String key, bool current) {
@@ -2351,6 +2395,24 @@ class HarajState extends ChangeNotifier {
   Map<String, CosmeticItem> myCosmetics = const {};
   List<CosmeticItem> cosmeticCatalog = const [];
   Set<String> ownedCosmetics = const {};
+  /// انتهاء القطع المؤقتة التي أملكها.
+  Map<String, DateTime> cosmeticExpiry = const {};
+
+  void _applyExpiry(Object? raw) {
+    if (raw is! Map) return;
+    cosmeticExpiry = {
+      for (final e in raw.entries)
+        if (DateTime.tryParse(e.value.toString()) != null) e.key.toString(): DateTime.parse(e.value.toString()),
+    };
+  }
+
+  /// الأيام المتبقية لقطعة مؤقتة أملكها (null = دائمة).
+  int? cosmeticDaysLeft(String id) {
+    final exp = cosmeticExpiry[id];
+    if (exp == null) return null;
+    final d = exp.difference(DateTime.now()).inHours;
+    return d <= 0 ? 0 : (d / 24).ceil();
+  }
 
   Future<void> fetchCosmetics() async {
     _requireLiveSession();
@@ -2358,16 +2420,55 @@ class HarajState extends ChangeNotifier {
     final items = data['items'];
     cosmeticCatalog = items is List ? items.map(CosmeticItem.fromJson).whereType<CosmeticItem>().toList() : const [];
     ownedCosmetics = {for (final x in (data['owned'] as List? ?? const [])) x.toString()};
+    _applyExpiry(data['expiry']);
     _applyEquipped(data['equipped']);
     _applyBalance(data);
     notifyListeners();
+  }
+
+  // ── رقم المعرّف (ID) والأرقام المميزة ──
+  PublicIdInfo? myPid;
+
+  Future<PublicIdInfo?> fetchMyId() async {
+    _requireLiveSession();
+    final data = await api.get('/api/ids/me');
+    myPid = PublicIdInfo.fromJson(data['id']) ?? myPid;
+    _applyBalance(data);
+    notifyListeners();
+    return myPid;
+  }
+
+  Future<PublicIdInfo?> buyPremiumId(String id) async {
+    _requireLiveSession();
+    final data = await api.post('/api/ids/buy', {'id': id});
+    myPid = PublicIdInfo.fromJson(data['id']) ?? myPid;
+    _applyBalance(data);
+    notifyListeners();
+    return myPid;
+  }
+
+  Future<void> useBaseId() async {
+    _requireLiveSession();
+    final data = await api.post('/api/ids/use-base', {});
+    myPid = PublicIdInfo.fromJson(data['id']) ?? myPid;
+    notifyListeners();
+  }
+
+  /// مشترياتي: القطع والأرقام المميزة مع حالتها ومدتها، وسجل الشراء.
+  Future<Map<String, dynamic>> fetchPurchases() async {
+    _requireLiveSession();
+    final data = await api.get('/api/me/purchases');
+    _applyBalance(data);
+    notifyListeners();
+    return data;
   }
 
   void _applyEquipped(Object? eq) {
     if (eq is! Map) return;
     final out = <String, CosmeticItem>{};
     for (final e in eq.entries) {
-      final match = cosmeticCatalog.where((c) => c.id == e.value.toString());
+      // القطعة المنتهية لا تُعرض حتى لو كانت مجهزة.
+      final match = cosmeticCatalog.where((c) => c.id == e.value.toString() && ownedCosmetics.contains(c.id));
       if (match.isNotEmpty) out[e.key.toString()] = match.first;
     }
     myCosmetics = out;
@@ -2377,6 +2478,7 @@ class HarajState extends ChangeNotifier {
     _requireLiveSession();
     final data = await api.post('/api/cosmetics/${Uri.encodeComponent(it.id)}/buy', {});
     ownedCosmetics = {for (final x in (data['owned'] as List? ?? const [])) x.toString()};
+    _applyExpiry(data['expiry']);
     _applyEquipped(data['equipped']);
     _applyBalance(data);
     notifyListeners();
@@ -2392,6 +2494,7 @@ class HarajState extends ChangeNotifier {
   void _applyMyProfile(PublicProfile p) {
     if (p.name.isNotEmpty) userName = p.name;
     myCosmetics = p.cosmetics;
+    if (p.pid != null) myPid = p.pid;
     phoneVisibility = p.phoneVisibility;
     avatarUrl = p.avatarUrl;
     coverUrl = p.coverUrl;
@@ -3036,6 +3139,8 @@ class HarajState extends ChangeNotifier {
   void logout() {
     moderator = null;
     partnerInfo = null;
+    myPid = null;
+    cosmeticExpiry = const {};
     pendingName = null;
     isLoggedIn = false;
     isGuest = false;
@@ -3272,13 +3377,23 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
           themeAnimationCurve: Curves.easeOutCubic,
           builder: (context, child) {
             final mq = MediaQuery.of(context);
+            // التكيف التلقائي مع أي شاشة: حجم الخط حسب عرض الجهاز وإعداد النظام (بحدود آمنة لا تكسر الأزرار)،
+            // وعلى الشاشات العريضة (تابلت) يتوسط المحتوى بعرض مريح للقراءة.
+            final wide = mq.size.width > 900;
             return MediaQuery(
-              data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1) * state.fontScale)),
+              data: mq.copyWith(textScaler: TextScaler.linear(adaptiveTextScale(mq, state.fontScale))),
               child: Directionality(
                 textDirection: TextDirection.rtl,
                 child: AppBackground(
                   st: state,
-                  child: child ?? const SizedBox.shrink(),
+                  child: wide
+                      ? Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 860),
+                            child: child ?? const SizedBox.shrink(),
+                          ),
+                        )
+                      : child ?? const SizedBox.shrink(),
                 ),
               ),
             );
@@ -3511,7 +3626,8 @@ class _MainShellState extends State<MainShell> {
     ];
     // نسخة أقدم من المسموح: شاشة تحديث إلزامي بدل التطبيق.
     if (widget.st.updateRequired) return ForcedUpdatePage(st: widget.st);
-    return Scaffold(
+    // للمشرفين: زر «تحرير الواجهة مباشرة» يحوّل كل جزء لقابل للتعديل بالضغط عليه.
+    return LiveEditOverlay(st: widget.st, child: Scaffold(
       body: widget.st.maintenanceMode
           ? Center(
               child: Padding(
@@ -3543,7 +3659,10 @@ class _MainShellState extends State<MainShell> {
               ),
             )
           : pages[idx],
-      bottomNavigationBar: _LuxNavBar(
+      bottomNavigationBar: EditableRegion(
+        st: widget.st,
+        spec: EditSpecs.bottomNav,
+        child: _LuxNavBar(
         st: widget.st,
         index: idx,
         onSelect: (i) => setState(() => idx = i),
@@ -3560,7 +3679,8 @@ class _MainShellState extends State<MainShell> {
               color: const Color(0xFF8B5CF6)),
         ],
       ),
-    );
+      ),
+    ));
   }
 }
 
@@ -3707,14 +3827,17 @@ class _LuxNavTile extends StatelessWidget {
         children: [
           item.badge > 0 ? Badge(label: Text('${item.badge}'), backgroundColor: p.danger, child: icon) : icon,
           const SizedBox(height: 2),
-          Text(
-            item.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-              color: selected ? c : p.muted,
+          // النص كاملاً: يصغر قليلاً إذا ضاق المكان بدل قصه.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              item.label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
+                color: selected ? c : p.muted,
+              ),
             ),
           ),
         ],
@@ -3739,10 +3862,12 @@ class _AddNavLabel extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         child: Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label,
+                maxLines: 1,
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
+          ),
         ),
       ),
     );
@@ -4075,7 +4200,10 @@ class HomePage extends StatelessWidget {
           title: _HomeTopPill(st: st, onOpenProfile: onOpenProfile),
         ),
         SliverToBoxAdapter(
-          child: Container(
+          child: EditableRegion(
+            st: st,
+            spec: EditSpecs.homeHeader,
+            child: Container(
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -4180,10 +4308,11 @@ class HomePage extends StatelessWidget {
             ),
             ),
           ),
+          ),
         ),
         // اطلب سيارة: السعر بالكيلو من السيرفر، ويصل الطلب لأقرب سائق، والدفع كاش.
         if (st.enableShipping && st.shows('home.rideRequest'))
-          SliverToBoxAdapter(child: RideRequestEntry(st: st)),
+          SliverToBoxAdapter(child: EditableRegion(st: st, spec: EditSpecs.ride, child: RideRequestEntry(st: st))),
         if (st.announcement.isNotEmpty)
           SliverToBoxAdapter(
             child: Padding(
@@ -4213,9 +4342,13 @@ class HomePage extends StatelessWidget {
           ),
         if (st.homeBanners.isNotEmpty && st.shows('home.banner'))
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 4),
-              child: HomeBannerCarousel(st: st),
+            child: EditableRegion(
+              st: st,
+              spec: EditSpecs.banner,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                child: HomeBannerCarousel(st: st),
+              ),
             ),
           )
         else if (st.homeBannerActive && st.shows('home.banner'))
@@ -4293,37 +4426,41 @@ class HomePage extends StatelessWidget {
         ),
         if (st.shows('home.categories'))
         SliverToBoxAdapter(
-          child: SizedBox(
-            height: st.categoryIconSize * 0.78 + 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              children: [
-                CategoryTile(
-                  size: st.categoryIconSize,
-                  label: 'الكل',
-                  icon: Icons.apps_rounded,
-                  shape: st.categoryIconShape,
-                  selected: st.catId == 'all',
-                  onTap: () => st.setCategory('all'),
+          // الأقسام في مستطيل بارز مع «عرض الكل» وطلب السيارة ضمنها.
+          child: EditableRegion(
+            st: st,
+            spec: EditSpecs.categories,
+            child: CategoriesPanel(
+            title: st.tx('home.categoriesTitle', 'الأقسام'),
+            size: st.categoryIconSize,
+            shape: st.categoryIconShape,
+            selectedId: st.catId,
+            entries: [
+              const CategoryEntry(id: 'all', label: 'الكل', icon: Icons.apps_rounded),
+              if (st.enableShipping)
+                CategoryEntry(
+                  id: '__ride',
+                  label: st.tx('home.rideCategory', 'اطلب سيارة'),
+                  icon: Icons.local_taxi_rounded,
+                  highlight: true,
                 ),
-                ...st.categories.map(
-                  (c) => CategoryTile(
-                    size: st.categoryIconSize,
-                    label: c.name,
-                    icon: c.icon,
-                    iconUrl: c.iconUrl,
-                    shape: st.categoryIconShape,
-                    selected: st.catId == c.id,
-                    onTap: () => st.setCategory(c.id),
-                  ),
-                ),
-              ],
-            ),
+              for (final c in st.categories) CategoryEntry(id: c.id, label: c.name, icon: c.icon, iconUrl: c.iconUrl),
+            ],
+            onSelect: (id) {
+              if (id == '__ride') {
+                Navigator.push(context, stateRoute(st, () => RideRequestPage(st)));
+              } else {
+                st.setCategory(id);
+              }
+            },
+          ),
           ),
         ),
         SliverToBoxAdapter(
-          child: Padding(
+          child: EditableRegion(
+            st: st,
+            spec: EditSpecs.listingsTitle,
+            child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -4347,6 +4484,7 @@ class HomePage extends StatelessWidget {
                   ),
               ],
             ),
+          ),
           ),
         ),
         if (items.isEmpty && st.marketLoading)
@@ -4983,6 +5121,50 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
+                // عند شراء عفش أو سيارة: عروض النقل تظهر مباشرة بأسعار السيرفر.
+                if (!own &&
+                    !item.isRental &&
+                    widget.st.enableShipping &&
+                    (item.categoryId == 'furniture' || item.categoryId == 'cars')) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      color: context.palette.primary.withValues(alpha: 0.05),
+                      border: Border.all(color: context.palette.primary.withValues(alpha: 0.35)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.local_shipping_rounded, color: context.palette.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text('عروض النقل لهذا الإعلان',
+                                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: context.palette.ink)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text('من موقع البائع إلى موقعك • يصل الطلب لأقرب سائق • الدفع كاش',
+                            style: TextStyle(color: context.palette.muted, fontSize: 12.5)),
+                        const SizedBox(height: 10),
+                        TransportOffers(
+                          st: widget.st,
+                          pickup: item.location,
+                          dropoff: widget.st.userLocation,
+                          vehicles: item.categoryId == 'cars' ? const ['carCarrier'] : const ['pickup', 'dyna', 'lorry'],
+                          onOrder: (v) => Navigator.push(
+                            context,
+                            stateRoute(widget.st, () => RideRequestPage(widget.st, listing: item, initialVehicle: v)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (own) ...[
                   const SizedBox(height: 18),
                   Text('إدارة إعلانك',

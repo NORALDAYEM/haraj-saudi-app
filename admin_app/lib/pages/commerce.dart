@@ -204,7 +204,7 @@ class _CosmeticsPageState extends State<CosmeticsPage> {
                         onTap: () => _edit(it, d),
                         leading: _preview(it),
                         title: Text('${it['name']}  ${'★' * ((it['rarity'] as num?)?.toInt() ?? 1)}'),
-                        subtitle: Text('${fmtNum(it['price'])} عملة • مبيعات ${fmtNum(it['sold'])} • ${it['effect']}'),
+                        subtitle: Text('${fmtNum(it['price'])} عملة • ${((it['durationDays'] as num?) ?? 0) > 0 ? '${it['durationDays']} يوم' : 'دائمة'} • مبيعات ${fmtNum(it['sold'])} • ${it['effect']}'),
                         trailing: it['active'] == true ? null : const Pill('موقوف', color: AdminColors.danger),
                       ),
                     ),
@@ -267,6 +267,7 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
   late final nameCtrl = TextEditingController(text: widget.item?['name']?.toString() ?? '');
   late final priceCtrl = TextEditingController(text: '${widget.item?['price'] ?? 100}');
   late final emojiCtrl = TextEditingController(text: widget.item?['emoji']?.toString() ?? '');
+  late final daysCtrl = TextEditingController(text: '${widget.item?['durationDays'] ?? 0}');
   late String _type = widget.item?['type']?.toString() ?? 'frame';
   late int _rarity = (widget.item?['rarity'] as num?)?.toInt() ?? 1;
   late String _effect = widget.item?['effect']?.toString() ?? 'none';
@@ -281,6 +282,7 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
     nameCtrl.dispose();
     priceCtrl.dispose();
     emojiCtrl.dispose();
+    daysCtrl.dispose();
     super.dispose();
   }
 
@@ -303,6 +305,7 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
         'name': nameCtrl.text.trim(),
         'price': int.tryParse(priceCtrl.text.trim()) ?? 0,
         'rarity': _rarity,
+        'durationDays': int.tryParse(daysCtrl.text.trim()) ?? 0,
         'effect': _effect,
         'colors': _colors,
         'emoji': emojiCtrl.text.trim(),
@@ -348,6 +351,13 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
             ),
             const SizedBox(height: 10),
             TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر بالعملات الذهبية')),
+            const SizedBox(height: 10),
+            // قطع تنتهي بالأيام (مثل تأثيرات الغلاف) ويُجدَّد شراؤها؛ 0 = ملكية دائمة.
+            TextField(
+              controller: daysCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'المدة بالأيام (0 = دائمة)', prefixIcon: Icon(Icons.timer_outlined)),
+            ),
             const SizedBox(height: 10),
             Text('الندرة (الفخامة): ${'★' * _rarity}'),
             Slider(value: _rarity.toDouble(), min: 1, max: 5, divisions: 4, onChanged: (v) => setState(() => _rarity = v.round())),

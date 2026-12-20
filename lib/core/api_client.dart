@@ -123,6 +123,9 @@ class ApiClient {
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) =>
       _send('PATCH', path, body: body);
 
+  Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) =>
+      _send('PUT', path, body: body);
+
   Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
 
   /// رفع ملف ثنائي (صورة) كما هو.
@@ -366,7 +369,41 @@ class ApiClient {
         return 'الملف كبير جداً. اختر صورة أصغر.';
       case ApiErrorCodes.limit:
         return 'وصلت للحد المسموح مؤقتاً. حاول لاحقاً.';
+      case 'WRONG_CODE':
+        {
+          final left = (data['attemptsLeft'] as num?)?.toInt();
+          final base = data['error']?.toString() ?? 'الكود غير صحيح.';
+          return left == null ? base : '$base المحاولات المتبقية: $left';
+        }
+      case 'CODE_LOCKED':
+        {
+          final wait = (data['retryAfterSec'] as num?)?.toInt();
+          return wait == null
+              ? 'محاولات خاطئة كثيرة. حاول بعد قليل.'
+              : 'محاولات خاطئة كثيرة. حاول بعد ${(wait / 60).ceil()} دقيقة.';
+        }
+      case 'HANDOVER_PHOTOS':
+        return data['error']?.toString() ?? 'صوّر الطرد أولاً.';
+      case 'NOT_OFFERED':
+        return 'هذا الطلب معروض الآن على سائق أقرب منك.';
+      case 'JOB_TAKEN':
+        return 'قبل سائق آخر هذا الطلب.';
+      case 'DUES_LIMIT':
+        return 'سدّد مستحقات التطبيق أولاً لتستقبل طلبات جديدة.';
+      case 'PRICE_RANGE':
+        {
+          final min = (data['min'] as num?)?.toInt();
+          final max = (data['max'] as num?)?.toInt();
+          return min == null || max == null ? 'السعر خارج الحد المسموح.' : 'السعر المسموح بين $min و$max ريال.';
+        }
+      case 'ID_TAKEN':
+        return 'هذا الرقم المميز محجوز لشخص آخر.';
+      case 'ID_NOT_FOR_SALE':
+        return 'هذا الرقم غير متاح للبيع.';
     }
+    // رسائل السيرفر المكتوبة بالعربية تظهر كما هي.
+    final serverMsg = data['error']?.toString() ?? '';
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(serverMsg)) return serverMsg;
     switch (status) {
       case 400:
         return 'البيانات المرسلة غير صحيحة.';

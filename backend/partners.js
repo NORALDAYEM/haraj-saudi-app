@@ -1,7 +1,20 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
 const { str, events, phoneFor } = require('./admin');
-const { pricingOf, quote, sanitizePricing, recordCommission, duesOf, RIDE_VEHICLES } = require('./ride_pricing');
+const {
+  pricingOf,
+  quote,
+  sanitizePricing,
+  recordCommission,
+  duesOf,
+  RIDE_VEHICLES,
+  RIDE_SERVICES,
+  SERVICE_VEHICLES,
+  PARCEL_CATEGORIES,
+  PARCEL_SIZES,
+  serviceOf,
+  mediaList,
+} = require('./ride_pricing');
 
 const PRIVATE_MEDIA = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 const PARTNER_TYPES = {
@@ -372,12 +385,32 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, online: p.online });
   });
 
+  /** بيانات الطرد للسائق: المحتوى والصور دائماً، وبيانات المستلم بعد قبول الطلب فقط. */
+  const parcelForDriver = (r, mine) => {
+    if (!r.parcel) return null;
+    const { recipientName, recipientPhone, ...rest } = r.parcel;
+    return {
+      ...rest,
+      categoryLabel: PARCEL_CATEGORIES[rest.category] || '',
+      sizeLabel: PARCEL_SIZES[rest.size] || '',
+      recipientName: mine ? recipientName : '',
+      recipientPhone: mine ? recipientPhone : '',
+    };
+  };
+
   const jobView = (r, p) => {
     const listing = r.listingId ? (store.listings || {})[r.listingId] : null;
     const photos = [...(r.photos || []), ...((listing && listing.images) || [])].slice(0, 8);
     const mine = r.driverId === p.userId;
+    const service = serviceOf(r);
     return {
       id: r.id,
+      service,
+      parcel: parcelForDriver(r, mine),
+      // الطرد: يلزم كود الاستلام عند الاستلام وكود التسليم عند التسليم، مع صور قبل وبعد.
+      needsCode: service === 'parcel',
+      pickupPhotos: r.pickupPhotos || [],
+      deliveryPhotos: r.deliveryPhotos || [],
       itemTitle: r.itemTitle || (listing && listing.title) || 'شحنة',
       vehicle: r.vehicle,
       pickup: r.pickup,
@@ -551,9 +584,59 @@ function registerPartnerRoutes(app, deps) {
     const [p, r] = jobFor(req, res);
     if (!p) return;
     if (r.driverId !== p.userId) return res.status(403).json({ error: 'Not your job.', code: 'FORBIDDEN' });
-    const next = req.body && req.body.status;
+    const b = req.body || {};
+    const next = b.status;
     const allowed = { assigned: ['onTheWay'], onTheWay: ['delivered'] };
     if (!(allowed[r.status] || []).includes(next)) return res.status(400).json({ error: 'Invalid status change.', code: 'INVALID_INPUT' });
+    const photos = mediaList(b.photos, 6);
+    if (serviceOf(r) === 'parcel') {
+      // الطرد: كود الاستلام من المرسل وكود التسليم من المستلم، مع صور قبل وبعد التوصيل.
+      const lockedUntil = Date.parse(r.codeLockUntil || '') || 0;
+      if (lockedUntil > Date.now()) {
+        return res.status(429).json({
+          error: 'محاولات خاطئة كثيرة. حاول بعد قليل.',
+          code: 'CODE_LOCKED',
+          retryAfterSec: Math.ceil((lockedUntil - Date.now()) / 1000),
+        });
+      }
+      const expected = next === 'onTheWay' ? r.pickupCode : r.deliveryCode;
+      const given = String(b.code || '').replace(/\D/g, '');
+      if (!expected || given !== expected) {
+        r.codeAttempts = (r.codeAttempts || 0) + 1;
+        const left = Math.max(0, 5 - r.codeAttempts);
+        if (!left) {
+          r.codeAttempts = 0;
+          r.codeLockUntil = new Date(Date.now() + 10 * 60000).toISOString();
+          notify({
+            title: 'تنبيه أمان على طردك ⚠️',
+            body: `أدخل السائق كوداً خاطئاً عدة مرات لطلب ${r.itemTitle || 'الطرد'}.`,
+            audience: r.userId,
+            kind: 'request',
+            ref: r.id,
+          });
+        }
+        saveStore(store);
+        return res.status(400).json({
+          error: next === 'onTheWay' ? 'كود الاستلام غير صحيح.' : 'كود التسليم غير صحيح.',
+          code: 'WRONG_CODE',
+          attemptsLeft: left,
+        });
+      }
+      r.codeAttempts = 0;
+      if (!photos.length) {
+        return res.status(400).json({
+          error: next === 'onTheWay' ? 'صوّر الطرد عند الاستلام.' : 'صوّر الطرد عند التسليم.',
+          code: 'HANDOVER_PHOTOS',
+        });
+      }
+    }
+    if (next === 'onTheWay') {
+      r.pickupPhotos = photos;
+      r.pickedUpAt = iso();
+    } else {
+      r.deliveryPhotos = photos;
+      r.deliveredAt = iso();
+    }
     r.status = next;
     r.updatedAt = new Date().toISOString();
     if (next === 'delivered') {
@@ -561,8 +644,16 @@ function registerPartnerRoutes(app, deps) {
       // الدفع كاش من العميل للسائق، وعمولة التطبيق تُسجَّل مستحقات على السائق.
       recordCommission(store, r);
     }
+    const parcel = serviceOf(r) === 'parcel';
     notify({
-      title: next === 'onTheWay' ? 'السائق في الطريق إليك 🚚' : 'تم توصيل شحنتك ✅',
+      title:
+        next === 'onTheWay'
+          ? parcel
+            ? 'استلم السائق طردك 📦'
+            : 'السائق في الطريق إليك 🚚'
+          : parcel
+            ? 'تم تسليم طردك للمستلم ✅'
+            : 'تم توصيل شحنتك ✅',
       body: `${r.itemTitle || 'شحنتك'} — ${r.driverName}`,
       audience: r.userId,
       kind: 'request',
@@ -598,6 +689,17 @@ function registerPartnerRoutes(app, deps) {
       offers: r.status === 'pending' ? r.offers || [] : [],
       price: r.finalCost ?? r.estimatedCost,
       paymentMethod: r.paymentMethod || 'cash',
+      service: serviceOf(r),
+      parcel: r.parcel
+        ? { ...r.parcel, categoryLabel: PARCEL_CATEGORIES[r.parcel.category] || '', sizeLabel: PARCEL_SIZES[r.parcel.size] || '' }
+        : null,
+      // الأكواد تظهر لصاحب الطلب فقط حتى يعطيها للسائق (الاستلام) ويرسلها للمستلم (التسليم).
+      pickupCode: r.status === 'delivered' || r.status === 'cancelled' ? null : r.pickupCode || null,
+      deliveryCode: r.status === 'delivered' || r.status === 'cancelled' ? null : r.deliveryCode || null,
+      pickupPhotos: r.pickupPhotos || [],
+      deliveryPhotos: r.deliveryPhotos || [],
+      pickedUpAt: r.pickedUpAt || null,
+      deliveredAt: r.deliveredAt || null,
       dispatch:
         r.status === 'pending' && r.dispatch
           ? {
@@ -656,6 +758,36 @@ function registerPartnerRoutes(app, deps) {
       helperFee: P.helperFee,
       minKm: P.minKm,
       paymentMethod: 'cash',
+      services: RIDE_SERVICES.map((id) => ({ id, vehicles: SERVICE_VEHICLES[id].filter((v) => P.vehicles[v].active) })),
+      parcelCategories: Object.entries(PARCEL_CATEGORIES).map(([id, label]) => ({ id, label })),
+      parcelSizes: Object.entries(PARCEL_SIZES).map(([id, label]) => ({ id, label })),
+    });
+  });
+
+  // عروض النقل لعدة سيارات دفعة واحدة (مثلاً عند شراء عفش).
+  app.post('/api/rides/quotes', requireAppKey, (req, res) => {
+    const b = req.body || {};
+    const point = (v) => {
+      const lat = Number(v && v.lat);
+      const lng = Number(v && v.lng);
+      return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+    };
+    const P = pricingOf(store);
+    const wanted = (Array.isArray(b.vehicles) ? b.vehicles : SERVICE_VEHICLES.transport).filter(
+      (v) => RIDE_VEHICLES.includes(v) && P.vehicles[v].active,
+    );
+    const pickup = point(b.pickup);
+    const dropoff = point(b.dropoff);
+    const online = Object.values(store.partners).filter((p) => isDriver(p) && p.online);
+    res.json({
+      ok: true,
+      quotes: [...new Set(wanted)].slice(0, 6).map((vehicle) => ({
+        vehicle,
+        label: P.vehicles[vehicle].label,
+        hint: P.vehicles[vehicle].hint,
+        driversOnline: online.filter((p) => !p.vehicle || !p.vehicle.kind || p.vehicle.kind === vehicle).length,
+        ...quote(store, { pickup, dropoff, vehicle, helpers: b.helpers }),
+      })),
     });
   });
 

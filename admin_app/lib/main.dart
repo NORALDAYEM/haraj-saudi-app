@@ -35,10 +35,20 @@ class HarajAdminApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         theme: buildAdminTheme(),
-        builder: (context, child) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: child ?? const SizedBox.shrink(),
-        ),
+        builder: (context, child) {
+          // التكيف مع حجم الشاشة: خط متوازن على الجوال الصغير والتابلت.
+          final mq = MediaQuery.of(context);
+          final w = mq.size.shortestSide;
+          final screen = w < 330 ? 0.88 : (w < 370 ? 0.94 : (w >= 600 ? 1.06 : 1.0));
+          final scale = (mq.textScaler.scale(1).clamp(0.85, 1.25) * screen).toDouble();
+          return MediaQuery(
+            data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: child ?? const SizedBox.shrink(),
+            ),
+          );
+        },
         home: session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
       ),
     );
@@ -349,10 +359,18 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final visible = adminSections
+    final allowed = adminSections
         .where((x) => x.permission == null ||
             (x.permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(x.permission!)))
         .toList();
+    // ترتيب الأقسام بالمجموعة (بترتيب ظهورها) حتى لا يتكرر عنوان المجموعة في القائمة.
+    final groupOrder = <String>[];
+    for (final x in allowed) {
+      if (!groupOrder.contains(x.group)) groupOrder.add(x.group);
+    }
+    final visible = [
+      for (final g in groupOrder) ...allowed.where((x) => x.group == g),
+    ];
     if (_index >= visible.length) _index = 0;
     final current = visible[_index];
     final wide = MediaQuery.of(context).size.width >= 900;
@@ -401,6 +419,29 @@ class _AdminShellState extends State<AdminShell> {
     );
 
     final body = KeyedSubtree(key: ValueKey(current.title), child: current.page(s));
+    final actions = [
+      IconButton(
+        tooltip: 'بحث سريع في الأقسام',
+        icon: const Icon(Icons.search_rounded),
+        onPressed: () async {
+          final picked = await showModalBottomSheet<int>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (_) => _SectionSearch(sections: visible),
+          );
+          if (picked != null && mounted) setState(() => _index = picked);
+        },
+      ),
+    ];
+    final title = Row(
+      children: [
+        Icon(current.icon, size: 22, color: AdminColors.primary),
+        const SizedBox(width: 8),
+        Flexible(child: Text(current.title, overflow: TextOverflow.fade, softWrap: false)),
+      ],
+    );
     if (wide) {
       return Scaffold(
         body: Row(
@@ -408,16 +449,68 @@ class _AdminShellState extends State<AdminShell> {
             SizedBox(width: 290, child: nav),
             const VerticalDivider(width: 1),
             Expanded(
-              child: Scaffold(appBar: AppBar(title: Text(current.title)), body: body),
+              child: Scaffold(appBar: AppBar(title: title, actions: actions), body: body),
             ),
           ],
         ),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(current.title)),
+      appBar: AppBar(title: title, actions: actions),
       drawer: nav,
       body: body,
+    );
+  }
+}
+
+/// بحث سريع: اكتب جزءاً من اسم القسم أو مجموعته وانتقل إليه مباشرة.
+class _SectionSearch extends StatefulWidget {
+  final List<AdminSection> sections;
+  const _SectionSearch({required this.sections});
+
+  @override
+  State<_SectionSearch> createState() => _SectionSearchState();
+}
+
+class _SectionSearchState extends State<_SectionSearch> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final list = [
+      for (var i = 0; i < widget.sections.length; i++)
+        if (_q.isEmpty || widget.sections[i].title.contains(_q) || widget.sections[i].group.contains(_q)) i,
+    ];
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.7,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                autofocus: true,
+                onChanged: (v) => setState(() => _q = v.trim()),
+                decoration: const InputDecoration(hintText: 'ابحث عن قسم...', prefixIcon: Icon(Icons.search_rounded)),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final i in list)
+                    ListTile(
+                      leading: Icon(widget.sections[i].icon, color: AdminColors.primary),
+                      title: Text(widget.sections[i].title),
+                      subtitle: Text(widget.sections[i].group, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                      onTap: () => Navigator.pop(context, i),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

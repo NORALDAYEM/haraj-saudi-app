@@ -10,7 +10,7 @@ const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras } = deps;
+  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras, ids } = deps;
   const { requireUser, optionalUser, notify, adminWithPerm, spend, ledgerFor, requirePerm, audit } = adminApi;
 
   function refund(userId, coins, reason) {
@@ -244,6 +244,8 @@ function registerSocialRoutes(app, deps) {
       })(),
       ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
+      // رقم المعرّف (ID) ولونه حسب نوع الحساب.
+      pid: ids ? ids.idView(uid) : null,
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
       online: isOnline(u),
       country: String(u.country || 'SA').toUpperCase(),
@@ -271,6 +273,7 @@ function registerSocialRoutes(app, deps) {
       staff: Boolean(t.staff),
       staffTitle: t.staffTitle || '',
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
+      pid: ids ? ids.idView(uid) : null,
       online: isOnline(u),
     };
   }
