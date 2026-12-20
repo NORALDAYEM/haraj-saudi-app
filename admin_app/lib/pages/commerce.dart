@@ -682,3 +682,121 @@ class _PartnerDetail extends StatelessWidget {
     );
   }
 }
+
+
+// ─────────────────────────── التعليقات ───────────────────────────
+
+/// مراجعة التعليقات: الهوية الحقيقية تظهر هنا حتى للتعليقات بهوية مخفية.
+class CommentsPage extends StatefulWidget {
+  final AdminSession session;
+  const CommentsPage({super.key, required this.session});
+
+  @override
+  State<CommentsPage> createState() => _CommentsPageState();
+}
+
+class _CommentsPageState extends State<CommentsPage> {
+  static const _filters = {'': 'الأحدث', 'anonymous': 'بهوية مخفية', 'hidden': 'المخفية'};
+  String _filter = '';
+  final _key = GlobalKey<LoaderState>();
+
+  Future<void> _act(Map<String, dynamic> c, Map<String, dynamic> body, String done) async {
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.patch('/api/admin/comments/${c['id']}', body),
+      success: done,
+    );
+    if (ok) _key.currentState?.reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SizedBox(
+          height: 52,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            children: [
+              for (final e in _filters.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: Text(e.value),
+                    selected: _filter == e.key,
+                    onSelected: (_) {
+                      setState(() => _filter = e.key);
+                      _key.currentState?.reload();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Loader(
+            key: _key,
+            session: widget.session,
+            load: () => widget.session.api.get('/api/admin/comments?filter=$_filter'),
+            builder: (context, d, reload) {
+              final list = asMapList(d['comments']);
+              if (list.isEmpty) return const EmptyView('لا توجد تعليقات', icon: Icons.forum_outlined);
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  final c = list[i];
+                  final a = asMap(c['author']);
+                  final hidden = c['hidden'] == true;
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text('${a['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                              if (a['anonymous'] == true) const Pill('هوية مخفية', color: AdminColors.info),
+                              if (hidden) ...[const SizedBox(width: 4), const Pill('مخفي', color: AdminColors.danger)],
+                            ],
+                          ),
+                          Text('على: ${c['listingTitle'] ?? ''} • ${fmtDate(c['createdAt'])} • ❤ ${c['likes'] ?? 0}',
+                              style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                          const SizedBox(height: 6),
+                          Text(c['text']?.toString() ?? ''),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            children: [
+                              OutlinedButton(
+                                onPressed: () => _act(c, {'hidden': !hidden}, hidden ? 'تم إظهار التعليق' : 'تم إخفاء التعليق'),
+                                child: Text(hidden ? 'إظهار' : 'إخفاء'),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(foregroundColor: AdminColors.danger),
+                                onPressed: () async {
+                                  if (!await confirm(context, 'حذف التعليق؟', 'يُحذف التعليق وردوده نهائياً.', danger: true)) return;
+                                  await _act(c, {'delete': true}, 'تم حذف التعليق');
+                                },
+                                child: const Text('حذف'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

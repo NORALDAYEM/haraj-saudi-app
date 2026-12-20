@@ -26,7 +26,7 @@ function registerSocialRoutes(app, deps) {
   }
 
   // ── طلبات تغيير الاسم: تعتمدها الإدارة أو المشرفون المخوّلون ──
-  app.get('/api/admin/name-requests', requirePerm('users.ban'), (req, res) => {
+  app.get('/api/admin/name-requests', requirePerm('users.names'), (req, res) => {
     const list = Object.values(store.users)
       .filter((u) => u.nameRequest && u.nameRequest.status === 'pending')
       .sort((a, b) => String(a.nameRequest.at).localeCompare(String(b.nameRequest.at)))
@@ -34,7 +34,7 @@ function registerSocialRoutes(app, deps) {
     res.json({ ok: true, requests: list });
   });
 
-  app.post('/api/admin/users/:userId/name-request', requirePerm('users.ban'), (req, res) => {
+  app.post('/api/admin/users/:userId/name-request', requirePerm('users.names'), (req, res) => {
     const u = store.users[str(req.params.userId, 64)];
     if (!u || !u.nameRequest || u.nameRequest.status !== 'pending') {
       return res.status(404).json({ error: 'No pending name request.', code: 'NOT_FOUND' });
@@ -239,6 +239,7 @@ function registerSocialRoutes(app, deps) {
       verified: isVerified(uid),
       tier: t.tier || 0,
       staff: Boolean(t.staff),
+      staffTitle: t.staffTitle || '',
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       online: isOnline(u),
     };
@@ -283,6 +284,7 @@ function registerSocialRoutes(app, deps) {
       }
     }
     if (body.hideOnline !== undefined) u.hideOnline = body.hideOnline === true;
+    if (body.showModeratorBadge !== undefined && u.moderator) u.moderator.showBadge = body.showModeratorBadge === true;
     if (body.bio !== undefined) u.bio = str(body.bio, 300);
     if (body.city !== undefined) u.city = str(body.city, 60);
     for (const key of ['avatarUrl', 'coverUrl']) {

@@ -29,6 +29,24 @@ const Map<String, String> kPermissionLabels = {
   'reports.manage': 'مراجعة البلاغات والشكاوى',
   'store.manage': 'متجر تزيين البروفايل وأسعاره',
   'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
+  'users.phone': 'رؤية أرقام جوالات المستخدمين كاملة',
+  'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
+  'coins.deduct': 'خصم العملات من المستخدمين',
+  'listings.feature': 'تمييز الإعلانات مجاناً',
+  'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
+  'geo.edit': 'تعديل المناطق والمدن والأحياء',
+};
+
+/// مجموعات الصلاحيات للعرض المرتب (تُحدَّث من السيرفر إن توفرت).
+const Map<String, List<String>> kPermissionGroups = {
+  'لوحة التحكم والإحصائيات': ['dashboard.view', 'stats.view', 'audit.view'],
+  'المستخدمون': ['users.view', 'users.phone', 'users.ban', 'users.names', 'kyc.review'],
+  'العملات والمدفوعات': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage'],
+  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'comments.moderate', 'reports.manage'],
+  'الطلبات وحسابات الأعمال': ['requests.view', 'requests.manage', 'partners.manage'],
+  'الدعم والمراقبة': ['support.chat', 'chats.monitor', 'notifications.send'],
+  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'geo.edit', 'badges.manage'],
+  'الإدارة العليا': ['admins.manage'],
 };
 
 class AdminProfile {

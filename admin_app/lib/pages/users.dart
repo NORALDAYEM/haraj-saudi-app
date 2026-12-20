@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'admins.dart' show PermissionGroupsEditor;
 
 class UsersPage extends StatefulWidget {
   final AdminSession session;
@@ -304,7 +305,7 @@ class _UserSheetState extends State<UserSheet> {
                 label: Text(banned ? 'فك الحظر' : 'حظر المستخدم'),
               ),
             ],
-            if (s.can('coins.grant')) ...[
+            if (s.can('coins.grant') || s.can('coins.deduct')) ...[
               const SectionHeader('العملات'),
               TextField(
                 controller: coinsCtrl,
@@ -319,6 +320,7 @@ class _UserSheetState extends State<UserSheet> {
               const SizedBox(height: 8),
               Row(
                 children: [
+                  if (s.can('coins.grant'))
                   Expanded(
                     child: FilledButton.icon(
                       onPressed: () => _grant(1),
@@ -326,7 +328,8 @@ class _UserSheetState extends State<UserSheet> {
                       label: const Text('منح'),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  if (s.can('coins.grant') && s.can('coins.deduct')) const SizedBox(width: 8),
+                  if (s.can('coins.deduct'))
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _grant(-1),
@@ -488,8 +491,8 @@ class ModeratorEditPage extends StatefulWidget {
 
 class _ModeratorEditPageState extends State<ModeratorEditPage> {
   static const _presets = {
-    'مشرف دعم': ['support.chat', 'users.view', 'requests.view'],
-    'مشرف محتوى': ['listings.manage', 'reports.manage', 'users.view', 'users.ban'],
+    'مشرف دعم': ['support.chat', 'users.view', 'users.phone', 'requests.view'],
+    'مشرف محتوى': ['listings.manage', 'reports.manage', 'comments.moderate', 'users.view', 'users.ban', 'users.names'],
     'مراجع توثيق': ['kyc.review', 'partners.manage', 'users.view'],
   };
 
@@ -499,6 +502,7 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
   };
   late final TextEditingController _title =
       TextEditingController(text: (widget.user['moderator'] as Map?)?['title']?.toString() ?? 'مشرف');
+  late bool _showBadge = (widget.user['moderator'] as Map?)?['showBadge'] != false;
   String? _error;
   bool _busy = false;
 
@@ -539,7 +543,9 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
       widget.session,
       () => widget.session.api.put(
         '/api/admin/users/$id/moderator',
-        remove ? {'active': false} : {'title': _title.text.trim(), 'permissions': _perms.toList()},
+        remove
+            ? {'active': false}
+            : {'title': _title.text.trim(), 'permissions': _perms.toList(), 'showBadge': _showBadge},
       ),
       success: remove ? 'تم إلغاء الإشراف' : 'تم حفظ صلاحيات المشرف',
     );
@@ -581,13 +587,20 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
                       ),
                   ],
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.shield_rounded, color: AdminColors.gold),
+                  title: const Text('إظهار شارة المشرف في بروفايله'),
+                  subtitle: const Text('يستطيع المشرف أيضاً إخفاءها من لوحة الإشراف'),
+                  value: _showBadge,
+                  onChanged: (v) => setState(() => _showBadge = v),
+                ),
                 const SectionHeader('الصلاحيات'),
-                for (final g in _grantable)
-                  CheckboxListTile(
-                    value: _perms.contains(g['key']),
-                    title: Text(g['label']?.toString() ?? g['key'].toString()),
-                    onChanged: (v) => setState(() => v == true ? _perms.add(g['key'].toString()) : _perms.remove(g['key'])),
-                  ),
+                PermissionGroupsEditor(
+                  labels: {for (final g in _grantable) g['key'].toString(): g['label']?.toString() ?? g['key'].toString()},
+                  selected: _perms,
+                  onChanged: () => setState(() {}),
+                ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy ? null : () => _save(),

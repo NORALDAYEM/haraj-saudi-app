@@ -54,6 +54,8 @@ function registerMarketplaceRoutes(app, deps) {
   function publicListing(l, viewerId = null) {
     const out = {
       country: listingCountry(l),
+      commentsCount: Number(l.commentsCount) || 0,
+      commentsMode: l.commentsMode || 'all',
       id: l.id,
       sellerId: l.userId,
       seller: (store.users[l.userId] && store.users[l.userId].name) || l.sellerName,
@@ -825,7 +827,7 @@ function registerMarketplaceRoutes(app, deps) {
 
   // ─────────────────────── إدارة الإعلانات ───────────────────────
 
-  app.get('/api/admin/listings', requirePerm('listings.manage'), (req, res) => {
+  app.get('/api/admin/listings', requirePerm('listings.manage', 'listings.feature'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     const q = str(req.query.q, 80).toLowerCase();
     const list = Object.values(store.listings)
@@ -842,10 +844,17 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, total: list.length, listings: list });
   });
 
-  app.patch('/api/admin/listings/:id', requirePerm('listings.manage'), (req, res) => {
+  app.patch('/api/admin/listings/:id', requirePerm('listings.manage', 'listings.feature'), (req, res) => {
     const l = store.listings[str(req.params.id, 64)];
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
+    const can = (perm) => req.admin.role === 'owner' || (req.admin.permissions || []).includes(perm);
+    if ((body.status !== undefined || body.adminNote !== undefined) && !can('listings.manage')) {
+      return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
+    }
+    if (body.featuredDays !== undefined && !can('listings.feature')) {
+      return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
+    }
     const before = l.status;
     if (body.status !== undefined) {
       if (!['active', 'hidden'].includes(body.status)) {

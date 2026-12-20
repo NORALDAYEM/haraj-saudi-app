@@ -234,19 +234,10 @@ class _AdminEditorState extends State<_AdminEditor> {
               style: const TextStyle(color: AdminColors.muted, fontSize: 12.5),
             ),
             if (_role == 'custom')
-              Card(
-                child: Column(
-                  children: [
-                    for (final e in widget.permissions.entries)
-                      CheckboxListTile(
-                        dense: true,
-                        value: _perms.contains(e.key),
-                        title: Text(e.value),
-                        subtitle: Text(e.key, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11)),
-                        onChanged: (v) => setState(() => v == true ? _perms.add(e.key) : _perms.remove(e.key)),
-                      ),
-                  ],
-                ),
+              PermissionGroupsEditor(
+                labels: widget.permissions,
+                selected: _perms,
+                onChanged: () => setState(() {}),
               ),
             if (!_isNew && !_isSelf)
               SwitchListTile(
@@ -460,6 +451,77 @@ class _PickModeratorPage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// محرر صلاحيات مجمّع: كل مجموعة قابلة للطي مع «تحديد الكل»، وعدد المحدد منها.
+class PermissionGroupsEditor extends StatelessWidget {
+  final Map<String, String> labels;
+  final Set<String> selected;
+  final VoidCallback onChanged;
+  final Set<String> allowed;
+  const PermissionGroupsEditor({
+    super.key,
+    required this.labels,
+    required this.selected,
+    required this.onChanged,
+    this.allowed = const {},
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = <String, List<String>>{};
+    final placed = <String>{};
+    for (final g in kPermissionGroups.entries) {
+      final keys = g.value.where((k) => labels.containsKey(k) && (allowed.isEmpty || allowed.contains(k))).toList();
+      if (keys.isNotEmpty) groups[g.key] = keys;
+      placed.addAll(g.value);
+    }
+    final rest = labels.keys.where((k) => !placed.contains(k) && (allowed.isEmpty || allowed.contains(k))).toList();
+    if (rest.isNotEmpty) groups['أخرى'] = rest;
+    return Column(
+      children: [
+        for (final g in groups.entries)
+          Card(
+            child: ExpansionTile(
+              initiallyExpanded: g.value.any(selected.contains),
+              title: Text(g.key, style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text('${g.value.where(selected.contains).length} من ${g.value.length}',
+                  style: const TextStyle(fontSize: 12, color: AdminColors.muted)),
+              leading: Checkbox(
+                tristate: true,
+                value: g.value.every(selected.contains)
+                    ? true
+                    : g.value.any(selected.contains)
+                        ? null
+                        : false,
+                onChanged: (_) {
+                  if (g.value.every(selected.contains)) {
+                    selected.removeAll(g.value);
+                  } else {
+                    selected.addAll(g.value);
+                  }
+                  onChanged();
+                },
+              ),
+              children: [
+                for (final k in g.value)
+                  CheckboxListTile(
+                    dense: true,
+                    value: selected.contains(k),
+                    title: Text(labels[k] ?? k),
+                    subtitle: Text(k, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 10.5, color: AdminColors.muted)),
+                    onChanged: (v) {
+                      v == true ? selected.add(k) : selected.remove(k);
+                      onChanged();
+                    },
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

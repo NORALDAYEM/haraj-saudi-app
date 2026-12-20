@@ -31,7 +31,9 @@ final _sections = <_ModSection>[
       (st, _) => SupportQueuePage(st)),
   _ModSection('users.view', Icons.people_alt_rounded, 'المستخدمون', 'بحث وعرض البيانات والحظر',
       (st, perms) => UsersModPage(st, canBan: perms.contains('users.ban'))),
-  _ModSection('users.ban', Icons.badge_rounded, 'طلبات تغيير الأسماء', 'لا يتغير أي اسم إلا بموافقتك',
+  _ModSection('comments.moderate', Icons.forum_rounded, 'التعليقات', 'إخفاء وحذف التعليقات المخالفة',
+      (st, _) => CommentsModPage(st)),
+  _ModSection('users.names', Icons.badge_rounded, 'طلبات تغيير الأسماء', 'لا يتغير أي اسم إلا بموافقتك',
       (st, _) => NameRequestsModPage(st)),
   _ModSection('reports.manage', Icons.flag_rounded, 'البلاغات والشكاوى', 'إعلانات مزيفة ومستخدمون مخالفون',
       (st, _) => ReportsModPage(st)),
@@ -121,7 +123,29 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 8),
+                          // إظهار أو إخفاء شارة المشرف في البروفايل.
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            secondary: Icon(Icons.shield_rounded, color: p.gold),
+                            title: const Text('إظهار شارة المشرف في بروفايلي'),
+                            subtitle: Text(widget.st.moderator?['showBadge'] == false
+                                ? 'الشارة مخفية عن المستخدمين'
+                                : 'يرى المستخدمون «${me['roleLabel'] ?? 'مشرف'}» بجوار اسمك'),
+                            value: widget.st.moderator?['showBadge'] != false,
+                            onChanged: (v) async {
+                              try {
+                                await widget.st.setModeratorBadgeVisible(v);
+                                if (mounted) setState(() {});
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+                                }
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 6),
                           Text('الصلاحيات الممنوحة لك', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
                           const SizedBox(height: 8),
                           Wrap(
@@ -1348,6 +1372,71 @@ class NameRequestsModPage extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                           onPressed: () => decide(false), child: Text('رفض', style: TextStyle(color: p.danger))),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────── التعليقات ───────────────────────────
+
+class CommentsModPage extends StatelessWidget {
+  final HarajState st;
+  const CommentsModPage(this.st, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return _ModList(
+      st: st,
+      title: 'التعليقات',
+      listKey: 'comments',
+      searchable: true,
+      filters: const {'': 'الأحدث', 'anonymous': 'بهوية مخفية', 'hidden': 'المخفية'},
+      path: (f, q) => '/api/admin/comments?filter=$f&q=$q',
+      itemBuilder: (context, c, reload) {
+        final a = Map<String, dynamic>.from((c['author'] as Map?) ?? const {});
+        final hidden = c['hidden'] == true;
+        Future<void> act(Map<String, dynamic> body, String done) async {
+          await _run(context, () => st.api.patch('/api/admin/comments/${c['id']}', body), done);
+          reload();
+        }
+
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('${a['name'] ?? ''}${a['anonymous'] == true ? ' (نشره بهوية مخفية)' : ''}',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                    ),
+                    if (hidden) _StatusPill('مخفي', p.danger),
+                  ],
+                ),
+                Text('على: ${c['listingTitle'] ?? ''} • ${_shortDate(c['createdAt'])}', style: TextStyle(fontSize: 12, color: p.muted)),
+                const SizedBox(height: 6),
+                Text(c['text']?.toString() ?? ''),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => act({'hidden': !hidden}, hidden ? 'تم إظهار التعليق' : 'تم إخفاء التعليق'),
+                      child: Text(hidden ? 'إظهار' : 'إخفاء'),
+                    ),
+                    TextButton(
+                      onPressed: () => act({'delete': true}, 'تم حذف التعليق'),
+                      child: Text('حذف', style: TextStyle(color: p.danger)),
                     ),
                   ],
                 ),

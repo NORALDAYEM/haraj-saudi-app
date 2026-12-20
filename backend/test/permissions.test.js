@@ -1,0 +1,76 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraj-perms-'));
+process.env.DATA_FILE_PATH = path.join(tmpDir, 'store.json');
+process.env.APP_API_KEY = 'app-key';
+process.env.SESSION_SECRET = 'perms-test-secret';
+process.env.OTP_DEV_MODE = 'true';
+process.env.ADMIN_USERNAME = 'boss';
+process.env.ADMIN_PASSWORD = 'S3cure!pass';
+delete process.env.TWILIO_ACCOUNT_SID;
+delete process.env.ADMIN_API_KEY;
+
+const { app } = require('../server');
+let server;
+let base;
+
+before(async () => {
+  await new Promise((r) => {
+    server = app.listen(0, r);
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => {
+  server.close();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+const call = (method, p, body, headers = {}) =>
+  fetch(base + p, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-app-key': 'app-key', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+let adminToken;
+let userToken;
+let userId;
+
+async function loginUser(phone) {
+  const sent = await (await call('POST', '/api/auth/otp/send', { phone })).json();
+  const v = await (await call('POST', '/api/auth/otp/verify', { phone, code: sent.devCode, name: 'سعد' })).json();
+  return v;
+}
+
+
+test('granular permissions: phone masking, deduct, moderator badge visibility', async () => {
+  const ol = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).json();
+  const owner = { Authorization: `Bearer ${ol.token}` };
+  await loginUser('+966512340066');
+  const created = await call('POST', '/api/admin/admins', { username: 'viewer1', password: 'Viewer#2026', role: 'custom', permissions: ['users.view', 'coins.grant'] }, owner);
+  assert.ok([200, 201].includes(created.status), await created.text());
+  const v = await (await call('POST', '/api/admin/login', { username: 'viewer1', password: 'Viewer#2026' })).json();
+  const auth = { Authorization: `Bearer ${v.token}` };
+  const users = await (await call('GET', '/api/admin/users?limit=5', undefined, auth)).json();
+  assert.ok(users.users.length > 0);
+  assert.ok(users.users.every((u) => u.phoneMasked === true && u.phone.includes('•')));
+  const target = users.users[0].userId;
+  assert.equal((await call('POST', '/api/admin/grants', { userId: target, coins: 5, reason: 't' }, auth)).status, 200);
+  assert.equal((await call('POST', '/api/admin/grants', { userId: target, coins: -5, reason: 't' }, auth)).status, 403);
+  const me = await (await call('GET', '/api/admin/me', undefined, auth)).json();
+  assert.ok(me.permissionGroups['المستخدمون'].includes('users.phone'));
+
+  // شارة المشرف تظهر في البروفايل ويمكن إخفاؤها.
+  const m = await loginUser('+966512340077');
+  await call('PUT', `/api/admin/users/${m.userId}/moderator`, { title: 'مشرف محتوى', permissions: ['users.view'] }, owner);
+  const userAuth = { Authorization: `Bearer ${m.token}`, 'x-app-key': 'app-key' };
+  let prof = await (await call('GET', `/api/users/${m.userId}`)).json();
+  assert.equal(prof.profile.staff, true);
+  await call('PATCH', '/api/me/profile', { showModeratorBadge: false }, userAuth);
+  prof = await (await call('GET', `/api/users/${m.userId}`)).json();
+  assert.equal(prof.profile.staff, false);
+});
