@@ -983,10 +983,11 @@ class HarajState extends ChangeNotifier {
   void _applyAuth(Map<String, dynamic> data, {required String fallbackPhone, String name = ''}) {
     userPhone = data['phone']?.toString() ?? fallbackPhone;
     final serverName = data['name']?.toString() ?? '';
-    if (name.trim().isNotEmpty) {
-      userName = name.trim();
-    } else if (serverName.isNotEmpty) {
+    // اسم السيرفر هو المعتمد (تغييره يمر بموافقة الإدارة).
+    if (serverName.isNotEmpty) {
       userName = serverName;
+    } else if (name.trim().isNotEmpty) {
+      userName = name.trim();
     }
     verifiedUserId = data['userId']?.toString();
     sessionToken = data['token']?.toString();

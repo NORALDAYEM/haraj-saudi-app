@@ -231,13 +231,19 @@ class ProfilePage extends StatelessWidget {
       body: Column(
         children: [
           Container(
+            // حافة ذهبية سفلية بتدرج (بدل إطار غير متساوٍ مع زوايا دائرية، وهو غير مدعوم).
+            padding: const EdgeInsets.only(bottom: 1.6),
             decoration: BoxDecoration(
-              color: p.surface,
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-              border: Border(bottom: BorderSide(color: p.gold.withValues(alpha: 0.55), width: 1.4)),
+              gradient: LinearGradient(colors: [p.gold.withValues(alpha: 0.2), p.gold, p.gold.withValues(alpha: 0.2)]),
               boxShadow: [
                 BoxShadow(color: p.primaryDark.withValues(alpha: 0.18), blurRadius: 22, offset: const Offset(0, 8)),
               ],
+            ),
+            child: Container(
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
             ),
             child: ProfileHero(
               compact: true,
@@ -271,6 +277,7 @@ class ProfilePage extends StatelessWidget {
                   : () => Navigator.push(context,
                       stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: false))),
             ),
+          ),
           ),
           Expanded(
             child: CustomScrollView(

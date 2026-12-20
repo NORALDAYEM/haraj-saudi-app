@@ -254,3 +254,8 @@ test('friends list shows who is online and users can hide their online status', 
   assert.equal(fr2.data.friends.find((f) => f.id === b.userId).online, false);
   await call('PATCH', '/api/me/profile', { hideOnline: false }, b.token);
 });
+
+test('signing in again with OTP never bypasses name approval', async () => {
+  const again = await loginUser('+966552000001', 'اسم آخر');
+  assert.equal(again.name, 'سلمان');
+});

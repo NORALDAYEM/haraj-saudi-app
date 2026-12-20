@@ -1207,11 +1207,13 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
     store.users[userId] = {
       ...existing,
       userId,
+      // الاسم يُحدد مرة واحدة عند التسجيل؛ تغييره لاحقاً يمر بموافقة الإدارة.
       name:
-        String((req.body && req.body.name) || existing.name || '')
+        existing.name ||
+        String((req.body && req.body.name) || '')
           .replace(/[\u0000-\u001f]/g, ' ')
           .trim()
-          .slice(0, 80),
+          .slice(0, 40),
       phone: e164,
       country,
       createdAt: existing.createdAt || nowIso,
