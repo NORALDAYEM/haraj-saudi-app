@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../main.dart';
+import 'location_gate.dart';
 
 /// خريطة الإعلانات: صورة المنتج وسعره على موقعه، مع موقعي والإعلانات القريبة.
 class ListingsMapPage extends StatefulWidget {
