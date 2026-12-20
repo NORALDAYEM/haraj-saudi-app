@@ -969,6 +969,52 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, user: publicUserRecord(user) });
   });
 
+  // ───────────── المناطق والمدن والأحياء لكل دولة (قابلة للتعديل من الإدارة) ─────────────
+  const { GEO } = require('./geo_data');
+  store.geo = store.geo && typeof store.geo === 'object' ? store.geo : {};
+  const geoFor = (cc) => (store.geo && store.geo[cc]) || GEO[cc] || {};
+
+  app.get('/api/geo', requireAppKey, (req, res) => {
+    const cc = str(req.query.country, 2).toUpperCase();
+    res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo && store.geo[cc]) });
+  });
+
+  app.get('/api/admin/geo/:country', requirePerm('content.edit'), (req, res) => {
+    const cc = str(req.params.country, 2).toUpperCase();
+    res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo[cc]), countries: Object.keys(GEO) });
+  });
+
+  app.put('/api/admin/geo/:country', requirePerm('content.edit'), (req, res) => {
+    const cc = str(req.params.country, 2).toUpperCase();
+    if (!/^[A-Z]{2}$/.test(cc)) return res.status(400).json({ error: 'Invalid country.', code: 'INVALID_INPUT' });
+    const b = req.body || {};
+    if (b.reset === true) {
+      delete store.geo[cc];
+    } else {
+      const regions = b.regions && typeof b.regions === 'object' ? b.regions : null;
+      if (!regions || Object.keys(regions).length > 80) {
+        return res.status(400).json({ error: 'Invalid regions.', code: 'INVALID_INPUT' });
+      }
+      const clean = {};
+      for (const [r, cities] of Object.entries(regions)) {
+        const rn = str(r, 60);
+        if (!rn || !cities || typeof cities !== 'object' || Object.keys(cities).length > 600) {
+          return res.status(400).json({ error: `Invalid region ${rn}.`, code: 'INVALID_INPUT' });
+        }
+        clean[rn] = {};
+        for (const [c, dists] of Object.entries(cities)) {
+          const cn = str(c, 60);
+          if (!cn) continue;
+          clean[rn][cn] = [...new Set((Array.isArray(dists) ? dists : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 800);
+        }
+      }
+      store.geo[cc] = clean;
+    }
+    audit(req, 'geo.update', { country: cc, reset: b.reset === true });
+    saveStore(store);
+    res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo[cc]) });
+  });
+
   // ───────────── ترقية مستخدم عادي لمشرف (من تطبيق الإدارة العليا فقط) ─────────────
 
   app.get('/api/admin/moderators', requirePerm('admins.manage'), (req, res) => {

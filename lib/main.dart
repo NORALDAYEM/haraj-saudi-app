@@ -899,6 +899,85 @@ class HarajState extends ChangeNotifier {
   void setCountry(String iso) {
     countryIso = Countries.byIso(iso).iso;
     notifyListeners();
+    unawaited(loadGeo());
+  }
+
+  String _geoCountry = '';
+
+  /// يحمّل مناطق ومدن وأحياء دولة المستخدم فقط، ويضبط التصفية على أول منطقة فيها.
+  static const allCities = 'كل المدن';
+  static const allDistricts = 'كل الأحياء';
+
+  Future<void> loadGeo({bool force = false}) async {
+    if (!liveMode || (!force && _geoCountry == countryIso)) return;
+    try {
+      final data = await api.get('/api/geo?country=$countryIso');
+      final raw = data['regions'];
+      if (raw is! Map) return;
+      final next = <String, Map<String, List<String>>>{
+        for (final r in raw.entries)
+          if (r.value is Map)
+            r.key.toString(): {
+              for (final c in (r.value as Map).entries)
+                c.key.toString(): (c.value is List) ? (c.value as List).map((e) => e.toString()).toList() : <String>[],
+            },
+      };
+      _geoCountry = countryIso;
+      geo = next;
+      if (!geo.containsKey(region)) {
+        region = geo.keys.isEmpty ? '' : geo.keys.first;
+        gov = '';
+        district = '';
+        useGeoFilter = false;
+      }
+      notifyListeners();
+    } catch (_) {
+      // تبقى القائمة الحالية؛ تُعاد المحاولة عند التحديث التالي.
+    }
+  }
+
+  /// تطابق مرن لأسماء المناطق (منطقة/ولاية/محافظة/حي) بين الإعلان والتصفية.
+  static bool geoMatches(String a, String b) {
+    String n(String v) => v
+        .replaceAll(RegExp(r'^(منطقة|ولاية|محافظة|إمارة|بلدية|حي)\s+'), '')
+        .replaceAll('ـ', '')
+        .trim();
+    final x = n(a), y = n(b);
+    if (x.isEmpty || y.isEmpty) return false;
+    return x == y || x.contains(y) || y.contains(x);
+  }
+
+  /// تغيير رقم الجوال: يرسل رمزاً للرقم الجديد.
+  Future<OtpRequest> requestPhoneChange(String rawInput, String iso) async {
+    _requireLiveSession();
+    final phoneInput = normalizeDigits(rawInput);
+    final localError = validateLocalPhone(phoneInput);
+    if (localError != null) throw ApiException(localError, code: ApiErrorCodes.invalidPhone);
+    final data = await api.post('/api/auth/otp/send', {
+      'phone': phoneInput.trim(),
+      'country': iso,
+      'locale': 'ar',
+      'purpose': 'change',
+    });
+    return OtpRequest(
+      phoneE164: data['phone']?.toString() ?? phoneInput,
+      resendAfterSec: (data['resendAfterSec'] as num?)?.toInt() ?? 60,
+      devCode: data['devCode']?.toString(),
+    );
+  }
+
+  /// يؤكد الرقم الجديد بالرمز ويحدّثه فوراً (الحساب نفسه بكل بياناته).
+  Future<void> confirmPhoneChange(String phoneE164, String code, String iso) async {
+    _requireLiveSession();
+    final data = await api.post('/api/me/phone', {'phone': phoneE164, 'country': iso, 'code': normalizeDigits(code).trim()});
+    userPhone = data['phone']?.toString() ?? phoneE164;
+    final c = data['country']?.toString();
+    if (c != null && c.isNotEmpty) countryIso = Countries.byIso(c).iso;
+    final t = data['token']?.toString();
+    if (t != null && t.isNotEmpty) sessionToken = t;
+    notifyListeners();
+    unawaited(loadGeo(force: true));
+    unawaited(fetchListings());
   }
 
   /// فحص أولي على الجهاز قبل الإرسال (التحقق الكامل لكل دولة يتم في السيرفر).
@@ -1634,6 +1713,7 @@ class HarajState extends ChangeNotifier {
   /// يرفع الطلبات غير المرسلة ثم يسحب حالاتها ومنح المحفظة.
   Future<bool> syncUserData() async {
     if (!canSyncWithServer) return false;
+    unawaited(loadGeo());
     try {
       for (final r in purchaseRequests
           .where((r) => !r.synced && r.status != PurchaseStatus.cancelled)
@@ -1736,7 +1816,8 @@ class HarajState extends ChangeNotifier {
     marketError = null;
     notifyListeners();
     try {
-      final data = await api.get('/api/listings?limit=60');
+      // إعلانات دولة المستخدم فقط.
+      final data = await api.get('/api/listings?limit=60&country=$countryIso');
       final list = data['listings'];
       if (list is List) {
         listings
@@ -2599,7 +2680,8 @@ class HarajState extends ChangeNotifier {
   String userName = 'أحمد الشمري', userPhone = '+966 55 123 4567';
   KycStatus kycStatus = KycStatus.unverified;
 
-  final Map<String, Map<String, List<String>>> geo = {
+  /// المناطق والمدن والأحياء لدولة المستخدم (من السيرفر حسب مفتاح رقم الجوال).
+  Map<String, Map<String, List<String>>> geo = {
     'منطقة الرياض': {
       'الرياض': ['حي الملقا', 'حي الياسمين', 'حي النرجس'],
       'الخرج': ['حي الخزامى', 'حي الهدا'],
@@ -2776,9 +2858,9 @@ class HarajState extends ChangeNotifier {
       }
       if (verifiedOnly && !l.sellerVerified) return false;
       if (useGeoFilter) {
-        if (l.region != region) return false;
-        if (gov.isNotEmpty && l.gov != gov) return false;
-        if (district.isNotEmpty && l.district != district) return false;
+        if (region.isNotEmpty && !geoMatches(l.region, region)) return false;
+        if (gov.isNotEmpty && gov != allCities && !geoMatches(l.gov, gov)) return false;
+        if (district.isNotEmpty && district != allDistricts && !geoMatches(l.district, district)) return false;
       }
       if (q.isNotEmpty) {
         final hay =
@@ -3494,10 +3576,12 @@ class HomePage extends StatelessWidget {
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
-          final govs = st.geo[r]?.keys.toList() ?? [];
-          if (!govs.contains(g) && govs.isNotEmpty) g = govs.first;
-          final dists = st.geo[r]?[g] ?? [];
-          if (!dists.contains(d) && dists.isNotEmpty) d = dists.first;
+          // مناطق دولة المستخدم فقط، مع خيار «كل المدن» و«كل الأحياء».
+          if (!st.geo.containsKey(r)) r = st.geo.keys.isEmpty ? '' : st.geo.keys.first;
+          final govs = [HarajState.allCities, ...?st.geo[r]?.keys];
+          if (!govs.contains(g)) g = HarajState.allCities;
+          final dists = [HarajState.allDistricts, ...?st.geo[r]?[g]];
+          if (!dists.contains(d)) d = HarajState.allDistricts;
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -3526,32 +3610,45 @@ class HomePage extends StatelessWidget {
                   value: geoOn,
                   onChanged: (v) => setS(() => geoOn = v),
                 ),
-                if (geoOn) ...[
+                if (geoOn && st.geo.isNotEmpty) ...[
                   DropdownButtonFormField<String>(
+                    key: ValueKey('region-$r'),
+                    isExpanded: true,
                     initialValue: r,
                     decoration: const InputDecoration(labelText: 'المنطقة'),
                     items: st.geo.keys
                         .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                         .toList(),
-                    onChanged: (v) => setS(() => r = v ?? r),
+                    onChanged: (v) => setS(() {
+                      r = v ?? r;
+                      g = HarajState.allCities;
+                      d = HarajState.allDistricts;
+                    }),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          key: ValueKey('city-$r-$g'),
+                          isExpanded: true,
                           initialValue: g,
                           decoration: const InputDecoration(labelText: 'المدينة'),
                           items: govs
                               .map((e) =>
                                   DropdownMenuItem(value: e, child: Text(e)))
                               .toList(),
-                          onChanged: (v) => setS(() => g = v ?? g),
+                          onChanged: (v) => setS(() {
+                            g = v ?? g;
+                            d = HarajState.allDistricts;
+                          }),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          key: ValueKey('district-$r-$g-$d'),
+                          isExpanded: true,
                           initialValue: d,
                           decoration: const InputDecoration(labelText: 'الحي'),
                           items: dists
@@ -5291,11 +5388,20 @@ class _HomeTopPill extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 10.5, fontWeight: FontWeight.w700)),
-                  Text(
-                    st.isGuest ? 'زائر' : st.userName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          st.isGuest ? 'زائر' : st.userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      // علم الدولة صغير جداً بجوار الاسم.
+                      Text(st.country.flag, style: const TextStyle(fontSize: 12)),
+                    ],
                   ),
                 ],
               ),

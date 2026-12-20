@@ -400,3 +400,11 @@ test('chat attachments: uploaded images/video/voice only, previewed in the list'
   const t = (list.data.chats || list.data.threads).find((x) => x.id === threadId);
   assert.equal(t.lastMessage.text, '🎤 رسالة صوتية');
 });
+
+test('each country sees only its own listings', async () => {
+  const sa = await call('GET', '/api/listings?country=SA');
+  const sd = await call('GET', '/api/listings?country=SD');
+  assert.equal(sa.status, 200);
+  assert.ok(sa.data.listings.every((l) => l.country === 'SA'));
+  assert.equal(sd.data.listings.length, 0, 'no Saudi listings shown in Sudan');
+});

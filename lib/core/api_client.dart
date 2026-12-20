@@ -228,6 +228,10 @@ class ApiClient {
   static String _messageFor(
       int status, String? code, Map<String, dynamic> data) {
     switch (code) {
+      case 'PHONE_IN_USE':
+        return 'هذا الرقم مستخدم في حساب آخر.';
+      case 'SAME_PHONE':
+        return 'هذا هو رقمك الحالي نفسه.';
       case ApiErrorCodes.accountExists:
         return 'هذا الرقم مسجل لدينا مسبقاً. سجّل الدخول برقمك وكلمة المرور.';
       case ApiErrorCodes.accountNotFound:

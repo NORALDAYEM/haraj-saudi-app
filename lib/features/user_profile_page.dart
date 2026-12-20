@@ -44,6 +44,8 @@ class ProfileHero extends StatelessWidget {
   final double? coverHeight;
   final double avatarRadius;
   final double statsScale;
+  /// علم دولة صاحب الحساب (رمز صغير بجوار الاسم).
+  final String flag;
 
   const ProfileHero({
     super.key,
@@ -76,6 +78,7 @@ class ProfileHero extends StatelessWidget {
     this.coverHeight,
     this.avatarRadius = 46,
     this.statsScale = 1,
+    this.flag = '',
   });
 
   @override
@@ -210,6 +213,10 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                         badge: cosmetics['nameBadge'],
                         textStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
                   ),
+                  if (flag.isNotEmpty) ...[
+                    const SizedBox(width: 5),
+                    Text(flag, style: const TextStyle(fontSize: 14)),
+                  ],
                   if (tier > 0 || staff) ...[
                     const SizedBox(width: 6),
                     _TierChip(tier: tier, staff: staff),
@@ -541,6 +548,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
           slivers: [
             SliverToBoxAdapter(
               child: ProfileHero(
+                flag: (profile?.country ?? '').length == 2 ? Countries.byIso(profile!.country).flag : '',
                 coverHeight: widget.st.profileCoverHeight,
                 avatarRadius: widget.st.profileAvatarRadius,
                 statsScale: widget.st.profileStatsScale,

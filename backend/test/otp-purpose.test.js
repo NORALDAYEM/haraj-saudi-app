@@ -89,3 +89,32 @@ test('«مستخدم جديد» برقم مسجل يُرفض، و«نسيت كل
   const fresh = await post('/api/auth/otp/send', { phone: '0559998877', country: 'SA', purpose: 'register' });
   assert.equal(fresh.status, 200);
 });
+
+test('تغيير رقم الجوال برمز يصل للرقم الجديد مع بقاء الحساب نفسه', async () => {
+  const s1 = await (await post('/api/auth/otp/send', { phone: '0551112222', country: 'SA', purpose: 'register' })).json();
+  const a = await (await post('/api/auth/otp/verify', { phone: '0551112222', country: 'SA', code: s1.devCode, name: 'أحمد' })).json();
+  const authed = (p, body) =>
+    realFetch(base + p, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-key': 'app-key', Authorization: `Bearer ${a.token}` },
+      body: JSON.stringify(body),
+    });
+  // لا يمكن استخدام رقم حساب آخر.
+  const used = await authed('/api/auth/otp/send', { phone: '0551234567', country: 'SA', purpose: 'change' });
+  assert.equal(used.status, 409);
+  const sent = await (await authed('/api/auth/otp/send', { phone: '0553334444', country: 'SA', purpose: 'change' })).json();
+  const changed = await authed('/api/me/phone', { phone: '0553334444', country: 'SA', code: sent.devCode });
+  const c = await changed.json();
+  assert.equal(changed.status, 200, JSON.stringify(c));
+  assert.equal(c.phone, '+966553334444');
+  // الدخول بالرقم الجديد يفتح نفس الحساب.
+  const s2 = await (await post('/api/auth/otp/send', { phone: '0553334444', country: 'SA' })).json();
+  const again = await (await post('/api/auth/otp/verify', { phone: '0553334444', country: 'SA', code: s2.devCode })).json();
+  assert.equal(again.userId, a.userId);
+  assert.equal(again.name, 'أحمد');
+  // الرقم القديم أصبح حراً لحساب جديد منفصل.
+  const s3 = await (await post('/api/auth/otp/send', { phone: '0551112222', country: 'SA', purpose: 'register' })).json();
+  assert.ok(s3.devCode, JSON.stringify(s3));
+  const fresh = await (await post('/api/auth/otp/verify', { phone: '0551112222', country: 'SA', code: s3.devCode, name: 'جديد' })).json();
+  assert.notEqual(fresh.userId, a.userId);
+});

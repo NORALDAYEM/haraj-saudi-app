@@ -47,8 +47,13 @@ function registerMarketplaceRoutes(app, deps) {
     return Boolean(l.featuredUntil && Date.parse(l.featuredUntil) > now());
   }
 
+  function listingCountry(l) {
+    return String(l.country || (store.users[l.userId] || {}).country || 'SA').toUpperCase();
+  }
+
   function publicListing(l, viewerId = null) {
     const out = {
+      country: listingCountry(l),
       id: l.id,
       sellerId: l.userId,
       seller: (store.users[l.userId] && store.users[l.userId].name) || l.sellerName,
@@ -130,9 +135,13 @@ function registerMarketplaceRoutes(app, deps) {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 60);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const cfg = store.appConfig || {};
+    // إعلانات دولة المستخدم فقط (حسب مفتاح رقم جواله)، أو الدولة المختارة للزائر.
+    const qc = str(req.query.country, 2).toUpperCase();
+    const country = /^[A-Z]{2}$/.test(qc) ? qc : viewer && viewer.country ? String(viewer.country).toUpperCase() : '';
 
     let list = Object.values(store.listings).filter((l) => {
       if (mine) return viewerId && l.userId === viewerId && l.status !== 'deleted';
+      if (country && !seller && listingCountry(l) !== country) return false;
       if (!isLive(l)) return false;
       if (store.users[l.userId] && store.users[l.userId].banned) return false;
       if (seller && l.userId !== seller) return false;
@@ -292,6 +301,7 @@ function registerMarketplaceRoutes(app, deps) {
     const listing = {
       id: listingId,
       userId: user.userId,
+      country: String(user.country || 'SA').toUpperCase(),
       sellerName: user.name || 'مستخدم حراج',
       ...base.value,
       images: media.images,

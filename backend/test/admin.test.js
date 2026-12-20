@@ -420,3 +420,19 @@ test('regular users promoted to moderators use their own account with granted pe
   await call('PUT', `/api/admin/users/${mod.userId}/moderator`, { active: false }, owner);
   assert.equal((await call('GET', '/api/admin/me', undefined, modAuth)).status, 401);
 });
+
+test('geography per country is served and editable from the admin app', async () => {
+  const sa = await (await call('GET', '/api/geo?country=SA')).json();
+  assert.ok(Object.keys(sa.regions).length >= 13);
+  assert.ok(sa.regions['منطقة الرياض']['الرياض'].includes('حي الملقا'));
+  const sd = await (await call('GET', '/api/geo?country=SD')).json();
+  assert.ok(sd.regions['ولاية الخرطوم']);
+  const ownerLogin = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'N3wPass!' })).json();
+  const owner = { Authorization: `Bearer ${ownerLogin.token}` };
+  const regions = { ...sd.regions, 'ولاية الخرطوم': { ...sd.regions['ولاية الخرطوم'], 'حي جديد للاختبار': ['حي أ'] } };
+  const put = await call('PUT', '/api/admin/geo/SD', { regions }, owner);
+  assert.equal(put.status, 200);
+  const after = await (await call('GET', '/api/geo?country=SD')).json();
+  assert.deepEqual(after.regions['ولاية الخرطوم']['حي جديد للاختبار'], ['حي أ']);
+  await call('PUT', '/api/admin/geo/SD', { reset: true }, owner);
+});

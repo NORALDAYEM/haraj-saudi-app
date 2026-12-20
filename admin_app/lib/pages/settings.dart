@@ -1986,3 +1986,240 @@ class _DesignFormState extends State<_DesignForm> {
     );
   }
 }
+
+// ─────────────────────────── المناطق والمدن والأحياء ───────────────────────────
+
+/// تعديل مناطق ومدن وأحياء كل دولة: تظهر في تطبيق المستخدمين حسب مفتاح رقم الجوال.
+class GeoPage extends StatefulWidget {
+  final AdminSession session;
+  const GeoPage({super.key, required this.session});
+
+  @override
+  State<GeoPage> createState() => _GeoPageState();
+}
+
+class _GeoPageState extends State<GeoPage> {
+  static const _names = {
+    'SA': '🇸🇦 السعودية', 'SD': '🇸🇩 السودان', 'EG': '🇪🇬 مصر', 'AE': '🇦🇪 الإمارات', 'KW': '🇰🇼 الكويت',
+    'QA': '🇶🇦 قطر', 'BH': '🇧🇭 البحرين', 'OM': '🇴🇲 عُمان', 'JO': '🇯🇴 الأردن', 'YE': '🇾🇪 اليمن',
+  };
+  String _cc = 'SA';
+  Map<String, Map<String, List<String>>>? _regions;
+  bool _custom = false;
+  bool _saving = false;
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _regions = null);
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/geo/$_cc'));
+      final raw = asMap(d['regions']);
+      if (!mounted) return;
+      setState(() {
+        _custom = d['custom'] == true;
+        _dirty = false;
+        _regions = {
+          for (final r in raw.entries)
+            r.key: {
+              for (final c in asMap(r.value).entries)
+                c.key: (c.value is List ? (c.value as List).map((e) => e.toString()).toList() : <String>[]),
+            },
+        };
+      });
+    } catch (e) {
+      if (mounted) showMsg(context, adminError(e), error: true);
+    }
+  }
+
+  Future<String?> _ask(String title, {String initial = '', String hint = ''}) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true, maxLines: hint.isEmpty ? 1 : 4, decoration: InputDecoration(hintText: hint)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('حفظ')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _save({bool reset = false}) async {
+    setState(() => _saving = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/geo/$_cc', reset ? {'reset': true} : {'regions': _regions}),
+      success: reset ? 'أُعيدت القائمة الافتراضية' : 'تم حفظ المناطق، وتظهر للمستخدمين فوراً',
+    );
+    if (mounted) setState(() => _saving = false);
+    if (ok) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final regions = _regions;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _cc,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الدولة', isDense: true),
+                  items: [for (final e in _names.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setState(() => _cc = v);
+                    _load();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'إضافة منطقة',
+                onPressed: regions == null
+                    ? null
+                    : () async {
+                        final n = await _ask('اسم المنطقة الجديدة');
+                        if (n == null || n.isEmpty) return;
+                        setState(() {
+                          regions.putIfAbsent(n, () => {});
+                          _dirty = true;
+                        });
+                      },
+                icon: const Icon(Icons.add_location_alt_rounded),
+              ),
+            ],
+          ),
+        ),
+        if (_custom)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: Text('هذه القائمة معدّلة من الإدارة.', style: TextStyle(color: AdminColors.gold, fontSize: 12)),
+          ),
+        Expanded(
+          child: regions == null
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 90),
+                  children: [
+                    for (final r in regions.entries)
+                      Card(
+                        child: ExpansionTile(
+                          title: Text(r.key, style: const TextStyle(fontWeight: FontWeight.w800)),
+                          subtitle: Text('${r.value.length} مدينة', style: const TextStyle(fontSize: 12, color: AdminColors.muted)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'إضافة مدينة',
+                                icon: const Icon(Icons.add_rounded),
+                                onPressed: () async {
+                                  final n = await _ask('مدينة جديدة في ${r.key}');
+                                  if (n == null || n.isEmpty) return;
+                                  setState(() {
+                                    r.value.putIfAbsent(n, () => []);
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'حذف المنطقة',
+                                icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger),
+                                onPressed: () async {
+                                  if (!await confirm(context, 'حذف ${r.key}؟', 'تُحذف المنطقة ومدنها وأحياؤها.')) return;
+                                  setState(() {
+                                    regions.remove(r.key);
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                          children: [
+                            for (final c in r.value.entries)
+                              ListTile(
+                                dense: true,
+                                title: Text(c.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text(
+                                  c.value.isEmpty ? 'بدون أحياء (يكتبها المستخدم)' : c.value.join('، '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12, color: AdminColors.muted),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'تعديل الأحياء',
+                                      icon: const Icon(Icons.edit_note_rounded),
+                                      onPressed: () async {
+                                        final t = await _ask('أحياء ${c.key}',
+                                            initial: c.value.join('، '), hint: 'افصل بين الأحياء بفاصلة');
+                                        if (t == null) return;
+                                        setState(() {
+                                          r.value[c.key] = t
+                                              .split(RegExp(r'[،,\n]'))
+                                              .map((e) => e.trim())
+                                              .where((e) => e.isNotEmpty)
+                                              .map((e) => e.startsWith('حي ') ? e : 'حي $e')
+                                              .toSet()
+                                              .toList();
+                                          _dirty = true;
+                                        });
+                                      },
+                                    ),
+                                    IconButton(
+                                      tooltip: 'حذف المدينة',
+                                      icon: const Icon(Icons.close_rounded, color: AdminColors.danger, size: 18),
+                                      onPressed: () => setState(() {
+                                        r.value.remove(c.key);
+                                        _dirty = true;
+                                      }),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _saving || !_dirty ? null : () => _save(),
+                    icon: const Icon(Icons.save_rounded),
+                    label: const Text('حفظ التعديلات'),
+                  ),
+                ),
+                if (_custom) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(onPressed: _saving ? null : () => _save(reset: true), child: const Text('الافتراضي')),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
