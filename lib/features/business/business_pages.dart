@@ -407,7 +407,8 @@ class _DriverHomeState extends State<DriverHome> {
   void initState() {
     super.initState();
     _refresh();
-    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _refresh());
+    // تحديث سريع ليصل الطلب لأقرب سائق خلال ثوانٍ.
+    _poll = Timer.periodic(const Duration(seconds: 8), (_) => _refresh());
     if (widget.ps.online) _startTracking();
   }
 
@@ -420,9 +421,43 @@ class _DriverHomeState extends State<DriverHome> {
     super.dispose();
   }
 
+  final Set<String> _prompted = {};
+
+  /// نافذة الطلب الجديد: قبول أو رفض أو تعديل السعر ضمن الحد، مع عدّاد المهلة.
+  Future<void> _promptIncoming() async {
+    final j = widget.ps.offeredToMe;
+    if (j == null || !mounted) return;
+    final id = j['id'].toString();
+    if (_prompted.contains(id)) return;
+    _prompted.add(id);
+    final action = await showDialog<(String, int?)>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => IncomingJobDialog(job: j),
+    );
+    if (action == null || !mounted) return;
+    try {
+      switch (action.$1) {
+        case 'accept':
+          await widget.ps.accept(id);
+          if (mounted) showAppSnack(context, 'تم قبول الطلب ✅ تجده في «رحلاتي» • الدفع كاش من العميل');
+        case 'offer':
+          await widget.ps.offer(id, action.$2!);
+          if (mounted) showAppSnack(context, 'أُرسل سعرك للعميل، سنبلغك بقراره');
+        case 'reject':
+          await widget.ps.reject(id);
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
+  }
+
   Future<void> _refresh() async {
     try {
       final fresh = await widget.ps.loadJobs();
+      if (widget.ps.offeredToMe != null) {
+        unawaited(_promptIncoming());
+      }
       if (fresh > 0) {
         await LocalNotify.instance.show(
           id: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
@@ -468,7 +503,7 @@ class _DriverHomeState extends State<DriverHome> {
         final pages = [
           _JobsTab(st: st, ps: ps, onToggle: _toggleOnline),
           _MyTripsTab(st: st, ps: ps),
-          _WalletTab(st: st),
+          _WalletTab(st: st, ps: ps),
           _AccountTab(st: st, ps: ps),
         ];
         return Scaffold(
@@ -509,21 +544,8 @@ class _JobsTab extends StatelessWidget {
   const _JobsTab({required this.st, required this.ps, required this.onToggle});
 
   Future<void> _offer(BuildContext context, Map<String, dynamic> j) async {
-    final ctrl = TextEditingController(text: '${j['estimatedCost'] ?? ''}');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('اقترح سعرك'),
-        content: TextField(controller: ctrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر بالريال')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إرسال العرض')),
-        ],
-      ),
-    );
-    final price = int.tryParse(normalizeDigits(ctrl.text).trim());
-    ctrl.dispose();
-    if (ok != true || price == null || !context.mounted) return;
+    final price = await pickCounterPrice(context, j);
+    if (price == null || !context.mounted) return;
     try {
       await ps.offer(j['id'].toString(), price);
       if (context.mounted) showAppSnack(context, 'وصل عرضك للعميل، سنبلغك عند قبوله');
@@ -558,12 +580,27 @@ class _JobsTab extends StatelessWidget {
             child: SwitchListTile(
               secondary: Icon(ps.online ? Icons.wifi_tethering_rounded : Icons.portable_wifi_off_rounded,
                   color: ps.online ? p.success : p.muted),
-              title: Text(ps.online ? 'متصل — تصلك الطلبات القريبة' : 'غير متصل'),
-              subtitle: Text('عمولة قبول الطلب: ${ps.acceptFee} عملة • رصيدك ${st.goldCoins}'),
+              title: Text(ps.online ? 'متصل — يصلك أقرب طلب أولاً' : 'غير متصل'),
+              subtitle: Text(
+                'الدفع كاش من العميل • عمولة التطبيق ${ps.commissionPercent.toStringAsFixed(0)}%'
+                '${ps.acceptFee > 0 ? ' • رسوم القبول ${ps.acceptFee} عملة' : ''}',
+              ),
               value: ps.online,
               onChanged: onToggle,
             ),
           ),
+          if (ps.dues > 0)
+            Card(
+              color: (ps.duesBlocked ? p.danger : p.gold).withValues(alpha: 0.1),
+              child: ListTile(
+                leading: Icon(ps.duesBlocked ? Icons.block_rounded : Icons.account_balance_rounded,
+                    color: ps.duesBlocked ? p.danger : p.gold),
+                title: Text('مستحقات التطبيق عليك: ${ps.dues.toStringAsFixed(2)} ر.س'),
+                subtitle: Text(ps.duesBlocked
+                    ? 'وصلت الحد (${ps.maxDues.toStringAsFixed(0)} ر.س): سدّد للإدارة لتستقبل طلبات جديدة'
+                    : 'عمولة المشاوير المكتملة، تُسدَّد للإدارة${ps.maxDues > 0 ? ' (الحد ${ps.maxDues.toStringAsFixed(0)} ر.س)' : ''}'),
+              ),
+            ),
           if (ps.available.isEmpty)
             Padding(
               padding: const EdgeInsets.all(40),
@@ -577,7 +614,10 @@ class _JobsTab extends StatelessWidget {
             ),
           for (final j in ps.available) _JobCard(job: j, actions: [
             Expanded(
-              child: FilledButton(onPressed: () => _accept(context, j), child: Text('قبول ${j['estimatedCost'] ?? ''} ر.س')),
+              child: FilledButton(
+                onPressed: j['awaitingCustomer'] == true ? null : () => _accept(context, j),
+                child: Text(j['awaitingCustomer'] == true ? 'بانتظار العميل' : 'قبول ${j['estimatedCost'] ?? ''} ر.س كاش'),
+              ),
             ),
             const SizedBox(width: 6),
             OutlinedButton(onPressed: () => _offer(context, j), child: Text(j['myOffer'] == null ? 'سعر آخر' : 'عرضك ${(j['myOffer'] as Map)['price']}')),
@@ -616,6 +656,19 @@ class _JobCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (job['offeredToMe'] == true)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: p.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                child: Row(children: [
+                  Icon(Icons.bolt_rounded, color: p.success, size: 18),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text('معروض عليك الآن لأنك الأقرب', style: TextStyle(color: p.success, fontWeight: FontWeight.w800)),
+                  ),
+                ]),
+              ),
             Row(
               children: [
                 Icon(Icons.inventory_2_rounded, color: p.primary),
@@ -660,13 +713,18 @@ class _JobCard extends StatelessWidget {
               child: Row(children: [
                 Icon(Icons.location_on_rounded, color: p.danger, size: 18),
                 const SizedBox(width: 6),
-                Expanded(child: Text('التوصيل: ${dropoff['district'] ?? ''} ${dropoff['city'] ?? ''}'.trim())),
+                Expanded(
+                  child: Text((job['dropoffLabel']?.toString().isNotEmpty == true
+                          ? 'التوصيل: ${job['dropoffLabel']}'
+                          : 'التوصيل: ${dropoff['district'] ?? ''} ${dropoff['city'] ?? ''}')
+                      .trim()),
+                ),
                 Icon(Icons.navigation_rounded, color: p.primary, size: 18),
               ]),
             ),
             const SizedBox(height: 4),
             Text(
-              '${job['distanceKm'] != null ? 'مسافة الرحلة ${job['distanceKm']} كم • ' : ''}العمال ${job['helpers'] ?? 0} • ${job['schedule'] ?? ''}',
+              '${job['distanceKm'] != null ? 'مسافة الرحلة ${job['distanceKm']} كم • ' : ''}العمال ${job['helpers'] ?? 0} • ${job['schedule'] ?? ''} • الدفع كاش',
               style: TextStyle(color: p.muted, fontSize: 12),
             ),
             if ((job['note']?.toString() ?? '').isNotEmpty) Text('ملاحظة: ${job['note']}', style: TextStyle(color: p.ink, fontSize: 12.5)),
@@ -733,7 +791,55 @@ class _MyTripsTab extends StatelessWidget {
 
 class _WalletTab extends StatelessWidget {
   final HarajState st;
-  const _WalletTab({required this.st});
+  final PartnerState ps;
+  const _WalletTab({required this.st, required this.ps});
+
+  void _duesLog(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.75,
+        child: FutureBuilder<Map<String, dynamic>>(
+          future: ps.loadDues(),
+          builder: (ctx, snap) {
+            final p = ctx.palette;
+            if (snap.hasError) return Center(child: Text(friendlyError(snap.error!)));
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final d = snap.data!;
+            final items = (d['items'] as List? ?? const []).whereType<Map>().toList();
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
+                Text('مستحقات التطبيق: ${((d['due'] as num?) ?? 0).toStringAsFixed(2)} ر.س',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
+                Text(
+                    'العمولة ${(d['commissionPercent'] as num?) ?? 0}% من كل مشوار مكتمل • المسدد ${((d['settled'] as num?) ?? 0).toStringAsFixed(2)} ر.س',
+                    style: TextStyle(color: p.muted, fontSize: 12)),
+                const SizedBox(height: 8),
+                if (items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text('لا توجد عمولات بعد', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
+                  ),
+                for (final it in items)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(it['type'] == 'settle' ? Icons.check_circle_rounded : Icons.receipt_rounded,
+                        color: it['type'] == 'settle' ? p.success : p.gold),
+                    title: Text(it['type'] == 'settle'
+                        ? 'سداد ${it['amount']} ر.س'
+                        : 'عمولة ${it['amount']} ر.س من مشوار ${it['cost']} ر.س'),
+                    subtitle: Text(formatAgo(DateTime.tryParse('${it['at']}')?.toLocal() ?? DateTime.now())),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -764,7 +870,21 @@ class _WalletTab extends StatelessWidget {
           label: const Text('شحن المحفظة'),
         ),
         const SizedBox(height: 10),
-        Text('العمولات تُخصم من المحفظة تلقائياً عند قبول الطلبات أو نشر المنتجات حسب أسعار الإدارة.',
+        if (ps.isDriver) ...[
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: Icon(Icons.account_balance_rounded, color: ps.duesBlocked ? p.danger : p.gold),
+              title: Text('مستحقات التطبيق: ${ps.dues.toStringAsFixed(2)} ر.س'),
+              subtitle: Text(
+                  'الدفع كاش من العميل، والتطبيق يأخذ عمولة ${ps.commissionPercent.toStringAsFixed(0)}% من كل مشوار تُسدَّد للإدارة'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => _duesLog(context),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text('رصيد العملات يُستخدم لخدمات التطبيق مثل نشر المنتجات حسب أسعار الإدارة.',
             textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
       ],
     );
@@ -887,7 +1007,7 @@ class _BusinessHomeState extends State<BusinessHome> {
             setState(() => _tab = 0);
           }),
           ChatsPage(st),
-          _WalletTab(st: st),
+          _WalletTab(st: st, ps: ps),
           _AccountTab(st: st, ps: ps),
         ];
         return Scaffold(
@@ -1099,6 +1219,172 @@ class _StoreTab extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// يختار السائق سعراً معدّلاً ضمن الحد المسموح حول سعر التطبيق.
+Future<int?> pickCounterPrice(BuildContext context, Map<String, dynamic> j) {
+  final base = (j['estimatedCost'] as num?)?.toDouble() ?? 0;
+  final min = ((j['priceMin'] as num?)?.toDouble() ?? base).clamp(1.0, double.infinity).toDouble();
+  final max = ((j['priceMax'] as num?)?.toDouble() ?? base).clamp(min, double.infinity).toDouble();
+  var value = base.clamp(min, max).toDouble();
+  return showDialog<int>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: const Text('عدّل السعر'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${value.round()} ر.س', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+            Text('سعر التطبيق ${base.round()} ر.س • المسموح من ${min.round()} إلى ${max.round()}',
+                textAlign: TextAlign.center, style: TextStyle(color: ctx.palette.muted, fontSize: 12)),
+            if (max > min)
+              Slider(
+                value: value,
+                min: min,
+                max: max,
+                divisions: ((max - min) / 5).round().clamp(1, 200).toInt(),
+                label: '${value.round()}',
+                onChanged: (v) => setState(() => value = v),
+              ),
+            Text('يصل السعر للعميل للموافقة، والدفع كاش عند الاستلام',
+                style: TextStyle(color: ctx.palette.muted, fontSize: 11.5)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, value.round()), child: const Text('إرسال السعر')),
+        ],
+      ),
+    ),
+  );
+}
+
+/// نافذة الطلب الجديد للسائق الأقرب: قبول أو رفض أو تعديل السعر، مع عدّاد المهلة.
+class IncomingJobDialog extends StatefulWidget {
+  final Map<String, dynamic> job;
+  const IncomingJobDialog({super.key, required this.job});
+
+  @override
+  State<IncomingJobDialog> createState() => _IncomingJobDialogState();
+}
+
+class _IncomingJobDialogState extends State<IncomingJobDialog> {
+  Timer? _timer;
+  int _left = 0;
+  int _total = 0;
+
+  DateTime? get _until => DateTime.tryParse(widget.job['offerExpiresAt']?.toString() ?? '');
+  int _remaining() => _until == null ? 0 : _until!.difference(DateTime.now()).inSeconds;
+
+  @override
+  void initState() {
+    super.initState();
+    _left = _remaining();
+    _total = _left;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  void _tick() {
+    if (!mounted) return;
+    final left = _remaining();
+    if (_until != null && left <= 0) {
+      // انتهت المهلة: ينتقل الطلب للسائق التالي تلقائياً.
+      _timer?.cancel();
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _left = left);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final j = widget.job;
+    final pickup = j['pickup'] is Map ? j['pickup'] as Map : const {};
+    final dropoff = j['dropoff'] is Map ? j['dropoff'] as Map : const {};
+    return AlertDialog(
+      icon: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox(
+            width: 64,
+            height: 64,
+            child: CircularProgressIndicator(
+              value: _left <= 0 || _total <= 0 ? null : (_left / _total).clamp(0.0, 1.0),
+              strokeWidth: 5,
+              color: p.success,
+            ),
+          ),
+          Icon(Icons.local_taxi_rounded, color: p.primary, size: 30),
+        ],
+      ),
+      title: Text('طلب جديد لك${_left > 0 ? ' • $_left ث' : ''}', textAlign: TextAlign.center),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('${j['itemTitle'] ?? 'مشوار'}',
+              textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+          const SizedBox(height: 8),
+          Text('${j['estimatedCost'] ?? ''} ر.س',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: p.success)),
+          Text('الدفع كاش من العميل عند الاستلام',
+              textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
+          const Divider(),
+          Row(children: [
+            Icon(Icons.trip_origin_rounded, color: p.success, size: 18),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(j['pickupLabel']?.toString().isNotEmpty == true
+                  ? '${j['pickupLabel']}'
+                  : '${pickup['district'] ?? pickup['city'] ?? 'الاستلام'}'),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Row(children: [
+            Icon(Icons.location_on_rounded, color: p.danger, size: 18),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(j['dropoffLabel']?.toString().isNotEmpty == true
+                  ? '${j['dropoffLabel']}'
+                  : '${dropoff['district'] ?? dropoff['city'] ?? 'التسليم'}'),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            '${j['fromMeKm'] != null ? 'يبعد عنك ${j['fromMeKm']} كم • ' : ''}${j['distanceKm'] != null ? 'المشوار ${j['distanceKm']} كم' : ''}',
+            style: TextStyle(color: p.muted, fontSize: 12),
+          ),
+        ],
+      ),
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop<(String, int?)>(context, ('reject', null)),
+          child: Text('رفض', style: TextStyle(color: p.danger)),
+        ),
+        OutlinedButton(
+          onPressed: () async {
+            final price = await pickCounterPrice(context, j);
+            if (price != null && context.mounted) Navigator.pop<(String, int?)>(context, ('offer', price));
+          },
+          child: const Text('تعديل السعر'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: p.success),
+          onPressed: () => Navigator.pop<(String, int?)>(context, ('accept', null)),
+          child: const Text('قبول'),
+        ),
+      ],
     );
   }
 }

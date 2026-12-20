@@ -1,7 +1,7 @@
 'use strict';
 // البلاغات ومتجر تزيين البروفايل.
 const crypto = require('crypto');
-const { str, phoneFor } = require('./admin');
+const { str, phoneFor, events, liveSection } = require('./admin');
 
 const REPORT_REASONS = {
   fake: 'إعلان أو حساب مزيف',
@@ -91,23 +91,29 @@ function registerExtraRoutes(app, deps) {
   const { requirePerm, requireUser, audit, notify, spend, ledgerFor } = adminApi;
 
   store.reports = store.reports && typeof store.reports === 'object' ? store.reports : {};
-  const c = (store.cosmetics = store.cosmetics && typeof store.cosmetics === 'object' ? store.cosmetics : {});
-  c.items = c.items && typeof c.items === 'object' ? c.items : {};
-  c.owned = c.owned && typeof c.owned === 'object' ? c.owned : {};
-  c.equipped = c.equipped && typeof c.equipped === 'object' ? c.equipped : {};
-  DEFAULT_COSMETICS.forEach((d, i) => {
-    if (!c.items[d.id]) c.items[d.id] = { emoji: '', ...d, imageUrl: '', active: true, order: i + 1 };
-  });
-  if ((Number(c.seedVersion) || 1) < 2) {
-    for (const d of DEFAULT_COSMETICS) {
-      const it = c.items[d.id];
-      if (it && LEGACY_EFFECTS[d.id] !== undefined && it.effect === LEGACY_EFFECTS[d.id] && !it.imageUrl) {
-        it.effect = d.effect;
-        if (d.type === 'nameBadge') it.colors = d.colors;
+  // تهيئة متجر الزينة وترقية القطع القديمة (تُعاد بعد تحميل البيانات من قاعدة البيانات).
+  function ensureCosmetics() {
+    const s = (store.cosmetics = store.cosmetics && typeof store.cosmetics === 'object' ? store.cosmetics : {});
+    s.items = s.items && typeof s.items === 'object' ? s.items : {};
+    s.owned = s.owned && typeof s.owned === 'object' ? s.owned : {};
+    s.equipped = s.equipped && typeof s.equipped === 'object' ? s.equipped : {};
+    DEFAULT_COSMETICS.forEach((d, i) => {
+      if (!s.items[d.id]) s.items[d.id] = { emoji: '', ...d, imageUrl: '', active: true, order: i + 1 };
+    });
+    if ((Number(s.seedVersion) || 1) < 2) {
+      for (const d of DEFAULT_COSMETICS) {
+        const it = s.items[d.id];
+        if (it && LEGACY_EFFECTS[d.id] !== undefined && it.effect === LEGACY_EFFECTS[d.id] && !it.imageUrl) {
+          it.effect = d.effect;
+          if (d.type === 'nameBadge') it.colors = d.colors;
+        }
       }
+      s.seedVersion = 2;
     }
-    c.seedVersion = 2;
   }
+  ensureCosmetics();
+  events.on('store.loaded', ensureCosmetics);
+  const c = liveSection(store, 'cosmetics');
 
   // ─────────────────────────── البلاغات ───────────────────────────
   app.get('/api/reports/reasons', requireAppKey, (req, res) => res.json({ ok: true, reasons: REPORT_REASONS }));

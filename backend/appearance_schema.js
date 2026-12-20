@@ -1,0 +1,297 @@
+'use strict';
+// مخطط استوديو التصميم: كل خانة يتحكم بها تطبيق الإدارة (النوع، الحدود، الوصف، مكان المعاينة).
+// تطبيق الإدارة يبني الواجهة من هذا المخطط، والسيرفر يتحقق منه، فلا حاجة لتعديل أكواد.
+
+const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+const SURFACES = {
+  appBackground: 'خلفية التطبيق',
+  topBar: 'الشريط العلوي',
+  homeHeader: 'بطاقة الترحيب في الرئيسية',
+  bottomNav: 'الشريط السفلي',
+  profileHeader: 'رأس الملف الشخصي',
+  loginBackground: 'خلفية شاشة الدخول',
+};
+const COLOR_OVERRIDES = {
+  ink: 'لون النصوص',
+  muted: 'لون النصوص الثانوية',
+  surface: 'لون الخلفية العامة',
+  card: 'لون البطاقات',
+  inputFill: 'لون خانات الإدخال',
+  border: 'لون الحدود والفواصل',
+  gold: 'اللون الذهبي (التمييز)',
+  danger: 'لون التحذير والحذف',
+  success: 'لون النجاح',
+  verifiedBlue: 'لون علامة التوثيق',
+};
+const PROFILE_TILE_KEYS = {
+  listings: 'إعلاناتي',
+  purchases: 'طلبات الشراء',
+  shipping: 'طلبات السيارة',
+  cosmetics: 'متجر الزينة',
+  business: 'حساب الأعمال (ترقية / رحلاتي / متجري...)',
+  moderation: 'لوحة الإشراف',
+};
+
+const f = (key, type, label, extra = {}) => ({ key, type, label, ...extra });
+
+const SCHEMA = [
+  {
+    id: 'brand',
+    title: 'الهوية والألوان الأساسية',
+    icon: 'palette',
+    fields: [
+      f('appName', 'text', 'اسم التطبيق', { max: 30, required: true, preview: 'topBar', help: 'يظهر أعلى الرئيسية وفي شاشة الدخول.' }),
+      f('tagline', 'text', 'الشعار النصي', { max: 60, preview: 'login', help: 'سطر قصير تحت اسم التطبيق.' }),
+      f('logoUrl', 'image', 'الشعار', { preview: 'topBar', help: 'صورة مربعة واضحة، تظهر بدل أيقونة المتجر.' }),
+      f('defaultPreset', 'select', 'هوية الألوان الجاهزة', {
+        options: { emerald: 'زمردي', royal: 'ملكي أزرق', desert: 'صحراوي', burgundy: 'عنابي', slate: 'رمادي فاخر' },
+        preview: 'app',
+      }),
+      f('defaultMode', 'select', 'الوضع الافتراضي', { options: { light: 'فاتح', dark: 'داكن', system: 'حسب الجهاز' }, preview: 'app' }),
+      f('allowUserThemeChange', 'bool', 'السماح للمستخدم بتغيير الثيم', { preview: 'app' }),
+      f('primaryColor', 'color', 'اللون الأساسي', { allowEmpty: true, preview: 'buttons', help: 'الأزرار والعناوين البارزة. فارغ = لون الهوية الجاهزة.' }),
+      f('accentColor', 'color', 'لون التمييز', { allowEmpty: true, preview: 'buttons', help: 'الذهبي: العملات والشارات والإطارات.' }),
+    ],
+  },
+  {
+    id: 'colors',
+    title: 'ألوان دقيقة لكل عنصر',
+    icon: 'format_color_fill',
+    fields: Object.entries(COLOR_OVERRIDES).map(([k, label]) =>
+      f(`colorOverrides.${k}`, 'color', label, { allowEmpty: true, preview: k === 'card' || k === 'border' ? 'cards' : 'app', help: 'فارغ = اللون الافتراضي للهوية (يُطبّق في الوضع الفاتح).' }),
+    ),
+  },
+  {
+    id: 'surfaces',
+    title: 'الخلفيات: لون أو تدرج أو صورة',
+    icon: 'wallpaper',
+    fields: Object.entries(SURFACES).map(([k, label]) =>
+      f(`surfaces.${k}`, 'surface', label, { preview: k, help: 'اختر لوناً أو تدرجاً أو صورة، مع الشفافية والحجم وطريقة الملء.' }),
+    ),
+  },
+  {
+    id: 'shape',
+    title: 'الأشكال والخطوط والزجاج',
+    icon: 'rounded_corner',
+    fields: [
+      f('buttonStyle', 'select', 'شكل الأزرار', { options: { filled: 'ممتلئ', soft: 'ناعم', outlined: 'محدد بإطار' }, preview: 'buttons' }),
+      f('buttonRadius', 'number', 'استدارة الأزرار', { min: 0, max: 60, step: 1, unit: 'px', preview: 'buttons' }),
+      f('cardRadius', 'number', 'استدارة البطاقات', { min: 0, max: 60, step: 1, unit: 'px', preview: 'cards' }),
+      f('fontScale', 'percent', 'حجم الخط العام', { min: 0.7, max: 1.6, step: 0.01, preview: 'app', help: '100% هو الحجم الطبيعي.' }),
+      f('glassOpacity', 'percent', 'كثافة الزجاج', { min: 0.1, max: 1, step: 0.01, preview: 'cards' }),
+      f('blurSigma', 'number', 'قوة الضبابية خلف الزجاج', { min: 0, max: 40, step: 1, unit: '', preview: 'topBar' }),
+    ],
+  },
+  {
+    id: 'nav',
+    title: 'الشريط السفلي وزر الإضافة',
+    icon: 'space_bar',
+    fields: [
+      f('navBarHeight', 'number', 'ارتفاع الشريط', { min: 40, max: 110, step: 1, unit: 'px', preview: 'bottomNav' }),
+      f('navIconSize', 'number', 'حجم الأيقونات', { min: 12, max: 48, step: 1, unit: 'px', preview: 'bottomNav' }),
+      f('navColorful', 'bool', 'أيقونات ملونة', { preview: 'bottomNav' }),
+      f('addButtonSize', 'number', 'حجم زر الإضافة', { min: 36, max: 110, step: 1, unit: 'px', preview: 'bottomNav' }),
+    ],
+  },
+  {
+    id: 'home',
+    title: 'الصفحة الرئيسية',
+    icon: 'home',
+    fields: [
+      f('categoryIconSize', 'number', 'حجم أيقونات الأقسام', { min: 40, max: 140, step: 1, unit: 'px', preview: 'categories' }),
+      f('bannerHeight', 'number', 'ارتفاع البنر', { min: 80, max: 360, step: 1, unit: 'px', preview: 'banner' }),
+    ],
+  },
+  {
+    id: 'profile',
+    title: 'الملف الشخصي',
+    icon: 'account_circle',
+    fields: [
+      f('profileCoverHeight', 'number', 'ارتفاع الغلاف', { min: 100, max: 420, step: 1, unit: 'px', preview: 'profileHeader' }),
+      f('profileAvatarRadius', 'number', 'حجم الصورة الشخصية (نصف القطر)', { min: 24, max: 96, step: 1, unit: 'px', preview: 'profileHeader' }),
+      f('profileStatsScale', 'percent', 'حجم مستطيل المتابعين', { min: 0.6, max: 1.6, step: 0.01, preview: 'profileHeader' }),
+      f('profileTileStyle', 'select', 'شكل مربعات الملف', { options: { color: 'ألوان', photo: 'صور' }, preview: 'profileTiles' }),
+      f('profileTileAspect', 'number', 'نسبة عرض المربع إلى ارتفاعه', { min: 0.8, max: 3, step: 0.05, unit: '×', preview: 'profileTiles' }),
+      f('profileTileColumns', 'number', 'عدد المربعات في الصف', { min: 1, max: 5, step: 1, unit: '', preview: 'profileTiles' }),
+      f('profileTileImages', 'imageMap', 'صور المربعات', { options: PROFILE_TILE_KEYS, preview: 'profileTiles' }),
+    ],
+  },
+  {
+    id: 'login',
+    title: 'شاشة الدخول',
+    icon: 'login',
+    fields: [
+      f('loginImageUrl', 'image', 'صورة خلفية الدخول', { preview: 'login' }),
+      f('backgroundStyle', 'select', 'نمط خلفية التطبيق الافتراضية', { options: { gradient: 'متدرجة', image: 'صورة', plain: 'لون واحد' }, preview: 'app' }),
+      f('backgroundImageUrl', 'image', 'صورة الخلفية الافتراضية', { preview: 'app' }),
+      f('loginFieldFontSize', 'number', 'حجم خط الخانات', { min: 10, max: 28, step: 0.5, unit: 'px', preview: 'login' }),
+      f('loginLabelFontSize', 'number', 'حجم خط العناوين', { min: 9, max: 24, step: 0.5, unit: 'px', preview: 'login' }),
+      f('loginFontWeight', 'select', 'سماكة الخط', { options: { normal: 'عادي', bold: 'عريض', black: 'عريض جداً' }, preview: 'login' }),
+      f('loginFieldTextColor', 'color', 'لون نص الخانات', { allowEmpty: true, preview: 'login' }),
+      f('loginLabelColor', 'color', 'لون العناوين', { allowEmpty: true, preview: 'login' }),
+      f('loginFieldRadius', 'number', 'استدارة الخانات', { min: 0, max: 40, step: 1, unit: 'px', preview: 'login' }),
+      f('loginFieldHeight', 'number', 'ارتفاع الخانات (الحشو)', { min: 4, max: 28, step: 1, unit: 'px', preview: 'login' }),
+      f('loginButtonHeight', 'number', 'ارتفاع زر الدخول', { min: 32, max: 80, step: 1, unit: 'px', preview: 'login' }),
+      f('loginButtonColor', 'color', 'لون زر الدخول', { allowEmpty: true, preview: 'login' }),
+      f('loginCardOpacity', 'percent', 'شفافية بطاقة الدخول', { min: 0, max: 1, step: 0.01, preview: 'login' }),
+      f('loginCardBorderColor', 'color', 'لون إطار بطاقة الدخول', { allowEmpty: true, preview: 'login' }),
+      f('loginTabsWidth', 'number', 'عرض تبويبات الدخول', { min: 180, max: 520, step: 1, unit: 'px', preview: 'login' }),
+    ],
+  },
+];
+
+const FIELDS = SCHEMA.flatMap((g) => g.fields);
+const FIELD_BY_KEY = Object.fromEntries(FIELDS.map((x) => [x.key, x]));
+
+function getPath(obj, key) {
+  return key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
+}
+function setPath(obj, key, value) {
+  const parts = key.split('.');
+  let o = obj;
+  for (const k of parts.slice(0, -1)) {
+    o[k] = o[k] && typeof o[k] === 'object' && !Array.isArray(o[k]) ? { ...o[k] } : {};
+    o = o[k];
+  }
+  if (value === undefined) delete o[parts[parts.length - 1]];
+  else o[parts[parts.length - 1]] = value;
+}
+
+const httpsUrl = (v) => {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  return /^https:\/\/[^\s]+$/.test(s) && s.length <= 500 ? s : null;
+};
+
+/** يتحقق من خانة «خلفية»: لون أو تدرج أو صورة مع الشفافية والحجم. */
+function validSurface(v) {
+  if (v === null || v === '' || (v && v.mode === 'default')) return { value: undefined };
+  if (!v || typeof v !== 'object') return { error: 'Invalid surface.' };
+  const mode = ['color', 'gradient', 'image'].includes(v.mode) ? v.mode : null;
+  if (!mode) return { error: 'Surface mode must be color, gradient or image.' };
+  const out = { mode };
+  for (const k of ['color', 'color2', 'tint']) {
+    if (v[k] === undefined || v[k] === '') continue;
+    if (!HEX.test(String(v[k]))) return { error: `${k} must be #RRGGBB.` };
+    out[k] = String(v[k]).toUpperCase();
+  }
+  if (mode !== 'image' && !out.color) return { error: 'Choose a color.' };
+  if (mode === 'gradient' && !out.color2) return { error: 'Choose the second gradient color.' };
+  if (mode === 'image') {
+    const url = String(v.imageUrl || '').trim();
+    if (!MEDIA_URL.test(url) && httpsUrl(url) === null) return { error: 'Upload the image first.' };
+    if (!url) return { error: 'Upload the image first.' };
+    out.imageUrl = url;
+    out.fit = ['cover', 'contain', 'fill', 'repeat'].includes(v.fit) ? v.fit : 'cover';
+    out.scale = Math.min(3, Math.max(0.3, Number(v.scale) || 1));
+    out.align = ['center', 'top', 'bottom'].includes(v.align) ? v.align : 'center';
+  }
+  const op = Number(v.opacity);
+  out.opacity = Number.isFinite(op) ? Math.min(1, Math.max(0, op)) : 1;
+  const top = Number(v.tintOpacity);
+  if (out.tint) out.tintOpacity = Number.isFinite(top) ? Math.min(1, Math.max(0, top)) : 0.3;
+  const ang = Number(v.angle);
+  if (mode === 'gradient') out.angle = Number.isFinite(ang) ? Math.round(((ang % 360) + 360) % 360) : 135;
+  return { value: out };
+}
+
+/** يطبّق تعديلات الإدارة على المظهر حسب المخطط. يعيد { value } أو { error }. */
+function applyPatch(current, body, mediaOk = MEDIA_URL) {
+  const next = JSON.parse(JSON.stringify(current || {}));
+  for (const field of FIELDS) {
+    const raw = field.key.includes('.') ? getPath(body, field.key) : body[field.key];
+    const present = field.key.includes('.')
+      ? (() => {
+          const [a, b] = field.key.split('.');
+          return body[a] && typeof body[a] === 'object' && Object.prototype.hasOwnProperty.call(body[a], b);
+        })()
+      : Object.prototype.hasOwnProperty.call(body, field.key);
+    if (!present) continue;
+    const v = raw;
+    switch (field.type) {
+      case 'text': {
+        const s = String(v ?? '').trim().slice(0, field.max || 100);
+        if (field.required && !s) return { error: `${field.label} مطلوب.` };
+        setPath(next, field.key, s);
+        break;
+      }
+      case 'image': {
+        const s = String(v ?? '').trim();
+        if (s && !mediaOk.test(s) && httpsUrl(s) === null) return { error: `${field.label}: ارفع الصورة أولاً.` };
+        setPath(next, field.key, s);
+        break;
+      }
+      case 'color': {
+        const s = String(v ?? '').trim();
+        if (!s && field.allowEmpty) {
+          setPath(next, field.key, field.key.includes('.') ? undefined : '');
+          break;
+        }
+        if (!HEX.test(s)) return { error: `${field.label}: اللون يجب أن يكون بصيغة #RRGGBB.` };
+        setPath(next, field.key, s.toUpperCase());
+        break;
+      }
+      case 'number':
+      case 'percent': {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < field.min || n > field.max) {
+          return { error: `${field.label}: القيمة بين ${field.min} و${field.max}.` };
+        }
+        setPath(next, field.key, field.step && field.step >= 1 ? Math.round(n) : Math.round(n * 1000) / 1000);
+        break;
+      }
+      case 'bool':
+        if (typeof v !== 'boolean') return { error: `${field.label}: قيمة غير صالحة.` };
+        setPath(next, field.key, v);
+        break;
+      case 'select':
+        if (!Object.prototype.hasOwnProperty.call(field.options, v)) return { error: `${field.label}: اختيار غير صالح.` };
+        setPath(next, field.key, v);
+        break;
+      case 'surface': {
+        const r = validSurface(v);
+        if (r.error) return { error: `${field.label}: ${r.error}` };
+        setPath(next, field.key, r.value);
+        break;
+      }
+      case 'imageMap': {
+        const out = {};
+        for (const [k, url] of Object.entries(v && typeof v === 'object' ? v : {})) {
+          if (!field.options[k]) continue;
+          const s = String(url || '').trim();
+          if (s && !mediaOk.test(s)) return { error: `${field.label}: ارفع الصور أولاً.` };
+          if (s) out[k] = s;
+        }
+        setPath(next, field.key, out);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return { value: next };
+}
+
+/** إعادة خانات محددة (أو الكل) إلى القيم الأساسية. */
+function resetKeys(current, defaults, keys) {
+  if (!Array.isArray(keys) || !keys.length) return JSON.parse(JSON.stringify(defaults));
+  const next = JSON.parse(JSON.stringify(current || {}));
+  for (const key of keys) {
+    if (!FIELD_BY_KEY[key]) continue;
+    const def = getPath(defaults, key);
+    setPath(next, key, def === undefined ? undefined : JSON.parse(JSON.stringify(def)));
+  }
+  return next;
+}
+
+/** المخطط مع القيم الأساسية لكل خانة (لزر «إعادة الضبط» والمعاينة). */
+function schemaWithDefaults(defaults) {
+  return SCHEMA.map((g) => ({
+    ...g,
+    fields: g.fields.map((x) => ({ ...x, default: getPath(defaults, x.key) ?? null })),
+  }));
+}
+
+module.exports = { SCHEMA, FIELDS, SURFACES, COLOR_OVERRIDES, applyPatch, resetKeys, schemaWithDefaults, validSurface };

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -272,6 +274,8 @@ class AppTheme {
     String buttonStyle = 'filled',
     double buttonRadius = radiusMd,
     double cardRadius = radiusLg,
+    Map<String, Color> colorOverrides = const {},
+    Map<String, SurfaceSpec> surfaces = const {},
   }) {
     var p = HarajPalette.from(preset, brightness);
     final isDark = brightness == Brightness.dark;
@@ -286,6 +290,22 @@ class AppTheme {
     if (accent != null) {
       final hsl = HSLColor.fromColor(accent);
       p = p.copyWith(gold: accent, goldLight: hsl.withLightness((hsl.lightness + 0.2).clamp(0.0, 1.0)).toColor());
+    }
+    // ألوان دقيقة لكل عنصر من استوديو التصميم (للوضع الفاتح حتى لا تفسد قراءة الوضع الداكن).
+    if (!isDark && colorOverrides.isNotEmpty) {
+      final o = colorOverrides;
+      p = p.copyWith(
+        ink: o['ink'],
+        muted: o['muted'],
+        surface: o['surface'],
+        card: o['card'],
+        inputFill: o['inputFill'],
+        border: o['border'],
+        gold: o['gold'],
+        danger: o['danger'],
+        success: o['success'],
+        verifiedBlue: o['verifiedBlue'],
+      );
     }
 
     final scheme = ColorScheme.fromSeed(
@@ -347,7 +367,7 @@ class AppTheme {
       scaffoldBackgroundColor: p.surface,
       canvasColor: p.surface,
       textTheme: textTheme,
-      extensions: <ThemeExtension<dynamic>>[p],
+      extensions: <ThemeExtension<dynamic>>[p, HarajSurfaces(surfaces)],
       appBarTheme: AppBarTheme(
         centerTitle: true,
         backgroundColor: isDark ? p.card : p.primary,
@@ -537,6 +557,177 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMd),
         ),
+      ),
+    );
+  }
+}
+
+
+/// خلفية عنصر من استوديو التصميم: لون أو تدرج أو صورة، مع الشفافية والحجم وطريقة الملء.
+@immutable
+class SurfaceSpec {
+  final String mode; // color | gradient | image
+  final Color? color;
+  final Color? color2;
+  final double angle;
+  final String imageUrl;
+  final String fit; // cover | contain | fill | repeat
+  final double scale;
+  final String align; // center | top | bottom
+  final double opacity;
+  final Color? tint;
+  final double tintOpacity;
+
+  const SurfaceSpec({
+    required this.mode,
+    this.color,
+    this.color2,
+    this.angle = 135,
+    this.imageUrl = '',
+    this.fit = 'cover',
+    this.scale = 1,
+    this.align = 'center',
+    this.opacity = 1,
+    this.tint,
+    this.tintOpacity = 0.3,
+  });
+
+  static Color? _hex(Object? v) {
+    final s = v?.toString() ?? '';
+    if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s)) return null;
+    return Color(int.parse('FF${s.substring(1)}', radix: 16));
+  }
+
+  static SurfaceSpec? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final mode = raw['mode']?.toString() ?? '';
+    final color = _hex(raw['color']);
+    final url = raw['imageUrl']?.toString() ?? '';
+    if (mode == 'color' && color == null) return null;
+    if (mode == 'gradient' && (color == null || _hex(raw['color2']) == null)) return null;
+    if (mode == 'image' && !url.startsWith('https://')) return null;
+    if (!const {'color', 'gradient', 'image'}.contains(mode)) return null;
+    double n(String k, double d, double lo, double hi) => ((raw[k] as num?)?.toDouble() ?? d).clamp(lo, hi).toDouble();
+    return SurfaceSpec(
+      mode: mode,
+      color: color,
+      color2: _hex(raw['color2']),
+      angle: n('angle', 135, 0, 360),
+      imageUrl: url,
+      fit: raw['fit']?.toString() ?? 'cover',
+      scale: n('scale', 1, 0.3, 3),
+      align: raw['align']?.toString() ?? 'center',
+      opacity: n('opacity', 1, 0, 1),
+      tint: _hex(raw['tint']),
+      tintOpacity: n('tintOpacity', 0.3, 0, 1),
+    );
+  }
+
+  static Map<String, SurfaceSpec> mapFrom(Object? raw) {
+    if (raw is! Map) return const {};
+    return {
+      for (final e in raw.entries)
+        if (SurfaceSpec.fromJson(e.value) != null) e.key.toString(): SurfaceSpec.fromJson(e.value)!,
+    };
+  }
+}
+
+/// خلفيات العناصر المخصصة من الإدارة، متاحة لأي واجهة عبر `context.surface('topBar')`.
+@immutable
+class HarajSurfaces extends ThemeExtension<HarajSurfaces> {
+  final Map<String, SurfaceSpec> items;
+  const HarajSurfaces(this.items);
+
+  @override
+  HarajSurfaces copyWith({Map<String, SurfaceSpec>? items}) => HarajSurfaces(items ?? this.items);
+
+  @override
+  HarajSurfaces lerp(covariant ThemeExtension<HarajSurfaces>? other, double t) =>
+      other is HarajSurfaces && t >= 0.5 ? other : this;
+}
+
+extension HarajSurfaceContext on BuildContext {
+  SurfaceSpec? surface(String key) => Theme.of(this).extension<HarajSurfaces>()?.items[key];
+}
+
+/// يرسم خلفية [SurfaceSpec] بملء المساحة المتاحة.
+class SurfaceFill extends StatelessWidget {
+  final SurfaceSpec spec;
+  const SurfaceFill(this.spec, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = spec;
+    Widget layer;
+    switch (s.mode) {
+      case 'color':
+        layer = ColoredBox(color: s.color!);
+      case 'gradient':
+        final rad = (s.angle - 90) * math.pi / 180;
+        layer = DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(-math.cos(rad), -math.sin(rad)),
+              end: Alignment(math.cos(rad), math.sin(rad)),
+              colors: [s.color!, s.color2!],
+            ),
+          ),
+        );
+      default:
+        final fit = switch (s.fit) {
+          'contain' => BoxFit.contain,
+          'fill' => BoxFit.fill,
+          'repeat' => BoxFit.none,
+          _ => BoxFit.cover,
+        };
+        final align = switch (s.align) {
+          'top' => Alignment.topCenter,
+          'bottom' => Alignment.bottomCenter,
+          _ => Alignment.center,
+        };
+        layer = Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRect(
+              child: Transform.scale(
+                scale: s.scale,
+                alignment: align,
+                child: Image.network(
+                  s.imageUrl,
+                  fit: fit,
+                  alignment: align,
+                  repeat: s.fit == 'repeat' ? ImageRepeat.repeat : ImageRepeat.noRepeat,
+                  errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            if (s.tint != null) ColoredBox(color: s.tint!.withValues(alpha: s.tintOpacity)),
+          ],
+        );
+    }
+    return IgnorePointer(child: Opacity(opacity: s.opacity, child: layer));
+  }
+}
+
+/// يضع خلفية العنصر [surfaceKey] من استوديو التصميم خلف [child] (إن وُجدت).
+class SurfaceClip extends StatelessWidget {
+  final String surfaceKey;
+  final Widget child;
+  final double radius;
+  final BorderRadius? borderRadius;
+  const SurfaceClip({super.key, required this.surfaceKey, required this.child, this.radius = 0, this.borderRadius});
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = context.surface(surfaceKey);
+    if (spec == null) return child;
+    return ClipRRect(
+      borderRadius: borderRadius ?? BorderRadius.circular(radius),
+      child: Stack(
+        children: [
+          Positioned.fill(child: SurfaceFill(spec)),
+          child,
+        ],
       ),
     );
   }

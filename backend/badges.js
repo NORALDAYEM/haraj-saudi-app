@@ -1,6 +1,6 @@
 'use strict';
 // الشارات والمستويات: تلقائية حسب النشاط، يدوية، وشارات خاصة بالإدارة.
-const { str } = require('./admin');
+const { str, events, liveSection } = require('./admin');
 
 const LEVEL_NAMES = ['برونزي', 'فضي', 'ذهبي', 'ماسي'];
 const LEVEL_COLORS = ['#CD7F32', '#C0C8D2', '#F5B942', '#7DD3FC'];
@@ -30,13 +30,19 @@ function registerBadgeRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, isVerified } = deps;
   const { requirePerm, requireUser, audit, notify } = adminApi;
 
-  const b = (store.badges = store.badges && typeof store.badges === 'object' ? store.badges : {});
-  b.defs = b.defs && typeof b.defs === 'object' ? b.defs : {};
-  b.grants = b.grants && typeof b.grants === 'object' ? b.grants : {};
-  b.hidden = b.hidden && typeof b.hidden === 'object' ? b.hidden : {};
-  Object.entries(DEFAULT_BADGES).forEach(([id, d], i) => {
-    if (!b.defs[id]) b.defs[id] = { id, ...d, iconUrl: '', active: true, order: i + 1 };
-  });
+  // تهيئة قسم الشارات (تُعاد بعد تحميل البيانات من قاعدة البيانات).
+  function ensureBadges() {
+    const s = (store.badges = store.badges && typeof store.badges === 'object' ? store.badges : {});
+    s.defs = s.defs && typeof s.defs === 'object' ? s.defs : {};
+    s.grants = s.grants && typeof s.grants === 'object' ? s.grants : {};
+    s.hidden = s.hidden && typeof s.hidden === 'object' ? s.hidden : {};
+    Object.entries(DEFAULT_BADGES).forEach(([id, d], i) => {
+      if (!s.defs[id]) s.defs[id] = { id, ...d, iconUrl: '', active: true, order: i + 1 };
+    });
+  }
+  ensureBadges();
+  events.on('store.loaded', ensureBadges);
+  const b = liveSection(store, 'badges');
 
   function metricValue(uid, metric) {
     switch (metric) {

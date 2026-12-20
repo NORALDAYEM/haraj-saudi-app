@@ -122,7 +122,7 @@ class PurchaseRequest {
 
 // ─────────────────────────── طلبات عربية الشحن ───────────────────────────
 
-enum VehicleType { pickup, dyna, lorry, carCarrier }
+enum VehicleType { sedan, pickup, dyna, lorry, carCarrier }
 
 class VehicleInfo {
   final String name;
@@ -134,6 +134,8 @@ class VehicleInfo {
 
 extension VehicleTypeInfo on VehicleType {
   VehicleInfo get info => switch (this) {
+        VehicleType.sedan =>
+          const VehicleInfo('سيارة صغيرة', 'مشاوير وتوصيل أغراض خفيفة', 10, 2),
         VehicleType.pickup =>
           const VehicleInfo('ونيت', 'أغراض صغيرة وأجهزة وكراتين', 80, 3),
         VehicleType.dyna =>
@@ -204,8 +206,10 @@ class ShippingRequest {
   final GeoPoint? pickup;
   final String pickupLabel;
   final GeoPoint dropoff;
-  final double? distanceKm;
-  final double estimatedCost;
+  /// المسافة والسعر يحسبهما السيرفر (يُحدَّثان بعد الإرسال).
+  double? distanceKm;
+  double estimatedCost;
+  String paymentMethod = 'cash';
   final ShippingSchedule schedule;
   final int helpers;
   final String note;
@@ -256,7 +260,14 @@ class ShippingRequest {
     final dp = raw['driverPhone']?.toString() ?? driverPhone;
     final fc = (raw['finalCost'] as num?)?.toDouble();
     final note = raw['adminNote']?.toString() ?? adminNote;
-    final changed = next != status ||
+    final est = (raw['estimatedCost'] as num?)?.toDouble();
+    final km = (raw['distanceKm'] as num?)?.toDouble();
+    final priced = (est != null && est != estimatedCost) || (km != null && km != distanceKm);
+    if (est != null) estimatedCost = est;
+    if (km != null) distanceKm = km;
+    paymentMethod = raw['paymentMethod']?.toString() ?? paymentMethod;
+    final changed = priced ||
+        next != status ||
         dn != driverName ||
         dp != driverPhone ||
         fc != finalCost ||

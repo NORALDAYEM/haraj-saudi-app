@@ -164,3 +164,64 @@ test('account upgrade costs gold coins (set by the admin) and is refunded on rej
   assert.equal((await call('GET', '/api/wallet', undefined, u.token)).data.balance, before);
   await call('PUT', '/api/admin/app-config', { partnerUpgradeCostCoins: 0 }, owner);
 });
+
+test('rides: server pricing by km, nearest driver first, counter within limits, cash + commission dues', async () => {
+  const jpegDocs = async (u) => {
+    const docs = {};
+    for (const k of ['car_photo', 'istimara', 'license', 'id_photo']) docs[k] = await uploadPrivate(u.token);
+    return docs;
+  };
+  const near = await loginUser('+966556100001', 'سائق قريب');
+  const far = await loginUser('+966556100002', 'سائق أبعد');
+  const customer = await loginUser('+966556100003', 'عميل');
+  for (const d of [near, far]) {
+    await call('POST', '/api/partner/apply', { type: 'driver', businessName: d === near ? 'القريب' : 'البعيد', docs: await jpegDocs(d), vehicle: { kind: 'sedan', plate: 'ر س ت 1' } }, d.token);
+    await call('PATCH', `/api/admin/partners/${d.userId}`, { status: 'approved' }, owner);
+  }
+  await call('PUT', '/api/admin/app-config', { driverAcceptFeeCoins: 0, driverRadiusKm: 50 }, owner);
+  await call('PUT', '/api/admin/ride-pricing', { commissionPercent: 10, counterLimitPercent: 20, vehicles: { sedan: { base: 10, perKm: 2, minFare: 15 } } }, owner);
+  await call('POST', '/api/partner/online', { online: true, lat: 24.7101, lng: 46.6701 }, near.token);
+  await call('POST', '/api/partner/online', { online: true, lat: 24.75, lng: 46.72 }, far.token);
+
+  // التسعير من السيرفر: التطبيق لا يحدد السعر.
+  const pickup = { lat: 24.71, lng: 46.67 };
+  const dropoff = { lat: 24.8, lng: 46.7 };
+  const q = (await call('POST', '/api/rides/quote', { vehicle: 'sedan', pickup, dropoff })).data.quote;
+  assert.ok(q.distanceKm > 9 && q.price >= 15);
+  assert.equal(q.paymentMethod, 'cash');
+  const created = await call('POST', '/api/requests/shipping', { id: 'ride-1', vehicle: 'sedan', itemTitle: 'مشوار', pickup, dropoff, estimatedCost: 1 }, customer.token);
+  assert.equal(created.data.request.estimatedCost, q.price, 'client price ignored');
+
+  // يظهر لأقرب سائق فقط.
+  const nearJobs = (await call('GET', '/api/partner/jobs', undefined, near.token)).data;
+  const farJobs = (await call('GET', '/api/partner/jobs', undefined, far.token)).data;
+  assert.equal(nearJobs.available[0].id, 'ride-1');
+  assert.equal(nearJobs.available[0].offeredToMe, true);
+  assert.ok(!farJobs.available.some((j) => j.id === 'ride-1'), 'not shown to the farther driver yet');
+  assert.equal((await call('POST', '/api/partner/jobs/ride-1/accept', {}, far.token)).data.code, 'NOT_OFFERED');
+
+  // السعر المعدّل يجب أن يكون ضمن الحد.
+  const job = nearJobs.available[0];
+  assert.equal((await call('POST', '/api/partner/jobs/ride-1/offer', { price: job.priceMax + 50 }, near.token)).data.code, 'PRICE_RANGE');
+  assert.equal((await call('POST', '/api/partner/jobs/ride-1/offer', { price: job.priceMax }, near.token)).status, 200);
+  let track = (await call('GET', '/api/requests/shipping/ride-1/track', undefined, customer.token)).data;
+  assert.equal(track.dispatch.waitingForYou, true);
+  // العميل يرفض السعر المعدّل → ينتقل للسائق التالي.
+  await call('POST', '/api/requests/shipping/ride-1/decline-offer', { driverId: near.userId }, customer.token);
+  const farNow = (await call('GET', '/api/partner/jobs', undefined, far.token)).data;
+  assert.ok(farNow.available.some((j) => j.id === 'ride-1' && j.offeredToMe));
+  track = (await call('GET', '/api/requests/shipping/ride-1/track', undefined, customer.token)).data;
+  assert.equal(track.dispatch.position, 2);
+
+  // القبول ثم التوصيل: الدفع كاش وتُسجّل العمولة مستحقات على السائق.
+  assert.equal((await call('POST', '/api/partner/jobs/ride-1/accept', {}, far.token)).status, 200);
+  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'onTheWay' }, far.token);
+  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'delivered' }, far.token);
+  const dues = (await call('GET', '/api/partner/dues', undefined, far.token)).data;
+  assert.equal(dues.due, Math.round(q.price * 10) / 100);
+  const adminDues = (await call('GET', '/api/admin/driver-dues', undefined, owner)).data;
+  assert.ok(adminDues.drivers.some((d) => d.driverId === far.userId && d.due === dues.due));
+  assert.equal((await call('POST', `/api/admin/driver-dues/${far.userId}/settle`, { amount: dues.due + 100 }, owner)).status, 400);
+  const settled = await call('POST', `/api/admin/driver-dues/${far.userId}/settle`, { amount: dues.due }, owner);
+  assert.equal(settled.data.due, 0);
+});

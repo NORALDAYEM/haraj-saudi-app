@@ -95,3 +95,19 @@ test('phones are masked in support, KYC and live-location lists without users.ph
   const live = await (await call('GET', '/api/admin/live-locations', undefined, auth)).json();
   assert.ok((live.users || []).every((x) => !x.phone || x.phone.includes('•')));
 });
+
+test('moderators can hold any admin permission, without self-escalation or creating admin accounts', async () => {
+  const ol = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).json();
+  const owner = { Authorization: `Bearer ${ol.token}` };
+  const mod = await loginUser('+966512340091');
+  const other = await loginUser('+966512340092');
+  const modAuth = { Authorization: `Bearer ${mod.token}` };
+  await call('PUT', `/api/admin/users/${mod.userId}/moderator`,
+    { title: 'مشرف عام', permissions: ['users.view', 'settings.edit', 'appearance.edit', 'admins.manage'] }, owner);
+  assert.equal((await call('PUT', '/api/admin/app-config', { announcement: 'من مشرف' }, modAuth)).status, 200);
+  assert.equal((await call('PUT', `/api/admin/users/${mod.userId}/moderator`, { permissions: ['audit.view'] }, modAuth)).status, 403);
+  assert.equal((await call('PUT', `/api/admin/users/${other.userId}/moderator`, { permissions: ['audit.view'] }, modAuth)).status, 403);
+  assert.equal((await call('PUT', `/api/admin/users/${other.userId}/moderator`, { permissions: ['users.view'] }, modAuth)).status, 200);
+  assert.equal((await call('POST', '/api/admin/admins', { username: 'sneaky', password: 'Sneaky#2026', role: 'manager' }, modAuth)).status, 403);
+  await call('PUT', '/api/admin/app-config', { announcement: '' }, owner);
+});

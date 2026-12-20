@@ -136,6 +136,8 @@ class _LoginPageState extends State<LoginPage> {
                 : AppImages.riyadhHero,
             fit: BoxFit.cover,
           ),
+          // خلفية مخصصة من استوديو التصميم (لون أو تدرج أو صورة) فوق الصورة الافتراضية.
+          if (context.surface('loginBackground') != null) SurfaceFill(context.surface('loginBackground')!),
           // طبقة خفيفة: الخلفية تبقى ظاهرة خلف البطاقة الزجاجية.
           DecoratedBox(
             decoration: BoxDecoration(

@@ -13,6 +13,13 @@ class PartnerState extends ChangeNotifier {
   List<Map<String, dynamic>> mine = const [];
   List<Map<String, dynamic>> storeListings = const [];
   int acceptFee = 0;
+  // نموذج العمولة: الدفع كاش من العميل، وعمولة التطبيق مستحقات على السائق.
+  double dues = 0;
+  double maxDues = 0;
+  bool duesBlocked = false;
+  double commissionPercent = 0;
+  int counterLimitPercent = 20;
+  int dispatchTimeoutSec = 45;
   bool loaded = false;
   String? error;
   Set<String> _seenJobs = {};
@@ -102,6 +109,12 @@ class PartnerState extends ChangeNotifier {
     available = _maps(d['available']);
     mine = _maps(d['mine']);
     acceptFee = (d['acceptFee'] as num?)?.toInt() ?? 0;
+    dues = (d['dues'] as num?)?.toDouble() ?? 0;
+    maxDues = (d['maxDues'] as num?)?.toDouble() ?? 0;
+    duesBlocked = d['duesBlocked'] == true;
+    commissionPercent = (d['commissionPercent'] as num?)?.toDouble() ?? 0;
+    counterLimitPercent = (d['counterLimitPercent'] as num?)?.toInt() ?? 20;
+    dispatchTimeoutSec = (d['dispatchTimeoutSec'] as num?)?.toInt() ?? 45;
     final b = (d['balance'] as num?)?.toInt();
     if (b != null) st.goldCoins = b;
     final ids = {for (final j in available) j['id'].toString()};
@@ -122,6 +135,17 @@ class PartnerState extends ChangeNotifier {
   Future<void> offer(String id, int price) async {
     await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/offer', {'price': price});
     await loadJobs();
+  }
+
+  /// سجل مستحقات التطبيق (العمولات والسداد).
+  Future<Map<String, dynamic>> loadDues() => st.api.get('/api/partner/dues');
+
+  /// الطلب المعروض عليّ الآن تحديداً (أنا الأقرب) إن وُجد.
+  Map<String, dynamic>? get offeredToMe {
+    for (final j in available) {
+      if (j['offeredToMe'] == true && j['awaitingCustomer'] != true) return j;
+    }
+    return null;
   }
 
   Future<void> reject(String id) async {

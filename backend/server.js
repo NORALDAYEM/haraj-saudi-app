@@ -14,6 +14,7 @@ const {
   publicUserRecord,
   hashPassword,
   checkPassword,
+  events,
 } = require('./admin');
 const { createKeyStore } = require('./keys');
 const { registerOpsRoutes } = require('./ops');
@@ -1374,7 +1375,15 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
   if (user.banned) {
     return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
   }
-  return res.json({ ok: true, user: publicUserRecord(user) });
+  // حساب الأعمال (إن وُجد): النوع والحالة ليظهر اسمه في «حسابي» بدل «ترقية الحساب».
+  const partner = (store.partners || {})[user.userId];
+  return res.json({
+    ok: true,
+    user: {
+      ...publicUserRecord(user),
+      partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '' } : null,
+    },
+  });
 });
 
 // ─────────────── كلمة مرور ثابتة: دخول بدون رسائل SMS متكررة ───────────────
@@ -1532,6 +1541,8 @@ function applyLoadedStore(loaded) {
   }
   // أول مالك من متغيرات البيئة يبقى متاحاً إذا كانت القاعدة بلا مسؤولين.
   if (!store.admins || Object.keys(store.admins).length === 0) store.admins = prev.admins || {};
+  // الوحدات تعيد تهيئة أقسامها (القيم الافتراضية والترقيات) على البيانات المحمّلة.
+  events.emit('store.loaded');
 }
 
 /**

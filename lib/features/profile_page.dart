@@ -248,7 +248,10 @@ class ProfilePage extends StatelessWidget {
               color: p.surface,
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
             ),
-            child: ProfileHero(
+            child: SurfaceClip(
+              surfaceKey: 'profileHeader',
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+              child: ProfileHero(
               staffTitle: st.myStaffTitle,
               flag: st.isGuest ? '' : st.country.flag,
               // رصيد المحفظة بعملة ذهبية صغيرة في طرف سطر الاسم.
@@ -293,6 +296,7 @@ class ProfilePage extends StatelessWidget {
                   ? null
                   : () => Navigator.push(context,
                       stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: false))),
+            ),
             ),
           ),
           ),
@@ -355,6 +359,7 @@ class ProfilePage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             sliver: SliverList.list(
               children: [
+                // كل مربع يفتح وجهة واحدة لا تتكرر في باقي الصفحة.
                 GridView.count(
                   // مربعات صغيرة بارزة: العدد في الصف من الإدارة (الافتراضي 3).
                   crossAxisCount: st.profileTileColumns,
@@ -374,30 +379,6 @@ class ProfilePage extends StatelessWidget {
                       icon: Icons.storefront_rounded,
                       onTap: () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
                     ),
-                    if (st.liveMode && !st.isGuest)
-                    _PhotoAction(
-                      st: st,
-                      tileKey: 'cosmetics',
-                      colors: const [Color(0xFFF472B6), Color(0xFF9333EA)],
-                      image: AppImages.homeBanner,
-                      title: 'متجر الزينة',
-                      value: '✨',
-                      icon: Icons.auto_awesome_rounded,
-                      gold: true,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st))),
-                    ),
-                    if (st.shows('profile.coins'))
-                    _PhotoAction(
-                      st: st,
-                      tileKey: 'coins',
-                      colors: const [Color(0xFFFCD34D), Color(0xFFD97706)],
-                      image: AppImages.homeBanner,
-                      title: 'متجر العملات',
-                      value: '${st.goldCoins}',
-                      icon: Icons.monetization_on_rounded,
-                      gold: true,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
-                    ),
                     _PhotoAction(
                       st: st,
                       tileKey: 'purchases',
@@ -413,11 +394,66 @@ class ProfilePage extends StatelessWidget {
                       tileKey: 'shipping',
                       colors: const [Color(0xFF818CF8), Color(0xFF4338CA)],
                       image: AppImages.landCruiserRoad,
-                      title: 'طلبات الشحن',
+                      title: 'طلبات السيارة',
                       value: '$openShipping',
-                      icon: Icons.local_shipping_rounded,
+                      icon: Icons.local_taxi_rounded,
                       onTap: () => Navigator.push(context, stateRoute(st, () => ShippingRequestsPage(st))),
                     ),
+                    if (st.liveMode && !st.isGuest)
+                      _PhotoAction(
+                        st: st,
+                        tileKey: 'cosmetics',
+                        colors: const [Color(0xFFF472B6), Color(0xFF9333EA)],
+                        image: AppImages.homeBanner,
+                        title: 'متجر الزينة',
+                        value: '✨',
+                        icon: Icons.auto_awesome_rounded,
+                        gold: true,
+                        onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st))),
+                      ),
+                    // حساب الأعمال: «ترقية الحساب» قبل الموافقة، ثم اسم الحساب (رحلاتي، متجري، معرضي...).
+                    if (st.liveMode && !st.isGuest)
+                      _PhotoAction(
+                        st: st,
+                        tileKey: 'business',
+                        colors: st.partnerStatus == 'approved'
+                            ? const [Color(0xFFFBBF24), Color(0xFFB45309)]
+                            : const [Color(0xFF94A3B8), Color(0xFF334155)],
+                        image: AppImages.landCruiserRoad,
+                        title: st.businessTileTitle,
+                        value: switch (st.partnerStatus) {
+                          'approved' => '★',
+                          'pending' => '⏳',
+                          _ => '+',
+                        },
+                        icon: switch (st.partnerStatus == 'approved' ? st.partnerType : '') {
+                          'driver' => Icons.local_taxi_rounded,
+                          'merchant' => Icons.store_rounded,
+                          'car_showroom' => Icons.directions_car_rounded,
+                          'furniture_showroom' => Icons.chair_rounded,
+                          'real_estate' => Icons.apartment_rounded,
+                          'hotel' => Icons.hotel_rounded,
+                          'apartment_owner' => Icons.meeting_room_rounded,
+                          _ => Icons.business_center_rounded,
+                        },
+                        gold: st.partnerStatus == 'approved',
+                        onTap: () async {
+                          await Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
+                          await st.refreshAccountStatus();
+                        },
+                      ),
+                    if (st.isModerator)
+                      _PhotoAction(
+                        st: st,
+                        tileKey: 'moderation',
+                        colors: const [Color(0xFF7C3AED), Color(0xFF4C1D95)],
+                        image: AppImages.homeBanner,
+                        title: 'لوحة الإشراف',
+                        value: '🛡',
+                        icon: Icons.shield_rounded,
+                        gold: true,
+                        onTap: () => Navigator.push(context, stateRoute(st, () => ModeratorHubPage(st))),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -439,92 +475,23 @@ class ProfilePage extends StatelessWidget {
                   location: location,
                   onUpdate: () => _updateLocation(context),
                 ),
-                const _SectionTitle('طلباتي'),
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.shopping_bag_outlined),
-                        title: const Text('طلبات الشراء'),
-                        subtitle: Text(openPurchases == 0
-                            ? 'لا توجد طلبات مفتوحة'
-                            : '$openPurchases طلب بانتظار الرد'),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => Navigator.push(context,
-                            stateRoute(st, () => PurchaseRequestsPage(st))),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.local_shipping_outlined),
-                        title: const Text('طلبات عربية الشحن'),
-                        subtitle: Text(openShipping == 0
-                            ? 'لا توجد طلبات شحن نشطة'
-                            : '$openShipping طلب شحن نشط'),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => Navigator.push(context,
-                            stateRoute(st, () => ShippingRequestsPage(st))),
-                      ),
-                      if (st.enableShipping) ...[
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.add_road_rounded),
-                        title: const Text('طلب عربية شحن جديد'),
-                        subtitle: const Text('ونيت، دينا، لوري أو سطحة'),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => Navigator.push(context,
-                            stateRoute(st, () => ShippingRequestPage(st))),
-                      ),
-                      ],
-                    ],
-                  ),
-                ),
-                const _SectionTitle('الإعدادات'),
-                Card(
-                  child: Column(
-                    children: [
-                      if (st.allowUserThemeChange) ...[
+                if (st.liveMode && !st.isGuest) ...[
+                  const _SectionTitle('الحساب والأمان'),
+                  Card(
+                    child: Column(
+                      children: [
                         ListTile(
-                          leading: const Icon(Icons.palette_outlined),
-                          title: const Text('المظهر والثيمات'),
-                          subtitle: Text(_themeSummary()),
+                          leading: const Icon(Icons.verified_user_outlined),
+                          title: const Text('توثيق الهوية'),
+                          subtitle: Text(switch (st.kycStatus) {
+                            KycStatus.unverified => 'غير موثق',
+                            KycStatus.pendingReview => 'قيد المراجعة',
+                            KycStatus.verified => 'موثق ✓',
+                            KycStatus.rejected => 'مرفوض — أعد الإرسال',
+                          }),
                           trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(context,
-                              stateRoute(st, () => ThemeSettingsPage(st))),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => KycPage(st))),
                         ),
-                        const Divider(height: 1),
-                      ],
-                      ListTile(
-                        leading: const Icon(Icons.verified_user_outlined),
-                        title: const Text('توثيق الهوية (KYC)'),
-                        subtitle: Text(switch (st.kycStatus) {
-                          KycStatus.unverified => 'غير موثق',
-                          KycStatus.pendingReview => 'قيد المراجعة',
-                          KycStatus.verified => 'موثق',
-                          KycStatus.rejected => 'مرفوض — أعد الإرسال',
-                        }),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => Navigator.push(
-                            context, stateRoute(st, () => KycPage(st))),
-                      ),
-                      if (st.liveMode && !st.isGuest) ...[
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: Icon(Icons.business_center_rounded, color: context.palette.gold),
-                          title: const Text('ترقية الحساب إلى حساب أعمال'),
-                          subtitle: const Text('معرض أثاث أو سيارات، سائق، تاجر، مكتب عقار، فندق — مع المستندات المطلوبة'),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(context, stateRoute(st, () => BusinessModePage(st))),
-                        ),
-                        if (st.isModerator) ...[
-                          const Divider(height: 1),
-                          ListTile(
-                            leading: Icon(Icons.shield_rounded, color: context.palette.gold),
-                            title: const Text('لوحة الإشراف'),
-                            subtitle: Text(st.moderator?['title']?.toString() ?? 'مشرف'),
-                            trailing: const Icon(Icons.chevron_left_rounded),
-                            onTap: () => Navigator.push(context, stateRoute(st, () => ModeratorHubPage(st))),
-                          ),
-                        ],
                         const Divider(height: 1),
                         ListTile(
                           leading: const Icon(Icons.phone_iphone_rounded),
@@ -541,44 +508,60 @@ class ProfilePage extends StatelessWidget {
                           trailing: const Icon(Icons.chevron_left_rounded),
                           onTap: () => choosePhoneVisibility(context, st),
                         ),
+                        if (st.passwordLogin && st.phoneVerified) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(Icons.password_rounded),
+                            title: Text(st.hasPassword ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور للدخول'),
+                            subtitle: const Text('ادخل برقمك وكلمة المرور بدون رسائل SMS'),
+                            trailing: const Icon(Icons.chevron_left_rounded),
+                            onTap: () => Navigator.push(
+                                context, stateRoute(st, () => SetPasswordPage(st, change: st.hasPassword))),
+                          ),
+                        ],
+                        if (st.enableLiveTracking) ...[
+                          const Divider(height: 1),
+                          SwitchListTile(
+                            secondary: Icon(Icons.my_location_rounded,
+                                color: st.liveTracking ? context.palette.success : null),
+                            title: const Text('مشاركة موقعي المباشر'),
+                            subtitle: Text(st.liveTracking
+                                ? 'مفعّلة${st.liveTrackingLastSent == null ? '' : ' • آخر تحديث ${TimeOfDay.fromDateTime(st.liveTrackingLastSent!).format(context)}'}'
+                                : 'لتتبع الشحنات والدعم، وتستمر حتى بعد إغلاق التطبيق'),
+                            value: st.liveTracking,
+                            onChanged: (on) => toggleLiveTracking(context, st, on),
+                          ),
+                        ],
                       ],
-                      if (st.liveMode && st.enableLiveTracking && !st.isGuest) ...[
-                        const Divider(height: 1),
-                        SwitchListTile(
-                          secondary: Icon(Icons.my_location_rounded,
-                              color: st.liveTracking ? context.palette.success : null),
-                          title: const Text('مشاركة موقعي المباشر'),
-                          subtitle: Text(st.liveTracking
-                              ? 'مفعّلة${st.liveTrackingLastSent == null ? '' : ' • آخر تحديث ${TimeOfDay.fromDateTime(st.liveTrackingLastSent!).format(context)}'}'
-                              : 'لتتبع الشحنات والدعم، وتستمر حتى بعد إغلاق التطبيق'),
-                          value: st.liveTracking,
-                          onChanged: (on) => toggleLiveTracking(context, st, on),
+                    ),
+                  ),
+                ],
+                const _SectionTitle('التطبيق'),
+                Card(
+                  child: Column(
+                    children: [
+                      if (st.allowUserThemeChange) ...[
+                        ListTile(
+                          leading: const Icon(Icons.palette_outlined),
+                          title: const Text('المظهر والثيمات'),
+                          subtitle: Text(_themeSummary()),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(context,
+                              stateRoute(st, () => ThemeSettingsPage(st))),
                         ),
-                      ],
-                      if (st.liveMode && st.shows('profile.support')) ...[
                         const Divider(height: 1),
+                      ],
+                      // الدعم الفني في مكان واحد فقط.
+                      if (st.shows('profile.support')) ...[
                         ListTile(
                           leading: const Icon(Icons.support_agent_rounded),
-                          title: const Text('الدعم الفني'),
-                          subtitle: const Text('محادثة مباشرة، تذاكر برقم للمتابعة، اتصال وواتساب'),
+                          title: const Text('الدعم الفني والمساعدة'),
+                          subtitle: const Text('محادثة مباشرة، تذاكر برقم للمتابعة، اتصال وواتساب، والشروط'),
                           trailing: const Icon(Icons.chevron_left_rounded),
                           onTap: () => Navigator.push(context, stateRoute(st, () => SupportHubPage(st))),
                         ),
-                      ],
-                      if (st.liveMode && st.passwordLogin && st.phoneVerified) ...[
                         const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.password_rounded),
-                          title: Text(st.hasPassword ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور للدخول'),
-                          subtitle: const Text('ادخل برقمك وكلمة المرور بدون رسائل SMS'),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(
-                              context, stateRoute(st, () => SetPasswordPage(st, change: st.hasPassword))),
-                        ),
                       ],
-                      const Divider(height: 1),
-                      _AboutTile(st: st),
-                      const Divider(height: 1),
                       ListTile(
                         leading: Icon(Icons.logout_rounded, color: p.danger),
                         title: Text('تسجيل الخروج',
@@ -619,23 +602,6 @@ class ProfilePage extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// الدعم والشروط وحالة الخدمة. لا يعرض أي بيانات للسيرفر.
-class _AboutTile extends StatelessWidget {
-  final HarajState st;
-  const _AboutTile({required this.st});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: const Icon(Icons.support_agent_rounded),
-      title: const Text('الدعم والمساعدة'),
-      subtitle: const Text('تواصل معنا، الشروط والأحكام'),
-      trailing: const Icon(Icons.chevron_left_rounded),
-      onTap: () => Navigator.push(context, stateRoute(st, () => SupportHubPage(st))),
     );
   }
 }

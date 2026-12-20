@@ -221,7 +221,7 @@ test('appearance and content are validated and published to the app', async () =
   assert.equal(pub.appearance.navBarHeight, 60, 'design defaults are published');
   // أبعاد التصميم تُضبط من الإدارة ضمن حدود آمنة.
   assert.equal((await call('PUT', '/api/admin/appearance', { navBarHeight: 200 }, owner)).status, 400);
-  assert.equal((await call('PUT', '/api/admin/appearance', { profileTileImages: { coins: 'https://x.com/a.jpg' } }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/appearance', { profileTileImages: { listings: 'https://x.com/a.jpg' } }, owner)).status, 400);
   const d = await (await call('PUT', '/api/admin/appearance', { navBarHeight: 64, profileAvatarRadius: 60, navColorful: false, profileTileStyle: 'photo' }, owner)).json();
   assert.equal(d.appearance.profileAvatarRadius, 60);
   assert.equal(d.appearance.navColorful, false);
@@ -396,10 +396,12 @@ test('regular users promoted to moderators use their own account with granted pe
 
   const cat = await (await call('GET', '/api/admin/moderators', undefined, owner)).json();
   assert.ok(cat.grantable.some((g) => g.key === 'support.chat'));
-  assert.ok(!cat.grantable.some((g) => g.key === 'admins.manage'));
+  // كل صلاحيات تطبيق الإدارة قابلة للمنح لمشرف.
+  assert.ok(cat.grantable.some((g) => g.key === 'settings.edit'));
+  assert.ok(cat.grantable.some((g) => g.key === 'appearance.edit'));
 
   const up = await call('PUT', `/api/admin/users/${mod.userId}/moderator`,
-    { title: 'مشرف دعم', permissions: ['support.chat', 'users.view', 'users.ban', 'admins.manage', 'settings.edit'] }, owner);
+    { title: 'مشرف دعم', permissions: ['support.chat', 'users.view', 'users.ban'] }, owner);
   assert.equal(up.status, 200);
   const upBody = await up.json();
   assert.deepEqual(upBody.user.moderator.permissions, ['support.chat', 'users.view', 'users.ban']);

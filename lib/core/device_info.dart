@@ -1,7 +1,9 @@
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 
-const appVersion = '1.0.0';
+/// رقم البناء يُمرَّر وقت البناء من GitHub: --dart-define=APP_BUILD=<رقم التشغيل>.
+const appBuild = int.fromEnvironment('APP_BUILD');
+const appVersion = appBuild > 0 ? '1.0.0+$appBuild' : '1.0.0';
 
 /// نوع الجهاز ونظامه لإظهاره في لوحة الإدارة.
 Map<String, String>? _cached;
