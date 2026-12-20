@@ -81,7 +81,8 @@ Future<String?> showReactionPicker(BuildContext anchor, {String? current}) {
     pageBuilder: (ctx, a1, a2) {
       final mq = MediaQuery.of(ctx);
       const width = 6 * 48.0 + 16;
-      final left = (origin.dx + size.width / 2 - width / 2).clamp(8.0, math.max(8.0, mq.size.width - width - 8));
+      final double left =
+          (origin.dx + size.width / 2 - width / 2).clamp(8.0, math.max(8.0, mq.size.width - width - 8)).toDouble();
       var top = origin.dy - 70;
       if (top < mq.padding.top + 8) top = origin.dy + size.height + 8;
       return Stack(
