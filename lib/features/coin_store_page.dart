@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import 'ui_kit.dart';
 
 /// متجر العملات: الرصيد، باقات الشحن عبر PayPal، أسعار الخدمات، وسجل العمليات.
 class CoinStorePage extends StatefulWidget {
@@ -24,50 +25,77 @@ class _CoinStorePageState extends State<CoinStorePage> {
     final p = context.palette;
     return Scaffold(
       appBar: AppBar(title: const Text('متجر العملات')),
-      body: RefreshIndicator(
+      body: Column(
+        children: [
+          // بطاقة الرصيد ثابتة أعلى الصفحة وبارزة بعملة ذهبية.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: Container(
+              padding: const EdgeInsets.all(1.8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                gradient: LinearGradient(colors: [p.goldLight, p.gold, p.goldLight]),
+                boxShadow: [
+                  BoxShadow(color: p.gold.withValues(alpha: 0.35), blurRadius: 20, offset: const Offset(0, 8)),
+                ],
+              ),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [p.primaryDark, p.primary, Color.lerp(p.primary, Colors.black, 0.3)!],
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const GoldCoin3D(size: 58),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('رصيدك الحالي', style: TextStyle(color: p.goldLight, fontWeight: FontWeight.w700)),
+                          FittedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              children: [
+                                ShaderMask(
+                                  shaderCallback: (r) => const LinearGradient(
+                                    colors: [Color(0xFFFFE08A), Color(0xFFF5B942), Color(0xFFFFE08A)],
+                                  ).createShader(r),
+                                  child: Text('${st.goldCoins}',
+                                      style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900)),
+                                ),
+                                const SizedBox(width: 6),
+                                const Text('عملة',
+                                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                              ],
+                            ),
+                          ),
+                          if (st.liveMode && !st.canSyncWithServer)
+                            const Text('سجّل دخولك برقم جوالك ليُحفظ رصيدك',
+                                style: TextStyle(color: Colors.white, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
         onRefresh: () async {
           await st.refreshWallet();
           await st.refreshBackend();
         },
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: LinearGradient(
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                  colors: [p.primaryDark, p.primary, Color.lerp(p.primary, p.gold, 0.45)!],
-                ),
-                boxShadow: [BoxShadow(color: p.primary.withValues(alpha: 0.3), blurRadius: 18, offset: const Offset(0, 8))],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle),
-                    child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 30),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('رصيدك الحالي', style: TextStyle(color: Colors.white70)),
-                        Text('${st.goldCoins} عملة',
-                            style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900)),
-                        if (st.liveMode && !st.canSyncWithServer)
-                          const Text('سجّل دخولك برقم جوالك ليُحفظ رصيدك',
-                              style: TextStyle(color: Colors.white, fontSize: 12)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
             Text('ماذا تفعل بالعملات؟', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
             const SizedBox(height: 8),
             Wrap(
@@ -117,6 +145,9 @@ class _CoinStorePageState extends State<CoinStorePage> {
               ),
           ],
         ),
+      ),
+          ),
+        ],
       ),
     );
   }

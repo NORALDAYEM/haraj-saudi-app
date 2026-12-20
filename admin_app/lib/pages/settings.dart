@@ -78,6 +78,9 @@ class _SettingsFormState extends State<_SettingsForm> {
     'bumpCostCoins': 'سعر تحديث الإعلان للأعلى (عملة)',
     'nameChangeCostCoins': 'سعر تغيير الاسم (عملة، 0 = مجاني)',
     'chatMediaCostCoins': 'سعر إرسال صورة/فيديو/صوت في الدردشة (عملة، 0 = مجاني)',
+    'customCoinPriceCents': 'شحن عدد يكتبه المستخدم: سعر العملة بالسنت (10 = 0.10 دولار، و0 يوقف الميزة)',
+    'customMinCoins': 'أقل عدد عملات في الشحن الحر',
+    'customMaxCoins': 'أكبر عدد عملات في الشحن الحر',
   };
 
   late final Map<String, bool> _flagValues = {

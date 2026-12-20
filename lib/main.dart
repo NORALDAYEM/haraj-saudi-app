@@ -1148,7 +1148,7 @@ class HarajState extends ChangeNotifier {
   int? pendingOrderCoins;
   bool paymentInProgress = false;
 
-  Future<Map<String, dynamic>> createPayPalOrder(int coins) async {
+  Future<Map<String, dynamic>> createPayPalOrder(int coins, {bool custom = false}) async {
     if (!enablePayPal) {
       throw const ApiException('الدفع عبر PayPal متوقف حالياً من الإدارة.');
     }
@@ -1164,6 +1164,7 @@ class HarajState extends ChangeNotifier {
       final data = await api.post('/api/paypal/create-order', {
         'coins': coins,
         'userId': currentUserId,
+        if (custom) 'custom': true,
       });
       final orderId = data['orderId']?.toString() ?? '';
       final approveUrl = data['approveUrl']?.toString() ?? '';
@@ -1246,6 +1247,9 @@ class HarajState extends ChangeNotifier {
           featuredDays: (rules['featuredDurationDays'] as num?)?.toInt(),
           bumpCost: (rules['bumpCostCoins'] as num?)?.toInt(),
         );
+        customCoinPriceCents = (rules['customCoinPriceCents'] as num?)?.toInt() ?? customCoinPriceCents;
+        customMinCoins = (rules['customMinCoins'] as num?)?.toInt() ?? customMinCoins;
+        customMaxCoins = (rules['customMaxCoins'] as num?)?.toInt() ?? customMaxCoins;
       }
       final next = parsePackagesFromServer(data['packages']);
       if (next.isNotEmpty) {
@@ -2603,6 +2607,10 @@ class HarajState extends ChangeNotifier {
       requireKycToBid = false,
       maintenanceMode = false;
   int bumpCostCoins = 5, goldCoins = 1250;
+  // شحن عدد يكتبه المستخدم (من الإدارة): سعر العملة بالسنت والحدود.
+  int customCoinPriceCents = 10, customMinCoins = 20, customMaxCoins = 100000;
+  bool get customCoinsEnabled => customCoinPriceCents > 0;
+  double customCoinsUsd(int coins) => (coins * customCoinPriceCents / 100).clamp(1.0, 1e9).toDouble();
   int auctionEntryFeeCoins = 5;
   int standardAdCostCoins = 0;
   int featuredAdCostCoins = 20;
@@ -5062,9 +5070,9 @@ class PayPalTopUpSection extends StatefulWidget {
 class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
   HarajState get st => widget.st;
 
-  Future<void> _startPayPalOrder(int coins) async {
+  Future<void> _startPayPalOrder(int coins, {bool custom = false}) async {
     try {
-      final res = await st.createPayPalOrder(coins);
+      final res = await st.createPayPalOrder(coins, custom: custom);
       final uri = Uri.parse(res['approveUrl'].toString());
       final launched =
           await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -5224,10 +5232,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
         ...st.packages.map(
           (pkg) => Card(
             child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: p.goldLight,
-                child: Icon(Icons.monetization_on_rounded, color: p.gold),
-              ),
+              leading: _CoinStack(count: (st.packages.indexOf(pkg) + 1).clamp(1, 4)),
               title: Row(
                 children: [
                   Flexible(
@@ -5266,6 +5271,30 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
                 child: const Text('شحن'),
               ),
             ),
+          ),
+        ),
+        if (st.customCoinsEnabled) _CustomCoinsCard(st: st, enabled: canPay, onBuy: (c) => _startPayPalOrder(c, custom: true)),
+        // البطاقة تُحفظ في حساب PayPal نفسه (لا نحفظ أرقام البطاقات في التطبيق إطلاقاً).
+        Container(
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: p.paypalBlue.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.paypalBlue.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.credit_card_rounded, color: p.paypalBlue),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'احفظ بطاقتك مرة واحدة في حساب PayPal (مع «البقاء متصلاً»)، فلا تحتاج لإدخالها مع كل شحن. '
+                  'لأمانك لا يحفظ التطبيق أرقام البطاقات أبداً.',
+                  style: TextStyle(fontSize: 12.5, color: p.ink, height: 1.5),
+                ),
+              ),
+            ],
           ),
         ),
         if (st.lastSyncAt != null)
@@ -5413,6 +5442,108 @@ class _HomeTopPill extends StatelessWidget {
             onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// كومة عملات ذهبية صغيرة (عددها يكبر مع حجم الباقة).
+class _CoinStack extends StatelessWidget {
+  final int count;
+  const _CoinStack({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 46,
+      height: 46,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var i = 0; i < count; i++)
+            Positioned(
+              left: 4 + i * 5.0,
+              top: 12 - i * 4.0,
+              child: const GoldCoin3D(size: 28),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// شحن عدد عملات يكتبه المستخدم بسعر موحد تحدده الإدارة.
+class _CustomCoinsCard extends StatefulWidget {
+  final HarajState st;
+  final bool enabled;
+  final ValueChanged<int> onBuy;
+  const _CustomCoinsCard({required this.st, required this.enabled, required this.onBuy});
+
+  @override
+  State<_CustomCoinsCard> createState() => _CustomCoinsCardState();
+}
+
+class _CustomCoinsCardState extends State<_CustomCoinsCard> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  int get _coins => int.tryParse(normalizeDigits(_ctrl.text).trim()) ?? 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final st = widget.st;
+    final coins = _coins;
+    final valid = coins >= st.customMinCoins && coins <= st.customMaxCoins;
+    final usd = st.customCoinsUsd(coins);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const GoldCoin3D(size: 26),
+                const SizedBox(width: 8),
+                Text('اكتب العدد الذي تريده', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _ctrl,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'عدد العملات',
+                hintText: 'من ${st.customMinCoins} إلى ${st.customMaxCoins}',
+                suffixIcon: const Padding(padding: EdgeInsets.all(10), child: GoldCoin3D(size: 20)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              coins == 0
+                  ? 'سعر العملة الواحدة ${(st.customCoinPriceCents / 100).toStringAsFixed(2)} USD'
+                  : valid
+                      ? 'الإجمالي ${usd.toStringAsFixed(2)} USD (≈ ${formatSar(usd * HarajState.usdToSar)})'
+                      : 'العدد يجب أن يكون بين ${st.customMinCoins} و ${st.customMaxCoins}',
+              style: TextStyle(color: valid || coins == 0 ? p.muted : p.danger, fontSize: 12.5),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: p.paypalBlue),
+              onPressed: widget.enabled && valid ? () => widget.onBuy(coins) : null,
+              icon: const Icon(Icons.shopping_cart_checkout_rounded),
+              label: Text(valid ? 'شحن $coins عملة' : 'شحن'),
+            ),
+          ],
+        ),
       ),
     );
   }
