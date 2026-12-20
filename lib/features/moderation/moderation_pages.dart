@@ -204,7 +204,11 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                 ],
               ),
               const Spacer(),
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(title, maxLines: 1, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+              ),
               const SizedBox(height: 2),
               Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: p.muted)),
             ],

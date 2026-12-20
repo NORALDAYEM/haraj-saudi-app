@@ -266,6 +266,44 @@ class KycInfo {
 }
 
 /// ملف مستخدم عام (البائع أو أي مستخدم).
+/// رقم المعرّف (ID) للمستخدم: الرقم المعروض ودرجة تميزه ودور صاحبه (يحدد لونه).
+class PublicIdInfo {
+  final String id;
+  final String base;
+  final bool premium;
+  final String tier; // legend | royal | diamond | gold | silver
+  final String tierLabel;
+  final String role; // user | business | moderator | admin
+  final String roleLabel;
+  final DateTime? expiresAt;
+  const PublicIdInfo({
+    required this.id,
+    this.base = '',
+    this.premium = false,
+    this.tier = '',
+    this.tierLabel = '',
+    this.role = 'user',
+    this.roleLabel = '',
+    this.expiresAt,
+  });
+
+  static PublicIdInfo? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return PublicIdInfo(
+      id: id,
+      base: raw['base']?.toString() ?? id,
+      premium: raw['premium'] == true,
+      tier: raw['tier']?.toString() ?? '',
+      tierLabel: raw['tierLabel']?.toString() ?? '',
+      role: raw['role']?.toString() ?? 'user',
+      roleLabel: raw['roleLabel']?.toString() ?? '',
+      expiresAt: DateTime.tryParse(raw['expiresAt']?.toString() ?? ''),
+    );
+  }
+}
+
 class PublicProfile {
   final String id;
   final String name;
@@ -293,6 +331,7 @@ class PublicProfile {
   final String? friendStatus;
   final String friendRequestId;
   final int friends;
+  final PublicIdInfo? pid;
 
   const PublicProfile({
     required this.id,
@@ -320,6 +359,7 @@ class PublicProfile {
     this.friendStatus,
     this.friendRequestId = '',
     this.friends = 0,
+    this.pid,
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -353,6 +393,7 @@ class PublicProfile {
       friendStatus: raw['friendStatus']?.toString(),
       friendRequestId: raw['friendRequestId']?.toString() ?? '',
       friends: n('friends'),
+      pid: PublicIdInfo.fromJson(raw['pid']),
     );
   }
 }
@@ -368,6 +409,8 @@ class CosmeticItem {
   final String effect;
   final String emoji;
   final String imageUrl;
+  /// مدة القطعة بالأيام (0 = دائمة).
+  final int durationDays;
   const CosmeticItem({
     required this.id,
     required this.type,
@@ -378,6 +421,7 @@ class CosmeticItem {
     this.effect = 'none',
     this.emoji = '',
     this.imageUrl = '',
+    this.durationDays = 0,
   });
 
   static CosmeticItem? fromJson(Object? raw) {
@@ -394,6 +438,7 @@ class CosmeticItem {
       effect: raw['effect']?.toString() ?? 'none',
       emoji: raw['emoji']?.toString() ?? '',
       imageUrl: raw['imageUrl']?.toString() ?? '',
+      durationDays: (raw['durationDays'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -153,8 +153,12 @@ class PartnerState extends ChangeNotifier {
     await loadJobs();
   }
 
-  Future<void> setJobStatus(String id, String status) async {
-    await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/status', {'status': status});
+  Future<void> setJobStatus(String id, String status, {String? code, List<String> photos = const []}) async {
+    await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/status', {
+      'status': status,
+      if (code != null) 'code': code,
+      if (photos.isNotEmpty) 'photos': photos,
+    });
     await loadJobs();
   }
 

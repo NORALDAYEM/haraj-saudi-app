@@ -8,6 +8,9 @@ import 'package:latlong2/latlong.dart';
 import '../../main.dart';
 import '../requests_pages.dart' show ensureSignedIn;
 import '../track_page.dart';
+import 'parcel_widgets.dart';
+
+export 'parcel_widgets.dart' show TransportOffers, ServiceSelector, serviceLabel, serviceIcon;
 
 IconData vehicleIcon(String id) => switch (id) {
       'sedan' => Icons.directions_car_rounded,
@@ -17,56 +20,57 @@ IconData vehicleIcon(String id) => switch (id) {
       _ => Icons.local_shipping_rounded,
     };
 
-/// بطاقة «اطلب سيارة» في الصفحة الرئيسية.
+/// بطاقة «اطلب سيارة» في الصفحة الرئيسية: مشوار، توصيل طرد، نقل عفش.
 class RideRequestEntry extends StatelessWidget {
   final HarajState st;
   const RideRequestEntry({super.key, required this.st});
+
+  void _open(BuildContext context, String service) =>
+      Navigator.push(context, stateRoute(st, () => RideRequestPage(st, initialService: service)));
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => Navigator.push(context, stateRoute(st, () => RideRequestPage(st))),
-          child: Ink(
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(colors: [p.card, Color.lerp(p.card, p.gold, 0.12)!]),
-              border: Border.all(color: p.gold.withValues(alpha: 0.55), width: 1.2),
-              boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 5))],
-            ),
-            child: Row(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(colors: [p.card, Color.lerp(p.card, p.gold, 0.12)!]),
+          border: Border.all(color: p.gold.withValues(alpha: 0.55), width: 1.2),
+          boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 5))],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(colors: [p.primaryLight, p.primary]),
-                    boxShadow: [BoxShadow(color: p.primary.withValues(alpha: 0.35), blurRadius: 10)],
                   ),
-                  child: const Icon(Icons.local_taxi_rounded, color: Colors.white, size: 26),
+                  child: const Icon(Icons.local_taxi_rounded, color: Colors.white, size: 22),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(st.tx('home.rideTitle', 'اطلب سيارة'),
                           style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-                      Text(st.tx('home.rideSubtitle', 'حدد الاستلام والتسليم، والسعر بالكيلو تلقائياً • الدفع كاش'),
-                          style: TextStyle(color: p.muted, fontSize: 12)),
+                      Text(st.tx('home.rideSubtitle', 'السعر بالكيلو تلقائياً • يصل لأقرب سائق • الدفع كاش'),
+                          style: TextStyle(color: p.muted, fontSize: 12, height: 1.3)),
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_left_rounded, color: p.gold),
               ],
             ),
-          ),
+            const SizedBox(height: 10),
+            ServiceSelector(selected: '', onChanged: (s) => _open(context, s)),
+          ],
         ),
       ),
     );
@@ -238,12 +242,14 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
   }
 }
 
-/// طلب سيارة: الاستلام والتسليم على الخريطة، نوع السيارة، والسعر يحسبه السيرفر بالكيلو.
-/// يُرسل الطلب لأقرب سائق متصل، والدفع كاش عند الاستلام.
+/// طلب سيارة: مشوار أو توصيل طرد أو نقل عفش. الاستلام والتسليم على الخريطة،
+/// والسعر يحسبه السيرفر بالكيلو، ويُرسل الطلب لأقرب سائق متصل، والدفع كاش عند الاستلام.
 class RideRequestPage extends StatefulWidget {
   final HarajState st;
   final ListingItem? listing;
-  const RideRequestPage(this.st, {super.key, this.listing});
+  final String initialService;
+  final String? initialVehicle;
+  const RideRequestPage(this.st, {super.key, this.listing, this.initialService = '', this.initialVehicle});
 
   @override
   State<RideRequestPage> createState() => _RideRequestPageState();
@@ -252,9 +258,29 @@ class RideRequestPage extends StatefulWidget {
 class _RideRequestPageState extends State<RideRequestPage> {
   late final _what = TextEditingController(text: widget.listing?.title ?? '');
   final _note = TextEditingController();
+  // الطرد
+  final _contents = TextEditingController();
+  final _value = TextEditingController();
+  final _recipientName = TextEditingController();
+  final _recipientPhone = TextEditingController();
+  List<String> _parcelPhotos = const [];
+  String _parcelCategory = 'other';
+  String _parcelSize = 'small';
+  bool _fragile = false;
+  bool _declared = false;
+  Map<String, String> _categories = kParcelCategories;
+  Map<String, String> _sizes = kParcelSizes;
+  Map<String, List<String>> _serviceVehicles = kServiceVehicles;
+
   GeoPoint? _pickup;
   GeoPoint? _dropoff;
-  late String _vehicle = widget.listing == null ? 'sedan' : ShippingPricing.suggestFor(widget.listing!.categoryId).name;
+  late String _service = widget.listing != null
+      ? 'transport'
+      : (kRideServices.contains(widget.initialService) ? widget.initialService : 'ride');
+  late String _vehicle = widget.initialVehicle ??
+      (widget.listing == null
+          ? kServiceVehicles[_service]!.first
+          : ShippingPricing.suggestFor(widget.listing!.categoryId).name);
   int _helpers = 0;
   ShippingSchedule _schedule = ShippingSchedule.now;
   List<Map<String, dynamic>> _vehicles = const [];
@@ -265,6 +291,11 @@ class _RideRequestPageState extends State<RideRequestPage> {
   int _quoteSeq = 0;
 
   HarajState get st => widget.st;
+
+  List<Map<String, dynamic>> get _shown {
+    final allowed = _serviceVehicles[_service] ?? const <String>[];
+    return [for (final v in _vehicles) if (allowed.contains(v['id'])) v];
+  }
 
   @override
   void initState() {
@@ -282,29 +313,60 @@ class _RideRequestPageState extends State<RideRequestPage> {
 
   @override
   void dispose() {
-    _what.dispose();
-    _note.dispose();
+    for (final c in [_what, _note, _contents, _value, _recipientName, _recipientPhone]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  void _fixVehicle() {
+    final shown = _shown;
+    if (shown.isNotEmpty && !shown.any((v) => v['id'] == _vehicle)) _vehicle = shown.first['id'].toString();
+    if (_service != 'transport') _helpers = 0;
   }
 
   Future<void> _loadPricing() async {
     try {
       final d = await st.api.get('/api/rides/pricing');
       final list = (d['vehicles'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final services = <String, List<String>>{};
+      for (final x in (d['services'] as List? ?? const []).whereType<Map>()) {
+        services[x['id'].toString()] = [for (final v in (x['vehicles'] as List? ?? const [])) v.toString()];
+      }
+      Map<String, String> pairs(Object? raw) => {
+            for (final x in (raw as List? ?? const []).whereType<Map>()) x['id'].toString(): x['label'].toString(),
+          };
       if (!mounted) return;
       setState(() {
         _vehicles = list;
         _helperFee = (d['helperFee'] as num?)?.toDouble() ?? _helperFee;
-        if (list.isNotEmpty && !list.any((v) => v['id'] == _vehicle)) _vehicle = list.first['id'].toString();
+        if (services.isNotEmpty) _serviceVehicles = {...kServiceVehicles, ...services};
+        final cats = pairs(d['parcelCategories']);
+        final sizes = pairs(d['parcelSizes']);
+        if (cats.isNotEmpty) _categories = cats;
+        if (sizes.isNotEmpty) _sizes = sizes;
+        _fixVehicle();
       });
     } catch (_) {
       if (!mounted) return;
       // بدون اتصال: نعرض الأنواع المعروفة بالأسعار الافتراضية.
-      setState(() => _vehicles = [
-            for (final v in VehicleType.values)
-              {'id': v.name, 'label': v.info.name, 'hint': v.info.fits, 'base': v.info.baseFare, 'perKm': v.info.perKm},
-          ]);
+      setState(() {
+        _vehicles = [
+          for (final v in VehicleType.values)
+            {'id': v.name, 'label': v.info.name, 'hint': v.info.fits, 'base': v.info.baseFare, 'perKm': v.info.perKm},
+        ];
+        _fixVehicle();
+      });
     }
+    _requote();
+  }
+
+  void _setService(String s) {
+    if (s == _service) return;
+    setState(() {
+      _service = s;
+      _fixVehicle();
+    });
     _requote();
   }
 
@@ -367,6 +429,38 @@ class _RideRequestPageState extends State<RideRequestPage> {
     }
   }
 
+  /// يتحقق من بيانات الطرد ويعيدها، أو يعرض الخطأ ويعيد null.
+  Map<String, dynamic>? _parcelData() {
+    String? err;
+    final phone = normalizeDigits(_recipientPhone.text).replaceAll(RegExp(r'[^\d+]'), '');
+    if (_parcelPhotos.isEmpty) {
+      err = 'أضف صورة واحدة على الأقل للطرد';
+    } else if (_contents.text.trim().length < 3) {
+      err = 'اكتب ما بداخل الطرد بوضوح';
+    } else if (_recipientName.text.trim().length < 2) {
+      err = 'اكتب اسم المستلم';
+    } else if (!RegExp(r'^\+?\d{7,15}$').hasMatch(phone)) {
+      err = 'رقم جوال المستلم غير صحيح';
+    } else if (!_declared) {
+      err = 'أقرّ بأن الطرد لا يحتوي على ممنوعات';
+    }
+    if (err != null) {
+      showAppSnack(context, err, error: true);
+      return null;
+    }
+    return {
+      'contents': _contents.text.trim(),
+      'category': _parcelCategory,
+      'size': _parcelSize,
+      'fragile': _fragile,
+      'declaredValue': double.tryParse(normalizeDigits(_value.text).trim()) ?? 0,
+      'photos': _parcelPhotos,
+      'recipientName': _recipientName.text.trim(),
+      'recipientPhone': phone,
+      'declared': true,
+    };
+  }
+
   Future<void> _submit() async {
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
@@ -374,11 +468,22 @@ class _RideRequestPageState extends State<RideRequestPage> {
       showAppSnack(context, 'حدد موقع الاستلام وموقع التسليم', error: true);
       return;
     }
+    Map<String, dynamic>? parcel;
+    if (_service == 'parcel') {
+      parcel = _parcelData();
+      if (parcel == null) return;
+    }
     setState(() => _busy = true);
     try {
       final vehicle = VehicleType.values.firstWhere((v) => v.name == _vehicle, orElse: () => VehicleType.pickup);
+      final contents = _contents.text.trim();
+      final title = switch (_service) {
+        'parcel' => 'طرد: ${contents.length > 60 ? contents.substring(0, 60) : contents}',
+        'ride' => _what.text.trim().isEmpty ? 'مشوار' : _what.text.trim(),
+        _ => _what.text.trim().isEmpty ? 'نقل أغراض' : _what.text.trim(),
+      };
       final req = st.createShippingRequest(
-        itemTitle: _what.text.trim().isEmpty ? 'مشوار' : _what.text.trim(),
+        itemTitle: title,
         vehicle: vehicle,
         pickup: _pickup,
         dropoff: _dropoff!,
@@ -387,6 +492,9 @@ class _RideRequestPageState extends State<RideRequestPage> {
         schedule: _schedule,
         helpers: _helpers,
         note: _note.text,
+        service: _service,
+        parcel: parcel,
+        push: false,
       );
       await st.confirmShippingRequest(req);
       if (!mounted) return;
@@ -408,6 +516,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
     final p = context.palette;
     final point = pickup ? _pickup : _dropoff;
     final color = pickup ? p.success : p.danger;
+    final parcel = _service == 'parcel';
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
@@ -419,17 +528,20 @@ class _RideRequestPageState extends State<RideRequestPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(pickup ? 'الاستلام من' : 'التسليم إلى', style: TextStyle(color: p.muted, fontSize: 12)),
+                  Text(
+                    pickup ? (parcel ? 'استلام الطرد من' : 'الاستلام من') : (parcel ? 'تسليم الطرد إلى' : 'التسليم إلى'),
+                    style: TextStyle(color: p.muted, fontSize: 12),
+                  ),
                   Text(point?.label ?? 'لم يُحدد بعد',
                       style: TextStyle(fontWeight: FontWeight.w800, color: point == null ? p.muted : p.ink)),
                 ],
               ),
             ),
             IconButton(tooltip: 'موقعي الحالي', onPressed: () => _here(pickup), icon: const Icon(Icons.my_location_rounded)),
-            FilledButton.tonalIcon(
+            IconButton.filledTonal(
+              tooltip: 'اختيار من الخريطة',
               onPressed: () => _pick(pickup),
-              icon: const Icon(Icons.map_rounded, size: 18),
-              label: const Text('الخريطة'),
+              icon: const Icon(Icons.map_rounded),
             ),
           ],
         ),
@@ -437,28 +549,138 @@ class _RideRequestPageState extends State<RideRequestPage> {
     );
   }
 
+  Widget _parcelForm() {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: p.primary.withValues(alpha: 0.06),
+            border: Border.all(color: p.primary.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.verified_user_rounded, color: p.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'بعد الإرسال يظهر لك كودان: كود الاستلام تعطيه للسائق عند استلامه الطرد منك، '
+                  'وكود التسليم ترسله للمستلم ليعطيه للسائق بعد أن يتأكد من الطرد. السائق يصوّر الطرد قبل التوصيل وبعده.',
+                  style: TextStyle(color: p.ink, fontSize: 12.5, height: 1.45),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        PhotoUploadStrip(
+          st: st,
+          label: 'صور الطرد (إجباري)',
+          onChanged: (v) => setState(() => _parcelPhotos = v),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _contents,
+          maxLines: 2,
+          maxLength: 300,
+          decoration: const InputDecoration(
+            labelText: 'ماذا يوجد داخل الطرد؟ (إفصاح إجباري)',
+            hintText: 'مثال: ملابس وعطر مغلّف',
+            prefixIcon: Icon(Icons.fact_check_outlined),
+          ),
+        ),
+        Text('نوع المحتوى', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final e in _categories.entries)
+              ChoiceChip(label: Text(e.value), selected: _parcelCategory == e.key, onSelected: (_) => setState(() => _parcelCategory = e.key)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text('حجم الطرد', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final e in _sizes.entries)
+              ChoiceChip(label: Text(e.value), selected: _parcelSize == e.key, onSelected: (_) => setState(() => _parcelSize = e.key)),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _fragile,
+          onChanged: (v) => setState(() => _fragile = v),
+          secondary: const Icon(Icons.warning_amber_rounded),
+          title: const Text('قابل للكسر'),
+          subtitle: const Text('ينبه السائق للتعامل بحذر'),
+        ),
+        TextField(
+          controller: _value,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'القيمة التقريبية بالريال (اختياري)',
+            prefixIcon: Icon(Icons.payments_outlined),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _recipientName,
+          decoration: const InputDecoration(labelText: 'اسم المستلم', prefixIcon: Icon(Icons.person_outline_rounded)),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _recipientPhone,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'جوال المستلم', prefixIcon: Icon(Icons.phone_iphone_rounded)),
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _declared,
+          onChanged: (v) => setState(() => _declared = v == true),
+          title: const Text('أقرّ بأن المحتوى المذكور صحيح، وأن الطرد لا يحتوي على ممنوعات أو مواد خطرة'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final q = _quote;
+    final shown = _shown;
     return Scaffold(
-      appBar: AppBar(title: const Text('اطلب سيارة')),
+      appBar: AppBar(title: Text(widget.listing != null ? 'نقل «${widget.listing!.title}»' : serviceLabel(_service))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
+          if (widget.listing == null) ...[
+            ServiceSelector(selected: _service, onChanged: _setService),
+            const SizedBox(height: 6),
+            Text(serviceHint(_service), textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12.5)),
+            const SizedBox(height: 8),
+          ],
           _pointTile(true),
           _pointTile(false),
           const SizedBox(height: 10),
           Text('نوع السيارة', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
           const SizedBox(height: 8),
           SizedBox(
-            height: 118,
+            height: 132,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _vehicles.length,
+              itemCount: shown.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
-                final v = _vehicles[i];
+                final v = shown[i];
                 final id = v['id'].toString();
                 final on = id == _vehicle;
                 return InkWell(
@@ -469,7 +691,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    width: 128,
+                    width: 140,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
@@ -482,13 +704,14 @@ class _RideRequestPageState extends State<RideRequestPage> {
                         Icon(vehicleIcon(id), color: on ? p.primary : p.muted, size: 28),
                         const SizedBox(height: 4),
                         Text('${v['label']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-                        Text('${v['hint'] ?? ''}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: p.muted, fontSize: 10.5)),
-                        const Spacer(),
+                        Expanded(
+                          child: Text('${v['hint'] ?? ''}',
+                              maxLines: 3,
+                              overflow: TextOverflow.fade,
+                              style: TextStyle(color: p.muted, fontSize: 11, height: 1.3)),
+                        ),
                         Text('${v['perKm']} ر.س/كم',
-                            style: TextStyle(color: p.gold, fontWeight: FontWeight.w800, fontSize: 11.5)),
+                            style: TextStyle(color: p.gold, fontWeight: FontWeight.w800, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -497,24 +720,28 @@ class _RideRequestPageState extends State<RideRequestPage> {
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _what,
-            decoration: const InputDecoration(
-              labelText: 'وصف المشوار أو الحمولة (اختياري)',
-              hintText: 'مثال: توصيل ثلاجة، أو مشوار للمطار',
-              prefixIcon: Icon(Icons.inventory_2_outlined),
+          if (_service == 'parcel')
+            _parcelForm()
+          else
+            TextField(
+              controller: _what,
+              decoration: InputDecoration(
+                labelText: _service == 'ride' ? 'وصف المشوار (اختياري)' : 'ما الذي سيتم نقله؟',
+                hintText: _service == 'ride' ? 'مثال: مشوار للمطار' : 'مثال: غرفة نوم وثلاجة',
+                prefixIcon: Icon(_service == 'ride' ? Icons.route_rounded : Icons.inventory_2_outlined),
+              ),
             ),
-          ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
+            runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final s in ShippingSchedule.values)
                 ChoiceChip(label: Text(s.label), selected: _schedule == s, onSelected: (_) => setState(() => _schedule = s)),
             ],
           ),
-          if (_vehicle != 'sedan')
+          if (_service == 'transport')
             Card(
               child: ListTile(
                 leading: const Icon(Icons.groups_2_outlined),
@@ -567,13 +794,19 @@ class _RideRequestPageState extends State<RideRequestPage> {
                   children: [
                     const Icon(Icons.receipt_long_rounded, color: Colors.white),
                     const SizedBox(width: 8),
-                    const Expanded(child: Text('سعر المشوار', style: TextStyle(color: Colors.white70))),
+                    Expanded(
+                        child: Text(_service == 'parcel' ? 'سعر التوصيل' : 'سعر المشوار',
+                            style: const TextStyle(color: Colors.white70))),
                     if (_quoting) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(q == null ? '—' : formatSar((q['price'] as num).toDouble()),
-                    style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(q == null ? '—' : formatSar((q['price'] as num).toDouble()),
+                      style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900)),
+                ),
                 if (q != null) ...[
                   Text(
                     q['measured'] == true
@@ -593,7 +826,10 @@ class _RideRequestPageState extends State<RideRequestPage> {
                     children: [
                       Icon(Icons.payments_rounded, color: Colors.white, size: 18),
                       SizedBox(width: 6),
-                      Text('الدفع كاش عند الاستلام', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                      Flexible(
+                        child: Text('الدفع كاش عند الاستلام',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                      ),
                     ],
                   ),
                 ),
@@ -606,7 +842,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
             onPressed: _busy ? null : _submit,
             icon: _busy
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.local_taxi_rounded),
+                : Icon(serviceIcon(_service)),
             label: Text(_busy ? 'جاري الإرسال...' : 'اطلب الآن من أقرب سائق'),
           ),
         ],

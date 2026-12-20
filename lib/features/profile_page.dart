@@ -12,8 +12,10 @@ import 'moderation/moderation_pages.dart';
 import 'support_hub_page.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
+import 'live_edit.dart';
 import 'location_gate.dart';
 import 'coin_store_page.dart';
+import 'ids_store.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
 import 'listings_map_page.dart';
@@ -251,6 +253,9 @@ class ProfilePage extends StatelessWidget {
             child: SurfaceClip(
               surfaceKey: 'profileHeader',
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+              child: EditableRegion(
+              st: st,
+              spec: EditSpecs.profileHeader,
               child: ProfileHero(
               staffTitle: st.myStaffTitle,
               flag: st.isGuest ? '' : st.country.flag,
@@ -263,6 +268,14 @@ class ProfilePage extends StatelessWidget {
                       onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
                     ),
               nameSize: 16.5,
+              // رقم المعرّف المرتبط بالجوال، والضغط يفتح متجر الأرقام المميزة.
+              idChip: st.isGuest || st.myPid == null || !st.shows('profile.id')
+                  ? null
+                  : IdChip(
+                      pid: st.myPid!,
+                      size: 11,
+                      onTap: () => Navigator.push(context, stateRoute(st, () => IdStorePage(st))),
+                    ),
               compact: true,
               showBadges: false,
               coverHeight: st.profileCoverHeight * 0.62,
@@ -298,6 +311,7 @@ class ProfilePage extends StatelessWidget {
                       stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: false))),
             ),
             ),
+            ),
           ),
           ),
           Expanded(
@@ -305,25 +319,7 @@ class ProfilePage extends StatelessWidget {
               slivers: [
           if (st.myBadges.isNotEmpty)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          Icon(Icons.military_tech_rounded, color: p.gold, size: 20),
-                          const SizedBox(width: 6),
-                          Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-                        ],
-                      ),
-                    ),
-                    BadgesStrip(badges: st.myBadges, onTap: onBadge, showHidden: true),
-                  ],
-                ),
-              ),
+              child: BadgesShowcase(badges: st.myBadges, onTap: onBadge, showHidden: true),
             ),
           if (st.pendingName != null)
             SliverToBoxAdapter(
@@ -360,7 +356,10 @@ class ProfilePage extends StatelessWidget {
             sliver: SliverList.list(
               children: [
                 // كل مربع يفتح وجهة واحدة لا تتكرر في باقي الصفحة.
-                GridView.count(
+                EditableRegion(
+                  st: st,
+                  spec: EditSpecs.profileTiles,
+                  child: GridView.count(
                   // مربعات صغيرة بارزة: العدد في الصف من الإدارة (الافتراضي 3).
                   crossAxisCount: st.profileTileColumns,
                   shrinkWrap: true,
@@ -411,6 +410,29 @@ class ProfilePage extends StatelessWidget {
                         gold: true,
                         onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st))),
                       ),
+                    if (st.liveMode && !st.isGuest)
+                      _PhotoAction(
+                        st: st,
+                        tileKey: 'myPurchases',
+                        colors: const [Color(0xFFFBBF24), Color(0xFFC2410C)],
+                        image: AppImages.homeBanner,
+                        title: 'مشترياتي',
+                        value: '${st.ownedCosmetics.length + ((st.myPid?.premium ?? false) ? 1 : 0)}',
+                        icon: Icons.receipt_long_rounded,
+                        onTap: () => Navigator.push(context, stateRoute(st, () => MyPurchasesPage(st))),
+                      ),
+                    if (st.liveMode && !st.isGuest)
+                      _PhotoAction(
+                        st: st,
+                        tileKey: 'ids',
+                        colors: const [Color(0xFF22D3EE), Color(0xFF6D28D9)],
+                        image: AppImages.homeBanner,
+                        title: 'الأرقام المميزة',
+                        value: '#',
+                        icon: Icons.tag_rounded,
+                        gold: true,
+                        onTap: () => Navigator.push(context, stateRoute(st, () => IdStorePage(st))),
+                      ),
                     // حساب الأعمال: «ترقية الحساب» قبل الموافقة، ثم اسم الحساب (رحلاتي، متجري، معرضي...).
                     if (st.liveMode && !st.isGuest)
                       _PhotoAction(
@@ -455,6 +477,7 @@ class ProfilePage extends StatelessWidget {
                         onTap: () => Navigator.push(context, stateRoute(st, () => ModeratorHubPage(st))),
                       ),
                   ],
+                ),
                 ),
                 const SizedBox(height: 12),
                 if (st.isGuest || !st.phoneVerified)
@@ -710,13 +733,24 @@ class _PhotoAction extends StatelessWidget {
                         child: Icon(icon, color: Colors.white, size: iconBox * 0.58),
                       ),
                       const Spacer(),
-                      Text(value,
-                          maxLines: 1,
-                          style: TextStyle(color: Colors.white, fontSize: valueSize, fontWeight: FontWeight.w900, height: 1.1)),
-                      Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white, fontSize: titleSize, fontWeight: FontWeight.w800)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(value,
+                            maxLines: 1,
+                            style: TextStyle(color: Colors.white, fontSize: valueSize, fontWeight: FontWeight.w900, height: 1.1)),
+                      ),
+                      // اسم المربع كاملاً دائماً: يصغر الخط عند الحاجة بدل القص.
+                      SizedBox(
+                        width: double.infinity,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(title,
+                              maxLines: 1,
+                              style: TextStyle(color: Colors.white, fontSize: titleSize, fontWeight: FontWeight.w800)),
+                        ),
+                      ),
                     ],
                   ),
                 ),

@@ -325,24 +325,53 @@ class _StudioState extends State<_Studio> {
     );
   }
 
-  Widget _editor(Map<String, dynamic> f) {
+  Widget _editor(Map<String, dynamic> f) => StudioFieldEditor(
+        session: widget.session,
+        field: f,
+        value: valueOf(f['key'].toString()),
+        stamp: widget.saved.hashCode,
+        onChanged: (x) => _set(f, x),
+      );
+}
+
+/// محرر خانة واحدة من مخطط المظهر حسب نوعها (نص، لون، رقم/نسبة، صورة، خلفية...).
+/// يُستخدم في استوديو التصميم وفي وضع التحرير المباشر داخل تطبيق المستخدمين.
+class StudioFieldEditor extends StatelessWidget {
+  final AdminSession session;
+  final Map<String, dynamic> field;
+  final dynamic value;
+  final ValueChanged<dynamic> onChanged;
+  /// يتغير بعد الحفظ لإعادة بناء الخانات النصية والرقمية بالقيم الجديدة.
+  final int stamp;
+  const StudioFieldEditor({
+    super.key,
+    required this.session,
+    required this.field,
+    required this.value,
+    required this.onChanged,
+    this.stamp = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final f = field;
     final key = f['key'].toString();
-    final v = valueOf(key);
+    final v = value;
     switch (f['type']) {
       case 'text':
         return TextFormField(
-          key: ValueKey('t-$key-${widget.saved.hashCode}'),
+          key: ValueKey('t-$key-$stamp'),
           initialValue: '${v ?? ''}',
           maxLength: (f['max'] as num?)?.toInt(),
           decoration: const InputDecoration(isDense: true, counterText: ''),
-          onChanged: (x) => _set(f, x),
+          onChanged: onChanged,
         );
       case 'bool':
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: v == true,
           title: Text(v == true ? 'مفعّل' : 'متوقف'),
-          onChanged: (x) => _set(f, x),
+          onChanged: onChanged,
         );
       case 'select':
         final opts = asMap(f['options']);
@@ -351,7 +380,7 @@ class _StudioState extends State<_Studio> {
           runSpacing: 6,
           children: [
             for (final e in opts.entries)
-              ChoiceChip(label: Text('${e.value}'), selected: v == e.key, onSelected: (_) => _set(f, e.key)),
+              ChoiceChip(label: Text('${e.value}'), selected: v == e.key, onSelected: (_) => onChanged(e.key)),
           ],
         );
       case 'color':
@@ -359,22 +388,22 @@ class _StudioState extends State<_Studio> {
           value: '${v ?? ''}',
           allowEmpty: f['allowEmpty'] == true,
           title: '${f['label']}',
-          onChanged: (x) => _set(f, x),
+          onChanged: onChanged,
         );
       case 'number':
       case 'percent':
         return _NumberRow(
-          key: ValueKey('n-$key-${widget.saved.hashCode}'),
+          key: ValueKey('n-$key-$stamp'),
           value: (v as num?)?.toDouble() ?? (f['default'] as num?)?.toDouble() ?? (f['min'] as num).toDouble(),
           min: (f['min'] as num).toDouble(),
           max: (f['max'] as num).toDouble(),
           step: (f['step'] as num?)?.toDouble() ?? 1,
           unit: '${f['unit'] ?? ''}',
           percent: f['type'] == 'percent',
-          onChanged: (x) => _set(f, x),
+          onChanged: onChanged,
         );
       case 'image':
-        return _ImageRow(session: widget.session, url: '${v ?? ''}', onChanged: (x) => _set(f, x));
+        return _ImageRow(session: session, url: '${v ?? ''}', onChanged: onChanged);
       case 'imageMap':
         final opts = asMap(f['options']);
         final cur = Map<String, dynamic>.from(v is Map ? v : const {});
@@ -388,7 +417,7 @@ class _StudioState extends State<_Studio> {
                     SizedBox(width: 110, child: Text('${e.value}')),
                     Expanded(
                       child: _ImageRow(
-                        session: widget.session,
+                        session: session,
                         url: '${cur[e.key] ?? ''}',
                         onChanged: (x) {
                           final next = Map<String, dynamic>.from(cur);
@@ -397,7 +426,7 @@ class _StudioState extends State<_Studio> {
                           } else {
                             next[e.key] = x;
                           }
-                          _set(f, next);
+                          onChanged(next);
                         },
                       ),
                     ),
@@ -408,9 +437,9 @@ class _StudioState extends State<_Studio> {
         );
       case 'surface':
         return SurfaceEditor(
-          session: widget.session,
+          session: session,
           value: v is Map ? Map<String, dynamic>.from(v) : null,
-          onChanged: (x) => _set(f, x),
+          onChanged: onChanged,
         );
       default:
         return Text('$v');

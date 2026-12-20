@@ -4,6 +4,7 @@ import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/commerce.dart';
 import 'pages/dashboard.dart';
+import 'pages/ids.dart';
 import 'pages/market.dart';
 import 'pages/notifications.dart';
 import 'pages/ops.dart';
@@ -45,6 +46,7 @@ final List<AdminSection> adminSections = [
   AdminSection('الشارات والمستويات', Icons.military_tech_rounded, 'badges.manage', (s) => BadgesPage(session: s), 'السوق والعمليات'),
   AdminSection('الجهات والسائقون', Icons.business_center_rounded, 'partners.manage', (s) => PartnersPage(session: s), 'حسابات الأعمال'),
   AdminSection('متجر زينة البروفايل', Icons.storefront_rounded, 'store.manage', (s) => CosmeticsPage(session: s), 'السوق والعمليات'),
+  AdminSection('الأرقام المميزة (ID)', Icons.tag_rounded, 'store.manage', (s) => IdsAdminPage(session: s), 'السوق والعمليات'),
   AdminSection('البلاغات والشكاوى', Icons.flag_rounded, 'reports.manage', (s) => ReportsPage(session: s), 'الدعم والمراقبة'),
   AdminSection('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
       (s) => KycReviewPage(session: s), 'السوق والعمليات'),

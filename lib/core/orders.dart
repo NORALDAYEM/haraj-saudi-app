@@ -217,6 +217,18 @@ class ShippingRequest {
   final DateTime createdAt;
   ShippingStatus status;
 
+  /// الخدمة: مشوار (ride) أو توصيل طرد (parcel) أو نقل عفش وبضائع (transport).
+  final String service;
+
+  /// بيانات الطرد: المحتوى والصور وبيانات المستلم.
+  final Map<String, dynamic>? parcel;
+
+  /// كود الاستلام (يعطيه المرسل للسائق) وكود التسليم (يعطيه المستلم للسائق). من السيرفر لصاحب الطلب فقط.
+  String pickupCode;
+  String deliveryCode;
+  List<String> pickupPhotos;
+  List<String> deliveryPhotos;
+
   // تفاصيل يضيفها فريق الإدارة بعد تعيين السائق.
   String driverName;
   String driverPhone;
@@ -245,7 +257,18 @@ class ShippingRequest {
     this.finalCost,
     this.adminNote = '',
     this.synced = false,
-  }) : createdAt = createdAt ?? DateTime.now();
+    String service = '',
+    this.parcel,
+    this.pickupCode = '',
+    this.deliveryCode = '',
+    List<String>? pickupPhotos,
+    List<String>? deliveryPhotos,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        service = service.isNotEmpty ? service : (vehicle == VehicleType.sedan ? 'ride' : 'transport'),
+        pickupPhotos = pickupPhotos ?? <String>[],
+        deliveryPhotos = deliveryPhotos ?? <String>[];
+
+  bool get isParcel => service == 'parcel';
 
   bool get isOpen =>
       status != ShippingStatus.delivered && status != ShippingStatus.cancelled;
@@ -266,7 +289,19 @@ class ShippingRequest {
     if (est != null) estimatedCost = est;
     if (km != null) distanceKm = km;
     paymentMethod = raw['paymentMethod']?.toString() ?? paymentMethod;
+    final pc = raw['pickupCode']?.toString() ?? pickupCode;
+    final dc = raw['deliveryCode']?.toString() ?? deliveryCode;
+    List<String> urls(Object? v, List<String> fallback) =>
+        v is List ? [for (final x in v) x.toString()] : fallback;
+    final pp = urls(raw['pickupPhotos'], pickupPhotos);
+    final dp2 = urls(raw['deliveryPhotos'], deliveryPhotos);
+    final codesChanged = pc != pickupCode || dc != deliveryCode || pp.length != pickupPhotos.length || dp2.length != deliveryPhotos.length;
+    pickupCode = pc;
+    deliveryCode = dc;
+    pickupPhotos = pp;
+    deliveryPhotos = dp2;
     final changed = priced ||
+        codesChanged ||
         next != status ||
         dn != driverName ||
         dp != driverPhone ||
@@ -287,6 +322,12 @@ class ShippingRequest {
         if (listingId != null) 'listingId': listingId,
         'itemTitle': itemTitle,
         'vehicle': vehicle.name,
+        'service': service,
+        if (parcel != null) 'parcel': parcel,
+        if (pickupCode.isNotEmpty) 'pickupCode': pickupCode,
+        if (deliveryCode.isNotEmpty) 'deliveryCode': deliveryCode,
+        if (pickupPhotos.isNotEmpty) 'pickupPhotos': pickupPhotos,
+        if (deliveryPhotos.isNotEmpty) 'deliveryPhotos': deliveryPhotos,
         if (pickup != null) 'pickup': pickup!.toJson(),
         'pickupLabel': pickupLabel,
         'dropoff': dropoff.toJson(),
@@ -334,6 +375,12 @@ class ShippingRequest {
       finalCost: (raw['finalCost'] as num?)?.toDouble(),
       adminNote: raw['adminNote']?.toString() ?? '',
       synced: raw['synced'] == true,
+      service: raw['service']?.toString() ?? '',
+      parcel: raw['parcel'] is Map ? Map<String, dynamic>.from(raw['parcel'] as Map) : null,
+      pickupCode: raw['pickupCode']?.toString() ?? '',
+      deliveryCode: raw['deliveryCode']?.toString() ?? '',
+      pickupPhotos: raw['pickupPhotos'] is List ? [for (final x in raw['pickupPhotos'] as List) x.toString()] : null,
+      deliveryPhotos: raw['deliveryPhotos'] is List ? [for (final x in raw['deliveryPhotos'] as List) x.toString()] : null,
     );
   }
 }

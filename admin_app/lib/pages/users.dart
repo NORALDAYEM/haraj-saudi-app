@@ -110,6 +110,7 @@ class _UsersPageState extends State<UsersPage> {
                       subtitle: Text(
                           [
                             '${u['phone']}',
+                            if (u['premiumId'] is Map) 'ID ${(u['premiumId'] as Map)['id']} ★' else if (u['publicId'] != null) 'ID ${u['publicId']}',
                             '${flagOf(u['country'])} ${u['country'] ?? ''}',
                             if (u['device'] is Map) '${(u['device'] as Map)['brand'] ?? ''} ${(u['device'] as Map)['model'] ?? ''}'.trim(),
                           ].where((e) => e.trim().isNotEmpty).join(' • '),

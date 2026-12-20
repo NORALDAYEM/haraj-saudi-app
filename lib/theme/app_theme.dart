@@ -732,3 +732,21 @@ class SurfaceClip extends StatelessWidget {
     );
   }
 }
+
+
+/// حجم الخط المتكيف مع الشاشة: يصغر قليلاً على الشاشات الضيقة ويكبر على التابلت،
+/// ويحترم تكبير الخط في النظام ضمن حدود آمنة حتى لا تُقص النصوص داخل الأزرار.
+double adaptiveTextScale(MediaQueryData mq, [double userScale = 1]) {
+  final w = mq.size.shortestSide;
+  final screen = w < 330
+      ? 0.86
+      : w < 370
+          ? 0.93
+          : w >= 900
+              ? 1.15
+              : w >= 600
+                  ? 1.08
+                  : 1.0;
+  final system = mq.textScaler.scale(1).clamp(0.85, 1.3).toDouble();
+  return (system * screen * userScale).clamp(0.8, 1.45).toDouble();
+}

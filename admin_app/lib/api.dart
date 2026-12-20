@@ -116,6 +116,28 @@ class AdminApi {
     }
   }
 
+  /// ترجمة رسائل التحقق الإنجليزية الشائعة من السيرفر.
+  static const Map<String, String> _en = {
+    'Invalid price.': 'السعر غير صحيح.',
+    'Invalid duration.': 'المدة غير صحيحة.',
+    'Name is required.': 'الاسم مطلوب.',
+    'Invalid id.': 'المعرّف غير صحيح.',
+    'Invalid type.': 'النوع غير صحيح.',
+    'Invalid status.': 'الحالة غير صحيحة.',
+    'Invalid number.': 'الرقم غير صحيح.',
+    'Invalid role.': 'الدور غير صحيح.',
+    'Invalid final cost.': 'التكلفة النهائية غير صحيحة.',
+    'User not found.': 'المستخدم غير موجود.',
+    'Title is required.': 'العنوان مطلوب.',
+    'At least one #RRGGBB color.': 'اختر لوناً واحداً على الأقل.',
+    'Invalid vehicle type.': 'نوع السيارة غير صحيح.',
+  };
+
+  static String _detail(Map<String, dynamic> data) {
+    final e = data['error']?.toString() ?? '';
+    return _en[e] ?? e;
+  }
+
   static String _message(int status, String? code, Map<String, dynamic> data) {
     switch (code) {
       case 'BAD_CREDENTIALS':
@@ -151,10 +173,29 @@ class AdminApi {
         return 'طلبات كثيرة، انتظر قليلاً.';
       case 'INVALID_CONFIG':
       case 'INVALID_INPUT':
-        return 'بيانات غير صحيحة: ${data['error'] ?? ''}';
+        return 'بيانات غير صحيحة: ${_detail(data)}';
+      case 'MEDIA_REQUIRED':
+        return 'ارفع الصورة أو الملف أولاً ثم احفظ.';
+      case 'ID_TAKEN':
+        return 'هذا الرقم مستخدم لحساب آخر.';
+      case 'ID_NOT_FOR_SALE':
+        return 'هذا الرقم غير متاح.';
+      case 'ALREADY_OWNED':
+        return 'يملكه المستخدم بالفعل.';
+      case 'INSUFFICIENT_COINS':
+        return 'رصيد العملات لا يكفي.';
+      case 'PRICE_RANGE':
+        return 'السعر خارج الحد المسموح.';
+      case 'SESSION_EXPIRED':
+        return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
     }
+    // رسالة السيرفر بالعربية تظهر كما هي.
+    final err = data['error']?.toString() ?? '';
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(err)) return err;
     if (status == 401) return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
     if (status == 403) return 'ليست لديك صلاحية لهذه العملية.';
+    // Render المجاني ينام ثم يستيقظ خلال ثوانٍ.
+    if (status == 502 || status == 503 || status == 504) return 'السيرفر يستيقظ أو مشغول الآن، أعد المحاولة بعد ثوانٍ.';
     if (status >= 500) return 'خطأ في السيرفر، حاول لاحقاً.';
     return 'تعذر إتمام العملية (رمز $status).';
   }

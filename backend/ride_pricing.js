@@ -144,4 +144,87 @@ function duesOf(store, driverId) {
   return d ? d.due : 0;
 }
 
-module.exports = { RIDE_VEHICLES, DEFAULT_RIDE_PRICING, pricingOf, quote, sanitizePricing, recordCommission, duesOf, directKm };
+// ─────────── الخدمات: مشوار، توصيل طرد، نقل عفش وبضائع ───────────
+const RIDE_SERVICES = ['ride', 'parcel', 'transport'];
+const SERVICE_VEHICLES = {
+  ride: ['sedan'],
+  parcel: ['sedan', 'pickup'],
+  transport: ['pickup', 'dyna', 'lorry', 'carCarrier'],
+};
+const PARCEL_CATEGORIES = {
+  documents: 'مستندات وأوراق',
+  electronics: 'أجهزة إلكترونية',
+  clothes: 'ملابس وأقمشة',
+  food: 'أطعمة مغلّفة',
+  gifts: 'هدايا',
+  parts: 'قطع غيار',
+  other: 'أخرى',
+};
+const PARCEL_SIZES = { small: 'صغير حتى 5 كجم', medium: 'متوسط حتى 20 كجم', large: 'كبير حتى 50 كجم' };
+const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
+
+/** نوع الخدمة لطلب قديم أو جديد. */
+function serviceOf(r) {
+  if (r && RIDE_SERVICES.includes(r.service)) return r.service;
+  return r && r.vehicle === 'sedan' ? 'ride' : 'transport';
+}
+
+const mediaList = (raw, max) =>
+  (Array.isArray(raw) ? raw : [])
+    .map((u) => String(u || '').trim())
+    .filter((u) => MEDIA_URL.test(u))
+    .slice(0, max);
+
+const text = (v, max) => String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+
+/** بيانات الطرد: صور إجبارية، إفصاح عن المحتوى، وبيانات المستلم. */
+function sanitizeParcel(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const contents = text(p.contents, 300);
+  if (contents.length < 3) return { error: 'اكتب ما بداخل الطرد بوضوح.', code: 'PARCEL_CONTENTS' };
+  const photos = mediaList(p.photos, 6);
+  if (!photos.length) return { error: 'أضف صورة واحدة على الأقل للطرد.', code: 'PARCEL_PHOTOS' };
+  if (p.declared !== true) return { error: 'أقرّ بأن الطرد لا يحتوي على ممنوعات.', code: 'PARCEL_DECLARATION' };
+  const recipientName = text(p.recipientName, 80);
+  const recipientPhone = text(p.recipientPhone, 20).replace(/[^\d+]/g, '');
+  if (recipientName.length < 2) return { error: 'اكتب اسم المستلم.', code: 'PARCEL_RECIPIENT' };
+  if (!/^\+?\d{7,15}$/.test(recipientPhone)) return { error: 'رقم جوال المستلم غير صحيح.', code: 'PARCEL_RECIPIENT' };
+  const value = Number(p.declaredValue);
+  return {
+    value: {
+      contents,
+      category: PARCEL_CATEGORIES[p.category] ? p.category : 'other',
+      size: PARCEL_SIZES[p.size] ? p.size : 'small',
+      fragile: p.fragile === true,
+      declaredValue: Number.isFinite(value) && value > 0 ? Math.min(Math.round(value), 1000000) : 0,
+      photos,
+      recipientName,
+      recipientPhone,
+      declared: true,
+    },
+  };
+}
+
+/** كود من 4 أرقام للاستلام أو التسليم. */
+function newHandoverCode() {
+  return String(require('crypto').randomInt(1000, 10000));
+}
+
+module.exports = {
+  RIDE_VEHICLES,
+  DEFAULT_RIDE_PRICING,
+  pricingOf,
+  quote,
+  sanitizePricing,
+  recordCommission,
+  duesOf,
+  directKm,
+  RIDE_SERVICES,
+  SERVICE_VEHICLES,
+  PARCEL_CATEGORIES,
+  PARCEL_SIZES,
+  serviceOf,
+  sanitizeParcel,
+  newHandoverCode,
+  mediaList,
+};

@@ -79,6 +79,12 @@ const DEFAULT_COSMETICS = [
   { id: 'cover_snow', type: 'coverEffect', name: 'ثلج الشتاء', price: 800, rarity: 2, colors: ['#FFFFFF', '#E0F2FE'], effect: 'snow' },
   { id: 'cover_bubbles', type: 'coverEffect', name: 'فقاعات', price: 700, rarity: 2, colors: ['#7DD3FC', '#E0F2FE'], effect: 'bubbles' },
 ];
+/** مدة القطعة بالأيام (0 = دائمة): تأثيرات الغلاف والقطع الفاخرة تنتهي ويُجدَّد شراؤها. */
+const defaultDurationDays = (d) => {
+  if (d.type === 'coverEffect') return 30;
+  if ((d.type === 'frame' || d.type === 'nameStyle') && (Number(d.rarity) || 1) >= 4) return 30;
+  return 0;
+};
 // ترقية القطع الافتراضية القديمة إلى الأشكال المتحركة (ما لم تعدّلها الإدارة).
 const LEGACY_EFFECTS = {
   frame_gold: 'glow', frame_diamond: 'glow', frame_royal: 'rainbow',
@@ -97,6 +103,8 @@ function registerExtraRoutes(app, deps) {
     s.items = s.items && typeof s.items === 'object' ? s.items : {};
     s.owned = s.owned && typeof s.owned === 'object' ? s.owned : {};
     s.equipped = s.equipped && typeof s.equipped === 'object' ? s.equipped : {};
+    s.expiry = s.expiry && typeof s.expiry === 'object' ? s.expiry : {};
+    s.purchases = s.purchases && typeof s.purchases === 'object' ? s.purchases : {};
     DEFAULT_COSMETICS.forEach((d, i) => {
       if (!s.items[d.id]) s.items[d.id] = { emoji: '', ...d, imageUrl: '', active: true, order: i + 1 };
     });
@@ -109,6 +117,12 @@ function registerExtraRoutes(app, deps) {
         }
       }
       s.seedVersion = 2;
+    }
+    if ((Number(s.seedVersion) || 1) < 3) {
+      for (const it of Object.values(s.items)) {
+        if (it.durationDays === undefined) it.durationDays = defaultDurationDays(it);
+      }
+      s.seedVersion = 3;
     }
   }
   ensureCosmetics();
@@ -229,7 +243,16 @@ function registerExtraRoutes(app, deps) {
     effect: it.effect || 'none',
     emoji: it.emoji || '',
     imageUrl: it.imageUrl || '',
+    durationDays: Number(it.durationDays) || 0,
   });
+
+  /** يملك القطعة الآن (المؤقتة تنتهي بانتهاء مدتها). */
+  const owns = (uid, id) => {
+    if (!(c.owned[uid] || []).includes(id)) return false;
+    const exp = (c.expiry[uid] || {})[id];
+    return !exp || Date.parse(exp) > Date.now();
+  };
+  const ownedNow = (uid) => (c.owned[uid] || []).filter((id) => owns(uid, id));
 
   /// زخارف المستخدم المجهزة (تظهر في ملفه وبجانب اسمه).
   function cosmeticsOf(uid) {
@@ -237,7 +260,7 @@ function registerExtraRoutes(app, deps) {
     const out = {};
     for (const type of Object.keys(COSMETIC_TYPES)) {
       const it = c.items[eq[type]];
-      if (it && it.active && (c.owned[uid] || []).includes(it.id)) out[type] = itemView(it);
+      if (it && it.active && owns(uid, it.id)) out[type] = itemView(it);
     }
     return out;
   }
@@ -252,7 +275,9 @@ function registerExtraRoutes(app, deps) {
         .filter((it) => it.active)
         .sort((a, b) => a.type.localeCompare(b.type) || b.rarity - a.rarity || b.price - a.price)
         .map(itemView),
-      owned: c.owned[uid] || [],
+      owned: ownedNow(uid),
+      expiry: c.expiry[uid] || {},
+      expired: (c.owned[uid] || []).filter((id) => !owns(uid, id)),
       equipped: c.equipped[uid] || {},
       balance: ledgerFor(uid).balance,
     });
@@ -263,14 +288,29 @@ function registerExtraRoutes(app, deps) {
     const it = c.items[str(req.params.id, 40)];
     if (!it || !it.active) return res.status(404).json({ error: 'Item not found.', code: 'NOT_FOUND' });
     const owned = c.owned[uid] || [];
-    if (owned.includes(it.id)) return res.status(409).json({ error: 'Already owned.', code: 'ALREADY_OWNED' });
-    if (!spend(uid, it.price, `شراء ${it.name} من متجر الزينة`, it.id)) {
+    const days = Number(it.durationDays) || 0;
+    // الدائمة تُشترى مرة واحدة، والمؤقتة يُجدَّد شراؤها فتُضاف مدتها.
+    if (!days && owns(uid, it.id)) return res.status(409).json({ error: 'Already owned.', code: 'ALREADY_OWNED' });
+    if (!spend(uid, it.price, `شراء ${it.name} من متجر الزينة${days ? ` (${days} يوم)` : ''}`, it.id)) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: it.price, balance: ledgerFor(uid).balance });
     }
-    c.owned[uid] = [...owned, it.id];
+    const now = Date.now();
+    if (!owned.includes(it.id)) c.owned[uid] = [...owned, it.id];
+    const exp = { ...(c.expiry[uid] || {}) };
+    if (days) {
+      const from = owns(uid, it.id) && exp[it.id] ? Math.max(now, Date.parse(exp[it.id])) : now;
+      exp[it.id] = new Date(from + days * 86400000).toISOString();
+    } else {
+      delete exp[it.id];
+    }
+    c.expiry[uid] = exp;
+    c.purchases[uid] = [
+      ...(c.purchases[uid] || []),
+      { itemId: it.id, name: it.name, type: it.type, price: it.price, at: new Date(now).toISOString(), expiresAt: exp[it.id] || null },
+    ].slice(-200);
     c.equipped[uid] = { ...(c.equipped[uid] || {}), [it.type]: it.id };
     saveStore(store);
-    res.json({ ok: true, owned: c.owned[uid], equipped: c.equipped[uid], balance: ledgerFor(uid).balance });
+    res.json({ ok: true, owned: ownedNow(uid), expiry: exp, equipped: c.equipped[uid], balance: ledgerFor(uid).balance });
   });
 
   app.post('/api/cosmetics/equip', requireAppKey, requireUser, (req, res) => {
@@ -278,7 +318,7 @@ function registerExtraRoutes(app, deps) {
     const type = COSMETIC_TYPES[req.body && req.body.type] ? req.body.type : null;
     if (!type) return res.status(400).json({ error: 'Invalid type.', code: 'INVALID_INPUT' });
     const id = req.body.id ? str(req.body.id, 40) : null;
-    if (id && (!(c.owned[uid] || []).includes(id) || !c.items[id] || c.items[id].type !== type)) {
+    if (id && (!owns(uid, id) || !c.items[id] || c.items[id].type !== type)) {
       return res.status(403).json({ error: 'Buy it first.', code: 'NOT_OWNED' });
     }
     const eq = { ...(c.equipped[uid] || {}) };
@@ -322,6 +362,11 @@ function registerExtraRoutes(app, deps) {
       next.price = p;
     }
     if (b.rarity !== undefined) next.rarity = Math.max(1, Math.min(5, parseInt(b.rarity, 10) || 1));
+    if (b.durationDays !== undefined) {
+      const d = parseInt(b.durationDays, 10);
+      if (!Number.isInteger(d) || d < 0 || d > 3650) return res.status(400).json({ error: 'Invalid duration.', code: 'INVALID_INPUT' });
+      next.durationDays = d;
+    }
     if (b.colors !== undefined) {
       const cols = Array.isArray(b.colors) ? b.colors.map(String).filter((x) => /^#[0-9a-fA-F]{6}$/.test(x)).slice(0, 6) : [];
       if (!cols.length) return res.status(400).json({ error: 'At least one #RRGGBB color.', code: 'INVALID_INPUT' });
@@ -351,6 +396,71 @@ function registerExtraRoutes(app, deps) {
     audit(req, 'cosmetic.disable', { id });
     saveStore(store);
     res.json({ ok: true });
+  });
+
+  // ─────────────────────────── مشترياتي ───────────────────────────
+  app.get('/api/me/purchases', requireAppKey, requireUser, (req, res) => {
+    const uid = req.user.userId;
+    const now = Date.now();
+    const eq = c.equipped[uid] || {};
+    const exp = c.expiry[uid] || {};
+    const log = c.purchases[uid] || [];
+    const items = [];
+    // القطع المملوكة (الحالية والمنتهية) مع آخر عملية شراء لكل منها.
+    for (const id of c.owned[uid] || []) {
+      const it = c.items[id];
+      if (!it) continue;
+      const last = [...log].reverse().find((x) => x.itemId === id) || null;
+      const expiresAt = exp[id] || null;
+      const active = !expiresAt || Date.parse(expiresAt) > now;
+      items.push({
+        kind: 'cosmetic',
+        id,
+        name: it.name,
+        type: it.type,
+        typeLabel: COSMETIC_TYPES[it.type] || it.type,
+        item: itemView(it),
+        price: last ? last.price : it.price,
+        boughtAt: last ? last.at : null,
+        expiresAt,
+        daysLeft: expiresAt ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 86400000)) : null,
+        active,
+        equipped: eq[it.type] === id && active,
+        renewable: Number(it.durationDays) > 0 && it.active !== false,
+        renewPrice: it.price,
+        durationDays: Number(it.durationDays) || 0,
+      });
+    }
+    // الرقم المميز.
+    const u = store.users[uid] || {};
+    const p = u.premiumId;
+    if (p && p.id) {
+      const active = !p.expiresAt || Date.parse(p.expiresAt) > now;
+      items.push({
+        kind: 'premiumId',
+        id: p.id,
+        name: `الرقم المميز ${p.id}`,
+        type: 'premiumId',
+        typeLabel: 'رقم مميز',
+        tier: p.tier,
+        price: p.price || 0,
+        boughtAt: p.since || null,
+        expiresAt: p.expiresAt || null,
+        daysLeft: p.expiresAt ? Math.max(0, Math.ceil((Date.parse(p.expiresAt) - now) / 86400000)) : null,
+        active,
+        equipped: active,
+        renewable: Boolean(p.expiresAt),
+        renewPrice: p.price || 0,
+      });
+    }
+    items.sort((a, b) => Number(b.active) - Number(a.active) || String(b.boughtAt || '').localeCompare(String(a.boughtAt || '')));
+    const history = [
+      ...log.map((x) => ({ kind: 'cosmetic', ...x })),
+      ...((store.ids && store.ids.sales) || []).filter((x) => x.uid === uid).map((x) => ({ kind: 'premiumId', itemId: x.id, name: `الرقم المميز ${x.id}`, price: x.price, at: x.at })),
+    ]
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+      .slice(0, 100);
+    res.json({ ok: true, items, history, balance: ledgerFor(uid).balance });
   });
 
   return { cosmeticsOf };

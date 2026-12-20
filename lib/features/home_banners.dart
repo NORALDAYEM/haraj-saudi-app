@@ -261,6 +261,7 @@ class CategoryTile extends StatelessWidget {
   final String iconUrl;
   final String shape; // circle | rounded | square
   final bool selected;
+  final bool highlight;
   final VoidCallback onTap;
   /// عرض المربع كاملاً (يتحكم به من الإدارة)؛ الأيقونة والصورة تتكيف معه تلقائياً.
   final double size;
@@ -273,6 +274,7 @@ class CategoryTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.size = 74,
+    this.highlight = false,
   });
 
   @override
@@ -285,54 +287,232 @@ class CategoryTile extends StatelessWidget {
       'square' => BorderRadius.circular(box * 0.1),
       _ => BorderRadius.circular(box * 0.31),
     };
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: size,
-        child: Column(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              width: box,
-              height: box,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                gradient: selected
-                    ? LinearGradient(colors: [p.primaryDark, p.primary])
-                    : LinearGradient(colors: [p.card, Color.lerp(p.card, p.primaryLight, 0.15)!]),
-                border: Border.all(color: selected ? p.primary : p.border, width: selected ? 2 : 1),
-                boxShadow: [
-                  BoxShadow(
-                    color: (selected ? p.primary : Colors.black).withValues(alpha: selected ? 0.35 : 0.06),
-                    blurRadius: selected ? 12 : 6,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+    final accent = highlight && !selected ? p.gold : p.primary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: size,
+          child: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: box,
+                height: box,
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  gradient: selected
+                      ? LinearGradient(colors: [p.primaryDark, p.primary])
+                      : highlight
+                          ? LinearGradient(colors: [Color.lerp(p.card, p.gold, 0.18)!, Color.lerp(p.card, p.gold, 0.35)!])
+                          : LinearGradient(colors: [p.card, Color.lerp(p.card, p.primaryLight, 0.15)!]),
+                  border: Border.all(
+                      color: selected ? p.primary : (highlight ? p.gold : p.border), width: selected || highlight ? 2 : 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: (selected ? p.primary : (highlight ? p.gold : Colors.black))
+                          .withValues(alpha: selected || highlight ? 0.3 : 0.06),
+                      blurRadius: selected ? 12 : 6,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: iconUrl.startsWith('https://')
+                      ? Padding(
+                          padding: EdgeInsets.all(box * 0.12),
+                          child: Image.network(iconUrl,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stack) =>
+                                  Icon(icon, color: selected ? Colors.white : accent, size: iconSize)),
+                        )
+                      : Icon(icon, color: selected ? Colors.white : accent, size: iconSize),
+                ),
               ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: iconUrl.startsWith('https://')
-                    ? Padding(
-                        padding: EdgeInsets.all(box * 0.12),
-                        child: Image.network(iconUrl,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stack) =>
-                                Icon(icon, color: selected ? Colors.white : p.primary, size: iconSize)),
-                      )
-                    : Icon(icon, color: selected ? Colors.white : p.primary, size: iconSize),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-                  color: selected ? p.primary : p.ink,
-                )),
-          ],
+              const SizedBox(height: 5),
+              // اسم القسم كاملاً على سطرين بدل قصه بنقاط.
+              Text(label,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.visible,
+                  softWrap: true,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.15,
+                    fontWeight: selected || highlight ? FontWeight.w900 : FontWeight.w700,
+                    color: selected ? p.primary : (highlight ? Color.lerp(p.gold, p.ink, 0.35) : p.ink),
+                  )),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// عنصر في شريط الأقسام.
+class CategoryEntry {
+  final String id;
+  final String label;
+  final IconData icon;
+  final String iconUrl;
+  final bool highlight;
+  const CategoryEntry({required this.id, required this.label, required this.icon, this.iconUrl = '', this.highlight = false});
+}
+
+/// الأقسام في مستطيل بارز: شريط أفقي سريع، و«عرض الكل» يفتح شبكة كاملة تتكيف مع عرض الشاشة.
+class CategoriesPanel extends StatelessWidget {
+  final String title;
+  final List<CategoryEntry> entries;
+  final String selectedId;
+  final double size;
+  final String shape;
+  final ValueChanged<String> onSelect;
+  const CategoriesPanel({
+    super.key,
+    required this.title,
+    required this.entries,
+    required this.selectedId,
+    required this.onSelect,
+    this.size = 74,
+    this.shape = 'rounded',
+  });
+
+  void _showAll(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        final p = ctx.palette;
+        final width = MediaQuery.of(ctx).size.width;
+        final cols = (width / 96).floor().clamp(3, 8).toInt();
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          maxChildSize: 0.92,
+          builder: (ctx, scroll) => Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.grid_view_rounded, color: p.primary),
+                    const SizedBox(width: 8),
+                    Text('كل $title', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: GridView.builder(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 6,
+                    childAspectRatio: 0.78,
+                  ),
+                  itemCount: entries.length,
+                  itemBuilder: (_, i) {
+                    final e = entries[i];
+                    return CategoryTile(
+                      size: (width - 24) / cols - 6,
+                      label: e.label,
+                      icon: e.icon,
+                      iconUrl: e.iconUrl,
+                      shape: shape,
+                      highlight: e.highlight,
+                      selected: e.id == selectedId,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        onSelect(e.id);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 14, 12, 2),
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [p.card, Color.lerp(p.card, p.primaryLight, 0.12)!],
+        ),
+        border: Border.all(color: p.primary.withValues(alpha: 0.28), width: 1.2),
+        boxShadow: [BoxShadow(color: p.primary.withValues(alpha: 0.12), blurRadius: 18, offset: const Offset(0, 6))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    gradient: LinearGradient(colors: [p.gold, p.primary], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(title, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: () => _showAll(context),
+                  icon: const Icon(Icons.grid_view_rounded, size: 18),
+                  label: const Text('عرض الكل'),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: size * 0.78 + 48,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              itemCount: entries.length,
+              itemBuilder: (_, i) {
+                final e = entries[i];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: CategoryTile(
+                    size: size,
+                    label: e.label,
+                    icon: e.icon,
+                    iconUrl: e.iconUrl,
+                    shape: shape,
+                    highlight: e.highlight,
+                    selected: e.id == selectedId,
+                    onTap: () => onSelect(e.id),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -144,7 +144,15 @@ const ROLE_TEMPLATES = {
 
 const PURCHASE_STATUSES = ['pending', 'accepted', 'rejected', 'cancelled'];
 const SHIPPING_STATUSES = ['pending', 'assigned', 'onTheWay', 'delivered', 'cancelled'];
-const { RIDE_VEHICLES, quote: rideQuote, recordCommission } = require('./ride_pricing');
+const {
+  RIDE_VEHICLES,
+  quote: rideQuote,
+  recordCommission,
+  RIDE_SERVICES,
+  SERVICE_VEHICLES,
+  sanitizeParcel,
+  newHandoverCode,
+} = require('./ride_pricing');
 const appearanceSchema = require('./appearance_schema');
 const VEHICLES = RIDE_VEHICLES;
 const SCHEDULES = ['now', 'today', 'tomorrow'];
@@ -279,6 +287,10 @@ const UI_TEXTS = {
   'login.guest': { label: 'الدخول: زر التصفح كزائر', def: 'تصفح كزائر بدون تسجيل' },
   'chat.placeholder': { label: 'الدردشة: نص خانة الكتابة', def: 'اكتب رسالة...' },
   'support.welcome': { label: 'الدعم: رسالة الترحيب', def: 'كيف نقدر نساعدك؟' },
+  'home.categoriesTitle': { label: 'الرئيسية: عنوان مستطيل الأقسام', def: 'الأقسام' },
+  'home.rideCategory': { label: 'الرئيسية: اسم قسم طلب السيارة', def: 'اطلب سيارة' },
+  'home.rideTitle': { label: 'الرئيسية: عنوان بطاقة طلب السيارة', def: 'اطلب سيارة' },
+  'home.rideSubtitle': { label: 'الرئيسية: وصف بطاقة طلب السيارة', def: 'السعر بالكيلو تلقائياً • يصل لأقرب سائق • الدفع كاش' },
 };
 const UI_SECTIONS = {
   'home.banner': 'الرئيسية: البنر والإعلانات المتحركة',
@@ -290,6 +302,8 @@ const UI_SECTIONS = {
   'chat.location': 'الدردشة: مشاركة الموقع',
   'profile.support': 'الحساب: الدعم الفني',
   'profile.coins': 'الحساب: متجر العملات',
+  'home.rideRequest': 'الرئيسية: بطاقة طلب السيارة (مشوار، طرد، نقل)',
+  'profile.id': 'الحساب: رقم المعرّف (ID) تحت الاسم',
 };
 
 const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
@@ -1023,6 +1037,8 @@ function registerAdminAndRequestRoutes(app, deps) {
       list = list.filter((u) => {
         const phone = String(u.phone || '').replace(/\D/g, '');
         if (digits.length >= 2 && (phone.includes(digits) || (local.length >= 2 && phone.includes(local)))) return true;
+        // البحث برقم المعرّف (ID) العادي أو المميز.
+        if (digits.length >= 1 && (String(u.publicId || '') === digits || String((u.premiumId && u.premiumId.id) || '') === digits)) return true;
         return String(u.userId).toLowerCase().includes(q) || String(u.name || '').toLowerCase().includes(q);
       });
       // الأقرب للبحث أولاً: من يبدأ رقمه أو اسمه بما كُتب.
@@ -1537,6 +1553,15 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!dropoff) return { error: 'Drop-off location is required.' };
     const vehicle = VEHICLES.includes(body.vehicle) ? body.vehicle : null;
     if (!vehicle) return { error: 'Invalid vehicle type.' };
+    // الخدمة: مشوار أو توصيل طرد أو نقل عفش وبضائع (النسخ القديمة تُستنتج من نوع السيارة).
+    const service = RIDE_SERVICES.includes(body.service) ? body.service : vehicle === 'sedan' ? 'ride' : 'transport';
+    if (!SERVICE_VEHICLES[service].includes(vehicle)) return { error: 'هذه السيارة لا تناسب الخدمة المختارة.' };
+    let parcel = null;
+    if (service === 'parcel') {
+      const pr = sanitizeParcel(body.parcel);
+      if (pr.error) return { error: pr.error };
+      parcel = pr.value;
+    }
     // السعر يحسبه السيرفر بالكيلو حسب نوع السيارة (لا يُقبل سعر من التطبيق).
     const listing = body.listingId ? (store.listings || {})[str(body.listingId, 64)] : null;
     const pickup = geo(body.pickup) || (listing && geo(listing.location)) || null;
@@ -1546,7 +1571,14 @@ function registerAdminAndRequestRoutes(app, deps) {
       value: {
         ...base,
         listingId: body.listingId ? str(body.listingId, 64) : null,
-        itemTitle: str(body.itemTitle, 150),
+        itemTitle: str(body.itemTitle, 150) || (parcel ? `طرد: ${parcel.contents.slice(0, 60)}` : ''),
+        service,
+        parcel,
+        // كود الاستلام يعطيه المرسل للسائق، وكود التسليم يعطيه المستلم للسائق عند الوصول.
+        pickupCode: parcel ? newHandoverCode() : null,
+        deliveryCode: parcel ? newHandoverCode() : null,
+        pickupPhotos: [],
+        deliveryPhotos: [],
         vehicle,
         pickup,
         pickupLabel: str(body.pickupLabel, 150),
@@ -1633,9 +1665,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     // من يدير الطلبات يحتاج رقم التواصل للتنسيق؛ المشاهد فقط يراه مُقنَّعاً.
     const full = hasPerm(req.admin, 'users.phone') || hasPerm(req.admin, 'requests.manage');
-    const shown = list.slice(0, 500).map((r) =>
-      full ? r : { ...r, phone: maskPhone(r.phone), contactPhone: r.contactPhone ? maskPhone(r.contactPhone) : r.contactPhone },
-    );
+    // أكواد الاستلام والتسليم سرية بين المرسل والمستلم والسائق، ولا تظهر في لوحة الإدارة.
+    const shown = list.slice(0, 500).map((r) => {
+      const { pickupCode, deliveryCode, ...rest } = r;
+      const out = { ...rest, hasCodes: Boolean(pickupCode || deliveryCode) };
+      if (full) return out;
+      return { ...out, phone: maskPhone(r.phone), contactPhone: r.contactPhone ? maskPhone(r.contactPhone) : r.contactPhone };
+    });
     res.json({ ok: true, total: list.length, requests: shown });
   });
 

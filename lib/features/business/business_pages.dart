@@ -9,6 +9,7 @@ import '../../main.dart';
 import '../chats_page.dart';
 import '../coin_store_page.dart';
 import '../notifications_page.dart';
+import '../rides/parcel_widgets.dart';
 import '../support_page.dart';
 import '../ui_kit.dart';
 import 'partner_state.dart';
@@ -671,13 +672,34 @@ class _JobCard extends StatelessWidget {
               ),
             Row(
               children: [
-                Icon(Icons.inventory_2_rounded, color: p.primary),
+                Icon(serviceIcon(job['service']?.toString() ?? ''), color: p.primary),
                 const SizedBox(width: 8),
                 Expanded(child: Text('${job['itemTitle']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 16))),
                 if (job['fromMeKm'] != null) Text('يبعد ${job['fromMeKm']} كم', style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
               ],
             ),
-            if (photos.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(spacing: 6, runSpacing: 4, children: [
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: Icon(serviceIcon(job['service']?.toString() ?? ''), size: 16),
+                  label: Text(serviceLabel(job['service']?.toString() ?? '')),
+                ),
+                if (job['needsCode'] == true)
+                  const Chip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: Icon(Icons.pin_rounded, size: 16),
+                    label: Text('التسليم بكود وصور'),
+                  ),
+              ]),
+            ),
+            if (job['parcel'] is Map) ...[
+              const SizedBox(height: 8),
+              ParcelSummary(parcel: Map<String, dynamic>.from(job['parcel'] as Map)),
+              NetPhotosRow(title: 'صوري عند الاستلام', urls: [for (final x in (job['pickupPhotos'] as List? ?? const [])) x.toString()]),
+              NetPhotosRow(title: 'صوري عند التسليم', urls: [for (final x in (job['deliveryPhotos'] as List? ?? const [])) x.toString()]),
+            ] else if (photos.isNotEmpty) ...[
               const SizedBox(height: 8),
               SizedBox(
                 height: 80,
@@ -754,6 +776,37 @@ class _MyTripsTab extends StatelessWidget {
   final PartnerState ps;
   const _MyTripsTab({required this.st, required this.ps});
 
+  /// تغيير حالة الرحلة. الطرد يتطلب كود الاستلام/التسليم وصور قبل وبعد التوصيل.
+  Future<void> _advance(BuildContext context, Map<String, dynamic> j, String next) async {
+    final id = j['id'].toString();
+    try {
+      if (j['service'] == 'parcel' || j['needsCode'] == true) {
+        final proof = await showHandoverSheet(context, st, pickup: next == 'onTheWay');
+        if (proof == null || !context.mounted) return;
+        await ps.setJobStatus(id, next, code: proof.code, photos: proof.photos);
+      } else {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(next == 'onTheWay' ? 'تأكيد الاستلام' : 'تأكيد التوصيل'),
+            content: Text(next == 'onTheWay'
+                ? 'هل استلمت العميل أو الحمولة وانطلقت؟'
+                : 'هل وصلت وتم استلام الأجرة كاش (${j['finalCost'] ?? j['estimatedCost'] ?? ''} ر.س)؟'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لا')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('نعم')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        await ps.setJobStatus(id, next);
+      }
+      if (context.mounted) showAppSnack(context, next == 'onTheWay' ? 'تم تأكيد الاستلام ✅' : 'تم التوصيل ✅');
+    } catch (e) {
+      if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -768,15 +821,15 @@ class _MyTripsTab extends StatelessWidget {
             Expanded(
               child: switch (j['status']) {
                 'assigned' => FilledButton.icon(
-                    onPressed: () => ps.setJobStatus(j['id'].toString(), 'onTheWay'),
-                    icon: const Icon(Icons.local_shipping_rounded),
-                    label: const Text('استلمت — في الطريق'),
+                    onPressed: () => _advance(context, j, 'onTheWay'),
+                    icon: Icon(j['service'] == 'parcel' ? Icons.qr_code_2_rounded : Icons.local_shipping_rounded),
+                    label: Text(j['service'] == 'parcel' ? 'استلام الطرد بالكود' : 'استلمت — في الطريق'),
                   ),
                 'onTheWay' => FilledButton.icon(
                     style: FilledButton.styleFrom(backgroundColor: p.success),
-                    onPressed: () => ps.setJobStatus(j['id'].toString(), 'delivered'),
+                    onPressed: () => _advance(context, j, 'delivered'),
                     icon: const Icon(Icons.check_circle_rounded),
-                    label: const Text('تم التوصيل'),
+                    label: Text(j['service'] == 'parcel' ? 'تسليم الطرد بالكود' : 'تم التوصيل'),
                   ),
                 'delivered' => Text('تم التوصيل ✅ • ${j['finalCost'] ?? ''} ر.س',
                     textAlign: TextAlign.center, style: TextStyle(color: p.success, fontWeight: FontWeight.w800)),

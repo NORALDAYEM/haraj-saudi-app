@@ -26,6 +26,7 @@ const { registerMarketplaceRoutes } = require('./marketplace');
 const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
 const { registerCommentRoutes } = require('./comments');
+const { registerIdRoutes } = require('./ids');
 
 const PORT = Number(process.env.PORT) || 3000;
 // مفاتيح PayPal تُقرأ عند كل طلب: من Render أو من صفحة المفاتيح في تطبيق الإدارة.
@@ -227,10 +228,12 @@ storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
 const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi });
 const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi });
+const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges });
 registerSocialRoutes(app, {
   badges,
   extras,
+  ids,
   store,
   saveStore,
   requireAppKey,

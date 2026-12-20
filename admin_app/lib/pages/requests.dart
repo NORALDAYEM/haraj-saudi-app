@@ -18,6 +18,7 @@ const _purchaseStatus = {
   'cancelled': 'ملغي',
 };
 const _vehicles = {
+  'sedan': 'سيارة صغيرة',
   'pickup': 'ونيت',
   'dyna': 'دينا',
   'lorry': 'لوري',
@@ -149,14 +150,21 @@ class _RequestListState extends State<_RequestList> {
                     child: ListTile(
                       leading: CircleAvatar(
                         backgroundColor: _statusColor(status).withValues(alpha: 0.18),
-                        child: Icon(isShip ? Icons.local_shipping_rounded : Icons.shopping_bag_rounded,
+                        child: Icon(
+                            isShip
+                                ? switch (r['service']) {
+                                    'parcel' => Icons.inventory_2_rounded,
+                                    'ride' => Icons.local_taxi_rounded,
+                                    _ => Icons.local_shipping_rounded,
+                                  }
+                                : Icons.shopping_bag_rounded,
                             color: _statusColor(status)),
                       ),
                       title: Text(isShip
                           ? '${_vehicles[r['vehicle']] ?? ''} • ${r['itemTitle'] ?? ''}'
                           : '${r['listingTitle'] ?? ''}'),
                       subtitle: Text(isShip
-                          ? '${r['pickupLabel'] ?? '—'} ← ${_place(r['dropoff'])}\n${r['userName'] ?? ''} ${r['phone'] ?? ''} • ${fmtDate(r['createdAt'])}'
+                          ? '${r['pickupLabel'] ?? '—'} ← ${_place(r['dropoff'])} • ${fmtNum(r['finalCost'] ?? r['estimatedCost'])} ر.س كاش\n${r['userName'] ?? ''} ${r['phone'] ?? ''} • ${fmtDate(r['createdAt'])}'
                           : 'عرض ${fmtNum(r['offerPrice'])} ر.س من ${fmtNum(r['listedPrice'])} • البائع ${r['sellerName'] ?? ''}\n${r['userName'] ?? ''} ${r['phone'] ?? ''} • ${fmtDate(r['createdAt'])}'),
                       isThreeLine: true,
                       trailing: Pill(_labels[status] ?? status, color: _statusColor(status)),
@@ -239,6 +247,44 @@ class _RequestSheetState extends State<_RequestSheet> {
     if (ok && mounted) Navigator.pop(context);
   }
 
+  Widget _photos(String title, Object? raw) {
+    final urls = [for (final x in (raw is List ? raw : const [])) x.toString()];
+    if (urls.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(color: AdminColors.muted)),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 74,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final u in urls)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: InkWell(
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (ctx) => Dialog(child: InteractiveViewer(child: Image.network(u, fit: BoxFit.contain))),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(u, width: 74, height: 74, fit: BoxFit.cover,
+                            errorBuilder: (context, error, stack) => const SizedBox(width: 74, child: Icon(Icons.broken_image_outlined))),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = widget.request;
@@ -261,12 +307,32 @@ class _RequestSheetState extends State<_RequestSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(isShip ? 'طلب عربية شحن' : 'طلب شراء',
+            Text(
+                isShip
+                    ? switch (r['service']) {
+                        'parcel' => 'طلب توصيل طرد',
+                        'ride' => 'طلب مشوار',
+                        _ => 'طلب نقل عفش وبضائع',
+                      }
+                    : 'طلب شراء',
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             row('العميل', '${r['userName'] ?? ''}  ${r['phone'] ?? ''}'),
             if (isShip) ...[
               row('الحمولة', '${r['itemTitle'] ?? ''}'),
+              row('الدفع', 'كاش عند الاستلام • العمولة ${r['commissionPercent'] ?? '—'}%'),
+              if (r['driverName'] != null && '${r['driverName']}'.isNotEmpty) row('السائق', '${r['driverName']} ${r['driverPhone'] ?? ''}'),
+              // الطرد: الإفصاح والصور قبل وبعد التوصيل (أكواد التسليم سرية ولا تظهر للإدارة).
+              if (r['parcel'] is Map) ...[
+                row('محتوى الطرد', '${(r['parcel'] as Map)['contents'] ?? ''}'),
+                row('المستلم', '${(r['parcel'] as Map)['recipientName'] ?? ''} ${(r['parcel'] as Map)['recipientPhone'] ?? ''}'),
+                row('قابل للكسر', (r['parcel'] as Map)['fragile'] == true ? 'نعم' : 'لا'),
+                if (((r['parcel'] as Map)['declaredValue'] as num? ?? 0) > 0)
+                  row('القيمة المعلنة', '${fmtNum((r['parcel'] as Map)['declaredValue'])} ر.س'),
+                _photos('صور الطرد من المرسل', (r['parcel'] as Map)['photos']),
+                _photos('صور السائق عند الاستلام', r['pickupPhotos']),
+                _photos('صور السائق عند التسليم', r['deliveryPhotos']),
+              ],
               row('العربية', _vehicles[r['vehicle']] ?? '${r['vehicle']}'),
               row('الاستلام', '${r['pickupLabel'] ?? '—'}'),
               row('التسليم', _place(r['dropoff'])),

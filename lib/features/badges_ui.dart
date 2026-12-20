@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../main.dart';
 import 'cosmetic_fx.dart';
+import 'ids_store.dart';
 import 'ui_kit.dart';
 
 Color badgeColor(String hex, [Color fallback = const Color(0xFFF5B942)]) {
@@ -279,11 +280,13 @@ class _BadgeMedalState extends State<BadgeMedal> with SingleTickerProviderStateM
               },
             ),
             const SizedBox(height: 4),
-            Text(b.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: context.palette.ink)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(b.name,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: context.palette.ink)),
+            ),
             Text(b.levelName,
                 maxLines: 1, style: TextStyle(fontSize: 10, color: dark, fontWeight: FontWeight.w700)),
           ],
@@ -318,6 +321,87 @@ class BadgesStrip extends StatelessWidget {
             badge: visible[i],
             onTap: () => onTap != null ? onTap!(visible[i]) : showBadgeDetails(context, visible[i]),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// الأوسمة داخل مستطيل مميز: خلفية متدرجة بإطار ذهبي، وعنوان بعدد الأوسمة، والأوسمة داخله.
+class BadgesShowcase extends StatelessWidget {
+  final List<BadgeInfo> badges;
+  final void Function(BadgeInfo)? onTap;
+  final bool showHidden;
+  final EdgeInsetsGeometry margin;
+  const BadgesShowcase({
+    super.key,
+    required this.badges,
+    this.onTap,
+    this.showHidden = false,
+    this.margin = const EdgeInsets.fromLTRB(14, 10, 14, 4),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final visible = badges.where((b) => showHidden || !b.hidden).toList();
+    if (visible.isEmpty) return const SizedBox.shrink();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      margin: margin,
+      padding: const EdgeInsets.all(1.6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(colors: [p.goldLight, p.gold, p.primary, p.gold, p.goldLight]),
+        boxShadow: [
+          BoxShadow(color: p.gold.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6)),
+        ],
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20.5),
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: dark
+                ? const [Color(0xFF1E1B4B), Color(0xFF0F172A)]
+                : [Color.lerp(p.card, p.gold, 0.08)!, Color.lerp(p.card, p.primaryLight, 0.14)!],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(colors: [p.goldLight, p.gold]),
+                    ),
+                    child: const Icon(Icons.military_tech_rounded, color: Colors.white, size: 18),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: p.gold.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: p.gold.withValues(alpha: 0.6)),
+                    ),
+                    child: Text('${visible.length}', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900, fontSize: 12)),
+                  ),
+                  const Spacer(),
+                  Icon(Icons.auto_awesome_rounded, color: p.gold.withValues(alpha: 0.8), size: 18),
+                ],
+              ),
+            ),
+            BadgesStrip(badges: badges, onTap: onTap, showHidden: showHidden),
+          ],
         ),
       ),
     );
@@ -588,16 +672,17 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
     }
   }
 
-  Future<void> _act(CosmeticItem it, {BuildContext? sheet}) async {
+  Future<void> _act(CosmeticItem it, {BuildContext? sheet, bool renew = false}) async {
     final st = widget.st;
-    final owned = st.ownedCosmetics.contains(it.id);
+    final owned = st.ownedCosmetics.contains(it.id) && !renew;
     final equipped = st.myCosmetics[it.type]?.id == it.id;
     if (!owned) {
       final yes = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('شراء «${it.name}»؟'),
-          content: Text('السعر ${it.price} عملة ذهبية، ورصيدك ${st.goldCoins}.'),
+          title: Text(renew ? 'تجديد «${it.name}»؟' : 'شراء «${it.name}»؟'),
+          content: Text('السعر ${it.price} عملة ذهبية، ورصيدك ${st.goldCoins}.'
+              '${it.durationDays > 0 ? '\nالمدة ${it.durationDays} يوم${renew ? ' تُضاف للمدة المتبقية' : ''}، وتجدها في «مشترياتي».' : '\nملكية دائمة.'}'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('شراء')),
@@ -638,6 +723,16 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
               iconTheme: const IconThemeData(color: Colors.white),
               title: const Text('متجر الزينة', style: TextStyle(fontWeight: FontWeight.w900)),
               actions: [
+                IconButton(
+                  tooltip: 'الأرقام المميزة',
+                  onPressed: () => Navigator.push(context, stateRoute(st, () => IdStorePage(st))),
+                  icon: const Icon(Icons.tag_rounded, color: _storeGold),
+                ),
+                IconButton(
+                  tooltip: 'مشترياتي',
+                  onPressed: () => Navigator.push(context, stateRoute(st, () => MyPurchasesPage(st))).then((_) => _load()),
+                  icon: const Icon(Icons.receipt_long_rounded, color: _storeGold),
+                ),
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 12),
                   child: Center(
@@ -869,11 +964,23 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
                       if (animated) _pill('متحرك', Colors.white70, icon: Icons.play_circle_fill_rounded),
                     ],
                   ),
+                  if (it.durationDays > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: owned && st.cosmeticDaysLeft(it.id) != null
+                            ? _pill('متبقي ${st.cosmeticDaysLeft(it.id)} يوم', _storeGold, icon: Icons.timer_outlined)
+                            : _pill('${it.durationDays} يوم', Colors.white70, icon: Icons.timer_outlined),
+                      ),
+                    ),
                   Expanded(child: Center(child: RepaintBoundary(child: _preview(it)))),
-                  Text(it.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 13.5)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(it.name,
+                        maxLines: 1,
+                        style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 13.5)),
+                  ),
                   const SizedBox(height: 8),
                   _actionButton(it, owned: owned, equipped: equipped),
                 ],
@@ -997,8 +1104,30 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
                       style: const TextStyle(color: Colors.white60),
                     ),
                   ),
+                  if (it.durationDays > 0)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        owned && st.cosmeticDaysLeft(it.id) != null
+                            ? 'متبقي ${st.cosmeticDaysLeft(it.id)} يوم، ويمكنك التجديد قبل الانتهاء'
+                            : 'المدة ${it.durationDays} يوم من تاريخ الشراء',
+                        style: const TextStyle(color: _storeGold, fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   const SizedBox(height: 14),
                   _actionButton(it, owned: owned, equipped: equipped, sheet: sheet),
+                  if (owned && it.durationDays > 0) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: _storeGold, side: const BorderSide(color: _storeGold)),
+                        onPressed: _busy == null ? () => _act(it, sheet: sheet, renew: true) : null,
+                        icon: const Icon(Icons.autorenew_rounded),
+                        label: Text('تجديد ${it.durationDays} يوم • ${it.price}'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

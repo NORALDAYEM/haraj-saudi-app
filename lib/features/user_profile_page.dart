@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../main.dart';
 import 'badges_ui.dart';
 import 'cosmetic_fx.dart';
+import 'ids_store.dart';
 import 'report_sheet.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
@@ -54,6 +55,8 @@ class ProfileHero extends StatelessWidget {
   final Widget? nameTrailing;
   /// حجم خط الاسم.
   final double nameSize;
+  /// رقم المعرّف (ID) أسفل الاسم.
+  final Widget? idChip;
 
   const ProfileHero({
     super.key,
@@ -90,6 +93,7 @@ class ProfileHero extends StatelessWidget {
     this.staffTitle = '',
     this.nameTrailing,
     this.nameSize = 19,
+    this.idChip,
   });
 
   @override
@@ -109,7 +113,8 @@ class ProfileHero extends StatelessWidget {
           // الصورة الشخصية تنزل أسفل الغلاف: ثلثاها تقريباً تحت حافة الغلاف.
           height: (coverHeight ?? (compact ? 152 : 192)) +
               avatarRadius * 0.75 +
-              math.max(avatarRadius * 0.55 + 8, 42.0),
+              math.max(avatarRadius * 0.55 + 8, 42.0) +
+              (idChip != null ? 24 : 0),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -184,7 +189,7 @@ class ProfileHero extends StatelessWidget {
                 ),
               PositionedDirectional(
                 start: 18,
-                bottom: 0,
+                bottom: idChip != null ? 24 : 0,
                 child: Stack(
                   children: [
                     // حلقة بيضاء وتوهج ذهبي لإبراز الصورة الشخصية.
@@ -291,6 +296,7 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                         if (nameTrailing != null) ...[const SizedBox(width: 6), nameTrailing!],
                       ],
                     ),
+                    if (idChip != null) Padding(padding: const EdgeInsets.only(top: 4), child: idChip!),
                   ],
                 ),
               ),
@@ -359,17 +365,7 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
           ),
         ),
         if (showBadges && (onBadgeTap != null ? badges.isNotEmpty : badges.any((b) => !b.hidden))) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-            child: Row(
-              children: [
-                Icon(Icons.military_tech_rounded, color: p.gold, size: 20),
-                const SizedBox(width: 6),
-                Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-              ],
-            ),
-          ),
-          BadgesStrip(badges: badges, onTap: onBadgeTap, showHidden: onBadgeTap != null),
+          BadgesShowcase(badges: badges, onTap: onBadgeTap, showHidden: onBadgeTap != null, margin: const EdgeInsets.fromLTRB(14, 0, 14, 6)),
         ],
       ],
     );
@@ -858,6 +854,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 staff: pr?.staff ?? false,
                 cosmetics: pr?.cosmetics ?? const {},
                 badges: pr?.badges ?? const [],
+                idChip: pr?.pid == null ? null : IdChip(pid: pr!.pid!, size: 11.5),
                 onFollowers: pr == null
                     ? null
                     : () => Navigator.push(context,

@@ -220,17 +220,24 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
               value: _needsShipping,
               onChanged: (v) => setState(() => _needsShipping = v),
               title: const Text('أحتاج سيارة لنقل المنتج'),
-              subtitle: const Text('من موقع البائع إلى موقعك'),
+              subtitle: const Text('اختر من عروض النقل: من موقع البائع إلى موقعك'),
               secondary: const Icon(Icons.local_shipping_outlined),
             ),
             if (_needsShipping) ...[
-              VehiclePicker(
-                selected: _vehicle,
-                onChanged: (v) => setState(() => _vehicle = v),
+              // عروض السيارات والنقل مباشرة بأسعار السيرفر (من موقع البائع إلى موقعك).
+              TransportOffers(
+                st: widget.st,
+                pickup: listing.location,
+                dropoff: widget.st.userLocation,
+                vehicles: listing.categoryId == 'cars'
+                    ? const ['carCarrier', 'lorry']
+                    : const ['pickup', 'dyna', 'lorry'],
+                selected: _vehicle.name,
+                onSelect: (v) => setState(() => _vehicle =
+                    VehicleType.values.firstWhere((x) => x.name == v, orElse: () => _vehicle)),
               ),
-              const SizedBox(height: 6),
               Text(
-                'التكلفة التقديرية للشحن: ${formatSar(estimate)}${distanceKm == null ? ' (تُحسب بدقة بعد تحديد موقعك)' : ''}',
+                'التكلفة التقديرية للنقل: ${formatSar(estimate)}${distanceKm == null ? ' (تُحسب بدقة بعد تحديد موقعك)' : ''} • الدفع كاش للسائق',
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
             ],
