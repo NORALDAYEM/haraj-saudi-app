@@ -215,9 +215,16 @@ function registerSocialRoutes(app, deps) {
       ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
+      online: isOnline(u),
+      hideOnline: viewerId === uid ? Boolean(u.hideOnline) : undefined,
       pendingName: viewerId === uid && u.nameRequest && u.nameRequest.status === 'pending' ? u.nameRequest.name : undefined,
       phone: canSeePhone(u, viewerId) ? u.phone : undefined,
     };
+  }
+
+  /** متصل الآن (ما لم يُخفِ المستخدم حالة اتصاله). */
+  function isOnline(u) {
+    return Boolean(u && !u.hideOnline && u.lastSeenAt && Date.now() - Date.parse(u.lastSeenAt) <= 3 * 60 * 1000);
   }
 
   function miniView(uid) {
@@ -232,6 +239,7 @@ function registerSocialRoutes(app, deps) {
       tier: t.tier || 0,
       staff: Boolean(t.staff),
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
+      online: isOnline(u),
     };
   }
 
@@ -273,6 +281,7 @@ function registerSocialRoutes(app, deps) {
         u.nameRequest = { name, fee, status: 'pending', at: new Date().toISOString() };
       }
     }
+    if (body.hideOnline !== undefined) u.hideOnline = body.hideOnline === true;
     if (body.bio !== undefined) u.bio = str(body.bio, 300);
     if (body.city !== undefined) u.city = str(body.city, 60);
     for (const key of ['avatarUrl', 'coverUrl']) {
@@ -288,6 +297,23 @@ function registerSocialRoutes(app, deps) {
     u.updatedAt = new Date().toISOString();
     saveStore(store);
     res.json({ ok: true, profile: profileView(req.user.userId, req.user.userId) });
+  });
+
+  // الأصدقاء: من أتابعهم ومن يتابعونني، المتصلون أولاً.
+  app.get('/api/me/friends', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const following = new Set(followingOf(me));
+    const followers = new Set(followersOf(me));
+    const ids = [...new Set([...following, ...followers])];
+    const friends = ids
+      .map((id) => {
+        const v = miniView(id);
+        if (!v) return null;
+        return { ...v, iFollow: following.has(id), followsMe: followers.has(id), mutual: following.has(id) && followers.has(id) };
+      })
+      .filter(Boolean)
+      .sort((a, b) => Number(b.online) - Number(a.online) || Number(b.mutual) - Number(a.mutual) || a.name.localeCompare(b.name));
+    res.json({ ok: true, friends, online: friends.filter((f) => f.online).length });
   });
 
   app.get('/api/users/:id', requireAppKey, (req, res) => {

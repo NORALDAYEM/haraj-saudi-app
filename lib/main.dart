@@ -2212,7 +2212,27 @@ class HarajState extends ChangeNotifier {
   void _readPendingName(Object? raw) {
     final v = raw is Map ? raw['pendingName']?.toString() : null;
     pendingName = v == null || v.isEmpty ? null : v;
+    if (raw is Map && raw['hideOnline'] is bool) hideOnline = raw['hideOnline'] as bool;
     notifyListeners();
+  }
+
+  /// إخفاء حالة الاتصال (النقطة الخضراء) عن الآخرين.
+  bool hideOnline = false;
+
+  Future<void> setHideOnline(bool hide) async {
+    _requireLiveSession();
+    final data = await api.patch('/api/me/profile', {'hideOnline': hide});
+    _readPendingName(data['profile']);
+  }
+
+  /// الأصدقاء: من أتابعهم ومن يتابعونني، المتصلون أولاً.
+  Future<List<Map<String, dynamic>>> fetchFriends() async {
+    if (!canSyncWithServer) return const [];
+    final data = await api.get('/api/me/friends');
+    return (data['friends'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 
   Future<PublicProfile?> fetchUserProfile(String userId) async {
@@ -3145,71 +3165,186 @@ class _MainShellState extends State<MainShell> {
               ),
             )
           : pages[idx],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: idx,
-        onDestinationSelected: (i) => setState(() => idx = i),
-        destinations: [
-          NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded, color: context.palette.primary),
-              label: widget.st.tx('nav.home', 'الرئيسية')),
-          NavigationDestination(
-              icon: Icon(Icons.gavel_outlined),
-              selectedIcon: Icon(Icons.gavel_rounded, color: context.palette.primary),
-              label: widget.st.tx('nav.auctions', 'المزاد')),
-          NavigationDestination(
-              icon: const _AddNavButton(),
-              selectedIcon: const _AddNavButton(selected: true),
-              label: widget.st.tx('nav.add', 'أضف إعلان')),
-          NavigationDestination(
-              icon: Badge(
-                isLabelVisible: widget.st.unreadChats > 0,
-                label: Text('${widget.st.unreadChats}'),
-                child: const Icon(Icons.chat_bubble_outline_rounded),
-              ),
-              selectedIcon:
-                  Icon(Icons.chat_bubble_rounded, color: context.palette.primary),
-              label: widget.st.tx('nav.chats', 'الرسائل')),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon:
-                  Icon(Icons.person_rounded, color: context.palette.primary),
-              label: widget.st.tx('nav.profile', 'حسابي')),
+      bottomNavigationBar: _LuxNavBar(
+        index: idx,
+        onSelect: (i) => setState(() => idx = i),
+        items: [
+          _NavItem(Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية')),
+          _NavItem(Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد')),
+          _NavItem(Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'), center: true),
+          _NavItem(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
+              badge: widget.st.unreadChats),
+          _NavItem(Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي')),
         ],
       ),
     );
   }
 }
 
-/// زر الإضافة في الشريط السفلي: دائرة زرقاء بارزة.
-class _AddNavButton extends StatelessWidget {
-  final bool selected;
-  const _AddNavButton({this.selected = false});
+class _NavItem {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool center;
+  final int badge;
+  const _NavItem(this.icon, this.selectedIcon, this.label, {this.center = false, this.badge = 0});
+}
+
+/// شريط سفلي فاخر: لوح زجاجي عائم بحافة ذهبية، أيقونات بارزة، وزر إضافة مرتفع.
+class _LuxNavBar extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onSelect;
+  final List<_NavItem> items;
+  const _LuxNavBar({required this.index, required this.onSelect, required this.items});
 
   @override
   Widget build(BuildContext context) {
-    return Transform.translate(
-      offset: const Offset(0, -6),
+    final p = context.palette;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 8),
       child: Container(
-        width: 50,
-        height: 50,
+        height: 70,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1D4ED8)],
+          borderRadius: BorderRadius.circular(26),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [p.surface, Color.lerp(p.surface, p.primary, 0.06)!],
           ),
-          border: Border.all(color: Colors.white, width: 3),
+          border: Border.all(color: p.gold.withValues(alpha: 0.45), width: 1.2),
           boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF2563EB).withValues(alpha: selected ? 0.6 : 0.45),
-              blurRadius: selected ? 18 : 12,
-              offset: const Offset(0, 5),
-            ),
+            BoxShadow(color: p.primaryDark.withValues(alpha: 0.22), blurRadius: 24, offset: const Offset(0, 10)),
+            BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
           ],
         ),
-        child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              Expanded(
+                child: items[i].center
+                    ? _AddNavButton(label: items[i].label, selected: index == i, onTap: () => onSelect(i))
+                    : _LuxNavTile(item: items[i], selected: index == i, onTap: () => onSelect(i)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LuxNavTile extends StatelessWidget {
+  final _NavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+  const _LuxNavTile({required this.item, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final icon = AnimatedContainer(
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutBack,
+      width: selected ? 46 : 38,
+      height: selected ? 34 : 30,
+      transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        gradient: selected
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [p.primaryLight, p.primary, p.primaryDark],
+              )
+            : null,
+        boxShadow: selected
+            ? [BoxShadow(color: p.primary.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 5))]
+            : null,
+        border: selected ? Border.all(color: p.gold.withValues(alpha: 0.7), width: 1) : null,
+      ),
+      child: Icon(selected ? item.selectedIcon : item.icon,
+          size: selected ? 22 : 23, color: selected ? Colors.white : p.muted),
+    );
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          item.badge > 0
+              ? Badge(label: Text('${item.badge}'), backgroundColor: p.danger, child: icon)
+              : icon,
+          const SizedBox(height: 3),
+          Text(
+            item.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
+              color: selected ? p.primary : p.muted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// زر الإضافة في الشريط السفلي: دائرة زرقاء مرتفعة بحلقة ذهبية.
+class _AddNavButton extends StatelessWidget {
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+  const _AddNavButton({required this.label, required this.onTap, this.selected = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Transform.translate(
+            offset: const Offset(0, -14),
+            child: Container(
+              width: 58,
+              height: 58,
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [p.goldLight, p.gold, p.goldLight]),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF2563EB).withValues(alpha: selected ? 0.6 : 0.45),
+                    blurRadius: selected ? 20 : 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Container(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF7DB8FF), Color(0xFF2563EB), Color(0xFF1E3A8A)],
+                  ),
+                ),
+                child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
+              ),
+            ),
+          ),
+          Transform.translate(
+            offset: const Offset(0, -10),
+            child: Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selected ? p.primary : p.muted)),
+          ),
+        ],
       ),
     );
   }

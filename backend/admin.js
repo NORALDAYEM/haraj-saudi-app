@@ -452,6 +452,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (user.banned) {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
     }
+    // حالة الاتصال: آخر نشاط (في الذاكرة، يُحفظ مع أول عملية حفظ).
+    user.lastSeenAt = new Date().toISOString();
     req.user = user;
     return next();
   }

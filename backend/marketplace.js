@@ -549,6 +549,12 @@ function registerMarketplaceRoutes(app, deps) {
       listingTitle: listing ? listing.title : t.listingTitle,
       imageUrl: listing ? listing.imageUrl : '',
       otherName: (store.users[other] && store.users[other].name) || 'مستخدم حراج',
+      otherId: other,
+      otherAvatar: (store.users[other] && store.users[other].avatarUrl) || '',
+      otherOnline: (() => {
+        const o = store.users[other];
+        return Boolean(o && !o.hideOnline && o.lastSeenAt && Date.now() - Date.parse(o.lastSeenAt) <= 3 * 60 * 1000);
+      })(),
       iAmSeller: me === t.sellerId,
       listingActive: Boolean(listing && isLive(listing)),
       listingStatus: listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',

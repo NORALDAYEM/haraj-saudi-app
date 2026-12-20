@@ -238,3 +238,19 @@ test('voice notes upload: m4a only', async () => {
   const res = await fetch(`${base}/api/media/${ok.id}`);
   assert.equal(res.headers.get('content-type'), 'audio/mp4');
 });
+
+test('friends list shows who is online and users can hide their online status', async () => {
+  // b يتابع a من الاختبار السابق؛ a يتابع b هنا.
+  await call('POST', `/api/users/${b.userId}/follow`, {}, a.token);
+  await call('GET', '/api/me/profile', undefined, b.token); // نشاط حديث لـ b
+  const fr = await call('GET', '/api/me/friends', undefined, a.token);
+  assert.equal(fr.status, 200);
+  const nb = fr.data.friends.find((f) => f.id === b.userId);
+  assert.equal(nb.online, true);
+  assert.equal(nb.mutual, true);
+  const hide = await call('PATCH', '/api/me/profile', { hideOnline: true }, b.token);
+  assert.equal(hide.data.profile.hideOnline, true);
+  const fr2 = await call('GET', '/api/me/friends', undefined, a.token);
+  assert.equal(fr2.data.friends.find((f) => f.id === b.userId).online, false);
+  await call('PATCH', '/api/me/profile', { hideOnline: false }, b.token);
+});

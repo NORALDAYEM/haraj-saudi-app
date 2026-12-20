@@ -111,16 +111,23 @@ class ProfileHero extends StatelessWidget {
                 ),
               ),
               if (onEditCover != null)
-                PositionedDirectional(
-                  top: MediaQuery.of(context).padding.top + 10,
-                  end: 12,
-                  child: GlassBox(
-                    radius: 18,
-                    opacity: 0.22,
-                    child: IconButton(
-                      tooltip: 'تغيير صورة الغلاف',
-                      onPressed: onEditCover,
-                      icon: const Icon(Icons.photo_camera_back_outlined, color: Colors.white),
+                // قلم صغير أعلى يسار الغلاف لتغيير الصورة.
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 8,
+                  left: 12,
+                  child: Tooltip(
+                    message: 'تغيير صورة الغلاف',
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      shape: CircleBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.6))),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onEditCover,
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(Icons.edit_rounded, color: Colors.white, size: 15),
+                        ),
+                      ),
                     ),
                   ),
                 ),
