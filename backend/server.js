@@ -1418,6 +1418,21 @@ function applyLoadedStore(loaded) {
   if (!store.admins || Object.keys(store.admins).length === 0) store.admins = prev.admins || {};
 }
 
+/**
+ * منشّط داخلي: خطة Render المجانية تُنيم السيرفر بعد 15 دقيقة بلا طلبات.
+ * السيرفر يطلب رابطه العام كل 10 دقائق فيبقى نشطاً طوال اليوم (يمكن إيقافه بـ KEEP_ALIVE=false).
+ */
+function startKeepAlive() {
+  const base = String(process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+  if (!base || process.env.KEEP_ALIVE === 'false') return;
+  const ping = () =>
+    fetch(`${base}/health`, { signal: AbortSignal.timeout(20000) }).catch((e) =>
+      console.warn('keep-alive ping failed:', e && e.message),
+    );
+  setInterval(ping, 10 * 60 * 1000).unref();
+  console.log(`keep-alive: pinging ${base}/health every 10 minutes`);
+}
+
 /** يحمّل البيانات من القاعدة المجانية (إن وُجدت) ويستبدل محتوى الذاكرة بها. */
 async function initStorage() {
   const loaded = await storage.init({ databaseUrl: process.env.DATABASE_URL, dataFilePath: DATA_FILE_PATH });
@@ -1434,6 +1449,7 @@ if (require.main === module) {
       const server = app.listen(PORT, () => {
         console.log(`Haraj backend listening on port ${PORT} (storage: ${db ? 'postgres' : 'file'}, paypal: ${paypalModeNow()})`);
       });
+      startKeepAlive();
       const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
       process.on('SIGTERM', shutdown);
       process.on('SIGINT', shutdown);
