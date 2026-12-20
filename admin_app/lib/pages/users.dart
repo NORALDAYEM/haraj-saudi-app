@@ -598,3 +598,91 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
     );
   }
 }
+
+/// طلبات تغيير الأسماء: لا يتغير اسم أي مستخدم إلا بعد الموافقة هنا.
+class NameRequestsPage extends StatelessWidget {
+  final AdminSession session;
+  const NameRequestsPage({super.key, required this.session});
+
+  Future<void> _decide(BuildContext context, Map<String, dynamic> r, bool approve, VoidCallback reload) async {
+    String note = '';
+    if (!approve) {
+      final ctrl = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('رفض الاسم'),
+          content: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'السبب (يصل للمستخدم)')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفض')),
+          ],
+        ),
+      );
+      note = ctrl.text.trim();
+      ctrl.dispose();
+      if (ok != true || !context.mounted) return;
+    }
+    final done = await runAction(
+      context,
+      session,
+      () => session.api.post('/api/admin/users/${r['userId']}/name-request', {'approve': approve, 'note': note}),
+      success: approve ? 'تم اعتماد الاسم' : 'تم رفض الاسم واسترداد الرسوم',
+    );
+    if (done) reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/name-requests'),
+      builder: (context, d, reload) {
+        final list = asMapList(d['requests']);
+        if (list.isEmpty) return const EmptyView('لا توجد طلبات تغيير أسماء', icon: Icons.badge_outlined);
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: list.length,
+          itemBuilder: (_, i) {
+            final r = list[i];
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('«${r['currentName']}» ← «${r['name']}»',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    const SizedBox(height: 4),
+                    Text('${r['phone'] ?? ''}  •  ${fmtDate(r['at'])}', textDirection: TextDirection.ltr,
+                        style: const TextStyle(color: AdminColors.muted)),
+                    if ((r['fee'] as num? ?? 0) > 0) Text('الرسوم المدفوعة: ${r['fee']} قطعة', style: const TextStyle(color: AdminColors.gold)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => _decide(context, r, true, reload),
+                            child: const Text('اعتماد'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),
+                            onPressed: () => _decide(context, r, false, reload),
+                            child: const Text('رفض'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}

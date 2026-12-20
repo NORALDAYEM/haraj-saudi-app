@@ -31,6 +31,8 @@ final _sections = <_ModSection>[
       (st, _) => SupportQueuePage(st)),
   _ModSection('users.view', Icons.people_alt_rounded, 'المستخدمون', 'بحث وعرض البيانات والحظر',
       (st, perms) => UsersModPage(st, canBan: perms.contains('users.ban'))),
+  _ModSection('users.ban', Icons.badge_rounded, 'طلبات تغيير الأسماء', 'لا يتغير أي اسم إلا بموافقتك',
+      (st, _) => NameRequestsModPage(st)),
   _ModSection('reports.manage', Icons.flag_rounded, 'البلاغات والشكاوى', 'إعلانات مزيفة ومستخدمون مخالفون',
       (st, _) => ReportsModPage(st)),
   _ModSection('listings.manage', Icons.storefront_rounded, 'الإعلانات', 'إخفاء وإظهار الإعلانات المخالفة',
@@ -1273,6 +1275,62 @@ class _StatsModPageState extends State<StatsModPage> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+// ─────────────────────────── طلبات تغيير الأسماء ───────────────────────────
+
+class NameRequestsModPage extends StatelessWidget {
+  final HarajState st;
+  const NameRequestsModPage(this.st, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return _ModList(
+      st: st,
+      title: 'طلبات تغيير الأسماء',
+      listKey: 'requests',
+      path: (_, __) => '/api/admin/name-requests',
+      itemBuilder: (context, r, reload) {
+        Future<void> decide(bool approve) async {
+          String note = '';
+          if (!approve) {
+            final t = await _askText(context, 'سبب رفض الاسم', hint: 'يصل للمستخدم');
+            if (t == null || !context.mounted) return;
+            note = t;
+          }
+          await _run(context,
+              () => st.api.post('/api/admin/users/${r['userId']}/name-request', {'approve': approve, 'note': note}),
+              approve ? 'تم اعتماد الاسم' : 'تم رفض الاسم واسترداد الرسوم');
+          reload();
+        }
+
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('«${r['currentName']}» ← «${r['name']}»', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                Text(_shortDate(r['at']), style: TextStyle(fontSize: 12, color: p.muted)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: FilledButton(onPressed: () => decide(true), child: const Text('اعتماد'))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                          onPressed: () => decide(false), child: Text('رفض', style: TextStyle(color: p.danger))),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

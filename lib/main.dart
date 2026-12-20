@@ -2137,8 +2137,10 @@ class HarajState extends ChangeNotifier {
   Future<void> fetchMyProfile() async {
     if (!canSyncWithServer) return;
     try {
-      final p = PublicProfile.fromJson((await api.get('/api/me/profile'))['profile']);
+      final raw = (await api.get('/api/me/profile'))['profile'];
+      final p = PublicProfile.fromJson(raw);
       if (p != null) _applyMyProfile(p);
+      _readPendingName(raw);
     } on ApiException catch (e) {
       _handleSessionError(e);
     } catch (_) {}
@@ -2201,6 +2203,16 @@ class HarajState extends ChangeNotifier {
     });
     final p = PublicProfile.fromJson(data['profile']);
     if (p != null) _applyMyProfile(p);
+    _readPendingName(data['profile']);
+  }
+
+  /// اسم جديد طلبه المستخدم ولم تعتمده الإدارة بعد.
+  String? pendingName;
+
+  void _readPendingName(Object? raw) {
+    final v = raw is Map ? raw['pendingName']?.toString() : null;
+    pendingName = v == null || v.isEmpty ? null : v;
+    notifyListeners();
   }
 
   Future<PublicProfile?> fetchUserProfile(String userId) async {
@@ -2698,6 +2710,7 @@ class HarajState extends ChangeNotifier {
 
   void logout() {
     moderator = null;
+    pendingName = null;
     isLoggedIn = false;
     isGuest = false;
     phoneVerified = false;

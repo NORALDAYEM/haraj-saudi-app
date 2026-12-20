@@ -71,7 +71,9 @@ test('profiles: edit name, bio, avatar and cover', async () => {
     a.token,
   );
   assert.equal(ok.status, 200);
-  assert.equal(ok.data.profile.name, 'سلمان العتيبي');
+  // تغيير الاسم ينتظر موافقة الإدارة.
+  assert.equal(ok.data.profile.name, 'سلمان');
+  assert.equal(ok.data.profile.pendingName, 'سلمان العتيبي');
   assert.equal(ok.data.profile.isMe, true);
   const pub = await call('GET', `/api/users/${a.userId}`);
   assert.equal(pub.data.profile.bio, 'معارض سيارات');

@@ -355,6 +355,7 @@ final List<_Section> _sections = [
   _Section('المواقع المباشرة', Icons.my_location_rounded, 'users.view', (s) => LiveLocationsPage(session: s), 'الدعم والمراقبة'),
   _Section('مراقبة الدردشات', Icons.forum_rounded, 'chats.monitor', (s) => ChatMonitorPage(session: s), 'الدعم والمراقبة'),
   _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s), 'السوق والعمليات'),
+  _Section('طلبات تغيير الأسماء', Icons.badge_rounded, 'users.ban', (s) => NameRequestsPage(session: s), 'السوق والعمليات'),
   _Section('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
       (s) => ListingsPage(session: s), 'السوق والعمليات'),
   _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',

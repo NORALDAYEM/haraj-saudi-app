@@ -140,7 +140,20 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(controller: nameCtrl, maxLength: 40, decoration: const InputDecoration(labelText: 'الاسم')),
+          TextField(
+            controller: nameCtrl,
+            maxLength: 40,
+            decoration: InputDecoration(
+              labelText: 'الاسم',
+              helperText: st.liveMode ? 'تغيير الاسم لا يُعتمد إلا بعد موافقة الإدارة' : null,
+            ),
+          ),
+          if (st.pendingName != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('بانتظار الموافقة: «${st.pendingName}»',
+                  style: TextStyle(color: ctx.palette.gold, fontWeight: FontWeight.w700)),
+            ),
           TextField(
             controller: bioCtrl,
             maxLength: 300,
@@ -156,14 +169,21 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
       ],
     ),
   );
-  final name = nameCtrl.text;
+  final name = nameCtrl.text.trim();
   final bio = bioCtrl.text;
   nameCtrl.dispose();
   bioCtrl.dispose();
   if (ok != true || !context.mounted) return;
+  final nameChanged = name != st.userName.trim();
   try {
-    await st.updateMyProfile(name: name, bio: bio);
-    if (context.mounted) showAppSnack(context, 'تم حفظ ملفك الشخصي');
+    await st.updateMyProfile(name: nameChanged ? name : null, bio: bio);
+    if (context.mounted) {
+      showAppSnack(
+          context,
+          nameChanged && st.liveMode
+              ? 'تم إرسال طلب تغيير الاسم للإدارة، وسيصلك إشعار بعد المراجعة'
+              : 'تم حفظ ملفك الشخصي');
+    }
   } catch (e) {
     if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
   }
@@ -235,16 +255,28 @@ class ProfilePage extends StatelessWidget {
                   ? null
                   : () => Navigator.push(context,
                       stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: false))),
-              actions: [
-                if (!st.isGuest)
-                  FilledButton.tonalIcon(
-                    onPressed: () => editProfileInfo(context, st),
-                    icon: const Icon(Icons.edit_rounded, size: 18),
-                    label: const Text('تعديل'),
-                  ),
-              ],
             ),
           ),
+          if (st.pendingName != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: p.gold.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.hourglass_top_rounded, color: p.gold, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('طلب تغيير الاسم إلى «${st.pendingName}» بانتظار موافقة الإدارة')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             sliver: SliverList.list(
