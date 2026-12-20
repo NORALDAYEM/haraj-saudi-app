@@ -3608,53 +3608,9 @@ class HomePage extends StatelessWidget {
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark,
           flexibleSpace: const GlassBar(),
-          title: Row(
-            children: [
-              InkWell(
-                onTap: onOpenProfile,
-                borderRadius: BorderRadius.circular(30),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TierAvatar(
-                          source: st.avatarSource,
-                          name: st.userName,
-                          radius: 18,
-                          tier: st.myTier,
-                          staff: st.myStaff,
-                          verified: st.kycStatus == KycStatus.verified),
-                      const SizedBox(width: 8),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('أهلاً بك', style: TextStyle(color: context.palette.muted, fontSize: 11)),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 140),
-                            child: Text(
-                              st.isGuest ? 'زائر' : st.userName,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: context.palette.ink, fontWeight: FontWeight.w800, fontSize: 15),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              NotificationBell(st, color: const Color(0xFFF5B942)),
-              const SizedBox(width: 2),
-              CoinsPill(
-                st: st,
-                onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
-              ),
-            ],
-          ),
+          // شريط علوي فاخر ثابت: يمتد قليلاً أعلى وأسفل دائرة الصورة الشخصية،
+          // وفيه الاسم والجرس والمحفظة، مع شارة التوثيق على الصورة.
+          title: _HomeTopPill(st: st, onOpenProfile: onOpenProfile),
         ),
         SliverToBoxAdapter(
           child: Container(
@@ -5242,6 +5198,83 @@ class _PartnerJoinStrip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+class _HomeTopPill extends StatelessWidget {
+  final HarajState st;
+  final VoidCallback? onOpenProfile;
+  const _HomeTopPill({required this.st, this.onOpenProfile});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    const r = 21.0;
+    return Container(
+      height: r * 2 + 8,
+      padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(r + 4),
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [p.primaryDark, p.primary, Color.lerp(p.primary, p.primaryLight, 0.5)!],
+        ),
+        border: Border.all(color: p.gold.withValues(alpha: 0.8), width: 1.3),
+        boxShadow: [
+          BoxShadow(color: p.primaryDark.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6)),
+        ],
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: onOpenProfile,
+            customBorder: const CircleBorder(),
+            child: Container(
+              padding: const EdgeInsets.all(1.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.6), blurRadius: 8)],
+              ),
+              child: TierAvatar(
+                source: st.avatarSource,
+                name: st.userName,
+                radius: r - 1.5,
+                tier: st.myTier,
+                staff: st.myStaff,
+                verified: st.kycStatus == KycStatus.verified,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: InkWell(
+              onTap: onOpenProfile,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  Text(
+                    st.isGuest ? 'زائر' : st.userName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          NotificationBell(st, color: const Color(0xFFF5B942)),
+          CoinsPill(
+            st: st,
+            onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+          ),
+        ],
       ),
     );
   }
