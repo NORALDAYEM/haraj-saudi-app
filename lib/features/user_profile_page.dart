@@ -46,6 +46,8 @@ class ProfileHero extends StatelessWidget {
   final double statsScale;
   /// علم دولة صاحب الحساب (رمز صغير بجوار الاسم).
   final String flag;
+  /// عنصر يظهر في طرف سطر الاسم (مثل رصيد المحفظة).
+  final Widget? nameTrailing;
 
   const ProfileHero({
     super.key,
@@ -79,6 +81,7 @@ class ProfileHero extends StatelessWidget {
     this.avatarRadius = 46,
     this.statsScale = 1,
     this.flag = '',
+    this.nameTrailing,
   });
 
   @override
@@ -104,7 +107,8 @@ class ProfileHero extends StatelessWidget {
                 top: 0,
                 left: 0,
                 right: 0,
-                height: coverHeight ?? (compact ? 152 : 192),
+                // الغلاف ينزل حتى ثلاثة أرباع الصورة الشخصية تقريباً.
+                height: (coverHeight ?? (compact ? 152 : 192)) + avatarRadius * 0.75,
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
                   child: Stack(
@@ -207,6 +211,7 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
               Row(
                 children: [
                   Flexible(
+                    flex: 5,
                     child: StyledName(
                         name: name,
                         style: cosmetics['nameStyle'],
@@ -239,6 +244,10 @@ if (onEditProfile != null) ...[
     ),
   ),
 ],
+                  if (nameTrailing != null) ...[
+                    const Spacer(),
+                    nameTrailing!,
+                  ],
                 ],
               ),
               if (bio.isNotEmpty) ...[
@@ -249,7 +258,7 @@ if (onEditProfile != null) ...[
               // مستطيل الإحصاءات: صغير وبارز (خلفية داكنة بإطار ذهبي)، وكل رقم قابل للضغط.
               Center(
                 child: FractionallySizedBox(
-                widthFactor: (0.92 * statsScale).clamp(0.6, 1.0),
+                widthFactor: (0.84 * statsScale).clamp(0.55, 1.0),
                 child: MediaQuery(
                 data: MediaQuery.of(context).copyWith(
                     textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * statsScale.clamp(0.8, 1.2))),
@@ -263,7 +272,7 @@ if (onEditProfile != null) ...[
                   ],
                 ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
