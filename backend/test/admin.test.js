@@ -371,3 +371,42 @@ test('supervisors sign in from the user app with moderation rights only; top adm
   const full = await (await call('POST', '/api/admin/login', { username: 'mod1', password: 'Moderator#2026' })).json();
   assert.ok(full.admin.permissions.includes('settings.edit'));
 });
+
+test('regular users promoted to moderators use their own account with granted permissions only', async () => {
+  const ownerLogin = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'N3wPass!' })).json();
+  const owner = { Authorization: `Bearer ${ownerLogin.token}` };
+  const mod = await loginUser('+966512340001');
+  const other = await loginUser('+966512340002');
+  const modAuth = { Authorization: `Bearer ${mod.token}` };
+
+  // قبل الترقية لا يملك المستخدم أي وصول.
+  assert.equal((await call('GET', '/api/admin/me', undefined, modAuth)).status, 401);
+
+  const cat = await (await call('GET', '/api/admin/moderators', undefined, owner)).json();
+  assert.ok(cat.grantable.some((g) => g.key === 'support.chat'));
+  assert.ok(!cat.grantable.some((g) => g.key === 'admins.manage'));
+
+  const up = await call('PUT', `/api/admin/users/${mod.userId}/moderator`,
+    { title: 'مشرف دعم', permissions: ['support.chat', 'users.view', 'users.ban', 'admins.manage', 'settings.edit'] }, owner);
+  assert.equal(up.status, 200);
+  const upBody = await up.json();
+  assert.deepEqual(upBody.user.moderator.permissions, ['support.chat', 'users.view', 'users.ban']);
+
+  const me = await (await call('GET', '/api/admin/me', undefined, modAuth)).json();
+  assert.equal(me.admin.roleLabel, 'مشرف دعم');
+  assert.equal(me.admin.staffUser, true);
+  assert.equal((await call('GET', '/api/admin/support', undefined, modAuth)).status, 200);
+  assert.equal((await call('GET', '/api/admin/audit', undefined, modAuth)).status, 403);
+  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: true }, modAuth)).status, 403);
+  // لا يستطيع ترقية غيره.
+  assert.equal((await call('PUT', `/api/admin/users/${other.userId}/moderator`, { permissions: ['users.view'] }, modAuth)).status, 403);
+
+  // الحظر مسموح على المستخدمين العاديين فقط.
+  assert.equal((await call('POST', `/api/admin/users/${other.userId}/ban`, { banned: true, reason: 'احتيال' }, modAuth)).status, 200);
+  await call('POST', `/api/admin/users/${other.userId}/ban`, { banned: false }, modAuth);
+  assert.equal((await call('POST', `/api/admin/users/${mod.userId}/ban`, { banned: true }, modAuth)).status, 403);
+
+  // إلغاء الترقية يغلق الوصول فوراً.
+  await call('PUT', `/api/admin/users/${mod.userId}/moderator`, { active: false }, owner);
+  assert.equal((await call('GET', '/api/admin/me', undefined, modAuth)).status, 401);
+});

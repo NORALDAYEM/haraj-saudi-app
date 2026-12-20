@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:haraj_admin/session.dart';
 import 'package:haraj_saudi_app/features/business/partner_state.dart';
 import 'package:haraj_saudi_app/main.dart';
 
@@ -17,10 +16,12 @@ void main() {
     expect(ps.sections, ['كنب', 'غرف نوم']);
   });
 
-  test('جلسة المشرفين منفصلة عن جلسة الإدارة العليا', () {
-    final staff = AdminSession(staffPortal: true);
-    final top = AdminSession();
-    expect(staff.staffPortal, isTrue);
-    expect(top.staffPortal, isFalse);
+  test('المستخدم العادي يصبح مشرفاً عند منحه صلاحيات', () {
+    final st = HarajState();
+    expect(st.isModerator, isFalse);
+    st.moderator = {'title': 'مشرف دعم', 'permissions': ['support.chat']};
+    expect(st.isModerator, isTrue);
+    st.moderator = null;
+    expect(st.isModerator, isFalse);
   });
 }

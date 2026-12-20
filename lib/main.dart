@@ -5,8 +5,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:haraj_admin/main.dart' show AdminPortal, kDefaultBackendUrl;
-import 'package:haraj_admin/session.dart' show AdminSession;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'auth/phone_auth_pages.dart';
@@ -21,6 +19,7 @@ import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
 import 'features/badges_ui.dart';
+import 'features/business/business_pages.dart';
 import 'features/home_banners.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
@@ -70,10 +69,6 @@ Future<void> main() async {
   final state = HarajState();
   await state.attachStore(store);
   await LocalNotify.instance.init();
-  // المشرفون يدخلون من تطبيق المستخدمين بصلاحيات الإشراف فقط؛ الإدارة العليا من تطبيق الإدارة.
-  final staff = AdminSession(defaultBaseUrl: kDefaultBackendUrl, staffPortal: true);
-  await staff.restore();
-  state.staffLogin = (ctx) => Navigator.push(ctx, MaterialPageRoute(builder: (_) => AdminPortal(session: staff)));
   LocalNotify.instance.onTap = (_) {
     final nav = appNavigatorKey.currentState;
     if (nav != null && state.isLoggedIn) {
@@ -1036,6 +1031,10 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// إن رقّت الإدارة العليا هذا المستخدم لمشرف: المسمى والصلاحيات الممنوحة.
+  Map<String, dynamic>? moderator;
+  bool get isModerator => moderator != null;
+
   Future<void> _fetchAuthStatus() async {
     try {
       final data = await api.get('/api/auth/me');
@@ -1043,6 +1042,9 @@ class HarajState extends ChangeNotifier {
       if (u is Map) {
         hasPassword = u['hasPassword'] == true;
         _passwordKnown = true;
+        final m = u['moderator'];
+        moderator = m is Map && m['active'] != false ? Map<String, dynamic>.from(m) : null;
+        notifyListeners();
       }
     } catch (_) {
       // تبقى الحالة كما هي، ولا نجبر المستخدم على شيء.
@@ -2695,6 +2697,7 @@ class HarajState extends ChangeNotifier {
   }
 
   void logout() {
+    moderator = null;
     isLoggedIn = false;
     isGuest = false;
     phoneVerified = false;
@@ -3603,6 +3606,8 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
+        if (st.shows('home.partners'))
+          SliverToBoxAdapter(child: _PartnerJoinStrip(st: st)),
         if (st.shows('home.categories'))
         SliverToBoxAdapter(
           child: SizedBox(
@@ -4945,6 +4950,56 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
             ),
           ),
       ],
+    );
+  }
+}
+
+
+/// خيار صغير في الرئيسية للتقديم كشريك: سائق، تاجر، معرض، مكتب عقار، فندق...
+class _PartnerJoinStrip extends StatelessWidget {
+  final HarajState st;
+  const _PartnerJoinStrip({required this.st});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
+      child: Material(
+        color: p.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            if (st.isGuest || !st.liveMode) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('سجّل الدخول برقم جوالك أولاً ثم قدّم كشريك.')),
+              );
+              return;
+            }
+            Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              children: [
+                Icon(Icons.handshake_rounded, color: p.gold, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    st.tx('home.partnersCta', 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink),
+                  ),
+                ),
+                Text('قدّم الآن', style: TextStyle(fontSize: 12, color: p.primary, fontWeight: FontWeight.w900)),
+                Icon(Icons.chevron_left_rounded, color: p.primary, size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

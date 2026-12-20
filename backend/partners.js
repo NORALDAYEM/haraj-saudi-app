@@ -449,9 +449,9 @@ function registerPartnerRoutes(app, deps) {
     p.reviewedBy = req.admin.username;
     if (status !== 'approved') p.online = false;
     const msg = {
-      approved: ['تم اعتماد حسابك في حراج أعمال ✅', 'يمكنك الآن البدء باستقبال الطلبات والبيع.'],
+      approved: ['تم اعتماد حساب الأعمال ✅', 'يمكنك الآن البدء باستقبال الطلبات والبيع.'],
       rejected: ['تعذر اعتماد حسابك', p.note || 'راجع المستندات وأعد الإرسال.'],
-      suspended: ['تم إيقاف حسابك في حراج أعمال', p.note || 'تواصل مع الدعم.'],
+      suspended: ['تم إيقاف حساب الأعمال', p.note || 'تواصل مع الدعم.'],
       pending: ['حسابك قيد المراجعة', ''],
     }[status];
     notify({ title: msg[0], body: msg[1], audience: p.userId, kind: 'partner' });

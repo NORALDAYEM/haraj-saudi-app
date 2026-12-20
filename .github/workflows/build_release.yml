@@ -220,16 +220,11 @@ jobs:
       - name: Rename admin APK
         run: cp admin_app/build/app/outputs/flutter-apk/app-release.apk haraj-admin.apk
 
-      - name: Upload admin APK artifact
+      # تطبيق الإدارة لا يُنشر في صفحة الإصدارات العامة أبداً:
+      # يُحفظ كملف في صفحة Actions فقط (يتطلب حساب GitHub)، ويُفضّل جعل المستودع خاصاً.
+      - name: Upload admin APK (private artifact, not in public releases)
         uses: actions/upload-artifact@v4
         with:
           name: haraj-admin-apk
           path: haraj-admin.apk
-          retention-days: 30
-
-      - name: Attach admin APK to the release
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh release upload "v1.0.0-demo.${{ github.run_number }}" haraj-admin.apk --clobber
+          retention-days: 90

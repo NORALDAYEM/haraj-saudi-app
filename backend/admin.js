@@ -52,6 +52,8 @@ const STAFF_PORTAL_BLOCKED = [
   'badges.manage',
 ];
 const isTopAdmin = (a) => a && (a.role === 'owner' || (Array.isArray(a.permissions) && a.permissions.includes('admins.manage')));
+// صلاحيات يمكن منحها لمستخدم عادي تمت ترقيته لمشرف.
+const MODERATOR_GRANTABLE = () => ALL_PERMISSIONS.filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
 const staffPermissions = (a) =>
   (a.role === 'owner' ? ALL_PERMISSIONS : a.permissions || []).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
 
@@ -174,6 +176,7 @@ const UI_TEXTS = {
   'nav.add': { label: 'شريط التنقل: أضف إعلان', def: 'أضف إعلان' },
   'nav.chats': { label: 'شريط التنقل: الرسائل', def: 'الرسائل' },
   'nav.profile': { label: 'شريط التنقل: حسابي', def: 'حسابي' },
+  'home.partnersCta': { label: 'الرئيسية: نص شريط الانضمام كشريك', def: 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق' },
   'home.subtitle': { label: 'الرئيسية: السطر تحت اسم التطبيق', def: 'تصفح أحدث العروض في جميع مناطق المملكة' },
   'home.searchHint': { label: 'الرئيسية: نص خانة البحث', def: 'ابحث عن سيارة، شقة، جوال...' },
   'home.listingsTitle': { label: 'الرئيسية: عنوان قائمة الإعلانات', def: 'الإعلانات المتاحة' },
@@ -184,6 +187,7 @@ const UI_TEXTS = {
 const UI_SECTIONS = {
   'home.banner': 'الرئيسية: البنر والإعلانات المتحركة',
   'home.categories': 'الرئيسية: أيقونات الأقسام',
+  'home.partners': 'الرئيسية: شريط «انضم كشريك» (سائق، تاجر، معرض...)',
   'login.guest': 'الدخول: زر التصفح كزائر',
   'chat.media': 'الدردشة: إرسال الصور والفيديو',
   'chat.voice': 'الدردشة: الرسائل الصوتية',
@@ -267,7 +271,7 @@ function publicAdmin(a) {
   return {
     username: a.username,
     role: a.role,
-    roleLabel: (ROLE_TEMPLATES[a.role] || ROLE_TEMPLATES.custom).label,
+    roleLabel: a.roleLabel || (ROLE_TEMPLATES[a.role] || ROLE_TEMPLATES.custom).label,
     permissions: a.role === 'owner' ? ALL_PERMISSIONS : a.permissions,
     active: a.active !== false,
     createdAt: a.createdAt,
@@ -362,8 +366,35 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ─────────────────────────── الصلاحيات ───────────────────────────
 
+  /** مستخدم عادي تمت ترقيته لمشرف: يدخل بنفس حسابه وتظهر له صلاحياته فقط. */
+  function moderatorOf(user) {
+    const m = user && user.moderator;
+    if (!m || m.active === false || user.banned) return null;
+    const permissions = cleanPermissions(m.permissions).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
+    if (!permissions.length) return null;
+    return {
+      username: 'u:' + user.userId,
+      name: user.name || 'مشرف',
+      userId: user.userId,
+      role: 'moderator',
+      roleLabel: m.title || 'مشرف',
+      permissions,
+      active: true,
+      createdAt: m.since,
+      createdBy: m.by || '',
+      staffPortal: true,
+      staffUser: true,
+    };
+  }
+
   function resolveAdmin(req) {
     const payload = verifyToken(bearer(req));
+    if (payload && payload.role !== 'admin' && payload.uid) {
+      const user = store.users[payload.uid];
+      const mod = moderatorOf(user);
+      if (mod) user.moderator.lastActiveAt = new Date().toISOString();
+      return mod;
+    }
     if (payload && payload.role === 'admin') {
       const admin = store.admins[String(payload.username || '').toLowerCase()];
       if (admin && admin.active !== false && (admin.tokenVersion || 1) === payload.tv) {
@@ -609,7 +640,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.get('/api/admin/me', requirePerm(), (req, res) => {
     res.json({
       ok: true,
-      admin: { ...publicAdmin(req.admin), staffPortal: Boolean(req.admin.staffPortal) },
+      admin: { ...publicAdmin(req.admin), name: req.admin.name || req.admin.username, staffPortal: Boolean(req.admin.staffPortal), staffUser: Boolean(req.admin.staffUser) },
       permissionCatalog: PERMISSIONS,
       roleTemplates: ROLE_TEMPLATES,
     });
@@ -874,10 +905,58 @@ function registerAdminAndRequestRoutes(app, deps) {
     const user = store.users[str(req.params.userId, 64)];
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const banned = req.body && req.body.banned === true;
+    if (req.admin.staffUser && (user.userId === req.admin.userId || moderatorOf(user))) {
+      return res.status(403).json({ error: 'Moderators cannot ban other moderators.', code: 'FORBIDDEN' });
+    }
     user.banned = banned;
     user.bannedReason = banned ? str(req.body.reason, 200) : '';
     user.bannedAt = banned ? new Date().toISOString() : null;
     audit(req, banned ? 'user.ban' : 'user.unban', { userId: user.userId, reason: user.bannedReason });
+    saveStore(store);
+    res.json({ ok: true, user: publicUserRecord(user) });
+  });
+
+  // ───────────── ترقية مستخدم عادي لمشرف (من تطبيق الإدارة العليا فقط) ─────────────
+
+  app.get('/api/admin/moderators', requirePerm('admins.manage'), (req, res) => {
+    const list = Object.values(store.users)
+      .filter((u) => u.moderator && u.moderator.active !== false)
+      .map((u) => ({ userId: u.userId, name: u.name || '', phone: u.phone, ...u.moderator }));
+    res.json({
+      ok: true,
+      moderators: list,
+      grantable: MODERATOR_GRANTABLE().map((key) => ({ key, label: PERMISSIONS[key] })),
+    });
+  });
+
+  app.put('/api/admin/users/:userId/moderator', requirePerm('admins.manage'), (req, res) => {
+    if (req.admin.staffPortal) return res.status(403).json({ error: 'Top admins only.', code: 'FORBIDDEN' });
+    const user = store.users[str(req.params.userId, 64)];
+    if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const b = req.body || {};
+    if (b.active === false) {
+      delete user.moderator;
+      audit(req, 'moderator.remove', { userId: user.userId });
+      notify({ title: 'تم إنهاء صلاحيات الإشراف', body: 'شكراً لجهودك مع فريق حراج.', audience: user.userId, kind: 'admin' });
+    } else {
+      const permissions = cleanPermissions(b.permissions).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
+      if (!permissions.length) return res.status(400).json({ error: 'Choose at least one permission.', code: 'INVALID_INPUT' });
+      const isNew = !user.moderator;
+      user.moderator = {
+        active: true,
+        title: str(b.title, 40) || 'مشرف',
+        permissions,
+        since: (user.moderator && user.moderator.since) || new Date().toISOString(),
+        by: req.admin.username,
+      };
+      audit(req, isNew ? 'moderator.add' : 'moderator.update', { userId: user.userId, permissions });
+      notify({
+        title: isNew ? 'تمت ترقيتك لمشرف 🎖️' : 'تم تحديث صلاحياتك',
+        body: `${user.moderator.title}: افتح «لوحة الإشراف» من حسابك.`,
+        audience: user.userId,
+        kind: 'admin',
+      });
+    }
     saveStore(store);
     res.json({ ok: true, user: publicUserRecord(user) });
   });
