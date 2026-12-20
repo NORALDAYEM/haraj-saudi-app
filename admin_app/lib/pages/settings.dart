@@ -1646,6 +1646,15 @@ class _DesignFormState extends State<_DesignForm> {
       _Dim('categoryIconSize', 'حجم أيقونات الأقسام', 56, 110, 74),
       _Dim('bannerHeight', 'ارتفاع الإعلانات المتحركة', 120, 280, 180),
     ],
+    'شاشة الدخول': [
+      _Dim('loginFieldFontSize', 'حجم خط الكتابة في الحقول', 12, 22, 15.5),
+      _Dim('loginLabelFontSize', 'حجم عناوين الحقول', 11, 18, 13.5),
+      _Dim('loginFieldHeight', 'ارتفاع الحقول (الحشو)', 6, 20, 12),
+      _Dim('loginFieldRadius', 'استدارة الحقول', 4, 28, 14),
+      _Dim('loginButtonHeight', 'ارتفاع الأزرار', 38, 64, 46),
+      _Dim('loginCardOpacity', 'شفافية البطاقة', 0.05, 0.7, 0.2, percent: true),
+      _Dim('loginTabsWidth', 'عرض تبويبات الدخول', 220, 420, 300),
+    ],
     'عام': [
       _Dim('buttonRadius', 'استدارة الأزرار', 0, 32, 14),
       _Dim('cardRadius', 'استدارة البطاقات', 0, 36, 18),
@@ -1670,7 +1679,133 @@ class _DesignFormState extends State<_DesignForm> {
     for (final k in _tiles.keys)
       k: TextEditingController(text: asMap(widget.initial['profileTileImages'])[k]?.toString() ?? ''),
   };
+  static const _loginColors = {
+    'loginFieldTextColor': 'لون الكتابة في الحقول',
+    'loginLabelColor': 'لون عناوين الحقول',
+    'loginButtonColor': 'لون الأزرار',
+    'loginCardBorderColor': 'لون إطار البطاقة',
+  };
+  static const _swatches = [
+    '', '#0F172A', '#111827', '#065F46', '#0F766E', '#1E3A8A', '#2563EB', '#6D28D9',
+    '#BE123C', '#B45309', '#F5B942', '#FFFFFF',
+  ];
+  late final Map<String, String> _colors = {
+    for (final k in _loginColors.keys) k: widget.initial[k]?.toString() ?? '',
+  };
+  late String _weight = const ['normal', 'bold', 'black'].contains(widget.initial['loginFontWeight'])
+      ? widget.initial['loginFontWeight'].toString()
+      : 'bold';
   bool _saving = false;
+
+  Color? _hex(String v) =>
+      RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v) ? Color(int.parse('FF${v.substring(1)}', radix: 16)) : null;
+
+  Widget _loginStyleCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('سماكة الخط', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'normal', label: Text('عادي')),
+                ButtonSegment(value: 'bold', label: Text('عريض')),
+                ButtonSegment(value: 'black', label: Text('عريض جداً')),
+              ],
+              selected: {_weight},
+              onSelectionChanged: (v) => setState(() => _weight = v.first),
+            ),
+            for (final e in _loginColors.entries) ...[
+              const SizedBox(height: 12),
+              Text(e.value, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in _swatches)
+                    InkWell(
+                      onTap: () => setState(() => _colors[e.key] = c),
+                      customBorder: const CircleBorder(),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _hex(c) ?? AdminColors.surface,
+                          border: Border.all(
+                            color: _colors[e.key] == c ? AdminColors.gold : AdminColors.border,
+                            width: _colors[e.key] == c ? 3 : 1,
+                          ),
+                        ),
+                        child: c.isEmpty ? const Icon(Icons.auto_awesome_rounded, size: 14, color: AdminColors.muted) : null,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            // معاينة حقل الدخول.
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF065F46),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _hex(_colors['loginCardBorderColor']!) ?? AdminColors.gold, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: _v['loginFieldHeight']!),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(_v['loginFieldRadius']!),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('رقم الجوال',
+                            style: TextStyle(
+                                fontSize: _v['loginLabelFontSize']! - 2,
+                                fontWeight: FontWeight.w800,
+                                color: _hex(_colors['loginLabelColor']!) ?? const Color(0xFF065F46))),
+                        Text('0551234567',
+                            style: TextStyle(
+                              fontSize: _v['loginFieldFontSize'],
+                              fontWeight: switch (_weight) {
+                                'normal' => FontWeight.w500,
+                                'black' => FontWeight.w900,
+                                _ => FontWeight.w700,
+                              },
+                              color: _hex(_colors['loginFieldTextColor']!) ?? const Color(0xFF0F172A),
+                            )),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    height: _v['loginButtonHeight'],
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _hex(_colors['loginButtonColor']!) ?? const Color(0xFF10B981),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AdminColors.gold),
+                    ),
+                    child: const Text('تسجيل الدخول',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -1689,6 +1824,8 @@ class _DesignFormState extends State<_DesignForm> {
         for (final e in _v.entries) e.key: double.parse(e.value.toStringAsFixed(2)),
         'navColorful': _colorful,
         'profileTileStyle': _tileStyle,
+        ..._colors,
+        'loginFontWeight': _weight,
         'profileTileImages': {
           for (final e in _tileCtrls.entries)
             if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
@@ -1708,6 +1845,10 @@ class _DesignFormState extends State<_DesignForm> {
         }
         _colorful = true;
         _tileStyle = 'color';
+        _weight = 'bold';
+        for (final k in _colors.keys) {
+          _colors[k] = k == 'loginFieldTextColor' ? '#0F172A' : '';
+        }
       });
 
   Widget _preview() {
@@ -1795,6 +1936,7 @@ class _DesignFormState extends State<_DesignForm> {
                       onChanged: (x) => setState(() => _v[d.key] = x),
                     ),
                   ],
+                  if (g.key == 'شاشة الدخول') _loginStyleCard(),
                   if (g.key == 'الشريط السفلي')
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -1839,6 +1981,243 @@ class _DesignFormState extends State<_DesignForm> {
             const SizedBox(width: 8),
             OutlinedButton.icon(onPressed: _reset, icon: const Icon(Icons.restart_alt_rounded), label: const Text('الافتراضي')),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────── المناطق والمدن والأحياء ───────────────────────────
+
+/// تعديل مناطق ومدن وأحياء كل دولة: تظهر في تطبيق المستخدمين حسب مفتاح رقم الجوال.
+class GeoPage extends StatefulWidget {
+  final AdminSession session;
+  const GeoPage({super.key, required this.session});
+
+  @override
+  State<GeoPage> createState() => _GeoPageState();
+}
+
+class _GeoPageState extends State<GeoPage> {
+  static const _names = {
+    'SA': '🇸🇦 السعودية', 'SD': '🇸🇩 السودان', 'EG': '🇪🇬 مصر', 'AE': '🇦🇪 الإمارات', 'KW': '🇰🇼 الكويت',
+    'QA': '🇶🇦 قطر', 'BH': '🇧🇭 البحرين', 'OM': '🇴🇲 عُمان', 'JO': '🇯🇴 الأردن', 'YE': '🇾🇪 اليمن',
+  };
+  String _cc = 'SA';
+  Map<String, Map<String, List<String>>>? _regions;
+  bool _custom = false;
+  bool _saving = false;
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _regions = null);
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/geo/$_cc'));
+      final raw = asMap(d['regions']);
+      if (!mounted) return;
+      setState(() {
+        _custom = d['custom'] == true;
+        _dirty = false;
+        _regions = {
+          for (final r in raw.entries)
+            r.key: {
+              for (final c in asMap(r.value).entries)
+                c.key: (c.value is List ? (c.value as List).map((e) => e.toString()).toList() : <String>[]),
+            },
+        };
+      });
+    } catch (e) {
+      if (mounted) showMsg(context, adminError(e), error: true);
+    }
+  }
+
+  Future<String?> _ask(String title, {String initial = '', String hint = ''}) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true, maxLines: hint.isEmpty ? 1 : 4, decoration: InputDecoration(hintText: hint)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('حفظ')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _save({bool reset = false}) async {
+    setState(() => _saving = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/geo/$_cc', reset ? {'reset': true} : {'regions': _regions}),
+      success: reset ? 'أُعيدت القائمة الافتراضية' : 'تم حفظ المناطق، وتظهر للمستخدمين فوراً',
+    );
+    if (mounted) setState(() => _saving = false);
+    if (ok) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final regions = _regions;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _cc,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الدولة', isDense: true),
+                  items: [for (final e in _names.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setState(() => _cc = v);
+                    _load();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'إضافة منطقة',
+                onPressed: regions == null
+                    ? null
+                    : () async {
+                        final n = await _ask('اسم المنطقة الجديدة');
+                        if (n == null || n.isEmpty) return;
+                        setState(() {
+                          regions.putIfAbsent(n, () => {});
+                          _dirty = true;
+                        });
+                      },
+                icon: const Icon(Icons.add_location_alt_rounded),
+              ),
+            ],
+          ),
+        ),
+        if (_custom)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: Text('هذه القائمة معدّلة من الإدارة.', style: TextStyle(color: AdminColors.gold, fontSize: 12)),
+          ),
+        Expanded(
+          child: regions == null
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 90),
+                  children: [
+                    for (final r in regions.entries)
+                      Card(
+                        child: ExpansionTile(
+                          title: Text(r.key, style: const TextStyle(fontWeight: FontWeight.w800)),
+                          subtitle: Text('${r.value.length} مدينة', style: const TextStyle(fontSize: 12, color: AdminColors.muted)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'إضافة مدينة',
+                                icon: const Icon(Icons.add_rounded),
+                                onPressed: () async {
+                                  final n = await _ask('مدينة جديدة في ${r.key}');
+                                  if (n == null || n.isEmpty) return;
+                                  setState(() {
+                                    r.value.putIfAbsent(n, () => []);
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'حذف المنطقة',
+                                icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger),
+                                onPressed: () async {
+                                  if (!await confirm(context, 'حذف ${r.key}؟', 'تُحذف المنطقة ومدنها وأحياؤها.')) return;
+                                  setState(() {
+                                    regions.remove(r.key);
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                          children: [
+                            for (final c in r.value.entries)
+                              ListTile(
+                                dense: true,
+                                title: Text(c.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text(
+                                  c.value.isEmpty ? 'بدون أحياء (يكتبها المستخدم)' : c.value.join('، '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12, color: AdminColors.muted),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'تعديل الأحياء',
+                                      icon: const Icon(Icons.edit_note_rounded),
+                                      onPressed: () async {
+                                        final t = await _ask('أحياء ${c.key}',
+                                            initial: c.value.join('، '), hint: 'افصل بين الأحياء بفاصلة');
+                                        if (t == null) return;
+                                        setState(() {
+                                          r.value[c.key] = t
+                                              .split(RegExp(r'[،,\n]'))
+                                              .map((e) => e.trim())
+                                              .where((e) => e.isNotEmpty)
+                                              .map((e) => e.startsWith('حي ') ? e : 'حي $e')
+                                              .toSet()
+                                              .toList();
+                                          _dirty = true;
+                                        });
+                                      },
+                                    ),
+                                    IconButton(
+                                      tooltip: 'حذف المدينة',
+                                      icon: const Icon(Icons.close_rounded, color: AdminColors.danger, size: 18),
+                                      onPressed: () => setState(() {
+                                        r.value.remove(c.key);
+                                        _dirty = true;
+                                      }),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _saving || !_dirty ? null : () => _save(),
+                    icon: const Icon(Icons.save_rounded),
+                    label: const Text('حفظ التعديلات'),
+                  ),
+                ),
+                if (_custom) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(onPressed: _saving ? null : () => _save(reset: true), child: const Text('الافتراضي')),
+                ],
+              ],
+            ),
+          ),
         ),
       ],
     );

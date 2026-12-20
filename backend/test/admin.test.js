@@ -225,6 +225,9 @@ test('appearance and content are validated and published to the app', async () =
   const d = await (await call('PUT', '/api/admin/appearance', { navBarHeight: 64, profileAvatarRadius: 60, navColorful: false, profileTileStyle: 'photo' }, owner)).json();
   assert.equal(d.appearance.profileAvatarRadius, 60);
   assert.equal(d.appearance.navColorful, false);
+  const lg = await call('PUT', '/api/admin/appearance', { loginFieldFontSize: 17, loginFieldTextColor: '#111111', loginFontWeight: 'black' }, owner);
+  assert.equal(lg.status, 200);
+  assert.equal((await call('PUT', '/api/admin/appearance', { loginFieldTextColor: 'red' }, owner)).status, 400);
   assert.equal(pub.content.categories.length, 2);
   assert.equal(pub.content.supportWhatsapp, '+966500000000');
 });
@@ -416,4 +419,20 @@ test('regular users promoted to moderators use their own account with granted pe
   // إلغاء الترقية يغلق الوصول فوراً.
   await call('PUT', `/api/admin/users/${mod.userId}/moderator`, { active: false }, owner);
   assert.equal((await call('GET', '/api/admin/me', undefined, modAuth)).status, 401);
+});
+
+test('geography per country is served and editable from the admin app', async () => {
+  const sa = await (await call('GET', '/api/geo?country=SA')).json();
+  assert.ok(Object.keys(sa.regions).length >= 13);
+  assert.ok(sa.regions['منطقة الرياض']['الرياض'].includes('حي الملقا'));
+  const sd = await (await call('GET', '/api/geo?country=SD')).json();
+  assert.ok(sd.regions['ولاية الخرطوم']);
+  const ownerLogin = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'N3wPass!' })).json();
+  const owner = { Authorization: `Bearer ${ownerLogin.token}` };
+  const regions = { ...sd.regions, 'ولاية الخرطوم': { ...sd.regions['ولاية الخرطوم'], 'حي جديد للاختبار': ['حي أ'] } };
+  const put = await call('PUT', '/api/admin/geo/SD', { regions }, owner);
+  assert.equal(put.status, 200);
+  const after = await (await call('GET', '/api/geo?country=SD')).json();
+  assert.deepEqual(after.regions['ولاية الخرطوم']['حي جديد للاختبار'], ['حي أ']);
+  await call('PUT', '/api/admin/geo/SD', { reset: true }, owner);
 });

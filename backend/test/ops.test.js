@@ -166,3 +166,28 @@ test('after a restart that loads an older database, support and stats keep worki
   assert.equal((await call('GET', '/api/admin/reports', undefined, auth)).status, 200);
   assert.equal((await call('GET', '/api/admin/partners', undefined, auth)).status, 200);
 });
+
+test('visitors without an account open and follow support tickets with a contact number', async () => {
+  const cats = await call('GET', '/api/support/categories');
+  assert.ok(cats.data.categories.fraud);
+  const bad = await call('POST', '/api/support/guest', { phone: '12', category: 'fraud', text: 'إعلان مزيف' });
+  assert.equal(bad.status, 400);
+  const created = await call('POST', '/api/support/guest', { name: 'زائر', phone: '+966 55 000 1122', category: 'fraud', text: 'إعلان سيارة مزيف' });
+  assert.equal(created.status, 201);
+  const { token, ticket } = created.data;
+  assert.ok(token && ticket.id);
+  assert.equal(ticket.guest, true);
+  // بدون الرمز لا يمكن قراءة التذكرة.
+  assert.equal((await call('GET', `/api/support/guest/${ticket.id}?token=wrong`)).status, 404);
+  const login = await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' });
+  const auth = login.data.token;
+  const list = await call('GET', '/api/admin/support', undefined, auth);
+  const row = list.data.tickets.find((t) => t.id === ticket.id);
+  assert.equal(row.phone, '+966550001122');
+  assert.equal(row.categoryLabel, 'بلاغ احتيال أو مخالفة');
+  assert.equal((await call('POST', `/api/admin/support/${ticket.id}/messages`, { text: 'نراجع البلاغ الآن' }, auth)).status, 201);
+  const follow = await call('GET', `/api/support/guest/${ticket.id}?token=${token}`);
+  assert.ok(follow.data.ticket.messages.some((m) => m.from === 'agent'));
+  const reply = await call('POST', `/api/support/guest/${ticket.id}/messages`, { token, text: 'شكراً' });
+  assert.equal(reply.status, 201);
+});

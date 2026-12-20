@@ -143,9 +143,15 @@ class _TierAvatarState extends State<TierAvatar> with SingleTickerProviderStateM
               end: ring,
               bottom: ring,
               child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: p.surface, shape: BoxShape.circle),
-                child: Icon(Icons.verified_rounded, color: p.verifiedBlue, size: widget.radius * 0.5),
+                padding: const EdgeInsets.all(1.5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 3)],
+                ),
+                // شارة التوثيق واضحة حتى على الصور الصغيرة.
+                child: Icon(Icons.verified_rounded,
+                    color: p.verifiedBlue, size: (widget.radius * 0.5).clamp(13.0, 40.0)),
               ),
             ),
         ],

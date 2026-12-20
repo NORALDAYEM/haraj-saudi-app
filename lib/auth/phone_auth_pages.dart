@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../features/guest_support_page.dart';
 import '../features/ui_kit.dart';
 import '../main.dart';
 
@@ -87,19 +88,29 @@ class _LoginPageState extends State<LoginPage> {
     if (localError != null) return;
 
     setState(() => _sending = true);
+    // مع تفعيل كلمة المرور: «مستخدم جديد» للتسجيل فقط، و«نسيت كلمة المرور» للحسابات الموجودة فقط.
+    final purpose = !widget.st.passwordLogin
+        ? ''
+        : widget.st.passwordResetPending
+            ? 'reset'
+            : 'register';
     try {
-      final request = await widget.st.requestOtp(phoneCtrl.text);
+      final request = await widget.st.requestOtp(phoneCtrl.text, purpose: purpose);
       if (!mounted) return;
       await Navigator.of(context).push(
         stateRoute(
           widget.st,
-          () => OtpVerifyPage(widget.st, request: request, name: name),
+          () => OtpVerifyPage(widget.st, request: request, name: name, purpose: purpose),
         ),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.code == ApiErrorCodes.invalidPhone) {
         setState(() => _phoneError = e.message);
+      } else if (e.code == ApiErrorCodes.accountExists) {
+        // الرقم مسجل: ننقله لتبويب تسجيل الدخول مع إبقاء الرقم مكتوباً.
+        setState(() => _usePassword = true);
+        showAppSnack(context, e.message, error: true);
       } else {
         showAppSnack(context, e.message, error: true);
       }
@@ -142,7 +153,7 @@ class _LoginPageState extends State<LoginPage> {
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(20, 56, 20, 20),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Column(
@@ -184,7 +195,7 @@ class _LoginPageState extends State<LoginPage> {
                       if (widget.st.passwordLogin && !widget.st.passwordResetPending) ...[
                         Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 360),
+                            constraints: BoxConstraints(maxWidth: widget.st.loginTabsWidth),
                             child: _AuthTabs(
                               loginSelected: _usePassword,
                               onChanged: _sending
@@ -201,27 +212,89 @@ class _LoginPageState extends State<LoginPage> {
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 360),
-                          child: DecoratedBox(
+                          child: Container(
+                            // إطار ذهبي متدرج يبرز البطاقة.
+                            padding: const EdgeInsets.all(1.6),
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(25.6),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  widget.st.loginCardBorderColor ?? p.goldLight,
+                                  (widget.st.loginCardBorderColor ?? p.gold).withValues(alpha: 0.35),
+                                  widget.st.loginCardBorderColor ?? p.gold,
+                                ],
+                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.35),
+                                  color: Colors.black.withValues(alpha: 0.4),
                                   blurRadius: 30,
                                   offset: const Offset(0, 14),
                                 ),
+                                BoxShadow(color: p.gold.withValues(alpha: 0.2), blurRadius: 18),
                               ],
                             ),
                             child: GlassBox(
                         radius: 24,
                         blur: 24,
-                        opacity: 0.2,
+                        opacity: widget.st.loginCardOpacity,
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                         child: Theme(
                           data: Theme.of(context).copyWith(
-                            inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
-                                  fillColor: Colors.white.withValues(alpha: 0.9),
+                            // خطوط وأحجام وألوان شاشة الدخول كلها من تطبيق الإدارة.
+                            textTheme: Theme.of(context).textTheme.copyWith(
+                                  bodyLarge: TextStyle(
+                                    fontSize: widget.st.loginFieldFontSize,
+                                    fontWeight: widget.st.loginWeight,
+                                    color: widget.st.loginFieldTextColor,
+                                    letterSpacing: 0.2,
+                                    height: 1.3,
+                                  ),
+                                  titleMedium: TextStyle(
+                                    fontSize: widget.st.loginFieldFontSize,
+                                    fontWeight: widget.st.loginWeight,
+                                    color: widget.st.loginFieldTextColor,
+                                  ),
                                 ),
+                            inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
+                                  fillColor: Colors.white.withValues(alpha: 0.94),
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: widget.st.loginFieldHeight),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(widget.st.loginFieldRadius)),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(widget.st.loginFieldRadius),
+                                    borderSide: BorderSide(color: p.gold.withValues(alpha: 0.45)),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(widget.st.loginFieldRadius),
+                                    borderSide: BorderSide(color: p.gold, width: 1.8),
+                                  ),
+                                  labelStyle: TextStyle(
+                                      fontSize: widget.st.loginLabelFontSize,
+                                      fontWeight: FontWeight.w800,
+                                      color: widget.st.loginLabelColor ?? p.primaryDark),
+                                  floatingLabelStyle: TextStyle(
+                                      fontSize: widget.st.loginLabelFontSize + 0.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: widget.st.loginLabelColor ?? p.primaryDark),
+                                  hintStyle: TextStyle(fontSize: widget.st.loginLabelFontSize, color: Colors.black38),
+                                  prefixIconColor: p.primary,
+                                ),
+                            filledButtonTheme: FilledButtonThemeData(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: widget.st.loginButtonColor ?? p.primary,
+                                foregroundColor: Colors.white,
+                                minimumSize: Size.fromHeight(widget.st.loginButtonHeight),
+                                textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
+                                elevation: 8,
+                                shadowColor: p.primary.withValues(alpha: 0.6),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: BorderSide(color: p.gold.withValues(alpha: 0.85), width: 1.4),
+                                ),
+                              ),
+                            ),
                             outlinedButtonTheme: OutlinedButtonThemeData(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.white,
@@ -378,11 +451,22 @@ class _LoginPageState extends State<LoginPage> {
                                   label: const Text('دخول المشرفين'),
                                 ),
                               if (widget.st.shows('login.guest') && widget.st.allowGuest)
-                              OutlinedButton(
-                                onPressed:
-                                    _sending ? null : widget.st.loginAsGuest,
-                                child: Text(widget.st.tx('login.guest', 'تصفح كزائر بدون تسجيل')),
-                              ),
+                                Center(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: p.goldLight,
+                                      backgroundColor: Colors.black.withValues(alpha: 0.25),
+                                      side: BorderSide(color: p.gold, width: 1.2),
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                      minimumSize: const Size(0, 36),
+                                      shape: const StadiumBorder(),
+                                      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                                    ),
+                                    onPressed: _sending ? null : widget.st.loginAsGuest,
+                                    icon: const Icon(Icons.travel_explore_rounded, size: 17),
+                                    label: Text(widget.st.tx('login.guest', 'تصفح كزائر')),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -394,6 +478,15 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                   ),
                 ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: AlignmentDirectional.topEnd,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: SupportHeadsetButton(widget.st),
               ),
             ),
           ),
@@ -421,7 +514,7 @@ class _CountryButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           child: Container(
-            height: 56,
+            height: 46,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -576,8 +669,9 @@ class OtpVerifyPage extends StatefulWidget {
   final HarajState st;
   final OtpRequest request;
   final String name;
+  final String purpose;
   const OtpVerifyPage(this.st,
-      {super.key, required this.request, required this.name});
+      {super.key, required this.request, required this.name, this.purpose = ''});
 
   @override
   State<OtpVerifyPage> createState() => _OtpVerifyPageState();
@@ -640,7 +734,12 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         name: widget.name,
       );
       if (!mounted) return;
-      showAppSnack(context, 'تم تأكيد رقم جوالك بنجاح، أهلاً ${widget.st.userName}');
+      // المستخدم الجديد ينتقل مباشرة لإنشاء كلمة المرور (شاشة التطبيق الرئيسية تعرضها تلقائياً).
+      showAppSnack(
+          context,
+          widget.st.mustSetPassword
+              ? 'تم تأكيد رقمك ✅ أنشئ الآن كلمة مرور لحسابك'
+              : 'تم تأكيد رقم جوالك بنجاح، أهلاً ${widget.st.userName}');
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
       if (!mounted) return;
@@ -657,7 +756,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
       _error = null;
     });
     try {
-      final next = await widget.st.requestOtp(_request.phoneE164);
+      final next = await widget.st.requestOtp(_request.phoneE164, purpose: widget.purpose);
       if (!mounted) return;
       _request = next;
       _startCountdown(next.resendAfterSec);
@@ -973,24 +1072,27 @@ class _AuthTabs extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(vertical: 11),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             decoration: BoxDecoration(
-              color: selected ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
+              gradient: selected
+                  ? LinearGradient(colors: [Colors.white, Color.lerp(Colors.white, p.goldLight, 0.35)!])
+                  : null,
+              borderRadius: BorderRadius.circular(12),
+              border: selected ? Border.all(color: p.gold, width: 1.2) : null,
               boxShadow: selected
-                  ? [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 4))]
+                  ? [BoxShadow(color: p.gold.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 3))]
                   : null,
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 18, color: selected ? p.primaryDark : Colors.white),
-                const SizedBox(width: 6),
+                Icon(icon, size: 16, color: selected ? p.primaryDark : Colors.white),
+                const SizedBox(width: 5),
                 Text(
                   label,
                   style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 13,
                     color: selected ? p.primaryDark : Colors.white,
                   ),
                 ),
@@ -1002,11 +1104,12 @@ class _AuthTabs extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+        color: Colors.black.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: p.gold.withValues(alpha: 0.7), width: 1.2),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 12, offset: const Offset(0, 5))],
       ),
       child: Row(
         children: [

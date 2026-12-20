@@ -216,6 +216,7 @@ function registerSocialRoutes(app, deps) {
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
       online: isOnline(u),
+      country: String(u.country || 'SA').toUpperCase(),
       hideOnline: viewerId === uid ? Boolean(u.hideOnline) : undefined,
       pendingName: viewerId === uid && u.nameRequest && u.nameRequest.status === 'pending' ? u.nameRequest.name : undefined,
       phone: canSeePhone(u, viewerId) ? u.phone : undefined,

@@ -287,6 +287,7 @@ class PublicProfile {
   final String phone;
   final String phoneVisibility;
   final Map<String, CosmeticItem> cosmetics;
+  final String country;
 
   const PublicProfile({
     required this.id,
@@ -309,6 +310,7 @@ class PublicProfile {
     this.phone = '',
     this.phoneVisibility = 'nobody',
     this.cosmetics = const {},
+    this.country = '',
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -337,6 +339,7 @@ class PublicProfile {
       phone: raw['phone']?.toString() ?? '',
       phoneVisibility: raw['phoneVisibility']?.toString() ?? 'nobody',
       cosmetics: CosmeticItem.mapFrom(raw['cosmetics']),
+      country: raw['country']?.toString() ?? '',
     );
   }
 }

@@ -8,6 +8,18 @@ const ONLINE_MS = 3 * 60 * 1000;
 const dayKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const iso = () => new Date().toISOString();
 const rid = (p) => p + crypto.randomBytes(8).toString('hex');
+const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+
+// أنواع مشاكل الدعم الفني (تظهر للمستخدمين والزوار).
+const SUPPORT_CATEGORIES = {
+  account: 'مشكلة في الحساب أو الدخول',
+  payment: 'الدفع والعملات',
+  listing: 'الإعلانات',
+  fraud: 'بلاغ احتيال أو مخالفة',
+  shipping: 'الشحن والتوصيل',
+  technical: 'مشكلة تقنية في التطبيق',
+  other: 'أخرى',
+};
 
 function registerOpsRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi } = deps;
@@ -130,7 +142,17 @@ function registerOpsRoutes(app, deps) {
     status: t.status,
     subject: t.subject,
     agentName: t.agentName || '',
-    ...(forAdmin ? { agent: t.agent || null, userId: t.userId, userName: (store.users[t.userId] || {}).name || '', phone: (store.users[t.userId] || {}).phone || '' } : {}),
+    category: t.category || '',
+    categoryLabel: SUPPORT_CATEGORIES[t.category] || '',
+    guest: Boolean(t.guest),
+    ...(forAdmin
+      ? {
+          agent: t.agent || null,
+          userId: t.userId,
+          userName: t.guest ? `${t.guest.name || 'زائر'} (زائر)` : (store.users[t.userId] || {}).name || '',
+          phone: t.guest ? t.guest.phone : (store.users[t.userId] || {}).phone || '',
+        }
+      : {}),
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
     unread: forAdmin ? t.unreadAgent || 0 : t.unreadUser || 0,
@@ -175,6 +197,7 @@ function registerOpsRoutes(app, deps) {
         id: rid('T'),
         userId: req.user.userId,
         subject: str(req.body.subject, 80) || text.slice(0, 60),
+        category: SUPPORT_CATEGORIES[req.body.category] ? req.body.category : '',
         status: 'waiting',
         agent: null,
         createdAt: iso(),
@@ -187,6 +210,82 @@ function registerOpsRoutes(app, deps) {
     if (t.messages.filter((m) => m.from === 'user' && Date.now() - Date.parse(m.at) < 60000).length >= 15) {
       return res.status(429).json({ error: 'Slow down.', code: 'LIMIT' });
     }
+    addMessage(t, 'user', text);
+    saveStore(store);
+    res.status(201).json({ ok: true, ticket: ticketView(t, false) });
+  });
+
+  // ───── تذاكر الزوار: بدون حساب، برقم تواصل ونوع المشكلة، ومتابعة برقم التذكرة ─────
+  app.get('/api/support/categories', requireAppKey, (req, res) => {
+    res.json({ ok: true, categories: SUPPORT_CATEGORIES });
+  });
+
+  const guestHits = new Map();
+  function guestLimited(req) {
+    const key = String(req.ip || 'x');
+    const now = Date.now();
+    const hits = (guestHits.get(key) || []).filter((t) => now - t < 60 * 60 * 1000);
+    hits.push(now);
+    guestHits.set(key, hits);
+    if (guestHits.size > 5000) guestHits.clear();
+    return hits.length > 30;
+  }
+
+  function guestTicket(req, res) {
+    const t = store.support[str(req.params.id, 64)];
+    const token = String(req.headers['x-ticket-token'] || (req.body && req.body.token) || req.query.token || '');
+    if (!t || !t.guest || !token || t.guest.tokenHash !== sha(token)) {
+      res.status(404).json({ error: 'Ticket not found.', code: 'NOT_FOUND' });
+      return null;
+    }
+    return t;
+  }
+
+  app.post('/api/support/guest', requireAppKey, (req, res) => {
+    if (guestLimited(req)) return res.status(429).json({ error: 'Too many requests.', code: 'RATE_LIMITED' });
+    const b = req.body || {};
+    const phone = str(b.phone, 24).replace(/[^\d+]/g, '');
+    const text = str(b.text, 2000).trim();
+    if (!/^\+?\d{7,16}$/.test(phone)) return res.status(400).json({ error: 'Enter a valid contact number.', code: 'INVALID_PHONE' });
+    if (!SUPPORT_CATEGORIES[b.category]) return res.status(400).json({ error: 'Choose the problem type.', code: 'INVALID_INPUT' });
+    if (text.length < 5) return res.status(400).json({ error: 'Describe the problem.', code: 'INVALID_INPUT' });
+    const token = crypto.randomBytes(18).toString('hex');
+    const t = {
+      id: rid('T'),
+      userId: null,
+      guest: { name: str(b.name, 60), phone, tokenHash: sha(token) },
+      category: b.category,
+      subject: SUPPORT_CATEGORIES[b.category],
+      status: 'waiting',
+      agent: null,
+      createdAt: iso(),
+      updatedAt: iso(),
+      messages: [],
+    };
+    store.support[t.id] = t;
+    addMessage(t, 'system', `تم استلام بلاغك (${SUPPORT_CATEGORIES[b.category]}). احتفظ برقم التذكرة للمتابعة، وسيرد عليك أحد مشرفي الدعم قريباً.`);
+    addMessage(t, 'user', text);
+    saveStore(store);
+    res.status(201).json({ ok: true, token, ticket: ticketView(t, false) });
+  });
+
+  app.get('/api/support/guest/:id', requireAppKey, (req, res) => {
+    const t = guestTicket(req, res);
+    if (!t) return;
+    if (t.unreadUser) {
+      t.unreadUser = 0;
+      saveStore(store);
+    }
+    res.json({ ok: true, ticket: ticketView(t, false) });
+  });
+
+  app.post('/api/support/guest/:id/messages', requireAppKey, (req, res) => {
+    if (guestLimited(req)) return res.status(429).json({ error: 'Too many requests.', code: 'RATE_LIMITED' });
+    const t = guestTicket(req, res);
+    if (!t) return;
+    if (t.status === 'closed') return res.status(409).json({ error: 'Ticket closed.', code: 'CONFLICT' });
+    const text = str(req.body && req.body.text, 2000).trim();
+    if (!text) return res.status(400).json({ error: 'Write your message.', code: 'INVALID_INPUT' });
     addMessage(t, 'user', text);
     saveStore(store);
     res.status(201).json({ ok: true, ticket: ticketView(t, false) });
@@ -278,7 +377,7 @@ function registerOpsRoutes(app, deps) {
     t.status = 'open';
     t.unreadAgent = 0;
     addMessage(t, 'system', `انضم ${t.agentName} من الدعم الفني إلى المحادثة.`);
-    notify({ title: 'الدعم الفني', body: `${t.agentName} انضم إلى محادثتك`, audience: t.userId, kind: 'support', ref: t.id });
+    if (t.userId) notify({ title: 'الدعم الفني', body: `${t.agentName} انضم إلى محادثتك`, audience: t.userId, kind: 'support', ref: t.id });
     audit(req, 'support.claim', { ticket: t.id, userId: t.userId });
     saveStore(store);
     res.json({ ok: true, ticket: ticketView(t, true) });
@@ -299,7 +398,7 @@ function registerOpsRoutes(app, deps) {
     const text = str(req.body && req.body.text, 2000).trim();
     if (!text) return res.status(400).json({ error: 'Empty message.', code: 'INVALID_INPUT' });
     addMessage(t, 'agent', text, t.agentName);
-    notify({ title: 'رد من الدعم الفني', body: text.slice(0, 120), audience: t.userId, kind: 'support', ref: t.id });
+    if (t.userId) notify({ title: 'رد من الدعم الفني', body: text.slice(0, 120), audience: t.userId, kind: 'support', ref: t.id });
     saveStore(store);
     res.status(201).json({ ok: true, ticket: ticketView(t, true) });
   });

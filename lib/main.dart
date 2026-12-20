@@ -899,6 +899,85 @@ class HarajState extends ChangeNotifier {
   void setCountry(String iso) {
     countryIso = Countries.byIso(iso).iso;
     notifyListeners();
+    unawaited(loadGeo());
+  }
+
+  String _geoCountry = '';
+
+  /// يحمّل مناطق ومدن وأحياء دولة المستخدم فقط، ويضبط التصفية على أول منطقة فيها.
+  static const allCities = 'كل المدن';
+  static const allDistricts = 'كل الأحياء';
+
+  Future<void> loadGeo({bool force = false}) async {
+    if (!liveMode || (!force && _geoCountry == countryIso)) return;
+    try {
+      final data = await api.get('/api/geo?country=$countryIso');
+      final raw = data['regions'];
+      if (raw is! Map) return;
+      final next = <String, Map<String, List<String>>>{
+        for (final r in raw.entries)
+          if (r.value is Map)
+            r.key.toString(): {
+              for (final c in (r.value as Map).entries)
+                c.key.toString(): (c.value is List) ? (c.value as List).map((e) => e.toString()).toList() : <String>[],
+            },
+      };
+      _geoCountry = countryIso;
+      geo = next;
+      if (!geo.containsKey(region)) {
+        region = geo.keys.isEmpty ? '' : geo.keys.first;
+        gov = '';
+        district = '';
+        useGeoFilter = false;
+      }
+      notifyListeners();
+    } catch (_) {
+      // تبقى القائمة الحالية؛ تُعاد المحاولة عند التحديث التالي.
+    }
+  }
+
+  /// تطابق مرن لأسماء المناطق (منطقة/ولاية/محافظة/حي) بين الإعلان والتصفية.
+  static bool geoMatches(String a, String b) {
+    String n(String v) => v
+        .replaceAll(RegExp(r'^(منطقة|ولاية|محافظة|إمارة|بلدية|حي)\s+'), '')
+        .replaceAll('ـ', '')
+        .trim();
+    final x = n(a), y = n(b);
+    if (x.isEmpty || y.isEmpty) return false;
+    return x == y || x.contains(y) || y.contains(x);
+  }
+
+  /// تغيير رقم الجوال: يرسل رمزاً للرقم الجديد.
+  Future<OtpRequest> requestPhoneChange(String rawInput, String iso) async {
+    _requireLiveSession();
+    final phoneInput = normalizeDigits(rawInput);
+    final localError = validateLocalPhone(phoneInput);
+    if (localError != null) throw ApiException(localError, code: ApiErrorCodes.invalidPhone);
+    final data = await api.post('/api/auth/otp/send', {
+      'phone': phoneInput.trim(),
+      'country': iso,
+      'locale': 'ar',
+      'purpose': 'change',
+    });
+    return OtpRequest(
+      phoneE164: data['phone']?.toString() ?? phoneInput,
+      resendAfterSec: (data['resendAfterSec'] as num?)?.toInt() ?? 60,
+      devCode: data['devCode']?.toString(),
+    );
+  }
+
+  /// يؤكد الرقم الجديد بالرمز ويحدّثه فوراً (الحساب نفسه بكل بياناته).
+  Future<void> confirmPhoneChange(String phoneE164, String code, String iso) async {
+    _requireLiveSession();
+    final data = await api.post('/api/me/phone', {'phone': phoneE164, 'country': iso, 'code': normalizeDigits(code).trim()});
+    userPhone = data['phone']?.toString() ?? phoneE164;
+    final c = data['country']?.toString();
+    if (c != null && c.isNotEmpty) countryIso = Countries.byIso(c).iso;
+    final t = data['token']?.toString();
+    if (t != null && t.isNotEmpty) sessionToken = t;
+    notifyListeners();
+    unawaited(loadGeo(force: true));
+    unawaited(fetchListings());
   }
 
   /// فحص أولي على الجهاز قبل الإرسال (التحقق الكامل لكل دولة يتم في السيرفر).
@@ -913,7 +992,8 @@ class HarajState extends ChangeNotifier {
     return null;
   }
 
-  Future<OtpRequest> requestOtp(String rawInput) async {
+  /// purpose: register (مستخدم جديد) | reset (نسيت كلمة المرور) | فارغ للدخول برمز.
+  Future<OtpRequest> requestOtp(String rawInput, {String purpose = ''}) async {
     final phoneInput = normalizeDigits(rawInput);
     final localError = validateLocalPhone(phoneInput);
     if (localError != null) {
@@ -923,6 +1003,7 @@ class HarajState extends ChangeNotifier {
       'phone': phoneInput.trim(),
       'country': countryIso,
       'locale': 'ar',
+      if (purpose.isNotEmpty) 'purpose': purpose,
     });
     final phone = data['phone']?.toString() ?? '';
     if (!phone.startsWith('+')) {
@@ -1262,6 +1343,25 @@ class HarajState extends ChangeNotifier {
   Map<String, String> profileTileImages = const {};
   double categoryIconSize = 74;
   double bannerHeight = 180;
+  // شاشة الدخول (من تطبيق الإدارة).
+  double loginFieldFontSize = 15.5;
+  double loginLabelFontSize = 13.5;
+  String loginFontWeight = 'bold';
+  Color loginFieldTextColor = const Color(0xFF0F172A);
+  Color? loginLabelColor;
+  double loginFieldRadius = 14;
+  double loginFieldHeight = 12;
+  double loginButtonHeight = 46;
+  Color? loginButtonColor;
+  double loginCardOpacity = 0.2;
+  Color? loginCardBorderColor;
+  double loginTabsWidth = 300;
+
+  FontWeight get loginWeight => switch (loginFontWeight) {
+        'normal' => FontWeight.w500,
+        'black' => FontWeight.w900,
+        _ => FontWeight.w700,
+      };
 
   static Color? _hexColor(Object? v) {
     final t = v?.toString() ?? '';
@@ -1394,6 +1494,19 @@ class HarajState extends ChangeNotifier {
       profileTileAspect = dim('profileTileAspect', profileTileAspect, 1.0, 2.4);
       categoryIconSize = dim('categoryIconSize', categoryIconSize, 56, 110);
       bannerHeight = dim('bannerHeight', bannerHeight, 120, 280);
+      loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 12, 22);
+      loginLabelFontSize = dim('loginLabelFontSize', loginLabelFontSize, 11, 18);
+      loginFieldRadius = dim('loginFieldRadius', loginFieldRadius, 4, 28);
+      loginFieldHeight = dim('loginFieldHeight', loginFieldHeight, 6, 20);
+      loginButtonHeight = dim('loginButtonHeight', loginButtonHeight, 38, 64);
+      loginCardOpacity = dim('loginCardOpacity', loginCardOpacity, 0.05, 0.7);
+      loginTabsWidth = dim('loginTabsWidth', loginTabsWidth, 220, 420);
+      final lw = look['loginFontWeight'];
+      if (lw == 'normal' || lw == 'bold' || lw == 'black') loginFontWeight = lw as String;
+      loginFieldTextColor = _hexColor(look['loginFieldTextColor']) ?? const Color(0xFF0F172A);
+      loginLabelColor = _hexColor(look['loginLabelColor']);
+      loginButtonColor = _hexColor(look['loginButtonColor']);
+      loginCardBorderColor = _hexColor(look['loginCardBorderColor']);
       if (look['navColorful'] is bool) navColorful = look['navColorful'] as bool;
       if (look['profileTileStyle'] == 'photo' || look['profileTileStyle'] == 'color') {
         profileTileStyle = look['profileTileStyle'] as String;
@@ -1600,6 +1713,7 @@ class HarajState extends ChangeNotifier {
   /// يرفع الطلبات غير المرسلة ثم يسحب حالاتها ومنح المحفظة.
   Future<bool> syncUserData() async {
     if (!canSyncWithServer) return false;
+    unawaited(loadGeo());
     try {
       for (final r in purchaseRequests
           .where((r) => !r.synced && r.status != PurchaseStatus.cancelled)
@@ -1702,7 +1816,8 @@ class HarajState extends ChangeNotifier {
     marketError = null;
     notifyListeners();
     try {
-      final data = await api.get('/api/listings?limit=60');
+      // إعلانات دولة المستخدم فقط.
+      final data = await api.get('/api/listings?limit=60&country=$countryIso');
       final list = data['listings'];
       if (list is List) {
         listings
@@ -2565,7 +2680,8 @@ class HarajState extends ChangeNotifier {
   String userName = 'أحمد الشمري', userPhone = '+966 55 123 4567';
   KycStatus kycStatus = KycStatus.unverified;
 
-  final Map<String, Map<String, List<String>>> geo = {
+  /// المناطق والمدن والأحياء لدولة المستخدم (من السيرفر حسب مفتاح رقم الجوال).
+  Map<String, Map<String, List<String>>> geo = {
     'منطقة الرياض': {
       'الرياض': ['حي الملقا', 'حي الياسمين', 'حي النرجس'],
       'الخرج': ['حي الخزامى', 'حي الهدا'],
@@ -2742,9 +2858,9 @@ class HarajState extends ChangeNotifier {
       }
       if (verifiedOnly && !l.sellerVerified) return false;
       if (useGeoFilter) {
-        if (l.region != region) return false;
-        if (gov.isNotEmpty && l.gov != gov) return false;
-        if (district.isNotEmpty && l.district != district) return false;
+        if (region.isNotEmpty && !geoMatches(l.region, region)) return false;
+        if (gov.isNotEmpty && gov != allCities && !geoMatches(l.gov, gov)) return false;
+        if (district.isNotEmpty && district != allDistricts && !geoMatches(l.district, district)) return false;
       }
       if (q.isNotEmpty) {
         final hay =
@@ -3460,10 +3576,12 @@ class HomePage extends StatelessWidget {
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
-          final govs = st.geo[r]?.keys.toList() ?? [];
-          if (!govs.contains(g) && govs.isNotEmpty) g = govs.first;
-          final dists = st.geo[r]?[g] ?? [];
-          if (!dists.contains(d) && dists.isNotEmpty) d = dists.first;
+          // مناطق دولة المستخدم فقط، مع خيار «كل المدن» و«كل الأحياء».
+          if (!st.geo.containsKey(r)) r = st.geo.keys.isEmpty ? '' : st.geo.keys.first;
+          final govs = [HarajState.allCities, ...?st.geo[r]?.keys];
+          if (!govs.contains(g)) g = HarajState.allCities;
+          final dists = [HarajState.allDistricts, ...?st.geo[r]?[g]];
+          if (!dists.contains(d)) d = HarajState.allDistricts;
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -3492,32 +3610,45 @@ class HomePage extends StatelessWidget {
                   value: geoOn,
                   onChanged: (v) => setS(() => geoOn = v),
                 ),
-                if (geoOn) ...[
+                if (geoOn && st.geo.isNotEmpty) ...[
                   DropdownButtonFormField<String>(
+                    key: ValueKey('region-$r'),
+                    isExpanded: true,
                     initialValue: r,
                     decoration: const InputDecoration(labelText: 'المنطقة'),
                     items: st.geo.keys
                         .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                         .toList(),
-                    onChanged: (v) => setS(() => r = v ?? r),
+                    onChanged: (v) => setS(() {
+                      r = v ?? r;
+                      g = HarajState.allCities;
+                      d = HarajState.allDistricts;
+                    }),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          key: ValueKey('city-$r-$g'),
+                          isExpanded: true,
                           initialValue: g,
                           decoration: const InputDecoration(labelText: 'المدينة'),
                           items: govs
                               .map((e) =>
                                   DropdownMenuItem(value: e, child: Text(e)))
                               .toList(),
-                          onChanged: (v) => setS(() => g = v ?? g),
+                          onChanged: (v) => setS(() {
+                            g = v ?? g;
+                            d = HarajState.allDistricts;
+                          }),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          key: ValueKey('district-$r-$g-$d'),
+                          isExpanded: true,
                           initialValue: d,
                           decoration: const InputDecoration(labelText: 'الحي'),
                           items: dists
@@ -3606,53 +3737,9 @@ class HomePage extends StatelessWidget {
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark,
           flexibleSpace: const GlassBar(),
-          title: Row(
-            children: [
-              InkWell(
-                onTap: onOpenProfile,
-                borderRadius: BorderRadius.circular(30),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TierAvatar(
-                          source: st.avatarSource,
-                          name: st.userName,
-                          radius: 18,
-                          tier: st.myTier,
-                          staff: st.myStaff,
-                          verified: st.kycStatus == KycStatus.verified),
-                      const SizedBox(width: 8),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('أهلاً بك', style: TextStyle(color: context.palette.muted, fontSize: 11)),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 140),
-                            child: Text(
-                              st.isGuest ? 'زائر' : st.userName,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: context.palette.ink, fontWeight: FontWeight.w800, fontSize: 15),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              NotificationBell(st, color: const Color(0xFFF5B942)),
-              const SizedBox(width: 2),
-              CoinsPill(
-                st: st,
-                onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
-              ),
-            ],
-          ),
+          // شريط علوي فاخر ثابت: يمتد قليلاً أعلى وأسفل دائرة الصورة الشخصية،
+          // وفيه الاسم والجرس والمحفظة، مع شارة التوثيق على الصورة.
+          title: _HomeTopPill(st: st, onOpenProfile: onOpenProfile),
         ),
         SliverToBoxAdapter(
           child: Container(
@@ -5240,6 +5327,92 @@ class _PartnerJoinStrip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+class _HomeTopPill extends StatelessWidget {
+  final HarajState st;
+  final VoidCallback? onOpenProfile;
+  const _HomeTopPill({required this.st, this.onOpenProfile});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    const r = 21.0;
+    return Container(
+      height: r * 2 + 8,
+      padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(r + 4),
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [p.primaryDark, p.primary, Color.lerp(p.primary, p.primaryLight, 0.5)!],
+        ),
+        border: Border.all(color: p.gold.withValues(alpha: 0.8), width: 1.3),
+        boxShadow: [
+          BoxShadow(color: p.primaryDark.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6)),
+        ],
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: onOpenProfile,
+            customBorder: const CircleBorder(),
+            child: Container(
+              padding: const EdgeInsets.all(1.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.6), blurRadius: 8)],
+              ),
+              child: TierAvatar(
+                source: st.avatarSource,
+                name: st.userName,
+                radius: r - 1.5,
+                tier: st.myTier,
+                staff: st.myStaff,
+                verified: st.kycStatus == KycStatus.verified,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: InkWell(
+              onTap: onOpenProfile,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          st.isGuest ? 'زائر' : st.userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      // علم الدولة صغير جداً بجوار الاسم.
+                      Text(st.country.flag, style: const TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          NotificationBell(st, color: const Color(0xFFF5B942)),
+          CoinsPill(
+            st: st,
+            onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+          ),
+        ],
       ),
     );
   }

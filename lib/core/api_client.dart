@@ -43,6 +43,8 @@ class ApiErrorCodes {
   static const smsNotConfigured = 'SMS_NOT_CONFIGURED';
   static const smsSendFailed = 'SMS_SEND_FAILED';
   static const otpCooldown = 'OTP_COOLDOWN';
+  static const accountExists = 'ACCOUNT_EXISTS';
+  static const accountNotFound = 'ACCOUNT_NOT_FOUND';
   static const otpTooManySends = 'OTP_TOO_MANY_SENDS';
   static const otpInvalid = 'OTP_INVALID';
   static const otpExpired = 'OTP_EXPIRED';
@@ -226,6 +228,14 @@ class ApiClient {
   static String _messageFor(
       int status, String? code, Map<String, dynamic> data) {
     switch (code) {
+      case 'PHONE_IN_USE':
+        return 'هذا الرقم مستخدم في حساب آخر.';
+      case 'SAME_PHONE':
+        return 'هذا هو رقمك الحالي نفسه.';
+      case ApiErrorCodes.accountExists:
+        return 'هذا الرقم مسجل لدينا مسبقاً. سجّل الدخول برقمك وكلمة المرور.';
+      case ApiErrorCodes.accountNotFound:
+        return 'لا يوجد حساب بهذا الرقم. أنشئ حساباً جديداً.';
       case ApiErrorCodes.invalidPhone:
         return 'رقم الجوال غير صحيح لهذه الدولة أو لا يستقبل رسائل SMS.';
       case ApiErrorCodes.smsNotConfigured:

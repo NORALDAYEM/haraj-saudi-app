@@ -8,6 +8,7 @@ import '../auth/phone_auth_pages.dart';
 import '../main.dart';
 import 'badges_ui.dart';
 import 'business/business_pages.dart';
+import 'change_phone_page.dart';
 import 'moderation/moderation_pages.dart';
 import 'support_page.dart';
 import '../theme/theme_settings_page.dart';
@@ -246,6 +247,7 @@ class ProfilePage extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
             ),
             child: ProfileHero(
+              flag: st.isGuest ? '' : st.country.flag,
               compact: true,
               showBadges: false,
               coverHeight: st.profileCoverHeight * 0.8,
@@ -516,6 +518,14 @@ class ProfilePage extends StatelessWidget {
                             onTap: () => Navigator.push(context, stateRoute(st, () => ModeratorHubPage(st))),
                           ),
                         ],
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.phone_iphone_rounded),
+                          title: Text('رقم الجوال ${st.country.flag}'),
+                          subtitle: Text(st.userPhone, textDirection: TextDirection.ltr, textAlign: TextAlign.end),
+                          trailing: const Icon(Icons.edit_rounded, size: 18),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => ChangePhonePage(st))),
+                        ),
                         const Divider(height: 1),
                         ListTile(
                           leading: const Icon(Icons.phone_locked_rounded),

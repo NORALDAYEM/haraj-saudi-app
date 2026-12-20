@@ -1001,8 +1001,19 @@ function normalizePhone(rawPhone, rawCountry) {
   return { e164: parsed.number, country: parsed.country || country || null };
 }
 
+const baseUserId = (e164) => 'u' + crypto.createHash('sha256').update(e164).digest('hex').slice(0, 20);
+
+/**
+ * معرّف الحساب لرقم جوال. بعد تغيير المستخدم رقمه يبقى معرّفه كما هو عبر فهرس الأرقام،
+ * والرقم القديم يصبح حراً لحساب جديد منفصل.
+ */
 function userIdForPhone(e164) {
-  return 'u' + crypto.createHash('sha256').update(e164).digest('hex').slice(0, 20);
+  const index = store.phoneIndex || {};
+  if (index[e164]) return index[e164];
+  const id = baseUserId(e164);
+  const u = store.users[id];
+  if (u && u.phone && u.phone !== e164) return baseUserId(e164 + '#2');
+  return id;
 }
 
 function signToken(payload) {
@@ -1066,6 +1077,28 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
       return res.status(400).json({ error: 'Invalid mobile number.', code: 'INVALID_PHONE' });
     }
     const { e164, country } = normalized;
+    // «مستخدم جديد» لرقم مسجل مسبقاً يُرفض، و«نسيت كلمة المرور» لرقم غير مسجل يُرفض.
+    const purpose = String((req.body && req.body.purpose) || '');
+    const existing = store.users[userIdForPhone(e164)];
+    const registered = Boolean(existing && existing.verifiedAt);
+    if (purpose === 'register' && registered) {
+      return res.status(409).json({
+        error: 'This number already has an account. Sign in instead.',
+        code: 'ACCOUNT_EXISTS',
+      });
+    }
+    if (purpose === 'reset' && !registered) {
+      return res.status(404).json({ error: 'No account for this number.', code: 'ACCOUNT_NOT_FOUND' });
+    }
+    if (purpose === 'change') {
+      // تغيير رقم الجوال: للمستخدم المسجل فقط، والرقم الجديد غير مستخدم في حساب آخر.
+      const auth = String(req.headers.authorization || '');
+      const payload = verifyToken(auth.startsWith('Bearer ') ? auth.slice(7) : '');
+      const me = payload && payload.uid ? store.users[payload.uid] : null;
+      if (!me) return res.status(401).json({ error: 'Login required.', code: 'SESSION_EXPIRED' });
+      if (me.phone === e164) return res.status(400).json({ error: 'This is already your number.', code: 'SAME_PHONE' });
+      if (registered) return res.status(409).json({ error: 'This number is used by another account.', code: 'PHONE_IN_USE' });
+    }
     const now = Date.now();
     const state = otpState.get(e164) || { sends: [], attempts: 0 };
     state.sends = state.sends.filter((t) => now - t < 60 * 60 * 1000);
@@ -1141,6 +1174,55 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
   }
 });
 
+
+function mkFail(status, body) {
+  return { status, body };
+}
+
+/** يتحقق من رمز SMS لرقم معين. يعيد null عند النجاح، أو {status, body} عند الفشل. */
+async function checkOtpCode(provider, e164, code) {
+    const state = otpState.get(e164);
+    if (!state || state.sends.length === 0) {
+      return mkFail(400, { error: 'No code was requested for this number.', code: 'OTP_EXPIRED' });
+    }
+    if (state.attempts >= OTP_MAX_ATTEMPTS) {
+      return mkFail(429, { error: 'Too many wrong attempts.', code: 'OTP_TOO_MANY_ATTEMPTS' });
+    }
+    state.attempts += 1;
+
+    let approved = false;
+    if (provider === 'twilio') {
+      const { res: tRes, data } = await twilioRequest('VerificationCheck', { To: e164, Code: code });
+      if (tRes.status === 404) {
+        return mkFail(400, { error: 'Code expired. Request a new one.', code: 'OTP_EXPIRED' });
+      }
+      if (!tRes.ok) {
+        const tCode = Number(data && data.code);
+        if (tCode === 60202 || tRes.status === 429) {
+          return mkFail(429, { error: 'Too many wrong attempts.', code: 'OTP_TOO_MANY_ATTEMPTS' });
+        }
+        return mkFail(502, { error: 'Failed to verify the code.', code: 'SMS_VERIFY_FAILED' });
+      }
+      approved = data.status === 'approved';
+    } else {
+      if (!state.devCode || Date.now() > state.devExpiresAt) {
+        return mkFail(400, { error: 'Code expired. Request a new one.', code: 'OTP_EXPIRED' });
+      }
+      approved = safeEqual(code, state.devCode);
+    }
+
+    if (!approved) {
+      return mkFail(400, {
+        error: 'Incorrect code.',
+        code: 'OTP_INVALID',
+        attemptsLeft: Math.max(0, OTP_MAX_ATTEMPTS - state.attempts),
+      });
+    }
+
+    otpState.delete(e164);
+    return null;
+}
+
 app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => {
   try {
     const provider = smsProvider();
@@ -1159,45 +1241,8 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
       return res.status(400).json({ error: 'Invalid code format.', code: 'OTP_INVALID' });
     }
     const { e164, country } = normalized;
-    const state = otpState.get(e164);
-    if (!state || state.sends.length === 0) {
-      return res.status(400).json({ error: 'No code was requested for this number.', code: 'OTP_EXPIRED' });
-    }
-    if (state.attempts >= OTP_MAX_ATTEMPTS) {
-      return res.status(429).json({ error: 'Too many wrong attempts.', code: 'OTP_TOO_MANY_ATTEMPTS' });
-    }
-    state.attempts += 1;
-
-    let approved = false;
-    if (provider === 'twilio') {
-      const { res: tRes, data } = await twilioRequest('VerificationCheck', { To: e164, Code: code });
-      if (tRes.status === 404) {
-        return res.status(400).json({ error: 'Code expired. Request a new one.', code: 'OTP_EXPIRED' });
-      }
-      if (!tRes.ok) {
-        const tCode = Number(data && data.code);
-        if (tCode === 60202 || tRes.status === 429) {
-          return res.status(429).json({ error: 'Too many wrong attempts.', code: 'OTP_TOO_MANY_ATTEMPTS' });
-        }
-        return res.status(502).json({ error: 'Failed to verify the code.', code: 'SMS_VERIFY_FAILED' });
-      }
-      approved = data.status === 'approved';
-    } else {
-      if (!state.devCode || Date.now() > state.devExpiresAt) {
-        return res.status(400).json({ error: 'Code expired. Request a new one.', code: 'OTP_EXPIRED' });
-      }
-      approved = safeEqual(code, state.devCode);
-    }
-
-    if (!approved) {
-      return res.status(400).json({
-        error: 'Incorrect code.',
-        code: 'OTP_INVALID',
-        attemptsLeft: Math.max(0, OTP_MAX_ATTEMPTS - state.attempts),
-      });
-    }
-
-    otpState.delete(e164);
+    const fail = await checkOtpCode(provider, e164, code);
+    if (fail) return res.status(fail.status).json(fail.body);
     const userId = userIdForPhone(e164);
     if (store.users[userId] && store.users[userId].banned) {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
@@ -1242,6 +1287,50 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
     });
   } catch (err) {
     return sendError(res, err, 'Unable to verify code.');
+  }
+});
+
+// تغيير رقم الجوال بعد تأكيده برمز SMS يصل للرقم الجديد؛ يبقى الحساب نفسه بكل بياناته.
+app.post('/api/me/phone', otpLimiter, requireAppKey, async (req, res) => {
+  try {
+    const auth = String(req.headers.authorization || '');
+    const payload = verifyToken(auth.startsWith('Bearer ') ? auth.slice(7) : '');
+    const user = payload && payload.uid ? store.users[payload.uid] : null;
+    if (!user) return res.status(401).json({ error: 'Login required.', code: 'SESSION_EXPIRED' });
+    if (user.banned) return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+    const provider = smsProvider();
+    if (provider === 'none') {
+      return res.status(503).json({ error: 'SMS verification is not configured on the server.', code: 'SMS_NOT_CONFIGURED' });
+    }
+    const normalized = normalizePhone(req.body && req.body.phone, req.body && req.body.country);
+    if (!normalized) return res.status(400).json({ error: 'Invalid mobile number.', code: 'INVALID_PHONE' });
+    const code = String((req.body && req.body.code) || '').trim();
+    if (!/^\d{4,8}$/.test(code)) return res.status(400).json({ error: 'Invalid code format.', code: 'OTP_INVALID' });
+    const { e164, country } = normalized;
+    if (user.phone === e164) return res.status(400).json({ error: 'This is already your number.', code: 'SAME_PHONE' });
+    const other = store.users[userIdForPhone(e164)];
+    if (other && other.userId !== user.userId && other.verifiedAt) {
+      return res.status(409).json({ error: 'This number is used by another account.', code: 'PHONE_IN_USE' });
+    }
+    const fail = await checkOtpCode(provider, e164, code);
+    if (fail) return res.status(fail.status).json(fail.body);
+    store.phoneIndex = store.phoneIndex && typeof store.phoneIndex === 'object' ? store.phoneIndex : {};
+    if (user.phone) delete store.phoneIndex[user.phone];
+    store.phoneIndex[e164] = user.userId;
+    user.phone = e164;
+    user.country = country;
+    user.phoneChangedAt = new Date().toISOString();
+    saveStore(store);
+    const token = signToken({
+      uid: user.userId,
+      phone: e164,
+      otp: true,
+      iat: Date.now(),
+      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    });
+    return res.json({ ok: true, phone: e164, country, token, user: publicUserRecord(user) });
+  } catch (err) {
+    return sendError(res, err, 'Unable to change phone number.');
   }
 });
 
