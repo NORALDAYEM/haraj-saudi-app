@@ -78,7 +78,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     'bumpCostCoins': 'سعر تحديث الإعلان للأعلى (عملة)',
     'nameChangeCostCoins': 'سعر تغيير الاسم (عملة، 0 = مجاني)',
     'chatMediaCostCoins': 'سعر إرسال صورة/فيديو/صوت في الدردشة (عملة، 0 = مجاني)',
-    'customCoinPriceCents': 'شحن عدد يكتبه المستخدم: سعر العملة بالسنت (10 = 0.10 دولار، و0 يوقف الميزة)',
+    'coinPriceHalalas': 'سعر العملة الذهبية الواحدة بالهللة (100 هللة = 1 ريال، و0 يوقف الشحن الحر)',
     'customMinCoins': 'أقل عدد عملات في الشحن الحر',
     'customMaxCoins': 'أكبر عدد عملات في الشحن الحر',
   };
@@ -109,7 +109,8 @@ class _SettingsFormState extends State<_SettingsForm> {
   };
   late final List<_PkgRow> _pkgs = widget.packages.values
       .whereType<Map<String, dynamic>>()
-      .map((p) => _PkgRow('${p['coins']}', '${p['amount']}'))
+      // الأسعار تُعرض وتُكتب بالريال (تُحوَّل للدولار لـ PayPal بسعر 3.75 الثابت).
+      .map((p) => _PkgRow('${p['coins']}', ((double.tryParse('${p['amount']}') ?? 0) * 3.75).toStringAsFixed(2)))
       .toList();
   bool _saving = false;
 
@@ -143,8 +144,9 @@ class _SettingsFormState extends State<_SettingsForm> {
     final packages = <String, dynamic>{};
     for (final p in _pkgs) {
       final c = int.tryParse(p.coins.text.trim());
-      final u = double.tryParse(p.usd.text.trim());
-      if (c == null || c <= 0 || u == null || u <= 0) {
+      final sar = double.tryParse(p.usd.text.trim());
+      final u = sar == null ? null : sar / 3.75;
+      if (c == null || c <= 0 || u == null || u < 0.01) {
         showMsg(context, 'تحقق من الباقات: العملات والسعر يجب أن تكون أكبر من صفر', error: true);
         return;
       }
@@ -373,7 +375,7 @@ class _SettingsFormState extends State<_SettingsForm> {
           decoration: const InputDecoration(labelText: 'سعر نشر المنتج للمعارض والمكاتب (عملة)'),
         ),
         SectionHeader(
-          'باقات العملات (السعر بالدولار)',
+          'باقات العملات (السعر بالريال السعودي)',
           trailing: TextButton.icon(
             onPressed: () => setState(() => _pkgs.add(_PkgRow('', ''))),
             icon: const Icon(Icons.add_rounded),
@@ -397,7 +399,7 @@ class _SettingsFormState extends State<_SettingsForm> {
                   child: TextField(
                     controller: _pkgs[i].usd,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'السعر USD'),
+                    decoration: const InputDecoration(labelText: 'السعر ر.س'),
                   ),
                 ),
                 IconButton(

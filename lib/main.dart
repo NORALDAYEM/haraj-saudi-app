@@ -1248,7 +1248,7 @@ class HarajState extends ChangeNotifier {
           featuredDays: (rules['featuredDurationDays'] as num?)?.toInt(),
           bumpCost: (rules['bumpCostCoins'] as num?)?.toInt(),
         );
-        customCoinPriceCents = (rules['customCoinPriceCents'] as num?)?.toInt() ?? customCoinPriceCents;
+        coinPriceHalalas = (rules['coinPriceHalalas'] as num?)?.toInt() ?? coinPriceHalalas;
         customMinCoins = (rules['customMinCoins'] as num?)?.toInt() ?? customMinCoins;
         customMaxCoins = (rules['customMaxCoins'] as num?)?.toInt() ?? customMaxCoins;
       }
@@ -2616,10 +2616,12 @@ class HarajState extends ChangeNotifier {
       requireKycToBid = false,
       maintenanceMode = false;
   int bumpCostCoins = 5, goldCoins = 1250;
-  // شحن عدد يكتبه المستخدم (من الإدارة): سعر العملة بالسنت والحدود.
-  int customCoinPriceCents = 10, customMinCoins = 20, customMaxCoins = 100000;
-  bool get customCoinsEnabled => customCoinPriceCents > 0;
-  double customCoinsUsd(int coins) => (coins * customCoinPriceCents / 100).clamp(1.0, 1e9).toDouble();
+  // شحن عدد يكتبه المستخدم (من الإدارة): سعر العملة بالهللة والحد الأدنى والأعلى.
+  int coinPriceHalalas = 38, customMinCoins = 20, customMaxCoins = 100000;
+  bool get customCoinsEnabled => coinPriceHalalas > 0;
+  double get coinPriceSar => coinPriceHalalas / 100;
+  /// الإجمالي بالريال.
+  double customCoinsSar(int coins) => coins * coinPriceHalalas / 100;
   int auctionEntryFeeCoins = 5;
   int standardAdCostCoins = 0;
   int featuredAdCostCoins = 20;
@@ -5461,7 +5463,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
                 ],
               ),
               subtitle: Text(
-                  '${formatSar(pkg.priceSar)} • يُدفع ${pkg.usdAmount.toStringAsFixed(2)} USD عبر PayPal'),
+                  '${formatSar(pkg.priceSar)} • الدفع عبر PayPal'),
               trailing: FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: p.paypalBlue,
@@ -5654,7 +5656,7 @@ class _CustomCoinsCardState extends State<_CustomCoinsCard> {
     final st = widget.st;
     final coins = _coins;
     final valid = coins >= st.customMinCoins && coins <= st.customMaxCoins;
-    final usd = st.customCoinsUsd(coins);
+    final sar = st.customCoinsSar(coins);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -5682,9 +5684,9 @@ class _CustomCoinsCardState extends State<_CustomCoinsCard> {
             const SizedBox(height: 8),
             Text(
               coins == 0
-                  ? 'سعر العملة الواحدة ${(st.customCoinPriceCents / 100).toStringAsFixed(2)} USD'
+                  ? 'سعر العملة الواحدة ${st.coinPriceSar.toStringAsFixed(2)} ر.س • من ${st.customMinCoins} إلى ${st.customMaxCoins} عملة'
                   : valid
-                      ? 'الإجمالي ${usd.toStringAsFixed(2)} USD (≈ ${formatSar(usd * HarajState.usdToSar)})'
+                      ? 'الإجمالي ${formatSar(sar)}'
                       : 'العدد يجب أن يكون بين ${st.customMinCoins} و ${st.customMaxCoins}',
               style: TextStyle(color: valid || coins == 0 ? p.muted : p.danger, fontSize: 12.5),
             ),

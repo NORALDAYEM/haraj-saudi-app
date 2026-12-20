@@ -117,7 +117,8 @@ test('custom coin amounts use the admin price and limits', async () => {
   const o = await ok.json();
   assert.equal(ok.status, 200, JSON.stringify(o));
   assert.equal(o.coins, 275);
-  assert.equal(o.amount, '27.50');
+  // 275 × 0.38 ر.س = 104.50 ر.س ÷ 3.75 = 27.87 دولار لـ PayPal.
+  assert.equal(o.amount, '27.87');
 });
 
 test('admin config validates and persists', async () => {

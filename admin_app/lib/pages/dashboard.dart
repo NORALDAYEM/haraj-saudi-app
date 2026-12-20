@@ -122,8 +122,8 @@ class DashboardPage extends StatelessWidget {
               const SectionHeader('المدفوعات'),
               grid([
                 StatTile(
-                    label: 'الإيرادات (USD)',
-                    value: '\$${fmtNum(payments['revenueUsd'])}',
+                    label: 'الإيرادات (ر.س)',
+                    value: fmtNum(((payments['revenueUsd'] as num?) ?? 0) * 3.75),
                     icon: Icons.payments_rounded,
                     color: AdminColors.gold),
                 StatTile(
