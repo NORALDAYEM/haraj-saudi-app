@@ -60,11 +60,15 @@ const DEFAULT_PRICING_RULES = {
   bumpCostCoins: 5,
   nameChangeCostCoins: 0,
   chatMediaCostCoins: 0,
-  // شحن عدد يكتبه المستخدم: سعر العملة الواحدة بالسنت، والحد الأدنى والأعلى (0 يوقف الميزة).
-  customCoinPriceCents: 10,
+  // شحن عدد يكتبه المستخدم: سعر العملة الواحدة بالهللة (100 هللة = 1 ريال)، والحد الأدنى والأعلى.
+  // 0 يوقف الميزة. الدفع عبر PayPal يُحوَّل للدولار بسعر الصرف الثابت 3.75 لأن PayPal لا يدعم الريال.
+  coinPriceHalalas: 38,
   customMinCoins: 20,
   customMaxCoins: 100000,
 };
+
+// الريال مربوط بالدولار بسعر ثابت.
+const SAR_PER_USD = 3.75;
 
 function createDefaultStore() {
   return {
@@ -486,7 +490,7 @@ app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) =
         ['bumpCostCoins', 0, 100000],
         ['nameChangeCostCoins', 0, 100000],
         ['chatMediaCostCoins', 0, 100000],
-        ['customCoinPriceCents', 0, 10000],
+        ['coinPriceHalalas', 0, 100000],
         ['customMinCoins', 1, 1000000],
         ['customMaxCoins', 1, 1000000],
       ];
@@ -529,15 +533,16 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     if (!pkg && req.body && req.body.custom === true) {
       // عدد يكتبه المستخدم بسعر موحد تحدده الإدارة.
       const r = store.pricingRules || {};
-      const cents = Number(r.customCoinPriceCents) || 0;
+      const halalas = Number(r.coinPriceHalalas) || 0;
       const min = Number(r.customMinCoins) || 1;
       const max = Number(r.customMaxCoins) || 100000;
-      if (!cents) return res.status(400).json({ error: 'Custom amounts are disabled.', code: 'FEATURE_DISABLED' });
+      if (!halalas) return res.status(400).json({ error: 'Custom amounts are disabled.', code: 'FEATURE_DISABLED' });
       if (!Number.isInteger(requestedCoins) || requestedCoins < min || requestedCoins > max) {
         return res.status(400).json({ error: `Coins must be ${min}–${max}.`, code: 'INVALID_PACKAGE', min, max });
       }
-      const usd = Math.max(1, (requestedCoins * cents) / 100);
-      pkg = { coins: requestedCoins, amount: usd.toFixed(2), currency: 'USD' };
+      const sar = (requestedCoins * halalas) / 100;
+      const usd = Math.max(0.01, sar / SAR_PER_USD);
+      pkg = { coins: requestedCoins, amount: usd.toFixed(2), currency: 'USD', sar: Number(sar.toFixed(2)) };
     }
     if (!pkg) {
       return res.status(400).json({
