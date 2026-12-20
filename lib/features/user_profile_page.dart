@@ -130,6 +130,26 @@ class ProfileHero extends StatelessWidget {
                           ),
                         ),
                       ),
+                      // لمسات زخرفية: لمعة قطرية ودوائر ضوئية ناعمة.
+                      IgnorePointer(child: CustomPaint(painter: _CoverDecorPainter(gold: p.gold))),
+                      // خط ذهبي رفيع على حافة الغلاف السفلية.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 2.4,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(colors: [
+                              p.gold.withValues(alpha: 0),
+                              p.goldLight,
+                              p.gold,
+                              p.goldLight,
+                              p.gold.withValues(alpha: 0),
+                            ]),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -161,16 +181,20 @@ class ProfileHero extends StatelessWidget {
                 child: Stack(
                   children: [
                     // حلقة بيضاء وتوهج ذهبي لإبراز الصورة الشخصية.
+                    // حلقة ذهبية متدرجة ثم فاصل أبيض لإبراز الصورة الشخصية.
                     Container(
-                      padding: const EdgeInsets.all(3.5),
+                      padding: const EdgeInsets.all(2.6),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: p.surface,
+                        gradient: SweepGradient(colors: [p.gold, p.goldLight, p.primary, p.goldLight, p.gold]),
                         boxShadow: [
                           BoxShadow(color: p.gold.withValues(alpha: 0.55), blurRadius: 18, spreadRadius: 1),
                           BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 5)),
                         ],
                       ),
+                      child: Container(
+                      padding: const EdgeInsets.all(2.4),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: p.surface),
                       child: TierAvatar(
                           source: avatar,
                           name: name,
@@ -179,6 +203,7 @@ class ProfileHero extends StatelessWidget {
                           staff: staff,
                           verified: verified,
                           frame: cosmetics['frame']),
+                    ),
                     ),
                     if (onEditAvatar != null)
                       Positioned(
@@ -276,37 +301,39 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
               // مستطيل الإحصاءات: صغير وبارز (خلفية داكنة بإطار ذهبي)، وكل رقم قابل للضغط.
               Center(
                 child: FractionallySizedBox(
-                widthFactor: (0.84 * statsScale).clamp(0.55, 1.0),
+                widthFactor: (0.94 * statsScale).clamp(0.6, 1.0),
                 child: MediaQuery(
                 data: MediaQuery.of(context).copyWith(
                     textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * statsScale.clamp(0.8, 1.2))),
+                // إطار ذهبي بتوهج وظل عميق، وبداخله أزرار منفصلة بارزة.
                 child: Container(
-                padding: const EdgeInsets.all(1.6),
+                padding: const EdgeInsets.all(1.8),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: LinearGradient(colors: [p.gold, p.goldLight, p.gold]),
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: LinearGradient(colors: [p.goldLight, p.gold, p.goldLight, p.gold]),
                   boxShadow: [
-                    BoxShadow(color: p.primaryDark.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 6)),
+                    BoxShadow(color: p.gold.withValues(alpha: 0.35), blurRadius: 14, spreadRadius: 0.5),
+                    BoxShadow(color: p.primaryDark.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 8)),
                   ],
                 ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [p.primaryDark, Color.lerp(p.primaryDark, Colors.black, 0.35)!],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color.lerp(p.primaryDark, Colors.black, 0.2)!,
+                        Color.lerp(p.primaryDark, Colors.black, 0.5)!,
+                      ],
                     ),
-                    borderRadius: BorderRadius.circular(14.4),
+                    borderRadius: BorderRadius.circular(16.2),
                   ),
                   child: _StatsOnDark(child: Row(
                     children: [
                       _Count(value: followers, label: 'متابِع', icon: Icons.people_alt_rounded, onTap: onFollowers),
-                      _CountDivider(color: Colors.white.withValues(alpha: 0.35)),
                       _Count(value: following, label: 'يتابع', icon: Icons.person_add_alt_1_rounded, onTap: onFollowing),
-                      _CountDivider(color: Colors.white.withValues(alpha: 0.35)),
                       _Count(value: sold, label: 'مباع', icon: Icons.sell_rounded, onTap: onSold),
-                      _CountDivider(color: Colors.white.withValues(alpha: 0.35)),
                       if (bought != null)
                         _Count(value: bought!, label: 'مشترى', icon: Icons.shopping_bag_rounded, onTap: onBought)
                       else
@@ -378,14 +405,6 @@ class _StatsOnDark extends InheritedWidget {
   bool updateShouldNotify(_StatsOnDark oldWidget) => false;
 }
 
-class _CountDivider extends StatelessWidget {
-  final Color color;
-  const _CountDivider({required this.color});
-
-  @override
-  Widget build(BuildContext context) => Container(width: 1, height: 22, color: color.withValues(alpha: 0.7));
-}
-
 class _Count extends StatelessWidget {
   final int value;
   final String label;
@@ -397,6 +416,7 @@ class _Count extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final dark = context.dependOnInheritedWidgetOfExactType<_StatsOnDark>() != null;
+    if (dark) return _buttonTile(context, p);
     return Expanded(
       child: InkWell(
         onTap: onTap,
@@ -420,6 +440,79 @@ class _Count extends StatelessWidget {
                       fontSize: 11,
                       fontWeight: FontWeight.w700)),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// خانة الإحصاء بشكل زر بارز: تدرج وحافة ذهبية رفيعة ولمعة علوية وظل.
+  Widget _buttonTile(BuildContext context, HarajPalette p) {
+    final radius = BorderRadius.circular(12);
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2.5),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color.lerp(p.primary, Colors.white, 0.14)!, p.primaryDark],
+            ),
+            border: Border.all(color: p.goldLight.withValues(alpha: 0.5), width: 0.8),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 4, offset: const Offset(0, 3)),
+            ],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: radius,
+              splashColor: p.gold.withValues(alpha: 0.3),
+              highlightColor: Colors.white.withValues(alpha: 0.08),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 8,
+                    right: 8,
+                    height: 1.2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(colors: [
+                          Colors.white.withValues(alpha: 0),
+                          Colors.white.withValues(alpha: 0.6),
+                          Colors.white.withValues(alpha: 0),
+                        ]),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (icon != null) ...[Icon(icon, size: 12, color: p.gold), const SizedBox(width: 3)],
+                              Text('$value',
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Colors.white)),
+                            ],
+                          ),
+                          Text(label,
+                              maxLines: 1,
+                              style: TextStyle(color: p.goldLight, fontSize: 11, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -737,4 +830,38 @@ class _FollowListPageState extends State<FollowListPage> {
                     ),
     );
   }
+}
+
+
+/// زخرفة الغلاف: لمعة قطرية ناعمة ودوائر ضوئية خفيفة وقوس ذهبي.
+class _CoverDecorPainter extends CustomPainter {
+  final Color gold;
+  const _CoverDecorPainter({required this.gold});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sheen = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0),
+          Colors.white.withValues(alpha: 0.10),
+          Colors.white.withValues(alpha: 0),
+        ],
+        stops: const [0.25, 0.45, 0.65],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, sheen);
+    final dot = Paint()..color = Colors.white.withValues(alpha: 0.07);
+    canvas.drawCircle(Offset(size.width * 0.86, size.height * 0.18), size.height * 0.34, dot);
+    canvas.drawCircle(Offset(size.width * 0.70, size.height * 0.05), size.height * 0.16, dot);
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = gold.withValues(alpha: 0.35);
+    canvas.drawCircle(Offset(size.width * 0.86, size.height * 0.18), size.height * 0.42, arc);
+  }
+
+  @override
+  bool shouldRepaint(_CoverDecorPainter old) => old.gold != gold;
 }

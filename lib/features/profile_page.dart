@@ -260,7 +260,7 @@ class ProfilePage extends StatelessWidget {
                     ),
               compact: true,
               showBadges: false,
-              coverHeight: st.profileCoverHeight * 0.8,
+              coverHeight: st.profileCoverHeight * 0.62,
               avatarRadius: st.profileAvatarRadius,
               statsScale: st.profileStatsScale,
               bought: st.purchaseRequests.where((r) => r.status == PurchaseStatus.accepted).length,
@@ -799,21 +799,11 @@ class _MyLocationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // بدون موقع: لا مساحة فارغة، فقط سطر مختصر وأزرار؛ ومع الموقع خريطة مصغّرة.
+          if (loc != null)
           SizedBox(
-            height: 140,
-            child: loc == null
-                ? Container(
-                    color: p.inputFill,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.location_searching_rounded, size: 40, color: p.muted),
-                        const SizedBox(height: 6),
-                        Text('لم تحدد موقعك بعد', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
-                      ],
-                    ),
-                  )
-                : IgnorePointer(
+            height: 130,
+            child: IgnorePointer(
                     child: FlutterMap(
                       options: MapOptions(initialCenter: LatLng(loc.latitude, loc.longitude), initialZoom: 14),
                       children: [
@@ -837,14 +827,25 @@ class _MyLocationCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
             child: Row(
               children: [
-                Icon(Icons.place_rounded, color: p.primary),
-                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: (loc == null ? p.gold : p.primary).withValues(alpha: 0.14),
+                  ),
+                  child: Icon(loc == null ? Icons.location_searching_rounded : Icons.place_rounded,
+                      size: 20, color: loc == null ? p.gold : p.primary),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(loc == null ? 'الموقع مطلوب عند نشر إعلان أو طلب شراء أو شحن' : loc.label,
+                      Text(loc == null ? 'لم تحدد موقعك بعد' : loc.label,
                           style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                      if (loc == null)
+                        Text('مطلوب عند نشر إعلان أو طلب شراء أو شحن',
+                            style: TextStyle(fontSize: 11.5, color: p.muted)),
                       if (loc != null)
                         Text(
                           '${st.country.flag} ${loc.coordinatesText}'
