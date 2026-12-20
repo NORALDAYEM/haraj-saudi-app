@@ -289,6 +289,10 @@ class PublicProfile {
   final Map<String, CosmeticItem> cosmetics;
   final String country;
   final String staffTitle;
+  /// الصداقة: none | outgoing | incoming | friends (null لحسابي).
+  final String? friendStatus;
+  final String friendRequestId;
+  final int friends;
 
   const PublicProfile({
     required this.id,
@@ -313,6 +317,9 @@ class PublicProfile {
     this.cosmetics = const {},
     this.country = '',
     this.staffTitle = '',
+    this.friendStatus,
+    this.friendRequestId = '',
+    this.friends = 0,
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -343,6 +350,9 @@ class PublicProfile {
       cosmetics: CosmeticItem.mapFrom(raw['cosmetics']),
       country: raw['country']?.toString() ?? '',
       staffTitle: raw['staffTitle']?.toString() ?? '',
+      friendStatus: raw['friendStatus']?.toString(),
+      friendRequestId: raw['friendRequestId']?.toString() ?? '',
+      friends: n('friends'),
     );
   }
 }

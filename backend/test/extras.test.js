@@ -171,3 +171,29 @@ test('profile decoration store: buy with coins, equip, shown on the public profi
   const admin = await call('GET', '/api/admin/cosmetics', undefined, owner);
   assert.equal(admin.data.items.find((i) => i.id === 'frame_gold').sold, 1);
 });
+
+test('animated decorations: cover effects, per-type effects, and animated badges', async () => {
+  const cat = await call('GET', '/api/cosmetics', undefined, buyer.token);
+  const types = new Set(cat.data.items.map((i) => i.type));
+  assert.ok(types.has('coverEffect'));
+  assert.equal(cat.data.items.find((i) => i.id === 'frame_royal').effect, 'crown');
+  assert.equal(cat.data.items.find((i) => i.id === 'badge_crown').effect, 'crown');
+  assert.ok(cat.data.effectLabels.wings);
+  // الأفخم أولاً.
+  const frames = cat.data.items.filter((i) => i.type === 'frame');
+  assert.ok(frames[0].rarity >= frames[frames.length - 1].rarity);
+
+  // حركة لا تناسب النوع تُرفض بصمت إلى الافتراضي.
+  const bad = await call('PUT', '/api/admin/cosmetics/cover_test', { type: 'coverEffect', name: 'تجربة', price: 10, colors: ['#FFFFFF'], effect: 'crown' }, owner);
+  assert.equal(bad.status, 200);
+  assert.equal(bad.data.item.effect, 'goldRain');
+  const ok = await call('PUT', '/api/admin/cosmetics/frame_test', { type: 'frame', name: 'تجربة', price: 10, colors: ['#FFFFFF'], effect: 'wings' }, owner);
+  assert.equal(ok.data.item.effect, 'wings');
+
+  // تأثير الغلاف يظهر في الملف العام بعد الشراء.
+  const rich = await loginUser('+966555000077', 'غني');
+  await call('POST', '/api/admin/grants', { userId: rich.userId, coins: 5000, reason: 'test' }, owner);
+  assert.equal((await call('POST', '/api/cosmetics/cover_snow/buy', {}, rich.token)).status, 200);
+  const pub = (await call('GET', `/api/users/${rich.userId}`)).data.profile;
+  assert.equal(pub.cosmetics.coverEffect.effect, 'snow');
+});

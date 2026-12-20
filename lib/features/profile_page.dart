@@ -252,16 +252,18 @@ class ProfilePage extends StatelessWidget {
               staffTitle: st.myStaffTitle,
               flag: st.isGuest ? '' : st.country.flag,
               // رصيد المحفظة بعملة ذهبية صغيرة في طرف سطر الاسم.
+              // محفظة مصغّرة بعملة صغيرة في أقصى يسار سطر الاسم.
               nameTrailing: st.isGuest || !st.shows('profile.coins')
                   ? null
-                  : CoinsPill(
+                  : WalletChip(
                       st: st,
                       onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
                     ),
+              nameSize: 16.5,
               compact: true,
               showBadges: false,
               coverHeight: st.profileCoverHeight * 0.62,
-              avatarRadius: st.profileAvatarRadius,
+              avatarRadius: st.profileAvatarRadius * 0.86,
               statsScale: st.profileStatsScale,
               bought: st.purchaseRequests.where((r) => r.status == PurchaseStatus.accepted).length,
               onSold: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),

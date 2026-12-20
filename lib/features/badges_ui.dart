@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import 'cosmetic_fx.dart';
 import 'ui_kit.dart';
 
 Color badgeColor(String hex, [Color fallback = const Color(0xFFF5B942)]) {
@@ -98,6 +99,15 @@ class _TierAvatarState extends State<TierAvatar> with SingleTickerProviderStateM
     final size = (widget.radius + ring + 2) * 2;
     final glow = colors.isEmpty ? null : colors[1];
     final avatar = AppAvatar(source: widget.source, name: widget.name, radius: widget.radius, ring: colors.isEmpty);
+    // حركة فاخرة مرسومة (تاج، أجنحة، نار...) خلف الصورة وأمامها.
+    final fx = widget.frame != null && kFrameFx.contains(widget.frame!.effect) ? widget.frame!.effect : null;
+    Widget fxLayer(bool front) => Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: FrameFxPainter(effect: fx!, colors: fc, anim: _c, front: front),
+            ),
+          ),
+        );
     return SizedBox(
       width: size,
       height: size,
@@ -105,6 +115,7 @@ class _TierAvatarState extends State<TierAvatar> with SingleTickerProviderStateM
         clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
+          if (fx != null) fxLayer(false),
           if (colors.isNotEmpty)
             AnimatedBuilder(
               animation: _c,
@@ -138,6 +149,7 @@ class _TierAvatarState extends State<TierAvatar> with SingleTickerProviderStateM
               child: Image.network(widget.frame!.imageUrl,
                   width: size + 8, height: size + 8, fit: BoxFit.contain, errorBuilder: (context, error, stack) => const SizedBox()),
             ),
+          if (fx != null) fxLayer(true),
           if (widget.verified)
             PositionedDirectional(
               end: ring,
@@ -416,41 +428,109 @@ class _StyledNameState extends State<StyledName> with SingleTickerProviderStateM
         final t = _c.value;
         Widget text = Text(widget.name, overflow: TextOverflow.ellipsis, style: widget.textStyle);
         if (cols.isNotEmpty) {
-          final colors = cols.length == 1 ? [cols.first, cols.first] : cols;
+          final colors = cols.length == 1 ? [cols.first, Color.lerp(cols.first, Colors.white, 0.45)!] : cols;
           final effect = widget.style!.effect;
-          text = ShaderMask(
-            blendMode: BlendMode.srcIn,
-            shaderCallback: (r) => LinearGradient(
-              colors: effect == 'rainbow' ? [...colors, colors.first] : colors,
-              begin: Alignment(-1 + 2 * t * (effect == 'none' ? 0 : 1) - 1, 0),
-              end: Alignment(1 + 2 * t * (effect == 'none' ? 0 : 1), 0),
-              tileMode: TileMode.mirror,
-            ).createShader(r),
-            child: text,
-          );
-          if (effect == 'glow' || effect == 'rainbow') {
-            text = DecoratedBox(
-              decoration: BoxDecoration(
-                boxShadow: [BoxShadow(color: colors.first.withValues(alpha: 0.25 + 0.2 * math.sin(t * 2 * math.pi).abs()), blurRadius: 14)],
+          if (effect == 'neon') {
+            // أنبوب نيون: قلب فاتح وتوهج متعدد الطبقات مع وميض خاطف.
+            final flicker = (t > 0.42 && t < 0.445) || (t > 0.47 && t < 0.49) ? 0.3 : 1.0;
+            text = Text(
+              widget.name,
+              overflow: TextOverflow.ellipsis,
+              style: widget.textStyle.copyWith(
+                color: Color.lerp(colors.first, Colors.white, 0.55),
+                shadows: [
+                  Shadow(color: colors.first.withValues(alpha: flicker), blurRadius: 4),
+                  Shadow(color: colors.first.withValues(alpha: 0.85 * flicker), blurRadius: 10),
+                  Shadow(color: colors.last.withValues(alpha: 0.6 * flicker), blurRadius: 20),
+                ],
               ),
-              child: text,
+            );
+          } else {
+            final Gradient gradient;
+            if (effect == 'fire') {
+              // لهب يصعد للأعلى.
+              gradient = LinearGradient(
+                colors: [colors.first, colors[1 % colors.length], colors.last, colors[1 % colors.length]],
+                begin: Alignment(0, 1 - 4 * t),
+                end: Alignment(0, -1 - 4 * t),
+                tileMode: TileMode.mirror,
+              );
+            } else if (effect == 'aurora') {
+              gradient = LinearGradient(
+                colors: [...colors, colors.first],
+                begin: Alignment(-1 - 2 * t, -0.6),
+                end: Alignment(1 - 2 * t, 0.6),
+                tileMode: TileMode.repeated,
+              );
+            } else if (effect == 'sparkle') {
+              gradient = LinearGradient(
+                colors: [colors.first, Color.lerp(colors.last, Colors.white, 0.6)!, colors.last, colors.first],
+                begin: Alignment(-1 - 4 * t, 0),
+                end: Alignment(1 - 4 * t, 0),
+                tileMode: TileMode.mirror,
+              );
+            } else {
+              gradient = LinearGradient(
+                colors: effect == 'rainbow' ? [...colors, colors.first] : colors,
+                begin: Alignment(-1 + 2 * t * (effect == 'none' ? 0 : 1) - 1, 0),
+                end: Alignment(1 + 2 * t * (effect == 'none' ? 0 : 1), 0),
+                tileMode: TileMode.mirror,
+              );
+            }
+            final glowing = effect == 'fire' || effect == 'aurora' || effect == 'glow' || effect == 'rainbow';
+            text = ShaderMask(
+              blendMode: BlendMode.srcIn,
+              shaderCallback: gradient.createShader,
+              child: Text(
+                widget.name,
+                overflow: TextOverflow.ellipsis,
+                style: glowing
+                    ? widget.textStyle.copyWith(shadows: [
+                        Shadow(
+                          color: Colors.black.withValues(alpha: 0.6 + 0.3 * math.sin(t * 2 * math.pi).abs()),
+                          blurRadius: effect == 'fire' ? 10 : 8,
+                        ),
+                      ])
+                    : widget.textStyle,
+              ),
+            );
+          }
+          if (effect == 'sparkle' || effect == 'fire') {
+            text = Stack(
+              clipBehavior: Clip.none,
+              children: [
+                text,
+                Positioned.fill(
+                  child: IgnorePointer(child: CustomPaint(painter: NameFxPainter(effect: effect, colors: colors, t: t))),
+                ),
+              ],
             );
           }
         }
         final b = widget.badge;
+        final fontSize = widget.textStyle.fontSize ?? 18;
+        Widget? badge;
+        if (b != null) {
+          if (b.imageUrl.startsWith('https://')) {
+            badge = Image.network(b.imageUrl, width: 22, height: 22, errorBuilder: (context, error, stack) => const SizedBox());
+          } else if (kBadgeFx.contains(b.effect)) {
+            final bh = fontSize * 1.15;
+            badge = CustomPaint(
+              size: Size(bh * BadgeFxPainter.aspect(b.effect), bh),
+              painter: BadgeFxPainter(effect: b.effect, colors: cosmeticColors(b), t: t),
+            );
+          } else {
+            badge = Transform.scale(
+              scale: b.effect == 'pulse' ? 1 + 0.15 * math.sin(t * 2 * math.pi).abs() : 1,
+              child: Text(b.emoji, style: TextStyle(fontSize: fontSize * 0.95)),
+            );
+          }
+        }
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(child: text),
-            if (b != null) ...[
-              const SizedBox(width: 4),
-              Transform.scale(
-                scale: b.effect == 'pulse' ? 1 + 0.15 * math.sin(t * 2 * math.pi).abs() : 1,
-                child: b.imageUrl.startsWith('https://')
-                    ? Image.network(b.imageUrl, width: 22, height: 22, errorBuilder: (context, error, stack) => const SizedBox())
-                    : Text(b.emoji, style: TextStyle(fontSize: (widget.textStyle.fontSize ?? 18) * 0.95)),
-              ),
-            ],
+            if (badge != null) ...[const SizedBox(width: 5), badge],
           ],
         );
       },
@@ -458,7 +538,21 @@ class _StyledNameState extends State<StyledName> with SingleTickerProviderStateM
   }
 }
 
-/// متجر زينة البروفايل: إطارات وألوان أسماء وعلامات بالعملات الذهبية.
+/// ندرة قطعة الزينة: الاسم واللون.
+({String label, Color color}) rarityOf(int r) => switch (r) {
+      1 => (label: 'عادي', color: const Color(0xFF94A3B8)),
+      2 => (label: 'مميز', color: const Color(0xFF34D399)),
+      3 => (label: 'نادر', color: const Color(0xFF60A5FA)),
+      4 => (label: 'أسطوري', color: const Color(0xFFC084FC)),
+      _ => (label: 'ملكي', color: const Color(0xFFF5B942)),
+    };
+
+const _storeBg = Color(0xFF0B0718);
+const _cardTop = Color(0xFF241550);
+const _cardBottom = Color(0xFF0E0A1F);
+const _storeGold = Color(0xFFF5B942);
+
+/// متجر الزينة الفاخر: إطارات وأسماء وعلامات وتأثيرات غلاف متحركة بالعملات الذهبية.
 class CosmeticStorePage extends StatefulWidget {
   final HarajState st;
   const CosmeticStorePage(this.st, {super.key});
@@ -470,6 +564,13 @@ class CosmeticStorePage extends StatefulWidget {
 class _CosmeticStorePageState extends State<CosmeticStorePage> {
   bool _loading = true;
   String? _busy;
+
+  static const _tabs = {
+    'frame': ('الإطارات', Icons.radio_button_checked_rounded),
+    'nameStyle': ('الأسماء', Icons.text_fields_rounded),
+    'nameBadge': ('العلامات', Icons.workspace_premium_rounded),
+    'coverEffect': ('الغلاف', Icons.auto_awesome_rounded),
+  };
 
   @override
   void initState() {
@@ -487,7 +588,7 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
     }
   }
 
-  Future<void> _act(CosmeticItem it) async {
+  Future<void> _act(CosmeticItem it, {BuildContext? sheet}) async {
     final st = widget.st;
     final owned = st.ownedCosmetics.contains(it.id);
     final equipped = st.myCosmetics[it.type]?.id == it.id;
@@ -496,7 +597,7 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text('شراء «${it.name}»؟'),
-          content: Text('السعر ${it.price} عملة ذهبية. رصيدك ${st.goldCoins}.'),
+          content: Text('السعر ${it.price} عملة ذهبية، ورصيدك ${st.goldCoins}.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('شراء')),
@@ -509,10 +610,11 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
     try {
       if (!owned) {
         await st.buyCosmetic(it);
-        if (mounted) showAppSnack(context, 'مبروك! «${it.name}» صار في ملفك ✨');
+        if (mounted) showAppSnack(context, 'مبروك! «${it.name}» صار في ملفك');
       } else {
         await st.equipCosmetic(it.type, equipped ? null : it.id);
       }
+      if (sheet != null && sheet.mounted) Navigator.pop(sheet);
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
     } finally {
@@ -523,127 +625,385 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final p = context.palette;
-    const tabs = {'frame': 'إطارات الصورة', 'nameStyle': 'ألوان الاسم', 'nameBadge': 'علامات مميزة'};
     return AnimatedBuilder(
       animation: st,
       builder: (context, _) => DefaultTabController(
-        length: tabs.length,
+        length: _tabs.length,
         child: Scaffold(
-          appBar: AppBar(
-            title: const Text('متجر الزينة'),
-            actions: [
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 12),
-                child: Center(
-                  child: Row(children: [Text('${st.goldCoins}', style: const TextStyle(fontWeight: FontWeight.w900)), const SizedBox(width: 6), const GoldCoin3D(size: 22)]),
+            backgroundColor: _storeBg,
+            appBar: AppBar(
+              backgroundColor: _storeBg,
+              foregroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              iconTheme: const IconThemeData(color: Colors.white),
+              title: const Text('متجر الزينة', style: TextStyle(fontWeight: FontWeight.w900)),
+              actions: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 12),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 5, 4),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: _storeGold.withValues(alpha: 0.7)),
+                        color: Colors.white.withValues(alpha: 0.06),
+                      ),
+                      child: Row(children: [
+                        Text('${st.goldCoins}', style: const TextStyle(fontWeight: FontWeight.w900, color: _storeGold)),
+                        const SizedBox(width: 6),
+                        const GoldCoin3D(size: 20),
+                      ]),
+                    ),
+                  ),
                 ),
+              ],
+              bottom: TabBar(
+                isScrollable: false,
+                labelColor: _storeGold,
+                unselectedLabelColor: Colors.white60,
+                indicatorColor: _storeGold,
+                dividerColor: Colors.white12,
+                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                tabs: [
+                  for (final t in _tabs.values) Tab(text: t.$1, icon: Icon(t.$2, size: 20), height: 54),
+                ],
               ),
-            ],
-            bottom: TabBar(tabs: [for (final t in tabs.values) Tab(text: t)]),
+            ),
+            body: Column(
+              children: [
+                _stage(st),
+                Expanded(
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator(color: _storeGold))
+                      : TabBarView(
+                          children: [
+                            for (final type in _tabs.keys)
+                              Builder(builder: (context) {
+                                final items = st.cosmeticCatalog.where((x) => x.type == type).toList();
+                                if (items.isEmpty) {
+                                  return const Center(
+                                    child: Text('لا توجد قطع في هذا القسم حالياً', style: TextStyle(color: Colors.white60)),
+                                  );
+                                }
+                                return GridView.builder(
+                                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    mainAxisSpacing: 12,
+                                    crossAxisSpacing: 12,
+                                    childAspectRatio: 0.7,
+                                  ),
+                                  itemCount: items.length,
+                                  itemBuilder: (_, i) => _card(items[i]),
+                                );
+                              }),
+                          ],
+                        ),
+                ),
+              ],
+            ),
           ),
-          body: Column(
-            children: [
-              // معاينة البروفايل بالزينة الحالية.
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    TierAvatar(
-                      source: st.avatarSource,
-                      name: st.userName,
-                      radius: 30,
-                      tier: st.myTier,
-                      staff: st.myStaff,
-                      verified: st.kycStatus == KycStatus.verified,
-                      frame: st.myCosmetics['frame'],
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: StyledName(
-                        name: st.userName,
-                        style: st.myCosmetics['nameStyle'],
-                        badge: st.myCosmetics['nameBadge'],
-                        textStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: p.ink),
-                      ),
-                    ),
-                  ],
+      ),
+    );
+  }
+
+  /// منصة العرض: صورتك واسمك بالزينة المستخدمة الآن.
+  Widget _stage(HarajState st, {CosmeticItem? trying, double avatar = 30, double height = 128}) {
+    final eq = {...st.myCosmetics};
+    if (trying != null) eq[trying.type] = trying;
+    return Container(
+      height: height,
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF2E1065), Color(0xFF120B2B), Color(0xFF1E1B4B)],
+        ),
+        border: Border.all(color: _storeGold.withValues(alpha: 0.45)),
+        boxShadow: [BoxShadow(color: const Color(0xFF7C3AED).withValues(alpha: 0.35), blurRadius: 20)],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(21),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0, -0.2),
+                  radius: 0.9,
+                  colors: [Color(0x55F5B942), Color(0x00000000)],
                 ),
               ),
-              Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : TabBarView(
-                        children: [
-                          for (final type in tabs.keys)
-                            GridView.count(
-                              padding: const EdgeInsets.all(12),
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 10,
-                              crossAxisSpacing: 10,
-                              childAspectRatio: 0.82,
-                              children: [for (final it in st.cosmeticCatalog.where((x) => x.type == type)) _card(it)],
-                            ),
-                        ],
-                      ),
+            ),
+            if (eq['coverEffect'] != null) CoverFx(key: ValueKey(eq['coverEffect']!.id), item: eq['coverEffect']!),
+            Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TierAvatar(
+                    key: ValueKey('stage-${eq['frame']?.id}'),
+                    source: st.avatarSource,
+                    name: st.userName,
+                    radius: avatar,
+                    tier: st.myTier,
+                    staff: st.myStaff,
+                    verified: st.kycStatus == KycStatus.verified,
+                    frame: eq['frame'],
+                  ),
+                  const SizedBox(width: 22),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        StyledName(
+                          key: ValueKey('stage-name-${eq['nameStyle']?.id}-${eq['nameBadge']?.id}'),
+                          name: st.userName.isEmpty ? 'اسمك' : st.userName,
+                          style: eq['nameStyle'],
+                          badge: eq['nameBadge'],
+                          textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Colors.white),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(trying == null ? 'زينتك الحالية' : 'معاينة «${trying.name}»',
+                            style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _preview(CosmeticItem it, {double scale = 1}) {
+    final st = widget.st;
+    switch (it.type) {
+      case 'frame':
+        return TierAvatar(key: ValueKey('p-${it.id}'), source: st.avatarSource, name: st.userName, radius: 28 * scale, frame: it);
+      case 'nameStyle':
+        return StyledName(
+          key: ValueKey('p-${it.id}'),
+          name: st.userName.isEmpty ? 'اسمك' : st.userName,
+          style: it,
+          textStyle: TextStyle(fontSize: 17 * scale, fontWeight: FontWeight.w900, color: Colors.white),
+        );
+      case 'nameBadge':
+        return StyledName(
+          key: ValueKey('p-${it.id}'),
+          name: 'اسمك',
+          badge: it,
+          textStyle: TextStyle(fontSize: 17 * scale, fontWeight: FontWeight.w900, color: Colors.white),
+        );
+      default:
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            height: 84 * scale,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF1E3A5F), Color(0xFF0F172A)],
+                    ),
+                  ),
+                ),
+                CoverFx(key: ValueKey('p-${it.id}'), item: it),
+              ],
+            ),
+          ),
+        );
+    }
+  }
+
+  Widget _card(CosmeticItem it) {
+    final st = widget.st;
+    final owned = st.ownedCosmetics.contains(it.id);
+    final equipped = st.myCosmetics[it.type]?.id == it.id;
+    final rarity = rarityOf(it.rarity);
+    final animated = it.effect != 'none';
+    return GestureDetector(
+      onTap: () => _openSheet(it),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_cardTop, _cardBottom]),
+          border: Border.all(
+            color: equipped ? _storeGold : rarity.color.withValues(alpha: 0.6),
+            width: equipped ? 2 : 1.2,
+          ),
+          boxShadow: [BoxShadow(color: rarity.color.withValues(alpha: 0.1 + 0.05 * it.rarity), blurRadius: 6.0 + 3 * it.rarity)],
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.15),
+                    radius: 0.75,
+                    colors: [rarity.color.withValues(alpha: 0.22), Colors.transparent],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      _pill(rarity.label, rarity.color),
+                      const Spacer(),
+                      if (animated) _pill('متحرك', Colors.white70, icon: Icons.play_circle_fill_rounded),
+                    ],
+                  ),
+                  Expanded(child: Center(child: RepaintBoundary(child: _preview(it)))),
+                  Text(it.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 13.5)),
+                  const SizedBox(height: 8),
+                  _actionButton(it, owned: owned, equipped: equipped),
+                ],
+              ),
+            ),
+            if (owned)
+              PositionedDirectional(
+                top: 0,
+                end: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: const BoxDecoration(
+                    color: _storeGold,
+                    borderRadius: BorderRadiusDirectional.only(topEnd: Radius.circular(19), bottomStart: Radius.circular(12)),
+                  ),
+                  child: const Text('مملوك', style: TextStyle(color: Colors.black, fontSize: 10.5, fontWeight: FontWeight.w900)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(String text, Color color, {IconData? icon}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          color: color.withValues(alpha: 0.14),
+          border: Border.all(color: color.withValues(alpha: 0.6), width: 0.8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[Icon(icon, size: 11, color: color), const SizedBox(width: 3)],
+            Text(text, style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800)),
+          ],
+        ),
+      );
+
+  Widget _actionButton(CosmeticItem it, {required bool owned, required bool equipped, BuildContext? sheet}) {
+    final busy = _busy == it.id;
+    return SizedBox(
+      width: double.infinity,
+      height: 36,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          gradient: LinearGradient(
+            colors: owned
+                ? (equipped ? const [Color(0xFF059669), Color(0xFF047857)] : const [Color(0xFF7C3AED), Color(0xFF5B21B6)])
+                : const [Color(0xFFFFE08A), Color(0xFFF5B942), Color(0xFFB8860B)],
+          ),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 4, offset: const Offset(0, 2))],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: busy ? null : () => _act(it, sheet: sheet),
+            child: Center(
+              child: busy
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!owned) ...[const GoldCoin3D(size: 16), const SizedBox(width: 5)],
+                        Text(
+                          owned ? (equipped ? 'مُستخدم ✓' : 'استخدام') : '${it.price}',
+                          style: TextStyle(
+                            color: owned ? Colors.white : const Color(0xFF3B2A00),
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _card(CosmeticItem it) {
-    final st = widget.st;
-    final p = context.palette;
-    final owned = st.ownedCosmetics.contains(it.id);
-    final equipped = st.myCosmetics[it.type]?.id == it.id;
-    final cols = cosmeticColors(it);
-    final accent = cols.isEmpty ? p.gold : cols.first;
-    Widget preview;
-    if (it.type == 'frame') {
-      preview = TierAvatar(source: st.avatarSource, name: st.userName, radius: 32, frame: it);
-    } else if (it.type == 'nameStyle') {
-      preview = StyledName(name: st.userName.isEmpty ? 'اسمك' : st.userName, style: it, textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900));
-    } else {
-      preview = StyledName(name: 'اسمك', badge: it, textStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink));
-    }
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        color: p.card,
-        border: Border.all(color: equipped ? accent : p.border, width: equipped ? 2 : 1),
-        boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.08 * it.rarity), blurRadius: 4.0 * it.rarity)],
-      ),
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        children: [
-          Text('★' * it.rarity, style: TextStyle(color: accent, fontSize: 12, letterSpacing: 1)),
-          Expanded(child: Center(child: preview)),
-          Text(it.name, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-          const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                backgroundColor: owned ? (equipped ? p.success : p.primary) : const Color(0xFFB8860B),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: _busy == it.id ? null : () => _act(it),
-              child: _busy == it.id
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (!owned) ...[const GoldCoin3D(size: 16), const SizedBox(width: 4)],
-                        Text(owned ? (equipped ? 'مُستخدم ✓' : 'استخدام') : '${it.price}'),
-                      ],
+  /// معاينة كبيرة للقطعة على صورتك قبل الشراء.
+  void _openSheet(CosmeticItem it) {
+    final rarity = rarityOf(it.rarity);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _cardBottom,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (sheet) => AnimatedBuilder(
+        animation: widget.st,
+        builder: (sheet, _) {
+          final st = widget.st;
+          final owned = st.ownedCosmetics.contains(it.id);
+          final equipped = st.myCosmetics[it.type]?.id == it.id;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
+                  const SizedBox(height: 6),
+                  _stage(st, trying: it, avatar: 46, height: 190),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(it.name, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                      ),
+                      _pill(rarity.label, rarity.color),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      owned ? (equipped ? 'تستخدمها الآن' : 'تملكها، يمكنك استخدامها') : 'السعر ${it.price} عملة ذهبية',
+                      style: const TextStyle(color: Colors.white60),
                     ),
+                  ),
+                  const SizedBox(height: 14),
+                  _actionButton(it, owned: owned, equipped: equipped, sheet: sheet),
+                ],
+              ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

@@ -132,3 +132,81 @@ test('comments on an admin-hidden listing are visible to its owner only', async 
   assert.equal((await call('POST', `/api/comments/${c.comment.id}/like`, {}, as(buyer))).status, 404);
   assert.equal((await call('GET', '/api/listings/LC2/comments', undefined, as(seller))).status, 200);
 });
+
+test('facebook-style posts: reactions on listings and comments, reply mentions, edit, pin, sorting', async () => {
+  const seller = await loginUser('+966512300021');
+  const a = await loginUser('+966512300022');
+  const b = await loginUser('+966512300023');
+  addListing('LC3', seller.userId);
+  const as = (u) => ({ Authorization: `Bearer ${u.token}` });
+
+  // تفاعل على الإعلان: نفس النوع يلغيه، ونوع آخر يغيّره.
+  let r = await (await call('POST', '/api/listings/LC3/react', { type: 'love' }, as(a))).json();
+  assert.equal(r.myReaction, 'love');
+  assert.equal(r.reactions.total, 1);
+  r = await (await call('POST', '/api/listings/LC3/react', { type: 'haha' }, as(b))).json();
+  assert.equal(r.reactions.total, 2);
+  assert.equal((await call('POST', '/api/listings/LC3/react', { type: 'bogus' }, as(b))).status, 400);
+  r = await (await call('POST', '/api/listings/LC3/react', { type: 'haha' }, as(b))).json();
+  assert.equal(r.myReaction, null);
+  const pub = await (await call('GET', '/api/listings/LC3', undefined, as(a))).json();
+  assert.equal(pub.listing.myReaction, 'love');
+  assert.equal(pub.listing.reactions.counts.love, 1);
+
+  // تعليقان، تفاعل يرفع الأول في «الأهم».
+  const c1 = (await (await call('POST', '/api/listings/LC3/comments', { text: 'أول' }, as(a))).json()).comment;
+  const c2 = (await (await call('POST', '/api/listings/LC3/comments', { text: 'ثاني' }, as(b))).json()).comment;
+  await call('POST', `/api/comments/${c1.id}/react`, { type: 'wow' }, as(b));
+  let top = await (await call('GET', '/api/listings/LC3/comments?sort=top', undefined, as(a))).json();
+  assert.equal(top.comments[0].id, c1.id);
+  assert.equal(top.comments[0].reactions.counts.wow, 1);
+  const newest = await (await call('GET', '/api/listings/LC3/comments?sort=new', undefined, as(a))).json();
+  assert.equal(newest.comments[0].id, c2.id);
+
+  // الرد على رد: يوضع تحت التعليق الأصلي مع الإشارة لصاحبه.
+  const rep1 = (await (await call('POST', '/api/listings/LC3/comments', { text: 'رد', parentId: c1.id }, as(seller))).json()).comment;
+  const rep2 = (await (await call('POST', '/api/listings/LC3/comments', { text: 'رد على الرد', parentId: rep1.id }, as(b))).json()).comment;
+  assert.equal(rep2.parentId, c1.id);
+  assert.equal(rep2.replyTo.commentId, rep1.id);
+  assert.ok(rep2.replyTo.name.length > 0);
+
+  // التعديل لصاحبه فقط.
+  assert.equal((await call('PATCH', `/api/comments/${c1.id}`, { text: 'معدّل' }, as(b))).status, 403);
+  const ed = await (await call('PATCH', `/api/comments/${c1.id}`, { text: 'أول (معدّل)' }, as(a))).json();
+  assert.equal(ed.comment.text, 'أول (معدّل)');
+  assert.ok(ed.comment.editedAt);
+
+  // التثبيت لصاحب الإعلان فقط، ويظهر أولاً.
+  assert.equal((await call('POST', `/api/comments/${c2.id}/pin`, {}, as(a))).status, 403);
+  assert.equal((await call('POST', `/api/comments/${rep1.id}/pin`, {}, as(seller))).status, 400);
+  await call('POST', `/api/comments/${c2.id}/pin`, {}, as(seller));
+  top = await (await call('GET', '/api/listings/LC3/comments?sort=top', undefined, as(a))).json();
+  assert.equal(top.comments[0].id, c2.id);
+  assert.equal(top.comments[0].pinned, true);
+  await call('DELETE', `/api/comments/${c2.id}`, undefined, as(seller));
+  assert.equal(store.listings.LC3.pinnedCommentId, null);
+
+  // الإعجاب القديم ما زال يعمل.
+  const like = await (await call('POST', `/api/comments/${c1.id}/like`, {}, as(seller))).json();
+  assert.equal(like.likedByMe, true);
+  assert.equal(like.myReaction, 'like');
+});
+
+test('friend requests: send, accept, status on profile, unfriend', async () => {
+  const x = await loginUser('+966512300031');
+  const y = await loginUser('+966512300032');
+  const as = (u) => ({ Authorization: `Bearer ${u.token}` });
+  let p = (await (await call('POST', `/api/users/${y.userId}/friend`, {}, as(x))).json()).profile;
+  assert.equal(p.friendStatus, 'outgoing');
+  const seenByY = (await (await call('GET', `/api/users/${x.userId}`, undefined, as(y))).json()).profile;
+  assert.equal(seenByY.friendStatus, 'incoming');
+  const reqs = await (await call('GET', '/api/me/friend-requests', undefined, as(y))).json();
+  assert.equal(reqs.incoming.length, 1);
+  p = (await (await call('POST', `/api/friend-requests/${reqs.incoming[0].id}/respond`, { accept: true }, as(y))).json()).profile;
+  assert.equal(p.friendStatus, 'friends');
+  const fl = await (await call('GET', '/api/me/friends', undefined, as(x))).json();
+  assert.ok(fl.friends.some((f) => f.id === y.userId && f.isFriend));
+  p = (await (await call('DELETE', `/api/users/${y.userId}/friend`, undefined, as(x))).json()).profile;
+  assert.equal(p.friendStatus, 'none');
+  assert.equal((await call('POST', `/api/users/${x.userId}/friend`, {}, as(x))).status, 400);
+});

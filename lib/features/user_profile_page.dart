@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
+import 'cosmetic_fx.dart';
 import 'report_sheet.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
@@ -49,8 +50,10 @@ class ProfileHero extends StatelessWidget {
   final String flag;
   /// مسمى الشارة الإدارية (مثل «مشرف دعم») بدل «الإدارة».
   final String staffTitle;
-  /// عنصر يظهر في طرف سطر الاسم (مثل رصيد المحفظة).
+  /// عنصر يظهر في أقصى طرف سطر الاسم (مثل المحفظة).
   final Widget? nameTrailing;
+  /// حجم خط الاسم.
+  final double nameSize;
 
   const ProfileHero({
     super.key,
@@ -86,6 +89,7 @@ class ProfileHero extends StatelessWidget {
     this.flag = '',
     this.staffTitle = '',
     this.nameTrailing,
+    this.nameSize = 19,
   });
 
   @override
@@ -105,7 +109,7 @@ class ProfileHero extends StatelessWidget {
           // الصورة الشخصية تنزل أسفل الغلاف: ثلثاها تقريباً تحت حافة الغلاف.
           height: (coverHeight ?? (compact ? 152 : 192)) +
               avatarRadius * 0.75 +
-              math.max(avatarRadius * 0.55 + 8, nameTrailing != null ? 74.0 : 40.0),
+              math.max(avatarRadius * 0.55 + 8, 42.0),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -132,6 +136,9 @@ class ProfileHero extends StatelessWidget {
                       ),
                       // لمسات زخرفية: لمعة قطرية ودوائر ضوئية ناعمة.
                       IgnorePointer(child: CustomPaint(painter: _CoverDecorPainter(gold: p.gold))),
+                      // تأثير الغلاف المشترى من متجر الزينة (مطر ذهبي، قلوب، نجوم...).
+                      if (cosmetics['coverEffect'] != null && kCoverFx.contains(cosmetics['coverEffect']!.effect))
+                        CoverFx(key: ValueKey(cosmetics['coverEffect']!.id), item: cosmetics['coverEffect']!),
                       // خط ذهبي رفيع على حافة الغلاف السفلية.
                       Positioned(
                         left: 0,
@@ -241,12 +248,15 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                   children: [
                     Row(
                       children: [
+                        Expanded(
+                          child: Row(
+                      children: [
                         Flexible(
                           child: StyledName(
                               name: name,
                               style: cosmetics['nameStyle'],
                               badge: cosmetics['nameBadge'],
-                              textStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: p.ink)),
+                              textStyle: TextStyle(fontSize: nameSize, fontWeight: FontWeight.w900, color: p.ink)),
                         ),
                         if (flag.isNotEmpty) ...[
                           const SizedBox(width: 4),
@@ -275,12 +285,12 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                           ),
                         ],
                       ],
+                          ),
+                        ),
+                        // المحفظة في أقصى طرف السطر (يسار الاسم).
+                        if (nameTrailing != null) ...[const SizedBox(width: 6), nameTrailing!],
+                      ],
                     ),
-                    if (nameTrailing != null) ...[
-                      const SizedBox(height: 6),
-                      // خانة المحفظة بعرض ثابت بارز.
-                      SizedBox(width: 132, child: nameTrailing!),
-                    ],
                   ],
                 ),
               ),
@@ -636,6 +646,167 @@ class _UserProfilePageState extends State<UserProfilePage> {
     }
   }
 
+  Future<void> _friend() async {
+    final st = widget.st;
+    final current = profile;
+    if (current == null) return;
+    if (!await ensureSignedIn(context, st)) return;
+    if (!mounted) return;
+    final status = current.friendStatus ?? 'none';
+    if (status == 'friends' || status == 'outgoing') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(status == 'friends' ? 'إلغاء الصداقة؟' : 'سحب طلب الصداقة؟'),
+          content: Text(status == 'friends' ? 'لن يعود ${current.name} من أصدقائك.' : 'سيُلغى الطلب المرسل إلى ${current.name}.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final next = await st.setFriend(current.id, status == 'none' || status == 'incoming');
+      if (mounted && next != null) {
+        setState(() => profile = next);
+        showAppSnack(
+          context,
+          switch (next.friendStatus) {
+            'friends' => 'أصبحتما صديقين',
+            'outgoing' => 'تم إرسال طلب الصداقة',
+            _ => 'تم',
+          },
+        );
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _declineFriend() async {
+    final current = profile;
+    if (current == null || current.friendRequestId.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      final next = await widget.st.respondFriendRequest(current.friendRequestId, false);
+      if (mounted && next != null) setState(() => profile = next);
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _more(PublicProfile pr) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (pr.phone.isNotEmpty) ...[
+              ListTile(
+                leading: const Icon(Icons.call_rounded),
+                title: const Text('اتصال'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  launchUrl(Uri(scheme: 'tel', path: pr.phone));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.chat_rounded),
+                title: const Text('واتساب'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  launchUrl(Uri.parse('https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}'),
+                      mode: LaunchMode.externalApplication);
+                },
+              ),
+            ],
+            ListTile(
+              leading: Icon(Icons.flag_outlined, color: context.palette.danger),
+              title: Text('إبلاغ عن المستخدم', style: TextStyle(color: context.palette.danger)),
+              onTap: () {
+                Navigator.pop(ctx);
+                showReportSheet(context, widget.st, type: 'user', id: pr.id);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// صف أزرار: متابعة، إضافة صديق (أو قبول/إلغاء)، والمزيد.
+  Widget _actionBar(PublicProfile pr) {
+    final p = context.palette;
+    final status = pr.friendStatus ?? 'none';
+    final (friendLabel, friendIcon) = switch (status) {
+      'friends' => ('أصدقاء', Icons.people_alt_rounded),
+      'outgoing' => ('تم إرسال الطلب', Icons.schedule_send_rounded),
+      'incoming' => ('قبول الصداقة', Icons.how_to_reg_rounded),
+      _ => ('إضافة صديق', Icons.person_add_alt_1_rounded),
+    };
+    final friendFilled = status == 'none' || status == 'incoming';
+    ButtonStyle style(bool filled, Color color) => FilledButton.styleFrom(
+          backgroundColor: filled ? color : p.card,
+          foregroundColor: filled ? Colors.white : color,
+          side: filled ? null : BorderSide(color: color.withValues(alpha: 0.7)),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          elevation: filled ? 2 : 0,
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: style(!pr.isFollowing, p.primary),
+                  onPressed: _busy ? null : _toggleFollow,
+                  icon: Icon(pr.isFollowing ? Icons.check_circle_rounded : Icons.add_circle_rounded, size: 19),
+                  label: Text(pr.isFollowing ? 'تتابعه' : 'متابعة'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  style: style(friendFilled, const Color(0xFF2563EB)),
+                  onPressed: _busy ? null : _friend,
+                  icon: Icon(friendIcon, size: 19),
+                  label: FittedBox(child: Text(friendLabel)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'المزيد',
+                onPressed: () => _more(pr),
+                icon: const Icon(Icons.more_horiz_rounded),
+              ),
+            ],
+          ),
+          if (status == 'incoming')
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                onPressed: _busy ? null : _declineFriend,
+                child: Text('رفض طلب الصداقة', style: TextStyle(color: p.muted)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _toggleFollow() async {
     final st = widget.st;
     final current = profile;
@@ -695,41 +866,10 @@ class _UserProfilePageState extends State<UserProfilePage> {
                     ? null
                     : () => Navigator.push(context,
                         stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: false))),
-                actions: [
-                  if (pr != null && !pr.isMe)
-                    IconButton.filledTonal(
-                      tooltip: 'إبلاغ عن المستخدم',
-                      onPressed: () => showReportSheet(context, widget.st, type: 'user', id: pr.id),
-                      icon: const Icon(Icons.flag_outlined),
-                    ),
-                  if (pr != null && !pr.isMe && pr.phone.isNotEmpty) ...[
-                    IconButton.filledTonal(
-                      tooltip: 'اتصال',
-                      onPressed: () => launchUrl(Uri(scheme: 'tel', path: pr.phone)),
-                      icon: const Icon(Icons.call_rounded),
-                    ),
-                    IconButton.filledTonal(
-                      tooltip: 'واتساب',
-                      onPressed: () => launchUrl(Uri.parse('https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}'),
-                          mode: LaunchMode.externalApplication),
-                      icon: const Icon(Icons.chat_rounded),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  if (pr != null && !pr.isMe)
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: pr.isFollowing ? p.card : p.primary,
-                        foregroundColor: pr.isFollowing ? p.primary : Colors.white,
-                        side: pr.isFollowing ? BorderSide(color: p.primary) : null,
-                      ),
-                      onPressed: _busy ? null : _toggleFollow,
-                      icon: Icon(pr.isFollowing ? Icons.check_rounded : Icons.person_add_alt_1_rounded),
-                      label: Text(pr.isFollowing ? 'تتابعه' : 'متابعة'),
-                    ),
-                ],
               ),
             ),
+            // أزرار المتابعة والصداقة والتواصل تحت الإحصاءات.
+            if (pr != null && !pr.isMe) SliverToBoxAdapter(child: _actionBar(pr)),
             if (_loading && pr == null)
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
             else if (_error != null)

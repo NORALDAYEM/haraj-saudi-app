@@ -160,6 +160,29 @@ function registerSocialRoutes(app, deps) {
   const uploadsToday = new Map();
 
   const followingOf = (uid) => (Array.isArray(store.follows[uid]) ? store.follows[uid] : []);
+
+  // ── الصداقة: طلب ثم قبول (منفصلة عن المتابعة) ──
+  store.friendships = store.friendships && typeof store.friendships === 'object' ? store.friendships : {};
+  store.friendRequests = store.friendRequests && typeof store.friendRequests === 'object' ? store.friendRequests : {};
+  const friendsOf = (uid) => (Array.isArray(store.friendships[uid]) ? store.friendships[uid] : []);
+  const requestBetween = (from, to) => Object.values(store.friendRequests).find((r) => r.from === from && r.to === to);
+  function friendStatus(viewerId, uid) {
+    if (!viewerId || viewerId === uid) return null;
+    if (friendsOf(viewerId).includes(uid)) return 'friends';
+    if (requestBetween(viewerId, uid)) return 'outgoing';
+    if (requestBetween(uid, viewerId)) return 'incoming';
+    return 'none';
+  }
+  function dropRequests(a, b) {
+    for (const r of Object.values(store.friendRequests)) {
+      if ((r.from === a && r.to === b) || (r.from === b && r.to === a)) delete store.friendRequests[r.id];
+    }
+  }
+  function makeFriends(a, b) {
+    store.friendships[a] = [...new Set([...friendsOf(a), b])];
+    store.friendships[b] = [...new Set([...friendsOf(b), a])];
+    dropRequests(a, b);
+  }
   const followersOf = (uid) =>
     Object.entries(store.follows)
       .filter(([, list]) => Array.isArray(list) && list.includes(uid))
@@ -213,6 +236,12 @@ function registerSocialRoutes(app, deps) {
       sold: soldListings(uid),
       isMe: viewerId === uid,
       isFollowing: Boolean(viewerId && followingOf(viewerId).includes(uid)),
+      friends: friendsOf(uid).length,
+      friendStatus: friendStatus(viewerId, uid),
+      friendRequestId: (() => {
+        const r = viewerId && viewerId !== uid ? requestBetween(uid, viewerId) : null;
+        return r ? r.id : undefined;
+      })(),
       ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
@@ -308,16 +337,93 @@ function registerSocialRoutes(app, deps) {
     const me = req.user.userId;
     const following = new Set(followingOf(me));
     const followers = new Set(followersOf(me));
-    const ids = [...new Set([...following, ...followers])];
+    const real = new Set(friendsOf(me));
+    const ids = [...new Set([...real, ...following, ...followers])];
     const friends = ids
       .map((id) => {
         const v = miniView(id);
         if (!v) return null;
-        return { ...v, iFollow: following.has(id), followsMe: followers.has(id), mutual: following.has(id) && followers.has(id) };
+        return {
+          ...v,
+          isFriend: real.has(id),
+          iFollow: following.has(id),
+          followsMe: followers.has(id),
+          mutual: following.has(id) && followers.has(id),
+        };
       })
       .filter(Boolean)
-      .sort((a, b) => Number(b.online) - Number(a.online) || Number(b.mutual) - Number(a.mutual) || a.name.localeCompare(b.name));
-    res.json({ ok: true, friends, online: friends.filter((f) => f.online).length });
+      .sort(
+        (a, b) =>
+          Number(b.online) - Number(a.online) ||
+          Number(b.isFriend) - Number(a.isFriend) ||
+          Number(b.mutual) - Number(a.mutual) ||
+          a.name.localeCompare(b.name),
+      );
+    const incoming = Object.values(store.friendRequests).filter((r) => r.to === me).length;
+    res.json({ ok: true, friends, online: friends.filter((f) => f.online).length, friendRequests: incoming });
+  });
+
+  // ── طلبات الصداقة ──
+  app.post('/api/users/:id/friend', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const target = str(req.params.id, 64);
+    if (target === me) return res.status(400).json({ error: 'Cannot add yourself.', code: 'INVALID_INPUT' });
+    if (!store.users[target] || store.users[target].banned) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
+    const status = friendStatus(me, target);
+    if (status === 'incoming') {
+      // الطرف الآخر أرسل طلباً من قبل: الإضافة تعني القبول.
+      makeFriends(me, target);
+      notify({ title: 'تم قبول طلب الصداقة', body: `${meName} قبل طلب صداقتك`, audience: target, kind: 'friend', ref: me });
+    } else if (status === 'none') {
+      const outgoing = Object.values(store.friendRequests).filter((r) => r.from === me).length;
+      if (outgoing >= 100) return res.status(429).json({ error: 'Too many pending requests.', code: 'LIMIT' });
+      const id = 'F' + crypto.randomBytes(8).toString('hex');
+      store.friendRequests[id] = { id, from: me, to: target, at: new Date().toISOString() };
+      notify({ title: 'طلب صداقة جديد', body: `${meName} أرسل لك طلب صداقة`, audience: target, kind: 'friend', ref: me });
+    }
+    saveStore(store);
+    res.json({ ok: true, profile: profileView(target, me) });
+  });
+
+  // إلغاء الصداقة، أو سحب طلبي، أو رفض طلب وصلني.
+  app.delete('/api/users/:id/friend', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const target = str(req.params.id, 64);
+    store.friendships[me] = friendsOf(me).filter((x) => x !== target);
+    store.friendships[target] = friendsOf(target).filter((x) => x !== me);
+    dropRequests(me, target);
+    saveStore(store);
+    res.json({ ok: true, profile: profileView(target, me) });
+  });
+
+  app.get('/api/me/friend-requests', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const all = Object.values(store.friendRequests).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const pack = (r, uid) => {
+      const v = miniView(uid);
+      return v ? { id: r.id, at: r.at, user: v } : null;
+    };
+    res.json({
+      ok: true,
+      incoming: all.filter((r) => r.to === me).map((r) => pack(r, r.from)).filter(Boolean),
+      outgoing: all.filter((r) => r.from === me).map((r) => pack(r, r.to)).filter(Boolean),
+    });
+  });
+
+  app.post('/api/friend-requests/:id/respond', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const r = store.friendRequests[str(req.params.id, 40)];
+    if (!r || r.to !== me) return res.status(404).json({ error: 'Request not found.', code: 'NOT_FOUND' });
+    if (req.body && req.body.accept === true) {
+      makeFriends(me, r.from);
+      const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
+      notify({ title: 'تم قبول طلب الصداقة', body: `${meName} قبل طلب صداقتك`, audience: r.from, kind: 'friend', ref: me });
+    } else {
+      delete store.friendRequests[r.id];
+    }
+    saveStore(store);
+    res.json({ ok: true, profile: profileView(r.from, me) });
   });
 
   app.get('/api/users/:id', requireAppKey, (req, res) => {

@@ -12,24 +12,79 @@ const REPORT_REASONS = {
   other: 'سبب آخر',
 };
 const MEDIA_RE = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
-const COSMETIC_TYPES = { frame: 'إطار الصورة', nameStyle: 'لون الاسم', nameBadge: 'علامة بجانب الاسم' };
-const EFFECTS = ['none', 'shine', 'glow', 'rainbow', 'pulse'];
+const COSMETIC_TYPES = {
+  frame: 'إطار الصورة',
+  nameStyle: 'لون الاسم',
+  nameBadge: 'علامة بجانب الاسم',
+  coverEffect: 'تأثير الغلاف',
+};
+// الحركات المتاحة لكل نوع (مرسومة في التطبيق بالكود، بلا رموز تعبيرية).
+const EFFECTS_BY_TYPE = {
+  frame: {
+    none: 'بدون', shine: 'لمعان', glow: 'توهج', rainbow: 'ألوان متحركة', pulse: 'نبض',
+    crown: 'تاج ملكي متحرك', wings: 'أجنحة ترفرف', flames: 'حلقة نار', orbit: 'جواهر تدور',
+    hearts: 'قلوب طائرة', galaxy: 'مجرة متلألئة', lightning: 'برق كهربائي', halo: 'هالة ذهبية',
+  },
+  nameStyle: {
+    none: 'بدون', shine: 'لمعان', glow: 'توهج', rainbow: 'ألوان متحركة',
+    sparkle: 'ذهب متلألئ', fire: 'لهب', neon: 'نيون', aurora: 'شفق قطبي',
+  },
+  nameBadge: {
+    none: 'بدون', pulse: 'نبض', shine: 'لمعان', glow: 'توهج',
+    vip: 'لوحة VIP', crown: 'تاج', diamond: 'ماسة', flame: 'شعلة', star: 'نجمة', wings: 'أجنحة',
+  },
+  coverEffect: {
+    goldRain: 'مطر ذهبي', hearts: 'قلوب', stars: 'سماء نجوم', snow: 'ثلج', petals: 'بتلات ورد', bubbles: 'فقاعات',
+  },
+};
+const EFFECT_LABELS = Object.assign({}, ...Object.values(EFFECTS_BY_TYPE));
+const EFFECTS = Object.keys(EFFECT_LABELS);
+const effectFor = (type, effect) => {
+  const allowed = EFFECTS_BY_TYPE[type] || {};
+  if (allowed[effect]) return effect;
+  return allowed.none ? 'none' : Object.keys(allowed)[0];
+};
 
-// كلما ارتفعت الندرة كان الشكل أفخم والسعر أعلى.
+const GOLD = ['#B8860B', '#FFE08A', '#F5B942'];
+// كلما ارتفعت الندرة كان الشكل أفخم والسعر أعلى. الرمز التعبيري احتياطي للنسخ القديمة فقط.
 const DEFAULT_COSMETICS = [
   { id: 'frame_bronze', type: 'frame', name: 'إطار برونزي', price: 100, rarity: 1, colors: ['#8C5A2B', '#CD7F32', '#E8B184'], effect: 'none' },
   { id: 'frame_silver', type: 'frame', name: 'إطار فضي', price: 300, rarity: 2, colors: ['#8E99A6', '#E5E9EE', '#B8C1CC'], effect: 'shine' },
-  { id: 'frame_gold', type: 'frame', name: 'إطار ذهبي', price: 800, rarity: 3, colors: ['#B8860B', '#FFE08A', '#F5B942'], effect: 'glow' },
-  { id: 'frame_diamond', type: 'frame', name: 'إطار ماسي', price: 2000, rarity: 4, colors: ['#38BDF8', '#E0F7FF', '#A78BFA'], effect: 'glow' },
-  { id: 'frame_royal', type: 'frame', name: 'إطار ملكي', price: 5000, rarity: 5, colors: ['#7C3AED', '#F5B942', '#EC4899', '#22D3EE'], effect: 'rainbow' },
-  { id: 'name_gold', type: 'nameStyle', name: 'اسم ذهبي', price: 200, rarity: 2, colors: ['#B8860B', '#FFE08A', '#D4A017'], effect: 'shine' },
-  { id: 'name_neon', type: 'nameStyle', name: 'اسم نيون', price: 400, rarity: 3, colors: ['#22D3EE', '#A78BFA'], effect: 'glow' },
-  { id: 'name_rainbow', type: 'nameStyle', name: 'اسم قوس قزح', price: 900, rarity: 4, colors: ['#F87171', '#FBBF24', '#34D399', '#60A5FA', '#A78BFA'], effect: 'rainbow' },
-  { id: 'badge_star', type: 'nameBadge', name: 'نجمة', price: 150, rarity: 1, emoji: '⭐', effect: 'none' },
-  { id: 'badge_fire', type: 'nameBadge', name: 'شعلة', price: 300, rarity: 2, emoji: '🔥', effect: 'pulse' },
-  { id: 'badge_crown', type: 'nameBadge', name: 'تاج', price: 700, rarity: 3, emoji: '👑', effect: 'shine' },
-  { id: 'badge_diamond', type: 'nameBadge', name: 'ألماسة', price: 1500, rarity: 4, emoji: '💎', effect: 'glow' },
+  { id: 'frame_gold', type: 'frame', name: 'إطار ذهبي', price: 800, rarity: 3, colors: ['#B8860B', '#FFE08A', '#F5B942'], effect: 'halo' },
+  { id: 'frame_diamond', type: 'frame', name: 'إطار ماسي', price: 2000, rarity: 4, colors: ['#38BDF8', '#E0F7FF', '#A78BFA'], effect: 'orbit' },
+  { id: 'frame_royal', type: 'frame', name: 'إطار ملكي', price: 5000, rarity: 5, colors: ['#7C3AED', '#F5B942', '#EC4899', '#22D3EE'], effect: 'crown' },
+  { id: 'frame_crown', type: 'frame', name: 'التاج الملكي', price: 6000, rarity: 5, colors: ['#B8860B', '#FFE08A', '#F5B942', '#E11D48'], effect: 'crown' },
+  { id: 'frame_angel', type: 'frame', name: 'أجنحة الملاك', price: 5500, rarity: 5, colors: ['#E0F2FE', '#FFFFFF', '#FDE68A'], effect: 'wings' },
+  { id: 'frame_phoenix', type: 'frame', name: 'أجنحة العنقاء', price: 7000, rarity: 5, colors: ['#DC2626', '#F97316', '#FBBF24'], effect: 'wings' },
+  { id: 'frame_fire', type: 'frame', name: 'حلقة النار', price: 3500, rarity: 4, colors: ['#B91C1C', '#F97316', '#FDE047'], effect: 'flames' },
+  { id: 'frame_galaxy', type: 'frame', name: 'المجرة', price: 4000, rarity: 4, colors: ['#4C1D95', '#7C3AED', '#EC4899', '#22D3EE'], effect: 'galaxy' },
+  { id: 'frame_storm', type: 'frame', name: 'العاصفة الكهربائية', price: 3800, rarity: 4, colors: ['#0EA5E9', '#E0F2FE', '#6366F1'], effect: 'lightning' },
+  { id: 'frame_love', type: 'frame', name: 'قلوب العشاق', price: 1800, rarity: 3, colors: ['#EC4899', '#F9A8D4', '#BE185D'], effect: 'hearts' },
+  { id: 'name_gold', type: 'nameStyle', name: 'اسم ذهبي', price: 200, rarity: 2, colors: GOLD, effect: 'sparkle' },
+  { id: 'name_neon', type: 'nameStyle', name: 'اسم نيون', price: 400, rarity: 3, colors: ['#22D3EE', '#A78BFA'], effect: 'neon' },
+  { id: 'name_rainbow', type: 'nameStyle', name: 'اسم قوس قزح', price: 900, rarity: 4, colors: ['#F87171', '#FBBF24', '#34D399', '#60A5FA', '#A78BFA'], effect: 'aurora' },
+  { id: 'name_fire', type: 'nameStyle', name: 'اسم ناري', price: 1600, rarity: 4, colors: ['#DC2626', '#F97316', '#FDE047'], effect: 'fire' },
+  { id: 'name_pink', type: 'nameStyle', name: 'نيون وردي', price: 1000, rarity: 3, colors: ['#F472B6', '#FBCFE8'], effect: 'neon' },
+  { id: 'name_aurora', type: 'nameStyle', name: 'الشفق القطبي', price: 2500, rarity: 5, colors: ['#22D3EE', '#A78BFA', '#34D399', '#F472B6'], effect: 'aurora' },
+  { id: 'badge_star', type: 'nameBadge', name: 'نجمة', price: 150, rarity: 1, colors: GOLD, emoji: '⭐', effect: 'star' },
+  { id: 'badge_fire', type: 'nameBadge', name: 'شعلة', price: 300, rarity: 2, colors: ['#DC2626', '#F97316', '#FDE047'], emoji: '🔥', effect: 'flame' },
+  { id: 'badge_crown', type: 'nameBadge', name: 'تاج', price: 700, rarity: 3, colors: ['#E11D48', '#22D3EE', '#34D399'], emoji: '👑', effect: 'crown' },
+  { id: 'badge_diamond', type: 'nameBadge', name: 'ألماسة', price: 1500, rarity: 4, colors: ['#38BDF8', '#A78BFA'], emoji: '💎', effect: 'diamond' },
+  { id: 'badge_vip', type: 'nameBadge', name: 'لوحة VIP', price: 2000, rarity: 4, colors: ['#6D28D9', '#1E1B4B'], emoji: '🎖️', effect: 'vip' },
+  { id: 'badge_wings', type: 'nameBadge', name: 'جناح ذهبي', price: 3000, rarity: 5, colors: GOLD, emoji: '🪽', effect: 'wings' },
+  { id: 'cover_goldrain', type: 'coverEffect', name: 'مطر الذهب', price: 2500, rarity: 4, colors: GOLD, effect: 'goldRain' },
+  { id: 'cover_hearts', type: 'coverEffect', name: 'قلوب الحب', price: 1500, rarity: 3, colors: ['#EC4899', '#F9A8D4', '#F43F5E'], effect: 'hearts' },
+  { id: 'cover_stars', type: 'coverEffect', name: 'سماء النجوم', price: 1500, rarity: 3, colors: ['#FFFFFF', '#FDE68A', '#93C5FD'], effect: 'stars' },
+  { id: 'cover_petals', type: 'coverEffect', name: 'بتلات الورد', price: 2200, rarity: 4, colors: ['#F43F5E', '#FDA4AF', '#BE123C'], effect: 'petals' },
+  { id: 'cover_snow', type: 'coverEffect', name: 'ثلج الشتاء', price: 800, rarity: 2, colors: ['#FFFFFF', '#E0F2FE'], effect: 'snow' },
+  { id: 'cover_bubbles', type: 'coverEffect', name: 'فقاعات', price: 700, rarity: 2, colors: ['#7DD3FC', '#E0F2FE'], effect: 'bubbles' },
 ];
+// ترقية القطع الافتراضية القديمة إلى الأشكال المتحركة (ما لم تعدّلها الإدارة).
+const LEGACY_EFFECTS = {
+  frame_gold: 'glow', frame_diamond: 'glow', frame_royal: 'rainbow',
+  name_gold: 'shine', name_neon: 'glow', name_rainbow: 'rainbow',
+  badge_star: 'none', badge_fire: 'pulse', badge_crown: 'shine', badge_diamond: 'glow',
+};
 
 function registerExtraRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi } = deps;
@@ -41,8 +96,18 @@ function registerExtraRoutes(app, deps) {
   c.owned = c.owned && typeof c.owned === 'object' ? c.owned : {};
   c.equipped = c.equipped && typeof c.equipped === 'object' ? c.equipped : {};
   DEFAULT_COSMETICS.forEach((d, i) => {
-    if (!c.items[d.id]) c.items[d.id] = { ...d, imageUrl: '', active: true, order: i + 1 };
+    if (!c.items[d.id]) c.items[d.id] = { emoji: '', ...d, imageUrl: '', active: true, order: i + 1 };
   });
+  if ((Number(c.seedVersion) || 1) < 2) {
+    for (const d of DEFAULT_COSMETICS) {
+      const it = c.items[d.id];
+      if (it && LEGACY_EFFECTS[d.id] !== undefined && it.effect === LEGACY_EFFECTS[d.id] && !it.imageUrl) {
+        it.effect = d.effect;
+        if (d.type === 'nameBadge') it.colors = d.colors;
+      }
+    }
+    c.seedVersion = 2;
+  }
 
   // ─────────────────────────── البلاغات ───────────────────────────
   app.get('/api/reports/reasons', requireAppKey, (req, res) => res.json({ ok: true, reasons: REPORT_REASONS }));
@@ -176,9 +241,10 @@ function registerExtraRoutes(app, deps) {
     res.json({
       ok: true,
       types: COSMETIC_TYPES,
+      effectLabels: EFFECT_LABELS,
       items: Object.values(c.items)
         .filter((it) => it.active)
-        .sort((a, b) => a.type.localeCompare(b.type) || a.rarity - b.rarity || a.price - b.price)
+        .sort((a, b) => a.type.localeCompare(b.type) || b.rarity - a.rarity || b.price - a.price)
         .map(itemView),
       owned: c.owned[uid] || [],
       equipped: c.equipped[uid] || {},
@@ -224,6 +290,8 @@ function registerExtraRoutes(app, deps) {
       ok: true,
       types: COSMETIC_TYPES,
       effects: EFFECTS,
+      effectsByType: EFFECTS_BY_TYPE,
+      effectLabels: EFFECT_LABELS,
       items: Object.values(c.items)
         .sort((a, b) => a.type.localeCompare(b.type) || a.rarity - b.rarity)
         .map((it) => ({ ...itemView(it), active: it.active !== false, sold: sales[it.id] || 0 })),
@@ -234,7 +302,7 @@ function registerExtraRoutes(app, deps) {
     const id = str(req.params.id, 40).toLowerCase();
     if (!/^[a-z][a-z0-9_]{2,39}$/.test(id)) return res.status(400).json({ error: 'Invalid id.', code: 'INVALID_INPUT' });
     const b = req.body || {};
-    const cur = c.items[id] || { id, type: 'frame', name: '', price: 100, rarity: 1, colors: ['#F5B942'], effect: 'none', emoji: '', imageUrl: '', active: true };
+    const cur = c.items[id] || { id, type: b.type || 'frame', name: '', price: 100, rarity: 1, colors: ['#F5B942'], effect: 'none', emoji: '', imageUrl: '', active: true };
     const next = { ...cur };
     if (b.type !== undefined) {
       if (!COSMETIC_TYPES[b.type]) return res.status(400).json({ error: 'Invalid type.', code: 'INVALID_INPUT' });
@@ -253,7 +321,9 @@ function registerExtraRoutes(app, deps) {
       if (!cols.length) return res.status(400).json({ error: 'At least one #RRGGBB color.', code: 'INVALID_INPUT' });
       next.colors = cols.map((x) => x.toUpperCase());
     }
-    if (b.effect !== undefined) next.effect = EFFECTS.includes(b.effect) ? b.effect : 'none';
+    if (b.effect !== undefined) next.effect = b.effect;
+    // الحركة يجب أن تناسب النوع (مثلاً «مطر ذهبي» لتأثير الغلاف فقط).
+    next.effect = effectFor(next.type, next.effect);
     if (b.emoji !== undefined) next.emoji = str(b.emoji, 8);
     if (b.imageUrl !== undefined) {
       const url = String(b.imageUrl || '').trim();
