@@ -1400,17 +1400,43 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: 'Internal server error.', code: 'INTERNAL_ERROR' });
 });
 
+/**
+ * يستبدل محتوى الذاكرة بالبيانات المحمّلة من القاعدة، مع الإبقاء على الأقسام التي
+ * أنشأتها الوحدات عند التشغيل (الدعم الفني، الأجهزة والإحصائيات، البلاغات، الجهات...)
+ * إذا لم تكن موجودة في القاعدة بعد. بدون ذلك تختفي هذه الأقسام بعد كل إعادة تشغيل
+ * فتفشل صفحاتها في تطبيق الإدارة بخطأ في السيرفر.
+ */
+function applyLoadedStore(loaded) {
+  const prev = { ...store };
+  const next = normalizeStore(loaded);
+  for (const k of Object.keys(store)) delete store[k];
+  Object.assign(store, next);
+  for (const [k, v] of Object.entries(prev)) {
+    if (store[k] === undefined || store[k] === null) store[k] = v;
+  }
+  // أول مالك من متغيرات البيئة يبقى متاحاً إذا كانت القاعدة بلا مسؤولين.
+  if (!store.admins || Object.keys(store.admins).length === 0) store.admins = prev.admins || {};
+}
+
+/**
+ * منشّط داخلي: خطة Render المجانية تُنيم السيرفر بعد 15 دقيقة بلا طلبات.
+ * السيرفر يطلب رابطه العام كل 10 دقائق فيبقى نشطاً طوال اليوم (يمكن إيقافه بـ KEEP_ALIVE=false).
+ */
+function startKeepAlive() {
+  const base = String(process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+  if (!base || process.env.KEEP_ALIVE === 'false') return;
+  const ping = () =>
+    fetch(`${base}/health`, { signal: AbortSignal.timeout(20000) }).catch((e) =>
+      console.warn('keep-alive ping failed:', e && e.message),
+    );
+  setInterval(ping, 10 * 60 * 1000).unref();
+  console.log(`keep-alive: pinging ${base}/health every 10 minutes`);
+}
+
 /** يحمّل البيانات من القاعدة المجانية (إن وُجدت) ويستبدل محتوى الذاكرة بها. */
 async function initStorage() {
   const loaded = await storage.init({ databaseUrl: process.env.DATABASE_URL, dataFilePath: DATA_FILE_PATH });
-  if (loaded) {
-    const bootstrapped = store.admins || {};
-    const next = normalizeStore(loaded);
-    for (const k of Object.keys(store)) delete store[k];
-    Object.assign(store, next);
-    // أول مالك من متغيرات البيئة يبقى متاحاً إذا كانت القاعدة بلا مسؤولين.
-    if (Object.keys(store.admins).length === 0) store.admins = bootstrapped;
-  } else if (storage.usingDatabase()) {
+  if (loaded) applyLoadedStore(loaded); else if (storage.usingDatabase()) {
     // قاعدة جديدة فارغة: انقل البيانات الحالية إليها.
     storage.scheduleSave(store);
   }
@@ -1423,6 +1449,7 @@ if (require.main === module) {
       const server = app.listen(PORT, () => {
         console.log(`Haraj backend listening on port ${PORT} (storage: ${db ? 'postgres' : 'file'}, paypal: ${paypalModeNow()})`);
       });
+      startKeepAlive();
       const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
       process.on('SIGTERM', shutdown);
       process.on('SIGINT', shutdown);
@@ -1433,4 +1460,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, store, initStorage, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+module.exports = { app, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

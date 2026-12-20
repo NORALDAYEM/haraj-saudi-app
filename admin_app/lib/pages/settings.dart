@@ -1590,3 +1590,257 @@ class _ImageFieldState extends State<_ImageField> {
     );
   }
 }
+
+// ─────────────────────────── التصميم والأبعاد ───────────────────────────
+
+/// أبعاد كل عناصر التصميم في تطبيق المستخدمين: الشريط السفلي، البروفايل، مربعات الخيارات،
+/// الأقسام والإعلانات. تُطبّق فوراً عند فتح التطبيق بدون إعادة برمجة.
+class DesignPage extends StatelessWidget {
+  final AdminSession session;
+  const DesignPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/overview'),
+      builder: (context, d, reload) => _DesignForm(session: session, initial: asMap(d['appearance']), onSaved: reload),
+    );
+  }
+}
+
+class _Dim {
+  final String key;
+  final String label;
+  final double min;
+  final double max;
+  final double def;
+  final bool percent;
+  const _Dim(this.key, this.label, this.min, this.max, this.def, {this.percent = false});
+}
+
+class _DesignForm extends StatefulWidget {
+  final AdminSession session;
+  final Map<String, dynamic> initial;
+  final VoidCallback onSaved;
+  const _DesignForm({required this.session, required this.initial, required this.onSaved});
+
+  @override
+  State<_DesignForm> createState() => _DesignFormState();
+}
+
+class _DesignFormState extends State<_DesignForm> {
+  static const _groups = <String, List<_Dim>>{
+    'الشريط السفلي': [
+      _Dim('navBarHeight', 'ارتفاع الشريط', 50, 84, 60),
+      _Dim('navIconSize', 'حجم الأيقونات', 16, 32, 22),
+      _Dim('addButtonSize', 'حجم دائرة الإضافة', 44, 80, 62),
+    ],
+    'الملف الشخصي': [
+      _Dim('profileCoverHeight', 'ارتفاع صورة الغلاف', 140, 340, 240),
+      _Dim('profileAvatarRadius', 'حجم الصورة الشخصية', 34, 72, 52),
+      _Dim('profileStatsScale', 'حجم مستطيل المتابعين', 0.75, 1.3, 0.9, percent: true),
+      _Dim('profileTileAspect', 'شكل مربعات الخيارات (العرض ÷ الارتفاع)', 1.0, 2.4, 1.6),
+    ],
+    'الرئيسية': [
+      _Dim('categoryIconSize', 'حجم أيقونات الأقسام', 56, 110, 74),
+      _Dim('bannerHeight', 'ارتفاع الإعلانات المتحركة', 120, 280, 180),
+    ],
+    'عام': [
+      _Dim('buttonRadius', 'استدارة الأزرار', 0, 32, 14),
+      _Dim('cardRadius', 'استدارة البطاقات', 0, 36, 18),
+      _Dim('fontScale', 'حجم الخط', 0.85, 1.3, 1, percent: true),
+    ],
+  };
+  static const _tiles = {
+    'listings': 'إعلاناتي',
+    'cosmetics': 'متجر الزينة',
+    'coins': 'متجر العملات',
+    'purchases': 'طلبات الشراء',
+    'shipping': 'طلبات الشحن',
+  };
+
+  late final Map<String, double> _v = {
+    for (final g in _groups.values)
+      for (final d in g) d.key: ((widget.initial[d.key] as num?) ?? d.def).toDouble().clamp(d.min, d.max),
+  };
+  late bool _colorful = widget.initial['navColorful'] != false;
+  late String _tileStyle = widget.initial['profileTileStyle']?.toString() == 'photo' ? 'photo' : 'color';
+  late final Map<String, TextEditingController> _tileCtrls = {
+    for (final k in _tiles.keys)
+      k: TextEditingController(text: asMap(widget.initial['profileTileImages'])[k]?.toString() ?? ''),
+  };
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in _tileCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put('/api/admin/appearance', {
+        for (final e in _v.entries) e.key: double.parse(e.value.toStringAsFixed(2)),
+        'navColorful': _colorful,
+        'profileTileStyle': _tileStyle,
+        'profileTileImages': {
+          for (final e in _tileCtrls.entries)
+            if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+        },
+      }),
+      success: 'تم حفظ التصميم، ويُطبّق في تطبيق المستخدمين عند فتحه',
+    );
+    if (mounted) setState(() => _saving = false);
+    if (ok) widget.onSaved();
+  }
+
+  void _reset() => setState(() {
+        for (final g in _groups.values) {
+          for (final d in g) {
+            _v[d.key] = d.def;
+          }
+        }
+        _colorful = true;
+        _tileStyle = 'color';
+      });
+
+  Widget _preview() {
+    final h = _v['navBarHeight']!;
+    final icon = _v['navIconSize']!;
+    final add = _v['addButtonSize']!;
+    const colors = [Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFF3B82F6), Color(0xFF8B5CF6)];
+    const icons = [Icons.home_rounded, Icons.gavel_rounded, Icons.chat_bubble_rounded, Icons.person_rounded];
+    return SizedBox(
+      height: h + add * 0.4 + 8,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: h,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(h * 0.4),
+                border: Border.all(color: AdminColors.gold.withValues(alpha: 0.5)),
+              ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < 5; i++)
+                    Expanded(
+                      child: i == 2
+                          ? const SizedBox()
+                          : Icon(icons[i > 2 ? i - 1 : i],
+                              size: icon, color: _colorful ? colors[i > 2 ? i - 1 : i] : const Color(0xFF64748B)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: h - add * 0.62,
+            child: Container(
+              width: add,
+              height: add,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(colors: [Color(0xFF7DB8FF), Color(0xFF2563EB)]),
+                border: Border.all(color: AdminColors.gold, width: 3),
+              ),
+              child: Icon(Icons.add_rounded, color: Colors.white, size: add * 0.52),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const SectionHeader('معاينة الشريط السفلي'),
+        _preview(),
+        for (final g in _groups.entries) ...[
+          SectionHeader(g.key),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Column(
+                children: [
+                  for (final d in g.value) ...[
+                    Row(
+                      children: [
+                        Expanded(child: Text(d.label, style: const TextStyle(fontSize: 13))),
+                        Text(
+                          d.percent ? '${(_v[d.key]! * 100).round()}%' : _v[d.key]!.toStringAsFixed(d.max <= 3 ? 1 : 0),
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AdminColors.gold),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: _v[d.key]!,
+                      min: d.min,
+                      max: d.max,
+                      onChanged: (x) => setState(() => _v[d.key] = x),
+                    ),
+                  ],
+                  if (g.key == 'الشريط السفلي')
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('أيقونات ملونة (لون لكل زر)'),
+                      value: _colorful,
+                      onChanged: (x) => setState(() => _colorful = x),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        const SectionHeader('مربعات الخيارات في «حسابي»'),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'color', label: Text('ملونة بأيقونات'), icon: Icon(Icons.palette_rounded)),
+            ButtonSegment(value: 'photo', label: Text('صور حقيقية'), icon: Icon(Icons.photo_rounded)),
+          ],
+          selected: {_tileStyle},
+          onSelectionChanged: (x) => setState(() => _tileStyle = x.first),
+        ),
+        const SizedBox(height: 8),
+        const Text('صورة خاصة لأي مربع (اختياري، تتكيف تلقائياً مع حجم المربع):',
+            style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+        for (final e in _tiles.entries)
+          _ImageField(
+            session: widget.session,
+            controller: _tileCtrls[e.key]!,
+            label: e.value,
+            onChanged: () => setState(() {}),
+          ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: const Icon(Icons.save_rounded),
+                label: const Text('حفظ التصميم'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(onPressed: _reset, icon: const Icon(Icons.restart_alt_rounded), label: const Text('الافتراضي')),
+          ],
+        ),
+      ],
+    );
+  }
+}

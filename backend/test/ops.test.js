@@ -151,3 +151,18 @@ test('support chat: waits for an agent, agent sees the dossier, silent chat moni
   assert.notEqual(fresh.data.ticket.id, id, 'a new message opens a new ticket');
   assert.equal(fresh.data.ticket.status, 'waiting');
 });
+
+test('after a restart that loads an older database, support and stats keep working', async () => {
+  const { store, applyLoadedStore } = require('../server');
+  // نسخة قديمة من القاعدة بلا أقسام الدعم والأجهزة والإحصائيات.
+  const snapshot = JSON.parse(JSON.stringify(store));
+  for (const k of ['support', 'devices', 'dailyStats', 'reports', 'partners']) delete snapshot[k];
+  applyLoadedStore(snapshot);
+  const login = await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' });
+  const auth = login.data.token;
+  assert.ok(auth, JSON.stringify(login.data));
+  assert.equal((await call('GET', '/api/admin/support', undefined, auth)).status, 200);
+  assert.equal((await call('GET', '/api/admin/stats', undefined, auth)).status, 200);
+  assert.equal((await call('GET', '/api/admin/reports', undefined, auth)).status, 200);
+  assert.equal((await call('GET', '/api/admin/partners', undefined, auth)).status, 200);
+});

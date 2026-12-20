@@ -40,15 +40,17 @@ class DashboardPage extends StatelessWidget {
                 '${fmtNum(market['kycPending'])} طلب توثيق هوية بحاجة لمراجعة.'),
         ];
         final width = MediaQuery.of(context).size.width;
-        final cols = width > 1100 ? 4 : (width > 700 ? 3 : 2);
+        final cols = width > 1100 ? 6 : (width > 700 ? 4 : 3);
 
-        Widget grid(List<Widget> tiles) => GridView.count(
-              crossAxisCount: cols,
+        Widget grid(List<Widget> tiles) => GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.35,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                mainAxisExtent: 74,
+              ),
               children: tiles,
             );
 

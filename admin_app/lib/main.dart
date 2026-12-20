@@ -372,6 +372,7 @@ final List<_Section> _sections = [
   _Section('النصوص والأقسام', Icons.text_fields_rounded, 'content.edit', (s) => UiTextsPage(session: s), 'التحكم بالتطبيق'),
   _Section('المظهر والثيم', Icons.palette_rounded, 'appearance.edit',
       (s) => AppearancePage(session: s), 'التحكم بالتطبيق'),
+  _Section('التصميم والأبعاد', Icons.straighten_rounded, 'appearance.edit', (s) => DesignPage(session: s), 'التحكم بالتطبيق'),
   _Section('المحتوى والأقسام', Icons.dashboard_customize_rounded, 'content.edit',
       (s) => ContentPage(session: s), 'التحكم بالتطبيق'),
   _Section('الإشعارات', Icons.notifications_active_rounded, 'notifications.send',

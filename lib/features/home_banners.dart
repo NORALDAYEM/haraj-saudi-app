@@ -114,7 +114,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 178,
+          height: widget.st.bannerHeight,
           child: Listener(
             onPointerDown: (_) => _timer?.cancel(),
             onPointerUp: (_) => _start(),
@@ -262,6 +262,8 @@ class CategoryTile extends StatelessWidget {
   final String shape; // circle | rounded | square
   final bool selected;
   final VoidCallback onTap;
+  /// عرض المربع كاملاً (يتحكم به من الإدارة)؛ الأيقونة والصورة تتكيف معه تلقائياً.
+  final double size;
   const CategoryTile({
     super.key,
     required this.label,
@@ -270,26 +272,29 @@ class CategoryTile extends StatelessWidget {
     this.shape = 'rounded',
     required this.selected,
     required this.onTap,
+    this.size = 74,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final box = size * 0.78;
+    final iconSize = box * 0.45;
     final radius = switch (shape) {
-      'circle' => BorderRadius.circular(40),
-      'square' => BorderRadius.circular(6),
-      _ => BorderRadius.circular(18),
+      'circle' => BorderRadius.circular(box),
+      'square' => BorderRadius.circular(box * 0.1),
+      _ => BorderRadius.circular(box * 0.31),
     };
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 74,
+        width: size,
         child: Column(
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 220),
-              width: 58,
-              height: 58,
+              width: box,
+              height: box,
               decoration: BoxDecoration(
                 borderRadius: radius,
                 gradient: selected
@@ -308,13 +313,13 @@ class CategoryTile extends StatelessWidget {
                 borderRadius: radius,
                 child: iconUrl.startsWith('https://')
                     ? Padding(
-                        padding: const EdgeInsets.all(8),
+                        padding: EdgeInsets.all(box * 0.12),
                         child: Image.network(iconUrl,
                             fit: BoxFit.contain,
                             errorBuilder: (context, error, stack) =>
-                                Icon(icon, color: selected ? Colors.white : p.primary, size: 26)),
+                                Icon(icon, color: selected ? Colors.white : p.primary, size: iconSize)),
                       )
-                    : Icon(icon, color: selected ? Colors.white : p.primary, size: 26),
+                    : Icon(icon, color: selected ? Colors.white : p.primary, size: iconSize),
               ),
             ),
             const SizedBox(height: 5),

@@ -241,7 +241,9 @@ jobs:
               --target "$GITHUB_SHA" \
               --title "تطبيق الإدارة — حراج" \
               --notes "رابط تطبيق الإدارة الثابت. الدخول يتطلب اسم مستخدم وكلمة مرور الإدارة." \
-              --latest=false
+              --prerelease --latest=false
           else
             gh release upload admin-app haraj-admin.apk --clobber
+            # لا يظهر كـ«أحدث إصدار» حتى لا يختلط بتطبيق المستخدمين.
+            gh release edit admin-app --prerelease --latest=false
           fi

@@ -248,6 +248,9 @@ class ProfilePage extends StatelessWidget {
             child: ProfileHero(
               compact: true,
               showBadges: false,
+              coverHeight: st.profileCoverHeight * 0.8,
+              avatarRadius: st.profileAvatarRadius,
+              statsScale: st.profileStatsScale,
               bought: st.purchaseRequests.where((r) => r.status == PurchaseStatus.accepted).length,
               onSold: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
               onBought: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
@@ -334,9 +337,12 @@ class ProfilePage extends StatelessWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 1.45,
+                  childAspectRatio: st.profileTileAspect,
                   children: [
                     _PhotoAction(
+                      st: st,
+                      tileKey: 'listings',
+                      colors: const [Color(0xFF34D399), Color(0xFF059669)],
                       image: AppImages.sofa,
                       title: 'إعلاناتي',
                       value: '${st.myListings.length}',
@@ -345,6 +351,9 @@ class ProfilePage extends StatelessWidget {
                     ),
                     if (st.liveMode && !st.isGuest)
                     _PhotoAction(
+                      st: st,
+                      tileKey: 'cosmetics',
+                      colors: const [Color(0xFFF472B6), Color(0xFF9333EA)],
                       image: AppImages.homeBanner,
                       title: 'متجر الزينة',
                       value: '✨',
@@ -354,6 +363,9 @@ class ProfilePage extends StatelessWidget {
                     ),
                     if (st.shows('profile.coins'))
                     _PhotoAction(
+                      st: st,
+                      tileKey: 'coins',
+                      colors: const [Color(0xFFFCD34D), Color(0xFFD97706)],
                       image: AppImages.homeBanner,
                       title: 'متجر العملات',
                       value: '${st.goldCoins}',
@@ -362,6 +374,9 @@ class ProfilePage extends StatelessWidget {
                       onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
                     ),
                     _PhotoAction(
+                      st: st,
+                      tileKey: 'purchases',
+                      colors: const [Color(0xFF60A5FA), Color(0xFF1D4ED8)],
                       image: AppImages.landCruiser,
                       title: 'طلبات الشراء',
                       value: '$openPurchases',
@@ -369,6 +384,9 @@ class ProfilePage extends StatelessWidget {
                       onTap: () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
                     ),
                     _PhotoAction(
+                      st: st,
+                      tileKey: 'shipping',
+                      colors: const [Color(0xFF818CF8), Color(0xFF4338CA)],
                       image: AppImages.landCruiserRoad,
                       title: 'طلبات الشحن',
                       value: '$openShipping',
@@ -670,7 +688,12 @@ class _AboutTile extends StatelessWidget {
 }
 
 /// زر بارز بصورة حقيقية خلفه.
+/// مربع خيار في «حسابي»: ملوّن بأيقونة بارزة (افتراضي)، أو صورة حقيقية،
+/// أو صورة يرفعها المسؤول. الأيقونة والخط يتكيفان تلقائياً مع حجم المربع.
 class _PhotoAction extends StatelessWidget {
+  final HarajState st;
+  final String tileKey;
+  final List<Color> colors;
   final String image;
   final String title;
   final String value;
@@ -678,6 +701,9 @@ class _PhotoAction extends StatelessWidget {
   final bool gold;
   final VoidCallback onTap;
   const _PhotoAction({
+    required this.st,
+    required this.tileKey,
+    required this.colors,
     required this.image,
     required this.title,
     required this.value,
@@ -688,48 +714,96 @@ class _PhotoAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
+    final custom = st.profileTileImages[tileKey] ?? '';
+    final usePhoto = custom.isNotEmpty || st.profileTileStyle == 'photo';
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
+      elevation: 4,
+      shadowColor: colors.last.withValues(alpha: 0.5),
       child: InkWell(
         onTap: onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            NetworkPhoto(url: image, width: double.infinity),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.05),
-                    (gold ? p.gold : p.primaryDark).withValues(alpha: 0.88),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  GlassBox(
-                    radius: 12,
-                    opacity: 0.22,
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(icon, color: Colors.white, size: 20),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final side = c.biggest.shortestSide;
+            final iconBox = (side * 0.36).clamp(28.0, 64.0);
+            final valueSize = (side * 0.2).clamp(14.0, 30.0);
+            final titleSize = (side * 0.12).clamp(11.0, 17.0);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                if (usePhoto) ...[
+                  NetworkPhoto(url: custom.isNotEmpty ? custom : image, width: double.infinity),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black.withValues(alpha: 0.05), colors.last.withValues(alpha: 0.9)],
+                      ),
+                    ),
                   ),
-                  const Spacer(),
-                  Text(value,
-                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
-                  Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                ] else ...[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                        colors: colors,
+                      ),
+                    ),
+                  ),
+                  // لمعة علوية ودائرة زخرفية تعطي عمقاً.
+                  Positioned(
+                    top: -side * 0.35,
+                    left: -side * 0.25,
+                    child: Container(
+                      width: side * 0.9,
+                      height: side * 0.9,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.12)),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    end: -side * 0.08,
+                    bottom: -side * 0.1,
+                    child: Icon(icon, size: side * 0.62, color: Colors.white.withValues(alpha: 0.16)),
+                  ),
                 ],
-              ),
-            ),
-          ],
+                Padding(
+                  padding: EdgeInsets.all((side * 0.09).clamp(8.0, 14.0)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: iconBox,
+                        height: iconBox,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(iconBox * 0.32),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Colors.white.withValues(alpha: 0.45), Colors.white.withValues(alpha: 0.18)],
+                          ),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
+                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 8, offset: const Offset(0, 3))],
+                        ),
+                        child: Icon(icon, color: Colors.white, size: iconBox * 0.58),
+                      ),
+                      const Spacer(),
+                      Text(value,
+                          maxLines: 1,
+                          style: TextStyle(color: Colors.white, fontSize: valueSize, fontWeight: FontWeight.w900, height: 1.1)),
+                      Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white, fontSize: titleSize, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

@@ -40,6 +40,10 @@ class ProfileHero extends StatelessWidget {
   /// رأس مختصر يُثبَّت أعلى الشاشة.
   final bool compact;
   final bool showBadges;
+  /// أبعاد يتحكم بها تطبيق الإدارة.
+  final double? coverHeight;
+  final double avatarRadius;
+  final double statsScale;
 
   const ProfileHero({
     super.key,
@@ -69,6 +73,9 @@ class ProfileHero extends StatelessWidget {
     this.onListings,
     this.compact = false,
     this.showBadges = true,
+    this.coverHeight,
+    this.avatarRadius = 46,
+    this.statsScale = 1,
   });
 
   @override
@@ -85,12 +92,16 @@ class ProfileHero extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: compact ? 196 : 236,
+          // الصورة الشخصية تنزل أسفل الغلاف: ثلثاها تقريباً تحت حافة الغلاف.
+          height: (coverHeight ?? (compact ? 152 : 192)) + avatarRadius * 1.3,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(
-                bottom: 44,
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: coverHeight ?? (compact ? 152 : 192),
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
                   child: Stack(
@@ -136,14 +147,26 @@ class ProfileHero extends StatelessWidget {
                 bottom: 0,
                 child: Stack(
                   children: [
-                    TierAvatar(
-                        source: avatar,
-                        name: name,
-                        radius: 46,
-                        tier: tier,
-                        staff: staff,
-                        verified: verified,
-                        frame: cosmetics['frame']),
+                    // حلقة بيضاء وتوهج ذهبي لإبراز الصورة الشخصية.
+                    Container(
+                      padding: const EdgeInsets.all(3.5),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: p.surface,
+                        boxShadow: [
+                          BoxShadow(color: p.gold.withValues(alpha: 0.55), blurRadius: 18, spreadRadius: 1),
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 5)),
+                        ],
+                      ),
+                      child: TierAvatar(
+                          source: avatar,
+                          name: name,
+                          radius: avatarRadius,
+                          tier: tier,
+                          staff: staff,
+                          verified: verified,
+                          frame: cosmetics['frame']),
+                    ),
                     if (onEditAvatar != null)
                       Positioned(
                         top: 2,
@@ -216,36 +239,49 @@ if (onEditProfile != null) ...[
                 Text(bio, style: TextStyle(color: p.muted, height: 1.4)),
               ],
               const SizedBox(height: 8),
-              // مستطيل الإحصاءات: صغير وبارز بإطار ذهبي، وكل رقم قابل للضغط.
-              Container(
+              // مستطيل الإحصاءات: صغير وبارز (خلفية داكنة بإطار ذهبي)، وكل رقم قابل للضغط.
+              Center(
+                child: FractionallySizedBox(
+                widthFactor: (0.92 * statsScale).clamp(0.6, 1.0),
+                child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * statsScale.clamp(0.8, 1.2))),
+                child: Container(
                 padding: const EdgeInsets.all(1.6),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  gradient: LinearGradient(colors: [p.gold, p.goldLight, p.primary, p.gold]),
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: LinearGradient(colors: [p.gold, p.goldLight, p.gold]),
                   boxShadow: [
-                    BoxShadow(color: p.gold.withValues(alpha: 0.28), blurRadius: 14, offset: const Offset(0, 5)),
+                    BoxShadow(color: p.primaryDark.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 6)),
                   ],
                 ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
                   decoration: BoxDecoration(
-                    color: p.surface,
-                    borderRadius: BorderRadius.circular(16.4),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [p.primaryDark, Color.lerp(p.primaryDark, Colors.black, 0.35)!],
+                    ),
+                    borderRadius: BorderRadius.circular(14.4),
                   ),
-                  child: Row(
+                  child: _StatsOnDark(child: Row(
                     children: [
                       _Count(value: followers, label: 'متابِع', icon: Icons.people_alt_rounded, onTap: onFollowers),
-                      _CountDivider(color: p.border),
+                      _CountDivider(color: Colors.white.withValues(alpha: 0.35)),
                       _Count(value: following, label: 'يتابع', icon: Icons.person_add_alt_1_rounded, onTap: onFollowing),
-                      _CountDivider(color: p.border),
+                      _CountDivider(color: Colors.white.withValues(alpha: 0.35)),
                       _Count(value: sold, label: 'مباع', icon: Icons.sell_rounded, onTap: onSold),
-                      _CountDivider(color: p.border),
+                      _CountDivider(color: Colors.white.withValues(alpha: 0.35)),
                       if (bought != null)
                         _Count(value: bought!, label: 'مشترى', icon: Icons.shopping_bag_rounded, onTap: onBought)
                       else
                         _Count(value: listings, label: 'إعلان', icon: Icons.storefront_rounded, onTap: onListings),
                     ],
-                  ),
+                  )),
+                ),
+              ),
+                ),
                 ),
               ),
             ],
@@ -299,6 +335,14 @@ class _TierChip extends StatelessWidget {
   }
 }
 
+/// يجعل أرقام الإحصاءات بيضاء فوق الخلفية الداكنة.
+class _StatsOnDark extends InheritedWidget {
+  const _StatsOnDark({required super.child});
+
+  @override
+  bool updateShouldNotify(_StatsOnDark oldWidget) => false;
+}
+
 class _CountDivider extends StatelessWidget {
   final Color color;
   const _CountDivider({required this.color});
@@ -317,6 +361,7 @@ class _Count extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final dark = context.dependOnInheritedWidgetOfExactType<_StatsOnDark>() != null;
     return Expanded(
       child: InkWell(
         onTap: onTap,
@@ -330,12 +375,15 @@ class _Count extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[Icon(icon, size: 13, color: p.gold), const SizedBox(width: 3)],
-                  Text('$value', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: p.ink)),
+                  Text('$value',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: dark ? Colors.white : p.ink)),
                 ],
               ),
               Text(label,
                   style: TextStyle(
-                      color: onTap != null ? p.primary : p.muted, fontSize: 11, fontWeight: FontWeight.w700)),
+                      color: dark ? p.goldLight : (onTap != null ? p.primary : p.muted),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700)),
             ],
           ),
         ),
@@ -493,6 +541,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
           slivers: [
             SliverToBoxAdapter(
               child: ProfileHero(
+                coverHeight: widget.st.profileCoverHeight,
+                avatarRadius: widget.st.profileAvatarRadius,
+                statsScale: widget.st.profileStatsScale,
                 name: pr?.name ?? widget.name,
                 avatar: pr?.avatarUrl ?? widget.avatar,
                 cover: pr?.coverUrl ?? '',

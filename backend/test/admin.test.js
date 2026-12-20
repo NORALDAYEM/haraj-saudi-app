@@ -218,6 +218,13 @@ test('appearance and content are validated and published to the app', async () =
   assert.equal(dup.status, 400);
   const pub = await (await call('GET', '/api/config')).json();
   assert.equal(pub.appearance.defaultPreset, 'royal');
+  assert.equal(pub.appearance.navBarHeight, 60, 'design defaults are published');
+  // أبعاد التصميم تُضبط من الإدارة ضمن حدود آمنة.
+  assert.equal((await call('PUT', '/api/admin/appearance', { navBarHeight: 200 }, owner)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/appearance', { profileTileImages: { coins: 'https://x.com/a.jpg' } }, owner)).status, 400);
+  const d = await (await call('PUT', '/api/admin/appearance', { navBarHeight: 64, profileAvatarRadius: 60, navColorful: false, profileTileStyle: 'photo' }, owner)).json();
+  assert.equal(d.appearance.profileAvatarRadius, 60);
+  assert.equal(d.appearance.navColorful, false);
   assert.equal(pub.content.categories.length, 2);
   assert.equal(pub.content.supportWhatsapp, '+966500000000');
 });
