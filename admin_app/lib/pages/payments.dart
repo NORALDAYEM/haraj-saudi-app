@@ -9,7 +9,7 @@ class PaymentsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canGrant = session.can('coins.grant');
+    final canGrant = session.can('coins.grant') || session.can('coins.deduct');
     return DefaultTabController(
       length: canGrant ? 3 : 2,
       child: Column(
@@ -175,6 +175,7 @@ class _GrantCoinsFormState extends State<_GrantCoinsForm> {
         const SizedBox(height: 14),
         Row(
           children: [
+            if (widget.session.can('coins.grant'))
             Expanded(
               child: FilledButton.icon(
                 onPressed: _busy ? null : () => _grant(1),
@@ -182,7 +183,8 @@ class _GrantCoinsFormState extends State<_GrantCoinsForm> {
                 label: const Text('منح'),
               ),
             ),
-            const SizedBox(width: 8),
+            if (widget.session.can('coins.grant') && widget.session.can('coins.deduct')) const SizedBox(width: 8),
+            if (widget.session.can('coins.deduct'))
             Expanded(
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),

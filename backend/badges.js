@@ -101,7 +101,16 @@ function registerBadgeRoutes(app, deps) {
   function profileTier(uid) {
     const list = badgesOf(uid);
     const top = list.filter((x) => x.kind !== 'staff').reduce((m, x) => Math.max(m, x.level + 1), 0);
-    return { tier: top, staff: list.some((x) => x.kind === 'staff'), verified: isVerified(uid) };
+    // شارة «مشرف» لمن رقّته الإدارة، ما لم يُخفِها هو أو الإدارة.
+    const u = (store.users || {})[uid];
+    const m = u && u.moderator && u.moderator.active !== false ? u.moderator : null;
+    const modShown = Boolean(m && m.showBadge !== false);
+    return {
+      tier: top,
+      staff: list.some((x) => x.kind === 'staff') || modShown,
+      staffTitle: modShown ? m.title || 'مشرف' : '',
+      verified: isVerified(uid),
+    };
   }
 
   // ── المستخدم ──

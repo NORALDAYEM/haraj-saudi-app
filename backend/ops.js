@@ -1,7 +1,7 @@
 'use strict';
 // التشغيل: إحصائيات التثبيت والفتح، الدعم الفني، ومراقبة الدردشات للمشرفين.
 const crypto = require('crypto');
-const { str, publicUserRecord } = require('./admin');
+const { str, publicUserRecord, maskPhone } = require('./admin');
 
 const DAY = 86400000;
 const ONLINE_MS = 3 * 60 * 1000;
@@ -349,7 +349,7 @@ function registerOpsRoutes(app, deps) {
     });
   });
 
-  function userDossier(userId) {
+  function userDossier(userId, seePhone = true) {
     const u = store.users[userId];
     if (!u) return null;
     const ledger = ledgerFor(userId);
@@ -363,7 +363,11 @@ function registerOpsRoutes(app, deps) {
     const listings = Object.values(store.listings || {}).filter((l) => l.userId === userId);
     const k = (store.kyc || {})[userId];
     return {
-      user: { ...publicUserRecord(u), balance: ledger.balance },
+      user: {
+        ...publicUserRecord(u),
+        balance: ledger.balance,
+        ...(seePhone ? {} : { phone: maskPhone(u.phone), phoneMasked: true }),
+      },
       kyc: k ? { status: k.status, docType: k.docType, maskedId: k.maskedId } : { status: 'unverified' },
       pendingPurchases: pending(store.purchaseRequests, ['pending', 'accepted']),
       pendingShipping: pending(store.shippingRequests, ['pending', 'assigned', 'onTheWay']),
@@ -389,7 +393,7 @@ function registerOpsRoutes(app, deps) {
       t.unreadAgent = 0;
       saveStore(store);
     }
-    res.json({ ok: true, ticket: ticketView(t, true), dossier: userDossier(t.userId) });
+    res.json({ ok: true, ticket: ticketView(t, true), dossier: t.userId ? userDossier(t.userId, hasPerm(req.admin, 'users.phone')) : null });
   });
 
   app.post('/api/admin/support/:id/claim', requirePerm('support.chat'), (req, res) => {
@@ -441,7 +445,7 @@ function registerOpsRoutes(app, deps) {
   });
 
   app.get('/api/admin/users/:userId/dossier', requirePerm('users.view'), (req, res) => {
-    const d = userDossier(str(req.params.userId, 64));
+    const d = userDossier(str(req.params.userId, 64), hasPerm(req.admin, 'users.phone'));
     if (!d) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, ...d });
   });

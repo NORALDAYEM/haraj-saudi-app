@@ -22,6 +22,7 @@ import 'core/orders.dart';
 import 'features/badges_ui.dart';
 import 'features/home_banners.dart';
 import 'features/listings_map_page.dart';
+import 'features/comments_page.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
@@ -262,6 +263,10 @@ class ListingItem {
   /// تفاصيل المزاد من السيرفر.
   final AuctionInfo? auction;
 
+  /// التعليقات: العدد ومن يحق له التعليق (all | verified | followers | off).
+  final int commentsCount;
+  final String commentsMode;
+
   ListingItem({
     required this.id,
     required this.title,
@@ -289,6 +294,8 @@ class ListingItem {
     this.views = 0,
     this.status = 'active',
     this.auction,
+    this.commentsCount = 0,
+    this.commentsMode = 'all',
   }) : bumpedAt = bumpedAt ?? DateTime.now();
 
   bool get isActive => status == 'active';
@@ -365,6 +372,8 @@ class ListingItem {
       views: (raw['views'] as num?)?.toInt() ?? 0,
       status: raw['status']?.toString().isNotEmpty == true ? raw['status'].toString() : 'active',
       auction: AuctionInfo.fromJson(raw['auction']),
+      commentsCount: (raw['commentsCount'] as num?)?.toInt() ?? 0,
+      commentsMode: raw['commentsMode']?.toString() ?? 'all',
     );
   }
 
@@ -2212,6 +2221,15 @@ class HarajState extends ChangeNotifier {
   List<BadgeInfo> myBadges = const [];
   int myTier = 0;
   bool myStaff = false;
+  String myStaffTitle = '';
+
+  /// إظهار أو إخفاء شارة «مشرف» في بروفايلي.
+  Future<void> setModeratorBadgeVisible(bool show) async {
+    _requireLiveSession();
+    await api.patch('/api/me/profile', {'showModeratorBadge': show});
+    if (moderator != null) moderator = {...moderator!, 'showBadge': show};
+    await fetchMyBadges();
+  }
   bool myVerified = false;
 
   Future<void> fetchMyBadges() async {
@@ -2225,6 +2243,7 @@ class HarajState extends ChangeNotifier {
     myBadges = BadgeInfo.listFrom(data['badges']);
     myTier = ((data['tier'] as num?)?.toInt() ?? 0).clamp(0, 4);
     myStaff = data['staff'] == true;
+    myStaffTitle = data['staffTitle']?.toString() ?? '';
     myVerified = data['verified'] == true;
     notifyListeners();
   }
@@ -4810,6 +4829,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
+                if (widget.st.liveMode) ...[
+                  const SizedBox(height: 12),
+                  CommentsEntryCard(st: widget.st, item: item),
+                ],
                 if (own) ...[
                   const SizedBox(height: 18),
                   Text('إدارة إعلانك',

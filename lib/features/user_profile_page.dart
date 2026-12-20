@@ -47,6 +47,8 @@ class ProfileHero extends StatelessWidget {
   final double statsScale;
   /// علم دولة صاحب الحساب (رمز صغير بجوار الاسم).
   final String flag;
+  /// مسمى الشارة الإدارية (مثل «مشرف دعم») بدل «الإدارة».
+  final String staffTitle;
   /// عنصر يظهر في طرف سطر الاسم (مثل رصيد المحفظة).
   final Widget? nameTrailing;
 
@@ -82,6 +84,7 @@ class ProfileHero extends StatelessWidget {
     this.avatarRadius = 46,
     this.statsScale = 1,
     this.flag = '',
+    this.staffTitle = '',
     this.nameTrailing,
   });
 
@@ -226,7 +229,7 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                         ],
                         if (tier > 0 || staff) ...[
                           const SizedBox(width: 4),
-                          _TierChip(tier: tier, staff: staff),
+                          _TierChip(tier: tier, staff: staff, staffTitle: staffTitle),
                         ],
                         if (onEditProfile != null) ...[
                           const SizedBox(width: 4),
@@ -340,7 +343,8 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
 class _TierChip extends StatelessWidget {
   final int tier;
   final bool staff;
-  const _TierChip({required this.tier, required this.staff});
+  final String staffTitle;
+  const _TierChip({required this.tier, required this.staff, this.staffTitle = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +362,7 @@ class _TierChip extends StatelessWidget {
         children: [
           Icon(staff ? Icons.shield_rounded : Icons.workspace_premium_rounded, size: 13, color: Colors.black87),
           const SizedBox(width: 3),
-          Text(staff ? 'الإدارة' : labels[tier.clamp(0, 4)],
+          Text(staff ? (staffTitle.isNotEmpty ? staffTitle : 'الإدارة') : labels[tier.clamp(0, 4)],
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.black87)),
         ],
       ),
@@ -572,6 +576,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
           slivers: [
             SliverToBoxAdapter(
               child: ProfileHero(
+                staffTitle: profile?.staffTitle ?? '',
                 flag: (profile?.country ?? '').length == 2 ? Countries.byIso(profile!.country).flag : '',
                 coverHeight: widget.st.profileCoverHeight,
                 avatarRadius: widget.st.profileAvatarRadius,

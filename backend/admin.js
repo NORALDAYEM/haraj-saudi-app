@@ -35,7 +35,44 @@ const PERMISSIONS = {
   'reports.manage': 'مراجعة البلاغات والشكاوى',
   'store.manage': 'متجر تزيين البروفايل وأسعاره',
   'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
+  // صلاحيات أدق:
+  'users.phone': 'رؤية أرقام جوالات المستخدمين كاملة',
+  'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
+  'coins.deduct': 'خصم العملات من المستخدمين',
+  'listings.feature': 'تمييز الإعلانات مجاناً',
+  'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
+  'geo.edit': 'تعديل المناطق والمدن والأحياء',
 };
+
+// مجموعات الصلاحيات (للعرض المرتب في تطبيق الإدارة).
+const PERMISSION_GROUPS = {
+  'لوحة التحكم والإحصائيات': ['dashboard.view', 'stats.view', 'audit.view'],
+  'المستخدمون': ['users.view', 'users.phone', 'users.ban', 'users.names', 'kyc.review'],
+  'العملات والمدفوعات': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage'],
+  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'comments.moderate', 'reports.manage'],
+  'الطلبات وحسابات الأعمال': ['requests.view', 'requests.manage', 'partners.manage'],
+  'الدعم والمراقبة': ['support.chat', 'chats.monitor', 'notifications.send'],
+  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'geo.edit', 'badges.manage'],
+  'الإدارة العليا': ['admins.manage'],
+};
+
+// صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
+// (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
+const LEGACY_IMPLIES = {
+  'users.view': ['users.phone'],
+  'users.ban': ['users.names'],
+  'coins.grant': ['coins.deduct'],
+  'listings.manage': ['listings.feature', 'comments.moderate'],
+  'reports.manage': ['comments.moderate'],
+  'content.edit': ['geo.edit'],
+};
+function withLegacy(perms, version) {
+  const list = Array.isArray(perms) ? perms : [];
+  if (Number(version) >= 2) return list;
+  const out = new Set(list);
+  for (const p of list) for (const extra of LEGACY_IMPLIES[p] || []) out.add(extra);
+  return [...out];
+}
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
 // بوابة المشرفين داخل تطبيق المستخدمين: صلاحيات الإشراف فقط.
@@ -54,8 +91,14 @@ const STAFF_PORTAL_BLOCKED = [
 const isTopAdmin = (a) => a && (a.role === 'owner' || (Array.isArray(a.permissions) && a.permissions.includes('admins.manage')));
 // صلاحيات يمكن منحها لمستخدم عادي تمت ترقيته لمشرف.
 const MODERATOR_GRANTABLE = () => ALL_PERMISSIONS.filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
-const staffPermissions = (a) =>
-  (a.role === 'owner' ? ALL_PERMISSIONS : a.permissions || []).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
+/** الصلاحيات الفعلية: المالك كل شيء، الأدوار الجاهزة من قالبها، والمخصص كما حُدد. */
+function effectivePermissions(a) {
+  if (!a) return [];
+  if (a.role === 'owner') return ALL_PERMISSIONS;
+  if (a.role && a.role !== 'custom' && ROLE_TEMPLATES[a.role]) return ROLE_TEMPLATES[a.role].permissions;
+  return withLegacy(a.permissions, a.permsVersion);
+}
+const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
 
 const ROLE_TEMPLATES = {
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
@@ -73,12 +116,27 @@ const ROLE_TEMPLATES = {
       'support.chat',
       'chats.monitor',
       'reports.manage',
+      'users.phone',
+      'users.names',
+      'comments.moderate',
     ],
   },
-  finance: { label: 'مالية', permissions: ['dashboard.view', 'users.view', 'payments.view', 'coins.grant'] },
+  finance: {
+    label: 'مالية',
+    permissions: ['dashboard.view', 'users.view', 'users.phone', 'payments.view', 'coins.grant', 'coins.deduct'],
+  },
   content: {
     label: 'محتوى وتسويق',
-    permissions: ['dashboard.view', 'content.edit', 'appearance.edit', 'notifications.send', 'listings.manage'],
+    permissions: [
+      'dashboard.view',
+      'content.edit',
+      'appearance.edit',
+      'geo.edit',
+      'notifications.send',
+      'listings.manage',
+      'listings.feature',
+      'comments.moderate',
+    ],
   },
   custom: { label: 'مخصص', permissions: [] },
 };
@@ -317,6 +375,13 @@ function publicUserRecord(u) {
   return { ...rest, hasPassword: Boolean(pw && pw.hash) };
 }
 
+/** يخفي منتصف رقم الجوال لمن لا يملك صلاحية رؤية الأرقام: +9665••••876 */
+function maskPhone(phone) {
+  const p = String(phone || '');
+  if (p.length < 8) return p ? '••••' : '';
+  return p.slice(0, 5) + '•'.repeat(Math.max(3, p.length - 8)) + p.slice(-3);
+}
+
 function cleanPermissions(list) {
   if (!Array.isArray(list)) return [];
   return [...new Set(list.filter((p) => ALL_PERMISSIONS.includes(p)))];
@@ -327,7 +392,8 @@ function publicAdmin(a) {
     username: a.username,
     role: a.role,
     roleLabel: a.roleLabel || (ROLE_TEMPLATES[a.role] || ROLE_TEMPLATES.custom).label,
-    permissions: a.role === 'owner' ? ALL_PERMISSIONS : a.permissions,
+    // جلسات المشرفين تحمل صلاحياتها المفلترة مسبقاً.
+    permissions: a.staffPortal || a.staffUser ? a.permissions : effectivePermissions(a),
     active: a.active !== false,
     createdAt: a.createdAt,
     createdBy: a.createdBy || '',
@@ -425,7 +491,9 @@ function registerAdminAndRequestRoutes(app, deps) {
   function moderatorOf(user) {
     const m = user && user.moderator;
     if (!m || m.active === false || user.banned) return null;
-    const permissions = cleanPermissions(m.permissions).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
+    const permissions = withLegacy(cleanPermissions(m.permissions), m.permsVersion).filter(
+      (p) => !STAFF_PORTAL_BLOCKED.includes(p),
+    );
     if (!permissions.length) return null;
     return {
       username: 'u:' + user.userId,
@@ -459,7 +527,7 @@ function registerAdminAndRequestRoutes(app, deps) {
           if (isTopAdmin(admin)) return null;
           return { ...admin, permissions: staffPermissions(admin), staffPortal: true };
         }
-        return admin;
+        return { ...admin, permissions: effectivePermissions(admin) };
       }
       return null;
     }
@@ -690,7 +758,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     req.admin = admin;
     audit(req, staffPortal ? 'staff.login' : 'admin.login', {});
     saveStore(store);
-    const view = staffPortal ? { ...admin, permissions: staffPermissions(admin) } : admin;
+    const view = staffPortal ? { ...admin, permissions: staffPermissions(admin), staffPortal: true } : admin;
     return res.json({ ok: true, ...issueAdminToken(admin, staffPortal), admin: { ...publicAdmin(view), staffPortal } });
   });
 
@@ -699,6 +767,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ok: true,
       admin: { ...publicAdmin(req.admin), name: req.admin.name || req.admin.username, staffPortal: Boolean(req.admin.staffPortal), staffUser: Boolean(req.admin.staffUser) },
       permissionCatalog: PERMISSIONS,
+      permissionGroups: PERMISSION_GROUPS,
       roleTemplates: ROLE_TEMPLATES,
     });
   });
@@ -735,6 +804,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ok: true,
       admins: Object.values(store.admins).map(publicAdmin),
       permissionCatalog: PERMISSIONS,
+      permissionGroups: PERMISSION_GROUPS,
       roleTemplates: ROLE_TEMPLATES,
     });
   });
@@ -762,6 +832,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ...hashPassword(password),
       role,
       permissions,
+      permsVersion: 2,
       active: true,
       tokenVersion: 1,
       createdAt: new Date().toISOString(),
@@ -794,6 +865,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (body.permissions !== undefined && admin.role === 'custom') {
       admin.permissions = cleanPermissions(body.permissions);
+      admin.permsVersion = 2;
     }
     if (body.active !== undefined) {
       if (typeof body.active !== 'boolean') return res.status(400).json({ error: 'active must be boolean.', code: 'INVALID_INPUT' });
@@ -954,10 +1026,12 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (filter === 'banned') list = list.filter((u) => u.banned);
     if (!q) list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const seePhone = hasPerm(req.admin, 'users.phone');
     const page = list.slice(offset, offset + limit).map((u) => {
       const ledger = ledgerFor(u.userId);
       return {
         ...publicUserRecord(u),
+        ...(seePhone ? {} : { phone: maskPhone(u.phone), phoneMasked: true }),
         balance: ledger.balance,
         coinsCredited: ledger.credited,
         purchaseRequests: Object.values(store.purchaseRequests).filter((r) => r.userId === u.userId).length,
@@ -992,12 +1066,12 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo && store.geo[cc]) });
   });
 
-  app.get('/api/admin/geo/:country', requirePerm('content.edit'), (req, res) => {
+  app.get('/api/admin/geo/:country', requirePerm('geo.edit'), (req, res) => {
     const cc = str(req.params.country, 2).toUpperCase();
     res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo[cc]), countries: Object.keys(GEO) });
   });
 
-  app.put('/api/admin/geo/:country', requirePerm('content.edit'), (req, res) => {
+  app.put('/api/admin/geo/:country', requirePerm('geo.edit'), (req, res) => {
     const cc = str(req.params.country, 2).toUpperCase();
     if (!/^[A-Z]{2}$/.test(cc)) return res.status(400).json({ error: 'Invalid country.', code: 'INVALID_INPUT' });
     const b = req.body || {};
@@ -1037,7 +1111,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({
       ok: true,
       moderators: list,
-      grantable: MODERATOR_GRANTABLE().map((key) => ({ key, label: PERMISSIONS[key] })),
+      grantable: MODERATOR_GRANTABLE().map((key) => ({
+        key,
+        label: PERMISSIONS[key],
+        group: Object.keys(PERMISSION_GROUPS).find((g) => PERMISSION_GROUPS[g].includes(key)) || 'أخرى',
+      })),
     });
   });
 
@@ -1057,6 +1135,9 @@ function registerAdminAndRequestRoutes(app, deps) {
       user.moderator = {
         active: true,
         title: str(b.title, 40) || 'مشرف',
+        permsVersion: 2,
+        // شارة «مشرف» في البروفايل: تظهر افتراضياً ويمكن للمشرف أو الإدارة إخفاؤها.
+        showBadge: b.showBadge === undefined ? !(user.moderator && user.moderator.showBadge === false) : b.showBadge !== false,
         permissions,
         since: (user.moderator && user.moderator.since) || new Date().toISOString(),
         by: req.admin.username,
@@ -1081,9 +1162,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, grants: list });
   });
 
-  app.post('/api/admin/grants', requirePerm('coins.grant'), (req, res) => {
+  app.post('/api/admin/grants', requirePerm('coins.grant', 'coins.deduct'), (req, res) => {
     const userId = str(req.body && req.body.userId, 64);
     const coins = num(req.body && req.body.coins, -1000000, 1000000);
+    const needed = Number(coins) < 0 ? 'coins.deduct' : 'coins.grant';
+    if (!hasPerm(req.admin, needed)) {
+      return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
+    }
     const reason = str(req.body && req.body.reason, 200);
     if (!store.users[userId]) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
@@ -1696,6 +1781,8 @@ function registerAdminAndRequestRoutes(app, deps) {
 
 module.exports = {
   events,
+  maskPhone,
+  PERMISSION_GROUPS,
   STAFF_PORTAL_BLOCKED,
   registerAdminAndRequestRoutes,
   publicUserRecord,

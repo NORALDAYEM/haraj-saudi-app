@@ -249,6 +249,7 @@ class ProfilePage extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
             ),
             child: ProfileHero(
+              staffTitle: st.myStaffTitle,
               flag: st.isGuest ? '' : st.country.flag,
               // رصيد المحفظة بعملة ذهبية صغيرة في طرف سطر الاسم.
               nameTrailing: st.isGuest || !st.shows('profile.coins')
