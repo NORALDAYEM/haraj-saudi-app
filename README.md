@@ -61,7 +61,7 @@ flutter build apk --release \
 
 ## 3) تطبيق الإدارة
 
-يُبنى تلقائياً باسم `haraj-admin.apk` كملف في صفحة GitHub Actions فقط، ولا يُرفق بالإصدارات العامة. المشرفون لا يحتاجونه: يدخلون من تطبيق المستخدمين بحساباتهم بعد ترقيتهم.
+يُبنى تلقائياً باسم `haraj-admin.apk` وله رابط مباشر ثابت: https://github.com/NORALDAYEM/haraj-saudi-app/releases/download/admin-app/haraj-admin.apk (الدخول يتطلب اسم مستخدم وكلمة مرور الإدارة).
 
 الأقسام (كل قسم يظهر حسب صلاحية المسؤول):
 
