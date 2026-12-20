@@ -79,7 +79,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   @override
   void initState() {
     super.initState();
-    if (urlCtrl.text.isNotEmpty) _detectSetup();
+    if (urlCtrl.text.isNotEmpty && !widget.session.staffPortal) _detectSetup();
   }
 
   @override
@@ -215,14 +215,17 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    const Text('حراج — الإدارة',
+                    Text(widget.session.staffPortal ? 'دخول المشرفين' : 'حراج — الإدارة',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                             fontSize: 28, fontWeight: FontWeight.w800, color: AdminColors.ink)),
                     const SizedBox(height: 6),
-                    const Text('لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات',
+                    Text(
+                        widget.session.staffPortal
+                            ? 'للمشرفين فقط بصلاحيات الإشراف. الإدارة العليا تدخل من تطبيق الإدارة.'
+                            : 'لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: AdminColors.muted)),
+                        style: const TextStyle(color: AdminColors.muted)),
                     const SizedBox(height: 26),
                     Card(
                       child: Padding(
@@ -231,6 +234,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (!widget.session.staffPortal || urlCtrl.text.isEmpty)
                               TextField(
                                 controller: urlCtrl,
                                 keyboardType: TextInputType.url,
@@ -356,7 +360,7 @@ final List<_Section> _sections = [
   _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
       (s) => RequestsPage(session: s), 'السوق والعمليات'),
   _Section('الشارات والمستويات', Icons.military_tech_rounded, 'badges.manage', (s) => BadgesPage(session: s), 'السوق والعمليات'),
-  _Section('الجهات والسائقون', Icons.business_center_rounded, 'partners.manage', (s) => PartnersPage(session: s), 'حراج أعمال'),
+  _Section('الجهات والسائقون', Icons.business_center_rounded, 'partners.manage', (s) => PartnersPage(session: s), 'حسابات الأعمال'),
   _Section('متجر زينة البروفايل', Icons.storefront_rounded, 'store.manage', (s) => CosmeticsPage(session: s), 'السوق والعمليات'),
   _Section('البلاغات والشكاوى', Icons.flag_rounded, 'reports.manage', (s) => ReportsPage(session: s), 'الدعم والمراقبة'),
   _Section('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
@@ -472,7 +476,7 @@ class _AdminShellState extends State<AdminShell> {
   }
 }
 
-/// لوحة الإدارة كاملة داخل تطبيق آخر (حراج أعمال): دخول المشرفين والمسؤولين.
+/// لوحة المشرفين داخل تطبيق المستخدمين (بصلاحيات الإشراف فقط).
 class AdminPortal extends StatelessWidget {
   final AdminSession session;
   const AdminPortal({super.key, required this.session});

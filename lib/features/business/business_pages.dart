@@ -1,41 +1,38 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:haraj_admin/main.dart' show AdminPortal, kDefaultBackendUrl;
-import 'package:haraj_admin/session.dart';
-import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
-import 'package:haraj_saudi_app/core/live_tracker.dart';
-import 'package:haraj_saudi_app/core/local_notify.dart';
-import 'package:haraj_saudi_app/core/local_store.dart';
-import 'package:haraj_saudi_app/features/chats_page.dart';
-import 'package:haraj_saudi_app/features/coin_store_page.dart';
-import 'package:haraj_saudi_app/features/notifications_page.dart';
-import 'package:haraj_saudi_app/features/support_page.dart';
-import 'package:haraj_saudi_app/features/ui_kit.dart';
-import 'package:haraj_saudi_app/main.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/live_tracker.dart';
+import '../../core/local_notify.dart';
+import '../../main.dart';
+import '../chats_page.dart';
+import '../coin_store_page.dart';
+import '../notifications_page.dart';
+import '../support_page.dart';
+import '../ui_kit.dart';
 import 'partner_state.dart';
 
-/// «حراج أعمال»: تطبيق السائقين والمعارض والمكاتب والفنادق.
-/// يستخدم نفس حساب وثيمات تطبيق المستخدمين، وتتحكم به لوحة الإدارة.
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  AppImages.assetPackage = 'haraj_saudi_app';
-  final store = LocalStore();
-  await store.init();
-  final st = HarajState()
-    ..allowGuest = false
-    ..appTitleOverride = 'حراج أعمال';
-  await st.attachStore(store);
-  await LocalNotify.instance.init();
-  // المشرفون والمسؤولون يدخلون لوحة الإدارة الكاملة من نفس التطبيق.
-  final admin = AdminSession(defaultBaseUrl: kDefaultBackendUrl);
-  await admin.restore();
-  st.staffLogin = (ctx) => Navigator.push(ctx, MaterialPageRoute(builder: (_) => AdminPortal(session: admin)));
-  final ps = PartnerState(st);
-  runApp(PartnerApp(st: st, ps: ps));
+/// وضع الأعمال داخل تطبيق المستخدمين: التسجيل كجهة، ثم واجهة السائق أو المتجر.
+class BusinessModePage extends StatefulWidget {
+  final HarajState st;
+  const BusinessModePage(this.st, {super.key});
+
+  @override
+  State<BusinessModePage> createState() => _BusinessModePageState();
+}
+
+class _BusinessModePageState extends State<BusinessModePage> {
+  late final PartnerState ps = PartnerState(widget.st);
+
+  @override
+  void dispose() {
+    ps.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PartnerGate(st: widget.st, ps: ps);
 }
 
 const _typeIcons = {
@@ -47,64 +44,6 @@ const _typeIcons = {
   'merchant': Icons.store_mall_directory_rounded,
   'apartment_owner': Icons.house_rounded,
 };
-
-class PartnerApp extends StatefulWidget {
-  final HarajState st;
-  final PartnerState ps;
-  const PartnerApp({super.key, required this.st, required this.ps});
-
-  @override
-  State<PartnerApp> createState() => _PartnerAppState();
-}
-
-class _PartnerAppState extends State<PartnerApp> {
-  @override
-  void initState() {
-    super.initState();
-    widget.st.refreshBackend();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final st = widget.st;
-    return AnimatedBuilder(
-      animation: st,
-      builder: (context, _) {
-        final preset = st.themePreset;
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'حراج أعمال',
-          locale: const Locale('ar', 'SA'),
-          supportedLocales: const [Locale('ar', 'SA'), Locale('en', 'US')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          scrollBehavior: const AppScrollBehavior(),
-          theme: applyGlass(st.buildTheme(preset, Brightness.light), st),
-          darkTheme: applyGlass(st.buildTheme(preset, Brightness.dark), st),
-          themeMode: st.themeMode,
-          builder: (context, child) {
-            final mq = MediaQuery.of(context);
-            return MediaQuery(
-              data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1) * st.fontScale)),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: AppBackground(st: st, child: child ?? const SizedBox.shrink()),
-              ),
-            );
-          },
-          home: !st.isLoggedIn || st.isGuest
-              ? LoginPage(st)
-              : st.mustSetPassword
-                  ? SetPasswordPage(st)
-                  : PartnerGate(st: st, ps: widget.ps),
-        );
-      },
-    );
-  }
-}
 
 /// يحدد الشاشة حسب حالة الجهة: تسجيل، مراجعة، معتمد.
 class PartnerGate extends StatefulWidget {
@@ -141,9 +80,12 @@ class _PartnerGateState extends State<PartnerGate> {
     return AnimatedBuilder(
       animation: ps,
       builder: (context, _) {
-        if (!ps.loaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        if (!ps.loaded) {
+          return Scaffold(appBar: AppBar(title: const Text('حساب الأعمال')), body: const Center(child: CircularProgressIndicator()));
+        }
         if (ps.error != null && ps.partner == null && ps.types.isEmpty) {
           return Scaffold(
+            appBar: AppBar(title: const Text('حساب الأعمال')),
             body: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -195,9 +137,7 @@ class _StatusScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Scaffold(
-      appBar: AppBar(title: const Text('حراج أعمال'), actions: [
-        IconButton(tooltip: 'خروج', onPressed: st.logout, icon: const Icon(Icons.logout_rounded)),
-      ]),
+      appBar: AppBar(title: const Text('حساب الأعمال')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -313,9 +253,7 @@ class _ApplyPageState extends State<ApplyPage> {
     final types = widget.ps.types;
     final rejected = widget.ps.status == 'rejected';
     return Scaffold(
-      appBar: AppBar(title: const Text('التسجيل في حراج أعمال'), actions: [
-        IconButton(tooltip: 'خروج', onPressed: widget.st.logout, icon: const Icon(Icons.logout_rounded)),
-      ]),
+      appBar: AppBar(title: const Text('التسجيل كحساب أعمال')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -510,7 +448,7 @@ class _DriverHomeState extends State<DriverHome> {
         ];
         return Scaffold(
           appBar: AppBar(
-            title: Text(ps.partner?['businessName']?.toString() ?? 'حراج أعمال'),
+            title: Text(ps.partner?['businessName']?.toString() ?? 'حساب الأعمال'),
             actions: [
               NotificationBell(st, color: const Color(0xFFF5B942)),
               Padding(
@@ -865,16 +803,10 @@ class _AccountTab extends StatelessWidget {
                 title: const Text('الدعم الفني'),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupportChatPage(st))),
               ),
-              if (st.staffLogin != null)
-                ListTile(
-                  leading: const Icon(Icons.admin_panel_settings_rounded),
-                  title: const Text('لوحة الإدارة (للمشرفين)'),
-                  onTap: () => st.staffLogin!(context),
-                ),
               ListTile(
-                leading: Icon(Icons.logout_rounded, color: p.danger),
-                title: Text('تسجيل الخروج', style: TextStyle(color: p.danger)),
-                onTap: st.logout,
+                leading: const Icon(Icons.shopping_bag_rounded),
+                title: const Text('العودة لوضع التسوق'),
+                onTap: () => Navigator.of(context).pop(),
               ),
             ],
           ),
@@ -937,7 +869,7 @@ class _BusinessHomeState extends State<BusinessHome> {
           appBar: _tab == 1 || _tab == 2
               ? null
               : AppBar(
-                  title: Text(ps.partner?['businessName']?.toString() ?? 'حراج أعمال'),
+                  title: Text(ps.partner?['businessName']?.toString() ?? 'حساب الأعمال'),
                   actions: [
                     NotificationBell(st, color: const Color(0xFFF5B942)),
                     Padding(

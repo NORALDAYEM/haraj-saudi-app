@@ -342,3 +342,32 @@ test('ui texts and sections are editable without code and published', async () =
   assert.deepEqual(pub.content.ui.texts, { 'nav.home': 'السوق' }, 'defaults and unknown keys are dropped');
   assert.deepEqual(pub.content.ui.hidden, ['chat.voice']);
 });
+
+test('supervisors sign in from the user app with moderation rights only; top admins cannot', async () => {
+  const ownerLogin = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'N3wPass!' })).json();
+  assert.ok(ownerLogin.token, JSON.stringify(ownerLogin));
+  const owner = { Authorization: `Bearer ${ownerLogin.token}` };
+  const c1 = await call('POST', '/api/admin/admins', { username: 'mod1', password: 'Moderator#2026', role: 'manager' }, owner);
+  assert.ok([200, 201].includes(c1.status), await c1.text());
+
+  // المالك ممنوع من بوابة المشرفين.
+  const top = await call('POST', '/api/admin/login', { username: 'boss', password: 'N3wPass!', portal: 'staff' });
+  assert.equal((await top.json()).code, 'TOP_ADMIN_USE_ADMIN_APP');
+
+  const mod = await (await call('POST', '/api/admin/login', { username: 'mod1', password: 'Moderator#2026', portal: 'staff' })).json();
+  assert.equal(mod.admin.staffPortal, true);
+  for (const p of ['settings.edit', 'appearance.edit', 'coins.grant', 'audit.view', 'payments.view']) {
+    assert.ok(!mod.admin.permissions.includes(p), `staff portal hides ${p}`);
+  }
+  assert.ok(mod.admin.permissions.includes('reports.manage'));
+  const auth = { Authorization: `Bearer ${mod.token}` };
+  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: true }, auth)).status, 403);
+  assert.equal((await call('GET', '/api/admin/audit', undefined, auth)).status, 403);
+  assert.equal((await call('GET', '/api/admin/reports', undefined, auth)).status, 200);
+  const me = await (await call('GET', '/api/admin/me', undefined, auth)).json();
+  assert.equal(me.admin.staffPortal, true);
+
+  // نفس المدير من تطبيق الإدارة له صلاحياته الكاملة.
+  const full = await (await call('POST', '/api/admin/login', { username: 'mod1', password: 'Moderator#2026' })).json();
+  assert.ok(full.admin.permissions.includes('settings.edit'));
+});

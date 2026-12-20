@@ -38,6 +38,23 @@ const PERMISSIONS = {
 };
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
+// بوابة المشرفين داخل تطبيق المستخدمين: صلاحيات الإشراف فقط.
+// الإدارة العليا (المالك ومن يدير المسؤولين) تدخل من تطبيق الإدارة المنفصل فقط.
+const STAFF_PORTAL_BLOCKED = [
+  'admins.manage',
+  'settings.edit',
+  'appearance.edit',
+  'content.edit',
+  'coins.grant',
+  'payments.view',
+  'audit.view',
+  'store.manage',
+  'badges.manage',
+];
+const isTopAdmin = (a) => a && (a.role === 'owner' || (Array.isArray(a.permissions) && a.permissions.includes('admins.manage')));
+const staffPermissions = (a) =>
+  (a.role === 'owner' ? ALL_PERMISSIONS : a.permissions || []).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
+
 const ROLE_TEMPLATES = {
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
   manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => p !== 'admins.manage') },
@@ -328,13 +345,14 @@ function registerAdminAndRequestRoutes(app, deps) {
     return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   }
 
-  function issueAdminToken(admin) {
+  function issueAdminToken(admin, staffPortal = false) {
     const expiresAt = Date.now() + ADMIN_TOKEN_TTL_MS;
     return {
       token: signToken({
         role: 'admin',
         username: admin.username,
         tv: admin.tokenVersion || 1,
+        ...(staffPortal ? { sp: 1 } : {}),
         iat: Date.now(),
         exp: expiresAt,
       }),
@@ -350,6 +368,11 @@ function registerAdminAndRequestRoutes(app, deps) {
       const admin = store.admins[String(payload.username || '').toLowerCase()];
       if (admin && admin.active !== false && (admin.tokenVersion || 1) === payload.tv) {
         admin.lastActiveAt = new Date().toISOString();
+        if (payload.sp) {
+          // جلسة من تطبيق المستخدمين: صلاحيات الإشراف فقط مهما كان الدور.
+          if (isTopAdmin(admin)) return null;
+          return { ...admin, permissions: staffPermissions(admin), staffPortal: true };
+        }
         return admin;
       }
       return null;
@@ -571,17 +594,22 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(401).json({ error: 'Wrong username or password.', code: 'BAD_CREDENTIALS' });
     }
     loginFailures.delete(key);
+    const staffPortal = req.body && req.body.portal === 'staff';
+    if (staffPortal && isTopAdmin(admin)) {
+      return res.status(403).json({ error: 'Top administrators sign in from the admin app only.', code: 'TOP_ADMIN_USE_ADMIN_APP' });
+    }
     admin.lastLoginAt = new Date().toISOString();
     req.admin = admin;
-    audit(req, 'admin.login', {});
+    audit(req, staffPortal ? 'staff.login' : 'admin.login', {});
     saveStore(store);
-    return res.json({ ok: true, ...issueAdminToken(admin), admin: publicAdmin(admin) });
+    const view = staffPortal ? { ...admin, permissions: staffPermissions(admin) } : admin;
+    return res.json({ ok: true, ...issueAdminToken(admin, staffPortal), admin: { ...publicAdmin(view), staffPortal } });
   });
 
   app.get('/api/admin/me', requirePerm(), (req, res) => {
     res.json({
       ok: true,
-      admin: publicAdmin(req.admin),
+      admin: { ...publicAdmin(req.admin), staffPortal: Boolean(req.admin.staffPortal) },
       permissionCatalog: PERMISSIONS,
       roleTemplates: ROLE_TEMPLATES,
     });
@@ -1446,6 +1474,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
 module.exports = {
   events,
+  STAFF_PORTAL_BLOCKED,
   registerAdminAndRequestRoutes,
   publicUserRecord,
   hashPassword,

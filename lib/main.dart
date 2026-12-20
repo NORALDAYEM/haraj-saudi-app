@@ -1,10 +1,12 @@
-import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:haraj_admin/main.dart' show AdminPortal, kDefaultBackendUrl;
+import 'package:haraj_admin/session.dart' show AdminSession;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'auth/phone_auth_pages.dart';
@@ -68,6 +70,10 @@ Future<void> main() async {
   final state = HarajState();
   await state.attachStore(store);
   await LocalNotify.instance.init();
+  // المشرفون يدخلون من تطبيق المستخدمين بصلاحيات الإشراف فقط؛ الإدارة العليا من تطبيق الإدارة.
+  final staff = AdminSession(defaultBaseUrl: kDefaultBackendUrl, staffPortal: true);
+  await staff.restore();
+  state.staffLogin = (ctx) => Navigator.push(ctx, MaterialPageRoute(builder: (_) => AdminPortal(session: staff)));
   LocalNotify.instance.onTap = (_) {
     final nav = appNavigatorKey.currentState;
     if (nav != null && state.isLoggedIn) {
@@ -577,7 +583,7 @@ class HarajState extends ChangeNotifier {
   String appTitleOverride = '';
   String get displayAppName => appTitleOverride.isNotEmpty ? appTitleOverride : appName;
 
-  /// دخول المشرفين والإدارة (يظهر في شاشة الدخول لتطبيق حراج أعمال فقط).
+  /// دخول المشرفين بصلاحيات الإشراف فقط (الإدارة العليا من تطبيق الإدارة).
   void Function(BuildContext context)? staffLogin;
   bool liveTracking = false;
   DateTime? liveTrackingLastSent;
@@ -4448,7 +4454,7 @@ class AddListingPage extends StatefulWidget {
   final HarajState st;
   final VoidCallback onAdded;
 
-  /// أقسام متجر الجهة (حراج أعمال)؛ تظهر قائمة لاختيار القسم.
+  /// أقسام متجر الجهة (حساب الأعمال)؛ تظهر قائمة لاختيار القسم.
   final List<String> sections;
   const AddListingPage(this.st, {super.key, required this.onAdded, this.sections = const []});
   @override

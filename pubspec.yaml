@@ -24,6 +24,9 @@ dependencies:
   flutter_local_notifications: '>=18.0.0 <20.0.0'
   flutter_map: '>=7.0.0 <9.0.0'
   latlong2: ^0.9.1
+  # لوحة المشرفين (بصلاحيات الإشراف فقط) داخل تطبيق المستخدمين.
+  haraj_admin:
+    path: admin_app
 
 dev_dependencies:
   flutter_test:

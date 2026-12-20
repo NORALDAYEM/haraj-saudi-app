@@ -351,7 +351,7 @@ class _SettingsFormState extends State<_SettingsForm> {
           ),
           const SizedBox(height: 10),
         ],
-        const SectionHeader('حراج أعمال: العمولات'),
+        const SectionHeader('حسابات الأعمال: العمولات'),
         TextField(
           controller: driverFeeCtrl,
           keyboardType: TextInputType.number,

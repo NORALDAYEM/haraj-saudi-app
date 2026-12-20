@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
 import 'badges_ui.dart';
+import 'business/business_pages.dart';
 import 'support_page.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
@@ -399,6 +400,24 @@ class ProfilePage extends StatelessWidget {
                             context, stateRoute(st, () => KycPage(st))),
                       ),
                       if (st.liveMode && !st.isGuest) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: Icon(Icons.business_center_rounded, color: context.palette.gold),
+                          title: const Text('حساب الأعمال'),
+                          subtitle: const Text('سائق، معرض، تاجر، مكتب عقار، فندق أو صاحب شقق'),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => BusinessModePage(st))),
+                        ),
+                        if (st.staffLogin != null) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(Icons.admin_panel_settings_rounded),
+                            title: const Text('دخول المشرفين'),
+                            subtitle: const Text('لفريق الإشراف بصلاحياتهم المحددة'),
+                            trailing: const Icon(Icons.chevron_left_rounded),
+                            onTap: () => st.staffLogin!(context),
+                          ),
+                        ],
                         const Divider(height: 1),
                         ListTile(
                           leading: const Icon(Icons.phone_locked_rounded),

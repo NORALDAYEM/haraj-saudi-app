@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:haraj_partner/partner_state.dart';
+import 'package:haraj_admin/session.dart';
+import 'package:haraj_saudi_app/features/business/partner_state.dart';
 import 'package:haraj_saudi_app/main.dart';
 
 void main() {
-  test('partner status drives which screen is shown', () {
+  test('حالة حساب الأعمال تحدد الشاشة داخل تطبيق المستخدمين', () {
     final ps = PartnerState(HarajState());
     expect(ps.status, 'none');
     expect(ps.approved, isFalse);
@@ -16,11 +17,10 @@ void main() {
     expect(ps.sections, ['كنب', 'غرف نوم']);
   });
 
-  test('the shared app state hides guest login for the business app', () {
-    final st = HarajState()
-      ..allowGuest = false
-      ..appTitleOverride = 'حراج أعمال';
-    expect(st.displayAppName, 'حراج أعمال');
-    expect(st.allowGuest, isFalse);
+  test('جلسة المشرفين منفصلة عن جلسة الإدارة العليا', () {
+    final staff = AdminSession(staffPortal: true);
+    final top = AdminSession();
+    expect(staff.staffPortal, isTrue);
+    expect(top.staffPortal, isFalse);
   });
 }
