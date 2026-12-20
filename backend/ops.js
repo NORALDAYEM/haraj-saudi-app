@@ -1,7 +1,7 @@
 'use strict';
 // التشغيل: إحصائيات التثبيت والفتح، الدعم الفني، ومراقبة الدردشات للمشرفين.
 const crypto = require('crypto');
-const { str, publicUserRecord, maskPhone } = require('./admin');
+const { str, publicUserRecord, maskPhone, phoneFor } = require('./admin');
 
 const DAY = 86400000;
 const ONLINE_MS = 3 * 60 * 1000;
@@ -158,7 +158,8 @@ function registerOpsRoutes(app, deps) {
           agent: t.agent || null,
           userId: t.userId,
           userName: t.guest ? `${t.guest.name || 'زائر'} (زائر)` : (store.users[t.userId] || {}).name || '',
-          phone: t.guest ? t.guest.phone : (store.users[t.userId] || {}).phone || '',
+          // رقم الزائر رقم تواصل أدخله للدعم فيظهر؛ رقم المستخدم المسجل حسب الصلاحية.
+          phone: t.guest ? t.guest.phone : phoneFor(forAdmin, (store.users[t.userId] || {}).phone),
         }
       : {}),
     createdAt: t.createdAt,
@@ -342,7 +343,7 @@ function registerOpsRoutes(app, deps) {
     res.json({
       ok: true,
       tickets: list.slice(0, 300).map((t) => {
-        const v = ticketView(t, true);
+        const v = ticketView(t, req.admin);
         delete v.messages;
         return v;
       }),
@@ -393,7 +394,7 @@ function registerOpsRoutes(app, deps) {
       t.unreadAgent = 0;
       saveStore(store);
     }
-    res.json({ ok: true, ticket: ticketView(t, true), dossier: t.userId ? userDossier(t.userId, hasPerm(req.admin, 'users.phone')) : null });
+    res.json({ ok: true, ticket: ticketView(t, req.admin), dossier: t.userId ? userDossier(t.userId, hasPerm(req.admin, 'users.phone')) : null });
   });
 
   app.post('/api/admin/support/:id/claim', requirePerm('support.chat'), (req, res) => {
@@ -411,7 +412,7 @@ function registerOpsRoutes(app, deps) {
     if (t.userId) notify({ title: 'الدعم الفني', body: `${t.agentName} انضم إلى محادثتك`, audience: t.userId, kind: 'support', ref: t.id });
     audit(req, 'support.claim', { ticket: t.id, userId: t.userId });
     saveStore(store);
-    res.json({ ok: true, ticket: ticketView(t, true) });
+    res.json({ ok: true, ticket: ticketView(t, req.admin) });
   });
 
   app.post('/api/admin/support/:id/messages', requirePerm('support.chat'), (req, res) => {
@@ -431,7 +432,7 @@ function registerOpsRoutes(app, deps) {
     addMessage(t, 'agent', text, t.agentName);
     if (t.userId) notify({ title: 'رد من الدعم الفني', body: text.slice(0, 120), audience: t.userId, kind: 'support', ref: t.id });
     saveStore(store);
-    res.status(201).json({ ok: true, ticket: ticketView(t, true) });
+    res.status(201).json({ ok: true, ticket: ticketView(t, req.admin) });
   });
 
   app.post('/api/admin/support/:id/close', requirePerm('support.chat'), (req, res) => {
@@ -441,7 +442,7 @@ function registerOpsRoutes(app, deps) {
     addMessage(t, 'system', 'تم إغلاق المحادثة من الدعم الفني. يمكنك فتح محادثة جديدة متى احتجت.');
     audit(req, 'support.close', { ticket: t.id });
     saveStore(store);
-    res.json({ ok: true, ticket: ticketView(t, true) });
+    res.json({ ok: true, ticket: ticketView(t, req.admin) });
   });
 
   app.get('/api/admin/users/:userId/dossier', requirePerm('users.view'), (req, res) => {

@@ -1,7 +1,7 @@
 'use strict';
 // البلاغات ومتجر تزيين البروفايل.
 const crypto = require('crypto');
-const { str } = require('./admin');
+const { str, phoneFor } = require('./admin');
 
 const REPORT_REASONS = {
   fake: 'إعلان أو حساب مزيف',
@@ -79,21 +79,21 @@ function registerExtraRoutes(app, deps) {
     res.status(201).json({ ok: true, id });
   });
 
-  const reportView = (r) => {
+  const reportView = (r, admin) => {
     const reporter = store.users[r.reporterId] || {};
     let target = null;
     if (r.targetType === 'listing') {
       const l = store.listings[r.targetId];
       if (l) {
         const owner = store.users[l.userId] || {};
-        target = { title: l.title, imageUrl: l.imageUrl || '', status: l.status, ownerId: l.userId, ownerName: owner.name || '', ownerPhone: owner.phone || '' };
+        target = { title: l.title, imageUrl: l.imageUrl || '', status: l.status, ownerId: l.userId, ownerName: owner.name || '', ownerPhone: phoneFor(admin, owner.phone) };
       }
     } else {
       const u = store.users[r.targetId];
-      if (u) target = { name: u.name || '', phone: u.phone, banned: Boolean(u.banned) };
+      if (u) target = { name: u.name || '', phone: phoneFor(admin, u.phone), banned: Boolean(u.banned) };
     }
     const sameTarget = Object.values(store.reports).filter((x) => x.targetType === r.targetType && x.targetId === r.targetId).length;
-    return { ...r, reasonLabel: REPORT_REASONS[r.reason], reporterName: reporter.name || '', reporterPhone: reporter.phone || '', target, sameTarget };
+    return { ...r, reasonLabel: REPORT_REASONS[r.reason], reporterName: reporter.name || '', reporterPhone: phoneFor(admin, reporter.phone), target, sameTarget };
   };
 
   app.get('/api/admin/reports', requirePerm('reports.manage'), (req, res) => {
@@ -101,7 +101,7 @@ function registerExtraRoutes(app, deps) {
     let list = Object.values(store.reports);
     if (status !== 'all') list = list.filter((r) => r.status === status || (status === 'closed' && r.status !== 'open'));
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    res.json({ ok: true, reports: list.slice(0, 300).map(reportView), open: Object.values(store.reports).filter((r) => r.status === 'open').length });
+    res.json({ ok: true, reports: list.slice(0, 300).map((r) => reportView(r, req.admin)), open: Object.values(store.reports).filter((r) => r.status === 'open').length });
   });
 
   app.patch('/api/admin/reports/:id', requirePerm('reports.manage'), (req, res) => {
@@ -144,7 +144,7 @@ function registerExtraRoutes(app, deps) {
     }
     audit(req, 'report.close', { id: r.id, status, action });
     saveStore(store);
-    res.json({ ok: true, report: reportView(r) });
+    res.json({ ok: true, report: reportView(r, req.admin) });
   });
 
   // ─────────────────────────── متجر تزيين البروفايل ───────────────────────────

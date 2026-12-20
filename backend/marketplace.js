@@ -5,7 +5,7 @@
 // المركزية، فلا يوجد في التطبيق أي رصيد أو إعلان وهمي.
 
 const crypto = require('crypto');
-const { str, num, geo, httpsUrl } = require('./admin');
+const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
 
 const CONDITIONS = ['جديد', 'مستعمل', 'مستعمل نظيف', 'يحتاج صيانة'];
 const RENTAL_PERIODS = ['', 'يومي', 'شهري', 'سنوي'];
@@ -793,7 +793,7 @@ function registerMarketplaceRoutes(app, deps) {
           ...kycView(k),
           userId: k.userId,
           name: u.name || '',
-          phone: u.phone || '',
+          phone: phoneFor(req.admin, u.phone),
           duplicate,
           documentUrl: k.documentUrl || '',
           selfieVideoUrl: k.selfieVideoUrl || '',
@@ -839,7 +839,7 @@ function registerMarketplaceRoutes(app, deps) {
         ...publicListing(l),
         rawStatus: l.status,
         adminNote: l.adminNote || '',
-        phone: (store.users[l.userId] || {}).phone || '',
+        phone: phoneFor(req.admin, (store.users[l.userId] || {}).phone),
       }));
     res.json({ ok: true, total: list.length, listings: list });
   });

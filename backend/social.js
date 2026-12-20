@@ -4,7 +4,7 @@
 
 const crypto = require('crypto');
 const express = require('express');
-const { str, httpsUrl } = require('./admin');
+const { str, httpsUrl, phoneFor } = require('./admin');
 
 const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 const MAX_UPLOADS_PER_DAY = 80;
@@ -30,7 +30,7 @@ function registerSocialRoutes(app, deps) {
     const list = Object.values(store.users)
       .filter((u) => u.nameRequest && u.nameRequest.status === 'pending')
       .sort((a, b) => String(a.nameRequest.at).localeCompare(String(b.nameRequest.at)))
-      .map((u) => ({ userId: u.userId, currentName: u.name || '', phone: u.phone, avatarUrl: u.avatarUrl || '', ...u.nameRequest }));
+      .map((u) => ({ userId: u.userId, currentName: u.name || '', phone: phoneFor(req.admin, u.phone), avatarUrl: u.avatarUrl || '', ...u.nameRequest }));
     res.json({ ok: true, requests: list });
   });
 
@@ -102,14 +102,15 @@ function registerSocialRoutes(app, deps) {
 
   // قائمة المستخدمين الذين يشاركون مواقعهم الآن (للإدارة).
   app.get('/api/admin/live-locations', (req, res) => {
-    if (!adminWithPerm(req, 'users.view')) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
+    const viewer = adminWithPerm(req, 'users.view');
+    if (!viewer) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
     const now = Date.now();
     const list = Object.values(store.users)
       .filter((u) => u.liveLocation && u.liveLocation.sharing)
       .map((u) => ({
         userId: u.userId,
         name: u.name || '',
-        phone: u.phone,
+        phone: phoneFor(viewer, u.phone),
         ...u.liveLocation,
         stale: now - Date.parse(u.liveLocation.at) > 10 * 60000,
         trail: (u.locationTrail || []).slice(-50),

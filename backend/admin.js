@@ -382,6 +382,12 @@ function maskPhone(phone) {
   return p.slice(0, 5) + '•'.repeat(Math.max(3, p.length - 8)) + p.slice(-3);
 }
 
+/// رقم الجوال كاملاً لمن يملك صلاحية «رؤية أرقام الجوالات»، ومُقنَّعاً لغيره.
+function phoneFor(admin, phone) {
+  const ok = admin && (admin.role === 'owner' || (Array.isArray(admin.permissions) && admin.permissions.includes('users.phone')));
+  return ok ? String(phone || '') : maskPhone(phone);
+}
+
 function cleanPermissions(list) {
   if (!Array.isArray(list)) return [];
   return [...new Set(list.filter((p) => ALL_PERMISSIONS.includes(p)))];
@@ -1107,7 +1113,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.get('/api/admin/moderators', requirePerm('admins.manage'), (req, res) => {
     const list = Object.values(store.users)
       .filter((u) => u.moderator && u.moderator.active !== false)
-      .map((u) => ({ userId: u.userId, name: u.name || '', phone: u.phone, ...u.moderator }));
+      .map((u) => ({ userId: u.userId, name: u.name || '', phone: phoneFor(req.admin, u.phone), ...u.moderator }));
     res.json({
       ok: true,
       moderators: list,
@@ -1674,7 +1680,12 @@ function registerAdminAndRequestRoutes(app, deps) {
     let list = Object.values(coll);
     if (status) list = list.filter((r) => r.status === status);
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    res.json({ ok: true, total: list.length, requests: list.slice(0, 500) });
+    // من يدير الطلبات يحتاج رقم التواصل للتنسيق؛ المشاهد فقط يراه مُقنَّعاً.
+    const full = hasPerm(req.admin, 'users.phone') || hasPerm(req.admin, 'requests.manage');
+    const shown = list.slice(0, 500).map((r) =>
+      full ? r : { ...r, phone: maskPhone(r.phone), contactPhone: r.contactPhone ? maskPhone(r.contactPhone) : r.contactPhone },
+    );
+    res.json({ ok: true, total: list.length, requests: shown });
   });
 
   const STATUS_TEXT = {
@@ -1782,6 +1793,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 module.exports = {
   events,
   maskPhone,
+  phoneFor,
   PERMISSION_GROUPS,
   STAFF_PORTAL_BLOCKED,
   registerAdminAndRequestRoutes,

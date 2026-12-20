@@ -74,3 +74,24 @@ test('granular permissions: phone masking, deduct, moderator badge visibility', 
   prof = await (await call('GET', `/api/users/${m.userId}`)).json();
   assert.equal(prof.profile.staff, false);
 });
+
+test('phones are masked in support, KYC and live-location lists without users.phone', async () => {
+  const ol = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).json();
+  const owner = { Authorization: `Bearer ${ol.token}` };
+  const u = await loginUser('+966512340088');
+  const opened = await call('POST', '/api/support/ticket', { text: 'عندي مشكلة في الدفع' }, { Authorization: `Bearer ${u.token}` });
+  assert.ok([200, 201].includes(opened.status));
+  await call('POST', '/api/admin/admins', { username: 'agent1', password: 'Agent#2026', role: 'custom', permissions: ['support.chat', 'kyc.review', 'users.view'] }, owner);
+  const a = await (await call('POST', '/api/admin/login', { username: 'agent1', password: 'Agent#2026' })).json();
+  const auth = { Authorization: `Bearer ${a.token}` };
+  const tickets = await (await call('GET', '/api/admin/support?status=all', undefined, auth)).json();
+  const mine = (tickets.tickets || []).filter((t) => !t.guest && t.phone);
+  assert.ok(mine.length > 0);
+  assert.ok(mine.every((t) => t.phone.includes('•')));
+  const ownerTickets = await (await call('GET', '/api/admin/support?status=all', undefined, owner)).json();
+  assert.ok((ownerTickets.tickets || []).filter((t) => !t.guest && t.phone).every((t) => !t.phone.includes('•')));
+  const kyc = await (await call('GET', '/api/admin/kyc?status=all', undefined, auth)).json();
+  assert.ok((kyc.list || kyc.kyc || []).every((k) => !k.phone || k.phone.includes('•')));
+  const live = await (await call('GET', '/api/admin/live-locations', undefined, auth)).json();
+  assert.ok((live.users || []).every((x) => !x.phone || x.phone.includes('•')));
+});
