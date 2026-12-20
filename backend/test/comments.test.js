@@ -119,3 +119,16 @@ test('comments: post, anonymous, like, reply, delete, owner modes, admin moderat
   const pub = await (await call('GET', '/api/listings?limit=60')).json();
   void pub;
 });
+
+test('comments on an admin-hidden listing are visible to its owner only', async () => {
+  const seller = await loginUser('+966512300011');
+  const buyer = await loginUser('+966512300012');
+  addListing('LC2', seller.userId);
+  const as = (u) => ({ Authorization: `Bearer ${u.token}` });
+  const c = await (await call('POST', '/api/listings/LC2/comments', { text: 'متوفر؟' }, as(buyer))).json();
+  store.listings.LC2.status = 'hidden';
+  assert.equal((await call('GET', '/api/listings/LC2/comments', undefined, as(buyer))).status, 404);
+  assert.equal((await call('POST', '/api/listings/LC2/comments', { text: 'مرحبا' }, as(buyer))).status, 404);
+  assert.equal((await call('POST', `/api/comments/${c.comment.id}/like`, {}, as(buyer))).status, 404);
+  assert.equal((await call('GET', '/api/listings/LC2/comments', undefined, as(seller))).status, 200);
+});

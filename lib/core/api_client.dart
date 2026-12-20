@@ -309,6 +309,14 @@ class ApiClient {
         return 'غير مسموح لك بهذه العملية.';
       case ApiErrorCodes.unsupportedImage:
         return 'نوع الصورة غير مدعوم. استخدم JPG أو PNG.';
+      case 'COMMENTS_CLOSED':
+        return 'أغلق صاحب الإعلان التعليقات.';
+      case 'VERIFIED_ONLY':
+        return 'التعليق متاح للحسابات الموثقة فقط.';
+      case 'FOLLOWERS_ONLY':
+        return 'التعليق متاح لمتابعي صاحب الإعلان فقط.';
+      case 'LOGIN_REQUIRED':
+        return 'سجّل الدخول أولاً.';
       case 'ALREADY_REPORTED':
         return 'أبلغت عن هذا من قبل، وبلاغك قيد المراجعة.';
       case 'INVALID_BUY_NOW':

@@ -22,9 +22,12 @@ function registerCommentRoutes(app, deps) {
   const iso = () => new Date().toISOString();
   const all = () => Object.values(store.comments || {});
   const follows = (a, b) => Array.isArray((store.follows || {})[a]) && store.follows[a].includes(b);
-  const listingOf = (id) => {
+  // الإعلان المحذوف لا يظهر، والمخفي من الإدارة يراه صاحبه فقط (مثل صفحة الإعلان).
+  const listingOf = (id, viewerId) => {
     const l = (store.listings || {})[id];
-    return l && l.status !== 'deleted' ? l : null;
+    if (!l || l.status === 'deleted') return null;
+    if (l.status === 'hidden' && l.userId !== viewerId) return null;
+    return l;
   };
   const modeOf = (l) => (MODES.includes(l.commentsMode) ? l.commentsMode : 'all');
 
@@ -92,17 +95,17 @@ function registerCommentRoutes(app, deps) {
 
   /** عدد التعليقات وإعداداتها لعرضها مع الإعلان (يُحفظ العدد على الإعلان لسرعة القوائم). */
   function summaryFor(listingId) {
-    const l = listingOf(listingId);
+    const l = (store.listings || {})[listingId];
     const count = all().filter((c) => c.listingId === listingId && !c.deleted && !c.hidden).length;
     if (l) l.commentsCount = count;
     return { commentsCount: count, commentsMode: l ? modeOf(l) : 'all' };
   }
 
   app.get('/api/listings/:id/comments', requireAppKey, (req, res) => {
-    const l = listingOf(str(req.params.id, 64));
-    if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
+    const l = listingOf(str(req.params.id, 64), viewerId);
+    if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     const deny = viewerId ? denyReason(l, viewerId) : 'LOGIN_REQUIRED';
     res.json({
       ok: true,
@@ -117,9 +120,9 @@ function registerCommentRoutes(app, deps) {
   });
 
   app.post('/api/listings/:id/comments', requireAppKey, requireUser, (req, res) => {
-    const l = listingOf(str(req.params.id, 64));
-    if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     const me = req.user.userId;
+    const l = listingOf(str(req.params.id, 64), me);
+    if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     const deny = denyReason(l, me);
     if (deny) return res.status(403).json({ error: 'You cannot comment here.', code: deny });
     const text = str(req.body && req.body.text, 1000).trim();
@@ -160,8 +163,10 @@ function registerCommentRoutes(app, deps) {
 
   app.post('/api/comments/:id/like', requireAppKey, requireUser, (req, res) => {
     const c = store.comments[str(req.params.id, 40)];
-    if (!c || c.deleted || c.hidden) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
     const me = req.user.userId;
+    if (!c || c.deleted || c.hidden || !listingOf(c.listingId, me)) {
+      return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
+    }
     c.likes = Array.isArray(c.likes) ? c.likes : [];
     const i = c.likes.indexOf(me);
     if (i >= 0) c.likes.splice(i, 1);
@@ -188,7 +193,7 @@ function registerCommentRoutes(app, deps) {
 
   // صاحب الإعلان يحدد من يعلّق: الجميع، الموثقون، المتابعون، أو إغلاق التعليقات.
   app.patch('/api/listings/:id/comments-settings', requireAppKey, requireUser, (req, res) => {
-    const l = listingOf(str(req.params.id, 64));
+    const l = listingOf(str(req.params.id, 64), req.user.userId);
     if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     if (l.userId !== req.user.userId) return res.status(403).json({ error: 'Not your listing.', code: 'FORBIDDEN' });
     const mode = req.body && req.body.mode;

@@ -1,6 +1,6 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
-const { str, events } = require('./admin');
+const { str, events, phoneFor } = require('./admin');
 
 const PRIVATE_MEDIA = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 const PARTNER_TYPES = {
@@ -53,7 +53,7 @@ function registerPartnerRoutes(app, deps) {
   const partnerOf = (uid) => store.partners[uid] || null;
   const isDriver = (p) => p && p.type === 'driver' && p.status === 'approved';
 
-  const publicPartner = (p, { full = false } = {}) => {
+  const publicPartner = (p, { full = false, admin = null } = {}) => {
     if (!p) return null;
     const u = store.users[p.userId] || {};
     const out = {
@@ -80,7 +80,8 @@ function registerPartnerRoutes(app, deps) {
         lastLocation: p.lastLocation || null,
         createdAt: p.createdAt,
         reviewedAt: p.reviewedAt || null,
-        phone: u.phone,
+        // صاحب الطلب يرى رقمه، والإدارة حسب صلاحية رؤية الأرقام.
+        phone: admin ? phoneFor(admin, u.phone) : u.phone,
         ownerName: u.name || '',
       });
     }
@@ -449,7 +450,7 @@ function registerPartnerRoutes(app, deps) {
     const list = Object.values(store.partners)
       .filter((p) => (status === 'all' || p.status === status) && (!type || p.type === type))
       .sort((a, b) => String(b.submittedAt || b.createdAt).localeCompare(String(a.submittedAt || a.createdAt)))
-      .map((p) => ({ ...publicPartner(p, { full: true }), balance: ledgerFor(p.userId).balance, docLabels: (PARTNER_TYPES[p.type] || {}).docs || {} }));
+      .map((p) => ({ ...publicPartner(p, { full: true, admin: req.admin }), balance: ledgerFor(p.userId).balance, docLabels: (PARTNER_TYPES[p.type] || {}).docs || {} }));
     const counts = {};
     for (const p of Object.values(store.partners)) counts[p.status] = (counts[p.status] || 0) + 1;
     res.json({ ok: true, partners: list, counts, types: PARTNER_TYPES });
@@ -487,7 +488,7 @@ function registerPartnerRoutes(app, deps) {
     notify({ title: msg[0], body: msg[1], audience: p.userId, kind: 'partner' });
     audit(req, 'partner.review', { userId: p.userId, status });
     saveStore(store);
-    res.json({ ok: true, partner: publicPartner(p, { full: true }) });
+    res.json({ ok: true, partner: publicPartner(p, { full: true, admin: req.admin }) });
   });
 
   return { partnerOf, publicPartner, PARTNER_TYPES };
