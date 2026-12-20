@@ -4,6 +4,7 @@ import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'dashboard.dart';
+import 'users.dart' show ModeratorEditPage;
 
 const _roleLabels = {
   'owner': 'المالك',
@@ -45,6 +46,19 @@ class AdminsPage extends StatelessWidget {
               },
               icon: const Icon(Icons.person_add_alt_1_rounded),
               label: const Text('إضافة مسؤول'),
+            ),
+            const SizedBox(height: 8),
+            // مشرف من المستخدمين: يدخل بنفس حسابه في تطبيق المستخدمين.
+            OutlinedButton.icon(
+              onPressed: () async {
+                final changed = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(builder: (_) => _PickModeratorPage(session: session)),
+                );
+                if (changed == true) reload();
+              },
+              icon: const Icon(Icons.shield_rounded, color: AdminColors.gold),
+              label: const Text('ترقية مستخدم لمشرف (بحث بالرقم أو الاسم)'),
             ),
             const SizedBox(height: 8),
             for (final a in admins)
@@ -412,6 +426,40 @@ class _AccountPageState extends State<AccountPage> {
           label: const Text('تسجيل الخروج', style: TextStyle(color: AdminColors.danger)),
         ),
       ],
+    );
+  }
+}
+
+
+/// اختيار المستخدم بالبحث التلقائي ثم ضبط صلاحيات الإشراف له.
+class _PickModeratorPage extends StatelessWidget {
+  final AdminSession session;
+  const _PickModeratorPage({required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('ترقية مستخدم لمشرف')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('اكتب بداية رقم الجوال (مثل 055) أو جزءاً من الاسم، ثم اختر المستخدم.',
+              style: TextStyle(color: AdminColors.muted)),
+          const SizedBox(height: 10),
+          UserPickerField(
+            session: session,
+            label: 'المستخدم',
+            onSelected: (u) async {
+              if (u == null) return;
+              final changed = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(builder: (_) => ModeratorEditPage(session: session, user: u)),
+              );
+              if (changed == true && context.mounted) Navigator.pop(context, true);
+            },
+          ),
+        ],
+      ),
     );
   }
 }

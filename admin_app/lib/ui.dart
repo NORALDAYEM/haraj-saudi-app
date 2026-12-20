@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -374,3 +376,136 @@ List<Map<String, dynamic>> asMapList(Object? v) =>
     (v is List ? v : const []).whereType<Map<String, dynamic>>().toList();
 
 Map<String, dynamic> asMap(Object? v) => v is Map<String, dynamic> ? v : <String, dynamic>{};
+
+/// اختيار مستخدم بالبحث التلقائي: اكتب بداية الرقم (05.. أو 9665..) أو جزءاً من الاسم
+/// فتظهر الأسماء والأرقام فوراً، واضغط على المستخدم لاختياره.
+class UserPickerField extends StatefulWidget {
+  final AdminSession session;
+  final ValueChanged<Map<String, dynamic>?> onSelected;
+  final String label;
+  const UserPickerField({super.key, required this.session, required this.onSelected, this.label = 'المستخدم'});
+
+  @override
+  State<UserPickerField> createState() => _UserPickerFieldState();
+}
+
+class _UserPickerFieldState extends State<UserPickerField> {
+  final _ctrl = TextEditingController();
+  Timer? _debounce;
+  List<Map<String, dynamic>> _results = const [];
+  Map<String, dynamic>? _selected;
+  bool _loading = false;
+  int _seq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _search('');
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search(String q) async {
+    final mine = ++_seq;
+    setState(() => _loading = true);
+    try {
+      final d = await widget.session.guard(
+          () => widget.session.api.get('/api/admin/users?limit=30&q=${Uri.encodeQueryComponent(q.trim())}'));
+      if (!mounted || mine != _seq) return;
+      setState(() => _results = asMapList(d['users']));
+    } catch (_) {
+      if (mounted && mine == _seq) setState(() => _results = const []);
+    } finally {
+      if (mounted && mine == _seq) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sel = _selected;
+    if (sel != null) {
+      return Card(
+        color: AdminColors.primary.withValues(alpha: 0.12),
+        child: ListTile(
+          leading: const Icon(Icons.person_pin_rounded, color: AdminColors.primary),
+          title: Text((sel['name'] ?? '').toString().isEmpty ? 'بدون اسم' : sel['name'].toString(),
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('${sel['phone'] ?? ''}', textDirection: TextDirection.ltr, textAlign: TextAlign.end),
+          trailing: IconButton(
+            tooltip: 'تغيير',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () {
+              setState(() => _selected = null);
+              widget.onSelected(null);
+            },
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _ctrl,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            hintText: 'اكتب بداية الرقم أو الاسم',
+            prefixIcon: const Icon(Icons.person_search_rounded),
+            suffixIcon: _loading
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                : null,
+          ),
+          onChanged: (v) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(milliseconds: 300), () => _search(v));
+          },
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 260),
+          child: Card(
+            child: _results.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text('لا توجد نتائج', textAlign: TextAlign.center, style: TextStyle(color: AdminColors.muted)),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemCount: _results.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final u = _results[i];
+                      return ListTile(
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: AdminColors.surface,
+                          child: Text(((u['name'] ?? '?').toString().trim().isEmpty ? '?' : u['name'].toString().trim()[0]),
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                        title: Text((u['name'] ?? '').toString().isEmpty ? 'بدون اسم' : u['name'].toString()),
+                        subtitle: Text('${u['phone'] ?? ''}  •  الرصيد ${u['balance'] ?? 0}', textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.end),
+                        trailing: u['banned'] == true ? const Icon(Icons.block_rounded, color: AdminColors.danger, size: 18) : null,
+                        onTap: () {
+                          setState(() => _selected = u);
+                          widget.onSelected(u);
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}

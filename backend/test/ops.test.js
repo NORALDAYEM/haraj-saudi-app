@@ -191,3 +191,16 @@ test('visitors without an account open and follow support tickets with a contact
   const reply = await call('POST', `/api/support/guest/${ticket.id}/messages`, { token, text: 'شكراً' });
   assert.equal(reply.status, 201);
 });
+
+test('support tickets get short unique numbers and visitors follow them by number + phone', async () => {
+  const a = await call('POST', '/api/support/guest', { phone: '0551110001', category: 'payment', text: 'لم تصل العملات' });
+  const b = await call('POST', '/api/support/guest', { phone: '0551110002', category: 'other', text: 'استفسار عام' });
+  assert.ok(Number.isInteger(a.data.ticket.number));
+  assert.equal(b.data.ticket.number, a.data.ticket.number + 1);
+  const wrong = await call('POST', '/api/support/guest/lookup', { number: a.data.ticket.number, phone: '0551110002' });
+  assert.equal(wrong.status, 404);
+  const found = await call('POST', '/api/support/guest/lookup', { number: String(a.data.ticket.number), phone: '+966551110001' });
+  assert.equal(found.status, 200);
+  const follow = await call('GET', `/api/support/guest/${found.data.ticket.id}?token=${found.data.token}`);
+  assert.equal(follow.status, 200);
+});

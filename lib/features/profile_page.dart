@@ -510,8 +510,8 @@ class ProfilePage extends StatelessWidget {
                         const Divider(height: 1),
                         ListTile(
                           leading: Icon(Icons.business_center_rounded, color: context.palette.gold),
-                          title: const Text('حساب الأعمال'),
-                          subtitle: const Text('سائق، معرض، تاجر، مكتب عقار، فندق أو صاحب شقق'),
+                          title: const Text('ترقية الحساب إلى حساب أعمال'),
+                          subtitle: const Text('معرض أثاث أو سيارات، سائق، تاجر، مكتب عقار، فندق — مع المستندات المطلوبة'),
                           trailing: const Icon(Icons.chevron_left_rounded),
                           onTap: () => Navigator.push(context, stateRoute(st, () => BusinessModePage(st))),
                         ),

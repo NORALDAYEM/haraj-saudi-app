@@ -145,3 +145,22 @@ test('showroom: approval, store page with sections and business listing price', 
   const all = await call('GET', '/api/stores?type=furniture_showroom');
   assert.equal(all.data.stores.length, 1);
 });
+
+const { PARTNER_TYPES } = require('../partners');
+
+test('account upgrade costs gold coins (set by the admin) and is refunded on rejection', async () => {
+  const u = await loginUser('+966559990011', 'تاجر جديد');
+  const before = (await call('GET', '/api/wallet', undefined, u.token)).data.balance;
+  await call('PUT', '/api/admin/app-config', { partnerUpgradeCostCoins: 30 }, owner);
+  const me = await call('GET', '/api/partner/me', undefined, u.token);
+  assert.equal(me.data.config.partnerUpgradeCostCoins, 30);
+  const img = await uploadPrivate(u.token);
+  const docs = {};
+  for (const k of Object.keys(PARTNER_TYPES.merchant.docs)) docs[k] = img;
+  const applied = await call('POST', '/api/partner/apply', { type: 'merchant', businessName: 'متجر الاختبار', docs }, u.token);
+  assert.equal(applied.status, 201, JSON.stringify(applied.data));
+  assert.equal((await call('GET', '/api/wallet', undefined, u.token)).data.balance, before - 30);
+  await call('PATCH', `/api/admin/partners/${u.userId}`, { status: 'rejected', note: 'مستند غير واضح' }, owner);
+  assert.equal((await call('GET', '/api/wallet', undefined, u.token)).data.balance, before);
+  await call('PUT', '/api/admin/app-config', { partnerUpgradeCostCoins: 0 }, owner);
+});

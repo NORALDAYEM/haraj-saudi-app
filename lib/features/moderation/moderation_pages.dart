@@ -454,7 +454,7 @@ class SupportQueuePage extends StatelessWidget {
               child: Icon(status == 'waiting' ? Icons.hourglass_top_rounded : Icons.support_agent_rounded,
                   color: status == 'waiting' ? p.gold : p.primary),
             ),
-            title: Text('${t['userName'] ?? ''} · ${t['subject'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Text('${t['number'] != null ? '#${t['number']} ' : ''}${t['userName'] ?? ''} · ${t['subject'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(last, maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: Column(
               mainAxisAlignment: MainAxisAlignment.center,

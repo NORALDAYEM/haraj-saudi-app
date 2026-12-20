@@ -98,6 +98,7 @@ function registerPartnerRoutes(app, deps) {
       driverAcceptFeeCoins: Number(cfg().driverAcceptFeeCoins) || 0,
       driverRadiusKm: Number(cfg().driverRadiusKm) || 30,
       partnerListingCostCoins: Number(cfg().partnerListingCostCoins) || 0,
+      partnerUpgradeCostCoins: Number(cfg().partnerUpgradeCostCoins) || 0,
     } });
   });
 
@@ -131,8 +132,24 @@ function registerPartnerRoutes(app, deps) {
       };
       if (!vehicle.plate) return res.status(400).json({ error: 'Plate number is required.', code: 'INVALID_INPUT' });
     }
+    // رسوم الترقية بالقطع الذهبية تُدفع مرة لكل طلب، وتُسترد إذا رُفض الطلب.
+    const fee = Number(cfg().partnerUpgradeCostCoins) || 0;
+    const alreadyPaid = cur && cur.status === 'pending' && cur.type === type && cur.feePaid > 0;
+    let feePaid = alreadyPaid ? cur.feePaid : 0;
+    if (fee > 0 && !alreadyPaid) {
+      if (!spend(req.user.userId, fee, `ترقية الحساب: ${PARTNER_TYPES[type].label || type}`, req.user.userId)) {
+        return res.status(402).json({
+          error: 'Not enough coins.',
+          code: 'INSUFFICIENT_COINS',
+          needed: fee,
+          balance: ledgerFor(req.user.userId).balance,
+        });
+      }
+      feePaid = fee;
+    }
     store.partners[req.user.userId] = {
       ...(cur || {}),
+      feePaid,
       userId: req.user.userId,
       type,
       businessName,
@@ -443,6 +460,19 @@ function registerPartnerRoutes(app, deps) {
     if (!p) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const status = STATUSES.includes(req.body && req.body.status) ? req.body.status : null;
     if (!status) return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+    if (status === 'rejected' && p.feePaid > 0) {
+      // استرداد رسوم الترقية عند الرفض.
+      store.grants.push({
+        id: 'g' + require('crypto').randomBytes(8).toString('hex'),
+        type: 'REFUND',
+        source: 'partner',
+        userId: p.userId,
+        coins: p.feePaid,
+        reason: 'استرداد رسوم ترقية الحساب',
+        recordedAt: new Date().toISOString(),
+      });
+      p.feePaid = 0;
+    }
     p.status = status;
     p.note = str(req.body.note, 300);
     p.reviewedAt = new Date().toISOString();

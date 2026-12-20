@@ -353,8 +353,10 @@ test('ui texts and sections are editable without code and published', async () =
   assert.deepEqual(pub.content.ui.hidden, ['chat.voice']);
 });
 
+let ownerToken;
 test('supervisors sign in from the user app with moderation rights only; top admins cannot', async () => {
   const ownerLogin = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'N3wPass!' })).json();
+  ownerToken = ownerLogin.token;
   assert.ok(ownerLogin.token, JSON.stringify(ownerLogin));
   const owner = { Authorization: `Bearer ${ownerLogin.token}` };
   const c1 = await call('POST', '/api/admin/admins', { username: 'mod1', password: 'Moderator#2026', role: 'manager' }, owner);
@@ -427,12 +429,20 @@ test('geography per country is served and editable from the admin app', async ()
   assert.ok(sa.regions['منطقة الرياض']['الرياض'].includes('حي الملقا'));
   const sd = await (await call('GET', '/api/geo?country=SD')).json();
   assert.ok(sd.regions['ولاية الخرطوم']);
-  const ownerLogin = await (await call('POST', '/api/admin/login', { username: 'boss', password: 'N3wPass!' })).json();
-  const owner = { Authorization: `Bearer ${ownerLogin.token}` };
+  const owner = { Authorization: `Bearer ${ownerToken}` };
   const regions = { ...sd.regions, 'ولاية الخرطوم': { ...sd.regions['ولاية الخرطوم'], 'حي جديد للاختبار': ['حي أ'] } };
   const put = await call('PUT', '/api/admin/geo/SD', { regions }, owner);
   assert.equal(put.status, 200);
   const after = await (await call('GET', '/api/geo?country=SD')).json();
   assert.deepEqual(after.regions['ولاية الخرطوم']['حي جديد للاختبار'], ['حي أ']);
   await call('PUT', '/api/admin/geo/SD', { reset: true }, owner);
+});
+
+test('admin user search matches partial phone numbers in any format', async () => {
+  const owner = { Authorization: `Bearer ${ownerToken}` };
+  await loginUser('+966512349876');
+  for (const q of ['05123498', '9665123498', '+966512349876', '512349']) {
+    const r = await (await call('GET', `/api/admin/users?q=${encodeURIComponent(q)}`, undefined, owner)).json();
+    assert.ok(r.users.some((u) => u.phone === '+966512349876'), q);
+  }
 });

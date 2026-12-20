@@ -132,13 +132,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     ),
                     if (!_toAll) ...[
                       const SizedBox(height: 10),
-                      TextField(
-                        controller: userCtrl,
-                        textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(
-                          labelText: 'معرّف المستخدم',
-                          hintText: 'من صفحة المستخدمين',
-                        ),
+                      // بحث تلقائي بالرقم أو الاسم بدل كتابة المعرّف.
+                      UserPickerField(
+                        session: widget.session,
+                        label: 'المستخدم المستهدف',
+                        onSelected: (u) => userCtrl.text = u?['userId']?.toString() ?? '',
                       ),
                     ],
                     const SizedBox(height: 12),

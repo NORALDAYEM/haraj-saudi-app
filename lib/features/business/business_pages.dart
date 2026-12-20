@@ -351,10 +351,33 @@ class _ApplyPageState extends State<ApplyPage> {
                 ),
               ),
             const SizedBox(height: 16),
+            if (((widget.ps.config['partnerUpgradeCostCoins'] as num?) ?? 0) > 0)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: p.gold.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.gold.withValues(alpha: 0.5)),
+                ),
+                child: Row(
+                  children: [
+                    const GoldCoin3D(size: 26),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'رسوم ترقية الحساب ${widget.ps.config['partnerUpgradeCostCoins']} قطعة ذهبية '
+                        '(رصيدك ${widget.st.goldCoins})، وتُسترد كاملة إذا رُفض الطلب.',
+                        style: TextStyle(color: p.ink, fontWeight: FontWeight.w700, height: 1.5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             FilledButton.icon(
               onPressed: _sending || _uploading != null ? null : _submit,
-              icon: const Icon(Icons.send_rounded),
-              label: Text(_sending ? 'جاري الإرسال...' : 'إرسال للمراجعة'),
+              icon: const Icon(Icons.workspace_premium_rounded),
+              label: Text(_sending ? 'جاري الإرسال...' : 'ترقية الحساب وإرسال للمراجعة'),
             ),
           ],
         ],

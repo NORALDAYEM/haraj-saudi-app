@@ -19,7 +19,6 @@ import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
 import 'features/badges_ui.dart';
-import 'features/business/business_pages.dart';
 import 'features/home_banners.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
@@ -3940,8 +3939,6 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
-        if (st.shows('home.partners'))
-          SliverToBoxAdapter(child: _PartnerJoinStrip(st: st)),
         if (st.shows('home.categories'))
         SliverToBoxAdapter(
           child: SizedBox(
@@ -5312,54 +5309,6 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
 }
 
 
-/// خيار صغير في الرئيسية للتقديم كشريك: سائق، تاجر، معرض، مكتب عقار، فندق...
-class _PartnerJoinStrip extends StatelessWidget {
-  final HarajState st;
-  const _PartnerJoinStrip({required this.st});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
-      child: Material(
-        color: p.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            if (st.isGuest || !st.liveMode) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('سجّل الدخول برقم جوالك أولاً ثم قدّم كشريك.')),
-              );
-              return;
-            }
-            Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            child: Row(
-              children: [
-                Icon(Icons.handshake_rounded, color: p.gold, size: 22),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    st.tx('home.partnersCta', 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink),
-                  ),
-                ),
-                Text('قدّم الآن', style: TextStyle(fontSize: 12, color: p.primary, fontWeight: FontWeight.w900)),
-                Icon(Icons.chevron_left_rounded, color: p.primary, size: 18),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 
 class _HomeTopPill extends StatelessWidget {

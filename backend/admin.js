@@ -102,6 +102,8 @@ const DEFAULT_APP_CONFIG = {
   driverAcceptFeeCoins: 5,
   driverRadiusKm: 30,
   partnerListingCostCoins: 10,
+  // ترقية الحساب إلى حساب أعمال (سائق، معرض...) مقابل قطع ذهبية (0 = مجانية).
+  partnerUpgradeCostCoins: 0,
   requireKycToBid: false,
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -932,15 +934,24 @@ function registerAdminAndRequestRoutes(app, deps) {
     const filter = str(req.query.filter, 16);
     let list = Object.values(store.users);
     if (q) {
-      list = list.filter(
-        (u) =>
-          String(u.phone).includes(q) ||
-          String(u.userId).toLowerCase().includes(q) ||
-          String(u.name || '').toLowerCase().includes(q)
-      );
+      // البحث بجزء من الرقم بأي صيغة (05.. أو 9665.. أو +9665..) أو بالاسم أو المعرّف.
+      const digits = q.replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
+      const local = digits.startsWith('0') ? digits.replace(/^0+/, '') : '';
+      list = list.filter((u) => {
+        const phone = String(u.phone || '').replace(/\D/g, '');
+        if (digits.length >= 2 && (phone.includes(digits) || (local.length >= 2 && phone.includes(local)))) return true;
+        return String(u.userId).toLowerCase().includes(q) || String(u.name || '').toLowerCase().includes(q);
+      });
+      // الأقرب للبحث أولاً: من يبدأ رقمه أو اسمه بما كُتب.
+      const starts = (u) => {
+        const phone = String(u.phone || '').replace(/\D/g, '');
+        const name = String(u.name || '').toLowerCase();
+        return (local && phone.replace(/^\d{1,3}/, '').startsWith(local)) || (digits && phone.startsWith(digits)) || name.startsWith(q) ? 1 : 0;
+      };
+      list.sort((a, b) => starts(b) - starts(a));
     }
     if (filter === 'banned') list = list.filter((u) => u.banned);
-    list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (!q) list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const page = list.slice(offset, offset + limit).map((u) => {
       const ledger = ledgerFor(u.userId);
       return {
@@ -1148,6 +1159,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ['driverAcceptFeeCoins', 0, 100000],
       ['driverRadiusKm', 1, 500],
       ['partnerListingCostCoins', 0, 100000],
+      ['partnerUpgradeCostCoins', 0, 100000],
     ];
     for (const [key, min, max] of ints) {
       if (body[key] === undefined) continue;
