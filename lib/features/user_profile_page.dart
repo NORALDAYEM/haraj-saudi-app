@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -99,7 +100,9 @@ class ProfileHero extends StatelessWidget {
       children: [
         SizedBox(
           // الصورة الشخصية تنزل أسفل الغلاف: ثلثاها تقريباً تحت حافة الغلاف.
-          height: (coverHeight ?? (compact ? 152 : 192)) + avatarRadius * 1.3,
+          height: (coverHeight ?? (compact ? 152 : 192)) +
+              avatarRadius * 0.75 +
+              math.max(avatarRadius * 0.55 + 8, nameTrailing != null ? 74.0 : 40.0),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -200,56 +203,68 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                 bottom: 8,
                 child: Row(mainAxisSize: MainAxisSize.min, children: actions),
               ),
+              // الاسم ورصيد المحفظة بجوار الصورة الشخصية مباشرة تحت حافة الغلاف.
+              PositionedDirectional(
+                start: 18 + avatarRadius * 2 + 20,
+                end: 10,
+                top: (coverHeight ?? (compact ? 152 : 192)) + avatarRadius * 0.75 + 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: StyledName(
+                              name: name,
+                              style: cosmetics['nameStyle'],
+                              badge: cosmetics['nameBadge'],
+                              textStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: p.ink)),
+                        ),
+                        if (flag.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          Text(flag, style: const TextStyle(fontSize: 12)),
+                        ],
+                        if (tier > 0 || staff) ...[
+                          const SizedBox(width: 4),
+                          _TierChip(tier: tier, staff: staff),
+                        ],
+                        if (onEditProfile != null) ...[
+                          const SizedBox(width: 4),
+                          Tooltip(
+                            message: 'تعديل الاسم والنبذة',
+                            child: Material(
+                              color: p.primary.withValues(alpha: 0.12),
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: onEditProfile,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(5),
+                                  child: Icon(Icons.edit_rounded, size: 13, color: p.primary),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (nameTrailing != null) ...[
+                      const SizedBox(height: 6),
+                      // خانة المحفظة بعرض ثابت بارز.
+                      SizedBox(width: 132, child: nameTrailing!),
+                    ],
+                  ],
+                ),
+              ),
+
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Flexible(
-                    flex: 5,
-                    child: StyledName(
-                        name: name,
-                        style: cosmetics['nameStyle'],
-                        badge: cosmetics['nameBadge'],
-                        textStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
-                  ),
-                  if (flag.isNotEmpty) ...[
-                    const SizedBox(width: 5),
-                    Text(flag, style: const TextStyle(fontSize: 14)),
-                  ],
-                  if (tier > 0 || staff) ...[
-                    const SizedBox(width: 6),
-                    _TierChip(tier: tier, staff: staff),
-                  ],
-if (onEditProfile != null) ...[
-  const SizedBox(width: 6),
-  Tooltip(
-    message: 'تعديل الاسم والنبذة',
-    child: Material(
-      color: p.primary.withValues(alpha: 0.12),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onEditProfile,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(Icons.edit_rounded, size: 15, color: p.primary),
-        ),
-      ),
-    ),
-  ),
-],
-                  if (nameTrailing != null) ...[
-                    const Spacer(),
-                    nameTrailing!,
-                  ],
-                ],
-              ),
               if (bio.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(bio, style: TextStyle(color: p.muted, height: 1.4)),
@@ -390,9 +405,9 @@ class _Count extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (icon != null) ...[Icon(icon, size: 13, color: p.gold), const SizedBox(width: 3)],
+                  if (icon != null) ...[Icon(icon, size: 11, color: p.gold), const SizedBox(width: 2)],
                   Text('$value',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: dark ? Colors.white : p.ink)),
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: dark ? Colors.white : p.ink)),
                 ],
               ),
               Text(label,

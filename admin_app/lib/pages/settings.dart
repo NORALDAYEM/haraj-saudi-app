@@ -1644,6 +1644,7 @@ class _DesignFormState extends State<_DesignForm> {
       _Dim('profileAvatarRadius', 'حجم الصورة الشخصية', 34, 72, 52),
       _Dim('profileStatsScale', 'حجم مستطيل المتابعين', 0.75, 1.3, 0.9, percent: true),
       _Dim('profileTileAspect', 'شكل مربعات الخيارات (العرض ÷ الارتفاع)', 1.0, 2.4, 1.6),
+      _Dim('profileTileColumns', 'عدد مربعات الخيارات في الصف', 2, 4, 3),
     ],
     'الرئيسية': [
       _Dim('categoryIconSize', 'حجم أيقونات الأقسام', 56, 110, 74),

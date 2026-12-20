@@ -131,6 +131,8 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
   void initState() {
     super.initState();
     if (widget.st.userName.isNotEmpty && widget.st.userName != 'أحمد الشمري') _name.text = widget.st.userName;
+    // المستخدم المسجل: رقم التواصل هو رقم جواله تلقائياً.
+    if (widget.st.canSyncWithServer && widget.st.userPhone.startsWith('+')) _phone.text = widget.st.userPhone;
     _loadSaved().then((v) {
       if (mounted) setState(() => _saved = v);
     });

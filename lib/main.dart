@@ -13,6 +13,7 @@ import 'core/countries.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
 import 'core/local_notify.dart';
+import 'core/startup_permissions.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -1344,6 +1345,7 @@ class HarajState extends ChangeNotifier {
   double profileStatsScale = 0.9;
   String profileTileStyle = 'color';
   double profileTileAspect = 1.6;
+  int profileTileColumns = 3;
   Map<String, String> profileTileImages = const {};
   double categoryIconSize = 74;
   double bannerHeight = 180;
@@ -1496,6 +1498,7 @@ class HarajState extends ChangeNotifier {
       profileAvatarRadius = dim('profileAvatarRadius', profileAvatarRadius, 34, 72);
       profileStatsScale = dim('profileStatsScale', profileStatsScale, 0.75, 1.3);
       profileTileAspect = dim('profileTileAspect', profileTileAspect, 1.0, 2.4);
+      profileTileColumns = dim('profileTileColumns', profileTileColumns.toDouble(), 2, 4).round();
       categoryIconSize = dim('categoryIconSize', categoryIconSize, 56, 110);
       bannerHeight = dim('bannerHeight', bannerHeight, 120, 280);
       loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 12, 22);
@@ -3324,6 +3327,10 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    // أذونات الخرائط والمايك والملفات والإشعارات مرة واحدة بعد التثبيت.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) requestStartupPermissions(context);
+    });
     // تحديث دوري خفيف: الإشعارات والمحادثات وحالة الطلبات.
     _poll = Timer.periodic(const Duration(seconds: 45), (_) {
       final st = widget.st;
