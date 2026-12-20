@@ -246,6 +246,61 @@ class CoinsPill extends StatelessWidget {
   }
 }
 
+/// محفظة مصغّرة: أيقونة محفظة ذهبية + الرصيد + عملة ذهبية صغيرة.
+class WalletChip extends StatelessWidget {
+  final HarajState st;
+  final VoidCallback onTap;
+  const WalletChip({super.key, required this.st, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Tooltip(
+      message: 'المحفظة',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Ink(
+            padding: const EdgeInsetsDirectional.fromSTEB(3, 3, 8, 3),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [p.primaryDark, Color.lerp(p.primaryDark, Colors.black, 0.35)!]),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: CoinsPill.gold.withValues(alpha: 0.8), width: 1),
+              boxShadow: [BoxShadow(color: CoinsPill.gold.withValues(alpha: 0.25), blurRadius: 8, offset: const Offset(0, 2))],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3.5),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFFFFE08A), Color(0xFFF5B942), Color(0xFFB8860B)],
+                    ),
+                  ),
+                  child: const Icon(Icons.account_balance_wallet_rounded, size: 14, color: Color(0xFF3B2A00)),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${st.goldCoins}',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12.5),
+                ),
+                const SizedBox(width: 4),
+                const GoldCoin3D(size: 14),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// قطعة نقدية ذهبية بمظهر ثلاثي الأبعاد مع دوران ولمعة خفيفة.
 class GoldCoin3D extends StatefulWidget {
   final double size;

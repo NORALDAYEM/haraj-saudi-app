@@ -318,8 +318,16 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
   @override
   Widget build(BuildContext context) {
     final types = asMap(widget.meta['types']);
-    final effects = [for (final e in (widget.meta['effects'] as List? ?? const ['none'])) e.toString()];
-    const effectLabels = {'none': 'بدون', 'shine': 'لمعان', 'glow': 'توهج', 'rainbow': 'ألوان متحركة', 'pulse': 'نبض'};
+    // الحركات المناسبة للنوع المختار فقط (من السيرفر)، مع أسمائها بالعربية.
+    final byType = asMap(widget.meta['effectsByType']);
+    final effects = byType[_type] is Map
+        ? [for (final e in asMap(byType[_type]).keys) e.toString()]
+        : [for (final e in (widget.meta['effects'] as List? ?? const ['none'])) e.toString()];
+    final effectLabels = {
+      'none': 'بدون', 'shine': 'لمعان', 'glow': 'توهج', 'rainbow': 'ألوان متحركة', 'pulse': 'نبض',
+      for (final e in asMap(widget.meta['effectLabels']).entries) e.key: '${e.value}',
+    };
+    if (!effects.contains(_effect) && effects.isNotEmpty) _effect = effects.first;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(

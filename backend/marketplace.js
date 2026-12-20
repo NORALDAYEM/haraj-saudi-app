@@ -6,6 +6,7 @@
 
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
+const { reactionSummary } = require('./reactions');
 
 const CONDITIONS = ['جديد', 'مستعمل', 'مستعمل نظيف', 'يحتاج صيانة'];
 const RENTAL_PERIODS = ['', 'يومي', 'شهري', 'سنوي'];
@@ -55,6 +56,10 @@ function registerMarketplaceRoutes(app, deps) {
     const out = {
       country: listingCountry(l),
       commentsCount: Number(l.commentsCount) || 0,
+      ...(() => {
+        const r = reactionSummary(l, viewerId);
+        return { reactions: { counts: r.counts, total: r.total, top: r.top }, myReaction: r.mine };
+      })(),
       commentsMode: l.commentsMode || 'all',
       id: l.id,
       sellerId: l.userId,

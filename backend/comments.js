@@ -1,8 +1,10 @@
 'use strict';
-// التعليقات على الإعلانات: تعليق وردود وإعجاب، مع إخفاء الهوية اختيارياً،
-// وصاحب الإعلان يتحكم بمن يعلّق (الكل، الموثقون، المتابعون، أو إغلاق التعليقات).
+// التعليقات على الإعلانات مثل منشورات فيسبوك: تعليق وردود (مع الإشارة لمن تردّ عليه)،
+// تفاعلات بالوجوه التعبيرية، تعديل، تثبيت من صاحب الإعلان، ترتيب «الأهم/الأحدث»،
+// وإخفاء الهوية اختيارياً، وصاحب الإعلان يتحكم بمن يعلّق.
 const crypto = require('crypto');
 const { str } = require('./admin');
+const { REACTIONS, reactionSummary, setReaction } = require('./reactions');
 
 const MODES = ['all', 'verified', 'followers', 'off'];
 const MODE_LABELS = {
@@ -59,7 +61,10 @@ function registerCommentRoutes(app, deps) {
   }
 
   function view(c, l, viewerId, { forAdmin = false, replies = [] } = {}) {
-    const likes = Array.isArray(c.likes) ? c.likes : [];
+    const r = reactionSummary(c, viewerId);
+    const replyTo = c.replyTo
+      ? { commentId: c.replyTo.commentId, name: c.replyTo.name, userId: c.replyTo.userId || null }
+      : null;
     return {
       id: c.id,
       listingId: c.listingId,
@@ -67,9 +72,16 @@ function registerCommentRoutes(app, deps) {
       text: c.hidden && !forAdmin ? 'تم إخفاء هذا التعليق من الإدارة' : c.text,
       hidden: Boolean(c.hidden),
       createdAt: c.createdAt,
-      likes: likes.length,
-      likedByMe: Boolean(viewerId && likes.includes(viewerId)),
+      editedAt: c.editedAt || null,
+      likes: r.total,
+      likedByMe: Boolean(r.mine),
+      reactions: { counts: r.counts, total: r.total, top: r.top },
+      myReaction: r.mine,
+      pinned: Boolean(l && l.pinnedCommentId === c.id),
+      replyTo,
       isMine: Boolean(viewerId && c.userId === viewerId),
+      canEdit: Boolean(viewerId && c.userId === viewerId && !c.hidden),
+      canPin: Boolean(viewerId && l && l.userId === viewerId && !c.parentId && !c.hidden),
       // صاحب الإعلان يُميَّز بعلامة «البائع» ما لم يعلّق بهوية مخفية.
       bySeller: Boolean(l && c.userId === l.userId && !c.anonymous),
       canDelete: Boolean(viewerId && (c.userId === viewerId || (l && l.userId === viewerId))),
@@ -79,18 +91,24 @@ function registerCommentRoutes(app, deps) {
     };
   }
 
-  function threadFor(l, viewerId) {
+  /** شجرة التعليقات: المثبّت أولاً، ثم «الأهم» (تفاعلات وردود) أو «الأحدث». الردود بترتيبها الزمني. */
+  function threadFor(l, viewerId, sort = 'top') {
     const list = all()
       .filter((c) => c.listingId === l.id && !c.deleted)
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     const tops = list.filter((c) => !c.parentId);
-    return tops
-      .map((c) =>
-        view(c, l, viewerId, {
-          replies: list.filter((r) => r.parentId === c.id).map((r) => view(r, l, viewerId)),
-        }),
-      )
-      .reverse(); // الأحدث أولاً
+    const repliesOf = (id) => list.filter((r) => r.parentId === id);
+    const score = (c) => reactionSummary(c).total * 2 + repliesOf(c.id).length * 3;
+    tops.sort((a, b) => {
+      const pin = Number(b.id === l.pinnedCommentId) - Number(a.id === l.pinnedCommentId);
+      if (pin) return pin;
+      if (sort === 'top') {
+        const d = score(b) - score(a);
+        if (d) return d;
+      }
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    });
+    return tops.map((c) => view(c, l, viewerId, { replies: repliesOf(c.id).map((r) => view(r, l, viewerId)) }));
   }
 
   /** عدد التعليقات وإعداداتها لعرضها مع الإعلان (يُحفظ العدد على الإعلان لسرعة القوائم). */
@@ -107,14 +125,17 @@ function registerCommentRoutes(app, deps) {
     const l = listingOf(str(req.params.id, 64), viewerId);
     if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     const deny = viewerId ? denyReason(l, viewerId) : 'LOGIN_REQUIRED';
+    const sort = req.query.sort === 'new' ? 'new' : 'top';
     res.json({
       ok: true,
+      sort,
+      reactionTypes: REACTIONS,
       mode: modeOf(l),
       modeLabel: MODE_LABELS[modeOf(l)],
       isOwner: viewerId === l.userId,
       canComment: !deny,
       denyReason: deny,
-      comments: threadFor(l, viewerId),
+      comments: threadFor(l, viewerId, sort),
       ...summaryFor(l.id),
     });
   });
@@ -136,8 +157,17 @@ function registerCommentRoutes(app, deps) {
       if (!parent || parent.listingId !== l.id || parent.deleted) {
         return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
       }
-      // الردود على مستوى واحد: الرد على رد يُضاف تحت التعليق الأصلي.
-      if (parent.parentId) parent = store.comments[parent.parentId] || parent;
+    }
+    // مثل فيسبوك: الرد على رد يُضاف تحت التعليق الأصلي مع الإشارة لصاحب الرد.
+    let replyTo = null;
+    if (parent && parent.parentId) {
+      replyTo = {
+        commentId: parent.id,
+        userId: parent.anonymous ? null : parent.userId,
+        name: parent.anonymous ? 'مستخدم مجهول' : ((store.users || {})[parent.userId] || {}).name || 'مستخدم',
+        notifyId: parent.userId,
+      };
+      parent = store.comments[parent.parentId] || parent;
     }
     const c = {
       id: rid(),
@@ -147,32 +177,107 @@ function registerCommentRoutes(app, deps) {
       text,
       anonymous: req.body && req.body.anonymous === true,
       likes: [],
+      reactions: {},
       createdAt: iso(),
     };
+    if (replyTo) c.replyTo = { commentId: replyTo.commentId, userId: replyTo.userId, name: replyTo.name };
     store.comments[c.id] = c;
     const who = c.anonymous ? 'مستخدم مجهول' : req.user.name || 'مستخدم';
     if (l.userId !== me) {
       notify({ title: `تعليق جديد على «${l.title}»`, body: `${who}: ${text.slice(0, 100)}`, audience: l.userId, kind: 'comment', ref: l.id });
     }
-    if (parent && parent.userId !== me && parent.userId !== l.userId) {
-      notify({ title: 'رد على تعليقك', body: `${who}: ${text.slice(0, 100)}`, audience: parent.userId, kind: 'comment', ref: l.id });
+    const notified = new Set([me, l.userId]);
+    for (const uid of [parent && parent.userId, replyTo && replyTo.notifyId]) {
+      if (uid && !notified.has(uid)) {
+        notified.add(uid);
+        notify({ title: 'رد على تعليقك', body: `${who}: ${text.slice(0, 100)}`, audience: uid, kind: 'comment', ref: l.id });
+      }
     }
     saveStore(store);
     res.status(201).json({ ok: true, comment: view(c, l, me), ...summaryFor(l.id) });
   });
 
-  app.post('/api/comments/:id/like', requireAppKey, requireUser, (req, res) => {
+  function reactableComment(req, res) {
     const c = store.comments[str(req.params.id, 40)];
     const me = req.user.userId;
     if (!c || c.deleted || c.hidden || !listingOf(c.listingId, me)) {
-      return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
+      res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
+      return null;
     }
-    c.likes = Array.isArray(c.likes) ? c.likes : [];
-    const i = c.likes.indexOf(me);
-    if (i >= 0) c.likes.splice(i, 1);
-    else c.likes.push(me);
+    return c;
+  }
+
+  // تفاعل بوجه تعبيري على تعليق؛ نفس النوع مرة ثانية يلغيه.
+  app.post('/api/comments/:id/react', requireAppKey, requireUser, (req, res) => {
+    const c = reactableComment(req, res);
+    if (!c) return;
+    const type = req.body && req.body.type ? String(req.body.type) : null;
+    if (type && !REACTIONS.includes(type)) return res.status(400).json({ error: 'Invalid reaction.', code: 'INVALID_INPUT' });
+    setReaction(c, req.user.userId, type);
     saveStore(store);
-    res.json({ ok: true, likes: c.likes.length, likedByMe: i < 0 });
+    const r = reactionSummary(c, req.user.userId);
+    res.json({ ok: true, reactions: { counts: r.counts, total: r.total, top: r.top }, myReaction: r.mine, likes: r.total, likedByMe: Boolean(r.mine) });
+  });
+
+  // توافق مع النسخ القديمة: زر الإعجاب يبدّل «like».
+  app.post('/api/comments/:id/like', requireAppKey, requireUser, (req, res) => {
+    const c = reactableComment(req, res);
+    if (!c) return;
+    const had = reactionSummary(c, req.user.userId).mine;
+    setReaction(c, req.user.userId, had ? null : 'like');
+    saveStore(store);
+    const r = reactionSummary(c, req.user.userId);
+    res.json({ ok: true, likes: r.total, likedByMe: Boolean(r.mine), myReaction: r.mine });
+  });
+
+  // تعديل التعليق من صاحبه.
+  app.patch('/api/comments/:id', requireAppKey, requireUser, (req, res) => {
+    const c = store.comments[str(req.params.id, 40)];
+    const me = req.user.userId;
+    if (!c || c.deleted || !listingOf(c.listingId, me)) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
+    if (c.userId !== me || c.hidden) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
+    const text = str(req.body && req.body.text, 1000).trim();
+    if (!text) return res.status(400).json({ error: 'Write a comment.', code: 'INVALID_INPUT' });
+    if (text !== c.text) {
+      c.text = text;
+      c.editedAt = iso();
+      saveStore(store);
+    }
+    res.json({ ok: true, comment: view(c, store.listings[c.listingId], me) });
+  });
+
+  // صاحب الإعلان يثبّت تعليقاً أعلى القائمة (واحد فقط).
+  app.post('/api/comments/:id/pin', requireAppKey, requireUser, (req, res) => {
+    const c = store.comments[str(req.params.id, 40)];
+    const me = req.user.userId;
+    const l = c && listingOf(c.listingId, me);
+    if (!c || c.deleted || !l) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
+    if (l.userId !== me) return res.status(403).json({ error: 'Not your listing.', code: 'FORBIDDEN' });
+    if (c.parentId || c.hidden) return res.status(400).json({ error: 'Only visible top comments can be pinned.', code: 'INVALID_INPUT' });
+    const pin = !(req.body && req.body.pinned === false);
+    l.pinnedCommentId = pin ? c.id : l.pinnedCommentId === c.id ? null : l.pinnedCommentId;
+    saveStore(store);
+    res.json({ ok: true, pinnedCommentId: l.pinnedCommentId || null });
+  });
+
+  // تفاعل بوجه تعبيري على الإعلان نفسه (مثل منشور فيسبوك).
+  app.post('/api/listings/:id/react', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const l = listingOf(str(req.params.id, 64), me);
+    if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
+    const type = req.body && req.body.type ? String(req.body.type) : null;
+    if (type && !REACTIONS.includes(type)) return res.status(400).json({ error: 'Invalid reaction.', code: 'INVALID_INPUT' });
+    const { prev, next } = setReaction(l, me, type);
+    // إشعار واحد لكل متفاعل حتى لا يتكرر مع الإلغاء وإعادة التفاعل.
+    l.notifiedReactors = Array.isArray(l.notifiedReactors) ? l.notifiedReactors : [];
+    if (!prev && next && l.userId !== me && !l.notifiedReactors.includes(me)) {
+      l.notifiedReactors = [...l.notifiedReactors, me].slice(-500);
+      const who = (store.users[me] || {}).name || 'مستخدم';
+      notify({ title: 'تفاعل جديد على إعلانك', body: `${who} تفاعل مع «${l.title}»`, audience: l.userId, kind: 'reaction', ref: l.id });
+    }
+    saveStore(store);
+    const r = reactionSummary(l, me);
+    res.json({ ok: true, reactions: { counts: r.counts, total: r.total, top: r.top }, myReaction: r.mine });
   });
 
   app.delete('/api/comments/:id', requireAppKey, requireUser, (req, res) => {
@@ -187,6 +292,7 @@ function registerCommentRoutes(app, deps) {
     c.deletedBy = me;
     // حذف تعليق يحذف ردوده.
     for (const r of all()) if (r.parentId === c.id) r.deleted = true;
+    if (l && l.pinnedCommentId === c.id) l.pinnedCommentId = null;
     saveStore(store);
     res.json({ ok: true, ...summaryFor(c.listingId) });
   });

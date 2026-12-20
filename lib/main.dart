@@ -267,6 +267,12 @@ class ListingItem {
   final int commentsCount;
   final String commentsMode;
 
+  /// التفاعلات بالوجوه التعبيرية: عدد كل نوع، والأكثر، وتفاعلي.
+  final Map<String, int> reactionCounts;
+  final List<String> reactionTop;
+  final String? myReaction;
+  int get reactionsTotal => reactionCounts.values.fold(0, (a, b) => a + b);
+
   ListingItem({
     required this.id,
     required this.title,
@@ -296,6 +302,9 @@ class ListingItem {
     this.auction,
     this.commentsCount = 0,
     this.commentsMode = 'all',
+    this.reactionCounts = const {},
+    this.reactionTop = const [],
+    this.myReaction,
   }) : bumpedAt = bumpedAt ?? DateTime.now();
 
   bool get isActive => status == 'active';
@@ -374,6 +383,15 @@ class ListingItem {
       auction: AuctionInfo.fromJson(raw['auction']),
       commentsCount: (raw['commentsCount'] as num?)?.toInt() ?? 0,
       commentsMode: raw['commentsMode']?.toString() ?? 'all',
+      reactionCounts: {
+        if (raw['reactions'] is Map && (raw['reactions'] as Map)['counts'] is Map)
+          for (final e in ((raw['reactions'] as Map)['counts'] as Map).entries)
+            e.key.toString(): (e.value as num?)?.toInt() ?? 0,
+      },
+      reactionTop: raw['reactions'] is Map && (raw['reactions'] as Map)['top'] is List
+          ? [for (final x in (raw['reactions'] as Map)['top'] as List) x.toString()]
+          : const [],
+      myReaction: raw['myReaction']?.toString(),
     );
   }
 
@@ -2446,6 +2464,22 @@ class HarajState extends ChangeNotifier {
     final data = follow ? await api.post(path, {}) : await api.delete(path);
     followingCount = (followingCount + (follow ? 1 : -1)).clamp(0, 1 << 30);
     unawaited(fetchMyProfile());
+    notifyListeners();
+    return PublicProfile.fromJson(data['profile']);
+  }
+
+  /// الصداقة: إرسال طلب (أو قبول طلب وصلني) أو إلغاء الصداقة/سحب الطلب/رفضه.
+  Future<PublicProfile?> setFriend(String userId, bool add) async {
+    _requireLiveSession();
+    final path = '/api/users/${Uri.encodeComponent(userId)}/friend';
+    final data = add ? await api.post(path, {}) : await api.delete(path);
+    notifyListeners();
+    return PublicProfile.fromJson(data['profile']);
+  }
+
+  Future<PublicProfile?> respondFriendRequest(String requestId, bool accept) async {
+    _requireLiveSession();
+    final data = await api.post('/api/friend-requests/${Uri.encodeComponent(requestId)}/respond', {'accept': accept});
     notifyListeners();
     return PublicProfile.fromJson(data['profile']);
   }
@@ -4829,10 +4863,6 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
-                if (widget.st.liveMode) ...[
-                  const SizedBox(height: 12),
-                  CommentsEntryCard(st: widget.st, item: item),
-                ],
                 if (own) ...[
                   const SizedBox(height: 18),
                   Text('إدارة إعلانك',
@@ -4915,6 +4945,11 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       ),
                     ],
                   ),
+                ],
+                // مثل منشور فيسبوك: التفاعلات والتعليقات مباشرة تحت الإعلان.
+                if (widget.st.liveMode) ...[
+                  const SizedBox(height: 16),
+                  ListingPostSection(key: ValueKey('post-${item.id}'), st: widget.st, item: item),
                 ],
               ],
             ),
