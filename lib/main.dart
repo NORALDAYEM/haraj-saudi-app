@@ -1264,6 +1264,25 @@ class HarajState extends ChangeNotifier {
   Map<String, String> profileTileImages = const {};
   double categoryIconSize = 74;
   double bannerHeight = 180;
+  // شاشة الدخول (من تطبيق الإدارة).
+  double loginFieldFontSize = 15.5;
+  double loginLabelFontSize = 13.5;
+  String loginFontWeight = 'bold';
+  Color loginFieldTextColor = const Color(0xFF0F172A);
+  Color? loginLabelColor;
+  double loginFieldRadius = 14;
+  double loginFieldHeight = 12;
+  double loginButtonHeight = 46;
+  Color? loginButtonColor;
+  double loginCardOpacity = 0.2;
+  Color? loginCardBorderColor;
+  double loginTabsWidth = 300;
+
+  FontWeight get loginWeight => switch (loginFontWeight) {
+        'normal' => FontWeight.w500,
+        'black' => FontWeight.w900,
+        _ => FontWeight.w700,
+      };
 
   static Color? _hexColor(Object? v) {
     final t = v?.toString() ?? '';
@@ -1396,6 +1415,19 @@ class HarajState extends ChangeNotifier {
       profileTileAspect = dim('profileTileAspect', profileTileAspect, 1.0, 2.4);
       categoryIconSize = dim('categoryIconSize', categoryIconSize, 56, 110);
       bannerHeight = dim('bannerHeight', bannerHeight, 120, 280);
+      loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 12, 22);
+      loginLabelFontSize = dim('loginLabelFontSize', loginLabelFontSize, 11, 18);
+      loginFieldRadius = dim('loginFieldRadius', loginFieldRadius, 4, 28);
+      loginFieldHeight = dim('loginFieldHeight', loginFieldHeight, 6, 20);
+      loginButtonHeight = dim('loginButtonHeight', loginButtonHeight, 38, 64);
+      loginCardOpacity = dim('loginCardOpacity', loginCardOpacity, 0.05, 0.7);
+      loginTabsWidth = dim('loginTabsWidth', loginTabsWidth, 220, 420);
+      final lw = look['loginFontWeight'];
+      if (lw == 'normal' || lw == 'bold' || lw == 'black') loginFontWeight = lw as String;
+      loginFieldTextColor = _hexColor(look['loginFieldTextColor']) ?? const Color(0xFF0F172A);
+      loginLabelColor = _hexColor(look['loginLabelColor']);
+      loginButtonColor = _hexColor(look['loginButtonColor']);
+      loginCardBorderColor = _hexColor(look['loginCardBorderColor']);
       if (look['navColorful'] is bool) navColorful = look['navColorful'] as bool;
       if (look['profileTileStyle'] == 'photo' || look['profileTileStyle'] == 'color') {
         profileTileStyle = look['profileTileStyle'] as String;

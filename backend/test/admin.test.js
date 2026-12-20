@@ -225,6 +225,9 @@ test('appearance and content are validated and published to the app', async () =
   const d = await (await call('PUT', '/api/admin/appearance', { navBarHeight: 64, profileAvatarRadius: 60, navColorful: false, profileTileStyle: 'photo' }, owner)).json();
   assert.equal(d.appearance.profileAvatarRadius, 60);
   assert.equal(d.appearance.navColorful, false);
+  const lg = await call('PUT', '/api/admin/appearance', { loginFieldFontSize: 17, loginFieldTextColor: '#111111', loginFontWeight: 'black' }, owner);
+  assert.equal(lg.status, 200);
+  assert.equal((await call('PUT', '/api/admin/appearance', { loginFieldTextColor: 'red' }, owner)).status, 400);
   assert.equal(pub.content.categories.length, 2);
   assert.equal(pub.content.supportWhatsapp, '+966500000000');
 });

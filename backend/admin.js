@@ -154,7 +154,22 @@ const DEFAULT_APPEARANCE = {
   profileTileImages: {},
   categoryIconSize: 74,
   bannerHeight: 180,
+  // شاشة الدخول: الخطوط والأحجام والألوان والأشكال.
+  loginFieldFontSize: 15.5,
+  loginLabelFontSize: 13.5,
+  loginFontWeight: 'bold',
+  loginFieldTextColor: '#0F172A',
+  loginLabelColor: '',
+  loginFieldRadius: 14,
+  loginFieldHeight: 12,
+  loginButtonHeight: 46,
+  loginButtonColor: '',
+  loginCardOpacity: 0.2,
+  loginCardBorderColor: '',
+  loginTabsWidth: 300,
 };
+const LOGIN_COLOR_KEYS = ['loginFieldTextColor', 'loginLabelColor', 'loginButtonColor', 'loginCardBorderColor'];
+const FONT_WEIGHTS = ['normal', 'bold', 'black'];
 const PROFILE_TILE_KEYS = ['listings', 'cosmetics', 'coins', 'purchases', 'shipping'];
 // حدود كل بُعد قابل للتعديل من الإدارة.
 const DESIGN_RANGES = {
@@ -170,6 +185,13 @@ const DESIGN_RANGES = {
   profileTileAspect: [1.0, 2.4],
   categoryIconSize: [56, 110],
   bannerHeight: [120, 280],
+  loginFieldFontSize: [12, 22],
+  loginLabelFontSize: [11, 18],
+  loginFieldRadius: [4, 28],
+  loginFieldHeight: [6, 20],
+  loginButtonHeight: [38, 64],
+  loginCardOpacity: [0.05, 0.7],
+  loginTabsWidth: [220, 420],
 };
 const BUTTON_STYLES = ['filled', 'soft', 'outlined'];
 // صور مرفوعة على السيرفر نفسه (وليست روابط خارجية).
@@ -1189,6 +1211,17 @@ function registerAdminAndRequestRoutes(app, deps) {
         if (url) imgs[k] = url;
       }
       next.profileTileImages = imgs;
+    }
+    for (const k of LOGIN_COLOR_KEYS) {
+      if (body[k] !== undefined) {
+        const v = String(body[k] || '').trim();
+        if (v && !/^#[0-9a-fA-F]{6}$/.test(v)) return res.status(400).json({ error: 'Colors must be #RRGGBB.', code: 'INVALID_CONFIG' });
+        next[k] = v.toUpperCase();
+      }
+    }
+    if (body.loginFontWeight !== undefined) {
+      if (!FONT_WEIGHTS.includes(body.loginFontWeight)) return res.status(400).json({ error: 'Invalid font weight.', code: 'INVALID_CONFIG' });
+      next.loginFontWeight = body.loginFontWeight;
     }
     for (const [k, [lo, hi]] of Object.entries(DESIGN_RANGES)) {
       if (body[k] !== undefined) {

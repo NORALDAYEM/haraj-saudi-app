@@ -195,7 +195,7 @@ class _LoginPageState extends State<LoginPage> {
                       if (widget.st.passwordLogin && !widget.st.passwordResetPending) ...[
                         Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 300),
+                            constraints: BoxConstraints(maxWidth: widget.st.loginTabsWidth),
                             child: _AuthTabs(
                               loginSelected: _usePassword,
                               onChanged: _sending
@@ -220,7 +220,11 @@ class _LoginPageState extends State<LoginPage> {
                               gradient: LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: [p.goldLight, p.gold.withValues(alpha: 0.35), p.gold],
+                                colors: [
+                                  widget.st.loginCardBorderColor ?? p.goldLight,
+                                  (widget.st.loginCardBorderColor ?? p.gold).withValues(alpha: 0.35),
+                                  widget.st.loginCardBorderColor ?? p.gold,
+                                ],
                               ),
                               boxShadow: [
                                 BoxShadow(
@@ -234,25 +238,54 @@ class _LoginPageState extends State<LoginPage> {
                             child: GlassBox(
                         radius: 24,
                         blur: 24,
-                        opacity: 0.2,
+                        opacity: widget.st.loginCardOpacity,
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                         child: Theme(
                           data: Theme.of(context).copyWith(
-                            // حقول إدخال أصغر قليلاً، وأزرار أبرز.
+                            // خطوط وأحجام وألوان شاشة الدخول كلها من تطبيق الإدارة.
+                            textTheme: Theme.of(context).textTheme.copyWith(
+                                  bodyLarge: TextStyle(
+                                    fontSize: widget.st.loginFieldFontSize,
+                                    fontWeight: widget.st.loginWeight,
+                                    color: widget.st.loginFieldTextColor,
+                                    letterSpacing: 0.2,
+                                    height: 1.3,
+                                  ),
+                                  titleMedium: TextStyle(
+                                    fontSize: widget.st.loginFieldFontSize,
+                                    fontWeight: widget.st.loginWeight,
+                                    color: widget.st.loginFieldTextColor,
+                                  ),
+                                ),
                             inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
-                                  fillColor: Colors.white.withValues(alpha: 0.9),
+                                  fillColor: Colors.white.withValues(alpha: 0.94),
                                   isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                  labelStyle: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.primaryDark),
-                                  floatingLabelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: p.primaryDark),
-                                  hintStyle: const TextStyle(fontSize: 13),
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: widget.st.loginFieldHeight),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(widget.st.loginFieldRadius)),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(widget.st.loginFieldRadius),
+                                    borderSide: BorderSide(color: p.gold.withValues(alpha: 0.45)),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(widget.st.loginFieldRadius),
+                                    borderSide: BorderSide(color: p.gold, width: 1.8),
+                                  ),
+                                  labelStyle: TextStyle(
+                                      fontSize: widget.st.loginLabelFontSize,
+                                      fontWeight: FontWeight.w800,
+                                      color: widget.st.loginLabelColor ?? p.primaryDark),
+                                  floatingLabelStyle: TextStyle(
+                                      fontSize: widget.st.loginLabelFontSize + 0.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: widget.st.loginLabelColor ?? p.primaryDark),
+                                  hintStyle: TextStyle(fontSize: widget.st.loginLabelFontSize, color: Colors.black38),
                                   prefixIconColor: p.primary,
                                 ),
                             filledButtonTheme: FilledButtonThemeData(
                               style: FilledButton.styleFrom(
-                                backgroundColor: p.primary,
+                                backgroundColor: widget.st.loginButtonColor ?? p.primary,
                                 foregroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(46),
+                                minimumSize: Size.fromHeight(widget.st.loginButtonHeight),
                                 textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
                                 elevation: 8,
                                 shadowColor: p.primary.withValues(alpha: 0.6),

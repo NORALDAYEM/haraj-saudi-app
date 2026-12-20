@@ -1646,6 +1646,15 @@ class _DesignFormState extends State<_DesignForm> {
       _Dim('categoryIconSize', 'حجم أيقونات الأقسام', 56, 110, 74),
       _Dim('bannerHeight', 'ارتفاع الإعلانات المتحركة', 120, 280, 180),
     ],
+    'شاشة الدخول': [
+      _Dim('loginFieldFontSize', 'حجم خط الكتابة في الحقول', 12, 22, 15.5),
+      _Dim('loginLabelFontSize', 'حجم عناوين الحقول', 11, 18, 13.5),
+      _Dim('loginFieldHeight', 'ارتفاع الحقول (الحشو)', 6, 20, 12),
+      _Dim('loginFieldRadius', 'استدارة الحقول', 4, 28, 14),
+      _Dim('loginButtonHeight', 'ارتفاع الأزرار', 38, 64, 46),
+      _Dim('loginCardOpacity', 'شفافية البطاقة', 0.05, 0.7, 0.2, percent: true),
+      _Dim('loginTabsWidth', 'عرض تبويبات الدخول', 220, 420, 300),
+    ],
     'عام': [
       _Dim('buttonRadius', 'استدارة الأزرار', 0, 32, 14),
       _Dim('cardRadius', 'استدارة البطاقات', 0, 36, 18),
@@ -1670,7 +1679,133 @@ class _DesignFormState extends State<_DesignForm> {
     for (final k in _tiles.keys)
       k: TextEditingController(text: asMap(widget.initial['profileTileImages'])[k]?.toString() ?? ''),
   };
+  static const _loginColors = {
+    'loginFieldTextColor': 'لون الكتابة في الحقول',
+    'loginLabelColor': 'لون عناوين الحقول',
+    'loginButtonColor': 'لون الأزرار',
+    'loginCardBorderColor': 'لون إطار البطاقة',
+  };
+  static const _swatches = [
+    '', '#0F172A', '#111827', '#065F46', '#0F766E', '#1E3A8A', '#2563EB', '#6D28D9',
+    '#BE123C', '#B45309', '#F5B942', '#FFFFFF',
+  ];
+  late final Map<String, String> _colors = {
+    for (final k in _loginColors.keys) k: widget.initial[k]?.toString() ?? '',
+  };
+  late String _weight = const ['normal', 'bold', 'black'].contains(widget.initial['loginFontWeight'])
+      ? widget.initial['loginFontWeight'].toString()
+      : 'bold';
   bool _saving = false;
+
+  Color? _hex(String v) =>
+      RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v) ? Color(int.parse('FF${v.substring(1)}', radix: 16)) : null;
+
+  Widget _loginStyleCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('سماكة الخط', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'normal', label: Text('عادي')),
+                ButtonSegment(value: 'bold', label: Text('عريض')),
+                ButtonSegment(value: 'black', label: Text('عريض جداً')),
+              ],
+              selected: {_weight},
+              onSelectionChanged: (v) => setState(() => _weight = v.first),
+            ),
+            for (final e in _loginColors.entries) ...[
+              const SizedBox(height: 12),
+              Text(e.value, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in _swatches)
+                    InkWell(
+                      onTap: () => setState(() => _colors[e.key] = c),
+                      customBorder: const CircleBorder(),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _hex(c) ?? AdminColors.surface,
+                          border: Border.all(
+                            color: _colors[e.key] == c ? AdminColors.gold : AdminColors.border,
+                            width: _colors[e.key] == c ? 3 : 1,
+                          ),
+                        ),
+                        child: c.isEmpty ? const Icon(Icons.auto_awesome_rounded, size: 14, color: AdminColors.muted) : null,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            // معاينة حقل الدخول.
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF065F46),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _hex(_colors['loginCardBorderColor']!) ?? AdminColors.gold, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: _v['loginFieldHeight']!),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(_v['loginFieldRadius']!),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('رقم الجوال',
+                            style: TextStyle(
+                                fontSize: _v['loginLabelFontSize']! - 2,
+                                fontWeight: FontWeight.w800,
+                                color: _hex(_colors['loginLabelColor']!) ?? const Color(0xFF065F46))),
+                        Text('0551234567',
+                            style: TextStyle(
+                              fontSize: _v['loginFieldFontSize'],
+                              fontWeight: switch (_weight) {
+                                'normal' => FontWeight.w500,
+                                'black' => FontWeight.w900,
+                                _ => FontWeight.w700,
+                              },
+                              color: _hex(_colors['loginFieldTextColor']!) ?? const Color(0xFF0F172A),
+                            )),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    height: _v['loginButtonHeight'],
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _hex(_colors['loginButtonColor']!) ?? const Color(0xFF10B981),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AdminColors.gold),
+                    ),
+                    child: const Text('تسجيل الدخول',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -1689,6 +1824,8 @@ class _DesignFormState extends State<_DesignForm> {
         for (final e in _v.entries) e.key: double.parse(e.value.toStringAsFixed(2)),
         'navColorful': _colorful,
         'profileTileStyle': _tileStyle,
+        ..._colors,
+        'loginFontWeight': _weight,
         'profileTileImages': {
           for (final e in _tileCtrls.entries)
             if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
@@ -1708,6 +1845,10 @@ class _DesignFormState extends State<_DesignForm> {
         }
         _colorful = true;
         _tileStyle = 'color';
+        _weight = 'bold';
+        for (final k in _colors.keys) {
+          _colors[k] = k == 'loginFieldTextColor' ? '#0F172A' : '';
+        }
       });
 
   Widget _preview() {
@@ -1795,6 +1936,7 @@ class _DesignFormState extends State<_DesignForm> {
                       onChanged: (x) => setState(() => _v[d.key] = x),
                     ),
                   ],
+                  if (g.key == 'شاشة الدخول') _loginStyleCard(),
                   if (g.key == 'الشريط السفلي')
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
