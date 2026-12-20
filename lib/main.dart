@@ -13,14 +13,15 @@ import 'core/countries.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
 import 'core/local_notify.dart';
+import 'core/startup_permissions.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
 import 'features/badges_ui.dart';
-import 'features/business/business_pages.dart';
 import 'features/home_banners.dart';
+import 'features/listings_map_page.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
@@ -1344,6 +1345,7 @@ class HarajState extends ChangeNotifier {
   double profileStatsScale = 0.9;
   String profileTileStyle = 'color';
   double profileTileAspect = 1.6;
+  int profileTileColumns = 3;
   Map<String, String> profileTileImages = const {};
   double categoryIconSize = 74;
   double bannerHeight = 180;
@@ -1496,6 +1498,7 @@ class HarajState extends ChangeNotifier {
       profileAvatarRadius = dim('profileAvatarRadius', profileAvatarRadius, 34, 72);
       profileStatsScale = dim('profileStatsScale', profileStatsScale, 0.75, 1.3);
       profileTileAspect = dim('profileTileAspect', profileTileAspect, 1.0, 2.4);
+      profileTileColumns = dim('profileTileColumns', profileTileColumns.toDouble(), 2, 4).round();
       categoryIconSize = dim('categoryIconSize', categoryIconSize, 56, 110);
       bannerHeight = dim('bannerHeight', bannerHeight, 120, 280);
       loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 12, 22);
@@ -1883,6 +1886,9 @@ class HarajState extends ChangeNotifier {
     double minIncrement = 50,
     double? buyNowPrice,
     String section = '',
+    String region = '',
+    String gov = '',
+    String district = '',
   }) async {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
@@ -1911,6 +1917,9 @@ class HarajState extends ChangeNotifier {
       'priceSar': priceSar,
       'condition': condition,
       'location': location.toJson(),
+      if (region.isNotEmpty) 'region': region,
+      if (gov.isNotEmpty) 'gov': gov,
+      if (district.isNotEmpty) 'district': district,
       if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
       'images': images,
       if (videoUrl.isNotEmpty) 'videoUrl': videoUrl,
@@ -2865,6 +2874,12 @@ class HarajState extends ChangeNotifier {
         return false;
       }
       if (verifiedOnly && !l.sellerVerified) return false;
+      if (minPrice != null && l.priceSar < minPrice!) return false;
+      if (maxPrice != null && l.priceSar > maxPrice!) return false;
+      if (nearbyKm > 0) {
+        final km = distanceKmTo(l);
+        if (km == null || km > nearbyKm) return false;
+      }
       if (useGeoFilter) {
         if (region.isNotEmpty && !geoMatches(l.region, region)) return false;
         if (gov.isNotEmpty && gov != allCities && !geoMatches(l.gov, gov)) return false;
@@ -2877,10 +2892,19 @@ class HarajState extends ChangeNotifier {
       }
       return true;
     }).toList();
-    list.sort((a, b) {
-      if (a.isFeatured != b.isFeatured) return a.isFeatured ? -1 : 1;
-      return b.bumpedAt.compareTo(a.bumpedAt);
-    });
+    switch (sortMode) {
+      case 'nearest':
+        list.sort((a, b) => (distanceKmTo(a) ?? 1e9).compareTo(distanceKmTo(b) ?? 1e9));
+      case 'priceLow':
+        list.sort((a, b) => a.priceSar.compareTo(b.priceSar));
+      case 'priceHigh':
+        list.sort((a, b) => b.priceSar.compareTo(a.priceSar));
+      default:
+        list.sort((a, b) {
+          if (a.isFeatured != b.isFeatured) return a.isFeatured ? -1 : 1;
+          return b.bumpedAt.compareTo(a.bumpedAt);
+        });
+    }
     return list;
   }
 
@@ -2952,7 +2976,40 @@ class HarajState extends ChangeNotifier {
     conditionFilter = 'الكل';
     verifiedOnly = false;
     useGeoFilter = false;
+    sortMode = 'newest';
+    minPrice = null;
+    maxPrice = null;
+    nearbyKm = 0;
     notifyListeners();
+  }
+
+  // فلتر متقدم: الترتيب، نطاق السعر، والإعلانات القريبة مني.
+  String sortMode = 'newest'; // newest | nearest | priceLow | priceHigh
+  double? minPrice, maxPrice;
+  double nearbyKm = 0; // 0 = بدون حد
+
+  int get activeFilterCount =>
+      (useGeoFilter ? 1 : 0) +
+      (conditionFilter != 'الكل' ? 1 : 0) +
+      (verifiedOnly ? 1 : 0) +
+      (sortMode != 'newest' ? 1 : 0) +
+      (minPrice != null || maxPrice != null ? 1 : 0) +
+      (nearbyKm > 0 ? 1 : 0);
+
+  void setAdvancedFilters({required String sort, double? min, double? max, required double km}) {
+    sortMode = sort;
+    minPrice = min;
+    maxPrice = max;
+    nearbyKm = km;
+    notifyListeners();
+  }
+
+  /// المسافة بالكيلومتر بين موقعي والإعلان (null إن لم يتوفر أحدهما).
+  double? distanceKmTo(ListingItem l) {
+    final me = userLocation;
+    final loc = l.location;
+    if (me == null || loc == null) return null;
+    return me.distanceTo(loc) / 1000;
   }
 
   bool addListing(
@@ -3270,6 +3327,10 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    // أذونات الخرائط والمايك والملفات والإشعارات مرة واحدة بعد التثبيت.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) requestStartupPermissions(context);
+    });
     // تحديث دوري خفيف: الإشعارات والمحادثات وحالة الطلبات.
     _poll = Timer.periodic(const Duration(seconds: 45), (_) {
       final st = widget.st;
@@ -3577,6 +3638,10 @@ class HomePage extends StatelessWidget {
     String cond = st.conditionFilter;
     bool ver = st.verifiedOnly;
     bool geoOn = st.useGeoFilter;
+    String sort = st.sortMode;
+    double km = st.nearbyKm;
+    final minCtrl = TextEditingController(text: st.minPrice?.toStringAsFixed(0) ?? '');
+    final maxCtrl = TextEditingController(text: st.maxPrice?.toStringAsFixed(0) ?? '');
 
     showModalBottomSheet(
       context: context,
@@ -3591,8 +3656,20 @@ class HomePage extends StatelessWidget {
           final dists = [HarajState.allDistricts, ...?st.geo[r]?[g]];
           if (!dists.contains(d)) d = HarajState.allDistricts;
 
+          Future<void> pickKm(double v) async {
+            if (v > 0 && st.userLocation == null) {
+              final pt = await requireLocation(ctx, st, reason: 'نحتاج موقعك لعرض الإعلانات القريبة منك.');
+              if (pt == null) return;
+            }
+            setS(() {
+              km = v;
+              if (v > 0 && sort == 'newest') sort = 'nearest';
+            });
+          }
+
           return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 28 + MediaQuery.viewInsetsOf(ctx).bottom),
+            child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3670,6 +3747,78 @@ class HomePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                 ],
+                const Text('الترتيب', style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final e in const {
+                      'newest': 'الأحدث',
+                      'nearest': 'الأقرب لي',
+                      'priceLow': 'الأقل سعراً',
+                      'priceHigh': 'الأعلى سعراً',
+                    }.entries)
+                      ChoiceChip(
+                        label: Text(e.value),
+                        selected: sort == e.key,
+                        onSelected: (_) async {
+                          if (e.key == 'nearest' && st.userLocation == null) {
+                            final pt = await requireLocation(ctx, st, reason: 'نحتاج موقعك لترتيب الإعلانات حسب القرب.');
+                            if (pt == null) return;
+                          }
+                          setS(() => sort = e.key);
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(Icons.near_me_rounded, size: 18),
+                    const SizedBox(width: 6),
+                    const Text('الإعلانات القريبة مني', style: TextStyle(fontWeight: FontWeight.w800)),
+                    const Spacer(),
+                    if (st.userLocation != null)
+                      Text(st.userLocation!.label, style: TextStyle(fontSize: 11, color: context.palette.muted)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final v in const [0.0, 5.0, 10.0, 25.0, 50.0, 100.0])
+                      ChoiceChip(
+                        label: Text(v == 0 ? 'كل المسافات' : '${v.toInt()} كم'),
+                        selected: km == v,
+                        onSelected: (_) => pickKm(v),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text('نطاق السعر (ر.س)', style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: minCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'من', isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: maxCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'إلى', isDense: true),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: cond,
                   decoration: const InputDecoration(labelText: 'الحالة'),
@@ -3701,6 +3850,13 @@ class HomePage extends StatelessWidget {
                       child: FilledButton(
                         onPressed: () {
                           st.setFilters(r, g, d, cond, ver, geoOn);
+                          double? parseNum(String v) => double.tryParse(normalizeDigits(v).trim());
+                          st.setAdvancedFilters(
+                            sort: sort,
+                            min: parseNum(minCtrl.text),
+                            max: parseNum(maxCtrl.text),
+                            km: km,
+                          );
                           Navigator.pop(ctx);
                         },
                         child: const Text('تطبيق'),
@@ -3709,6 +3865,7 @@ class HomePage extends StatelessWidget {
                   ],
                 ),
               ],
+            ),
             ),
           );
         },
@@ -3811,19 +3968,38 @@ class HomePage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        // خريطة الإعلانات بصور المنتجات.
                         InkWell(
-                          onTap: () => _openFilters(context),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st))),
                           borderRadius: BorderRadius.circular(16),
                           child: Container(
                             padding: const EdgeInsets.all(13),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.3)),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                             ),
-                            child: const Icon(Icons.tune_rounded,
-                                color: Colors.white),
+                            child: const Icon(Icons.map_rounded, color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => _openFilters(context),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Badge(
+                            isLabelVisible: st.activeFilterCount > 0,
+                            label: Text('${st.activeFilterCount}'),
+                            child: Container(
+                              padding: const EdgeInsets.all(13),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.3)),
+                              ),
+                              child: const Icon(Icons.tune_rounded,
+                                  color: Colors.white),
+                            ),
                           ),
                         ),
                       ],
@@ -3940,8 +4116,6 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
-        if (st.shows('home.partners'))
-          SliverToBoxAdapter(child: _PartnerJoinStrip(st: st)),
         if (st.shows('home.categories'))
         SliverToBoxAdapter(
           child: SizedBox(
@@ -4820,6 +4994,12 @@ class _AddListingPageState extends State<AddListingPage> {
   int auctionHours = 24;
   bool _publishing = false;
   String _stage = '';
+  // موقع الإعلان: المنطقة والمدينة والحي من قائمة دولة المستخدم.
+  late String _region = widget.st.geo.containsKey(widget.st.region)
+      ? widget.st.region
+      : (widget.st.geo.keys.isEmpty ? '' : widget.st.geo.keys.first);
+  String _city = '';
+  String _district = '';
 
   static const _conditions = ['جديد', 'مستعمل نظيف', 'مستعمل', 'يحتاج صيانة'];
   static const _durations = {6: '6 ساعات', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع'};
@@ -4867,6 +5047,10 @@ class _AddListingPageState extends State<AddListingPage> {
       showAppSnack(context, 'حدد أقل زيادة للمزايدة', error: true);
       return;
     }
+    if (st.geo.isNotEmpty && (_region.isEmpty || _city.isEmpty)) {
+      showAppSnack(context, 'اختر المنطقة والمدينة للإعلان', error: true);
+      return;
+    }
     if (st.goldCoins < _cost) {
       showAppSnack(context, 'رصيدك ${st.goldCoins} عملة ويحتاج النشر $_cost عملة. اشحن رصيدك من «حسابي».',
           error: true);
@@ -4904,6 +5088,9 @@ class _AddListingPageState extends State<AddListingPage> {
         minIncrement: increment,
         buyNowPrice: isAuction ? buyNow : null,
         section: _section,
+        region: _region,
+        gov: _city,
+        district: _district,
       );
       if (!mounted) return;
       for (final c in [titleCtrl, priceCtrl, descCtrl, buyNowCtrl]) {
@@ -4971,6 +5158,20 @@ class _AddListingPageState extends State<AddListingPage> {
                 .toList(),
             onChanged: (v) => setState(() => cond = v ?? cond),
           ),
+          if (st.geo.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _ListingGeoPicker(
+              st: st,
+              region: _region,
+              city: _city,
+              district: _district,
+              onChanged: (r, c, d) => setState(() {
+                _region = r;
+                _city = c;
+                _district = d;
+              }),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: descCtrl,
@@ -5312,54 +5513,6 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
 }
 
 
-/// خيار صغير في الرئيسية للتقديم كشريك: سائق، تاجر، معرض، مكتب عقار، فندق...
-class _PartnerJoinStrip extends StatelessWidget {
-  final HarajState st;
-  const _PartnerJoinStrip({required this.st});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
-      child: Material(
-        color: p.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            if (st.isGuest || !st.liveMode) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('سجّل الدخول برقم جوالك أولاً ثم قدّم كشريك.')),
-              );
-              return;
-            }
-            Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            child: Row(
-              children: [
-                Icon(Icons.handshake_rounded, color: p.gold, size: 22),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    st.tx('home.partnersCta', 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink),
-                  ),
-                ),
-                Text('قدّم الآن', style: TextStyle(fontSize: 12, color: p.primary, fontWeight: FontWeight.w900)),
-                Icon(Icons.chevron_left_rounded, color: p.primary, size: 18),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 
 class _HomeTopPill extends StatelessWidget {
@@ -5541,6 +5694,112 @@ class _CustomCoinsCardState extends State<_CustomCoinsCard> {
               onPressed: widget.enabled && valid ? () => widget.onBuy(coins) : null,
               icon: const Icon(Icons.shopping_cart_checkout_rounded),
               label: Text(valid ? 'شحن $coins عملة' : 'شحن'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// اختيار المنطقة والمدينة والحي للإعلان (قائمة دولة المستخدم من الإدارة)،
+/// مع إمكانية كتابة حي غير موجود في القائمة.
+class _ListingGeoPicker extends StatelessWidget {
+  final HarajState st;
+  final String region;
+  final String city;
+  final String district;
+  final void Function(String region, String city, String district) onChanged;
+  const _ListingGeoPicker({
+    required this.st,
+    required this.region,
+    required this.city,
+    required this.district,
+    required this.onChanged,
+  });
+
+  static const _other = '__other__';
+
+  Future<void> _typeDistrict(BuildContext context) async {
+    final c = TextEditingController();
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اسم الحي'),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'مثال: حي الروضة')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (v != null && v.isNotEmpty) onChanged(region, city, v.startsWith('حي ') ? v : 'حي $v');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final regions = st.geo.keys.toList();
+    final r = regions.contains(region) ? region : (regions.isEmpty ? '' : regions.first);
+    final cities = st.geo[r]?.keys.toList() ?? const <String>[];
+    final c = cities.contains(city) ? city : '';
+    final dists = c.isEmpty ? const <String>[] : (st.geo[r]?[c] ?? const <String>[]);
+    final d = district;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.place_rounded, color: p.primary, size: 20),
+                const SizedBox(width: 6),
+                Text('موقع الإعلان ${st.country.flag}', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('ar-$r'),
+              initialValue: r.isEmpty ? null : r,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'المنطقة', isDense: true),
+              items: [for (final x in regions) DropdownMenuItem(value: x, child: Text(x))],
+              onChanged: (v) => onChanged(v ?? r, '', ''),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('ac-$r-$c'),
+              initialValue: c.isEmpty ? null : c,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'المدينة', isDense: true),
+              items: [for (final x in cities) DropdownMenuItem(value: x, child: Text(x))],
+              onChanged: (v) => onChanged(r, v ?? '', ''),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('ad-$r-$c-$d'),
+              initialValue: d.isEmpty ? null : (dists.contains(d) ? d : _other),
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'الحي',
+                isDense: true,
+                helperText: d.isNotEmpty && !dists.contains(d) ? d : null,
+              ),
+              items: [
+                for (final x in dists) DropdownMenuItem(value: x, child: Text(x)),
+                const DropdownMenuItem(value: _other, child: Text('حي آخر (اكتبه)')),
+              ],
+              onChanged: c.isEmpty
+                  ? null
+                  : (v) {
+                      if (v == _other) {
+                        _typeDistrict(context);
+                      } else {
+                        onChanged(r, c, v ?? '');
+                      }
+                    },
             ),
           ],
         ),

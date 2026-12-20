@@ -493,7 +493,7 @@ class _SupportPageState extends State<SupportPage> {
                         child: Icon(waiting ? Icons.hourglass_top_rounded : Icons.support_agent_rounded,
                             color: waiting ? AdminColors.danger : AdminColors.primary),
                       ),
-                      title: Text('${t['userName']}  •  ${t['subject']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      title: Text('${t['number'] != null ? '#${t['number']}  ' : ''}${t['userName']}  •  ${t['subject']}', maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text('${last['text'] ?? ''}\n${fmtDate(t['updatedAt'])}'
                           '${(t['agentName']?.toString() ?? '').isNotEmpty ? ' • ${t['agentName']}' : ''}',
                           maxLines: 2, overflow: TextOverflow.ellipsis),

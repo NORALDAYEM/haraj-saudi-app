@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
@@ -10,14 +9,17 @@ import 'badges_ui.dart';
 import 'business/business_pages.dart';
 import 'change_phone_page.dart';
 import 'moderation/moderation_pages.dart';
-import 'support_page.dart';
+import 'support_hub_page.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
 import 'location_gate.dart';
 import 'coin_store_page.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
+import 'listings_map_page.dart';
 import 'user_profile_page.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 /// تغيير الصورة الشخصية أو الغلاف: تُرفع للسيرفر وتظهر لكل المستخدمين.
 Future<void> changeProfileImage(BuildContext context, HarajState st, {required bool cover}) async {
@@ -336,17 +338,28 @@ class ProfilePage extends StatelessWidget {
                 ),
               ),
             ),
-          SliverPadding(
+          // قوائم «حسابي» أطول ومرتبة: مسافات أوسع وعناوين واضحة وأيقونات ملونة.
+          ListTileTheme(
+            data: ListTileThemeData(
+              minVerticalPadding: 12,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              iconColor: p.primary,
+              titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.ink),
+              subtitleTextStyle: TextStyle(fontSize: 12.5, color: p.muted, height: 1.4),
+              leadingAndTrailingTextStyle: TextStyle(fontSize: 13, color: p.muted),
+            ),
+            child: SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             sliver: SliverList.list(
               children: [
                 GridView.count(
-                  crossAxisCount: 2,
+                  // مربعات صغيرة بارزة: العدد في الصف من الإدارة (الافتراضي 3).
+                  crossAxisCount: st.profileTileColumns,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: st.profileTileAspect,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: st.profileTileAspect * 2 / st.profileTileColumns,
                   children: [
                     _PhotoAction(
                       st: st,
@@ -417,27 +430,11 @@ class ProfilePage extends StatelessWidget {
                       onTap: st.logout,
                     ),
                   ),
-                const _SectionTitle('موقعي المحفوظ'),
-                if (location != null)
-                  LocationSummaryCard(point: location)
-                else
-                  Card(
-                    child: ListTile(
-                      leading: Icon(Icons.location_searching_rounded,
-                          color: p.muted),
-                      title: const Text('لم تحدد موقعك بعد'),
-                      subtitle: const Text(
-                          'الموقع مطلوب عند نشر إعلان أو طلب شراء أو شحن'),
-                    ),
-                  ),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    onPressed: () => _updateLocation(context),
-                    icon: const Icon(Icons.my_location_rounded),
-                    label: Text(location == null ? 'تحديد موقعي' : 'تحديث موقعي'),
-                  ),
+                const _SectionTitle('موقعي'),
+                _MyLocationCard(
+                  st: st,
+                  location: location,
+                  onUpdate: () => _updateLocation(context),
                 ),
                 const _SectionTitle('طلباتي'),
                 Card(
@@ -510,8 +507,8 @@ class ProfilePage extends StatelessWidget {
                         const Divider(height: 1),
                         ListTile(
                           leading: Icon(Icons.business_center_rounded, color: context.palette.gold),
-                          title: const Text('حساب الأعمال'),
-                          subtitle: const Text('سائق، معرض، تاجر، مكتب عقار، فندق أو صاحب شقق'),
+                          title: const Text('ترقية الحساب إلى حساب أعمال'),
+                          subtitle: const Text('معرض أثاث أو سيارات، سائق، تاجر، مكتب عقار، فندق — مع المستندات المطلوبة'),
                           trailing: const Icon(Icons.chevron_left_rounded),
                           onTap: () => Navigator.push(context, stateRoute(st, () => BusinessModePage(st))),
                         ),
@@ -560,9 +557,9 @@ class ProfilePage extends StatelessWidget {
                         ListTile(
                           leading: const Icon(Icons.support_agent_rounded),
                           title: const Text('الدعم الفني'),
-                          subtitle: const Text('دردشة مباشرة مع فريق الدعم'),
+                          subtitle: const Text('محادثة مباشرة، تذاكر برقم للمتابعة، اتصال وواتساب'),
                           trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => SupportHubPage(st))),
                         ),
                       ],
                       if (st.liveMode && st.passwordLogin && st.phoneVerified) ...[
@@ -613,6 +610,7 @@ class ProfilePage extends StatelessWidget {
               ],
             ),
           ),
+          ),
               ],
             ),
           ),
@@ -627,71 +625,6 @@ class _AboutTile extends StatelessWidget {
   final HarajState st;
   const _AboutTile({required this.st});
 
-  Future<void> _open(BuildContext context, Uri uri) async {
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر فتح الرابط على هذا الجهاز')));
-    }
-  }
-
-  void _showSupport(BuildContext context) {
-    final phone = st.supportPhone.replaceAll(RegExp(r'[^0-9+]'), '');
-    final wa = st.supportWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text('الدعم والمساعدة',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            ),
-            if (st.liveMode)
-              ListTile(
-                leading: const Icon(Icons.support_agent_rounded),
-                title: const Text('محادثة مع الدعم الفني'),
-                subtitle: const Text('مشاكل الشحن والدفع والإعلانات'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  Navigator.push(context, stateRoute(st, () => SupportChatPage(st)));
-                },
-              ),
-            if (phone.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.call_rounded),
-                title: const Text('اتصال بالدعم'),
-                subtitle: Text(st.supportPhone, textDirection: TextDirection.ltr),
-                onTap: () => _open(context, Uri(scheme: 'tel', path: phone)),
-              ),
-            if (wa.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.chat_rounded),
-                title: const Text('واتساب الدعم'),
-                subtitle: Text(st.supportWhatsapp, textDirection: TextDirection.ltr),
-                onTap: () => _open(context, Uri.parse('https://wa.me/$wa')),
-              ),
-            if (st.termsUrl.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: const Text('الشروط والأحكام'),
-                onTap: () => _open(context, Uri.parse(st.termsUrl)),
-              ),
-            if (phone.isEmpty && wa.isEmpty && st.termsUrl.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('لم تُضف الإدارة وسائل تواصل بعد.'),
-              ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListTile(
@@ -699,7 +632,7 @@ class _AboutTile extends StatelessWidget {
       title: const Text('الدعم والمساعدة'),
       subtitle: const Text('تواصل معنا، الشروط والأحكام'),
       trailing: const Icon(Icons.chevron_left_rounded),
-      onTap: () => _showSupport(context),
+      onTap: () => Navigator.push(context, stateRoute(st, () => SupportHubPage(st))),
     );
   }
 }
@@ -842,6 +775,110 @@ class _SectionTitle extends StatelessWidget {
           fontWeight: FontWeight.w800,
           color: context.palette.ink,
         ),
+      ),
+    );
+  }
+}
+
+
+/// خانة الموقع: خريطة مصغّرة لموقعي، العنوان والدقة ووقت التحديد،
+/// وأزرار التحديث وعرض الإعلانات القريبة على الخريطة.
+class _MyLocationCard extends StatelessWidget {
+  final HarajState st;
+  final GeoPoint? location;
+  final VoidCallback onUpdate;
+  const _MyLocationCard({required this.st, required this.location, required this.onUpdate});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final loc = location;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 140,
+            child: loc == null
+                ? Container(
+                    color: p.inputFill,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.location_searching_rounded, size: 40, color: p.muted),
+                        const SizedBox(height: 6),
+                        Text('لم تحدد موقعك بعد', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  )
+                : IgnorePointer(
+                    child: FlutterMap(
+                      options: MapOptions(initialCenter: LatLng(loc.latitude, loc.longitude), initialZoom: 14),
+                      children: [
+                        TileLayer(
+                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'sa.haraj.haraj_saudi_app',
+                        ),
+                        MarkerLayer(markers: [
+                          Marker(
+                            point: LatLng(loc.latitude, loc.longitude),
+                            width: 40,
+                            height: 40,
+                            child: Icon(Icons.location_on_rounded, color: p.danger, size: 40),
+                          ),
+                        ]),
+                      ],
+                    ),
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+            child: Row(
+              children: [
+                Icon(Icons.place_rounded, color: p.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(loc == null ? 'الموقع مطلوب عند نشر إعلان أو طلب شراء أو شحن' : loc.label,
+                          style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                      if (loc != null)
+                        Text(
+                          '${st.country.flag} ${loc.coordinatesText}'
+                          '${loc.accuracyMeters != null ? ' • دقة ${loc.accuracyMeters!.round()} م' : ''}'
+                          ' • ${formatAgo(loc.capturedAt)}',
+                          style: TextStyle(fontSize: 11.5, color: p.muted),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: onUpdate,
+                    icon: const Icon(Icons.my_location_rounded),
+                    label: Text(loc == null ? 'تحديد موقعي' : 'تحديث موقعي'),
+                  ),
+                ),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st))),
+                    icon: const Icon(Icons.map_rounded),
+                    label: const Text('الإعلانات القريبة'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

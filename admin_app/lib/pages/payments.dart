@@ -9,14 +9,20 @@ class PaymentsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canGrant = session.can('coins.grant');
     return DefaultTabController(
-      length: 2,
+      length: canGrant ? 3 : 2,
       child: Column(
         children: [
-          const TabBar(tabs: [Tab(text: 'عمليات PayPal'), Tab(text: 'سجل العملات')]),
+          TabBar(tabs: [
+            if (canGrant) const Tab(text: 'منح عملات'),
+            const Tab(text: 'عمليات PayPal'),
+            const Tab(text: 'سجل العملات'),
+          ]),
           Expanded(
             child: TabBarView(
               children: [
+                if (canGrant) _GrantCoinsForm(session: session),
                 Loader(
                   session: session,
                   load: () => session.api.get('/api/admin/orders'),
@@ -92,6 +98,102 @@ class PaymentsPage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// منح أو خصم عملات لمستخدم يُختار بالبحث التلقائي (الرقم أو الاسم).
+class _GrantCoinsForm extends StatefulWidget {
+  final AdminSession session;
+  const _GrantCoinsForm({required this.session});
+
+  @override
+  State<_GrantCoinsForm> createState() => _GrantCoinsFormState();
+}
+
+class _GrantCoinsFormState extends State<_GrantCoinsForm> {
+  Map<String, dynamic>? _user;
+  final _coins = TextEditingController();
+  final _reason = TextEditingController();
+  bool _busy = false;
+  int _pickerKey = 0;
+
+  @override
+  void dispose() {
+    _coins.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _grant(int sign) async {
+    final amount = int.tryParse(_coins.text.trim());
+    if (_user == null) return showMsg(context, 'اختر المستخدم أولاً', error: true);
+    if (amount == null || amount <= 0) return showMsg(context, 'أدخل عدد عملات صحيحاً', error: true);
+    setState(() => _busy = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.post('/api/admin/grants', {
+        'userId': _user!['userId'],
+        'coins': amount * sign,
+        'reason': _reason.text.trim(),
+      }),
+      success: sign > 0 ? 'تم منح $amount عملة لـ ${_user!['name'] ?? ''}' : 'تم خصم $amount عملة',
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (ok) {
+        _coins.clear();
+        _reason.clear();
+        _user = null;
+        _pickerKey++;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        UserPickerField(
+          key: ValueKey(_pickerKey),
+          session: widget.session,
+          label: 'ابحث عن المستخدم برقمه أو اسمه',
+          onSelected: (u) => setState(() => _user = u),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _coins,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'عدد العملات', prefixIcon: Icon(Icons.monetization_on_rounded)),
+        ),
+        const SizedBox(height: 10),
+        TextField(controller: _reason, decoration: const InputDecoration(labelText: 'السبب (يظهر في سجل المستخدم)')),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _busy ? null : () => _grant(1),
+                icon: const Icon(Icons.add_circle_rounded),
+                label: const Text('منح'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),
+                onPressed: _busy ? null : () => _grant(-1),
+                icon: const Icon(Icons.remove_circle_rounded),
+                label: const Text('خصم'),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

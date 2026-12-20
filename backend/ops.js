@@ -137,8 +137,16 @@ function registerOpsRoutes(app, deps) {
   const activeTicketOf = (userId) =>
     Object.values(store.support).find((t) => t.userId === userId && t.status !== 'closed') || null;
 
+  // رقم تذكرة قصير ومتسلسل لا يتكرر (سهل المتابعة).
+  function nextTicketNumber() {
+    store.supportSeq = Math.max(Number(store.supportSeq) || 100000, ...Object.values(store.support).map((x) => Number(x.number) || 0));
+    store.supportSeq += 1;
+    return store.supportSeq;
+  }
+
   const ticketView = (t, forAdmin) => ({
     id: t.id,
+    number: t.number || null,
     status: t.status,
     subject: t.subject,
     agentName: t.agentName || '',
@@ -195,6 +203,7 @@ function registerOpsRoutes(app, deps) {
       if (open > 200) return res.status(429).json({ error: 'Too many tickets.', code: 'LIMIT' });
       t = {
         id: rid('T'),
+        number: nextTicketNumber(),
         userId: req.user.userId,
         subject: str(req.body.subject, 80) || text.slice(0, 60),
         category: SUPPORT_CATEGORIES[req.body.category] ? req.body.category : '',
@@ -234,7 +243,8 @@ function registerOpsRoutes(app, deps) {
   function guestTicket(req, res) {
     const t = store.support[str(req.params.id, 64)];
     const token = String(req.headers['x-ticket-token'] || (req.body && req.body.token) || req.query.token || '');
-    if (!t || !t.guest || !token || t.guest.tokenHash !== sha(token)) {
+    const hashes = t && t.guest ? [t.guest.tokenHash, ...(t.guest.extraTokens || [])] : [];
+    if (!t || !t.guest || !token || !hashes.includes(sha(token))) {
       res.status(404).json({ error: 'Ticket not found.', code: 'NOT_FOUND' });
       return null;
     }
@@ -252,6 +262,7 @@ function registerOpsRoutes(app, deps) {
     const token = crypto.randomBytes(18).toString('hex');
     const t = {
       id: rid('T'),
+      number: nextTicketNumber(),
       userId: null,
       guest: { name: str(b.name, 60), phone, tokenHash: sha(token) },
       category: b.category,
@@ -263,10 +274,26 @@ function registerOpsRoutes(app, deps) {
       messages: [],
     };
     store.support[t.id] = t;
-    addMessage(t, 'system', `تم استلام بلاغك (${SUPPORT_CATEGORIES[b.category]}). احتفظ برقم التذكرة للمتابعة، وسيرد عليك أحد مشرفي الدعم قريباً.`);
+    addMessage(t, 'system', `تم استلام بلاغك (${SUPPORT_CATEGORIES[b.category]}). رقم تذكرتك ${t.number}، احتفظ به للمتابعة، وسيرد عليك أحد مشرفي الدعم قريباً.`);
     addMessage(t, 'user', text);
     saveStore(store);
     res.status(201).json({ ok: true, token, ticket: ticketView(t, false) });
+  });
+
+  // متابعة تذكرة برقمها ورقم التواصل المسجل فيها (من أي جهاز).
+  app.post('/api/support/guest/lookup', requireAppKey, (req, res) => {
+    if (guestLimited(req)) return res.status(429).json({ error: 'Too many requests.', code: 'RATE_LIMITED' });
+    const number = Number(String((req.body && req.body.number) || '').replace(/\D/g, ''));
+    const digits = String((req.body && req.body.phone) || '').replace(/\D/g, '');
+    const t = Object.values(store.support).find((x) => x.guest && Number(x.number) === number);
+    const tail = (v) => String(v || '').replace(/\D/g, '').slice(-8);
+    if (!t || digits.length < 7 || tail(t.guest.phone) !== tail(digits)) {
+      return res.status(404).json({ error: 'Ticket not found.', code: 'NOT_FOUND' });
+    }
+    const token = crypto.randomBytes(18).toString('hex');
+    t.guest.extraTokens = [...(t.guest.extraTokens || []), sha(token)].slice(-5);
+    saveStore(store);
+    res.json({ ok: true, token, ticket: ticketView(t, false) });
   });
 
   app.get('/api/support/guest/:id', requireAppKey, (req, res) => {

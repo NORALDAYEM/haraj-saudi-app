@@ -122,6 +122,8 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _text = TextEditingController();
+  final _lookNumber = TextEditingController();
+  final _lookPhone = TextEditingController();
   String? _category;
   bool _sending = false;
 
@@ -129,6 +131,8 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
   void initState() {
     super.initState();
     if (widget.st.userName.isNotEmpty && widget.st.userName != 'أحمد الشمري') _name.text = widget.st.userName;
+    // المستخدم المسجل: رقم التواصل هو رقم جواله تلقائياً.
+    if (widget.st.canSyncWithServer && widget.st.userPhone.startsWith('+')) _phone.text = widget.st.userPhone;
     _loadSaved().then((v) {
       if (mounted) setState(() => _saved = v);
     });
@@ -139,7 +143,46 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
     _name.dispose();
     _phone.dispose();
     _text.dispose();
+    _lookNumber.dispose();
+    _lookPhone.dispose();
     super.dispose();
+  }
+
+  /// متابعة تذكرة من أي جهاز برقمها ورقم التواصل المسجل فيها.
+  Future<void> _lookup() async {
+    FocusScope.of(context).unfocus();
+    final number = normalizeDigits(_lookNumber.text).replaceAll(RegExp(r'[^\d]'), '');
+    if (number.isEmpty || normalizeDigits(_lookPhone.text).replaceAll(RegExp(r'[^\d]'), '').length < 7) {
+      showAppSnack(context, 'اكتب رقم التذكرة ورقم التواصل', error: true);
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final data = await widget.st.api.post('/api/support/guest/lookup', {
+        'number': number,
+        'phone': normalizeDigits(_lookPhone.text),
+      });
+      final t = Map<String, dynamic>.from(data['ticket'] as Map);
+      final entry = {
+        'id': t['id'],
+        'number': t['number'],
+        'token': data['token'],
+        'subject': t['categoryLabel']?.toString().isNotEmpty == true ? t['categoryLabel'] : 'تذكرة دعم',
+        'at': DateTime.now().toIso8601String(),
+      };
+      final list = [entry, ..._saved.where((e) => e['id'] != entry['id'])];
+      await _saveAll(list);
+      if (!mounted) return;
+      setState(() => _saved = list);
+      await Navigator.push(context, stateRoute(widget.st, () => GuestTicketPage(widget.st, entry: entry)));
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e is ApiException && e.code == 'NOT_FOUND' ? 'لم نجد تذكرة بهذا الرقم ورقم التواصل' : friendlyError(e),
+            error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -167,6 +210,7 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
       final t = Map<String, dynamic>.from(data['ticket'] as Map);
       final entry = {
         'id': t['id'],
+        'number': t['number'],
         'token': data['token'],
         'subject': supportCategories[_category] ?? '',
         'at': DateTime.now().toIso8601String(),
@@ -228,12 +272,41 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
                 child: ListTile(
                   leading: Icon(Icons.confirmation_number_rounded, color: p.gold),
                   title: Text(e['subject']?.toString() ?? 'تذكرة دعم'),
-                  subtitle: Text('رقم التذكرة: ${e['id']}', textDirection: TextDirection.ltr, textAlign: TextAlign.end),
+                  subtitle: Text('رقم التذكرة: ${e['number'] ?? e['id']}'),
                   trailing: const Icon(Icons.chevron_left_rounded),
                   onTap: () => Navigator.push(context, stateRoute(widget.st, () => GuestTicketPage(widget.st, entry: e))),
                 ),
               ),
           ],
+          const SizedBox(height: 16),
+          Text('متابعة تذكرة برقمها', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _lookNumber,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'رقم التذكرة', prefixIcon: Icon(Icons.confirmation_number_rounded)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _lookPhone,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(labelText: 'رقم التواصل'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _sending ? null : _lookup,
+            icon: const Icon(Icons.manage_search_rounded),
+            label: const Text('متابعة الطلب'),
+          ),
           const SizedBox(height: 16),
           Text('بلاغ جديد', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
           const SizedBox(height: 8),
@@ -367,7 +440,7 @@ class _GuestTicketPageState extends State<GuestTicketPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   color: (status == 'closed' ? p.muted : p.gold).withValues(alpha: 0.14),
-                  child: Text('رقم التذكرة: ${widget.entry['id']} • $statusText',
+                  child: Text('رقم التذكرة: ${t['number'] ?? widget.entry['number'] ?? widget.entry['id']} • $statusText',
                       style: TextStyle(fontWeight: FontWeight.w700, color: p.ink, fontSize: 12.5)),
                 ),
                 Expanded(

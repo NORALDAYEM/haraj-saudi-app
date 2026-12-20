@@ -153,7 +153,7 @@ class _LoginPageState extends State<LoginPage> {
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 56, 20, 20),
+                padding: const EdgeInsets.all(20),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Column(
@@ -450,28 +450,46 @@ class _LoginPageState extends State<LoginPage> {
                                   icon: const Icon(Icons.admin_panel_settings_rounded),
                                   label: const Text('دخول المشرفين'),
                                 ),
-                              if (widget.st.shows('login.guest') && widget.st.allowGuest)
-                                Center(
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: p.goldLight,
-                                      backgroundColor: Colors.black.withValues(alpha: 0.25),
-                                      side: BorderSide(color: p.gold, width: 1.2),
-                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                      minimumSize: const Size(0, 36),
-                                      shape: const StadiumBorder(),
-                                      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                                    ),
-                                    onPressed: _sending ? null : widget.st.loginAsGuest,
-                                    icon: const Icon(Icons.travel_explore_rounded, size: 17),
-                                    label: Text(widget.st.tx('login.guest', 'تصفح كزائر')),
-                                  ),
-                                ),
                             ],
                           ),
                         ),
                         ),
                       ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      // خيارات سفلية بأيقونات دائرية بارزة وتحت كل أيقونة اسم صغير.
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              if (widget.st.shows('login.guest') && widget.st.allowGuest)
+                                _LoginQuickAction(
+                                  icon: Icons.travel_explore_rounded,
+                                  label: widget.st.tx('login.guest', 'دخول الزائر'),
+                                  onTap: _sending ? null : widget.st.loginAsGuest,
+                                ),
+                              _LoginQuickAction(
+                                icon: Icons.support_agent_rounded,
+                                label: 'الدعم الفني',
+                                onTap: () => Navigator.push(
+                                    context, stateRoute(widget.st, () => GuestSupportPage(widget.st))),
+                              ),
+                              _LoginQuickAction(
+                                icon: Icons.business_center_rounded,
+                                label: 'حساب أعمال',
+                                onTap: () {
+                                  // حساب الأعمال ترقية لحساب مستخدم: ينشئ حسابه أولاً ثم يقدّم من «حسابي».
+                                  widget.st.cancelPasswordReset();
+                                  setState(() => _usePassword = false);
+                                  showAppSnack(context,
+                                      'أنشئ حسابك أولاً، ثم اختر «ترقية الحساب إلى حساب أعمال» من «حسابي» وأرفق المستندات');
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -481,16 +499,58 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
-          SafeArea(
-            child: Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: SupportHeadsetButton(widget.st),
-              ),
-            ),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+/// زر دائري صغير بارز وتحته اسم صغير (أسفل شاشة الدخول).
+class _LoginQuickAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  const _LoginQuickAction({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(40),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [p.primaryLight, p.primary, p.primaryDark],
+                ),
+                border: Border.all(color: p.gold, width: 1.6),
+                boxShadow: [
+                  BoxShadow(color: p.gold.withValues(alpha: 0.35), blurRadius: 12),
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
+                ],
+              ),
+              child: Icon(icon, color: Colors.white, size: 26),
+            ),
+            const SizedBox(height: 5),
+            Text(label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                )),
+          ],
+        ),
       ),
     );
   }

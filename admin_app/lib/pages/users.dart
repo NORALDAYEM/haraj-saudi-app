@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -22,8 +24,11 @@ class _UsersPageState extends State<UsersPage> {
   @override
   void dispose() {
     _search.dispose();
+    _typing?.cancel();
     super.dispose();
   }
+
+  Timer? _typing;
 
   void _apply() {
     setState(() => _q = _search.text.trim());
@@ -44,6 +49,11 @@ class _UsersPageState extends State<UsersPage> {
                   controller: _search,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _apply(),
+                  // بحث تلقائي أثناء الكتابة (بداية الرقم أو الاسم).
+                  onChanged: (_) {
+                    _typing?.cancel();
+                    _typing = Timer(const Duration(milliseconds: 350), _apply);
+                  },
                   decoration: InputDecoration(
                     hintText: 'بحث بالجوال أو الاسم أو المعرّف',
                     prefixIcon: const Icon(Icons.search_rounded),
