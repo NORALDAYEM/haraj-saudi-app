@@ -131,6 +131,8 @@ class AdminApi {
         return 'هذا الحساب الإداري معطّل.';
       case 'ADMIN_NOT_CONFIGURED':
         return 'لا يوجد حساب مسؤول بعد — أنشئ حساب المالك الآن.';
+      case 'TOP_ADMIN_USE_ADMIN_APP':
+        return 'حسابات الإدارة العليا تدخل من تطبيق الإدارة فقط.';
       case 'SETUP_DONE':
         return 'تم إنشاء حساب المالك مسبقاً. سجّل الدخول.';
       case 'FORBIDDEN':

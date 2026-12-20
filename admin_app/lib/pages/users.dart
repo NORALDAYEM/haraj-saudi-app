@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
 
@@ -264,6 +265,25 @@ class _UserSheetState extends State<UserSheet> {
             ),
             const SectionHeader('الجهاز والموقع'),
             _DeviceCard(user: u),
+            if (s.can('admins.manage')) ...[
+              const SectionHeader('الإشراف'),
+              if (u['moderator'] is Map)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Pill('مشرف: ${(u['moderator'] as Map)['title'] ?? ''}', color: AdminColors.gold),
+                ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final changed = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(builder: (_) => ModeratorEditPage(session: s, user: u)),
+                  );
+                  if (changed == true && context.mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Icons.shield_rounded),
+                label: Text(u['moderator'] is Map ? 'تعديل صلاحيات المشرف' : 'ترقية لمشرف (يدخل بنفس حسابه)'),
+              ),
+            ],
             if (s.can('users.ban')) ...[
               const SizedBox(height: 14),
               FilledButton.icon(
@@ -441,6 +461,228 @@ class _DeviceCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// ترقية مستخدم عادي لمشرف: يدخل من تطبيق المستخدمين بنفس حسابه وتظهر له الصلاحيات الممنوحة فقط.
+class ModeratorEditPage extends StatefulWidget {
+  final AdminSession session;
+  final Map<String, dynamic> user;
+  const ModeratorEditPage({super.key, required this.session, required this.user});
+
+  @override
+  State<ModeratorEditPage> createState() => _ModeratorEditPageState();
+}
+
+class _ModeratorEditPageState extends State<ModeratorEditPage> {
+  static const _presets = {
+    'مشرف دعم': ['support.chat', 'users.view', 'requests.view'],
+    'مشرف محتوى': ['listings.manage', 'reports.manage', 'users.view', 'users.ban'],
+    'مراجع توثيق': ['kyc.review', 'partners.manage', 'users.view'],
+  };
+
+  List<Map<String, dynamic>> _grantable = const [];
+  late final Set<String> _perms = {
+    ...(((widget.user['moderator'] as Map?)?['permissions'] as List?) ?? const []).map((e) => e.toString()),
+  };
+  late final TextEditingController _title =
+      TextEditingController(text: (widget.user['moderator'] as Map?)?['title']?.toString() ?? 'مشرف');
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/moderators'));
+      if (!mounted) return;
+      setState(() => _grantable = (d['grantable'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList());
+    } catch (e) {
+      if (mounted) setState(() => _error = adminError(e));
+    }
+  }
+
+  Future<void> _save({bool remove = false}) async {
+    if (!remove && _perms.isEmpty) {
+      showMsg(context, 'اختر صلاحية واحدة على الأقل', error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    final id = widget.user['userId'];
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.put(
+        '/api/admin/users/$id/moderator',
+        remove ? {'active': false} : {'title': _title.text.trim(), 'permissions': _perms.toList()},
+      ),
+      success: remove ? 'تم إلغاء الإشراف' : 'تم حفظ صلاحيات المشرف',
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMod = widget.user['moderator'] is Map;
+    return Scaffold(
+      appBar: AppBar(title: Text('مشرف: ${widget.user['name'] ?? ''}')),
+      body: _grantable.isEmpty
+          ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text(
+                  'يدخل المشرف من تطبيق المستخدمين بنفس رقمه وكلمة مروره، وتظهر له «لوحة الإشراف» بالصلاحيات المختارة فقط. '
+                  'صلاحيات الإدارة العليا (الإعدادات، المظهر، المسؤولون، العملات، المدفوعات، السجل) لا تُمنح للمشرفين.',
+                  style: TextStyle(color: AdminColors.muted, height: 1.6),
+                ),
+                const SizedBox(height: 14),
+                TextField(controller: _title, decoration: const InputDecoration(labelText: 'المسمى (يظهر للمشرف)')),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final pr in _presets.entries)
+                      ActionChip(
+                        label: Text(pr.key),
+                        onPressed: () => setState(() {
+                          _title.text = pr.key;
+                          _perms
+                            ..clear()
+                            ..addAll(pr.value.where((k) => _grantable.any((g) => g['key'] == k)));
+                        }),
+                      ),
+                  ],
+                ),
+                const SectionHeader('الصلاحيات'),
+                for (final g in _grantable)
+                  CheckboxListTile(
+                    value: _perms.contains(g['key']),
+                    title: Text(g['label']?.toString() ?? g['key'].toString()),
+                    onChanged: (v) => setState(() => v == true ? _perms.add(g['key'].toString()) : _perms.remove(g['key'])),
+                  ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _busy ? null : () => _save(),
+                  icon: const Icon(Icons.save_rounded),
+                  label: Text(isMod ? 'حفظ التعديلات' : 'ترقية لمشرف'),
+                ),
+                if (isMod) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),
+                    onPressed: _busy ? null : () => _save(remove: true),
+                    icon: const Icon(Icons.remove_moderator_rounded),
+                    label: const Text('إلغاء الإشراف'),
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+/// طلبات تغيير الأسماء: لا يتغير اسم أي مستخدم إلا بعد الموافقة هنا.
+class NameRequestsPage extends StatelessWidget {
+  final AdminSession session;
+  const NameRequestsPage({super.key, required this.session});
+
+  Future<void> _decide(BuildContext context, Map<String, dynamic> r, bool approve, VoidCallback reload) async {
+    String note = '';
+    if (!approve) {
+      final ctrl = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('رفض الاسم'),
+          content: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'السبب (يصل للمستخدم)')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفض')),
+          ],
+        ),
+      );
+      note = ctrl.text.trim();
+      ctrl.dispose();
+      if (ok != true || !context.mounted) return;
+    }
+    final done = await runAction(
+      context,
+      session,
+      () => session.api.post('/api/admin/users/${r['userId']}/name-request', {'approve': approve, 'note': note}),
+      success: approve ? 'تم اعتماد الاسم' : 'تم رفض الاسم واسترداد الرسوم',
+    );
+    if (done) reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/name-requests'),
+      builder: (context, d, reload) {
+        final list = asMapList(d['requests']);
+        if (list.isEmpty) return const EmptyView('لا توجد طلبات تغيير أسماء', icon: Icons.badge_outlined);
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: list.length,
+          itemBuilder: (_, i) {
+            final r = list[i];
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('«${r['currentName']}» ← «${r['name']}»',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    const SizedBox(height: 4),
+                    Text('${r['phone'] ?? ''}  •  ${fmtDate(r['at'])}', textDirection: TextDirection.ltr,
+                        style: const TextStyle(color: AdminColors.muted)),
+                    if ((r['fee'] as num? ?? 0) > 0) Text('الرسوم المدفوعة: ${r['fee']} قطعة', style: const TextStyle(color: AdminColors.gold)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => _decide(context, r, true, reload),
+                            child: const Text('اعتماد'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),
+                            onPressed: () => _decide(context, r, false, reload),
+                            child: const Text('رفض'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

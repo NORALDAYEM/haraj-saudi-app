@@ -11,7 +11,52 @@ const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras } = deps;
-  const { requireUser, optionalUser, notify, adminWithPerm, spend, ledgerFor } = adminApi;
+  const { requireUser, optionalUser, notify, adminWithPerm, spend, ledgerFor, requirePerm, audit } = adminApi;
+
+  function refund(userId, coins, reason) {
+    store.grants.push({
+      id: 'g' + crypto.randomBytes(8).toString('hex'),
+      type: 'REFUND',
+      source: 'app',
+      userId,
+      coins: Math.abs(Number(coins) || 0),
+      reason,
+      recordedAt: new Date().toISOString(),
+    });
+  }
+
+  // ── طلبات تغيير الاسم: تعتمدها الإدارة أو المشرفون المخوّلون ──
+  app.get('/api/admin/name-requests', requirePerm('users.ban'), (req, res) => {
+    const list = Object.values(store.users)
+      .filter((u) => u.nameRequest && u.nameRequest.status === 'pending')
+      .sort((a, b) => String(a.nameRequest.at).localeCompare(String(b.nameRequest.at)))
+      .map((u) => ({ userId: u.userId, currentName: u.name || '', phone: u.phone, avatarUrl: u.avatarUrl || '', ...u.nameRequest }));
+    res.json({ ok: true, requests: list });
+  });
+
+  app.post('/api/admin/users/:userId/name-request', requirePerm('users.ban'), (req, res) => {
+    const u = store.users[str(req.params.userId, 64)];
+    if (!u || !u.nameRequest || u.nameRequest.status !== 'pending') {
+      return res.status(404).json({ error: 'No pending name request.', code: 'NOT_FOUND' });
+    }
+    const approve = req.body && req.body.approve === true;
+    const note = str(req.body && req.body.note, 200);
+    const r = u.nameRequest;
+    if (approve) {
+      u.name = r.name;
+      for (const l of Object.values(store.listings || {})) {
+        if (l.userId === u.userId) l.sellerName = u.name;
+      }
+      notify({ title: 'تم اعتماد اسمك الجديد ✅', body: `أصبح اسمك «${u.name}»`, audience: u.userId, kind: 'profile' });
+    } else {
+      if (r.fee > 0) refund(u.userId, r.fee, 'استرداد رسوم تغيير الاسم المرفوض');
+      notify({ title: 'لم يُعتمد تغيير الاسم', body: note || `تم رفض الاسم «${r.name}»`, audience: u.userId, kind: 'profile' });
+    }
+    u.nameRequest = { ...r, status: approve ? 'approved' : 'rejected', note, reviewedAt: new Date().toISOString(), reviewedBy: req.admin.username };
+    audit(req, approve ? 'name.approve' : 'name.reject', { userId: u.userId, name: r.name });
+    saveStore(store);
+    res.json({ ok: true });
+  });
 
   // ── مشاركة الموقع المباشر (يفعّلها المستخدم بنفسه، تظهر للإدارة فقط) ──
   app.post('/api/me/location', requireAppKey, requireUser, (req, res) => {
@@ -170,8 +215,16 @@ function registerSocialRoutes(app, deps) {
       ...(badges ? { badges: badges.badgesOf(uid), ...badges.profileTier(uid) } : {}),
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
+      online: isOnline(u),
+      hideOnline: viewerId === uid ? Boolean(u.hideOnline) : undefined,
+      pendingName: viewerId === uid && u.nameRequest && u.nameRequest.status === 'pending' ? u.nameRequest.name : undefined,
       phone: canSeePhone(u, viewerId) ? u.phone : undefined,
     };
+  }
+
+  /** متصل الآن (ما لم يُخفِ المستخدم حالة اتصاله). */
+  function isOnline(u) {
+    return Boolean(u && !u.hideOnline && u.lastSeenAt && Date.now() - Date.parse(u.lastSeenAt) <= 3 * 60 * 1000);
   }
 
   function miniView(uid) {
@@ -186,6 +239,7 @@ function registerSocialRoutes(app, deps) {
       tier: t.tier || 0,
       staff: Boolean(t.staff),
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
+      online: isOnline(u),
     };
   }
 
@@ -207,10 +261,16 @@ function registerSocialRoutes(app, deps) {
     if (body.name !== undefined) {
       const name = str(body.name, 40);
       if (name.length < 2) return res.status(400).json({ error: 'Name is too short.', code: 'INVALID_INPUT' });
-      // تغيير الاسم قد يكون بالعملات الذهبية حسب إعداد الإدارة (أول اسم مجاني).
-      const fee = Number((store.pricingRules || {}).nameChangeCostCoins) || 0;
-      if (u.name && name !== u.name && fee > 0) {
-        if (!spend(u.userId, fee, 'تغيير الاسم', u.userId)) {
+      if (!u.name) {
+        // أول اسم عند التسجيل يُعتمد مباشرة.
+        u.name = name;
+      } else if (name !== u.name) {
+        // تغيير الاسم لا يُعتمد إلا بموافقة الإدارة، وقد يكون بالعملات (تُسترد عند الرفض).
+        if (u.nameRequest && u.nameRequest.status === 'pending' && u.nameRequest.fee > 0) {
+          refund(u.userId, u.nameRequest.fee, 'استرداد طلب تغيير اسم سابق');
+        }
+        const fee = Number((store.pricingRules || {}).nameChangeCostCoins) || 0;
+        if (fee > 0 && !spend(u.userId, fee, 'طلب تغيير الاسم', u.userId)) {
           return res.status(402).json({
             error: 'Not enough coins.',
             code: 'INSUFFICIENT_COINS',
@@ -218,9 +278,10 @@ function registerSocialRoutes(app, deps) {
             balance: ledgerFor(u.userId).balance,
           });
         }
+        u.nameRequest = { name, fee, status: 'pending', at: new Date().toISOString() };
       }
-      u.name = name;
     }
+    if (body.hideOnline !== undefined) u.hideOnline = body.hideOnline === true;
     if (body.bio !== undefined) u.bio = str(body.bio, 300);
     if (body.city !== undefined) u.city = str(body.city, 60);
     for (const key of ['avatarUrl', 'coverUrl']) {
@@ -236,6 +297,23 @@ function registerSocialRoutes(app, deps) {
     u.updatedAt = new Date().toISOString();
     saveStore(store);
     res.json({ ok: true, profile: profileView(req.user.userId, req.user.userId) });
+  });
+
+  // الأصدقاء: من أتابعهم ومن يتابعونني، المتصلون أولاً.
+  app.get('/api/me/friends', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const following = new Set(followingOf(me));
+    const followers = new Set(followersOf(me));
+    const ids = [...new Set([...following, ...followers])];
+    const friends = ids
+      .map((id) => {
+        const v = miniView(id);
+        if (!v) return null;
+        return { ...v, iFollow: following.has(id), followsMe: followers.has(id), mutual: following.has(id) && followers.has(id) };
+      })
+      .filter(Boolean)
+      .sort((a, b) => Number(b.online) - Number(a.online) || Number(b.mutual) - Number(a.mutual) || a.name.localeCompare(b.name));
+    res.json({ ok: true, friends, online: friends.filter((f) => f.online).length });
   });
 
   app.get('/api/users/:id', requireAppKey, (req, res) => {

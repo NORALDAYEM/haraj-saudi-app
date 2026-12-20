@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
 import 'badges_ui.dart';
+import 'business/business_pages.dart';
+import 'moderation/moderation_pages.dart';
 import 'support_page.dart';
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
@@ -138,7 +140,20 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(controller: nameCtrl, maxLength: 40, decoration: const InputDecoration(labelText: 'الاسم')),
+          TextField(
+            controller: nameCtrl,
+            maxLength: 40,
+            decoration: InputDecoration(
+              labelText: 'الاسم',
+              helperText: st.liveMode ? 'تغيير الاسم لا يُعتمد إلا بعد موافقة الإدارة' : null,
+            ),
+          ),
+          if (st.pendingName != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('بانتظار الموافقة: «${st.pendingName}»',
+                  style: TextStyle(color: ctx.palette.gold, fontWeight: FontWeight.w700)),
+            ),
           TextField(
             controller: bioCtrl,
             maxLength: 300,
@@ -154,14 +169,21 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
       ],
     ),
   );
-  final name = nameCtrl.text;
+  final name = nameCtrl.text.trim();
   final bio = bioCtrl.text;
   nameCtrl.dispose();
   bioCtrl.dispose();
   if (ok != true || !context.mounted) return;
+  final nameChanged = name != st.userName.trim();
   try {
-    await st.updateMyProfile(name: name, bio: bio);
-    if (context.mounted) showAppSnack(context, 'تم حفظ ملفك الشخصي');
+    await st.updateMyProfile(name: nameChanged ? name : null, bio: bio);
+    if (context.mounted) {
+      showAppSnack(
+          context,
+          nameChanged && st.liveMode
+              ? 'تم إرسال طلب تغيير الاسم للإدارة، وسيصلك إشعار بعد المراجعة'
+              : 'تم حفظ ملفك الشخصي');
+    }
   } catch (e) {
     if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
   }
@@ -197,11 +219,32 @@ class ProfilePage extends StatelessWidget {
     final openPurchases = st.purchaseRequests.where((r) => r.isOpen).length;
     final openShipping = st.shippingRequests.where((r) => r.isOpen).length;
     final location = st.userLocation;
+    void onBadge(BadgeInfo b) => showBadgeDetails(context, b, onToggleHidden: (hidden) async {
+          try {
+            await st.setBadgeHidden(b.id, hidden);
+          } catch (e) {
+            if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+          }
+        });
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
+      // الجزء العلوي ثابت (الغلاف والاسم والإحصاءات)، والتصفح أسفله فقط.
+      body: Column(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+              border: Border(bottom: BorderSide(color: p.gold.withValues(alpha: 0.55), width: 1.4)),
+              boxShadow: [
+                BoxShadow(color: p.primaryDark.withValues(alpha: 0.18), blurRadius: 22, offset: const Offset(0, 8)),
+              ],
+            ),
             child: ProfileHero(
+              compact: true,
+              showBadges: false,
+              bought: st.purchaseRequests.where((r) => r.status == PurchaseStatus.accepted).length,
+              onSold: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
+              onBought: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
               name: st.isGuest ? 'زائر' : st.userName,
               avatar: st.avatarSource,
               cover: st.coverSource,
@@ -218,13 +261,7 @@ class ProfilePage extends StatelessWidget {
               staff: st.myStaff,
               cosmetics: st.myCosmetics,
               badges: st.myBadges,
-              onBadgeTap: (b) => showBadgeDetails(context, b, onToggleHidden: (hidden) async {
-                try {
-                  await st.setBadgeHidden(b.id, hidden);
-                } catch (e) {
-                  if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
-                }
-              }),
+              onBadgeTap: onBadge,
               onFollowers: st.verifiedUserId == null
                   ? null
                   : () => Navigator.push(context,
@@ -233,16 +270,53 @@ class ProfilePage extends StatelessWidget {
                   ? null
                   : () => Navigator.push(context,
                       stateRoute(st, () => FollowListPage(st, userId: st.verifiedUserId!, followers: false))),
-              actions: [
-                if (!st.isGuest)
-                  FilledButton.tonalIcon(
-                    onPressed: () => editProfileInfo(context, st),
-                    icon: const Icon(Icons.edit_rounded, size: 18),
-                    label: const Text('تعديل'),
-                  ),
-              ],
             ),
           ),
+          Expanded(
+            child: CustomScrollView(
+              slivers: [
+          if (st.myBadges.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Icon(Icons.military_tech_rounded, color: p.gold, size: 20),
+                          const SizedBox(width: 6),
+                          Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                        ],
+                      ),
+                    ),
+                    BadgesStrip(badges: st.myBadges, onTap: onBadge, showHidden: true),
+                  ],
+                ),
+              ),
+            ),
+          if (st.pendingName != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: p.gold.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.hourglass_top_rounded, color: p.gold, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('طلب تغيير الاسم إلى «${st.pendingName}» بانتظار موافقة الإدارة')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             sliver: SliverList.list(
@@ -401,6 +475,24 @@ class ProfilePage extends StatelessWidget {
                       if (st.liveMode && !st.isGuest) ...[
                         const Divider(height: 1),
                         ListTile(
+                          leading: Icon(Icons.business_center_rounded, color: context.palette.gold),
+                          title: const Text('حساب الأعمال'),
+                          subtitle: const Text('سائق، معرض، تاجر، مكتب عقار، فندق أو صاحب شقق'),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () => Navigator.push(context, stateRoute(st, () => BusinessModePage(st))),
+                        ),
+                        if (st.isModerator) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: Icon(Icons.shield_rounded, color: context.palette.gold),
+                            title: const Text('لوحة الإشراف'),
+                            subtitle: Text(st.moderator?['title']?.toString() ?? 'مشرف'),
+                            trailing: const Icon(Icons.chevron_left_rounded),
+                            onTap: () => Navigator.push(context, stateRoute(st, () => ModeratorHubPage(st))),
+                          ),
+                        ],
+                        const Divider(height: 1),
+                        ListTile(
                           leading: const Icon(Icons.phone_locked_rounded),
                           title: const Text('من يرى رقم جوالي'),
                           subtitle: Text(phoneVisibilityLabel(st.phoneVisibility)),
@@ -476,6 +568,9 @@ class ProfilePage extends StatelessWidget {
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
               ],
             ),
           ),

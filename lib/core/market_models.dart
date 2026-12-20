@@ -110,6 +110,9 @@ class ChatThread {
   final int unread;
   final bool listingActive;
   final String listingStatus;
+  final String otherId;
+  final String otherAvatar;
+  final bool otherOnline;
 
   /// جارية: الإعلان ما زال معروضاً ونشاط خلال آخر 30 يوماً.
   bool get isOngoing =>
@@ -128,6 +131,9 @@ class ChatThread {
     required this.unread,
     this.listingActive = true,
     this.listingStatus = 'active',
+    this.otherId = '',
+    this.otherAvatar = '',
+    this.otherOnline = false,
   });
 
   static ChatThread? fromJson(Object? raw) {
@@ -148,6 +154,9 @@ class ChatThread {
       unread: (raw['unread'] as num?)?.toInt() ?? 0,
       listingActive: raw['listingActive'] != false,
       listingStatus: raw['listingStatus']?.toString() ?? 'active',
+      otherId: raw['otherId']?.toString() ?? '',
+      otherAvatar: raw['otherAvatar']?.toString() ?? '',
+      otherOnline: raw['otherOnline'] == true,
     );
   }
 }

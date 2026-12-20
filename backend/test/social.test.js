@@ -71,7 +71,9 @@ test('profiles: edit name, bio, avatar and cover', async () => {
     a.token,
   );
   assert.equal(ok.status, 200);
-  assert.equal(ok.data.profile.name, 'سلمان العتيبي');
+  // تغيير الاسم ينتظر موافقة الإدارة.
+  assert.equal(ok.data.profile.name, 'سلمان');
+  assert.equal(ok.data.profile.pendingName, 'سلمان العتيبي');
   assert.equal(ok.data.profile.isMe, true);
   const pub = await call('GET', `/api/users/${a.userId}`);
   assert.equal(pub.data.profile.bio, 'معارض سيارات');
@@ -235,4 +237,20 @@ test('voice notes upload: m4a only', async () => {
   assert.match(ok.url, /\/api\/media\/[a-f0-9]{32}$/);
   const res = await fetch(`${base}/api/media/${ok.id}`);
   assert.equal(res.headers.get('content-type'), 'audio/mp4');
+});
+
+test('friends list shows who is online and users can hide their online status', async () => {
+  // b يتابع a من الاختبار السابق؛ a يتابع b هنا.
+  await call('POST', `/api/users/${b.userId}/follow`, {}, a.token);
+  await call('GET', '/api/me/profile', undefined, b.token); // نشاط حديث لـ b
+  const fr = await call('GET', '/api/me/friends', undefined, a.token);
+  assert.equal(fr.status, 200);
+  const nb = fr.data.friends.find((f) => f.id === b.userId);
+  assert.equal(nb.online, true);
+  assert.equal(nb.mutual, true);
+  const hide = await call('PATCH', '/api/me/profile', { hideOnline: true }, b.token);
+  assert.equal(hide.data.profile.hideOnline, true);
+  const fr2 = await call('GET', '/api/me/friends', undefined, a.token);
+  assert.equal(fr2.data.friends.find((f) => f.id === b.userId).online, false);
+  await call('PATCH', '/api/me/profile', { hideOnline: false }, b.token);
 });

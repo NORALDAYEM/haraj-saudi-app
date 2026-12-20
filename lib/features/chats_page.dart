@@ -8,6 +8,7 @@ import 'chat_media.dart';
 import 'location_gate.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
+import 'user_profile_page.dart';
 
 String _clock(DateTime t) {
   final now = DateTime.now();
@@ -108,6 +109,8 @@ class _ChatsPageState extends State<ChatsPage> {
                     height: 56,
                   ),
                 ),
+                if (c.otherOnline)
+                  const PositionedDirectional(top: -3, start: -3, child: OnlineDot(size: 14)),
                 PositionedDirectional(
                   bottom: -4,
                   end: -4,
@@ -193,23 +196,51 @@ class _ChatsPageState extends State<ChatsPage> {
     }
     final ongoing = st.chats.where((c) => c.isOngoing).toList();
     final old = st.chats.where((c) => !c.isOngoing).toList();
-    final unreadOngoing = ongoing.fold<int>(0, (s, c) => s + c.unread);
+    final unread = st.chats.fold<int>(0, (s, c) => s + c.unread);
+    final p = context.palette;
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('الرسائل'),
+          actions: [
+            // إظهار/إخفاء حالة الاتصال (النقطة الخضراء) عن الآخرين.
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ActionChip(
+                avatar: st.hideOnline
+                    ? Icon(Icons.visibility_off_rounded, size: 16, color: p.muted)
+                    : const OnlineDot(size: 10),
+                label: Text(st.hideOnline ? 'مخفي' : 'متصل', style: const TextStyle(fontSize: 12)),
+                onPressed: () async {
+                  try {
+                    await st.setHideOnline(!st.hideOnline);
+                    if (context.mounted) {
+                      showAppSnack(context, st.hideOnline ? 'حالة اتصالك مخفية الآن' : 'يظهر للآخرين أنك متصل');
+                    }
+                  } catch (e) {
+                    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+                  }
+                },
+              ),
+            ),
+          ],
           bottom: TabBar(
             tabs: [
-              Tab(text: unreadOngoing > 0 ? 'الجارية ($unreadOngoing)' : 'الجارية (${ongoing.length})'),
-              Tab(text: 'السابقة (${old.length})'),
+              Tab(text: unread > 0 ? 'الرسائل ($unread)' : 'الرسائل'),
+              const Tab(text: 'الأصدقاء'),
             ],
           ),
         ),
         body: TabBarView(
           children: [
-            _list(context, ongoing, 'لا توجد محادثات جارية\nابدأ من زر «مراسلة البائع» في أي إعلان'),
-            _list(context, old, 'لا توجد محادثات سابقة'),
+            _MessagesTab(
+              ongoing: (empty) => _list(context, ongoing, empty),
+              old: (empty) => _list(context, old, empty),
+              ongoingCount: ongoing.length,
+              oldCount: old.length,
+            ),
+            FriendsTab(st),
           ],
         ),
       ),
@@ -584,6 +615,210 @@ class _Notice extends StatelessWidget {
           Text(text, textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
         ],
       ),
+    );
+  }
+}
+
+
+/// نقطة خضراء تدل على أن المستخدم متصل الآن.
+class OnlineDot extends StatelessWidget {
+  final double size;
+  const OnlineDot({super.key, this.size = 12});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: const Color(0xFF22C55E),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: size > 11 ? 2 : 1.5),
+          boxShadow: [BoxShadow(color: const Color(0xFF22C55E).withValues(alpha: 0.6), blurRadius: 6)],
+        ),
+      );
+}
+
+class _MessagesTab extends StatefulWidget {
+  final Widget Function(String empty) ongoing;
+  final Widget Function(String empty) old;
+  final int ongoingCount;
+  final int oldCount;
+  const _MessagesTab({required this.ongoing, required this.old, required this.ongoingCount, required this.oldCount});
+
+  @override
+  State<_MessagesTab> createState() => _MessagesTabState();
+}
+
+class _MessagesTabState extends State<_MessagesTab> {
+  bool _old = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: Text('الجارية (${widget.ongoingCount})'),
+                selected: !_old,
+                onSelected: (_) => setState(() => _old = false),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text('السابقة (${widget.oldCount})'),
+                selected: _old,
+                onSelected: (_) => setState(() => _old = true),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _old
+              ? widget.old('لا توجد محادثات سابقة')
+              : widget.ongoing('لا توجد محادثات جارية\nابدأ من زر «مراسلة البائع» في أي إعلان'),
+        ),
+      ],
+    );
+  }
+}
+
+/// الأصدقاء: من أتابعهم ومن يتابعونني، مع النقطة الخضراء للمتصلين الآن.
+class FriendsTab extends StatefulWidget {
+  final HarajState st;
+  const FriendsTab(this.st, {super.key});
+
+  @override
+  State<FriendsTab> createState() => _FriendsTabState();
+}
+
+class _FriendsTabState extends State<FriendsTab> {
+  List<Map<String, dynamic>>? _friends;
+  String? _error;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _poll = Timer.periodic(const Duration(seconds: 45), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final f = await widget.st.fetchFriends();
+      if (mounted) setState(() => _friends = f);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final f = _friends;
+    if (f == null) {
+      return Center(
+        child: _error == null
+            ? const CircularProgressIndicator()
+            : TextButton(onPressed: _load, child: Text('$_error\nإعادة المحاولة', textAlign: TextAlign.center)),
+      );
+    }
+    final online = f.where((x) => x['online'] == true).toList();
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: f.isEmpty
+          ? ListView(children: const [
+              SizedBox(height: 110),
+              _Notice(icon: Icons.group_add_rounded, text: 'لا يوجد أصدقاء بعد\nتابع البائعين من صفحاتهم ليظهروا هنا'),
+            ])
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 20),
+              children: [
+                if (online.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: Row(
+                      children: [
+                        const OnlineDot(size: 10),
+                        const SizedBox(width: 6),
+                        Text('متصلون الآن (${online.length})', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 92,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: online.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (context, i) {
+                        final u = online[i];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _open(u),
+                          child: SizedBox(
+                            width: 64,
+                            child: Column(
+                              children: [
+                                Stack(
+                                  children: [
+                                    AppAvatar(source: u['avatarUrl']?.toString() ?? '', name: u['name']?.toString() ?? '?', radius: 28, ring: true),
+                                    const PositionedDirectional(bottom: 1, end: 1, child: OnlineDot(size: 14)),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(u['name']?.toString() ?? '',
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const Divider(),
+                ],
+                for (final u in f)
+                  ListTile(
+                    onTap: () => _open(u),
+                    leading: Stack(
+                      children: [
+                        AppAvatar(source: u['avatarUrl']?.toString() ?? '', name: u['name']?.toString() ?? '?', radius: 24),
+                        if (u['online'] == true) const PositionedDirectional(bottom: 0, end: 0, child: OnlineDot(size: 13)),
+                      ],
+                    ),
+                    title: Text(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      u['online'] == true
+                          ? 'متصل الآن'
+                          : u['mutual'] == true
+                              ? 'صديق (متابعة متبادلة)'
+                              : u['iFollow'] == true
+                                  ? 'تتابعه'
+                                  : 'يتابعك',
+                      style: TextStyle(color: u['online'] == true ? const Color(0xFF16A34A) : p.muted, fontSize: 12),
+                    ),
+                    trailing: u['verified'] == true ? Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 18) : null,
+                  ),
+              ],
+            ),
+    );
+  }
+
+  void _open(Map<String, dynamic> u) {
+    Navigator.push(
+      context,
+      stateRoute(widget.st, () => UserProfilePage(widget.st,
+          userId: u['id'].toString(), name: u['name']?.toString() ?? '', avatar: u['avatarUrl']?.toString() ?? '')),
     );
   }
 }

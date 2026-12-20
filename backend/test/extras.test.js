@@ -103,6 +103,17 @@ test('monetization: free listings toggle, name change fee, chat media fee', asyn
   assert.equal(renamed.status, 200);
   const after = (await call('GET', '/api/wallet', undefined, seller.token)).data.balance;
   assert.equal(before - after, 50);
+  // الاسم لا يتغير قبل موافقة الإدارة، والرفض يسترد الرسوم.
+  const q = await call('GET', '/api/admin/name-requests', undefined, owner);
+  const reqd = q.data.requests.find((r) => r.userId === seller.userId);
+  assert.equal(reqd.name, 'بائع جديد');
+  assert.equal((await call('POST', `/api/admin/users/${seller.userId}/name-request`, { approve: false, note: 'اسم غير لائق' }, owner)).status, 200);
+  assert.equal((await call('GET', '/api/wallet', undefined, seller.token)).data.balance, before);
+  await call('PATCH', '/api/me/profile', { name: 'بائع موثوق' }, seller.token);
+  await call('POST', `/api/admin/users/${seller.userId}/name-request`, { approve: true }, owner);
+  const prof = await call('GET', '/api/me/profile', undefined, seller.token);
+  assert.equal(prof.data.profile.name, 'بائع موثوق');
+  assert.equal(prof.data.profile.pendingName, undefined);
   const poor = await loginUser('+966555000009', 'فقير');
   await call('PATCH', '/api/me/profile', { name: 'فقير' }, poor.token);
   const sameName = await call('PATCH', '/api/me/profile', { name: 'فقير' }, poor.token);

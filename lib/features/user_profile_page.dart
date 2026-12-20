@@ -32,6 +32,14 @@ class ProfileHero extends StatelessWidget {
   final List<BadgeInfo> badges;
   final void Function(BadgeInfo)? onBadgeTap;
   final Map<String, CosmeticItem> cosmetics;
+  /// عدد المشتريات (لحسابي فقط)؛ عند تحديده يظهر بدل عدد الإعلانات.
+  final int? bought;
+  final VoidCallback? onSold;
+  final VoidCallback? onBought;
+  final VoidCallback? onListings;
+  /// رأس مختصر يُثبَّت أعلى الشاشة.
+  final bool compact;
+  final bool showBadges;
 
   const ProfileHero({
     super.key,
@@ -55,6 +63,12 @@ class ProfileHero extends StatelessWidget {
     this.badges = const [],
     this.onBadgeTap,
     this.cosmetics = const {},
+    this.bought,
+    this.onSold,
+    this.onBought,
+    this.onListings,
+    this.compact = false,
+    this.showBadges = true,
   });
 
   @override
@@ -71,7 +85,7 @@ class ProfileHero extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height:236,
+          height: compact ? 196 : 236,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -97,16 +111,23 @@ class ProfileHero extends StatelessWidget {
                 ),
               ),
               if (onEditCover != null)
-                PositionedDirectional(
-                  top: MediaQuery.of(context).padding.top + 10,
-                  end: 12,
-                  child: GlassBox(
-                    radius: 18,
-                    opacity: 0.22,
-                    child: IconButton(
-                      tooltip: 'تغيير صورة الغلاف',
-                      onPressed: onEditCover,
-                      icon: const Icon(Icons.photo_camera_back_outlined, color: Colors.white),
+                // قلم صغير أعلى يسار الغلاف لتغيير الصورة.
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 8,
+                  left: 12,
+                  child: Tooltip(
+                    message: 'تغيير صورة الغلاف',
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      shape: CircleBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.6))),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onEditCover,
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(Icons.edit_rounded, color: Colors.white, size: 15),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -195,27 +216,34 @@ if (onEditProfile != null) ...[
                 Text(bio, style: TextStyle(color: p.muted, height: 1.4)),
               ],
               const SizedBox(height: 8),
+              // مستطيل الإحصاءات: صغير وبارز بإطار ذهبي، وكل رقم قابل للضغط.
               Container(
-  decoration: BoxDecoration(
-    color: p.surface,
-    borderRadius: BorderRadius.circular(20),
-    border: Border.all(color: p.primary.withValues(alpha: 0.20), width: 1.2),
-    boxShadow: [
-      BoxShadow(color: p.primaryDark.withValues(alpha: 0.14), blurRadius: 18, offset: const Offset(0, 7)),
-      BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 5, offset: const Offset(0, 2)),
-    ],
-  ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.all(1.6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: LinearGradient(colors: [p.gold, p.goldLight, p.primary, p.gold]),
+                  boxShadow: [
+                    BoxShadow(color: p.gold.withValues(alpha: 0.28), blurRadius: 14, offset: const Offset(0, 5)),
+                  ],
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(16.4),
+                  ),
                   child: Row(
                     children: [
-                      _Count(value: followers, label: 'متابِع', onTap: onFollowers),
-Container(width: 1, height: 28, color: p.border),
-                      _Count(value: following, label: 'يتابع', onTap: onFollowing),
-Container(width: 1, height: 28, color: p.border),
-                      _Count(value: listings, label: 'إعلان'),
-Container(width: 1, height: 28, color: p.border),
-                      _Count(value: sold, label: 'مباع'),
+                      _Count(value: followers, label: 'متابِع', icon: Icons.people_alt_rounded, onTap: onFollowers),
+                      _CountDivider(color: p.border),
+                      _Count(value: following, label: 'يتابع', icon: Icons.person_add_alt_1_rounded, onTap: onFollowing),
+                      _CountDivider(color: p.border),
+                      _Count(value: sold, label: 'مباع', icon: Icons.sell_rounded, onTap: onSold),
+                      _CountDivider(color: p.border),
+                      if (bought != null)
+                        _Count(value: bought!, label: 'مشترى', icon: Icons.shopping_bag_rounded, onTap: onBought)
+                      else
+                        _Count(value: listings, label: 'إعلان', icon: Icons.storefront_rounded, onTap: onListings),
                     ],
                   ),
                 ),
@@ -223,7 +251,7 @@ Container(width: 1, height: 28, color: p.border),
             ],
           ),
         ),
-        if (onBadgeTap != null ? badges.isNotEmpty : badges.any((b) => !b.hidden)) ...[
+        if (showBadges && (onBadgeTap != null ? badges.isNotEmpty : badges.any((b) => !b.hidden))) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
             child: Row(
@@ -271,11 +299,20 @@ class _TierChip extends StatelessWidget {
   }
 }
 
+class _CountDivider extends StatelessWidget {
+  final Color color;
+  const _CountDivider({required this.color});
+
+  @override
+  Widget build(BuildContext context) => Container(width: 1, height: 22, color: color.withValues(alpha: 0.7));
+}
+
 class _Count extends StatelessWidget {
   final int value;
   final String label;
+  final IconData? icon;
   final VoidCallback? onTap;
-  const _Count({required this.value, required this.label, this.onTap});
+  const _Count({required this.value, required this.label, this.icon, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -284,11 +321,23 @@ class _Count extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Column(
-          children: [
-            Text('$value', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: p.ink)),
-            Text(label, style: TextStyle(color: p.muted, fontSize: 12)),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[Icon(icon, size: 13, color: p.gold), const SizedBox(width: 3)],
+                  Text('$value', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: p.ink)),
+                ],
+              ),
+              Text(label,
+                  style: TextStyle(
+                      color: onTap != null ? p.primary : p.muted, fontSize: 11, fontWeight: FontWeight.w700)),
+            ],
+          ),
         ),
       ),
     );

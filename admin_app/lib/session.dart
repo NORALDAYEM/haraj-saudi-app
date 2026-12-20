@@ -65,17 +65,21 @@ class AdminProfile {
 
 /// جلسة المسؤول: رابط السيرفر، رمز الدخول، والصلاحيات.
 class AdminSession extends ChangeNotifier {
-  static const _kUrl = 'admin_base_url';
-  static const _kToken = 'admin_token';
-  static const _kProfile = 'admin_profile';
-  static const _kExpires = 'admin_expires';
+  String get _kUrl => '${_prefix}admin_base_url';
+  String get _kToken => '${_prefix}admin_token';
+  String get _kProfile => '${_prefix}admin_profile';
+  String get _kExpires => '${_prefix}admin_expires';
+  String get _prefix => staffPortal ? 'staff_' : '';
+
+  /// بوابة المشرفين داخل تطبيق المستخدمين: صلاحيات الإشراف فقط.
+  final bool staffPortal;
 
   final AdminApi api;
   AdminProfile? profile;
   DateTime? expiresAt;
   SharedPreferences? _prefs;
 
-  AdminSession({String defaultBaseUrl = ''})
+  AdminSession({String defaultBaseUrl = '', this.staffPortal = false})
       : api = AdminApi(baseUrl: defaultBaseUrl);
 
   bool get isLoggedIn =>
@@ -122,6 +126,7 @@ class AdminSession extends ChangeNotifier {
     final data = await api.post('/api/admin/login', {
       'username': username.trim(),
       'password': password,
+      if (staffPortal) 'portal': 'staff',
     });
     await _applyLogin(data);
   }

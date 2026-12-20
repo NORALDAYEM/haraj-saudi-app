@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:haraj_saudi_app/main.dart';
+import '../../main.dart';
 
-/// بيانات حساب الجهة في «حراج أعمال» من السيرفر.
+/// بيانات حساب الجهة في «حساب الأعمال» من السيرفر.
 class PartnerState extends ChangeNotifier {
   final HarajState st;
   PartnerState(this.st);
