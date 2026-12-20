@@ -240,28 +240,47 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // مربع تقرير صغير ومرتب: أيقونة ملونة + الرقم، والعنوان تحته.
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [color.withValues(alpha: 0.18), AdminColors.card],
+          colors: [color.withValues(alpha: 0.16), AdminColors.card],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.32)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: color),
-          const SizedBox(height: 8),
-          Text(value,
-              style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w800, color: AdminColors.ink)),
-          Text(label, style: const TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(color: color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)),
+                child: Icon(icon, color: color, size: 15),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: FittedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  fit: BoxFit.scaleDown,
+                  child: Text(value,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AdminColors.ink)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AdminColors.muted, fontSize: 11.5)),
           if (hint != null)
-            Text(hint!, style: TextStyle(color: color, fontSize: 11.5)),
+            Text(hint!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10.5)),
         ],
       ),
     );

@@ -307,13 +307,15 @@ class _StatsPageState extends State<StatsPage> {
         final admins = m('admins'), support = m('support'), platforms = m('platforms');
         final days = asMapList(d['days']);
         final maxOpens = days.fold<num>(1, (a, x) => (x['opens'] as num? ?? 0) > a ? x['opens'] as num : a);
-        Widget grid(List<Widget> tiles) => GridView.count(
-              crossAxisCount: MediaQuery.of(context).size.width > 700 ? 4 : 2,
+        Widget grid(List<Widget> tiles) => GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.35,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.of(context).size.width > 700 ? 6 : 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                mainAxisExtent: 74,
+              ),
               children: tiles,
             );
         return ListView(

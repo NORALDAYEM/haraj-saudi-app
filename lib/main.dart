@@ -1249,6 +1249,19 @@ class HarajState extends ChangeNotifier {
   double buttonRadius = 14;
   double cardRadius = 18;
   double fontScale = 1;
+  // أبعاد التصميم من تطبيق الإدارة.
+  double navBarHeight = 60;
+  double navIconSize = 22;
+  bool navColorful = true;
+  double addButtonSize = 62;
+  double profileCoverHeight = 240;
+  double profileAvatarRadius = 52;
+  double profileStatsScale = 0.9;
+  String profileTileStyle = 'color';
+  double profileTileAspect = 1.6;
+  Map<String, String> profileTileImages = const {};
+  double categoryIconSize = 74;
+  double bannerHeight = 180;
 
   static Color? _hexColor(Object? v) {
     final t = v?.toString() ?? '';
@@ -1368,6 +1381,30 @@ class HarajState extends ChangeNotifier {
       if (cr is num) cardRadius = cr.toDouble().clamp(0.0, 36.0);
       final fs = look['fontScale'];
       if (fs is num) fontScale = fs.toDouble().clamp(0.85, 1.3);
+      double dim(String k, double cur, double lo, double hi) {
+        final v = look[k];
+        return v is num ? v.toDouble().clamp(lo, hi) : cur;
+      }
+      navBarHeight = dim('navBarHeight', navBarHeight, 50, 84);
+      navIconSize = dim('navIconSize', navIconSize, 16, 32);
+      addButtonSize = dim('addButtonSize', addButtonSize, 44, 80);
+      profileCoverHeight = dim('profileCoverHeight', profileCoverHeight, 140, 340);
+      profileAvatarRadius = dim('profileAvatarRadius', profileAvatarRadius, 34, 72);
+      profileStatsScale = dim('profileStatsScale', profileStatsScale, 0.75, 1.3);
+      profileTileAspect = dim('profileTileAspect', profileTileAspect, 1.0, 2.4);
+      categoryIconSize = dim('categoryIconSize', categoryIconSize, 56, 110);
+      bannerHeight = dim('bannerHeight', bannerHeight, 120, 280);
+      if (look['navColorful'] is bool) navColorful = look['navColorful'] as bool;
+      if (look['profileTileStyle'] == 'photo' || look['profileTileStyle'] == 'color') {
+        profileTileStyle = look['profileTileStyle'] as String;
+      }
+      final ti = look['profileTileImages'];
+      if (ti is Map) {
+        profileTileImages = {
+          for (final e in ti.entries)
+            if (e.value is String && (e.value as String).startsWith('https://')) e.key.toString(): e.value as String,
+        };
+      }
       _loginImageOverride = _httpsOrEmpty(look['loginImageUrl']);
       if (!allowUserThemeChange || !themeChosenByUser) {
         final preset = look['defaultPreset']?.toString();
@@ -3167,15 +3204,20 @@ class _MainShellState extends State<MainShell> {
             )
           : pages[idx],
       bottomNavigationBar: _LuxNavBar(
+        st: widget.st,
         index: idx,
         onSelect: (i) => setState(() => idx = i),
         items: [
-          _NavItem(Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية')),
-          _NavItem(Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد')),
-          _NavItem(Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'), center: true),
+          _NavItem(Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية'),
+              color: const Color(0xFF10B981)),
+          _NavItem(Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
+              color: const Color(0xFFF59E0B)),
+          _NavItem(Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'),
+              center: true, color: const Color(0xFF2563EB)),
           _NavItem(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
-              badge: widget.st.unreadChats),
-          _NavItem(Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي')),
+              badge: widget.st.unreadChats, color: const Color(0xFF3B82F6)),
+          _NavItem(Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
+              color: const Color(0xFF8B5CF6)),
         ],
       ),
     );
@@ -3188,47 +3230,78 @@ class _NavItem {
   final String label;
   final bool center;
   final int badge;
-  const _NavItem(this.icon, this.selectedIcon, this.label, {this.center = false, this.badge = 0});
+  final Color color;
+  const _NavItem(this.icon, this.selectedIcon, this.label,
+      {this.center = false, this.badge = 0, required this.color});
 }
 
-/// شريط سفلي فاخر: لوح زجاجي عائم بحافة ذهبية، أيقونات بارزة، وزر إضافة مرتفع.
+/// شريط سفلي فاخر: لوح عائم بحافة ذهبية، أيقونات ملونة بارزة، وزر إضافة مرتفع.
+/// الارتفاع وحجم الأيقونات وحجم زر الإضافة والألوان من تطبيق الإدارة.
 class _LuxNavBar extends StatelessWidget {
+  final HarajState st;
   final int index;
   final ValueChanged<int> onSelect;
   final List<_NavItem> items;
-  const _LuxNavBar({required this.index, required this.onSelect, required this.items});
+  const _LuxNavBar({required this.st, required this.index, required this.onSelect, required this.items});
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 8),
-      child: Container(
-        height: 70,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [p.surface, Color.lerp(p.surface, p.primary, 0.06)!],
-          ),
-          border: Border.all(color: p.gold.withValues(alpha: 0.45), width: 1.2),
-          boxShadow: [
-            BoxShadow(color: p.primaryDark.withValues(alpha: 0.22), blurRadius: 24, offset: const Offset(0, 10)),
-            BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
-          ],
-        ),
-        child: Row(
-          children: [
-            for (var i = 0; i < items.length; i++)
-              Expanded(
-                child: items[i].center
-                    ? _AddNavButton(label: items[i].label, selected: index == i, onTap: () => onSelect(i))
-                    : _LuxNavTile(item: items[i], selected: index == i, onTap: () => onSelect(i)),
+    final h = st.navBarHeight;
+    return SizedBox(
+      height: h + bottom + 8 + st.addButtonSize * 0.32,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: bottom + 8,
+            height: h,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(h * 0.4),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [p.surface, Color.lerp(p.surface, p.primary, 0.06)!],
+                ),
+                border: Border.all(color: p.gold.withValues(alpha: 0.45), width: 1.2),
+                boxShadow: [
+                  BoxShadow(color: p.primaryDark.withValues(alpha: 0.22), blurRadius: 24, offset: const Offset(0, 10)),
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
+                ],
               ),
-          ],
-        ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Expanded(
+                      child: items[i].center
+                          ? _AddNavLabel(label: items[i].label, selected: index == i, onTap: () => onSelect(i))
+                          : _LuxNavTile(
+                              item: items[i],
+                              selected: index == i,
+                              colorful: st.navColorful,
+                              iconSize: st.navIconSize,
+                              onTap: () => onSelect(i),
+                            ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          // زر الإضافة: دائرة مرتفعة فوق الشريط.
+          Positioned(
+            bottom: bottom + 8 + h - st.addButtonSize * 0.62,
+            child: _AddNavButton(
+              size: st.addButtonSize,
+              selected: index == items.indexWhere((e) => e.center),
+              onTap: () => onSelect(items.indexWhere((e) => e.center)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3237,34 +3310,41 @@ class _LuxNavBar extends StatelessWidget {
 class _LuxNavTile extends StatelessWidget {
   final _NavItem item;
   final bool selected;
+  final bool colorful;
+  final double iconSize;
   final VoidCallback onTap;
-  const _LuxNavTile({required this.item, required this.selected, required this.onTap});
+  const _LuxNavTile(
+      {required this.item, required this.selected, required this.colorful, required this.iconSize, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final c = colorful ? item.color : p.primary;
+    final box = iconSize + 14;
     final icon = AnimatedContainer(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutBack,
-      width: selected ? 46 : 38,
-      height: selected ? 34 : 30,
-      transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
+      width: selected ? box + 10 : box,
+      height: box,
+      transform: Matrix4.translationValues(0, selected ? -2 : 0, 0),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(box * 0.38),
         gradient: selected
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [p.primaryLight, p.primary, p.primaryDark],
+                colors: [Color.lerp(c, Colors.white, 0.25)!, c, Color.lerp(c, Colors.black, 0.25)!],
               )
-            : null,
+            : (colorful
+                ? LinearGradient(colors: [c.withValues(alpha: 0.10), c.withValues(alpha: 0.18)])
+                : null),
         boxShadow: selected
-            ? [BoxShadow(color: p.primary.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 5))]
+            ? [BoxShadow(color: c.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 5))]
             : null,
-        border: selected ? Border.all(color: p.gold.withValues(alpha: 0.7), width: 1) : null,
+        border: selected ? Border.all(color: Colors.white.withValues(alpha: 0.7), width: 1) : null,
       ),
       child: Icon(selected ? item.selectedIcon : item.icon,
-          size: selected ? 22 : 23, color: selected ? Colors.white : p.muted),
+          size: iconSize, color: selected ? Colors.white : (colorful ? c : p.muted)),
     );
     return InkWell(
       onTap: onTap,
@@ -3272,18 +3352,16 @@ class _LuxNavTile extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          item.badge > 0
-              ? Badge(label: Text('${item.badge}'), backgroundColor: p.danger, child: icon)
-              : icon,
-          const SizedBox(height: 3),
+          item.badge > 0 ? Badge(label: Text('${item.badge}'), backgroundColor: p.danger, child: icon) : icon,
+          const SizedBox(height: 2),
           Text(
             item.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 10.5,
               fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-              color: selected ? p.primary : p.muted,
+              color: selected ? c : p.muted,
             ),
           ),
         ],
@@ -3292,60 +3370,72 @@ class _LuxNavTile extends StatelessWidget {
   }
 }
 
-/// زر الإضافة في الشريط السفلي: دائرة زرقاء مرتفعة بحلقة ذهبية.
-class _AddNavButton extends StatelessWidget {
-  final bool selected;
+/// اسم زر الإضافة أسفل الدائرة المرتفعة.
+class _AddNavLabel extends StatelessWidget {
   final String label;
+  final bool selected;
   final VoidCallback onTap;
-  const _AddNavButton({required this.label, required this.onTap, this.selected = false});
+  const _AddNavLabel({required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return InkWell(
+      onTap: onTap,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
+        ),
+      ),
+    );
+  }
+}
+
+/// زر الإضافة: دائرة زرقاء مرتفعة بحلقة ذهبية متوهجة.
+class _AddNavButton extends StatelessWidget {
+  final double size;
+  final bool selected;
+  final VoidCallback onTap;
+  const _AddNavButton({required this.size, required this.onTap, this.selected = false});
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return GestureDetector(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Transform.translate(
-            offset: const Offset(0, -14),
-            child: Container(
-              width: 58,
-              height: 58,
-              padding: const EdgeInsets.all(2.5),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: [p.goldLight, p.gold, p.goldLight]),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF2563EB).withValues(alpha: selected ? 0.6 : 0.45),
-                    blurRadius: selected ? 20 : 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Container(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF7DB8FF), Color(0xFF2563EB), Color(0xFF1E3A8A)],
-                  ),
-                ),
-                child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
-              ),
+      child: Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * 0.05),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [p.goldLight, p.gold, Color.lerp(p.gold, Colors.black, 0.2)!],
+          ),
+          boxShadow: [
+            BoxShadow(color: const Color(0xFF2563EB).withValues(alpha: selected ? 0.65 : 0.5), blurRadius: 22, offset: const Offset(0, 8)),
+            BoxShadow(color: p.gold.withValues(alpha: 0.45), blurRadius: 10, spreadRadius: 1),
+          ],
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: size * 0.04),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF7DB8FF), Color(0xFF2563EB), Color(0xFF1E3A8A)],
             ),
           ),
-          Transform.translate(
-            offset: const Offset(0, -10),
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selected ? p.primary : p.muted)),
-          ),
-        ],
+          child: Icon(Icons.add_rounded, color: Colors.white, size: size * 0.52),
+        ),
       ),
     );
   }
@@ -3760,12 +3850,13 @@ class HomePage extends StatelessWidget {
         if (st.shows('home.categories'))
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 96,
+            height: st.categoryIconSize * 0.78 + 42,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               children: [
                 CategoryTile(
+                  size: st.categoryIconSize,
                   label: 'الكل',
                   icon: Icons.apps_rounded,
                   shape: st.categoryIconShape,
@@ -3774,6 +3865,7 @@ class HomePage extends StatelessWidget {
                 ),
                 ...st.categories.map(
                   (c) => CategoryTile(
+                    size: st.categoryIconSize,
                     label: c.name,
                     icon: c.icon,
                     iconUrl: c.iconUrl,

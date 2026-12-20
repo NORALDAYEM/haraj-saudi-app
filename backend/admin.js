@@ -141,6 +141,35 @@ const DEFAULT_APPEARANCE = {
   buttonRadius: 14,
   cardRadius: 18,
   fontScale: 1,
+  // أبعاد التصميم: كلها قابلة للتغيير من تطبيق الإدارة بدون برمجة.
+  navBarHeight: 60,
+  navIconSize: 22,
+  navColorful: true,
+  addButtonSize: 62,
+  profileCoverHeight: 240,
+  profileAvatarRadius: 52,
+  profileStatsScale: 0.9,
+  profileTileStyle: 'color',
+  profileTileAspect: 1.6,
+  profileTileImages: {},
+  categoryIconSize: 74,
+  bannerHeight: 180,
+};
+const PROFILE_TILE_KEYS = ['listings', 'cosmetics', 'coins', 'purchases', 'shipping'];
+// حدود كل بُعد قابل للتعديل من الإدارة.
+const DESIGN_RANGES = {
+  buttonRadius: [0, 32],
+  cardRadius: [0, 36],
+  fontScale: [0.85, 1.3],
+  navBarHeight: [50, 84],
+  navIconSize: [16, 32],
+  addButtonSize: [44, 80],
+  profileCoverHeight: [140, 340],
+  profileAvatarRadius: [34, 72],
+  profileStatsScale: [0.75, 1.3],
+  profileTileAspect: [1.0, 2.4],
+  categoryIconSize: [56, 110],
+  bannerHeight: [120, 280],
 };
 const BUTTON_STYLES = ['filled', 'soft', 'outlined'];
 // صور مرفوعة على السيرفر نفسه (وليست روابط خارجية).
@@ -1141,8 +1170,27 @@ function registerAdminAndRequestRoutes(app, deps) {
       if (!BUTTON_STYLES.includes(body.buttonStyle)) return res.status(400).json({ error: 'Invalid button style.', code: 'INVALID_CONFIG' });
       next.buttonStyle = body.buttonStyle;
     }
-    const ranges = { buttonRadius: [0, 32], cardRadius: [0, 36], fontScale: [0.85, 1.3] };
-    for (const [k, [lo, hi]] of Object.entries(ranges)) {
+    if (body.navColorful !== undefined) {
+      if (typeof body.navColorful !== 'boolean') return res.status(400).json({ error: 'Invalid value.', code: 'INVALID_CONFIG' });
+      next.navColorful = body.navColorful;
+    }
+    if (body.profileTileStyle !== undefined) {
+      if (!['color', 'photo'].includes(body.profileTileStyle)) {
+        return res.status(400).json({ error: 'Invalid tile style.', code: 'INVALID_CONFIG' });
+      }
+      next.profileTileStyle = body.profileTileStyle;
+    }
+    if (body.profileTileImages !== undefined) {
+      const imgs = {};
+      for (const [k, v] of Object.entries(body.profileTileImages && typeof body.profileTileImages === 'object' ? body.profileTileImages : {})) {
+        if (!PROFILE_TILE_KEYS.includes(k)) continue;
+        const url = String(v || '').trim();
+        if (url && !MEDIA_URL.test(url)) return res.status(400).json({ error: 'Upload tile images first.', code: 'MEDIA_REQUIRED' });
+        if (url) imgs[k] = url;
+      }
+      next.profileTileImages = imgs;
+    }
+    for (const [k, [lo, hi]] of Object.entries(DESIGN_RANGES)) {
       if (body[k] !== undefined) {
         const v = num(body[k], lo, hi);
         if (v === null) return res.status(400).json({ error: `${k} must be ${lo}–${hi}.`, code: 'INVALID_CONFIG' });
