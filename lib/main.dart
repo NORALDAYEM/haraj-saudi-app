@@ -913,7 +913,8 @@ class HarajState extends ChangeNotifier {
     return null;
   }
 
-  Future<OtpRequest> requestOtp(String rawInput) async {
+  /// purpose: register (مستخدم جديد) | reset (نسيت كلمة المرور) | فارغ للدخول برمز.
+  Future<OtpRequest> requestOtp(String rawInput, {String purpose = ''}) async {
     final phoneInput = normalizeDigits(rawInput);
     final localError = validateLocalPhone(phoneInput);
     if (localError != null) {
@@ -923,6 +924,7 @@ class HarajState extends ChangeNotifier {
       'phone': phoneInput.trim(),
       'country': countryIso,
       'locale': 'ar',
+      if (purpose.isNotEmpty) 'purpose': purpose,
     });
     final phone = data['phone']?.toString() ?? '';
     if (!phone.startsWith('+')) {

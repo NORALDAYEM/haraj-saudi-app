@@ -1066,6 +1066,19 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
       return res.status(400).json({ error: 'Invalid mobile number.', code: 'INVALID_PHONE' });
     }
     const { e164, country } = normalized;
+    // «مستخدم جديد» لرقم مسجل مسبقاً يُرفض، و«نسيت كلمة المرور» لرقم غير مسجل يُرفض.
+    const purpose = String((req.body && req.body.purpose) || '');
+    const existing = store.users[userIdForPhone(e164)];
+    const registered = Boolean(existing && existing.verifiedAt);
+    if (purpose === 'register' && registered) {
+      return res.status(409).json({
+        error: 'This number already has an account. Sign in instead.',
+        code: 'ACCOUNT_EXISTS',
+      });
+    }
+    if (purpose === 'reset' && !registered) {
+      return res.status(404).json({ error: 'No account for this number.', code: 'ACCOUNT_NOT_FOUND' });
+    }
     const now = Date.now();
     const state = otpState.get(e164) || { sends: [], attempts: 0 };
     state.sends = state.sends.filter((t) => now - t < 60 * 60 * 1000);

@@ -87,19 +87,29 @@ class _LoginPageState extends State<LoginPage> {
     if (localError != null) return;
 
     setState(() => _sending = true);
+    // مع تفعيل كلمة المرور: «مستخدم جديد» للتسجيل فقط، و«نسيت كلمة المرور» للحسابات الموجودة فقط.
+    final purpose = !widget.st.passwordLogin
+        ? ''
+        : widget.st.passwordResetPending
+            ? 'reset'
+            : 'register';
     try {
-      final request = await widget.st.requestOtp(phoneCtrl.text);
+      final request = await widget.st.requestOtp(phoneCtrl.text, purpose: purpose);
       if (!mounted) return;
       await Navigator.of(context).push(
         stateRoute(
           widget.st,
-          () => OtpVerifyPage(widget.st, request: request, name: name),
+          () => OtpVerifyPage(widget.st, request: request, name: name, purpose: purpose),
         ),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.code == ApiErrorCodes.invalidPhone) {
         setState(() => _phoneError = e.message);
+      } else if (e.code == ApiErrorCodes.accountExists) {
+        // الرقم مسجل: ننقله لتبويب تسجيل الدخول مع إبقاء الرقم مكتوباً.
+        setState(() => _usePassword = true);
+        showAppSnack(context, e.message, error: true);
       } else {
         showAppSnack(context, e.message, error: true);
       }
@@ -219,9 +229,28 @@ class _LoginPageState extends State<LoginPage> {
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                         child: Theme(
                           data: Theme.of(context).copyWith(
+                            // حقول إدخال أصغر قليلاً، وأزرار أبرز.
                             inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
                                   fillColor: Colors.white.withValues(alpha: 0.9),
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                  labelStyle: const TextStyle(fontSize: 13.5),
+                                  hintStyle: const TextStyle(fontSize: 13),
                                 ),
+                            filledButtonTheme: FilledButtonThemeData(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: p.primary,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(52),
+                                textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900),
+                                elevation: 8,
+                                shadowColor: p.primary.withValues(alpha: 0.6),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: BorderSide(color: p.gold.withValues(alpha: 0.85), width: 1.4),
+                                ),
+                              ),
+                            ),
                             outlinedButtonTheme: OutlinedButtonThemeData(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.white,
@@ -421,7 +450,7 @@ class _CountryButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           child: Container(
-            height: 56,
+            height: 46,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -576,8 +605,9 @@ class OtpVerifyPage extends StatefulWidget {
   final HarajState st;
   final OtpRequest request;
   final String name;
+  final String purpose;
   const OtpVerifyPage(this.st,
-      {super.key, required this.request, required this.name});
+      {super.key, required this.request, required this.name, this.purpose = ''});
 
   @override
   State<OtpVerifyPage> createState() => _OtpVerifyPageState();
@@ -640,7 +670,12 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         name: widget.name,
       );
       if (!mounted) return;
-      showAppSnack(context, 'تم تأكيد رقم جوالك بنجاح، أهلاً ${widget.st.userName}');
+      // المستخدم الجديد ينتقل مباشرة لإنشاء كلمة المرور (شاشة التطبيق الرئيسية تعرضها تلقائياً).
+      showAppSnack(
+          context,
+          widget.st.mustSetPassword
+              ? 'تم تأكيد رقمك ✅ أنشئ الآن كلمة مرور لحسابك'
+              : 'تم تأكيد رقم جوالك بنجاح، أهلاً ${widget.st.userName}');
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
       if (!mounted) return;
@@ -657,7 +692,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
       _error = null;
     });
     try {
-      final next = await widget.st.requestOtp(_request.phoneE164);
+      final next = await widget.st.requestOtp(_request.phoneE164, purpose: widget.purpose);
       if (!mounted) return;
       _request = next;
       _startCountdown(next.resendAfterSec);
