@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import 'rides/ride_request_page.dart';
 import 'location_gate.dart';
 import 'track_page.dart';
 
@@ -100,7 +101,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
         context,
         widget.st,
         reason: _needsShipping
-            ? 'نحتاج موقعك لإرساله للبائع وتحديد مكان تسليم عربية الشحن.'
+            ? 'نحتاج موقعك لإرساله للبائع وتحديد مكان تسليم السيارة.'
             : 'نحتاج موقعك لإرساله للبائع مع طلب الشراء وترتيب الاستلام.',
       );
       if (point == null || !mounted) return;
@@ -126,7 +127,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
       showAppSnack(
         context,
         _needsShipping
-            ? 'تم إرسال طلب الشراء وطلب عربية الشحن'
+            ? 'تم إرسال طلب الشراء وطلب السيارة'
             : 'تم إرسال طلب الشراء للبائع',
       );
     } on AppValidationException catch (e) {
@@ -218,7 +219,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
               contentPadding: EdgeInsets.zero,
               value: _needsShipping,
               onChanged: (v) => setState(() => _needsShipping = v),
-              title: const Text('أحتاج عربية شحن لنقل المنتج'),
+              title: const Text('أحتاج سيارة لنقل المنتج'),
               subtitle: const Text('من موقع البائع إلى موقعك'),
               secondary: const Icon(Icons.local_shipping_outlined),
             ),
@@ -317,234 +318,15 @@ class VehiclePicker extends StatelessWidget {
   }
 }
 
-// ─────────────────────────── طلب عربية شحن ───────────────────────────
-
-class ShippingRequestPage extends StatefulWidget {
+/// طلب سيارة (يحل محل نموذج «عربية الشحن» القديم): الاستلام والتسليم على الخريطة،
+/// والسعر يحسبه السيرفر بالكيلو، والطلب يصل لأقرب سائق، والدفع كاش.
+class ShippingRequestPage extends StatelessWidget {
   final HarajState st;
   final ListingItem? listing;
   const ShippingRequestPage(this.st, {super.key, this.listing});
 
   @override
-  State<ShippingRequestPage> createState() => _ShippingRequestPageState();
-}
-
-class _ShippingRequestPageState extends State<ShippingRequestPage> {
-  late final TextEditingController itemCtrl =
-      TextEditingController(text: widget.listing?.title ?? '');
-  final pickupCtrl = TextEditingController();
-  final noteCtrl = TextEditingController();
-  late VehicleType _vehicle = widget.listing == null
-      ? VehicleType.dyna
-      : ShippingPricing.suggestFor(widget.listing!.categoryId);
-  ShippingSchedule _schedule = ShippingSchedule.now;
-  int _helpers = 0;
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    itemCtrl.dispose();
-    pickupCtrl.dispose();
-    noteCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!await ensureSignedIn(context, widget.st)) return;
-    if (!mounted) return;
-    if (itemCtrl.text.trim().isEmpty) {
-      showAppSnack(context, 'اكتب وصفاً لما سيتم نقله', error: true);
-      return;
-    }
-    final listing = widget.listing;
-    if (listing?.location == null && pickupCtrl.text.trim().isEmpty) {
-      showAppSnack(context, 'اكتب موقع الاستلام (الحي والمدينة)', error: true);
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      final dropoff = await requireLocation(
-        context,
-        widget.st,
-        reason: 'موقعك هو مكان تسليم الحمولة، ونحتاجه لحساب المسافة وإرسال السائق.',
-      );
-      if (dropoff == null || !mounted) return;
-      final req = widget.st.createShippingRequest(
-        itemTitle: itemCtrl.text,
-        vehicle: _vehicle,
-        dropoff: dropoff,
-        listing: listing,
-        pickupLabel: pickupCtrl.text,
-        schedule: _schedule,
-        helpers: _helpers,
-        note: noteCtrl.text,
-      );
-      if (!mounted) return;
-      showAppSnack(context,
-          'تم إرسال طلب الشحن • التكلفة التقديرية ${formatSar(req.estimatedCost)}');
-      Navigator.pop(context);
-    } on AppValidationException catch (e) {
-      if (mounted) showAppSnack(context, e.message, error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final listing = widget.listing;
-    final from = listing?.location;
-    final to = widget.st.userLocation;
-    final km = (from != null && to != null) ? from.distanceTo(to) / 1000 : null;
-    final estimate = ShippingPricing.estimate(
-        vehicle: _vehicle, distanceKm: km, helpers: _helpers);
-    return Scaffold(
-      appBar: AppBar(title: const Text('طلب عربية شحن')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            controller: itemCtrl,
-            decoration: const InputDecoration(
-              labelText: 'ماذا تريد أن تنقل؟',
-              hintText: 'مثال: طقم كنب 7 مقاعد + طاولة',
-              prefixIcon: Icon(Icons.inventory_2_outlined),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (from != null)
-            LocationSummaryCard(point: from, title: 'الاستلام من (موقع البائع)')
-          else
-            TextField(
-              controller: pickupCtrl,
-              decoration: InputDecoration(
-                labelText: 'موقع الاستلام',
-                hintText: listing?.locationLabel ?? 'الحي والمدينة',
-                prefixIcon: const Icon(Icons.trip_origin_rounded),
-              ),
-            ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(Icons.flag_rounded, color: p.primary, size: 18),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'التسليم إلى موقعك: يُحدد عند الإرسال${to == null ? '' : ' (آخر موقع: ${to.label})'}',
-                  style: TextStyle(color: p.muted, fontSize: 12.5),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text('نوع العربية',
-              style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-          const SizedBox(height: 8),
-          VehiclePicker(
-            selected: _vehicle,
-            onChanged: (v) => setState(() => _vehicle = v),
-          ),
-          const SizedBox(height: 12),
-          Text('الموعد',
-              style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: ShippingSchedule.values
-                .map((s) => ChoiceChip(
-                      label: Text(s.label),
-                      selected: _schedule == s,
-                      onSelected: (_) => setState(() => _schedule = s),
-                    ))
-                .toList(),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.groups_2_outlined),
-              title: const Text('عمال تحميل وتنزيل'),
-              subtitle: Text(
-                  '${formatSar(ShippingPricing.helperFee)} للعامل الواحد'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    onPressed:
-                        _helpers > 0 ? () => setState(() => _helpers--) : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                  Text('$_helpers',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 16)),
-                  IconButton(
-                    onPressed:
-                        _helpers < 4 ? () => setState(() => _helpers++) : null,
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: noteCtrl,
-            maxLines: 2,
-            maxLength: 300,
-            decoration: const InputDecoration(
-              labelText: 'ملاحظات للسائق (اختياري)',
-              hintText: 'الدور، وجود مصعد، أوقات مناسبة...',
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: p.goldLight,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.receipt_long_rounded, color: p.gold),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('التكلفة التقديرية',
-                          style: TextStyle(color: p.muted, fontSize: 12)),
-                      Text(formatSar(estimate),
-                          style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: p.ink)),
-                      Text(
-                        km == null
-                            ? 'تُحدَّث بعد تحديد موقعك وموقع الاستلام'
-                            : 'المسافة التقريبية ${formatDistance(km * 1000)}',
-                        style: TextStyle(color: p.muted, fontSize: 11.5),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _busy ? null : _submit,
-            icon: const Icon(Icons.local_shipping_rounded),
-            label: Text(_busy ? 'جاري الإرسال...' : 'تحديد موقعي وإرسال الطلب'),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'السعر تقديري ويؤكده السائق قبل التحرك.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.muted, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RideRequestPage(st, listing: listing);
 }
 
 // ─────────────────────────────── القوائم ───────────────────────────────
@@ -698,7 +480,7 @@ class PurchaseRequestsPage extends StatelessWidget {
                                 Icon(Icons.local_shipping_outlined,
                                     size: 16, color: p.muted),
                                 const SizedBox(width: 4),
-                                Text('مرتبط بطلب عربية شحن',
+                                Text('مرتبط بطلب سيارة',
                                     style: TextStyle(
                                         color: p.muted, fontSize: 12)),
                               ],
@@ -737,7 +519,7 @@ class ShippingRequestsPage extends StatelessWidget {
     final p = context.palette;
     final items = st.shippingRequests;
     return Scaffold(
-      appBar: AppBar(title: const Text('طلبات عربية الشحن')),
+      appBar: AppBar(title: const Text('طلبات السيارة')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
             context, stateRoute(st, () => ShippingRequestPage(st))),

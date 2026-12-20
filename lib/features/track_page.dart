@@ -81,6 +81,30 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
     }
   }
 
+  Future<void> _declineOffer(Map offer) async {
+    setState(() => _accepting = true);
+    try {
+      await widget.st.api.post('/api/requests/shipping/${Uri.encodeComponent(widget.requestId)}/decline-offer',
+          {'driverId': offer['driverId']});
+      if (mounted) showAppSnack(context, 'رفضت السعر، نرسل طلبك للسائق التالي');
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _accepting = false);
+    }
+  }
+
+  String _dispatchText(Map<String, dynamic> d) {
+    final x = d['dispatch'];
+    if (x is! Map) return 'بانتظار قبول سائق...';
+    if (x['waitingForYou'] == true) return 'السائق عدّل السعر وينتظر موافقتك';
+    if (x['mode'] == 'sequential') {
+      return 'نرسل طلبك لأقرب سائق متصل (${x['position']} من ${x['total']})... إذا لم يقبل خلال مهلة قصيرة ينتقل للتالي';
+    }
+    return 'طلبك متاح الآن لكل السائقين القريبين، بانتظار القبول...';
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -174,17 +198,40 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
                       if (_error != null) Text(_error!, style: TextStyle(color: p.danger)),
                       if (d == null && _error == null) const Center(child: CircularProgressIndicator()),
                       if (d != null && status == 'pending') ...[
-                        Text(offers.isEmpty ? 'بانتظار عروض السائقين القريبين...' : 'عروض السائقين',
-                            style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                        Row(
+                          children: [
+                            Icon(Icons.payments_rounded, color: p.success),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text('${d['price'] ?? ''} ر.س • الدفع كاش عند الاستلام',
+                                  style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(_dispatchText(Map<String, dynamic>.from(d)), style: TextStyle(color: p.muted, fontSize: 12.5)),
+                        if (offers.isEmpty) ...[
+                          const SizedBox(height: 8),
+                          const LinearProgressIndicator(minHeight: 3),
+                        ],
                         for (final o in offers)
                           ListTile(
                             contentPadding: EdgeInsets.zero,
-                            leading: const CircleAvatar(child: Icon(Icons.local_shipping_rounded)),
-                            title: Text('${o['driverName']}'),
-                            subtitle: Text('${o['vehicle']}'),
-                            trailing: FilledButton(
-                              onPressed: _accepting ? null : () => _acceptOffer(o),
-                              child: Text('قبول ${o['price']} ر.س'),
+                            leading: const CircleAvatar(child: Icon(Icons.local_taxi_rounded)),
+                            title: Text('${o['driverName']} يعرض ${o['price']} ر.س'),
+                            subtitle: const Text('كاش عند الاستلام'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton(
+                                  onPressed: _accepting ? null : () => _declineOffer(o),
+                                  child: Text('رفض', style: TextStyle(color: p.danger)),
+                                ),
+                                FilledButton(
+                                  onPressed: _accepting ? null : () => _acceptOffer(o),
+                                  child: const Text('قبول'),
+                                ),
+                              ],
                             ),
                           ),
                       ],

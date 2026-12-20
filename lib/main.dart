@@ -23,6 +23,7 @@ import 'features/badges_ui.dart';
 import 'features/home_banners.dart';
 import 'features/listings_map_page.dart';
 import 'features/comments_page.dart';
+import 'features/rides/ride_request_page.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
 import 'features/location_gate.dart';
@@ -464,6 +465,8 @@ class HarajState extends ChangeNotifier {
         buttonStyle: buttonStyle,
         buttonRadius: buttonRadius,
         cardRadius: cardRadius,
+        colorOverrides: colorOverrides,
+        surfaces: surfaces,
       );
 
   void setThemeMode(ThemeMode mode) {
@@ -593,6 +596,7 @@ class HarajState extends ChangeNotifier {
         'event': open ? 'open' : 'heartbeat',
         'platform': info['platform'] ?? '',
         'appVersion': info['appVersion'] ?? '',
+        'build': appBuild,
       });
     } catch (_) {}
   }
@@ -862,10 +866,10 @@ class HarajState extends ChangeNotifier {
     String note = '',
   }) {
     if (!enableShipping) {
-      throw const AppValidationException('خدمة عربيات الشحن متوقفة مؤقتاً.');
+      throw const AppValidationException('خدمة طلب السيارات متوقفة مؤقتاً.');
     }
     if (isGuest) {
-      throw const AppValidationException('سجّل الدخول أولاً لطلب عربية شحن.');
+      throw const AppValidationException('سجّل الدخول أولاً لطلب سيارة.');
     }
     if (itemTitle.trim().isEmpty) {
       throw const AppValidationException('اكتب وصفاً لما سيتم نقله.');
@@ -903,6 +907,9 @@ class HarajState extends ChangeNotifier {
     unawaited(_pushRequest('shipping', request.toJson()));
     return request;
   }
+
+  /// يرسل طلب السيارة للسيرفر وينتظر التأكيد (السيرفر يحسب السعر ويبدأ الإرسال لأقرب سائق).
+  Future<void> confirmShippingRequest(ShippingRequest r) => _pushRequest('shipping', r.toJson());
 
   void cancelShippingRequest(String id) {
     for (final r in shippingRequests) {
@@ -1145,6 +1152,35 @@ class HarajState extends ChangeNotifier {
   Map<String, dynamic>? moderator;
   bool get isModerator => moderator != null;
 
+  /// حساب الأعمال: النوع (سائق، تاجر...) والحالة (pending | approved | rejected | suspended).
+  Map<String, dynamic>? partnerInfo;
+  String get partnerStatus => partnerInfo?['status']?.toString() ?? 'none';
+  String get partnerType => partnerInfo?['type']?.toString() ?? '';
+
+  /// اسم زر حساب الأعمال في «حسابي»: «ترقية الحساب» قبل الموافقة، واسم الحساب بعدها.
+  String get businessTileTitle {
+    if (partnerStatus == 'approved') {
+      return switch (partnerType) {
+        'driver' => 'رحلاتي',
+        'merchant' => 'متجري',
+        'car_showroom' || 'furniture_showroom' => 'معرضي',
+        'real_estate' => 'مكتبي',
+        'hotel' => 'فندقي',
+        'apartment_owner' => 'شققي',
+        _ => 'حسابي التجاري',
+      };
+    }
+    return switch (partnerStatus) {
+      'pending' => 'الترقية قيد المراجعة',
+      'rejected' => 'أعد طلب الترقية',
+      'suspended' => 'حساب الأعمال موقوف',
+      _ => 'ترقية الحساب',
+    };
+  }
+
+  /// تحديث حالة الحساب (الإشراف وحساب الأعمال) بعد تغييرها.
+  Future<void> refreshAccountStatus() => _fetchAuthStatus();
+
   Future<void> _fetchAuthStatus() async {
     try {
       final data = await api.get('/api/auth/me');
@@ -1154,6 +1190,8 @@ class HarajState extends ChangeNotifier {
         _passwordKnown = true;
         final m = u['moderator'];
         moderator = m is Map && m['active'] != false ? Map<String, dynamic>.from(m) : null;
+        final pt = u['partner'];
+        partnerInfo = pt is Map ? Map<String, dynamic>.from(pt) : null;
         notifyListeners();
       }
     } catch (_) {
@@ -1327,6 +1365,17 @@ class HarajState extends ChangeNotifier {
   bool themeChosenByUser = false;
   bool allowUserThemeChange = true;
   String maintenanceMessage = '';
+  // الإصدارات: الأحدث والأقل المسموح، ورابط التحديث ورسالته (من تطبيق الإدارة).
+  int latestBuild = 0;
+  int minBuild = 0;
+  String updateUrl = '';
+  String updateMessage = '';
+  /// نسخة قديمة أقل من المسموح: يجب التحديث للمتابعة.
+  bool get updateRequired => appBuild > 0 && minBuild > 0 && appBuild < minBuild;
+  /// يوجد تحديث أحدث (اختياري).
+  bool get updateAvailable => appBuild > 0 && latestBuild > appBuild;
+  String get updateLink =>
+      updateUrl.isNotEmpty ? updateUrl : 'https://github.com/NORALDAYEM/haraj-saudi-app/releases/latest';
   String announcement = '';
   String backgroundStyle = 'gradient';
   String backgroundImageUrl = '';
@@ -1358,6 +1407,9 @@ class HarajState extends ChangeNotifier {
   String logoUrl = '';
   Color? brandPrimary;
   Color? brandAccent;
+  /// من استوديو التصميم: ألوان دقيقة لكل عنصر، وخلفيات (لون/تدرج/صورة) للعناصر.
+  Map<String, Color> colorOverrides = const {};
+  Map<String, SurfaceSpec> surfaces = const {};
   String buttonStyle = 'filled';
   double buttonRadius = 14;
   double cardRadius = 18;
@@ -1486,6 +1538,10 @@ class HarajState extends ChangeNotifier {
       final vm = cfg['videoMode'];
       if (vm == 'required' || vm == 'optional' || vm == 'off') videoMode = vm as String;
       maintenanceMessage = cfg['maintenanceMessage']?.toString() ?? '';
+      latestBuild = intOf('latestBuild', latestBuild);
+      minBuild = intOf('minBuild', minBuild);
+      updateUrl = _httpsOrEmpty(cfg['updateUrl']);
+      updateMessage = cfg['updateMessage']?.toString() ?? '';
       announcement = cfg['announcement']?.toString() ?? '';
     }
 
@@ -1497,44 +1553,52 @@ class HarajState extends ChangeNotifier {
           (bg == 'gradient' || bg == 'image' || bg == 'plain') ? bg as String : 'gradient';
       backgroundImageUrl = _httpsOrEmpty(look['backgroundImageUrl']);
       final opacity = look['glassOpacity'];
-      if (opacity is num) glassOpacity = opacity.toDouble().clamp(0.2, 1.0);
+      if (opacity is num) glassOpacity = opacity.toDouble().clamp(0.1, 1.0);
       final blur = look['blurSigma'];
-      if (blur is num) blurSigma = blur.toDouble().clamp(0.0, 30.0);
+      if (blur is num) blurSigma = blur.toDouble().clamp(0.0, 40.0);
       final name = look['appName']?.toString().trim() ?? '';
       if (name.isNotEmpty) appName = name;
       if (look['tagline'] is String) appTagline = look['tagline'] as String;
       logoUrl = _httpsOrEmpty(look['logoUrl']);
       brandPrimary = _hexColor(look['primaryColor']);
       brandAccent = _hexColor(look['accentColor']);
+      final co = look['colorOverrides'];
+      colorOverrides = {
+        if (co is Map)
+          for (final e in co.entries)
+            if (_hexColor(e.value) != null) e.key.toString(): _hexColor(e.value)!,
+      };
+      surfaces = SurfaceSpec.mapFrom(look['surfaces']);
       final bs = look['buttonStyle'];
       buttonStyle = (bs == 'soft' || bs == 'outlined') ? bs as String : 'filled';
       final br = look['buttonRadius'];
-      if (br is num) buttonRadius = br.toDouble().clamp(0.0, 32.0);
+      if (br is num) buttonRadius = br.toDouble().clamp(0.0, 60.0);
       final cr = look['cardRadius'];
-      if (cr is num) cardRadius = cr.toDouble().clamp(0.0, 36.0);
+      if (cr is num) cardRadius = cr.toDouble().clamp(0.0, 60.0);
       final fs = look['fontScale'];
-      if (fs is num) fontScale = fs.toDouble().clamp(0.85, 1.3);
+      if (fs is num) fontScale = fs.toDouble().clamp(0.7, 1.6);
       double dim(String k, double cur, double lo, double hi) {
         final v = look[k];
         return v is num ? v.toDouble().clamp(lo, hi) : cur;
       }
-      navBarHeight = dim('navBarHeight', navBarHeight, 50, 84);
-      navIconSize = dim('navIconSize', navIconSize, 16, 32);
-      addButtonSize = dim('addButtonSize', addButtonSize, 44, 80);
-      profileCoverHeight = dim('profileCoverHeight', profileCoverHeight, 140, 340);
-      profileAvatarRadius = dim('profileAvatarRadius', profileAvatarRadius, 34, 72);
-      profileStatsScale = dim('profileStatsScale', profileStatsScale, 0.75, 1.3);
-      profileTileAspect = dim('profileTileAspect', profileTileAspect, 1.0, 2.4);
-      profileTileColumns = dim('profileTileColumns', profileTileColumns.toDouble(), 2, 4).round();
-      categoryIconSize = dim('categoryIconSize', categoryIconSize, 56, 110);
-      bannerHeight = dim('bannerHeight', bannerHeight, 120, 280);
-      loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 12, 22);
-      loginLabelFontSize = dim('loginLabelFontSize', loginLabelFontSize, 11, 18);
-      loginFieldRadius = dim('loginFieldRadius', loginFieldRadius, 4, 28);
-      loginFieldHeight = dim('loginFieldHeight', loginFieldHeight, 6, 20);
-      loginButtonHeight = dim('loginButtonHeight', loginButtonHeight, 38, 64);
-      loginCardOpacity = dim('loginCardOpacity', loginCardOpacity, 0.05, 0.7);
-      loginTabsWidth = dim('loginTabsWidth', loginTabsWidth, 220, 420);
+      // الحدود نفسها في مخطط استوديو التصميم على السيرفر.
+      navBarHeight = dim('navBarHeight', navBarHeight, 40, 110);
+      navIconSize = dim('navIconSize', navIconSize, 12, 48);
+      addButtonSize = dim('addButtonSize', addButtonSize, 36, 110);
+      profileCoverHeight = dim('profileCoverHeight', profileCoverHeight, 100, 420);
+      profileAvatarRadius = dim('profileAvatarRadius', profileAvatarRadius, 24, 96);
+      profileStatsScale = dim('profileStatsScale', profileStatsScale, 0.6, 1.6);
+      profileTileAspect = dim('profileTileAspect', profileTileAspect, 0.8, 3);
+      profileTileColumns = dim('profileTileColumns', profileTileColumns.toDouble(), 1, 5).round();
+      categoryIconSize = dim('categoryIconSize', categoryIconSize, 40, 140);
+      bannerHeight = dim('bannerHeight', bannerHeight, 80, 360);
+      loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 10, 28);
+      loginLabelFontSize = dim('loginLabelFontSize', loginLabelFontSize, 9, 24);
+      loginFieldRadius = dim('loginFieldRadius', loginFieldRadius, 0, 40);
+      loginFieldHeight = dim('loginFieldHeight', loginFieldHeight, 4, 28);
+      loginButtonHeight = dim('loginButtonHeight', loginButtonHeight, 32, 80);
+      loginCardOpacity = dim('loginCardOpacity', loginCardOpacity, 0, 1);
+      loginTabsWidth = dim('loginTabsWidth', loginTabsWidth, 180, 520);
       final lw = look['loginFontWeight'];
       if (lw == 'normal' || lw == 'bold' || lw == 'black') loginFontWeight = lw as String;
       loginFieldTextColor = _hexColor(look['loginFieldTextColor']) ?? const Color(0xFF0F172A);
@@ -2971,6 +3035,7 @@ class HarajState extends ChangeNotifier {
 
   void logout() {
     moderator = null;
+    partnerInfo = null;
     pendingName = null;
     isLoggedIn = false;
     isGuest = false;
@@ -3386,6 +3451,8 @@ class _MainShellState extends State<MainShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) requestStartupPermissions(context);
     });
+    // تحديث اختياري متاح: تنبيه مرة واحدة لكل إصدار جديد.
+    widget.st.addListener(_maybeOfferUpdate);
     // تحديث دوري خفيف: الإشعارات والمحادثات وحالة الطلبات.
     _poll = Timer.periodic(const Duration(seconds: 45), (_) {
       final st = widget.st;
@@ -3396,9 +3463,40 @@ class _MainShellState extends State<MainShell> {
     });
   }
 
+  int _offeredBuild = 0;
+
+  void _maybeOfferUpdate() {
+    final st = widget.st;
+    if (!mounted || !st.updateAvailable || st.updateRequired || _offeredBuild == st.latestBuild) return;
+    _offeredBuild = st.latestBuild;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: Icon(Icons.system_update_rounded, color: ctx.palette.primary, size: 40),
+          title: const Text('تحديث جديد متاح'),
+          content: Text(st.updateMessage.isNotEmpty ? st.updateMessage : 'نسخة أحدث من التطبيق متاحة بتحسينات وإصلاحات.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لاحقاً')),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                launchUrl(Uri.parse(st.updateLink), mode: LaunchMode.externalApplication);
+              },
+              icon: const Icon(Icons.download_rounded),
+              label: const Text('تحديث الآن'),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
   @override
   void dispose() {
     _poll?.cancel();
+    widget.st.removeListener(_maybeOfferUpdate);
     super.dispose();
   }
 
@@ -3411,6 +3509,8 @@ class _MainShellState extends State<MainShell> {
       ChatsPage(widget.st),
       ProfilePage(widget.st),
     ];
+    // نسخة أقدم من المسموح: شاشة تحديث إلزامي بدل التطبيق.
+    if (widget.st.updateRequired) return ForcedUpdatePage(st: widget.st);
     return Scaffold(
       body: widget.st.maintenanceMode
           ? Center(
@@ -3514,7 +3614,18 @@ class _LuxNavBar extends StatelessWidget {
                   BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
                 ],
               ),
-              child: Row(
+              // خلفية الشريط من استوديو التصميم (لون أو تدرج أو صورة).
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (context.surface('bottomNav') != null)
+                    Positioned.fill(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(h * 0.4),
+                        child: SurfaceFill(context.surface('bottomNav')!),
+                      ),
+                    ),
+                  Row(
                 children: [
                   for (var i = 0; i < items.length; i++)
                     Expanded(
@@ -3528,6 +3639,8 @@ class _LuxNavBar extends StatelessWidget {
                               onTap: () => onSelect(i),
                             ),
                     ),
+                ],
+              ),
                 ],
               ),
             ),
@@ -3982,7 +4095,10 @@ class HomePage extends StatelessWidget {
                     offset: const Offset(0, 8)),
               ],
             ),
-            child: Padding(
+            child: SurfaceClip(
+              surfaceKey: 'homeHeader',
+              radius: 26,
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -4062,8 +4178,12 @@ class HomePage extends StatelessWidget {
                 ],
               ),
             ),
+            ),
           ),
         ),
+        // اطلب سيارة: السعر بالكيلو من السيرفر، ويصل الطلب لأقرب سائق، والدفع كاش.
+        if (st.enableShipping && st.shows('home.rideRequest'))
+          SliverToBoxAdapter(child: RideRequestEntry(st: st)),
         if (st.announcement.isNotEmpty)
           SliverToBoxAdapter(
             child: Padding(
@@ -5006,7 +5126,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     if (!item.isRental && widget.st.enableShipping) ...[
                       const SizedBox(width: 6),
                       IconButton.outlined(
-                        tooltip: 'طلب عربية شحن',
+                        tooltip: 'اطلب سيارة لنقلها',
                         onPressed: () => Navigator.push(
                           context,
                           stateRoute(
@@ -5862,6 +5982,58 @@ class _ListingGeoPicker extends StatelessWidget {
                     },
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// تحديث إلزامي: النسخة المثبتة أقدم من أقل نسخة تسمح بها الإدارة.
+class ForcedUpdatePage extends StatelessWidget {
+  final HarajState st;
+  const ForcedUpdatePage({super.key, required this.st});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      body: AppBackground(
+        st: st,
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppLogo(st: st, size: 72, framed: true),
+                  const SizedBox(height: 18),
+                  Text('يلزم تحديث التطبيق',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
+                  const SizedBox(height: 8),
+                  Text(
+                    st.updateMessage.isNotEmpty
+                        ? st.updateMessage
+                        : 'هذه النسخة لم تعد مدعومة. حمّل النسخة الجديدة ثم ثبّتها فوق الحالية دون حذفها.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: p.muted, height: 1.5),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('نسختك: $appBuild • المطلوبة: ${st.minBuild} أو أحدث',
+                      style: TextStyle(color: p.muted, fontSize: 12)),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: () => launchUrl(Uri.parse(st.updateLink), mode: LaunchMode.externalApplication),
+                    icon: const Icon(Icons.download_rounded),
+                    label: const Text('تحميل التحديث'),
+                  ),
+                  TextButton(onPressed: st.refreshBackend, child: const Text('تحققت، أعد المحاولة')),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

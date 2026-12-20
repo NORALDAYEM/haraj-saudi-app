@@ -1,6 +1,7 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
 const { str, events, phoneFor } = require('./admin');
+const { pricingOf, quote, sanitizePricing, recordCommission, duesOf, RIDE_VEHICLES } = require('./ride_pricing');
 
 const PRIVATE_MEDIA = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 const PARTNER_TYPES = {
@@ -52,6 +53,139 @@ function registerPartnerRoutes(app, deps) {
   const cfg = () => store.appConfig || {};
   const partnerOf = (uid) => store.partners[uid] || null;
   const isDriver = (p) => p && p.type === 'driver' && p.status === 'approved';
+  const iso = () => new Date().toISOString();
+
+  // نموذج العمولة: رسوم القبول القديمة (5 عملات) تصبح صفراً مرة واحدة، والتطبيق يأخذ نسبة من المشوار.
+  function ensureRides() {
+    const a = store.appConfig || {};
+    if (!a.ridesCommissionModel) {
+      if (Number(a.driverAcceptFeeCoins) === 5) a.driverAcceptFeeCoins = 0;
+      a.ridesCommissionModel = true;
+    }
+  }
+  ensureRides();
+  events.on('store.loaded', ensureRides);
+
+  // ─────────── الإرسال لأقرب سائق: واحداً تلو الآخر، ثم للجميع إن لم يقبل أحد ───────────
+  const duesBlocked = (driverId) => {
+    const max = Number(pricingOf(store).maxDriverDuesSar) || 0;
+    return max > 0 && duesOf(store, driverId) >= max;
+  };
+  const eligible = (driverId, r) => {
+    const p = partnerOf(driverId);
+    return isDriver(p) && p.online && p.userId !== r.userId && !duesBlocked(driverId);
+  };
+  /** السائقون المتصلون القريبون مرتبون: نفس نوع السيارة أولاً ثم الأقرب. */
+  function candidates(r) {
+    const radius = Number(cfg().driverRadiusKm) || 30;
+    const from = r.pickup || r.dropoff;
+    return Object.values(store.partners)
+      .filter((p) => eligible(p.userId, r))
+      .map((p) => ({
+        id: p.userId,
+        d: distanceKm(p.lastLocation, from),
+        match: !p.vehicle || !p.vehicle.kind || p.vehicle.kind === r.vehicle,
+      }))
+      .filter((x) => x.d === null || x.d <= radius)
+      .sort((a, b) => Number(b.match) - Number(a.match) || (a.d ?? 1e9) - (b.d ?? 1e9))
+      .map((x) => x.id)
+      .slice(0, 20);
+  }
+  const currentDriver = (r) =>
+    r.dispatch && r.dispatch.mode === 'sequential' ? r.dispatch.queue[r.dispatch.index] || null : null;
+  const isBroadcast = (r) => !r.dispatch || r.dispatch.mode === 'broadcast';
+
+  function offerTo(r) {
+    const driverId = currentDriver(r);
+    if (!driverId) return;
+    r.dispatch.offeredAt = iso();
+    const p = partnerOf(driverId);
+    const d = p ? distanceKm(p.lastLocation, r.pickup || r.dropoff) : null;
+    notify({
+      title: 'طلب جديد لك 🚗',
+      body: `${r.itemTitle || 'مشوار'} — ${r.estimatedCost || 0} ر.س كاش${d !== null ? ` — يبعد ${d} كم` : ''}. اقبل أو ارفض أو عدّل السعر خلال ${pricingOf(store).dispatchTimeoutSec} ثانية`,
+      audience: driverId,
+      kind: 'job',
+      ref: r.id,
+    });
+  }
+
+  function broadcast(r) {
+    r.dispatch = { ...(r.dispatch || {}), mode: 'broadcast', broadcastAt: iso() };
+    const radius = Number(cfg().driverRadiusKm) || 30;
+    const declined = new Set(((r.dispatch && r.dispatch.declined) || []).map((x) => x.driverId));
+    for (const p of Object.values(store.partners)) {
+      if (!eligible(p.userId, r) || declined.has(p.userId)) continue;
+      const d = distanceKm(p.lastLocation, r.pickup || r.dropoff);
+      if (d !== null && d > radius) continue;
+      notify({
+        title: 'طلب نقل جديد قريب منك 📦',
+        body: `${r.itemTitle || 'شحنة'}${d !== null ? ` — يبعد ${d} كم` : ''} — ${r.estimatedCost || 0} ر.س كاش`,
+        audience: p.userId,
+        kind: 'job',
+        ref: r.id,
+      });
+    }
+  }
+
+  function startDispatch(r) {
+    const queue = candidates(r);
+    r.dispatch = { mode: 'sequential', queue, index: 0, offeredAt: iso(), declined: [] };
+    if (!queue.length) broadcast(r);
+    else offerTo(r);
+  }
+
+  /** السائق الحالي رفض أو انتهت مهلته: ننتقل للأقرب التالي. */
+  function advance(r, reason) {
+    const d = r.dispatch;
+    if (!d || d.mode !== 'sequential') return;
+    const cur = currentDriver(r);
+    if (cur) d.declined = [...(d.declined || []), { driverId: cur, reason, at: iso() }];
+    if (r.pendingOffer && r.pendingOffer.driverId === cur) {
+      r.offers = (r.offers || []).filter((o) => o.driverId !== cur);
+      r.pendingOffer = null;
+    }
+    d.index += 1;
+    while (d.index < d.queue.length && !eligible(d.queue[d.index], r)) d.index += 1;
+    r.updatedAt = iso();
+    if (d.index >= d.queue.length) {
+      broadcast(r);
+      notify({
+        title: 'نبحث لك عن سائق',
+        body: 'أقرب السائقين لم يقبلوا بعد، وطلبك متاح الآن لكل السائقين القريبين.',
+        audience: r.userId,
+        kind: 'request',
+        ref: r.id,
+      });
+    } else {
+      offerTo(r);
+    }
+  }
+
+  /** يتقدّم بالإرسال عند انتهاء المهلة. يعيد true إذا تغيّر الطلب. */
+  function tick(r) {
+    if (!r || r.status !== 'pending' || !r.dispatch || r.dispatch.mode !== 'sequential') return false;
+    const P = pricingOf(store);
+    const now = Date.now();
+    if (r.pendingOffer) {
+      if (now - Date.parse(r.pendingOffer.at) > P.customerOfferTimeoutSec * 1000) {
+        advance(r, 'offerExpired');
+        return true;
+      }
+      return false;
+    }
+    if (now - Date.parse(r.dispatch.offeredAt) > P.dispatchTimeoutSec * 1000) {
+      advance(r, 'timeout');
+      return true;
+    }
+    return false;
+  }
+  const tickAll = () => {
+    let changed = false;
+    for (const r of Object.values(store.shippingRequests || {})) if (tick(r)) changed = true;
+    if (changed) saveStore(store);
+  };
+  setInterval(tickAll, 10000).unref();
 
   const publicPartner = (p, { full = false, admin = null } = {}) => {
     if (!p) return null;
@@ -127,7 +261,7 @@ function registerPartnerRoutes(app, deps) {
     if (type === 'driver') {
       const v = b.vehicle || {};
       vehicle = {
-        kind: ['pickup', 'dyna', 'lorry', 'carCarrier'].includes(v.kind) ? v.kind : 'pickup',
+        kind: RIDE_VEHICLES.includes(v.kind) ? v.kind : 'pickup',
         plate: str(v.plate, 20),
         model: str(v.model, 40),
       };
@@ -260,6 +394,18 @@ function registerPartnerRoutes(app, deps) {
       status: r.status,
       createdAt: r.createdAt,
       myOffer: (r.offers || []).find((o) => o.driverId === p.userId) || null,
+      dropoffLabel: r.dropoffLabel || '',
+      paymentMethod: r.paymentMethod || 'cash',
+      priceMin: r.priceMin || Math.round((Number(r.estimatedCost) || 0) * (1 - pricingOf(store).counterLimitPercent / 100)),
+      priceMax: r.priceMax || Math.round((Number(r.estimatedCost) || 0) * (1 + pricingOf(store).counterLimitPercent / 100)),
+      commission: r.commission ?? null,
+      // الطلب معروض عليّ أنا تحديداً الآن (الأقرب): مع وقت انتهاء المهلة.
+      offeredToMe: currentDriver(r) === p.userId && r.status === 'pending',
+      offerExpiresAt:
+        currentDriver(r) === p.userId && r.dispatch
+          ? new Date(Date.parse(r.dispatch.offeredAt) + pricingOf(store).dispatchTimeoutSec * 1000).toISOString()
+          : null,
+      awaitingCustomer: Boolean(r.pendingOffer && r.pendingOffer.driverId === p.userId),
       // بيانات الزبون تظهر للسائق بعد قبول الطلب فقط.
       customerName: mine ? r.userName : '',
       customerPhone: mine ? r.contactPhone || r.phone : '',
@@ -272,17 +418,35 @@ function registerPartnerRoutes(app, deps) {
     const radius = Number(cfg().driverRadiusKm) || 30;
     const rejected = new Set(p.rejectedJobs || []);
     const all = Object.values(store.shippingRequests || {});
+    let changed = false;
+    for (const r of all) if (tick(r)) changed = true;
+    if (changed) saveStore(store);
+    // الطلب يظهر لأقرب سائق فقط، ثم لكل السائقين القريبين إن لم يقبله أحد.
     const available = all
       .filter((r) => r.status === 'pending' && !rejected.has(r.id) && r.userId !== p.userId)
+      .filter((r) => (isBroadcast(r) ? true : currentDriver(r) === p.userId))
       .map((r) => jobView(r, p))
-      .filter((j) => j.fromMeKm === null || j.fromMeKm <= radius)
-      .sort((a, b) => (a.fromMeKm ?? 1e9) - (b.fromMeKm ?? 1e9));
+      .filter((j) => j.offeredToMe || j.fromMeKm === null || j.fromMeKm <= radius)
+      .sort((a, b) => Number(b.offeredToMe) - Number(a.offeredToMe) || (a.fromMeKm ?? 1e9) - (b.fromMeKm ?? 1e9));
     const mine = all
       .filter((r) => r.driverId === p.userId)
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
       .slice(0, 50)
       .map((r) => jobView(r, p));
-    res.json({ ok: true, available, mine, balance: ledgerFor(p.userId).balance, acceptFee: Number(cfg().driverAcceptFeeCoins) || 0 });
+    const P = pricingOf(store);
+    res.json({
+      ok: true,
+      available,
+      mine,
+      balance: ledgerFor(p.userId).balance,
+      acceptFee: Number(cfg().driverAcceptFeeCoins) || 0,
+      dues: duesOf(store, p.userId),
+      maxDues: P.maxDriverDuesSar,
+      duesBlocked: duesBlocked(p.userId),
+      commissionPercent: P.commissionPercent,
+      counterLimitPercent: P.counterLimitPercent,
+      dispatchTimeoutSec: P.dispatchTimeoutSec,
+    });
   });
 
   function jobFor(req, res) {
@@ -322,10 +486,18 @@ function registerPartnerRoutes(app, deps) {
     const [p, r] = jobFor(req, res);
     if (!p) return;
     if (r.status !== 'pending') return res.status(409).json({ error: 'Already taken.', code: 'JOB_TAKEN' });
+    tick(r);
+    if (!isBroadcast(r) && currentDriver(r) !== p.userId) {
+      return res.status(409).json({ error: 'This request is offered to another driver now.', code: 'NOT_OFFERED' });
+    }
+    if (duesBlocked(p.userId)) {
+      return res.status(402).json({ error: 'Settle the app dues first.', code: 'DUES_LIMIT', dues: duesOf(store, p.userId) });
+    }
     const fee = Number(cfg().driverAcceptFeeCoins) || 0;
     if (!spend(p.userId, fee, `عمولة قبول طلب شحن ${r.id}`, r.id)) {
       return res.status(402).json({ error: 'Top up your wallet to accept jobs.', code: 'INSUFFICIENT_COINS', needed: fee, balance: ledgerFor(p.userId).balance });
     }
+    r.pendingOffer = null;
     assign(r, p, Number(r.estimatedCost) || 0);
     saveStore(store);
     res.json({ ok: true, job: jobView(r, p), balance: ledgerFor(p.userId).balance });
@@ -338,6 +510,18 @@ function registerPartnerRoutes(app, deps) {
     if (r.status !== 'pending') return res.status(409).json({ error: 'Already taken.', code: 'JOB_TAKEN' });
     const price = Math.round(Number(req.body && req.body.price));
     if (!Number.isFinite(price) || price < 1 || price > 1e6) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
+    tick(r);
+    if (!isBroadcast(r) && currentDriver(r) !== p.userId) {
+      return res.status(409).json({ error: 'This request is offered to another driver now.', code: 'NOT_OFFERED' });
+    }
+    // تعديل السعر مسموح ضمن حد تحدده الإدارة حول سعر التطبيق.
+    const view = jobView(r, p);
+    if (price < view.priceMin || price > view.priceMax) {
+      return res.status(400).json({ error: 'Price out of the allowed range.', code: 'PRICE_RANGE', min: view.priceMin, max: view.priceMax });
+    }
+    if (duesBlocked(p.userId)) {
+      return res.status(402).json({ error: 'Settle the app dues first.', code: 'DUES_LIMIT', dues: duesOf(store, p.userId) });
+    }
     const fee = Number(cfg().driverAcceptFeeCoins) || 0;
     if (ledgerFor(p.userId).balance < fee) {
       return res.status(402).json({ error: 'Top up your wallet first.', code: 'INSUFFICIENT_COINS', needed: fee, balance: ledgerFor(p.userId).balance });
@@ -345,6 +529,8 @@ function registerPartnerRoutes(app, deps) {
     const u = store.users[p.userId] || {};
     r.offers = (r.offers || []).filter((o) => o.driverId !== p.userId);
     r.offers.push({ driverId: p.userId, driverName: p.businessName || u.name || 'سائق', vehicle: (p.vehicle || {}).kind || '', price, at: new Date().toISOString() });
+    // في الإرسال المتسلسل ننتظر رد العميل على سعر هذا السائق قبل الانتقال لغيره.
+    if (!isBroadcast(r)) r.pendingOffer = { driverId: p.userId, price, at: iso() };
     r.updatedAt = new Date().toISOString();
     notify({ title: 'عرض سعر جديد لشحنتك', body: `${p.businessName}: ${price} ريال`, audience: r.userId, kind: 'request', ref: r.id });
     saveStore(store);
@@ -355,6 +541,7 @@ function registerPartnerRoutes(app, deps) {
     const [p, r] = jobFor(req, res);
     if (!p) return;
     p.rejectedJobs = [...new Set([...(p.rejectedJobs || []), r.id])].slice(-500);
+    if (r.status === 'pending' && currentDriver(r) === p.userId) advance(r, 'rejected');
     r.offers = (r.offers || []).filter((o) => o.driverId !== p.userId);
     saveStore(store);
     res.json({ ok: true });
@@ -369,7 +556,11 @@ function registerPartnerRoutes(app, deps) {
     if (!(allowed[r.status] || []).includes(next)) return res.status(400).json({ error: 'Invalid status change.', code: 'INVALID_INPUT' });
     r.status = next;
     r.updatedAt = new Date().toISOString();
-    if (next === 'delivered') p.completedJobs = (p.completedJobs || 0) + 1;
+    if (next === 'delivered') {
+      p.completedJobs = (p.completedJobs || 0) + 1;
+      // الدفع كاش من العميل للسائق، وعمولة التطبيق تُسجَّل مستحقات على السائق.
+      recordCommission(store, r);
+    }
     notify({
       title: next === 'onTheWay' ? 'السائق في الطريق إليك 🚚' : 'تم توصيل شحنتك ✅',
       body: `${r.itemTitle || 'شحنتك'} — ${r.driverName}`,
@@ -385,6 +576,7 @@ function registerPartnerRoutes(app, deps) {
   app.get('/api/requests/shipping/:id/track', requireAppKey, requireUser, (req, res) => {
     const r = (store.shippingRequests || {})[str(req.params.id, 64)];
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (tick(r)) saveStore(store);
     const p = r.driverId ? partnerOf(r.driverId) : null;
     const live = ['assigned', 'onTheWay'].includes(r.status) && p ? p.lastLocation || null : null;
     const target = r.status === 'onTheWay' ? r.dropoff : r.pickup;
@@ -404,6 +596,17 @@ function registerPartnerRoutes(app, deps) {
       etaMinutes: remainingKm === null ? null : Math.max(1, Math.round((remainingKm / speed) * 60)),
       track: (r.track || []).slice(-150),
       offers: r.status === 'pending' ? r.offers || [] : [],
+      price: r.finalCost ?? r.estimatedCost,
+      paymentMethod: r.paymentMethod || 'cash',
+      dispatch:
+        r.status === 'pending' && r.dispatch
+          ? {
+              mode: r.dispatch.mode,
+              position: r.dispatch.mode === 'sequential' ? r.dispatch.index + 1 : null,
+              total: (r.dispatch.queue || []).length,
+              waitingForYou: Boolean(r.pendingOffer),
+            }
+          : null,
     });
   });
 
@@ -419,31 +622,114 @@ function registerPartnerRoutes(app, deps) {
     if (!spend(p.userId, fee, `عمولة قبول طلب شحن ${r.id}`, r.id)) {
       return res.status(409).json({ error: 'Driver cannot take the job right now.', code: 'DRIVER_UNAVAILABLE' });
     }
+    r.pendingOffer = null;
     assign(r, p, offer.price);
     notify({ title: 'قبل الزبون عرضك ✅', body: `${r.itemTitle || 'شحنة'} بسعر ${offer.price} ريال`, audience: p.userId, kind: 'job', ref: r.id });
     saveStore(store);
     res.json({ ok: true, request: r });
   });
 
-  // تنبيه فوري للسائقين المتصلين القريبين عند طلب شحن جديد.
+  // طلب جديد: يُعرض على أقرب سائق متصل أولاً، ثم التالي عند الرفض أو انتهاء المهلة.
   events.on('shipping.created', (r) => {
-    const radius = Number(cfg().driverRadiusKm) || 30;
-    for (const p of Object.values(store.partners)) {
-      if (!isDriver(p) || !p.online || p.userId === r.userId) continue;
-      const d = distanceKm(p.lastLocation, r.pickup);
-      if (d !== null && d > radius) continue;
-      notify({
-        title: 'طلب نقل جديد قريب منك 📦',
-        body: `${r.itemTitle || 'شحنة'}${d !== null ? ` — يبعد ${d} كم` : ''} — ${r.estimatedCost || 0} ريال`,
-        audience: p.userId,
-        kind: 'job',
-        ref: r.id,
-      });
-    }
+    startDispatch(r);
     saveStore(store);
   });
 
+  // العميل يرفض سعراً معدّلاً من السائق: ننتقل للسائق التالي.
+  app.post('/api/requests/shipping/:id/decline-offer', requireAppKey, requireUser, (req, res) => {
+    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    const driverId = str(req.body && req.body.driverId, 64);
+    r.offers = (r.offers || []).filter((o) => o.driverId !== driverId);
+    if (r.status === 'pending' && r.pendingOffer && r.pendingOffer.driverId === driverId) advance(r, 'customerDeclined');
+    notify({ title: 'رفض العميل السعر المعدّل', body: r.itemTitle || 'مشوار', audience: driverId, kind: 'job', ref: r.id });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  // ── تسعير المشوار (من السيرفر) ──
+  app.get('/api/rides/pricing', requireAppKey, (req, res) => {
+    const P = pricingOf(store);
+    res.json({
+      ok: true,
+      vehicles: RIDE_VEHICLES.filter((id) => P.vehicles[id].active).map((id) => ({ id, ...P.vehicles[id] })),
+      helperFee: P.helperFee,
+      minKm: P.minKm,
+      paymentMethod: 'cash',
+    });
+  });
+
+  app.post('/api/rides/quote', requireAppKey, (req, res) => {
+    const b = req.body || {};
+    const point = (v) => {
+      const lat = Number(v && v.lat);
+      const lng = Number(v && v.lng);
+      return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+    };
+    const vehicle = RIDE_VEHICLES.includes(b.vehicle) ? b.vehicle : null;
+    if (!vehicle) return res.status(400).json({ error: 'Invalid vehicle type.', code: 'INVALID_INPUT' });
+    res.json({ ok: true, quote: quote(store, { pickup: point(b.pickup), dropoff: point(b.dropoff), vehicle, helpers: b.helpers }) });
+  });
+
+  // ── مستحقات التطبيق على السائق (العمولة) ──
+  app.get('/api/partner/dues', requireAppKey, requireUser, (req, res) => {
+    const d = (store.driverDues || {})[req.user.userId] || { due: 0, total: 0, settled: 0, items: [] };
+    const P = pricingOf(store);
+    res.json({ ok: true, ...d, items: (d.items || []).slice(-100).reverse(), commissionPercent: P.commissionPercent, maxDues: P.maxDriverDuesSar });
+  });
+
   // ── الإدارة ──
+  app.get('/api/admin/ride-pricing', requirePerm('settings.edit', 'requests.manage'), (req, res) => {
+    res.json({ ok: true, pricing: pricingOf(store), vehicles: RIDE_VEHICLES });
+  });
+
+  app.put('/api/admin/ride-pricing', requirePerm('settings.edit'), (req, res) => {
+    const result = sanitizePricing(req.body || {}, pricingOf(store));
+    if (result.error) return res.status(400).json({ error: result.error, code: 'INVALID_INPUT' });
+    store.ridePricing = result.value;
+    audit(req, 'rides.pricing', {});
+    saveStore(store);
+    res.json({ ok: true, pricing: pricingOf(store) });
+  });
+
+  app.get('/api/admin/driver-dues', requirePerm('partners.manage', 'payments.view'), (req, res) => {
+    const list = Object.entries(store.driverDues || {})
+      .map(([driverId, d]) => {
+        const p = partnerOf(driverId) || {};
+        const u = store.users[driverId] || {};
+        return {
+          driverId,
+          name: p.businessName || u.name || 'سائق',
+          phone: phoneFor(req.admin, u.phone),
+          due: d.due || 0,
+          total: d.total || 0,
+          settled: d.settled || 0,
+          items: (d.items || []).slice(-30).reverse(),
+          blocked: duesBlocked(driverId),
+        };
+      })
+      .sort((a, b) => b.due - a.due);
+    const totals = list.reduce((t, x) => ({ due: t.due + x.due, total: t.total + x.total, settled: t.settled + x.settled }), { due: 0, total: 0, settled: 0 });
+    res.json({ ok: true, drivers: list, totals, pricing: pricingOf(store) });
+  });
+
+  app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('partners.manage', 'payments.view'), (req, res) => {
+    const driverId = str(req.params.driverId, 64);
+    const d = (store.driverDues || {})[driverId];
+    if (!d) return res.status(404).json({ error: 'No dues for this driver.', code: 'NOT_FOUND' });
+    const amount = Math.round(Number(req.body && req.body.amount) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > d.due + 0.001) {
+      return res.status(400).json({ error: 'Invalid amount.', code: 'INVALID_INPUT', due: d.due });
+    }
+    d.due = Math.max(0, Math.round((d.due - amount) * 100) / 100);
+    d.settled = Math.round(((d.settled || 0) + amount) * 100) / 100;
+    d.items = [...(d.items || []), { type: 'settle', amount, by: req.admin.username, at: iso() }].slice(-300);
+    notify({ title: 'تم تسجيل سداد المستحقات', body: `سُجّل سداد ${amount} ر.س، والمتبقي ${d.due} ر.س`, audience: driverId, kind: 'job' });
+    audit(req, 'rides.dues.settle', { driverId, amount });
+    saveStore(store);
+    res.json({ ok: true, due: d.due });
+  });
+
   app.get('/api/admin/partners', requirePerm('partners.manage'), (req, res) => {
     const status = str(req.query.status, 16) || 'pending';
     const type = str(req.query.type, 30);

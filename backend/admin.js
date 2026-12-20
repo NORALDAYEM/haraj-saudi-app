@@ -90,7 +90,8 @@ const STAFF_PORTAL_BLOCKED = [
 ];
 const isTopAdmin = (a) => a && (a.role === 'owner' || (Array.isArray(a.permissions) && a.permissions.includes('admins.manage')));
 // صلاحيات يمكن منحها لمستخدم عادي تمت ترقيته لمشرف.
-const MODERATOR_GRANTABLE = () => ALL_PERMISSIONS.filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
+// كل صلاحية في تطبيق الإدارة يمكن منحها لمشرف في تطبيق المستخدمين.
+const MODERATOR_GRANTABLE = () => ALL_PERMISSIONS;
 /** الصلاحيات الفعلية: المالك كل شيء، الأدوار الجاهزة من قالبها، والمخصص كما حُدد. */
 function effectivePermissions(a) {
   if (!a) return [];
@@ -143,11 +144,10 @@ const ROLE_TEMPLATES = {
 
 const PURCHASE_STATUSES = ['pending', 'accepted', 'rejected', 'cancelled'];
 const SHIPPING_STATUSES = ['pending', 'assigned', 'onTheWay', 'delivered', 'cancelled'];
-const VEHICLES = ['pickup', 'dyna', 'lorry', 'carCarrier'];
+const { RIDE_VEHICLES, quote: rideQuote, recordCommission } = require('./ride_pricing');
+const appearanceSchema = require('./appearance_schema');
+const VEHICLES = RIDE_VEHICLES;
 const SCHEDULES = ['now', 'today', 'tomorrow'];
-const PRESETS = ['emerald', 'royal', 'desert', 'burgundy', 'slate'];
-const THEME_MODES = ['light', 'dark', 'system'];
-const BACKGROUNDS = ['gradient', 'image', 'plain'];
 
 const DEFAULT_APP_CONFIG = {
   enableAuctions: true,
@@ -157,7 +157,8 @@ const DEFAULT_APP_CONFIG = {
   enableLiveTracking: true,
   notificationSound: true,
   listingsPaid: true,
-  driverAcceptFeeCoins: 5,
+  // التطبيق يأخذ عمولة على المشوار فقط (نسبة من التسعير)، ورسوم القبول بالعملات اختيارية.
+  driverAcceptFeeCoins: 0,
   driverRadiusKm: 30,
   partnerListingCostCoins: 10,
   // ترقية الحساب إلى حساب أعمال (سائق، معرض...) مقابل قطع ذهبية (0 = مجانية).
@@ -178,6 +179,11 @@ const DEFAULT_APP_CONFIG = {
   kycEnabled: true,
   kycDocumentPhoto: 'required', // required | optional | off
   kycSelfieVideo: 'optional', // required | optional | off
+  // الإصدارات والتحديثات: رقم البناء الأحدث والأقل المسموح، ورابط التحديث ورسالته.
+  latestBuild: 0,
+  minBuild: 0,
+  updateUrl: '',
+  updateMessage: '',
 };
 
 const VIDEO_MODES = ['required', 'optional', 'off'];
@@ -228,34 +234,11 @@ const DEFAULT_APPEARANCE = {
   loginCardOpacity: 0.2,
   loginCardBorderColor: '',
   loginTabsWidth: 300,
+  // خلفيات العناصر (لون أو تدرج أو صورة) وألوان دقيقة لكل عنصر — من استوديو التصميم.
+  surfaces: {},
+  colorOverrides: {},
 };
-const LOGIN_COLOR_KEYS = ['loginFieldTextColor', 'loginLabelColor', 'loginButtonColor', 'loginCardBorderColor'];
-const FONT_WEIGHTS = ['normal', 'bold', 'black'];
-const PROFILE_TILE_KEYS = ['listings', 'cosmetics', 'coins', 'purchases', 'shipping'];
-// حدود كل بُعد قابل للتعديل من الإدارة.
-const DESIGN_RANGES = {
-  buttonRadius: [0, 32],
-  cardRadius: [0, 36],
-  fontScale: [0.85, 1.3],
-  navBarHeight: [50, 84],
-  navIconSize: [16, 32],
-  addButtonSize: [44, 80],
-  profileCoverHeight: [140, 340],
-  profileAvatarRadius: [34, 72],
-  profileStatsScale: [0.75, 1.3],
-  profileTileAspect: [1.0, 2.4],
-  profileTileColumns: [2, 4],
-  categoryIconSize: [56, 110],
-  bannerHeight: [120, 280],
-  loginFieldFontSize: [12, 22],
-  loginLabelFontSize: [11, 18],
-  loginFieldRadius: [4, 28],
-  loginFieldHeight: [6, 20],
-  loginButtonHeight: [38, 64],
-  loginCardOpacity: [0.05, 0.7],
-  loginTabsWidth: [220, 420],
-};
-const BUTTON_STYLES = ['filled', 'soft', 'outlined'];
+// حدود كل خانة تصميم موجودة في appearance_schema.js (استوديو التصميم).
 // صور مرفوعة على السيرفر نفسه (وليست روابط خارجية).
 const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 
@@ -382,6 +365,22 @@ function maskPhone(phone) {
   return p.slice(0, 5) + '•'.repeat(Math.max(3, p.length - 8)) + p.slice(-3);
 }
 
+/** مرجع حيّ لقسم من المخزن: يبقى صحيحاً بعد تحميل البيانات من قاعدة البيانات (يُستبدل الكائن عند التحميل). */
+function liveSection(store, key) {
+  return new Proxy(
+    {},
+    {
+      get: (_, k) => store[key][k],
+      set: (_, k, v) => {
+        store[key][k] = v;
+        return true;
+      },
+      has: (_, k) => k in store[key],
+      deleteProperty: (_, k) => delete store[key][k],
+    },
+  );
+}
+
 /// رقم الجوال كاملاً لمن يملك صلاحية «رؤية أرقام الجوالات»، ومُقنَّعاً لغيره.
 function phoneFor(admin, phone) {
   const ok = admin && (admin.role === 'owner' || (Array.isArray(admin.permissions) && admin.permissions.includes('users.phone')));
@@ -497,9 +496,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   function moderatorOf(user) {
     const m = user && user.moderator;
     if (!m || m.active === false || user.banned) return null;
-    const permissions = withLegacy(cleanPermissions(m.permissions), m.permsVersion).filter(
-      (p) => !STAFF_PORTAL_BLOCKED.includes(p),
-    );
+    const permissions = withLegacy(cleanPermissions(m.permissions), m.permsVersion);
     if (!permissions.length) return null;
     return {
       username: 'u:' + user.userId,
@@ -816,6 +813,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.post('/api/admin/admins', requirePerm('admins.manage'), (req, res) => {
+    // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
+    if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const username = str(req.body && req.body.username, 32);
     const password = String((req.body && req.body.password) || '');
     const role = ROLE_TEMPLATES[req.body && req.body.role] ? req.body.role : 'custom';
@@ -851,6 +850,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.patch('/api/admin/admins/:username', requirePerm('admins.manage'), (req, res) => {
+    // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
+    if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const admin = store.admins[str(req.params.username, 32).toLowerCase()];
     if (!admin) return res.status(404).json({ error: 'Admin not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
@@ -905,6 +906,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.delete('/api/admin/admins/:username', requirePerm('admins.manage'), (req, res) => {
+    // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
+    if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const key = str(req.params.username, 32).toLowerCase();
     const admin = store.admins[key];
     if (!admin) return res.status(404).json({ error: 'Admin not found.', code: 'NOT_FOUND' });
@@ -1126,17 +1129,24 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.put('/api/admin/users/:userId/moderator', requirePerm('admins.manage'), (req, res) => {
-    if (req.admin.staffPortal) return res.status(403).json({ error: 'Top admins only.', code: 'FORBIDDEN' });
     const user = store.users[str(req.params.userId, 64)];
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    // المشرف المخوّل بإدارة المشرفين لا يعدّل نفسه، ولا يمنح صلاحية لا يملكها.
+    if (req.admin.staffUser && user.userId === req.admin.userId) {
+      return res.status(403).json({ error: 'You cannot change your own permissions.', code: 'FORBIDDEN' });
+    }
+    if (req.admin.staffPortal && !req.admin.staffUser) return res.status(403).json({ error: 'Top admins only.', code: 'FORBIDDEN' });
     const b = req.body || {};
     if (b.active === false) {
       delete user.moderator;
       audit(req, 'moderator.remove', { userId: user.userId });
       notify({ title: 'تم إنهاء صلاحيات الإشراف', body: 'شكراً لجهودك مع فريق حراج.', audience: user.userId, kind: 'admin' });
     } else {
-      const permissions = cleanPermissions(b.permissions).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
+      const permissions = cleanPermissions(b.permissions);
       if (!permissions.length) return res.status(400).json({ error: 'Choose at least one permission.', code: 'INVALID_INPUT' });
+      if (req.admin.staffUser && permissions.some((x) => !hasPerm(req.admin, x))) {
+        return res.status(403).json({ error: 'You can only grant permissions you have.', code: 'FORBIDDEN' });
+      }
       const isNew = !user.moderator;
       user.moderator = {
         active: true,
@@ -1244,12 +1254,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (body.maintenanceMessage !== undefined) next.maintenanceMessage = str(body.maintenanceMessage, 300);
     if (body.announcement !== undefined) next.announcement = str(body.announcement, 300);
+    if (body.updateMessage !== undefined) next.updateMessage = str(body.updateMessage, 300);
+    if (body.updateUrl !== undefined) {
+      const url = httpsUrl(body.updateUrl);
+      if (url === null) return res.status(400).json({ error: 'Update link must start with https://', code: 'INVALID_CONFIG' });
+      next.updateUrl = url;
+    }
     const ints = [
       ['minPhotos', 0, 20],
       ['maxPhotos', 1, 20],
       ['maxVideoMB', 1, 50],
       ['maxVideoSeconds', 5, 300],
       ['driverAcceptFeeCoins', 0, 100000],
+      ['latestBuild', 0, 1000000],
+      ['minBuild', 0, 1000000],
       ['driverRadiusKm', 1, 500],
       ['partnerListingCostCoins', 0, 100000],
       ['partnerUpgradeCostCoins', 0, 100000],
@@ -1284,105 +1302,28 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, appConfig: store.appConfig });
   });
 
+  // استوديو التصميم: المخطط (الخانات وأنواعها وحدودها وقيمها الأساسية) يبني واجهة تطبيق الإدارة.
+  app.get('/api/admin/appearance/schema', requirePerm('appearance.edit'), (req, res) => {
+    res.json({ ok: true, groups: appearanceSchema.schemaWithDefaults(DEFAULT_APPEARANCE), appearance: store.appearance });
+  });
+
   app.put('/api/admin/appearance', requirePerm('appearance.edit'), (req, res) => {
-    const body = req.body || {};
-    const next = { ...store.appearance };
-    if (body.defaultPreset !== undefined) {
-      if (!PRESETS.includes(body.defaultPreset)) return res.status(400).json({ error: 'Invalid preset.', code: 'INVALID_CONFIG' });
-      next.defaultPreset = body.defaultPreset;
+    const result = appearanceSchema.applyPatch(store.appearance, req.body || {}, MEDIA_URL);
+    if (result.error) {
+      const media = /ارفع/.test(result.error);
+      return res.status(400).json({ error: result.error, code: media ? 'MEDIA_REQUIRED' : 'INVALID_CONFIG' });
     }
-    if (body.defaultMode !== undefined) {
-      if (!THEME_MODES.includes(body.defaultMode)) return res.status(400).json({ error: 'Invalid mode.', code: 'INVALID_CONFIG' });
-      next.defaultMode = body.defaultMode;
-    }
-    if (body.allowUserThemeChange !== undefined) {
-      if (typeof body.allowUserThemeChange !== 'boolean') return res.status(400).json({ error: 'Invalid value.', code: 'INVALID_CONFIG' });
-      next.allowUserThemeChange = body.allowUserThemeChange;
-    }
-    if (body.backgroundStyle !== undefined) {
-      if (!BACKGROUNDS.includes(body.backgroundStyle)) return res.status(400).json({ error: 'Invalid background.', code: 'INVALID_CONFIG' });
-      next.backgroundStyle = body.backgroundStyle;
-    }
-    if (body.backgroundImageUrl !== undefined) {
-      const url = httpsUrl(body.backgroundImageUrl);
-      if (url === null) return res.status(400).json({ error: 'Image URL must start with https://', code: 'INVALID_CONFIG' });
-      next.backgroundImageUrl = url;
-    }
-    if (body.glassOpacity !== undefined) {
-      const v = num(body.glassOpacity, 0.2, 1);
-      if (v === null) return res.status(400).json({ error: 'glassOpacity must be 0.2–1.', code: 'INVALID_CONFIG' });
-      next.glassOpacity = v;
-    }
-    if (body.blurSigma !== undefined) {
-      const v = num(body.blurSigma, 0, 30);
-      if (v === null) return res.status(400).json({ error: 'blurSigma must be 0–30.', code: 'INVALID_CONFIG' });
-      next.blurSigma = v;
-    }
-    for (const k of ['appName', 'tagline']) {
-      if (body[k] !== undefined) {
-        const v = str(body[k], k === 'appName' ? 30 : 60);
-        if (k === 'appName' && !v) return res.status(400).json({ error: 'App name is required.', code: 'INVALID_CONFIG' });
-        next[k] = v;
-      }
-    }
-    for (const k of ['logoUrl', 'loginImageUrl']) {
-      if (body[k] !== undefined) {
-        const url = httpsUrl(body[k]);
-        if (url === null) return res.status(400).json({ error: 'Image URL must start with https://', code: 'INVALID_CONFIG' });
-        next[k] = url;
-      }
-    }
-    for (const k of ['primaryColor', 'accentColor']) {
-      if (body[k] !== undefined) {
-        const v = String(body[k] || '').trim();
-        if (v && !/^#[0-9a-fA-F]{6}$/.test(v)) return res.status(400).json({ error: 'Colors must be #RRGGBB.', code: 'INVALID_CONFIG' });
-        next[k] = v.toUpperCase();
-      }
-    }
-    if (body.buttonStyle !== undefined) {
-      if (!BUTTON_STYLES.includes(body.buttonStyle)) return res.status(400).json({ error: 'Invalid button style.', code: 'INVALID_CONFIG' });
-      next.buttonStyle = body.buttonStyle;
-    }
-    if (body.navColorful !== undefined) {
-      if (typeof body.navColorful !== 'boolean') return res.status(400).json({ error: 'Invalid value.', code: 'INVALID_CONFIG' });
-      next.navColorful = body.navColorful;
-    }
-    if (body.profileTileStyle !== undefined) {
-      if (!['color', 'photo'].includes(body.profileTileStyle)) {
-        return res.status(400).json({ error: 'Invalid tile style.', code: 'INVALID_CONFIG' });
-      }
-      next.profileTileStyle = body.profileTileStyle;
-    }
-    if (body.profileTileImages !== undefined) {
-      const imgs = {};
-      for (const [k, v] of Object.entries(body.profileTileImages && typeof body.profileTileImages === 'object' ? body.profileTileImages : {})) {
-        if (!PROFILE_TILE_KEYS.includes(k)) continue;
-        const url = String(v || '').trim();
-        if (url && !MEDIA_URL.test(url)) return res.status(400).json({ error: 'Upload tile images first.', code: 'MEDIA_REQUIRED' });
-        if (url) imgs[k] = url;
-      }
-      next.profileTileImages = imgs;
-    }
-    for (const k of LOGIN_COLOR_KEYS) {
-      if (body[k] !== undefined) {
-        const v = String(body[k] || '').trim();
-        if (v && !/^#[0-9a-fA-F]{6}$/.test(v)) return res.status(400).json({ error: 'Colors must be #RRGGBB.', code: 'INVALID_CONFIG' });
-        next[k] = v.toUpperCase();
-      }
-    }
-    if (body.loginFontWeight !== undefined) {
-      if (!FONT_WEIGHTS.includes(body.loginFontWeight)) return res.status(400).json({ error: 'Invalid font weight.', code: 'INVALID_CONFIG' });
-      next.loginFontWeight = body.loginFontWeight;
-    }
-    for (const [k, [lo, hi]] of Object.entries(DESIGN_RANGES)) {
-      if (body[k] !== undefined) {
-        const v = num(body[k], lo, hi);
-        if (v === null) return res.status(400).json({ error: `${k} must be ${lo}–${hi}.`, code: 'INVALID_CONFIG' });
-        next[k] = v;
-      }
-    }
-    store.appearance = next;
-    audit(req, 'appearance.update', next);
+    store.appearance = result.value;
+    audit(req, 'appearance.update', Object.keys(req.body || {}));
+    saveStore(store);
+    res.json({ ok: true, appearance: store.appearance });
+  });
+
+  // إعادة الضبط الأساسي: لخانات محددة أو للمظهر كله.
+  app.post('/api/admin/appearance/reset', requirePerm('appearance.edit'), (req, res) => {
+    const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 200) : null;
+    store.appearance = appearanceSchema.resetKeys(store.appearance, DEFAULT_APPEARANCE, keys);
+    audit(req, 'appearance.reset', { keys: keys || 'all' });
     saveStore(store);
     res.json({ ok: true, appearance: store.appearance });
   });
@@ -1596,19 +1537,29 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!dropoff) return { error: 'Drop-off location is required.' };
     const vehicle = VEHICLES.includes(body.vehicle) ? body.vehicle : null;
     if (!vehicle) return { error: 'Invalid vehicle type.' };
+    // السعر يحسبه السيرفر بالكيلو حسب نوع السيارة (لا يُقبل سعر من التطبيق).
+    const listing = body.listingId ? (store.listings || {})[str(body.listingId, 64)] : null;
+    const pickup = geo(body.pickup) || (listing && geo(listing.location)) || null;
+    const helpers = num(body.helpers, 0, 4) || 0;
+    const q = rideQuote(store, { pickup, dropoff, vehicle, helpers });
     return {
       value: {
         ...base,
         listingId: body.listingId ? str(body.listingId, 64) : null,
         itemTitle: str(body.itemTitle, 150),
         vehicle,
-        pickup: geo(body.pickup),
+        pickup,
         pickupLabel: str(body.pickupLabel, 150),
         dropoff,
-        distanceKm: num(body.distanceKm, 0, 5000),
-        estimatedCost: num(body.estimatedCost, 0, 1e7) || 0,
+        dropoffLabel: str(body.dropoffLabel, 150),
+        distanceKm: q.distanceKm,
+        estimatedCost: q.price,
+        priceMin: q.minPrice,
+        priceMax: q.maxPrice,
+        commissionPercent: q.commissionPercent,
+        paymentMethod: 'cash',
         schedule: SCHEDULES.includes(body.schedule) ? body.schedule : 'now',
-        helpers: num(body.helpers, 0, 4) || 0,
+        helpers,
         note: str(body.note, 300),
         photos: (Array.isArray(body.photos) ? body.photos : [])
           .map((u) => String(u || ''))
@@ -1721,6 +1672,8 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
         item.finalCost = cost;
       }
+      // عند التوصيل تُسجَّل عمولة التطبيق على السائق (الدفع كاش بين العميل والسائق).
+      if (item.status === 'delivered' && before !== 'delivered') recordCommission(store, item);
     }
     if (body.adminNote !== undefined) item.adminNote = str(body.adminNote, 300);
     item.updatedAt = new Date().toISOString();
@@ -1794,6 +1747,7 @@ module.exports = {
   events,
   maskPhone,
   phoneFor,
+  liveSection,
   PERMISSION_GROUPS,
   STAFF_PORTAL_BLOCKED,
   registerAdminAndRequestRoutes,

@@ -80,6 +80,11 @@ class AppBackground extends StatelessWidget {
     final p = context.palette;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final image = st.backgroundStyle == 'image' && st.backgroundImageUrl.isNotEmpty;
+    // خلفية من استوديو التصميم تتقدم على النمط الافتراضي.
+    final custom = context.surface('appBackground');
+    if (custom != null) {
+      return Stack(fit: StackFit.expand, children: [ColoredBox(color: p.surface), SurfaceFill(custom), child]);
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -454,6 +459,20 @@ class GlassBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final custom = context.surface('topBar');
+    if (custom != null) {
+      return ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            SurfaceFill(custom),
+            DecoratedBox(
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border.withValues(alpha: 0.6)))),
+            ),
+          ],
+        ),
+      );
+    }
     return ClipRect(
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),

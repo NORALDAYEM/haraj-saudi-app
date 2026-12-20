@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:haraj_admin/sections.dart' as admin;
+import 'package:haraj_admin/session.dart' as admin;
+import 'package:haraj_admin/ui.dart' as admin show buildAdminTheme;
+
 import '../../core/api_client.dart';
 import '../../main.dart';
 import '../media.dart';
@@ -54,6 +58,7 @@ final _sections = <_ModSection>[
 class _ModeratorHubPageState extends State<ModeratorHubPage> {
   Map<String, dynamic>? _me;
   Map<String, dynamic> _catalog = const {};
+  Map<String, dynamic> _groupsRaw = const {};
   String? _error;
 
   @override
@@ -70,10 +75,143 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
       setState(() {
         _me = Map<String, dynamic>.from(data['admin'] as Map);
         _catalog = Map<String, dynamic>.from((data['permissionCatalog'] as Map?) ?? const {});
+        _groupsRaw = Map<String, dynamic>.from((data['permissionGroups'] as Map?) ?? const {});
       });
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
+  }
+
+  admin.AdminSession? _adminSession;
+
+  /// جلسة أدوات الإدارة للمشرف بحسابه نفسه (السيرفر يتحقق من صلاحياته في كل طلب).
+  admin.AdminSession _toolsSession(Map<String, dynamic> me, List<String> perms) {
+    final s = _adminSession ??= admin.AdminSession(defaultBaseUrl: widget.st.api.baseUrl, staffPortal: true);
+    s.api.token = widget.st.api.userToken;
+    s.profile = admin.AdminProfile(
+      username: me['username']?.toString() ?? '',
+      role: 'moderator',
+      roleLabel: me['roleLabel']?.toString() ?? 'مشرف',
+      permissions: perms,
+    );
+    return s;
+  }
+
+  // أقسام تطبيق الإدارة التي لها صفحة مخصصة في لوحة الإشراف (لا نكررها).
+  static const _nativeTitles = {
+    'الدعم الفني',
+    'المستخدمون',
+    'التعليقات',
+    'طلبات تغيير الأسماء',
+    'البلاغات والشكاوى',
+    'الإعلانات والمزادات',
+    'توثيق الهوية',
+    'الجهات والسائقون',
+    'مراقبة الدردشات',
+    'الإشعارات',
+    'التثبيت والمتصلون',
+  };
+
+  static const _groupIcons = {
+    'لوحة التحكم والإحصائيات': Icons.insights_rounded,
+    'المستخدمون': Icons.people_alt_rounded,
+    'العملات والمدفوعات': Icons.account_balance_wallet_rounded,
+    'الإعلانات والتعليقات': Icons.storefront_rounded,
+    'الطلبات وحسابات الأعمال': Icons.local_shipping_rounded,
+    'الدعم والمراقبة': Icons.support_agent_rounded,
+    'التحكم بالتطبيق': Icons.tune_rounded,
+    'الإدارة العليا': Icons.admin_panel_settings_rounded,
+  };
+
+  void _showMyPermissions(Set<String> perms, Map<String, List<String>> groups) {
+    final p = context.palette;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.8,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            Text('صلاحياتي (${perms.length})', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
+            const SizedBox(height: 8),
+            for (final g in groups.entries)
+              if (g.value.any(perms.contains))
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Icon(_groupIcons[g.key] ?? Icons.folder_rounded, color: p.gold, size: 20),
+                          const SizedBox(width: 6),
+                          Text(g.key, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                        ]),
+                        const SizedBox(height: 6),
+                        for (final k in g.value)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(children: [
+                              Icon(perms.contains(k) ? Icons.check_circle_rounded : Icons.remove_circle_outline_rounded,
+                                  size: 17, color: perms.contains(k) ? p.success : p.muted.withValues(alpha: 0.5)),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(_catalog[k]?.toString() ?? k,
+                                    style: TextStyle(color: perms.contains(k) ? p.ink : p.muted, fontSize: 13)),
+                              ),
+                            ]),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tile({required IconData icon, required String title, required String subtitle, required VoidCallback onTap, bool advanced = false}) {
+    final p = context.palette;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: advanced ? [p.gold, Color.lerp(p.gold, Colors.black, 0.2)!] : [p.primaryLight, p.primary]),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(icon, color: Colors.white, size: 21),
+                  ),
+                  const Spacer(),
+                  if (advanced)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: p.gold.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8)),
+                      child: Text('متقدم', style: TextStyle(color: p.gold, fontSize: 10, fontWeight: FontWeight.w800)),
+                    ),
+                ],
+              ),
+              const Spacer(),
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+              const SizedBox(height: 2),
+              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: p.muted)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -81,7 +219,21 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
     final p = context.palette;
     final me = _me;
     final perms = <String>{...((me?['permissions'] as List?) ?? const []).map((e) => e.toString())};
-    final visible = _sections.where((s) => perms.contains(s.perm)).toList();
+    final groups = <String, List<String>>{
+      for (final e in _groupsRaw.entries)
+        e.key.toString(): [for (final x in (e.value as List? ?? const [])) x.toString()],
+    };
+    String groupOf(String perm) =>
+        groups.entries.firstWhere((g) => g.value.contains(perm), orElse: () => const MapEntry('أخرى', [])).key;
+    final native = _sections.where((s) => perms.contains(s.perm)).toList();
+    final advanced = admin.adminSections
+        .where((s) =>
+            s.permission != null &&
+            s.permission != '#owner' &&
+            perms.contains(s.permission) &&
+            !_nativeTitles.contains(s.title))
+        .toList();
+    final groupOrder = [...groups.keys, 'أخرى'];
     return Scaffold(
       appBar: AppBar(title: const Text('لوحة الإشراف')),
       body: me == null
@@ -95,126 +247,140 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 26,
-                                backgroundColor: p.gold.withValues(alpha: 0.18),
-                                child: Icon(Icons.shield_rounded, color: p.gold, size: 28),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                      gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
+                      boxShadow: [BoxShadow(color: p.primary.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6))],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 26,
+                              backgroundColor: p.gold.withValues(alpha: 0.25),
+                              child: Icon(Icons.shield_rounded, color: p.gold, size: 28),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(me['name']?.toString() ?? widget.st.userName,
+                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.white)),
+                                  const SizedBox(height: 2),
+                                  Text(me['roleLabel']?.toString() ?? 'مشرف',
+                                      style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
+                                ],
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(me['name']?.toString() ?? widget.st.userName,
-                                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
-                                    const SizedBox(height: 2),
-                                    Text(me['roleLabel']?.toString() ?? 'مشرف',
-                                        style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          // إظهار أو إخفاء شارة المشرف في البروفايل.
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            secondary: Icon(Icons.shield_rounded, color: p.gold),
-                            title: const Text('إظهار شارة المشرف في بروفايلي'),
-                            subtitle: Text(widget.st.moderator?['showBadge'] == false
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: () => _showMyPermissions(perms, groups),
+                              icon: const Icon(Icons.verified_user_rounded, size: 18),
+                              label: Text('صلاحياتي ${perms.length}'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        // إظهار أو إخفاء شارة المشرف في البروفايل.
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('إظهار شارة المشرف في بروفايلي', style: TextStyle(color: Colors.white)),
+                          subtitle: Text(
+                            widget.st.moderator?['showBadge'] == false
                                 ? 'الشارة مخفية عن المستخدمين'
-                                : 'يرى المستخدمون «${me['roleLabel'] ?? 'مشرف'}» بجوار اسمك'),
-                            value: widget.st.moderator?['showBadge'] != false,
-                            onChanged: (v) async {
-                              try {
-                                await widget.st.setModeratorBadgeVisible(v);
-                                if (mounted) setState(() {});
-                              } catch (e) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
-                                }
+                                : 'يرى المستخدمون «${me['roleLabel'] ?? 'مشرف'}» بجوار اسمك',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          value: widget.st.moderator?['showBadge'] != false,
+                          onChanged: (v) async {
+                            try {
+                              await widget.st.setModeratorBadgeVisible(v);
+                              if (mounted) setState(() {});
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
                               }
-                            },
-                          ),
-                          const SizedBox(height: 6),
-                          Text('الصلاحيات الممنوحة لك', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final k in perms)
-                                Chip(
-                                  visualDensity: VisualDensity.compact,
-                                  avatar: Icon(Icons.check_circle_rounded, size: 16, color: p.success),
-                                  label: Text(_catalog[k]?.toString() ?? k, style: const TextStyle(fontSize: 12)),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
+                            }
+                          },
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  if (visible.isEmpty)
+                  if (native.isEmpty && advanced.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text('لا توجد أقسام إشراف متاحة لصلاحياتك حالياً.',
                           textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
                     ),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.15,
-                    children: [
-                      for (final s in visible)
-                        Card(
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => Navigator.push(
-                                context, stateRoute(widget.st, () => s.page(widget.st, perms))),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: p.primary.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: Icon(s.icon, color: p.primary),
-                                  ),
-                                  const Spacer(),
-                                  Text(s.title, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-                                  const SizedBox(height: 2),
-                                  Text(s.subtitle,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 11.5, color: p.muted)),
-                                ],
-                              ),
+                  for (final g in groupOrder) ...[
+                    if (native.any((s) => groupOf(s.perm) == g) || advanced.any((s) => groupOf(s.permission!) == g)) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+                        child: Row(children: [
+                          Icon(_groupIcons[g] ?? Icons.folder_rounded, color: p.gold, size: 20),
+                          const SizedBox(width: 6),
+                          Text(g, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
+                        ]),
+                      ),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 1.25,
+                        children: [
+                          for (final s in native.where((s) => groupOf(s.perm) == g))
+                            _tile(
+                              icon: s.icon,
+                              title: s.title,
+                              subtitle: s.subtitle,
+                              onTap: () => Navigator.push(context, stateRoute(widget.st, () => s.page(widget.st, perms))),
                             ),
-                          ),
-                        ),
+                          for (final s in advanced.where((s) => groupOf(s.permission!) == g))
+                            _tile(
+                              icon: s.icon,
+                              title: s.title,
+                              subtitle: 'أداة الإدارة الكاملة',
+                              advanced: true,
+                              onTap: () {
+                                final session = _toolsSession(me, perms.toList());
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => _AdminToolPage(session: session, section: s)),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
                     ],
-                  ),
+                  ],
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// أداة من تطبيق الإدارة داخل تطبيق المستخدمين (لصلاحيات المشرف المتقدمة).
+class _AdminToolPage extends StatelessWidget {
+  final admin.AdminSession session;
+  final admin.AdminSection section;
+  const _AdminToolPage({required this.session, required this.section});
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: admin.buildAdminTheme(),
+      child: Scaffold(
+        appBar: AppBar(title: Text(section.title)),
+        body: section.page(session),
+      ),
     );
   }
 }

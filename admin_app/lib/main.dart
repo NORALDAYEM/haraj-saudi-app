@@ -2,17 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
-import 'pages/admins.dart';
-import 'pages/badges.dart';
-import 'pages/commerce.dart';
-import 'pages/dashboard.dart';
-import 'pages/market.dart';
-import 'pages/notifications.dart';
-import 'pages/ops.dart';
-import 'pages/payments.dart';
-import 'pages/requests.dart';
-import 'pages/settings.dart';
-import 'pages/users.dart';
+import 'sections.dart';
 import 'session.dart';
 import 'ui.dart';
 
@@ -338,54 +328,6 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
 
 // ─────────────────────────── الهيكل والتنقل ───────────────────────────
 
-class _Section {
-  final String title;
-  final IconData icon;
-  final String? permission;
-  final Widget Function(AdminSession s) page;
-  final String group;
-  const _Section(this.title, this.icon, this.permission, this.page, [this.group = '']);
-}
-
-final List<_Section> _sections = [
-  _Section('لوحة الإحصائيات', Icons.space_dashboard_rounded, 'dashboard.view',
-      (s) => DashboardPage(session: s), 'نظرة عامة'),
-  _Section('التثبيت والمتصلون', Icons.insights_rounded, 'stats.view', (s) => StatsPage(session: s), 'نظرة عامة'),
-  _Section('الدعم الفني', Icons.support_agent_rounded, 'support.chat', (s) => SupportPage(session: s), 'الدعم والمراقبة'),
-  _Section('المواقع المباشرة', Icons.my_location_rounded, 'users.view', (s) => LiveLocationsPage(session: s), 'الدعم والمراقبة'),
-  _Section('مراقبة الدردشات', Icons.forum_rounded, 'chats.monitor', (s) => ChatMonitorPage(session: s), 'الدعم والمراقبة'),
-  _Section('المستخدمون', Icons.groups_rounded, 'users.view', (s) => UsersPage(session: s), 'السوق والعمليات'),
-  _Section('طلبات تغيير الأسماء', Icons.badge_rounded, 'users.names', (s) => NameRequestsPage(session: s), 'السوق والعمليات'),
-  _Section('التعليقات', Icons.forum_rounded, 'comments.moderate', (s) => CommentsPage(session: s), 'الدعم والمراقبة'),
-  _Section('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
-      (s) => ListingsPage(session: s), 'السوق والعمليات'),
-  _Section('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
-      (s) => RequestsPage(session: s), 'السوق والعمليات'),
-  _Section('الشارات والمستويات', Icons.military_tech_rounded, 'badges.manage', (s) => BadgesPage(session: s), 'السوق والعمليات'),
-  _Section('الجهات والسائقون', Icons.business_center_rounded, 'partners.manage', (s) => PartnersPage(session: s), 'حسابات الأعمال'),
-  _Section('متجر زينة البروفايل', Icons.storefront_rounded, 'store.manage', (s) => CosmeticsPage(session: s), 'السوق والعمليات'),
-  _Section('البلاغات والشكاوى', Icons.flag_rounded, 'reports.manage', (s) => ReportsPage(session: s), 'الدعم والمراقبة'),
-  _Section('توثيق الهوية', Icons.verified_user_rounded, 'kyc.review',
-      (s) => KycReviewPage(session: s), 'السوق والعمليات'),
-  _Section('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',
-      (s) => PaymentsPage(session: s), 'السوق والعمليات'),
-  _Section('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s), 'التحكم بالتطبيق'),
-  _Section('النصوص والأقسام', Icons.text_fields_rounded, 'content.edit', (s) => UiTextsPage(session: s), 'التحكم بالتطبيق'),
-  _Section('المظهر والثيم', Icons.palette_rounded, 'appearance.edit',
-      (s) => AppearancePage(session: s), 'التحكم بالتطبيق'),
-  _Section('التصميم والأبعاد', Icons.straighten_rounded, 'appearance.edit', (s) => DesignPage(session: s), 'التحكم بالتطبيق'),
-  _Section('المناطق والمدن والأحياء', Icons.map_rounded, 'geo.edit', (s) => GeoPage(session: s), 'التحكم بالتطبيق'),
-  _Section('المحتوى والأقسام', Icons.dashboard_customize_rounded, 'content.edit',
-      (s) => ContentPage(session: s), 'التحكم بالتطبيق'),
-  _Section('الإشعارات', Icons.notifications_active_rounded, 'notifications.send',
-      (s) => NotificationsPage(session: s), 'التحكم بالتطبيق'),
-  _Section('المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, 'admins.manage',
-      (s) => AdminsPage(session: s), 'الأمان والحساب'),
-  _Section('المفاتيح والربط', Icons.key_rounded, '#owner', (s) => KeysPage(session: s), 'الأمان والحساب'),
-  _Section('سجل العمليات', Icons.history_rounded, 'audit.view', (s) => AuditPage(session: s), 'الأمان والحساب'),
-  _Section('حسابي', Icons.account_circle_rounded, null, (s) => AccountPage(session: s), 'الأمان والحساب'),
-];
-
 class AdminShell extends StatefulWidget {
   final AdminSession session;
   const AdminShell({super.key, required this.session});
@@ -407,7 +349,7 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final visible = _sections
+    final visible = adminSections
         .where((x) => x.permission == null ||
             (x.permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(x.permission!)))
         .toList();

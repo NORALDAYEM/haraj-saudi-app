@@ -57,6 +57,9 @@ function registerOpsRoutes(app, deps) {
     d.lastSeen = iso();
     d.platform = str(b.platform, 20) || d.platform || '';
     d.appVersion = str(b.appVersion, 20) || d.appVersion || '';
+    // رقم البناء: من الحقل المباشر أو من صيغة 1.0.0+107.
+    const build = Number(b.build) || Number((String(d.appVersion).match(/\+(\d+)$/) || [])[1]) || 0;
+    if (build > 0 && build < 1e7) d.build = build;
     const user = optionalUser(req);
     if (user) {
       d.userId = user.userId;
@@ -72,6 +75,83 @@ function registerOpsRoutes(app, deps) {
     const keys = Object.keys(store.dailyStats);
     if (keys.length > 95) keys.sort().slice(0, keys.length - 90).forEach((k) => delete store.dailyStats[k]);
     res.json({ ok: true });
+  });
+
+  // ── الإصدارات والتحديثات ──
+  const RELEASES_REPO = process.env.GITHUB_RELEASES_REPO || 'NORALDAYEM/haraj-saudi-app';
+  let latestRelease = null;
+  let latestCheckedAt = 0;
+  /** آخر إصدار منشور لتطبيق المستخدمين على GitHub (للاستخدام بضغطة زر). */
+  async function fetchLatestRelease() {
+    const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=15`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'haraj-backend' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`GitHub ${res.status}`);
+    const list = await res.json();
+    const builds = (Array.isArray(list) ? list : [])
+      .map((r) => {
+        const m = String(r.tag_name || '').match(/demo\.(\d+)$/);
+        const apk = (r.assets || []).find((a) => a.name === 'app-release.apk');
+        return m && apk ? { build: Number(m[1]), tag: r.tag_name, apkUrl: apk.browser_download_url, publishedAt: r.published_at } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.build - a.build);
+    latestRelease = builds[0] || null;
+    latestCheckedAt = Date.now();
+    return latestRelease;
+  }
+
+  function versionsReport() {
+    const now = Date.now();
+    const recent = Object.values(store.devices).filter((d) => d.lastSeen && now - Date.parse(d.lastSeen) <= 30 * DAY);
+    const byBuild = {};
+    for (const d of recent) {
+      const key = d.build ? String(d.build) : d.appVersion || 'غير معروف';
+      byBuild[key] = (byBuild[key] || 0) + 1;
+    }
+    const c = store.appConfig || {};
+    const latest = Number(c.latestBuild) || 0;
+    const min = Number(c.minBuild) || 0;
+    return {
+      activeDevices: recent.length,
+      totalDevices: Object.keys(store.devices).length,
+      builds: Object.entries(byBuild)
+        .map(([build, count]) => ({ build, count, outdated: latest > 0 && Number(build) > 0 && Number(build) < latest, blocked: min > 0 && Number(build) > 0 && Number(build) < min }))
+        .sort((a, b) => (Number(b.build) || 0) - (Number(a.build) || 0)),
+      upToDate: latest > 0 ? recent.filter((d) => (d.build || 0) >= latest).length : null,
+      config: { latestBuild: latest, minBuild: min, updateUrl: c.updateUrl || '', updateMessage: c.updateMessage || '' },
+      latestRelease,
+      latestCheckedAt: latestCheckedAt ? new Date(latestCheckedAt).toISOString() : null,
+    };
+  }
+
+  app.get('/api/admin/versions', requirePerm('stats.view', 'settings.edit'), async (req, res) => {
+    if (req.query.refresh === '1') {
+      try {
+        await fetchLatestRelease();
+      } catch (e) {
+        return res.json({ ok: true, ...versionsReport(), releaseError: 'تعذر الوصول إلى صفحة الإصدارات الآن.' });
+      }
+    }
+    res.json({ ok: true, ...versionsReport() });
+  });
+
+  // اعتماد آخر إصدار منشور كأحدث نسخة (اختياري: وجعله إلزامياً).
+  app.post('/api/admin/versions/use-latest', requirePerm('settings.edit'), async (req, res) => {
+    let rel = latestRelease;
+    try {
+      rel = await fetchLatestRelease();
+    } catch (e) {
+      if (!rel) return res.status(502).json({ error: 'تعذر جلب آخر إصدار من GitHub.', code: 'UPSTREAM' });
+    }
+    if (!rel) return res.status(404).json({ error: 'لا يوجد إصدار منشور.', code: 'NOT_FOUND' });
+    store.appConfig.latestBuild = rel.build;
+    store.appConfig.updateUrl = rel.apkUrl;
+    if (req.body && req.body.force === true) store.appConfig.minBuild = rel.build;
+    audit(req, 'versions.useLatest', { build: rel.build, force: req.body && req.body.force === true });
+    saveStore(store);
+    res.json({ ok: true, ...versionsReport() });
   });
 
   app.get('/api/admin/stats', requirePerm('stats.view'), (req, res) => {

@@ -197,3 +197,15 @@ test('animated decorations: cover effects, per-type effects, and animated badges
   const pub = (await call('GET', `/api/users/${rich.userId}`)).data.profile;
   assert.equal(pub.cosmetics.coverEffect.effect, 'snow');
 });
+
+test('decoration purchases persist after the store is reloaded from the database', async () => {
+  const { store, applyLoadedStore } = require('../server');
+  const snapshot = JSON.parse(JSON.stringify(store));
+  // محاكاة إعادة تشغيل: نسخة القاعدة تحل محل الكائنات في الذاكرة.
+  applyLoadedStore(snapshot);
+  const rich = await loginUser('+966555000078', 'بعد التحميل');
+  await call('POST', '/api/admin/grants', { userId: rich.userId, coins: 5000, reason: 'test' }, owner);
+  assert.equal((await call('POST', '/api/cosmetics/cover_stars/buy', {}, rich.token)).status, 200);
+  assert.ok(store.cosmetics.owned[rich.userId].includes('cover_stars'));
+  assert.ok(store.badges.defs && Object.keys(store.badges.defs).length > 0);
+});
