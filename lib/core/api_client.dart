@@ -123,6 +123,9 @@ class ApiClient {
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) =>
       _send('PATCH', path, body: body);
 
+  Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) =>
+      _send('PUT', path, body: body);
+
   Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
 
   /// رفع ملف ثنائي (صورة) كما هو.
