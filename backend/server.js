@@ -60,6 +60,10 @@ const DEFAULT_PRICING_RULES = {
   bumpCostCoins: 5,
   nameChangeCostCoins: 0,
   chatMediaCostCoins: 0,
+  // شحن عدد يكتبه المستخدم: سعر العملة الواحدة بالسنت، والحد الأدنى والأعلى (0 يوقف الميزة).
+  customCoinPriceCents: 10,
+  customMinCoins: 20,
+  customMaxCoins: 100000,
 };
 
 function createDefaultStore() {
@@ -482,6 +486,9 @@ app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) =
         ['bumpCostCoins', 0, 100000],
         ['nameChangeCostCoins', 0, 100000],
         ['chatMediaCostCoins', 0, 100000],
+        ['customCoinPriceCents', 0, 10000],
+        ['customMinCoins', 1, 1000000],
+        ['customMaxCoins', 1, 1000000],
       ];
       for (const [field, min, max] of fields) {
         if (body.pricingRules[field] !== undefined) {
@@ -518,7 +525,20 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     }
 
     const requestedCoins = Number(req.body && req.body.coins);
-    const pkg = store.packages[requestedCoins];
+    let pkg = store.packages[requestedCoins];
+    if (!pkg && req.body && req.body.custom === true) {
+      // عدد يكتبه المستخدم بسعر موحد تحدده الإدارة.
+      const r = store.pricingRules || {};
+      const cents = Number(r.customCoinPriceCents) || 0;
+      const min = Number(r.customMinCoins) || 1;
+      const max = Number(r.customMaxCoins) || 100000;
+      if (!cents) return res.status(400).json({ error: 'Custom amounts are disabled.', code: 'FEATURE_DISABLED' });
+      if (!Number.isInteger(requestedCoins) || requestedCoins < min || requestedCoins > max) {
+        return res.status(400).json({ error: `Coins must be ${min}–${max}.`, code: 'INVALID_PACKAGE', min, max });
+      }
+      const usd = Math.max(1, (requestedCoins * cents) / 100);
+      pkg = { coins: requestedCoins, amount: usd.toFixed(2), currency: 'USD' };
+    }
     if (!pkg) {
       return res.status(400).json({
         error: 'Invalid coin package.',

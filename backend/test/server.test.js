@@ -109,6 +109,17 @@ test('invalid package is rejected with INVALID_PACKAGE', async () => {
   assert.equal((await res.json()).code, 'INVALID_PACKAGE');
 });
 
+test('custom coin amounts use the admin price and limits', async () => {
+  const tooFew = await call('POST', '/api/paypal/create-order', { coins: 5, custom: true, userId: 'u9' }, APP);
+  assert.equal(tooFew.status, 400);
+  assert.equal((await tooFew.json()).code, 'INVALID_PACKAGE');
+  const ok = await call('POST', '/api/paypal/create-order', { coins: 275, custom: true, userId: 'u9' }, APP);
+  const o = await ok.json();
+  assert.equal(ok.status, 200, JSON.stringify(o));
+  assert.equal(o.coins, 275);
+  assert.equal(o.amount, '27.50');
+});
+
 test('admin config validates and persists', async () => {
   const bad = await call('PUT', '/api/admin/config', { pricingRules: { adDurationDays: 0 } }, { 'x-admin-key': 'admin-key' });
   assert.equal(bad.status, 400);

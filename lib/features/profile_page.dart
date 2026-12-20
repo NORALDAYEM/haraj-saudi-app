@@ -248,6 +248,13 @@ class ProfilePage extends StatelessWidget {
             ),
             child: ProfileHero(
               flag: st.isGuest ? '' : st.country.flag,
+              // رصيد المحفظة بعملة ذهبية صغيرة في طرف سطر الاسم.
+              nameTrailing: st.isGuest || !st.shows('profile.coins')
+                  ? null
+                  : CoinsPill(
+                      st: st,
+                      onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+                    ),
               compact: true,
               showBadges: false,
               coverHeight: st.profileCoverHeight * 0.8,
