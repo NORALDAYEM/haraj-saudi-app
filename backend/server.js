@@ -27,6 +27,10 @@ const storage = require('./storage');
 const { registerSocialRoutes } = require('./social');
 const { registerCommentRoutes } = require('./comments');
 const { registerIdRoutes } = require('./ids');
+const { registerJobRoutes } = require('./jobs');
+const { registerMessageRoutes, publicMessages } = require('./messages');
+const { registerBlockRoutes } = require('./blocks');
+const { registerSharePages } = require('./share_pages');
 
 const PORT = Number(process.env.PORT) || 3000;
 // مفاتيح PayPal تُقرأ عند كل طلب: من Render أو من صفحة المفاتيح في تطبيق الإدارة.
@@ -230,6 +234,10 @@ const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, admin
 const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi });
 const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges });
+registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
+registerMessageRoutes(app, { store, saveStore, adminApi });
+registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi });
+registerSharePages(app, { store });
 registerSocialRoutes(app, {
   badges,
   extras,
@@ -452,6 +460,7 @@ app.get('/api/config', requireAppKey, (req, res) => {
     appConfig: store.appConfig,
     appearance: store.appearance,
     content: store.content,
+    messages: publicMessages(store),
   });
 });
 
@@ -1115,6 +1124,13 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
     if (purpose === 'register' && registered) {
       return res.status(409).json({
         error: 'This number already has an account. Sign in instead.',
+        code: 'ACCOUNT_EXISTS',
+      });
+    }
+    // التقديم على حساب أعمال من شاشة الدخول: للأرقام الجديدة فقط، والمسجل يرقّي حسابه من ملفه.
+    if (purpose === 'business' && registered) {
+      return res.status(409).json({
+        error: 'أنت مسجل لدينا. ادخل لحسابك ثم قم بترقية حسابك إلى حساب أعمال من ملفك الشخصي.',
         code: 'ACCOUNT_EXISTS',
       });
     }

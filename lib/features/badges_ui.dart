@@ -825,7 +825,12 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
                                   itemBuilder: (_, i) => _card(items[i]),
                                 );
                               }),
-                            IdStoreView(st),
+                            if (st.enableIdStore)
+                              IdStoreView(st)
+                            else
+                              const Center(
+                                child: Text('متجر الأرقام المميزة متوقف حالياً', style: TextStyle(color: Colors.white60)),
+                              ),
                             MyPurchasesView(
                               st: st,
                               // تأثير الغلاف يحتاج مساحة محددة ليعرض حركته.

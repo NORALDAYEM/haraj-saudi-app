@@ -57,6 +57,7 @@ const _iconByName = {
   'home': Icons.home_rounded,
   'account_circle': Icons.account_circle_rounded,
   'login': Icons.login_rounded,
+  'view_agenda': Icons.view_agenda_rounded,
 };
 
 class _Studio extends StatefulWidget {

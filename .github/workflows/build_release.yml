@@ -71,6 +71,9 @@ jobs:
           for g in glob.glob("android/app/build.gradle*"):
               t = open(g, encoding="utf-8").read()
               kts = g.endswith(".kts")
+              # ماسح QR (الكاميرا) يحتاج Android 7 فأحدث.
+              t = t.replace("minSdk = flutter.minSdkVersion", "minSdk = maxOf(flutter.minSdkVersion, 24)")
+              t = t.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion Math.max(flutter.minSdkVersion, 24)")
               if "CoreLibraryDesugaring" not in t and "coreLibraryDesugaring" not in t:
                   flag = "isCoreLibraryDesugaringEnabled = true" if kts else "coreLibraryDesugaringEnabled true"
                   t = re.sub(r"compileOptions\s*\{", "compileOptions {\n        " + flag, t, count=1)

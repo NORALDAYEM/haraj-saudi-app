@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
+import 'share_qr.dart' show shareListing;
 import 'requests_pages.dart' show ensureSignedIn;
 import 'ui_kit.dart';
 import 'user_profile_page.dart';
@@ -1001,13 +1002,7 @@ class _ListingPostSectionState extends State<ListingPostSection> {
     _focus.requestFocus();
   }
 
-  Future<void> _share() async {
-    final it = widget.item;
-    await Clipboard.setData(ClipboardData(
-      text: '${it.title}\nالسعر: ${it.priceSar.toStringAsFixed(0)} ر.س\n${it.locationLabel}\nعلى تطبيق حراج السعودية',
-    ));
-    if (mounted) showAppSnack(context, 'تم نسخ الإعلان، ألصقه لمشاركته مع من تريد');
-  }
+  Future<void> _share() => shareListing(context, widget.st, widget.item);
 
   @override
   Widget build(BuildContext context) {

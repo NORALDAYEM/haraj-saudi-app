@@ -3,11 +3,15 @@
 // أجرة أساسية + سعر الكيلو حسب نوع السيارة، بحد أدنى، والدفع كاش عند الاستلام.
 // التطبيق يأخذ عمولة فقط تُسجَّل مستحقات على السائق بعد التوصيل.
 
-const RIDE_VEHICLES = ['sedan', 'pickup', 'dyna', 'lorry', 'carCarrier'];
+const RIDE_VEHICLES = ['sedan', 'comfort', 'family', 'pickup', 'dyna', 'lorry', 'carCarrier'];
+// فئات المشاوير مثل أوبر: اقتصادي، مريح، عائلي.
+const RIDE_CLASSES = ['sedan', 'comfort', 'family'];
 
 const DEFAULT_RIDE_PRICING = {
   vehicles: {
-    sedan: { label: 'سيارة صغيرة', hint: 'مشاوير وتوصيل أغراض خفيفة', base: 10, perKm: 2, minFare: 15, active: true },
+    sedan: { label: 'اقتصادي', hint: 'سيارة صغيرة حتى 4 ركاب', base: 10, perKm: 2, minFare: 15, active: true },
+    comfort: { label: 'مريح', hint: 'سيارة أحدث وأوسع مع كابتن مميز', base: 14, perKm: 2.6, minFare: 20, active: true },
+    family: { label: 'عائلي', hint: 'حتى 7 ركاب مع مساحة للأمتعة', base: 18, perKm: 3.2, minFare: 28, active: true },
     pickup: { label: 'ونيت', hint: 'أغراض صغيرة وأجهزة وكراتين', base: 80, perKm: 3, minFare: 90, active: true },
     dyna: { label: 'دينا', hint: 'أثاث غرفة أو مجلس، ثلاجة، غسالة', base: 150, perKm: 4, minFare: 170, active: true },
     lorry: { label: 'لوري', hint: 'عفش بيت كامل وحمولات كبيرة', base: 300, perKm: 6, minFare: 330, active: true },
@@ -147,7 +151,7 @@ function duesOf(store, driverId) {
 // ─────────── الخدمات: مشوار، توصيل طرد، نقل عفش وبضائع ───────────
 const RIDE_SERVICES = ['ride', 'parcel', 'transport'];
 const SERVICE_VEHICLES = {
-  ride: ['sedan'],
+  ride: RIDE_CLASSES,
   parcel: ['sedan', 'pickup'],
   transport: ['pickup', 'dyna', 'lorry', 'carCarrier'],
 };
@@ -166,7 +170,7 @@ const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 /** نوع الخدمة لطلب قديم أو جديد. */
 function serviceOf(r) {
   if (r && RIDE_SERVICES.includes(r.service)) return r.service;
-  return r && r.vehicle === 'sedan' ? 'ride' : 'transport';
+  return r && RIDE_CLASSES.includes(r.vehicle) ? 'ride' : 'transport';
 }
 
 const mediaList = (raw, max) =>
@@ -212,6 +216,7 @@ function newHandoverCode() {
 
 module.exports = {
   RIDE_VEHICLES,
+  RIDE_CLASSES,
   DEFAULT_RIDE_PRICING,
   pricingOf,
   quote,

@@ -235,7 +235,7 @@ class _IdStoreViewState extends State<IdStoreView> {
           'الدرجة: ${x['tierLabel'] ?? idTierName(x['tier']?.toString() ?? '')}\n'
           'السعر: $price عملة ذهبية • رصيدك ${st.goldCoins}\n'
           '${days > 0 ? 'المدة: $days يوم ثم يعود للمتجر ما لم تجدده.' : 'ملكية دائمة ومرتبطة برقم جوالك.'}\n'
-          'يحل محل رقمك الحالي في ملفك، ويبقى رقمك الأساسي محفوظاً.',
+          'يصبح رقمك الجديد في كل مكان، ورقمك الحالي يُترك نهائياً ليُعطى لمستخدم جديد.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -294,7 +294,8 @@ class _IdStoreViewState extends State<IdStoreView> {
             ),
           const SizedBox(height: 8),
           const Text(
-            'لكل حساب رقم مرتبط برقم جواله ولا يتغير. اشترِ رقماً مميزاً ليظهر بجانب اسمك في كل مكان، '
+            'لكل حساب رقم ثابت لا يتغير إلا بشراء رقم جديد، وعند الشراء يُترك رقمك القديم لمستخدم جديد. '
+            'الرقم المميز يظهر بجانب اسمك في كل مكان، '
             'ولونه يوضح نوع الحساب: رمادي للمستخدم، أزرق للأعمال، أخضر للمشرف، أحمر ذهبي للإدارة.',
             style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
           ),
@@ -305,31 +306,6 @@ class _IdStoreViewState extends State<IdStoreView> {
                 child: Text('ينتهي بعد ${math.max(0, pid.expiresAt!.difference(DateTime.now()).inDays)} يوم',
                     style: const TextStyle(color: _gold, fontWeight: FontWeight.w800)),
               ),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(
-                onPressed: () async {
-                  final ok = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('العودة للرقم الأساسي؟'),
-                      content: const Text('سيعود الرقم المميز للمتجر ولا يُسترد ثمنه.'),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
-                      ],
-                    ),
-                  );
-                  if (ok != true) return;
-                  try {
-                    await st.useBaseId();
-                  } catch (e) {
-                    if (mounted) showAppSnack(context, friendlyError(e), error: true);
-                  }
-                },
-                child: const Text('العودة لرقمي الأساسي', style: TextStyle(color: Colors.white70)),
-              ),
-            ),
           ],
         ],
       ),

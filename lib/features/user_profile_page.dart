@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -11,6 +12,7 @@ import 'cosmetic_fx.dart';
 import 'ids_store.dart';
 import 'report_sheet.dart';
 import 'requests_pages.dart';
+import 'share_qr.dart';
 import 'ui_kit.dart';
 
 /// رأس الملف الشخصي: صورة الغلاف، الصورة الشخصية، الاسم، النبذة، والإحصاءات.
@@ -649,6 +651,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  HarajState get st => widget.st;
 
   @override
   void initState() {
@@ -732,6 +735,50 @@ class _UserProfilePageState extends State<UserProfilePage> {
     }
   }
 
+  Future<void> _block(PublicProfile pr, bool block) async {
+    final st = widget.st;
+    if (!await ensureSignedIn(context, st)) return;
+    if (!mounted) return;
+    if (block) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: Icon(Icons.block_rounded, color: ctx.palette.danger, size: 36),
+          title: Text('حظر ${pr.name}؟'),
+          content: const Text(
+              'ستُلغى الصداقة والمتابعة وطلبات الصداقة بينكما، ولن يرى أي منكما إعلانات الآخر أو تعليقاته أو ملفه، ولن يستطيع مراسلتك.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: ctx.palette.danger),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حظر'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final path = '/api/users/${Uri.encodeComponent(pr.id)}/block';
+      if (block) {
+        await st.api.post(path, {});
+      } else {
+        await st.api.delete(path);
+      }
+      if (!mounted) return;
+      showAppSnack(context, block ? 'تم حظر ${pr.name}' : 'أُلغي حظر ${pr.name}');
+      unawaited(st.fetchListings());
+      unawaited(st.fetchChats());
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _more(PublicProfile pr) {
     showModalBottomSheet<void>(
       context: context,
@@ -740,6 +787,22 @@ class _UserProfilePageState extends State<UserProfilePage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.ios_share_rounded),
+              title: const Text('مشاركة الملف الشخصي'),
+              onTap: () {
+                Navigator.pop(ctx);
+                shareProfile(context, widget.st, userId: pr.id, name: pr.name, pid: pr.pid?.id ?? '');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.qr_code_2_rounded),
+              title: const Text('رمز QR للملف'),
+              onTap: () {
+                Navigator.pop(ctx);
+                showProfileQr(context, widget.st, userId: pr.id, name: pr.name, avatar: pr.avatarUrl, pid: pr.pid);
+              },
+            ),
             if (pr.phone.isNotEmpty) ...[
               ListTile(
                 leading: const Icon(Icons.call_rounded),
@@ -759,14 +822,24 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 },
               ),
             ],
-            ListTile(
-              leading: Icon(Icons.flag_outlined, color: context.palette.danger),
-              title: Text('إبلاغ عن المستخدم', style: TextStyle(color: context.palette.danger)),
-              onTap: () {
-                Navigator.pop(ctx);
-                showReportSheet(context, widget.st, type: 'user', id: pr.id);
-              },
-            ),
+            if (!pr.isMe) ...[
+              ListTile(
+                leading: Icon(Icons.block_rounded, color: context.palette.danger),
+                title: Text('حظر المستخدم', style: TextStyle(color: context.palette.danger)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _block(pr, true);
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.flag_outlined, color: context.palette.danger),
+                title: Text('إبلاغ عن المستخدم', style: TextStyle(color: context.palette.danger)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showReportSheet(context, widget.st, type: 'user', id: pr.id);
+                },
+              ),
+            ],
           ],
         ),
       ),
@@ -784,7 +857,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
       _ => ('إضافة', Icons.person_add_alt_1_rounded),
     };
     final friendFilled = status == 'none' || status == 'incoming';
-    final canMessage = status == 'friends' || pr.isFollowing;
+    final canMessage = st.enableDirectChats && (status == 'friends' || pr.isFollowing);
+    // خيار الصداقة يظهر إذا كانت الطلبات مفعّلة، أو كانت هناك صداقة/طلب قائم يحتاج إدارة.
+    final showFriend = st.enableFriendRequests || status != 'none';
     Widget chip(String label, IconData icon, Color color, bool filled, VoidCallback? onTap) => Padding(
           padding: const EdgeInsetsDirectional.only(end: 6),
           child: Material(
@@ -821,8 +896,10 @@ class _UserProfilePageState extends State<UserProfilePage> {
               children: [
                 chip(pr.isFollowing ? 'تتابعه' : 'متابعة', pr.isFollowing ? Icons.check_rounded : Icons.add_rounded, p.primary,
                     !pr.isFollowing, _busy ? null : _toggleFollow),
-                chip(friendLabel, friendIcon, const Color(0xFF2563EB), friendFilled, _busy ? null : _friend),
-                chip('نكز', Icons.waving_hand_rounded, const Color(0xFFF59E0B), false, _busy ? null : () => _poke(pr)),
+                if (showFriend)
+                  chip(friendLabel, friendIcon, const Color(0xFF2563EB), friendFilled, _busy ? null : _friend),
+                if (st.enablePokes)
+                  chip('نكز', Icons.waving_hand_rounded, const Color(0xFFF59E0B), false, _busy ? null : () => _poke(pr)),
                 if (canMessage)
                   chip('رسالة', Icons.chat_bubble_rounded, const Color(0xFF10B981), false, _busy ? null : () => _message(pr)),
                 chip('المزيد', Icons.more_horiz_rounded, p.muted, false, () => _more(pr)),
@@ -886,9 +963,48 @@ class _UserProfilePageState extends State<UserProfilePage> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final pr = profile;
+    if (pr != null && pr.blockedByMe) {
+      return Scaffold(
+        appBar: AppBar(title: Text(pr.name)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.block_rounded, size: 64, color: p.danger),
+                const SizedBox(height: 12),
+                Text('لقد حظرت ${pr.name}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
+                const SizedBox(height: 6),
+                Text('لا يظهر لك شيء من إعلاناته أو تعليقاته، ولا يرى شيئاً يخصك.',
+                    textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _block(pr, false),
+                  icon: const Icon(Icons.lock_open_rounded),
+                  label: const Text('إلغاء الحظر'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        actions: [
+          // ثلاث نقاط: مشاركة الملف، رمز QR، الحظر والإبلاغ.
+          if (pr != null)
+            IconButton(
+              tooltip: 'المزيد',
+              onPressed: () => _more(pr),
+              icon: const Icon(Icons.more_vert_rounded),
+            ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: CustomScrollView(

@@ -25,6 +25,10 @@ dependencies:
   flutter_map: '>=7.0.0 <9.0.0'
   latlong2: ^0.9.1
   permission_handler: '>=11.3.0 <13.0.0'
+  # المشاركة في تطبيقات التواصل، ورمز QR للملف الشخصي وماسحه.
+  share_plus: ^11.0.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: '>=6.0.0 <8.0.0'
   # أدوات تطبيق الإدارة تُفتح داخل تطبيق المستخدمين للمشرفين حسب صلاحياتهم.
   haraj_admin:
     path: admin_app

@@ -182,6 +182,7 @@ class _ApplyPageState extends State<ApplyPage> {
   final descCtrl = TextEditingController();
   final plateCtrl = TextEditingController();
   final modelCtrl = TextEditingController();
+  final colorCtrl = TextEditingController();
   String _vehicle = 'pickup';
   final Map<String, String> _docs = {};
   String? _uploading;
@@ -189,7 +190,7 @@ class _ApplyPageState extends State<ApplyPage> {
 
   @override
   void dispose() {
-    for (final c in [nameCtrl, cityCtrl, descCtrl, plateCtrl, modelCtrl]) {
+    for (final c in [nameCtrl, cityCtrl, descCtrl, plateCtrl, modelCtrl, colorCtrl]) {
       c.dispose();
     }
     super.dispose();
@@ -238,7 +239,7 @@ class _ApplyPageState extends State<ApplyPage> {
         city: cityCtrl.text.trim(),
         description: descCtrl.text.trim(),
         docs: Map.of(_docs)..removeWhere((k, _) => !_required.containsKey(k)),
-        vehicle: type == 'driver' ? {'kind': _vehicle, 'plate': plateCtrl.text.trim(), 'model': modelCtrl.text.trim()} : null,
+        vehicle: type == 'driver' ? {'kind': _vehicle, 'plate': plateCtrl.text.trim(), 'model': modelCtrl.text.trim(), 'color': colorCtrl.text.trim()} : null,
       );
       if (mounted) showAppSnack(context, 'تم إرسال طلبك للمراجعة ✅');
     } catch (e) {
@@ -318,6 +319,9 @@ class _ApplyPageState extends State<ApplyPage> {
                 initialValue: _vehicle,
                 decoration: const InputDecoration(labelText: 'نوع السيارة'),
                 items: const [
+                  DropdownMenuItem(value: 'sedan', child: Text('مشاوير: اقتصادي (حتى 4 ركاب)')),
+                  DropdownMenuItem(value: 'comfort', child: Text('مشاوير: مريح')),
+                  DropdownMenuItem(value: 'family', child: Text('مشاوير: عائلي (حتى 7 ركاب)')),
                   DropdownMenuItem(value: 'pickup', child: Text('ونيت')),
                   DropdownMenuItem(value: 'dyna', child: Text('دينا')),
                   DropdownMenuItem(value: 'lorry', child: Text('لوري')),
@@ -333,6 +337,8 @@ class _ApplyPageState extends State<ApplyPage> {
                   Expanded(child: TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'الموديل'))),
                 ],
               ),
+              const SizedBox(height: 10),
+              TextField(controller: colorCtrl, decoration: const InputDecoration(labelText: 'لون السيارة (يظهر للعميل)')),
             ],
             const SizedBox(height: 16),
             Text('المستندات المطلوبة', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),

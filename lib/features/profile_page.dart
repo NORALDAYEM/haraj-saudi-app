@@ -19,6 +19,7 @@ import 'location_gate.dart';
 import 'coin_store_page.dart';
 import 'ids_store.dart';
 import 'requests_pages.dart';
+import 'share_qr.dart';
 import 'ui_kit.dart';
 import 'listings_map_page.dart';
 import 'user_profile_page.dart';
@@ -220,6 +221,155 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
   }
 }
 
+/// قائمة ملفي: المشاركة، رمز QR، المسح، المحظورون، ومسح التأثيرات.
+Future<void> showMyProfileMenu(BuildContext context, HarajState st) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (st.shows('profile.qr'))
+          ListTile(
+            leading: const Icon(Icons.ios_share_rounded),
+            title: const Text('مشاركة ملفي الشخصي'),
+            subtitle: const Text('واتساب، سناب، تويتر وغيرها'),
+            onTap: () {
+              Navigator.pop(ctx);
+              shareProfile(context, st, userId: st.verifiedUserId ?? '', name: st.userName, pid: st.myPid?.id ?? '');
+            },
+          ),
+          if (st.shows('profile.qr'))
+          ListTile(
+            leading: const Icon(Icons.qr_code_2_rounded),
+            title: const Text('رمز QR الخاص بي'),
+            onTap: () {
+              Navigator.pop(ctx);
+              showProfileQr(context, st, userId: st.verifiedUserId ?? '', name: st.userName, avatar: st.avatarSource, pid: st.myPid);
+            },
+          ),
+          if (st.shows('profile.qr'))
+          ListTile(
+            leading: const Icon(Icons.qr_code_scanner_rounded),
+            title: const Text('مسح رمز QR'),
+            subtitle: const Text('افتح ملف أي مستخدم أو إعلان بمسح رمزه'),
+            onTap: () {
+              Navigator.pop(ctx);
+              openQrScanner(context, st);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.block_rounded),
+            title: const Text('المحظورون'),
+            onTap: () {
+              Navigator.pop(ctx);
+              Navigator.push(context, stateRoute(st, () => BlockedUsersPage(st)));
+            },
+          ),
+          if (st.shows('profile.resetEffects'))
+          ListTile(
+            leading: const Icon(Icons.auto_fix_off_rounded),
+            title: const Text('مسح التأثيرات'),
+            subtitle: const Text('إرجاع البروفايل للوضع الافتراضي (رقم الـ ID لا يتغير)'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (d) => AlertDialog(
+                  title: const Text('مسح كل التأثيرات؟'),
+                  content: const Text(
+                      'سيُلغى تفعيل الإطار ولون الاسم والعلامة وتأثير الغلاف، ويعود ملفك للشكل الافتراضي. '
+                      'مشترياتك تبقى في «مشترياتي» ويمكنك إعادة تفعيلها، ورقم الـ ID لا يتغير.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('تراجع')),
+                    FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('مسح')),
+                  ],
+                ),
+              );
+              if (ok != true || !context.mounted) return;
+              try {
+                await st.resetCosmetics();
+                if (context.mounted) showAppSnack(context, 'عاد ملفك للوضع الافتراضي');
+              } catch (e) {
+                if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+              }
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// المستخدمون المحظورون مع إلغاء الحظر.
+class BlockedUsersPage extends StatefulWidget {
+  final HarajState st;
+  const BlockedUsersPage(this.st, {super.key});
+
+  @override
+  State<BlockedUsersPage> createState() => _BlockedUsersPageState();
+}
+
+class _BlockedUsersPageState extends State<BlockedUsersPage> {
+  List<Map<String, dynamic>>? _users;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.st.api.get('/api/me/blocks');
+      if (mounted) {
+        setState(() => _users = (d['users'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  Future<void> _unblock(Map u) async {
+    try {
+      await widget.st.api.delete('/api/users/${Uri.encodeComponent(u['id'].toString())}/block');
+      if (!mounted) return;
+      showAppSnack(context, 'أُلغي حظر ${u['name']}');
+      widget.st.fetchListings();
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final users = _users;
+    return Scaffold(
+      appBar: AppBar(title: const Text('المحظورون')),
+      body: users == null
+          ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!, style: TextStyle(color: p.muted)))
+          : users.isEmpty
+              ? Center(child: Text('لا يوجد مستخدمون محظورون', style: TextStyle(color: p.muted)))
+              : ListView.separated(
+                  itemCount: users.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final u = users[i];
+                    return ListTile(
+                      leading: AppAvatar(source: (u['avatarUrl'] ?? '').toString(), name: (u['name'] ?? '').toString()),
+                      title: Text('${u['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      trailing: OutlinedButton(onPressed: () => _unblock(u), child: const Text('إلغاء الحظر')),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
 class ProfilePage extends StatelessWidget {
   final HarajState st;
   const ProfilePage(this.st, {super.key});
@@ -261,6 +411,8 @@ class ProfilePage extends StatelessWidget {
       // الجزء العلوي ثابت (الغلاف والاسم والإحصاءات)، والتصفح أسفله فقط.
       body: Column(
         children: [
+          Stack(
+            children: [
           Container(
             // حافة ذهبية سفلية بتدرج (بدل إطار غير متساوٍ مع زوايا دائرية، وهو غير مدعوم).
             padding: const EdgeInsets.only(bottom: 1.6),
@@ -301,7 +453,9 @@ class ProfilePage extends StatelessWidget {
                   : IdChip(
                       pid: st.myPid!,
                       size: 11,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st, initialTab: 'ids'))),
+                      onTap: st.enableIdStore && st.enableCosmeticStore
+                          ? () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st, initialTab: 'ids')))
+                          : null,
                     ),
               compact: true,
               showBadges: false,
@@ -340,6 +494,23 @@ class ProfilePage extends StatelessWidget {
             ),
             ),
           ),
+          ),
+              // ثلاث نقاط: مشاركة ملفي، رمز QR، مسح رمز، المحظورون، مسح التأثيرات.
+              if (!st.isGuest)
+                PositionedDirectional(
+                  top: MediaQuery.of(context).padding.top + 6,
+                  end: 8,
+                  child: Material(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: 'المزيد',
+                      onPressed: () => showMyProfileMenu(context, st),
+                      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+                    ),
+                  ),
+                ),
+            ],
           ),
           Expanded(
             child: CustomScrollView(
@@ -425,7 +596,7 @@ class ProfilePage extends StatelessWidget {
                       icon: Icons.local_taxi_rounded,
                       onTap: () => Navigator.push(context, stateRoute(st, () => ShippingRequestsPage(st))),
                     ),
-                    if (st.liveMode && !st.isGuest)
+                    if (st.liveMode && !st.isGuest && st.enableCosmeticStore)
                       _PhotoAction(
                         st: st,
                         tileKey: 'cosmetics',
@@ -507,6 +678,27 @@ class ProfilePage extends StatelessWidget {
                   Card(
                     child: Column(
                       children: [
+                        // بيانات الملف: الاسم والنبذة والنوع (تظهر علامة ذكر/أنثى للمستخدمين).
+                        ListTile(
+                          leading: Icon(
+                            st.myGender == 'female'
+                                ? Icons.female_rounded
+                                : st.myGender == 'male'
+                                    ? Icons.male_rounded
+                                    : Icons.badge_outlined,
+                            color: st.myGender == 'female'
+                                ? const Color(0xFFEC4899)
+                                : st.myGender == 'male'
+                                    ? const Color(0xFF3B82F6)
+                                    : null,
+                          ),
+                          title: const Text('بيانات الملف الشخصي'),
+                          subtitle: Text(
+                              'النوع: ${st.myGender == 'female' ? 'أنثى' : st.myGender == 'male' ? 'ذكر' : 'غير محدد'} • الاسم والنبذة'),
+                          trailing: const Icon(Icons.edit_rounded, size: 18),
+                          onTap: () => editProfileInfo(context, st),
+                        ),
+                        const Divider(height: 1),
                         ListTile(
                           leading: const Icon(Icons.verified_user_outlined),
                           title: const Text('توثيق الهوية'),

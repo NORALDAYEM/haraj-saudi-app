@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
 const { reactionSummary } = require('./reactions');
+const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 
 const CONDITIONS = ['جديد', 'مستعمل', 'مستعمل نظيف', 'يحتاج صيانة'];
 const RENTAL_PERIODS = ['', 'يومي', 'شهري', 'سنوي'];
@@ -20,7 +21,7 @@ function id(prefix) {
 
 function registerMarketplaceRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, kycSecret } = deps;
-  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend } = adminApi;
+  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions } = adminApi;
 
   store.listings = store.listings && typeof store.listings === 'object' ? store.listings : {};
   store.bids = store.bids && typeof store.bids === 'object' ? store.bids : {};
@@ -143,12 +144,22 @@ function registerMarketplaceRoutes(app, deps) {
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const cfg = store.appConfig || {};
     // إعلانات دولة المستخدم فقط (حسب مفتاح رقم جواله)، أو الدولة المختارة للزائر.
+    // المستخدم المسجل يرى إعلانات دولته فقط مهما طلب، والمشرف يرى كل الدول (أو الدولة التي يختارها).
     const qc = str(req.query.country, 2).toUpperCase();
-    const country = /^[A-Z]{2}$/.test(qc) ? qc : viewer && viewer.country ? String(viewer.country).toUpperCase() : '';
+    const isMod = viewer && moderatorPermissions(viewer).length > 0;
+    const country = viewer && !isMod
+      ? String(viewer.country || 'SA').toUpperCase()
+      : /^[A-Z]{2}$/.test(qc) && !(isMod && req.query.allCountries === '1')
+        ? qc
+        : isMod
+          ? ''
+          : 'SA';
+    const hidden = hiddenFor(store, viewerId);
 
     let list = Object.values(store.listings).filter((l) => {
       if (mine) return viewerId && l.userId === viewerId && l.status !== 'deleted';
-      if (country && !seller && listingCountry(l) !== country) return false;
+      if (hidden.has(l.userId)) return false;
+      if (country && listingCountry(l) !== country) return false;
       if (!isLive(l)) return false;
       if (store.users[l.userId] && store.users[l.userId].banned) return false;
       if (seller && l.userId !== seller) return false;
@@ -176,7 +187,7 @@ function registerMarketplaceRoutes(app, deps) {
     const l = store.listings[str(req.params.id, 64)];
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
-    if (!l || l.status === 'deleted' || (l.status === 'hidden' && l.userId !== viewerId)) {
+    if (!l || l.status === 'deleted' || (l.status === 'hidden' && l.userId !== viewerId) || isBlocked(store, viewerId, l.userId)) {
       return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     }
     if (viewerId !== l.userId) l.views = (l.views || 0) + 1;
@@ -588,7 +599,7 @@ function registerMarketplaceRoutes(app, deps) {
   function myThread(req, res) {
     const t = store.chats[str(req.params.id, 64)];
     const me = req.user.userId;
-    if (!t || (t.buyerId !== me && t.sellerId !== me)) {
+    if (!t || (t.buyerId !== me && t.sellerId !== me) || isBlocked(store, t.buyerId, t.sellerId)) {
       res.status(404).json({ error: 'Chat not found.', code: 'NOT_FOUND' });
       return null;
     }
@@ -631,8 +642,9 @@ function registerMarketplaceRoutes(app, deps) {
 
   app.get('/api/chats', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
+    const hidden = hiddenFor(store, me);
     const list = Object.values(store.chats)
-      .filter((t) => t.buyerId === me || t.sellerId === me)
+      .filter((t) => (t.buyerId === me || t.sellerId === me) && !hidden.has(t.buyerId === me ? t.sellerId : t.buyerId))
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
       .slice(0, 200)
       .map((t) => threadView(t, me));
@@ -647,6 +659,7 @@ function registerMarketplaceRoutes(app, deps) {
       return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     }
     if (l.userId === me) return res.status(400).json({ error: 'This is your own listing.', code: 'INVALID_INPUT' });
+    if (isBlocked(store, me, l.userId)) return res.status(403).json(BLOCKED_ERROR);
     if (!text) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
     const threadId = 'C' + crypto.createHash('sha256').update(`${l.id}|${me}`).digest('hex').slice(0, 20);
     let t = store.chats[threadId];
@@ -670,10 +683,13 @@ function registerMarketplaceRoutes(app, deps) {
 
   // محادثة خاصة مع صديق (بدون إعلان): للأصدقاء أو إذا كان أحدكما يتابع الآخر.
   app.post('/api/chats/direct', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enableDirectChats === false) return res.status(403).json({ error: 'المراسلة الخاصة متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+
     const me = req.user.userId;
     const other = str(req.body && req.body.userId, 64);
     const u = store.users[other];
     if (!u || u.banned || other === me) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (isBlocked(store, me, other)) return res.status(403).json(BLOCKED_ERROR);
     const follows = store.follows || {};
     const friends = store.friendships || {};
     const related =

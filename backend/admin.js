@@ -42,6 +42,8 @@ const PERMISSIONS = {
   'listings.feature': 'تمييز الإعلانات مجاناً',
   'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
   'geo.edit': 'تعديل المناطق والمدن والأحياء',
+  'jobs.manage': 'إدارة قسم الوظائف (إخفاء وتمييز وحذف)',
+  'messages.edit': 'الرسائل المنبثقة: نصوصها وإيقافها وطريقة ظهورها',
 };
 
 // مجموعات الصلاحيات (للعرض المرتب في تطبيق الإدارة).
@@ -49,10 +51,10 @@ const PERMISSION_GROUPS = {
   'لوحة التحكم والإحصائيات': ['dashboard.view', 'stats.view', 'audit.view'],
   'المستخدمون': ['users.view', 'users.phone', 'users.ban', 'users.names', 'kyc.review'],
   'العملات والمدفوعات': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage'],
-  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'comments.moderate', 'reports.manage'],
+  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'comments.moderate', 'reports.manage', 'jobs.manage'],
   'الطلبات وحسابات الأعمال': ['requests.view', 'requests.manage', 'partners.manage'],
   'الدعم والمراقبة': ['support.chat', 'chats.monitor', 'notifications.send'],
-  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'geo.edit', 'badges.manage'],
+  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'messages.edit', 'geo.edit', 'badges.manage'],
   'الإدارة العليا': ['admins.manage'],
 };
 
@@ -120,6 +122,7 @@ const ROLE_TEMPLATES = {
       'users.phone',
       'users.names',
       'comments.moderate',
+      'jobs.manage',
     ],
   },
   finance: {
@@ -187,6 +190,21 @@ const DEFAULT_APP_CONFIG = {
   kycEnabled: true,
   kycDocumentPhoto: 'required', // required | optional | off
   kycSelfieVideo: 'optional', // required | optional | off
+  // تشغيل وإيقاف الخصائص في تطبيق المستخدمين.
+  enableJobs: true,
+  enableRides: true,
+  enableParcels: true,
+  enablePokes: true,
+  enableDirectChats: true,
+  enableFriendRequests: true,
+  enableIdStore: true,
+  enableCosmeticStore: true,
+  enableComments: true,
+  enableReactions: true,
+  jobPostCostCoins: 0,
+  jobExpiryDays: 30,
+  maxJobsPerUser: 20,
+  rideSearchTimeoutSec: 180,
   // الإصدارات والتحديثات: رقم البناء الأحدث والأقل المسموح، ورابط التحديث ورسالته.
   latestBuild: 0,
   minBuild: 0,
@@ -241,6 +259,14 @@ const DEFAULT_APPEARANCE = {
   categorySpacing: 2,
   categoryPanelPadding: 8,
   categoryPanelRadius: 22,
+  // بطاقات الإعلانات المنشورة.
+  listingImageHeight: 200,
+  listingCardRadius: 20,
+  listingCardSpacing: 14,
+  listingTitleSize: 15.5,
+  listingShowSeller: true,
+  listingShowStats: true,
+  listingShowDistance: true,
   // شاشة الدخول: الخطوط والأحجام والألوان والأشكال.
   loginFieldFontSize: 15.5,
   loginLabelFontSize: 13.5,
@@ -300,6 +326,11 @@ const UI_TEXTS = {
   'chat.placeholder': { label: 'الدردشة: نص خانة الكتابة', def: 'اكتب رسالة...' },
   'support.welcome': { label: 'الدعم: رسالة الترحيب', def: 'كيف نقدر نساعدك؟' },
   'home.rideCategory': { label: 'الرئيسية: اسم قسم المشاوير', def: 'مشاوير' },
+  'home.jobsCategory': { label: 'الرئيسية: اسم قسم الوظائف', def: 'وظائف' },
+  'ride.whereTo': { label: 'المشاوير: عنوان اختيار الوجهة', def: 'إلى أين تريد الذهاب؟' },
+  'ride.searching': { label: 'المشاوير: نص البحث عن كابتن', def: 'نبحث لك عن كابتن' },
+  'jobs.empty': { label: 'الوظائف: نص عدم وجود نتائج', def: 'لا توجد وظائف مطابقة حالياً' },
+  'profile.qrHint': { label: 'الحساب: نص بطاقة رمز QR', def: 'امسح الرمز لفتح الملف الشخصي' },
 };
 const UI_SECTIONS = {
   'home.banner': 'الرئيسية: البنر والإعلانات المتحركة',
@@ -313,6 +344,10 @@ const UI_SECTIONS = {
   'profile.coins': 'الحساب: متجر العملات',
   'home.rideRequest': 'الرئيسية: قسم مشاوير (توصيل مشوار وتوصيل طرد)',
   'profile.id': 'الحساب: رقم المعرّف (ID) تحت الاسم',
+  'home.jobs': 'الرئيسية: قسم الوظائف',
+  'profile.qr': 'الحساب: رمز QR والمسح ومشاركة الملف',
+  'profile.resetEffects': 'الحساب: زر مسح التأثيرات',
+  'listing.share': 'الإعلان: زر المشاركة',
 };
 
 const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
@@ -1262,7 +1297,11 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
     const body = req.body || {};
     const next = { ...store.appConfig };
-    for (const key of ['enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin', 'kycEnabled', 'enableLiveTracking', 'notificationSound', 'listingsPaid']) {
+    for (const key of [
+      'enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin',
+      'kycEnabled', 'enableLiveTracking', 'notificationSound', 'listingsPaid', 'enableJobs', 'enableRides', 'enableParcels',
+      'enablePokes', 'enableDirectChats', 'enableFriendRequests', 'enableIdStore', 'enableCosmeticStore', 'enableComments', 'enableReactions',
+    ]) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
           return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });
@@ -1296,6 +1335,10 @@ function registerAdminAndRequestRoutes(app, deps) {
       ['driverRadiusKm', 1, 500],
       ['partnerListingCostCoins', 0, 100000],
       ['partnerUpgradeCostCoins', 0, 100000],
+      ['jobPostCostCoins', 0, 100000],
+      ['jobExpiryDays', 1, 365],
+      ['maxJobsPerUser', 1, 500],
+      ['rideSearchTimeoutSec', 30, 1800],
     ];
     for (const [key, min, max] of ints) {
       if (body[key] === undefined) continue;
@@ -1563,8 +1606,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     const vehicle = VEHICLES.includes(body.vehicle) ? body.vehicle : null;
     if (!vehicle) return { error: 'Invalid vehicle type.' };
     // الخدمة: مشوار أو توصيل طرد أو نقل عفش وبضائع (النسخ القديمة تُستنتج من نوع السيارة).
-    const service = RIDE_SERVICES.includes(body.service) ? body.service : vehicle === 'sedan' ? 'ride' : 'transport';
+    const service = RIDE_SERVICES.includes(body.service) ? body.service : SERVICE_VEHICLES.ride.includes(vehicle) ? 'ride' : 'transport';
     if (!SERVICE_VEHICLES[service].includes(vehicle)) return { error: 'هذه السيارة لا تناسب الخدمة المختارة.' };
+    if (service === 'ride' && store.appConfig.enableRides === false) return { error: 'خدمة المشاوير متوقفة حالياً.' };
+    if (service === 'parcel' && store.appConfig.enableParcels === false) return { error: 'خدمة توصيل الطرود متوقفة حالياً.' };
     let parcel = null;
     if (service === 'parcel') {
       const pr = sanitizeParcel(body.parcel);
@@ -1648,8 +1693,24 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (['delivered', 'cancelled', 'rejected'].includes(item.status)) {
       return res.status(409).json({ error: 'Request can no longer be cancelled.', code: 'CONFLICT' });
     }
+    // مثل أوبر: بعد استلام العميل أو الطلبية لا يُلغى المشوار من التطبيق.
+    if (req.params.kind === 'shipping' && item.status === 'onTheWay') {
+      return res.status(409).json({ error: 'بدأت الرحلة، لا يمكن الإلغاء الآن. تواصل مع السائق.', code: 'CONFLICT' });
+    }
+    const hadDriver = req.params.kind === 'shipping' && item.driverId && item.status === 'assigned';
     item.status = 'cancelled';
+    item.cancelReason = str(req.body && req.body.reason, 120);
+    item.cancelledBy = 'customer';
     item.updatedAt = new Date().toISOString();
+    if (hadDriver) {
+      notify({
+        title: 'أُلغي المشوار ❌',
+        body: `ألغى العميل ${item.itemTitle || 'الطلب'}${item.cancelReason ? ` — ${item.cancelReason}` : ''}`,
+        audience: item.driverId,
+        kind: 'request',
+        ref: item.id,
+      });
+    }
     saveStore(store);
     return res.json({ ok: true, request: item });
   });

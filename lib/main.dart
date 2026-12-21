@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
+import 'core/app_messages.dart';
 import 'core/countries.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
@@ -20,6 +21,9 @@ import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
 import 'features/badges_ui.dart';
+import 'features/jobs_page.dart' show JobsPage;
+import 'features/share_qr.dart' show shareListing;
+import 'features/business/business_pages.dart' show BusinessModePage;
 import 'features/home_banners.dart';
 import 'features/listings_map_page.dart';
 import 'features/live_edit.dart';
@@ -1118,6 +1122,9 @@ class HarajState extends ChangeNotifier {
   /// true بعد «نسيت كلمة المرور» حتى يعيّن المستخدم كلمة جديدة.
   bool passwordResetPending = false;
 
+  /// تسجيل جديد من «حساب أعمال» في شاشة الدخول: تُفتح صفحة تقديم حساب الأعمال بعد الدخول.
+  bool openBusinessAfterLogin = false;
+
   /// بعد أول تحقق برمز SMS يجب تعيين كلمة مرور ثابتة قبل دخول التطبيق.
   bool get mustSetPassword =>
       liveMode && passwordLogin && phoneVerified && (sessionToken?.isNotEmpty ?? false) &&
@@ -1399,6 +1406,19 @@ class HarajState extends ChangeNotifier {
 
   // ─────────────── إعدادات الإدارة القادمة من السيرفر ───────────────
   bool enableShipping = true;
+  // تشغيل وإيقاف الخصائص من تطبيق الإدارة.
+  bool enableJobs = true;
+  bool enableRides = true;
+  bool enableParcels = true;
+  bool enablePokes = true;
+  bool enableDirectChats = true;
+  bool enableFriendRequests = true;
+  bool enableIdStore = true;
+  bool enableCosmeticStore = true;
+  bool enableComments = true;
+  bool enableReactions = true;
+  int jobPostCostCoins = 0;
+  int rideSearchTimeoutSec = 180;
   bool themeChosenByUser = false;
   bool allowUserThemeChange = true;
   String maintenanceMessage = '';
@@ -1477,6 +1497,14 @@ class HarajState extends ChangeNotifier {
   double categorySpacing = 2;
   double categoryPanelPadding = 8;
   double categoryPanelRadius = 22;
+  // بطاقات الإعلانات.
+  double listingImageHeight = 200;
+  double listingCardRadius = 20;
+  double listingCardSpacing = 14;
+  double listingTitleSize = 15.5;
+  bool listingShowSeller = true;
+  bool listingShowStats = true;
+  bool listingShowDistance = true;
   // شاشة الدخول (من تطبيق الإدارة).
   double loginFieldFontSize = 15.5;
   double loginLabelFontSize = 13.5;
@@ -1576,6 +1604,7 @@ class HarajState extends ChangeNotifier {
   /// يطبّق إعدادات الإدارة (الخدمات، المظهر، المحتوى) القادمة من /api/config.
   void applyRemoteConfig(Map<String, dynamic> data, {bool notify = true, bool preview = false}) {
     if (!preview) lastRemoteConfig = data;
+    if (data.containsKey('messages')) AppMessages.apply(data['messages']);
     final cfg = data['appConfig'];
     if (cfg is Map) {
       bool flag(String key, bool current) {
@@ -1589,7 +1618,19 @@ class HarajState extends ChangeNotifier {
       enableShipping = flag('enableShipping', enableShipping);
       requireKycToBid = flag('requireKycToBid', requireKycToBid);
       maintenanceMode = flag('maintenanceMode', maintenanceMode);
+      enableJobs = flag('enableJobs', enableJobs);
+      enableRides = flag('enableRides', enableRides);
+      enableParcels = flag('enableParcels', enableParcels);
+      enablePokes = flag('enablePokes', enablePokes);
+      enableDirectChats = flag('enableDirectChats', enableDirectChats);
+      enableFriendRequests = flag('enableFriendRequests', enableFriendRequests);
+      enableIdStore = flag('enableIdStore', enableIdStore);
+      enableCosmeticStore = flag('enableCosmeticStore', enableCosmeticStore);
+      enableComments = flag('enableComments', enableComments);
+      enableReactions = flag('enableReactions', enableReactions);
       int intOf(String key, int current) => (cfg[key] as num?)?.toInt() ?? current;
+      jobPostCostCoins = intOf('jobPostCostCoins', jobPostCostCoins);
+      rideSearchTimeoutSec = intOf('rideSearchTimeoutSec', rideSearchTimeoutSec);
       minPhotos = intOf('minPhotos', minPhotos);
       maxPhotos = intOf('maxPhotos', maxPhotos);
       maxVideoMB = intOf('maxVideoMB', maxVideoMB);
@@ -1674,6 +1715,13 @@ class HarajState extends ChangeNotifier {
       categoryPanelPadding = dim('categoryPanelPadding', categoryPanelPadding, 0, 24);
       categoryPanelRadius = dim('categoryPanelRadius', categoryPanelRadius, 0, 40);
       if (look['homePinnedTop'] is bool) homePinnedTop = look['homePinnedTop'] as bool;
+      listingImageHeight = dim('listingImageHeight', listingImageHeight, 120, 320);
+      listingCardRadius = dim('listingCardRadius', listingCardRadius, 0, 36);
+      listingCardSpacing = dim('listingCardSpacing', listingCardSpacing, 4, 30);
+      listingTitleSize = dim('listingTitleSize', listingTitleSize, 12, 22);
+      if (look['listingShowSeller'] is bool) listingShowSeller = look['listingShowSeller'] as bool;
+      if (look['listingShowStats'] is bool) listingShowStats = look['listingShowStats'] as bool;
+      if (look['listingShowDistance'] is bool) listingShowDistance = look['listingShowDistance'] as bool;
       loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 10, 28);
       loginLabelFontSize = dim('loginLabelFontSize', loginLabelFontSize, 9, 24);
       loginFieldRadius = dim('loginFieldRadius', loginFieldRadius, 0, 40);
@@ -2487,12 +2535,6 @@ class HarajState extends ChangeNotifier {
     return myPid;
   }
 
-  Future<void> useBaseId() async {
-    _requireLiveSession();
-    final data = await api.post('/api/ids/use-base', {});
-    myPid = PublicIdInfo.fromJson(data['id']) ?? myPid;
-    notifyListeners();
-  }
 
   /// مشترياتي: القطع والأرقام المميزة مع حالتها ومدتها، وسجل الشراء.
   Future<Map<String, dynamic>> fetchPurchases() async {
@@ -2528,6 +2570,15 @@ class HarajState extends ChangeNotifier {
     _requireLiveSession();
     final data = await api.post('/api/cosmetics/equip', {'type': type, 'id': id});
     _applyEquipped(data['equipped']);
+    notifyListeners();
+  }
+
+  /// مسح التأثيرات: يلغي تفعيل كل الزينة (المشتريات تبقى، والـ ID لا يتغير).
+  Future<void> resetCosmetics() async {
+    _requireLiveSession();
+    final data = await api.post('/api/cosmetics/reset', {});
+    _applyEquipped(data['equipped']);
+    myCosmetics = const {};
     notifyListeners();
   }
 
@@ -2672,7 +2723,7 @@ class HarajState extends ChangeNotifier {
 
   Future<List<ListingItem>> fetchUserListings(String userId) async {
     if (!liveMode || userId.isEmpty) return const [];
-    final data = await api.get('/api/listings?seller=${Uri.encodeQueryComponent(userId)}&limit=60');
+    final data = await api.get('/api/listings?seller=${Uri.encodeQueryComponent(userId)}&limit=60&country=$countryIso');
     final list = data['listings'];
     return list is List ? list.map(_listingFrom).whereType<ListingItem>().toList() : const [];
   }
@@ -3482,24 +3533,42 @@ Route<T> stateRoute<T>(HarajState st, Widget Function() page) {
 }
 
 /// رسالة سريعة موحدة الشكل (نجاح/خطأ) في أسفل الشاشة.
+/// الرسالة المنبثقة الموحّدة: نصها ومكانها ومدتها وإيقافها يتحكم بها تطبيق الإدارة.
 void showAppSnack(BuildContext context, String message, {bool error = false}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  final text = AppMessages.resolve(message, error: error);
+  if (text == null || text.trim().isEmpty) return;
   final p = context.palette;
+  final mq = MediaQuery.maybeOf(context);
+  final floating = AppMessages.floating || AppMessages.top;
+  EdgeInsets? margin;
+  if (AppMessages.top && mq != null) {
+    margin = EdgeInsets.only(left: 14, right: 14, bottom: max(16.0, mq.size.height - mq.padding.top - 110));
+  } else if (floating) {
+    margin = const EdgeInsets.fromLTRB(14, 0, 14, 14);
+  }
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         backgroundColor: error ? p.danger : null,
+        duration: AppMessages.duration,
+        behavior: floating ? SnackBarBehavior.floating : SnackBarBehavior.fixed,
+        margin: margin,
+        shape: floating ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
+        dismissDirection: AppMessages.top ? DismissDirection.up : DismissDirection.down,
         content: Row(
           children: [
-            Icon(
-              error ? Icons.error_outline_rounded : Icons.check_circle_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(message)),
+            if (AppMessages.showIcon) ...[
+              Icon(
+                error ? Icons.error_outline_rounded : Icons.check_circle_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(child: Text(text)),
           ],
         ),
       ),
@@ -3624,8 +3693,15 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     // أذونات الخرائط والمايك والملفات والإشعارات مرة واحدة بعد التثبيت.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) requestStartupPermissions(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final st = widget.st;
+      if (st.openBusinessAfterLogin && !st.isGuest) {
+        st.openBusinessAfterLogin = false;
+        await Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
+        if (!mounted) return;
+      }
+      requestStartupPermissions(context);
     });
     // تحديث اختياري متاح: تنبيه مرة واحدة لكل إصدار جديد.
     widget.st.addListener(_maybeOfferUpdate);
@@ -4485,12 +4561,17 @@ class HomePage extends StatelessWidget {
               const CategoryEntry(id: 'all', label: 'الكل', icon: Icons.apps_rounded),
               for (final c in st.categories) CategoryEntry(id: c.id, label: c.name, icon: c.icon, iconUrl: c.iconUrl),
               // قسم «مشاوير»: يفتح خيارين، توصيل مشوار أو توصيل طرد.
-              if (st.enableShipping && st.shows('home.rideRequest'))
+              if (st.enableShipping && (st.enableRides || st.enableParcels) && st.shows('home.rideRequest'))
                 CategoryEntry(id: '__ride', label: st.tx('home.rideCategory', 'مشاوير'), icon: Icons.local_taxi_rounded),
+              // قسم «وظائف»: البحث عن عمل ونشر الوظائف.
+              if (st.enableJobs && st.shows('home.jobs'))
+                CategoryEntry(id: '__jobs', label: st.tx('home.jobsCategory', 'وظائف'), icon: Icons.work_rounded),
             ],
             onSelect: (id) {
               if (id == '__ride') {
                 showRideChooser(context, st);
+              } else if (id == '__jobs') {
+                Navigator.push(context, stateRoute(st, () => JobsPage(st)));
               } else {
                 st.setCategory(id);
               }
@@ -4578,8 +4659,9 @@ class HomePage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             sliver: SliverList.separated(
               itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 14),
+              separatorBuilder: (_, __) => SizedBox(height: st.listingCardSpacing),
               itemBuilder: (context, i) => ListingCard(
+                st: st,
                 item: items[i],
                 onTap: () => Navigator.push(
                   context,
@@ -4694,131 +4776,165 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// بطاقة إعلان احترافية: صورة كبيرة بعدد الصور، شارات (مميز، مزاد، إيجار، فيديو)،
+/// السعر بارز، الموقع والمسافة والوقت، البائع وتوثيقه، والمشاهدات والتعليقات والتفاعلات.
+/// المقاسات وما يظهر فيها يتحكم به تطبيق الإدارة (بطاقات الإعلانات).
 class ListingCard extends StatelessWidget {
   final ListingItem item;
   final VoidCallback onTap;
+  final HarajState? st;
 
-  const ListingCard({super.key, required this.item, required this.onTap});
+  const ListingCard({super.key, required this.item, required this.onTap, this.st});
+
+  static String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'الآن';
+    if (d.inMinutes < 60) return 'قبل ${d.inMinutes} د';
+    if (d.inHours < 24) return 'قبل ${d.inHours} س';
+    if (d.inDays < 30) return 'قبل ${d.inDays} يوم';
+    return 'قبل ${(d.inDays / 30).floor()} شهر';
+  }
+
+  static String _compact(int n) => n >= 1000 ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}k' : '$n';
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = st;
+    final imageH = s?.listingImageHeight ?? 200;
+    final radius = s?.listingCardRadius ?? 20;
+    final showSeller = s?.listingShowSeller ?? true;
+    final showStats = s?.listingShowStats ?? true;
+    final photos = item.allImages.length;
+    final me = s?.userLocation;
+    final distanceKm = (s?.listingShowDistance ?? true) && me != null && item.location != null
+        ? me.distanceTo(item.location!) / 1000
+        : null;
+    final auction = item.auction;
+    final price = item.isRental && item.rentalPeriod.isNotEmpty
+        ? '${formatSar(item.displayPrice)} / ${item.rentalPeriod}'
+        : formatSar(item.displayPrice);
+    Widget badge(String label, Color color, IconData icon) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: [BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 8, offset: const Offset(0, 3))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 13, color: Colors.white),
+            const SizedBox(width: 3),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+          ]),
+        );
+    Widget glass(Widget child) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(10)),
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+            child: IconTheme.merge(data: const IconThemeData(color: Colors.white, size: 13), child: child),
+          ),
+        );
+    Widget stat(IconData icon, String text) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 10),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 14, color: p.muted),
+            const SizedBox(width: 3),
+            Text(text, style: TextStyle(color: p.muted, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          ]),
+        );
+    final place = [item.district, item.gov].where((x) => x.trim().isNotEmpty).join('، ');
     return Material(
-      color: context.palette.card,
-      borderRadius: BorderRadius.circular(20),
-      elevation: 0,
+      color: p.card,
+      borderRadius: BorderRadius.circular(radius),
+      elevation: item.isFeatured ? 3 : 0,
+      shadowColor: item.isFeatured ? p.gold.withValues(alpha: 0.5) : Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(radius),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: context.palette.border),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: item.isFeatured ? p.gold : p.border, width: item.isFeatured ? 1.6 : 1),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 16, offset: const Offset(0, 6))],
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Stack(
-                children: [
-                  NetworkPhoto(
-                    url: item.primaryImage,
-                    height: 195,
-                    width: double.infinity,
-                  ),
-                  Positioned.fill(
-                    child: DecoratedBox(
+              SizedBox(
+                height: imageH,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    NetworkPhoto(url: item.primaryImage, height: imageH, width: double.infinity),
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.black.withValues(alpha: 0.05),
-                            Colors.black.withValues(alpha: 0.45),
+                          stops: const [0, 0.55, 1],
+                          colors: [Colors.black.withValues(alpha: 0.18), Colors.transparent, Colors.black.withValues(alpha: 0.55)],
+                        ),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 10,
+                      start: 10,
+                      end: 10,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Wrap(spacing: 6, runSpacing: 6, children: [
+                              if (item.isFeatured) badge('مميز', p.gold, Icons.workspace_premium_rounded),
+                              if (item.isAuction) badge('مزاد', p.danger, Icons.gavel_rounded),
+                              if (item.isRental) badge(item.rentalPeriod.isNotEmpty ? 'إيجار ${item.rentalPeriod}' : 'إيجار', p.primaryLight, Icons.key_rounded),
+                            ]),
+                          ),
+                          if (item.videoUrl.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 6),
+                              child: glass(const Icon(Icons.play_circle_fill_rounded)),
+                            ),
+                          if (photos > 1)
+                            glass(Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.photo_library_rounded),
+                              const SizedBox(width: 3),
+                              Text('$photos'),
+                            ])),
+                        ],
+                      ),
+                    ),
+                    PositionedDirectional(
+                      bottom: 10,
+                      start: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 8)],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (auction != null)
+                              Text(auction.bidCount > 0 ? 'أعلى مزايدة' : 'يبدأ من',
+                                  style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w700)),
+                            Text(price, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
                           ],
                         ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (item.isFeatured)
-                          _Badge(
-                              label: 'مميز',
-                              color: context.palette.gold,
-                              icon: Icons.star_rounded),
-                        if (item.isAuction)
-                          _Badge(
-                              label: 'مزاد',
-                              color: context.palette.danger,
-                              icon: Icons.gavel_rounded),
-                        if (item.isRental)
-                          _Badge(
-                              label: item.rentalPeriod.isNotEmpty
-                                  ? 'إيجار ${item.rentalPeriod}'
-                                  : 'إيجار',
-                              color: context.palette.primaryLight,
-                              icon: Icons.apartment_rounded),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 12,
-                    left: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: context.palette.primaryDark.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        item.isRental && item.rentalPeriod.isNotEmpty
-                            ? '${formatSar(item.priceSar)} / ${item.rentalPeriod}'
-                            : formatSar(item.priceSar),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 12,
-                    right: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        item.condition,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                ],
+                    if (item.condition.isNotEmpty)
+                      PositionedDirectional(bottom: 12, end: 10, child: glass(Text(item.condition))),
+                  ],
+                ),
               ),
               Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -4826,44 +4942,56 @@ class ListingCard extends StatelessWidget {
                       item.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: context.palette.ink,
-                        height: 1.3,
-                      ),
+                      style: TextStyle(fontSize: s?.listingTitleSize ?? 15.5, fontWeight: FontWeight.w800, color: p.ink, height: 1.3),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
-                        Icon(Icons.location_on_outlined,
-                            size: 16, color: context.palette.primary),
-                        const SizedBox(width: 4),
+                        Icon(Icons.place_rounded, size: 15, color: p.primary),
+                        const SizedBox(width: 3),
                         Expanded(
                           child: Text(
-                            '${item.gov} • ${item.district}',
-                            style: TextStyle(
-                                color: context.palette.muted, fontSize: 13),
+                            [if (place.isNotEmpty) place, if (distanceKm != null) distanceKm < 1 ? 'قريب منك' : 'على بعد ${distanceKm.toStringAsFixed(distanceKm < 10 ? 1 : 0)} كم']
+                                .join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.muted, fontSize: 12.5),
                           ),
                         ),
-                        Icon(
-                          Icons.verified_rounded,
-                          size: 16,
-                          color: item.sellerVerified
-                              ? context.palette.verifiedBlue
-                              : context.palette.muted,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          item.seller,
-                          style: TextStyle(
-                            color: context.palette.ink,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        Icon(Icons.schedule_rounded, size: 14, color: p.muted),
+                        const SizedBox(width: 3),
+                        Text(_ago(item.bumpedAt), style: TextStyle(color: p.muted, fontSize: 11.5)),
                       ],
                     ),
+                    if (showSeller || showStats) ...[
+                      const SizedBox(height: 10),
+                      Divider(height: 1, color: p.border),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (showSeller) ...[
+                            AppAvatar(source: item.sellerAvatar, name: item.seller, radius: 12),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(item.seller,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            ),
+                            if (item.sellerVerified) ...[
+                              const SizedBox(width: 3),
+                              Icon(Icons.verified_rounded, size: 15, color: p.verifiedBlue),
+                            ],
+                          ],
+                          const Spacer(),
+                          if (showStats) ...[
+                            if (item.views > 0) stat(Icons.visibility_outlined, _compact(item.views)),
+                            if (item.commentsCount > 0) stat(Icons.mode_comment_outlined, _compact(item.commentsCount)),
+                            if (item.reactionsTotal > 0) stat(Icons.favorite_border_rounded, _compact(item.reactionsTotal)),
+                          ],
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -4983,14 +5111,11 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       appBar: AppBar(
         title: const Text('تفاصيل الإعلان'),
         actions: [
+          if (widget.st.shows('listing.share'))
           IconButton(
+            tooltip: 'مشاركة الإعلان',
             icon: const Icon(Icons.share_outlined),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(
-                  text: 'حراج السعودية — ${widget.item.title} (${formatSar(widget.item.priceSar)})'));
-              if (!context.mounted) return;
-              showAppSnack(context, 'تم نسخ بيانات الإعلان للمشاركة');
-            },
+            onPressed: () => shareListing(context, widget.st, item),
           ),
           if (!own && widget.st.liveMode)
             IconButton(

@@ -151,6 +151,8 @@ function registerIdRoutes(app, deps) {
     s.settings = s.settings && typeof s.settings === 'object' ? s.settings : {};
     s.reserved = Array.isArray(s.reserved) ? s.reserved : [];
     s.sales = Array.isArray(s.sales) ? s.sales : [];
+    // أرقام تركها أصحابها بعد شراء رقم جديد: تُعطى لأول المستخدمين الجدد.
+    s.recycled = Array.isArray(s.recycled) ? s.recycled : [];
   }
   ensureIds();
   events.on('store.loaded', ensureIds);
@@ -177,22 +179,31 @@ function registerIdRoutes(app, deps) {
     throw new Error('Could not allocate an id');
   }
 
-  /** يضمن أن للمستخدم رقماً (يُنشأ مرة واحدة ويبقى مرتبطاً بحسابه ورقم جواله). */
+  /** رقم لمستخدم جديد: من الأرقام المتروكة أولاً، وإلا رقم عشوائي جديد. */
+  function allocBase() {
+    while (S.recycled.length) {
+      const id = S.recycled.shift();
+      if (id && !S.index[id] && !S.reserved.includes(id) && !classify(id)) return id;
+    }
+    return newBaseId();
+  }
+
+  /** يضمن أن للمستخدم رقماً ثابتاً لا يتغير إلا بشراء رقم جديد. */
   function ensureUserId(uid) {
     const u = store.users[uid];
     if (!u) return null;
-    if (!u.publicId) {
-      u.publicId = newBaseId();
-      S.index[u.publicId] = uid;
-      saveStore(store);
-    }
-    // الرقم المميز المنتهي يعود للمتجر.
+    // الرقم المميز المؤقت المنتهي يعود للمتجر.
     if (u.premiumId && !premiumActive(u)) {
       if (S.index[u.premiumId.id] === uid) delete S.index[u.premiumId.id];
       u.premiumId = null;
       saveStore(store);
     }
-    return u.publicId;
+    if (!u.publicId && !premiumActive(u)) {
+      u.publicId = allocBase();
+      S.index[u.publicId] = uid;
+      saveStore(store);
+    }
+    return u.publicId || (u.premiumId && u.premiumId.id) || null;
   }
 
   function roleOf(uid) {
@@ -216,7 +227,7 @@ function registerIdRoutes(app, deps) {
     const role = roleOf(uid);
     return {
       id: premium ? premium.id : base,
-      base,
+      base: u.publicId || '',
       premium: Boolean(premium),
       tier: premium ? premium.tier : '',
       tierLabel: premium ? TIER_LABELS[premium.tier] || '' : '',
@@ -230,8 +241,8 @@ function registerIdRoutes(app, deps) {
     let changed = false;
     for (const uid of Object.keys(store.users || {})) {
       const u = store.users[uid];
-      if (u && !u.publicId) {
-        u.publicId = newBaseId();
+      if (u && !u.publicId && !premiumActive(u)) {
+        u.publicId = allocBase();
         S.index[u.publicId] = uid;
         changed = true;
       }
@@ -298,6 +309,8 @@ function registerIdRoutes(app, deps) {
   });
 
   app.post('/api/ids/buy', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enableIdStore === false) return res.status(403).json({ error: 'متجر الأرقام المميزة متوقف حالياً.', code: 'FEATURE_DISABLED' });
+
     const uid = req.user.userId;
     const id = String((req.body && req.body.id) || '').replace(/\D/g, '');
     const tier = classify(id);
@@ -314,8 +327,13 @@ function registerIdRoutes(app, deps) {
     if (!spend(uid, t.price, `شراء الرقم المميز ${id} (${TIER_LABELS[tier]})`, id)) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: t.price, balance: ledgerFor(uid).balance });
     }
-    // الرقم المميز السابق يعود للمتجر.
+    // الرقم المميز السابق يعود للمتجر، والرقم العادي السابق يُعطى لمستخدم جديد.
     if (u.premiumId && u.premiumId.id !== id && S.index[u.premiumId.id] === uid) delete S.index[u.premiumId.id];
+    if (u.publicId && u.publicId !== id) {
+      if (S.index[u.publicId] === uid) delete S.index[u.publicId];
+      S.recycled = [...S.recycled, u.publicId].slice(-5000);
+      u.publicId = null;
+    }
     const now = Date.now();
     const renewFrom = u.premiumId && u.premiumId.id === id && u.premiumId.expiresAt ? Math.max(now, Date.parse(u.premiumId.expiresAt)) : now;
     u.premiumId = {
@@ -331,15 +349,9 @@ function registerIdRoutes(app, deps) {
     res.json({ ok: true, id: idView(uid), balance: ledgerFor(uid).balance });
   });
 
-  /** يعود المستخدم لرقمه الأساسي (الرقم المميز يُحفظ له حتى تنتهي مدته إن وُجدت). */
+  /** الرقم لا يتغير إلا بشراء رقم جديد (لا عودة لرقم سابق بعد تركه). */
   app.post('/api/ids/use-base', requireAppKey, requireUser, (req, res) => {
-    const u = store.users[req.user.userId];
-    if (u && u.premiumId) {
-      if (S.index[u.premiumId.id] === u.userId) delete S.index[u.premiumId.id];
-      u.premiumId = null;
-      saveStore(store);
-    }
-    res.json({ ok: true, id: idView(req.user.userId) });
+    res.status(409).json({ error: 'رقمك ثابت ولا يتغير إلا بشراء رقم جديد.', code: 'ID_LOCKED' });
   });
 
   // البحث عن مستخدم برقمه.

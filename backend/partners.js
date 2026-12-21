@@ -277,6 +277,7 @@ function registerPartnerRoutes(app, deps) {
         kind: RIDE_VEHICLES.includes(v.kind) ? v.kind : 'pickup',
         plate: str(v.plate, 20),
         model: str(v.model, 40),
+        color: str(v.color, 20),
       };
       if (!vehicle.plate) return res.status(400).json({ error: 'Plate number is required.', code: 'INVALID_INPUT' });
     }
@@ -385,6 +386,16 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, online: p.online });
   });
 
+  /** متوسط تقييم السائق وعدد التقييمات. */
+  const ratingOf = (p) => ({
+    avg: p.ratingCount ? Math.round(((Number(p.ratingSum) || 0) / p.ratingCount) * 10) / 10 : null,
+    count: Number(p.ratingCount) || 0,
+  });
+  const P_VEHICLE_LABEL = (kind) => {
+    const P = pricingOf(store);
+    return (P.vehicles[kind] && P.vehicles[kind].label) || '';
+  };
+
   /** بيانات الطرد للسائق: المحتوى والصور دائماً، وبيانات المستلم بعد قبول الطلب فقط. */
   const parcelForDriver = (r, mine) => {
     if (!r.parcel) return null;
@@ -476,6 +487,7 @@ function registerPartnerRoutes(app, deps) {
       dues: duesOf(store, p.userId),
       maxDues: P.maxDriverDuesSar,
       duesBlocked: duesBlocked(p.userId),
+      rating: ratingOf(p),
       commissionPercent: P.commissionPercent,
       counterLimitPercent: P.counterLimitPercent,
       dispatchTimeoutSec: P.dispatchTimeoutSec,
@@ -673,11 +685,20 @@ function registerPartnerRoutes(app, deps) {
     const target = r.status === 'onTheWay' ? r.dropoff : r.pickup;
     const remainingKm = live ? distanceKm(live, target) : null;
     const speed = live && live.speedKmh && live.speedKmh > 5 ? live.speedKmh : 35;
+    const du = r.driverId ? (store.users || {})[r.driverId] || {} : {};
     res.json({
       ok: true,
       status: r.status,
       driverName: r.driverName || '',
       driverPhone: ['assigned', 'onTheWay'].includes(r.status) ? r.driverPhone || '' : '',
+      driverId: r.driverId || null,
+      driverAvatar: du.avatarUrl || '',
+      // تقييم السائق مثل أوبر.
+      driverRating: p ? ratingOf(p) : null,
+      rated: Boolean(r.rating),
+      myRating: r.rating || null,
+      cancelable: ['pending', 'assigned'].includes(r.status),
+      vehicleLabel: p && p.vehicle && P_VEHICLE_LABEL(p.vehicle.kind),
       vehicle: p && p.vehicle ? p.vehicle : null,
       pickup: r.pickup,
       dropoff: r.dropoff,
@@ -710,6 +731,31 @@ function registerPartnerRoutes(app, deps) {
             }
           : null,
     });
+  });
+
+  // تقييم السائق بعد انتهاء المشوار (مرة واحدة) مع تعليق اختياري.
+  app.post('/api/requests/shipping/:id/rate', requireAppKey, requireUser, (req, res) => {
+    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (r.status !== 'delivered' || !r.driverId) return res.status(409).json({ error: 'قيّم بعد انتهاء المشوار.', code: 'CONFLICT' });
+    if (r.rating) return res.status(409).json({ error: 'سبق أن قيّمت هذا المشوار.', code: 'ALREADY_RATED' });
+    const stars = parseInt(req.body && req.body.stars, 10);
+    if (!(stars >= 1 && stars <= 5)) return res.status(400).json({ error: 'اختر من 1 إلى 5 نجوم.', code: 'INVALID_INPUT' });
+    const p = partnerOf(r.driverId);
+    r.rating = { stars, comment: str(req.body && req.body.comment, 300), at: new Date().toISOString() };
+    if (p) {
+      p.ratingSum = (Number(p.ratingSum) || 0) + stars;
+      p.ratingCount = (Number(p.ratingCount) || 0) + 1;
+    }
+    notify({
+      title: `تقييم جديد ${'⭐'.repeat(stars)}`,
+      body: r.rating.comment || `قيّم العميل مشوار ${r.itemTitle || ''}`,
+      audience: r.driverId,
+      kind: 'request',
+      ref: r.id,
+    });
+    saveStore(store);
+    res.json({ ok: true, rating: r.rating, driverRating: p ? ratingOf(p) : null });
   });
 
   // الزبون يقبل عرض سائق (من تطبيق المستخدمين).

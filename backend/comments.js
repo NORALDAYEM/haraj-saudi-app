@@ -3,6 +3,7 @@
 // تفاعلات بالوجوه التعبيرية، تعديل، تثبيت من صاحب الإعلان، ترتيب «الأهم/الأحدث»،
 // وإخفاء الهوية اختيارياً، وصاحب الإعلان يتحكم بمن يعلّق.
 const crypto = require('crypto');
+const { isBlocked, hiddenFor } = require('./blocks');
 const { str } = require('./admin');
 const { REACTIONS, reactionSummary, setReaction } = require('./reactions');
 
@@ -29,6 +30,8 @@ function registerCommentRoutes(app, deps) {
     const l = (store.listings || {})[id];
     if (!l || l.status === 'deleted') return null;
     if (l.status === 'hidden' && l.userId !== viewerId) return null;
+    // الحظر: إعلانات الطرف المحظور لا تظهر للطرفين.
+    if (viewerId && isBlocked(store, viewerId, l.userId)) return null;
     return l;
   };
   const modeOf = (l) => (MODES.includes(l.commentsMode) ? l.commentsMode : 'all');
@@ -93,8 +96,9 @@ function registerCommentRoutes(app, deps) {
 
   /** شجرة التعليقات: المثبّت أولاً، ثم «الأهم» (تفاعلات وردود) أو «الأحدث». الردود بترتيبها الزمني. */
   function threadFor(l, viewerId, sort = 'top') {
+    const hidden = hiddenFor(store, viewerId);
     const list = all()
-      .filter((c) => c.listingId === l.id && !c.deleted)
+      .filter((c) => c.listingId === l.id && !c.deleted && !hidden.has(c.userId))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     const tops = list.filter((c) => !c.parentId);
     const repliesOf = (id) => list.filter((r) => r.parentId === id);
@@ -141,6 +145,8 @@ function registerCommentRoutes(app, deps) {
   });
 
   app.post('/api/listings/:id/comments', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enableComments === false) return res.status(403).json({ error: 'التعليقات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+
     const me = req.user.userId;
     const l = listingOf(str(req.params.id, 64), me);
     if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
@@ -209,6 +215,8 @@ function registerCommentRoutes(app, deps) {
 
   // تفاعل بوجه تعبيري على تعليق؛ نفس النوع مرة ثانية يلغيه.
   app.post('/api/comments/:id/react', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enableReactions === false) return res.status(403).json({ error: 'التفاعلات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+
     const c = reactableComment(req, res);
     if (!c) return;
     const type = req.body && req.body.type ? String(req.body.type) : null;
@@ -262,6 +270,8 @@ function registerCommentRoutes(app, deps) {
 
   // تفاعل بوجه تعبيري على الإعلان نفسه (مثل منشور فيسبوك).
   app.post('/api/listings/:id/react', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enableReactions === false) return res.status(403).json({ error: 'التفاعلات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+
     const me = req.user.userId;
     const l = listingOf(str(req.params.id, 64), me);
     if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
