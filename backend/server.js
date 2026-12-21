@@ -1385,6 +1385,8 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
     user: {
       ...publicUserRecord(user),
       partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '' } : null,
+      // صلاحيات الإشراف الفعلية: التطبيق يُظهر فقط الخيارات المسموح بها.
+      permissions: adminApi.moderatorPermissions(user),
     },
   });
 });

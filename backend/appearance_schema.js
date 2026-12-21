@@ -8,7 +8,8 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const SURFACES = {
   appBackground: 'خلفية التطبيق',
   topBar: 'الشريط العلوي',
-  homeHeader: 'بطاقة الترحيب في الرئيسية',
+  homeHeader: 'مستطيل البحث في الرئيسية',
+  homeCategories: 'مستطيل الأقسام في الرئيسية',
   bottomNav: 'الشريط السفلي',
   profileHeader: 'رأس الملف الشخصي',
   loginBackground: 'خلفية شاشة الدخول',
@@ -32,8 +33,6 @@ const PROFILE_TILE_KEYS = {
   cosmetics: 'متجر الزينة',
   business: 'حساب الأعمال (ترقية / رحلاتي / متجري...)',
   moderation: 'لوحة الإشراف',
-  myPurchases: 'مشترياتي',
-  ids: 'الأرقام المميزة',
 };
 
 const f = (key, type, label, extra = {}) => ({ key, type, label, ...extra });
@@ -102,8 +101,19 @@ const SCHEMA = [
     title: 'الصفحة الرئيسية',
     icon: 'home',
     fields: [
+      f('homePinnedTop', 'bool', 'تثبيت الجزء العلوي حتى مستطيل الأقسام', { preview: 'home', help: 'مفعّل: الشريط والبحث والبنر والأقسام ثابتة، والإعلانات فقط تتحرك.' }),
+      f('homeGap', 'number', 'المسافة بين المستطيلات', { min: 0, max: 40, step: 1, unit: 'px', preview: 'home' }),
+      f('homeSideMargin', 'number', 'الهامش الجانبي للمستطيلات', { min: 0, max: 40, step: 1, unit: 'px', preview: 'home' }),
+      f('topBarHeight', 'number', 'ارتفاع الشريط العلوي', { min: 52, max: 110, step: 1, unit: 'px', preview: 'topBar' }),
+      f('homeSearchPadding', 'number', 'حجم مستطيل البحث (المسافة الداخلية)', { min: 4, max: 32, step: 1, unit: 'px', preview: 'home' }),
+      f('homeSearchRadius', 'number', 'استدارة مستطيل البحث', { min: 0, max: 40, step: 1, unit: 'px', preview: 'home' }),
+      f('bannerHeight', 'number', 'ارتفاع البنر', { min: 60, max: 360, step: 1, unit: 'px', preview: 'banner' }),
+      f('bannerRadius', 'number', 'استدارة البنر', { min: 0, max: 40, step: 1, unit: 'px', preview: 'banner' }),
+      f('bannerOpacity', 'percent', 'شفافية البنر', { min: 0.2, max: 1, step: 0.01, preview: 'banner' }),
       f('categoryIconSize', 'number', 'حجم أيقونات الأقسام', { min: 40, max: 140, step: 1, unit: 'px', preview: 'categories' }),
-      f('bannerHeight', 'number', 'ارتفاع البنر', { min: 80, max: 360, step: 1, unit: 'px', preview: 'banner' }),
+      f('categorySpacing', 'number', 'المسافة بين أيقونات الأقسام', { min: 0, max: 30, step: 1, unit: 'px', preview: 'categories' }),
+      f('categoryPanelPadding', 'number', 'حجم مستطيل الأقسام (المسافة الداخلية)', { min: 0, max: 24, step: 1, unit: 'px', preview: 'categories' }),
+      f('categoryPanelRadius', 'number', 'استدارة مستطيل الأقسام', { min: 0, max: 40, step: 1, unit: 'px', preview: 'categories' }),
     ],
   },
   {

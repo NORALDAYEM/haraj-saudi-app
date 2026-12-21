@@ -754,6 +754,14 @@ class HarajState extends ChangeNotifier {
     return point;
   }
 
+  /// موقع يختاره المستخدم يدوياً (من القوائم أو الخريطة) بدل GPS.
+  void setManualLocation(GeoPoint point) {
+    if (!point.isValid) return;
+    userLocation = point;
+    notifyListeners();
+    unawaited(reportDevice());
+  }
+
   /// يرسل نوع الجهاز وآخر موقع محفوظ للسيرفر (يظهر للإدارة فقط).
   Future<void> reportDevice() async {
     if (!canSyncWithServer) return;
@@ -1174,6 +1182,10 @@ class HarajState extends ChangeNotifier {
   Map<String, dynamic>? moderator;
   bool get isModerator => moderator != null;
 
+  /// صلاحيات الإشراف الفعلية من السيرفر (لإخفاء أي خيار ليس من صلاحيات المستخدم).
+  Set<String> modPermissions = const {};
+  bool hasModPermission(String p) => isModerator && modPermissions.contains(p);
+
   /// حساب الأعمال: النوع (سائق، تاجر...) والحالة (pending | approved | rejected | suspended).
   Map<String, dynamic>? partnerInfo;
   String get partnerStatus => partnerInfo?['status']?.toString() ?? 'none';
@@ -1212,6 +1224,9 @@ class HarajState extends ChangeNotifier {
         _passwordKnown = true;
         final m = u['moderator'];
         moderator = m is Map && m['active'] != false ? Map<String, dynamic>.from(m) : null;
+        final perms = u['permissions'];
+        modPermissions = perms is List ? {for (final x in perms) x.toString()} : const {};
+        if (moderator != null && modPermissions.isEmpty) moderator = null;
         final pt = u['partner'];
         partnerInfo = pt is Map ? Map<String, dynamic>.from(pt) : null;
         notifyListeners();
@@ -1450,6 +1465,18 @@ class HarajState extends ChangeNotifier {
   Map<String, String> profileTileImages = const {};
   double categoryIconSize = 74;
   double bannerHeight = 180;
+  // تخطيط الرئيسية من استوديو التصميم.
+  bool homePinnedTop = true;
+  double homeGap = 10;
+  double homeSideMargin = 12;
+  double topBarHeight = 66;
+  double homeSearchPadding = 14;
+  double homeSearchRadius = 26;
+  double bannerRadius = 22;
+  double bannerOpacity = 1;
+  double categorySpacing = 2;
+  double categoryPanelPadding = 8;
+  double categoryPanelRadius = 22;
   // شاشة الدخول (من تطبيق الإدارة).
   double loginFieldFontSize = 15.5;
   double loginLabelFontSize = 13.5;
@@ -1635,7 +1662,18 @@ class HarajState extends ChangeNotifier {
       profileTileAspect = dim('profileTileAspect', profileTileAspect, 0.8, 3);
       profileTileColumns = dim('profileTileColumns', profileTileColumns.toDouble(), 1, 5).round();
       categoryIconSize = dim('categoryIconSize', categoryIconSize, 40, 140);
-      bannerHeight = dim('bannerHeight', bannerHeight, 80, 360);
+      bannerHeight = dim('bannerHeight', bannerHeight, 60, 360);
+      homeGap = dim('homeGap', homeGap, 0, 40);
+      homeSideMargin = dim('homeSideMargin', homeSideMargin, 0, 40);
+      topBarHeight = dim('topBarHeight', topBarHeight, 52, 110);
+      homeSearchPadding = dim('homeSearchPadding', homeSearchPadding, 4, 32);
+      homeSearchRadius = dim('homeSearchRadius', homeSearchRadius, 0, 40);
+      bannerRadius = dim('bannerRadius', bannerRadius, 0, 40);
+      bannerOpacity = dim('bannerOpacity', bannerOpacity, 0.2, 1);
+      categorySpacing = dim('categorySpacing', categorySpacing, 0, 30);
+      categoryPanelPadding = dim('categoryPanelPadding', categoryPanelPadding, 0, 24);
+      categoryPanelRadius = dim('categoryPanelRadius', categoryPanelRadius, 0, 40);
+      if (look['homePinnedTop'] is bool) homePinnedTop = look['homePinnedTop'] as bool;
       loginFieldFontSize = dim('loginFieldFontSize', loginFieldFontSize, 10, 28);
       loginLabelFontSize = dim('loginLabelFontSize', loginLabelFontSize, 9, 24);
       loginFieldRadius = dim('loginFieldRadius', loginFieldRadius, 0, 40);
@@ -2336,6 +2374,8 @@ class HarajState extends ChangeNotifier {
   String coverUrl = '';
   String coverPath = '';
   String bio = '';
+  /// male | female | '' : علامة الجنس في الملف الشخصي.
+  String myGender = '';
   int followersCount = 0;
   int followingCount = 0;
 
@@ -2500,6 +2540,7 @@ class HarajState extends ChangeNotifier {
     coverUrl = p.coverUrl;
     bio = p.bio;
     followersCount = p.followers;
+    myGender = p.gender;
     followingCount = p.following;
     notifyListeners();
   }
@@ -2554,13 +2595,14 @@ class HarajState extends ChangeNotifier {
   }
 
   /// تحديث الاسم والنبذة والصور على السيرفر (أو محلياً في الوضع التجريبي).
-  Future<void> updateMyProfile({String? name, String? bio, String? avatarUrl, String? coverUrl}) async {
+  Future<void> updateMyProfile({String? name, String? bio, String? avatarUrl, String? coverUrl, String? gender}) async {
     if (name != null && name.trim().length < 2) {
       throw const AppValidationException('الاسم يجب أن يكون حرفين على الأقل.');
     }
     if (!liveMode) {
       if (name != null) userName = name.trim();
       if (bio != null) this.bio = bio.trim();
+      if (gender != null) myGender = gender;
       notifyListeners();
       return;
     }
@@ -2570,6 +2612,7 @@ class HarajState extends ChangeNotifier {
       if (bio != null) 'bio': bio.trim(),
       if (avatarUrl != null) 'avatarUrl': avatarUrl,
       if (coverUrl != null) 'coverUrl': coverUrl,
+      if (gender != null) 'gender': gender,
     });
     final p = PublicProfile.fromJson(data['profile']);
     if (p != null) _applyMyProfile(p);
@@ -2596,6 +2639,23 @@ class HarajState extends ChangeNotifier {
   }
 
   /// الأصدقاء: من أتابعهم ومن يتابعونني، المتصلون أولاً.
+  /// نكز مستخدم آخر (تنبيه لطيف).
+  Future<void> pokeUser(String userId) async {
+    _requireLiveSession();
+    await api.post('/api/users/${Uri.encodeComponent(userId)}/poke', {});
+  }
+
+  /// يفتح (أو ينشئ) محادثة خاصة مع صديق ويعيد رقمها.
+  Future<String> openDirectChat(String userId) async {
+    _requireLiveSession();
+    final data = await api.post('/api/chats/direct', {'userId': userId});
+    final chat = data['chat'];
+    final id = chat is Map ? chat['id']?.toString() ?? '' : '';
+    if (id.isEmpty) throw const ApiException('تعذر فتح المحادثة. حاول مرة أخرى.');
+    unawaited(fetchChats());
+    return id;
+  }
+
   Future<List<Map<String, dynamic>>> fetchFriends() async {
     if (!canSyncWithServer) return const [];
     final data = await api.get('/api/me/friends');
@@ -3138,6 +3198,7 @@ class HarajState extends ChangeNotifier {
 
   void logout() {
     moderator = null;
+    modPermissions = const {};
     partnerInfo = null;
     myPid = null;
     cosmeticExpiry = const {};
@@ -4169,42 +4230,23 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = st.filtered;
-    return RefreshIndicator(
-      onRefresh: () async {
-        if (st.liveMode) {
-          await st.refreshAll();
-          if (context.mounted && st.marketError != null) {
-            showAppSnack(context, st.marketError!, error: true);
-          }
+    Future<void> refresh() async {
+      if (st.liveMode) {
+        await st.refreshAll();
+        if (context.mounted && st.marketError != null) {
+          showAppSnack(context, st.marketError!, error: true);
         }
-      },
-      child: CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverAppBar(
-          pinned: true,
-          automaticallyImplyLeading: false,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          toolbarHeight: 66,
-          titleSpacing: 12,
-          centerTitle: false,
-          systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
-              ? SystemUiOverlayStyle.light
-              : SystemUiOverlayStyle.dark,
-          flexibleSpace: const GlassBar(),
-          // شريط علوي فاخر ثابت: يمتد قليلاً أعلى وأسفل دائرة الصورة الشخصية،
-          // وفيه الاسم والجرس والمحفظة، مع شارة التوثيق على الصورة.
-          title: _HomeTopPill(st: st, onOpenProfile: onOpenProfile),
-        ),
+      }
+    }
+
+    // الجزء العلوي: البحث، الإعلان، البنر، الأقسام.
+    final topSlivers = <Widget>[
         SliverToBoxAdapter(
           child: EditableRegion(
             st: st,
             spec: EditSpecs.homeHeader,
             child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            margin: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
@@ -4215,7 +4257,7 @@ class HomePage extends StatelessWidget {
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
               ),
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(st.homeSearchRadius),
               boxShadow: [
                 BoxShadow(
                     color: context.palette.primary.withValues(alpha: 0.28),
@@ -4225,9 +4267,9 @@ class HomePage extends StatelessWidget {
             ),
             child: SurfaceClip(
               surfaceKey: 'homeHeader',
-              radius: 26,
+              radius: st.homeSearchRadius,
               child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+              padding: EdgeInsets.fromLTRB(16, st.homeSearchPadding, 16, st.homeSearchPadding + 2),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -4310,9 +4352,6 @@ class HomePage extends StatelessWidget {
           ),
           ),
         ),
-        // اطلب سيارة: السعر بالكيلو من السيرفر، ويصل الطلب لأقرب سائق، والدفع كاش.
-        if (st.enableShipping && st.shows('home.rideRequest'))
-          SliverToBoxAdapter(child: EditableRegion(st: st, spec: EditSpecs.ride, child: RideRequestEntry(st: st))),
         if (st.announcement.isNotEmpty)
           SliverToBoxAdapter(
             child: Padding(
@@ -4346,28 +4385,30 @@ class HomePage extends StatelessWidget {
               st: st,
               spec: EditSpecs.banner,
               child: Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: HomeBannerCarousel(st: st),
+                padding: EdgeInsets.only(top: st.homeGap),
+                child: Opacity(opacity: st.bannerOpacity, child: HomeBannerCarousel(st: st)),
               ),
             ),
           )
         else if (st.homeBannerActive && st.shows('home.banner'))
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+            padding: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
+            child: Opacity(
+              opacity: st.bannerOpacity,
+              child: ClipRRect(
+              borderRadius: BorderRadius.circular(st.bannerRadius),
               child: Stack(
                 children: [
                   NetworkPhoto(
                     url: st.homeBannerImageUrl.isNotEmpty
                         ? st.homeBannerImageUrl
                         : AppImages.homeBanner,
-                    height: 145,
+                    height: st.bannerHeight,
                     width: double.infinity,
                   ),
                   Container(
-                    height: 145,
+                    height: st.bannerHeight,
                     width: double.infinity,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -4422,6 +4463,7 @@ class HomePage extends StatelessWidget {
                 ],
               ),
             ),
+            ),
           ),
         ),
         if (st.shows('home.categories'))
@@ -4431,24 +4473,24 @@ class HomePage extends StatelessWidget {
             st: st,
             spec: EditSpecs.categories,
             child: CategoriesPanel(
-            title: st.tx('home.categoriesTitle', 'الأقسام'),
             size: st.categoryIconSize,
             shape: st.categoryIconShape,
             selectedId: st.catId,
+            spacing: st.categorySpacing,
+            padding: st.categoryPanelPadding,
+            radius: st.categoryPanelRadius,
+            margin: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, st.homeGap * 0.4),
+            // نفس الأقسام وترتيبها، ويُضاف «مشاوير» في آخرها.
             entries: [
               const CategoryEntry(id: 'all', label: 'الكل', icon: Icons.apps_rounded),
-              if (st.enableShipping)
-                CategoryEntry(
-                  id: '__ride',
-                  label: st.tx('home.rideCategory', 'اطلب سيارة'),
-                  icon: Icons.local_taxi_rounded,
-                  highlight: true,
-                ),
               for (final c in st.categories) CategoryEntry(id: c.id, label: c.name, icon: c.icon, iconUrl: c.iconUrl),
+              // قسم «مشاوير»: يفتح خيارين، توصيل مشوار أو توصيل طرد.
+              if (st.enableShipping && st.shows('home.rideRequest'))
+                CategoryEntry(id: '__ride', label: st.tx('home.rideCategory', 'مشاوير'), icon: Icons.local_taxi_rounded),
             ],
             onSelect: (id) {
               if (id == '__ride') {
-                Navigator.push(context, stateRoute(st, () => RideRequestPage(st)));
+                showRideChooser(context, st);
               } else {
                 st.setCategory(id);
               }
@@ -4456,6 +4498,9 @@ class HomePage extends StatelessWidget {
           ),
           ),
         ),
+    ];
+    // الإعلانات.
+    final listSlivers = <Widget>[
         SliverToBoxAdapter(
           child: EditableRegion(
             st: st,
@@ -4543,7 +4588,69 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-      ],
+    ];
+
+    // مثبّت (افتراضياً): الشريط والبحث والبنر والأقسام ثابتة، والإعلانات فقط تتحرك.
+    if (st.homePinnedTop) {
+      final mq = MediaQuery.of(context);
+      final barH = mq.padding.top + st.topBarHeight;
+      return Column(
+        children: [
+          SizedBox(
+            height: barH,
+            child: Stack(
+              children: [
+                const Positioned.fill(child: GlassBar()),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(12, mq.padding.top, 12, 0),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _HomeTopPill(st: st, onOpenProfile: onOpenProfile),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // إذا كانت الشاشة قصيرة جداً يمكن تمرير الجزء العلوي داخل حدوده بدل أن يُقص.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: max(0.0, (mq.size.height - barH) * 0.7)),
+            child: CustomScrollView(shrinkWrap: true, physics: const ClampingScrollPhysics(), slivers: topSlivers),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: refresh,
+              child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: listSlivers),
+            ),
+          ),
+        ],
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: refresh,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverAppBar(
+          pinned: true,
+          automaticallyImplyLeading: false,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          toolbarHeight: st.topBarHeight,
+          titleSpacing: 12,
+          centerTitle: false,
+          systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          flexibleSpace: const GlassBar(),
+          // شريط علوي فاخر ثابت: يمتد قليلاً أعلى وأسفل دائرة الصورة الشخصية،
+          // وفيه الاسم والجرس والمحفظة، مع شارة التوثيق على الصورة.
+          title: _HomeTopPill(st: st, onOpenProfile: onOpenProfile),
+        ),
+          ...topSlivers,
+          ...listSlivers,
+        ],
       ),
     );
   }
@@ -5305,7 +5412,11 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       onPressed: () => openChatWithSeller(context, widget.st, item),
                       icon: const Icon(Icons.chat_rounded),
                     ),
-                    if (!item.isRental && widget.st.enableShipping) ...[
+                    // العفش والسيارات لها «عروض النقل» داخل الإعلان، فلا نكرر الزر هنا.
+                    if (!item.isRental &&
+                        widget.st.enableShipping &&
+                        item.categoryId != 'furniture' &&
+                        item.categoryId != 'cars') ...[
                       const SizedBox(width: 6),
                       IconButton.outlined(
                         tooltip: 'اطلب سيارة لنقلها',

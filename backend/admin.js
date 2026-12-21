@@ -229,6 +229,18 @@ const DEFAULT_APPEARANCE = {
   profileTileImages: {},
   categoryIconSize: 74,
   bannerHeight: 180,
+  // تخطيط الرئيسية: الجزء العلوي ثابت حتى الأقسام، والمسافات والأحجام من استوديو التصميم.
+  homePinnedTop: true,
+  homeGap: 10,
+  homeSideMargin: 12,
+  topBarHeight: 66,
+  homeSearchPadding: 14,
+  homeSearchRadius: 26,
+  bannerRadius: 22,
+  bannerOpacity: 1,
+  categorySpacing: 2,
+  categoryPanelPadding: 8,
+  categoryPanelRadius: 22,
   // شاشة الدخول: الخطوط والأحجام والألوان والأشكال.
   loginFieldFontSize: 15.5,
   loginLabelFontSize: 13.5,
@@ -287,10 +299,7 @@ const UI_TEXTS = {
   'login.guest': { label: 'الدخول: زر التصفح كزائر', def: 'تصفح كزائر بدون تسجيل' },
   'chat.placeholder': { label: 'الدردشة: نص خانة الكتابة', def: 'اكتب رسالة...' },
   'support.welcome': { label: 'الدعم: رسالة الترحيب', def: 'كيف نقدر نساعدك؟' },
-  'home.categoriesTitle': { label: 'الرئيسية: عنوان مستطيل الأقسام', def: 'الأقسام' },
-  'home.rideCategory': { label: 'الرئيسية: اسم قسم طلب السيارة', def: 'اطلب سيارة' },
-  'home.rideTitle': { label: 'الرئيسية: عنوان بطاقة طلب السيارة', def: 'اطلب سيارة' },
-  'home.rideSubtitle': { label: 'الرئيسية: وصف بطاقة طلب السيارة', def: 'السعر بالكيلو تلقائياً • يصل لأقرب سائق • الدفع كاش' },
+  'home.rideCategory': { label: 'الرئيسية: اسم قسم المشاوير', def: 'مشاوير' },
 };
 const UI_SECTIONS = {
   'home.banner': 'الرئيسية: البنر والإعلانات المتحركة',
@@ -302,7 +311,7 @@ const UI_SECTIONS = {
   'chat.location': 'الدردشة: مشاركة الموقع',
   'profile.support': 'الحساب: الدعم الفني',
   'profile.coins': 'الحساب: متجر العملات',
-  'home.rideRequest': 'الرئيسية: بطاقة طلب السيارة (مشوار، طرد، نقل)',
+  'home.rideRequest': 'الرئيسية: قسم مشاوير (توصيل مشوار وتوصيل طرد)',
   'profile.id': 'الحساب: رقم المعرّف (ID) تحت الاسم',
 };
 
@@ -1574,9 +1583,9 @@ function registerAdminAndRequestRoutes(app, deps) {
         itemTitle: str(body.itemTitle, 150) || (parcel ? `طرد: ${parcel.contents.slice(0, 60)}` : ''),
         service,
         parcel,
-        // كود الاستلام يعطيه المرسل للسائق، وكود التسليم يعطيه المستلم للسائق عند الوصول.
-        pickupCode: parcel ? newHandoverCode() : null,
-        deliveryCode: parcel ? newHandoverCode() : null,
+        // الطرود ونقل العفش: كود الاستلام يُعطى للمندوب عند استلام الطلبية، وكود التسليم عند المستلم.
+        pickupCode: service === 'ride' ? null : newHandoverCode(),
+        deliveryCode: service === 'ride' ? null : newHandoverCode(),
         pickupPhotos: [],
         deliveryPhotos: [],
         vehicle,
@@ -1776,7 +1785,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     return admin && hasPerm(admin, perm) ? admin : null;
   }
 
-  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm };
+  /** صلاحيات المشرف الفعلية (بعد ترقية الصلاحيات القديمة) ليُخفي التطبيق ما ليس من صلاحياته. */
+  const moderatorPermissions = (user) => {
+    const m = moderatorOf(user);
+    return m ? m.permissions : [];
+  };
+
+  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions };
 }
 
 module.exports = {

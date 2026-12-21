@@ -780,7 +780,7 @@ class _MyTripsTab extends StatelessWidget {
   Future<void> _advance(BuildContext context, Map<String, dynamic> j, String next) async {
     final id = j['id'].toString();
     try {
-      if (j['service'] == 'parcel' || j['needsCode'] == true) {
+      if (j['needsCode'] == true) {
         final proof = await showHandoverSheet(context, st, pickup: next == 'onTheWay');
         if (proof == null || !context.mounted) return;
         await ps.setJobStatus(id, next, code: proof.code, photos: proof.photos);
@@ -822,14 +822,14 @@ class _MyTripsTab extends StatelessWidget {
               child: switch (j['status']) {
                 'assigned' => FilledButton.icon(
                     onPressed: () => _advance(context, j, 'onTheWay'),
-                    icon: Icon(j['service'] == 'parcel' ? Icons.qr_code_2_rounded : Icons.local_shipping_rounded),
-                    label: Text(j['service'] == 'parcel' ? 'استلام الطرد بالكود' : 'استلمت — في الطريق'),
+                    icon: Icon(j['needsCode'] == true ? Icons.pin_rounded : Icons.local_shipping_rounded),
+                    label: Text(j['needsCode'] == true ? 'استلام الطلبية بالكود' : 'استلمت العميل — في الطريق'),
                   ),
                 'onTheWay' => FilledButton.icon(
                     style: FilledButton.styleFrom(backgroundColor: p.success),
                     onPressed: () => _advance(context, j, 'delivered'),
                     icon: const Icon(Icons.check_circle_rounded),
-                    label: Text(j['service'] == 'parcel' ? 'تسليم الطرد بالكود' : 'تم التوصيل'),
+                    label: Text(j['needsCode'] == true ? 'تسليم الطلبية بالكود' : 'تم التوصيل'),
                   ),
                 'delivered' => Text('تم التوصيل ✅ • ${j['finalCost'] ?? ''} ر.س',
                     textAlign: TextAlign.center, style: TextStyle(color: p.success, fontWeight: FontWeight.w800)),

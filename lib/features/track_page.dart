@@ -119,6 +119,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
     final offers = (d?['offers'] as List? ?? const []).whereType<Map>().toList();
     final phone = d?['driverPhone']?.toString() ?? '';
     final isParcel = d?['service'] == 'parcel';
+    // الطرود ونقل العفش: كود عند الاستلام يُعطى للمندوب، وكود عند المستلم.
+    final hasCodes = (d?['pickupCode'] ?? '').toString().isNotEmpty || (d?['deliveryCode'] ?? '').toString().isNotEmpty;
     final parcel = d?['parcel'] is Map ? Map<String, dynamic>.from(d!['parcel'] as Map) : null;
     final pickupPhotos = [for (final x in (d?['pickupPhotos'] as List? ?? const [])) x.toString()];
     final deliveryPhotos = [for (final x in (d?['deliveryPhotos'] as List? ?? const [])) x.toString()];
@@ -204,7 +206,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
                     children: [
                       if (_error != null) Text(_error!, style: TextStyle(color: p.danger)),
                       // الطرد: كودا الاستلام والتسليم لصاحب الطلب.
-                      if (d != null && isParcel && status != 'cancelled') ...[
+                      if (d != null && hasCodes && status != 'cancelled') ...[
                         HandoverCodesCard(
                           pickupCode: d['pickupCode']?.toString() ?? '',
                           deliveryCode: d['deliveryCode']?.toString() ?? '',
@@ -300,7 +302,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> {
                           label: const Text('فتح موقع السائق في خرائط Google'),
                         ),
                       ],
-                      if (d != null && isParcel) ...[
+                      if (d != null && (isParcel || pickupPhotos.isNotEmpty || deliveryPhotos.isNotEmpty)) ...[
                         const SizedBox(height: 10),
                         NetPhotosRow(title: 'صور السائق عند الاستلام', urls: pickupPhotos),
                         if (pickupPhotos.isNotEmpty) const SizedBox(height: 8),

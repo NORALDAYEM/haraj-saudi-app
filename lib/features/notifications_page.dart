@@ -51,6 +51,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'wallet' => Icons.monetization_on_rounded,
         'request' => Icons.local_shipping_rounded,
         'follow' => Icons.person_add_alt_1_rounded,
+        'friend' => Icons.people_alt_rounded,
+        'poke' => Icons.waving_hand_rounded,
         'support' => Icons.support_agent_rounded,
         'badge' => Icons.military_tech_rounded,
         _ => Icons.campaign_rounded,
@@ -66,6 +68,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
       case 'support':
         Navigator.push(context, stateRoute(st, () => SupportChatPage(st)));
       case 'follow':
+      case 'friend':
+      case 'poke':
         final id = n.ref;
         if (id != null) {
           Navigator.push(context, stateRoute(st, () => UserProfilePage(st, userId: id)));

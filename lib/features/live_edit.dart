@@ -35,18 +35,12 @@ class EditSpecs {
     fields: ['appName', 'logoUrl', 'surfaces.homeHeader', 'surfaces.topBar', 'primaryColor', 'accentColor'],
     texts: ['home.subtitle', 'home.searchHint'],
   );
-  static const ride = EditSpec(
-    id: 'ride',
-    label: 'بطاقة طلب السيارة',
-    texts: ['home.rideTitle', 'home.rideSubtitle'],
-    section: 'home.rideRequest',
-  );
   static const banner = EditSpec(id: 'banner', label: 'البنر الإعلاني', fields: ['bannerHeight'], section: 'home.banner');
   static const categories = EditSpec(
     id: 'categories',
     label: 'الأقسام',
     fields: ['categoryIconSize'],
-    texts: ['home.categoriesTitle', 'home.rideCategory'],
+    texts: ['home.rideCategory'],
     section: 'home.categories',
     categories: true,
   );
@@ -97,8 +91,9 @@ class LiveEdit extends ChangeNotifier {
   bool get canAppearance => perms.contains('appearance.edit');
   bool get canContent => perms.contains('content.edit');
 
-  /// يظهر زر التحرير للمشرفين فقط، والسيرفر يتحقق من الصلاحية في كل حفظ.
-  static bool eligible(HarajState st) => st.liveMode && st.isModerator && st.canSyncWithServer;
+  /// يظهر زر التحرير فقط لمن لديه صلاحية المظهر أو المحتوى (والسيرفر يتحقق في كل حفظ).
+  static bool eligible(HarajState st) =>
+      st.liveMode && st.canSyncWithServer && (st.hasModPermission('appearance.edit') || st.hasModPermission('content.edit'));
 
   void disable() {
     if (!enabled) return;
@@ -189,7 +184,10 @@ class EditableRegion extends StatelessWidget {
     return ListenableBuilder(
       listenable: le,
       builder: (context, _) {
-        if (!le.enabled) return child;
+        // لا يظهر الإطار إلا إذا كان للمشرف صلاحية على شيء في هذا الجزء.
+        final editable = (spec.fields.isNotEmpty && le.canAppearance) ||
+            ((spec.texts.isNotEmpty || spec.section != null || spec.categories) && le.canContent);
+        if (!le.enabled || !editable) return child;
         return Stack(
           children: [
             AbsorbPointer(child: child),
@@ -276,10 +274,7 @@ class LiveEditOverlay extends StatelessWidget {
 
   Future<void> _hidden(BuildContext context) async {
     final le = LiveEdit.instance;
-    if (!le.canContent) {
-      showAppSnack(context, 'إظهار الأجزاء يحتاج صلاحية «النصوص والمحتوى»', error: true);
-      return;
-    }
+    if (!le.canContent) return;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -321,16 +316,18 @@ class LiveEditOverlay extends StatelessWidget {
                             child: Text('وضع التحرير: اضغط أي جزء لتعديله مباشرة',
                                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12.5)),
                           ),
-                          TextButton(
-                            style: TextButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
-                            onPressed: () => showLiveEditor(context, st, EditSpecs.app),
-                            child: const Text('الثيم'),
-                          ),
-                          TextButton(
-                            style: TextButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
-                            onPressed: () => _hidden(context),
-                            child: const Text('المخفية'),
-                          ),
+                          if (le.canAppearance)
+                            TextButton(
+                              style: TextButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
+                              onPressed: () => showLiveEditor(context, st, EditSpecs.app),
+                              child: const Text('الثيم'),
+                            ),
+                          if (le.canContent)
+                            TextButton(
+                              style: TextButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
+                              onPressed: () => _hidden(context),
+                              child: const Text('المخفية'),
+                            ),
                           IconButton(
                             tooltip: 'إنهاء التحرير',
                             onPressed: le.disable,
@@ -644,11 +641,8 @@ class _LiveEditorSheetState extends State<_LiveEditorSheet> {
               controller: scroll,
               padding: EdgeInsets.fromLTRB(14, 0, 14, 16 + MediaQuery.of(context).viewInsets.bottom),
               children: [
-                if (spec.section != null)
+                if (spec.section != null && le.canContent)
                   _section('الظهور', Icons.visibility_rounded, [
-                    if (!le.canContent)
-                      Text('يحتاج صلاحية «النصوص والمحتوى»', style: TextStyle(color: p.muted))
-                    else
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         value: !(_hidden ?? !st.shows(spec.section!)),
@@ -660,11 +654,8 @@ class _LiveEditorSheetState extends State<_LiveEditorSheet> {
                         },
                       ),
                   ]),
-                if (spec.texts.isNotEmpty)
+                if (spec.texts.isNotEmpty && le.canContent)
                   _section('النصوص', Icons.text_fields_rounded, [
-                    if (!le.canContent)
-                      Text('يحتاج صلاحية «النصوص والمحتوى»', style: TextStyle(color: p.muted))
-                    else
                       for (final e in _texts.entries)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
@@ -691,11 +682,8 @@ class _LiveEditorSheetState extends State<_LiveEditorSheet> {
                           ),
                         ),
                   ]),
-                if (spec.fields.isNotEmpty)
+                if (spec.fields.isNotEmpty && le.canAppearance && session != null)
                   _section('الشكل والألوان والأحجام', Icons.palette_rounded, [
-                    if (!le.canAppearance || session == null)
-                      Text('يحتاج صلاحية «المظهر والتصميم»', style: TextStyle(color: p.muted))
-                    else
                       for (final f in fields)
                         Container(
                           margin: const EdgeInsets.only(top: 10),
@@ -743,11 +731,8 @@ class _LiveEditorSheetState extends State<_LiveEditorSheet> {
                           ),
                         ),
                   ]),
-                if (_cats != null)
+                if (_cats != null && le.canContent)
                   _section('الأقسام: الاسم والإظهار والحذف', Icons.category_rounded, [
-                    if (!le.canContent)
-                      Text('يحتاج صلاحية «النصوص والمحتوى»', style: TextStyle(color: p.muted))
-                    else
                       ReorderableListView(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),

@@ -80,6 +80,8 @@ jobs:
           # نغمة إشعارات حراج الخاصة.
           os.makedirs("android/app/src/main/res/raw", exist_ok=True)
           shutil.copy("assets/sounds/haraj_notify.wav", "android/app/src/main/res/raw/haraj_notify.wav")
+          # أيقونة تطبيق المستخدمين (العادية والمتكيفة).
+          shutil.copytree("branding/user/res", "android/app/src/main/res", dirs_exist_ok=True)
 
           PY
 
@@ -201,6 +203,9 @@ jobs:
               s = s.replace("<application", f"    {perm}\n    <application", 1)
           s = s.replace('android:label="haraj_admin"', 'android:label="حراج الإدارة"')
           open(path, "w", encoding="utf-8").write(s)
+          # أيقونة تطبيق الإدارة (العادية والمتكيفة).
+          import shutil
+          shutil.copytree("../branding/admin/res", "android/app/src/main/res", dirs_exist_ok=True)
           PY
 
       - name: Install packages

@@ -101,14 +101,18 @@ class _ChatsPageState extends State<ChatsPage> {
             leading: Stack(
               clipBehavior: Clip.none,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: NetworkPhoto(
-                    url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
-                    width: 56,
-                    height: 56,
+                // المحادثة الخاصة: صورة الصديق، ومحادثة الإعلان: صورة الإعلان.
+                if (c.direct)
+                  AppAvatar(source: c.otherAvatar, name: c.otherName, radius: 28)
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: NetworkPhoto(
+                      url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
+                      width: 56,
+                      height: 56,
+                    ),
                   ),
-                ),
                 if (c.otherOnline)
                   const PositionedDirectional(top: -3, start: -3, child: OnlineDot(size: 14)),
                 PositionedDirectional(
@@ -117,8 +121,12 @@ class _ChatsPageState extends State<ChatsPage> {
                   child: Container(
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
-                    child: Icon(c.iAmSeller ? Icons.storefront_rounded : Icons.shopping_bag_rounded,
-                        size: 14, color: c.iAmSeller ? p.gold : p.primary),
+                    child: Icon(
+                        c.direct
+                            ? Icons.people_alt_rounded
+                            : (c.iAmSeller ? Icons.storefront_rounded : Icons.shopping_bag_rounded),
+                        size: 14,
+                        color: c.direct ? const Color(0xFF10B981) : (c.iAmSeller ? p.gold : p.primary)),
                   ),
                 ),
               ],
@@ -807,7 +815,19 @@ class _FriendsTabState extends State<FriendsTab> {
                                   : 'يتابعك',
                       style: TextStyle(color: u['online'] == true ? const Color(0xFF16A34A) : p.muted, fontSize: 12),
                     ),
-                    trailing: u['verified'] == true ? Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 18) : null,
+                    // مراسلة الصديق مباشرة من قائمة الأصدقاء.
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (u['verified'] == true) Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 18),
+                        IconButton.filledTonal(
+                          tooltip: 'إرسال رسالة',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _message(u),
+                          icon: const Icon(Icons.chat_bubble_rounded, size: 18),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -820,5 +840,16 @@ class _FriendsTabState extends State<FriendsTab> {
       stateRoute(widget.st, () => UserProfilePage(widget.st,
           userId: u['id'].toString(), name: u['name']?.toString() ?? '', avatar: u['avatarUrl']?.toString() ?? '')),
     );
+  }
+
+  Future<void> _message(Map<String, dynamic> u) async {
+    final st = widget.st;
+    try {
+      final id = await st.openDirectChat(u['id'].toString());
+      if (!mounted) return;
+      Navigator.push(context, stateRoute(st, () => ChatThreadPage(st, threadId: id, title: u['name']?.toString() ?? '')));
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
   }
 }

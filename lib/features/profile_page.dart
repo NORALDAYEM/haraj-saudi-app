@@ -5,6 +5,8 @@ import 'package:path_provider/path_provider.dart';
 
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
+import 'address_picker.dart';
+import 'rides/ride_request_page.dart' show MapPointPickerPage;
 import 'badges_ui.dart';
 import 'business/business_pages.dart';
 import 'change_phone_page.dart';
@@ -138,11 +140,14 @@ Future<void> toggleLiveTracking(BuildContext context, HarajState st, bool on) as
 Future<void> editProfileInfo(BuildContext context, HarajState st) async {
   final nameCtrl = TextEditingController(text: st.userName);
   final bioCtrl = TextEditingController(text: st.bio);
+  var gender = st.myGender;
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
       title: const Text('تعديل الملف الشخصي'),
-      content: Column(
+      content: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
@@ -166,12 +171,29 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
             maxLines: 4,
             decoration: const InputDecoration(labelText: 'نبذة عنك', hintText: 'مثال: معرض سيارات في الرياض'),
           ),
+          // علامة الذكر أو الأنثى بجانب اسمك.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text('الجنس', style: TextStyle(fontWeight: FontWeight.w800, color: ctx.palette.ink)),
+          ),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'male', icon: Icon(Icons.male_rounded, color: Color(0xFF3B82F6)), label: Text('ذكر')),
+              ButtonSegment(value: 'female', icon: Icon(Icons.female_rounded, color: Color(0xFFEC4899)), label: Text('أنثى')),
+            ],
+            emptySelectionAllowed: true,
+            selected: {if (gender.isNotEmpty) gender},
+            onSelectionChanged: (v) => setLocal(() => gender = v.isEmpty ? '' : v.first),
+          ),
         ],
+      ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
       ],
+    ),
     ),
   );
   final name = nameCtrl.text.trim();
@@ -181,7 +203,11 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
   if (ok != true || !context.mounted) return;
   final nameChanged = name != st.userName.trim();
   try {
-    await st.updateMyProfile(name: nameChanged ? name : null, bio: bio);
+    await st.updateMyProfile(
+      name: nameChanged ? name : null,
+      bio: bio,
+      gender: gender != st.myGender ? gender : null,
+    );
     if (context.mounted) {
       showAppSnack(
           context,
@@ -268,13 +294,14 @@ class ProfilePage extends StatelessWidget {
                       onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
                     ),
               nameSize: 16.5,
+              gender: st.isGuest ? '' : st.myGender,
               // رقم المعرّف المرتبط بالجوال، والضغط يفتح متجر الأرقام المميزة.
               idChip: st.isGuest || st.myPid == null || !st.shows('profile.id')
                   ? null
                   : IdChip(
                       pid: st.myPid!,
                       size: 11,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => IdStorePage(st))),
+                      onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st, initialTab: 'ids'))),
                     ),
               compact: true,
               showBadges: false,
@@ -409,29 +436,6 @@ class ProfilePage extends StatelessWidget {
                         icon: Icons.auto_awesome_rounded,
                         gold: true,
                         onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st))),
-                      ),
-                    if (st.liveMode && !st.isGuest)
-                      _PhotoAction(
-                        st: st,
-                        tileKey: 'myPurchases',
-                        colors: const [Color(0xFFFBBF24), Color(0xFFC2410C)],
-                        image: AppImages.homeBanner,
-                        title: 'مشترياتي',
-                        value: '${st.ownedCosmetics.length + ((st.myPid?.premium ?? false) ? 1 : 0)}',
-                        icon: Icons.receipt_long_rounded,
-                        onTap: () => Navigator.push(context, stateRoute(st, () => MyPurchasesPage(st))),
-                      ),
-                    if (st.liveMode && !st.isGuest)
-                      _PhotoAction(
-                        st: st,
-                        tileKey: 'ids',
-                        colors: const [Color(0xFF22D3EE), Color(0xFF6D28D9)],
-                        image: AppImages.homeBanner,
-                        title: 'الأرقام المميزة',
-                        value: '#',
-                        icon: Icons.tag_rounded,
-                        gold: true,
-                        onTap: () => Navigator.push(context, stateRoute(st, () => IdStorePage(st))),
                       ),
                     // حساب الأعمال: «ترقية الحساب» قبل الموافقة، ثم اسم الحساب (رحلاتي، متجري، معرضي...).
                     if (st.liveMode && !st.isGuest)
@@ -843,7 +847,7 @@ class _MyLocationCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(loc == null ? 'لم تحدد موقعك بعد' : loc.label,
+                      Text(loc == null ? 'لم تحدد موقعك بعد' : loc.fullLabel,
                           style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
                       if (loc == null)
                         Text('مطلوب عند نشر إعلان أو طلب شراء أو شحن',
@@ -863,21 +867,39 @@ class _MyLocationCard extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceAround,
               children: [
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: onUpdate,
-                    icon: const Icon(Icons.my_location_rounded),
-                    label: Text(loc == null ? 'تحديد موقعي' : 'تحديث موقعي'),
-                  ),
+                TextButton.icon(
+                  onPressed: onUpdate,
+                  icon: const Icon(Icons.my_location_rounded),
+                  label: Text(loc == null ? 'تحديد موقعي' : 'تحديث موقعي'),
                 ),
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st))),
-                    icon: const Icon(Icons.map_rounded),
-                    label: const Text('الإعلانات القريبة'),
-                  ),
+                // العنوان كاملاً من القوائم: الدولة، المنطقة، المدينة، الحي، ثم ضبطه على الخريطة.
+                TextButton.icon(
+                  onPressed: () async {
+                    final a = await showAddressPicker(context, st, title: 'عنواني');
+                    if (a == null || !context.mounted) return;
+                    final pt = await a.locate();
+                    if (!context.mounted) return;
+                    if (pt == null) {
+                      showAppSnack(context, 'تعذر إيجاد العنوان، حدده على الخريطة', error: true);
+                      return;
+                    }
+                    final exact = await Navigator.push<GeoPoint>(
+                      context,
+                      MaterialPageRoute(builder: (_) => MapPointPickerPage(st: st, initial: pt, title: 'عنواني بالضبط')),
+                    );
+                    st.setManualLocation(exact ?? pt);
+                    if (context.mounted) showAppSnack(context, 'تم حفظ عنوانك: ${(exact ?? pt).fullLabel}');
+                  },
+                  icon: const Icon(Icons.list_alt_rounded),
+                  label: const Text('اختيار العنوان'),
+                ),
+                TextButton.icon(
+                  onPressed: () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st))),
+                  icon: const Icon(Icons.map_rounded),
+                  label: const Text('الإعلانات القريبة'),
                 ),
               ],
             ),

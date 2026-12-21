@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
+import 'chats_page.dart';
 import 'cosmetic_fx.dart';
 import 'ids_store.dart';
 import 'report_sheet.dart';
@@ -57,6 +58,8 @@ class ProfileHero extends StatelessWidget {
   final double nameSize;
   /// رقم المعرّف (ID) أسفل الاسم.
   final Widget? idChip;
+  /// male | female: علامة بجانب الاسم.
+  final String gender;
 
   const ProfileHero({
     super.key,
@@ -94,6 +97,7 @@ class ProfileHero extends StatelessWidget {
     this.nameTrailing,
     this.nameSize = 19,
     this.idChip,
+    this.gender = '',
   });
 
   @override
@@ -263,6 +267,10 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
                               badge: cosmetics['nameBadge'],
                               textStyle: TextStyle(fontSize: nameSize, fontWeight: FontWeight.w900, color: p.ink)),
                         ),
+                        if (gender == 'male' || gender == 'female') ...[
+                          const SizedBox(width: 4),
+                          GenderMark(gender: gender, size: nameSize * 0.85),
+                        ],
                         if (flag.isNotEmpty) ...[
                           const SizedBox(width: 4),
                           Text(flag, style: const TextStyle(fontSize: 12)),
@@ -368,6 +376,32 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
           BadgesShowcase(badges: badges, onTap: onBadgeTap, showHidden: onBadgeTap != null, margin: const EdgeInsets.fromLTRB(14, 0, 14, 6)),
         ],
       ],
+    );
+  }
+}
+
+/// علامة الذكر أو الأنثى بجانب الاسم.
+class GenderMark extends StatelessWidget {
+  final String gender;
+  final double size;
+  const GenderMark({super.key, required this.gender, this.size = 16});
+
+  @override
+  Widget build(BuildContext context) {
+    final male = gender == 'male';
+    final color = male ? const Color(0xFF3B82F6) : const Color(0xFFEC4899);
+    return Tooltip(
+      message: male ? 'ذكر' : 'أنثى',
+      child: Container(
+        width: size + 4,
+        height: size + 4,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color.withValues(alpha: 0.14),
+          border: Border.all(color: color.withValues(alpha: 0.6)),
+        ),
+        child: Icon(male ? Icons.male_rounded : Icons.female_rounded, size: size * 0.85, color: color),
+      ),
     );
   }
 }
@@ -739,68 +773,93 @@ class _UserProfilePageState extends State<UserProfilePage> {
     );
   }
 
-  /// صف أزرار: متابعة، إضافة صديق (أو قبول/إلغاء)، والمزيد.
+  /// أزرار صغيرة: متابعة، إضافة صديق، نكز، رسالة (للأصدقاء ومن تتابعهم)، والمزيد.
   Widget _actionBar(PublicProfile pr) {
     final p = context.palette;
     final status = pr.friendStatus ?? 'none';
     final (friendLabel, friendIcon) = switch (status) {
       'friends' => ('أصدقاء', Icons.people_alt_rounded),
-      'outgoing' => ('تم إرسال الطلب', Icons.schedule_send_rounded),
-      'incoming' => ('قبول الصداقة', Icons.how_to_reg_rounded),
-      _ => ('إضافة صديق', Icons.person_add_alt_1_rounded),
+      'outgoing' => ('أُرسل الطلب', Icons.schedule_send_rounded),
+      'incoming' => ('قبول', Icons.how_to_reg_rounded),
+      _ => ('إضافة', Icons.person_add_alt_1_rounded),
     };
     final friendFilled = status == 'none' || status == 'incoming';
-    ButtonStyle style(bool filled, Color color) => FilledButton.styleFrom(
-          backgroundColor: filled ? color : p.card,
-          foregroundColor: filled ? Colors.white : color,
-          side: filled ? null : BorderSide(color: color.withValues(alpha: 0.7)),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-          elevation: filled ? 2 : 0,
+    final canMessage = status == 'friends' || pr.isFollowing;
+    Widget chip(String label, IconData icon, Color color, bool filled, VoidCallback? onTap) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 6),
+          child: Material(
+            color: filled ? color : p.card,
+            shape: StadiumBorder(side: BorderSide(color: color.withValues(alpha: filled ? 0 : 0.7))),
+            elevation: filled ? 1.5 : 0,
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 15, color: filled ? Colors.white : color),
+                    const SizedBox(width: 4),
+                    Text(label,
+                        style: TextStyle(
+                            color: filled ? Colors.white : color, fontWeight: FontWeight.w800, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ),
+          ),
         );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  style: style(!pr.isFollowing, p.primary),
-                  onPressed: _busy ? null : _toggleFollow,
-                  icon: Icon(pr.isFollowing ? Icons.check_circle_rounded : Icons.add_circle_rounded, size: 19),
-                  label: Text(pr.isFollowing ? 'تتابعه' : 'متابعة'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  style: style(friendFilled, const Color(0xFF2563EB)),
-                  onPressed: _busy ? null : _friend,
-                  icon: Icon(friendIcon, size: 19),
-                  label: FittedBox(child: Text(friendLabel)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'المزيد',
-                onPressed: () => _more(pr),
-                icon: const Icon(Icons.more_horiz_rounded),
-              ),
-            ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                chip(pr.isFollowing ? 'تتابعه' : 'متابعة', pr.isFollowing ? Icons.check_rounded : Icons.add_rounded, p.primary,
+                    !pr.isFollowing, _busy ? null : _toggleFollow),
+                chip(friendLabel, friendIcon, const Color(0xFF2563EB), friendFilled, _busy ? null : _friend),
+                chip('نكز', Icons.waving_hand_rounded, const Color(0xFFF59E0B), false, _busy ? null : () => _poke(pr)),
+                if (canMessage)
+                  chip('رسالة', Icons.chat_bubble_rounded, const Color(0xFF10B981), false, _busy ? null : () => _message(pr)),
+                chip('المزيد', Icons.more_horiz_rounded, p.muted, false, () => _more(pr)),
+              ],
+            ),
           ),
           if (status == 'incoming')
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(
-                onPressed: _busy ? null : _declineFriend,
-                child: Text('رفض طلب الصداقة', style: TextStyle(color: p.muted)),
-              ),
+            TextButton(
+              onPressed: _busy ? null : _declineFriend,
+              child: Text('رفض طلب الصداقة', style: TextStyle(color: p.muted, fontSize: 12)),
             ),
         ],
       ),
     );
+  }
+
+  Future<void> _poke(PublicProfile pr) async {
+    final st = widget.st;
+    if (!await ensureSignedIn(context, st)) return;
+    try {
+      await st.pokeUser(pr.id);
+      if (mounted) showAppSnack(context, 'نكزت ${pr.name} 👋');
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
+  }
+
+  Future<void> _message(PublicProfile pr) async {
+    final st = widget.st;
+    if (!await ensureSignedIn(context, st)) return;
+    try {
+      final id = await st.openDirectChat(pr.id);
+      if (!mounted) return;
+      Navigator.push(context, stateRoute(st, () => ChatThreadPage(st, threadId: id, title: pr.name)));
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
   }
 
   Future<void> _toggleFollow() async {
@@ -855,6 +914,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 cosmetics: pr?.cosmetics ?? const {},
                 badges: pr?.badges ?? const [],
                 idChip: pr?.pid == null ? null : IdChip(pid: pr!.pid!, size: 11.5),
+                gender: pr?.gender ?? '',
                 onFollowers: pr == null
                     ? null
                     : () => Navigator.push(context,

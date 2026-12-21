@@ -496,7 +496,18 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Icon(Icons.storefront_rounded, color: Colors.white, size: size * 0.86);
+    // أيقونة التطبيق الرسمية عند عدم رفع شعار من الإدارة.
+    final icon = Icon(Icons.storefront_rounded, color: Colors.white, size: size * 0.86);
+    final fallback = ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.22),
+      child: Image.asset(
+        'assets/icon/app_icon.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stack) => icon,
+      ),
+    );
     final img = st.logoUrl.isEmpty
         ? fallback
         : ClipRRect(
