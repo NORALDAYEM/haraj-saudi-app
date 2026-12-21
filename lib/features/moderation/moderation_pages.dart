@@ -150,16 +150,15 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                           Text(g.key, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
                         ]),
                         const SizedBox(height: 6),
-                        for (final k in g.value)
+                        // الممنوحة فقط: لا يظهر للمشرف ما ليس من صلاحياته.
+                        for (final k in g.value.where(perms.contains))
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Row(children: [
-                              Icon(perms.contains(k) ? Icons.check_circle_rounded : Icons.remove_circle_outline_rounded,
-                                  size: 17, color: perms.contains(k) ? p.success : p.muted.withValues(alpha: 0.5)),
+                              Icon(Icons.check_circle_rounded, size: 17, color: p.success),
                               const SizedBox(width: 6),
                               Expanded(
-                                child: Text(_catalog[k]?.toString() ?? k,
-                                    style: TextStyle(color: perms.contains(k) ? p.ink : p.muted, fontSize: 13)),
+                                child: Text(_catalog[k]?.toString() ?? k, style: TextStyle(color: p.ink, fontSize: 13)),
                               ),
                             ]),
                           ),

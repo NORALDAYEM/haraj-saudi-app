@@ -115,8 +115,18 @@ test('driver flow: documents, approval, nearby jobs, wallet-gated accept, offers
   assert.equal(track.data.driverPhone, '+966556000001');
   assert.equal(track.data.track.length, 1);
   assert.equal((await call('GET', '/api/requests/shipping/ship-near-1/track', undefined, driver.token)).status, 404, 'only the customer');
-  await call('POST', '/api/partner/jobs/ship-near-1/status', { status: 'onTheWay' }, driver.token);
-  const done = await call('POST', '/api/partner/jobs/ship-near-1/status', { status: 'delivered' }, driver.token);
+  // نقل البضائع: كود الاستلام عند استلام الطلبية، وكود التسليم عند المستلم، مع صورة في كل مرة.
+  const proof = await uploadPrivate(driver.token);
+  assert.ok(track.data.pickupCode && track.data.deliveryCode, 'transport deliveries get handover codes');
+  const noCode = await call('POST', '/api/partner/jobs/ship-near-1/status', { status: 'onTheWay', photos: [proof] }, driver.token);
+  assert.equal(noCode.data.code, 'WRONG_CODE');
+  await call('POST', '/api/partner/jobs/ship-near-1/status', { status: 'onTheWay', code: track.data.pickupCode, photos: [proof] }, driver.token);
+  const done = await call(
+    'POST',
+    '/api/partner/jobs/ship-near-1/status',
+    { status: 'delivered', code: track.data.deliveryCode, photos: [proof] },
+    driver.token,
+  );
   assert.equal(done.data.job.status, 'delivered');
 });
 

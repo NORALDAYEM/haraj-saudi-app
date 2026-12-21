@@ -246,6 +246,8 @@ function registerSocialRoutes(app, deps) {
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       // رقم المعرّف (ID) ولونه حسب نوع الحساب.
       pid: ids ? ids.idView(uid) : null,
+      // علامة الذكر أو الأنثى حسب اختيار المستخدم.
+      gender: u.gender === 'male' || u.gender === 'female' ? u.gender : '',
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
       online: isOnline(u),
       country: String(u.country || 'SA').toUpperCase(),
@@ -274,6 +276,7 @@ function registerSocialRoutes(app, deps) {
       staffTitle: t.staffTitle || '',
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       pid: ids ? ids.idView(uid) : null,
+      gender: u.gender === 'male' || u.gender === 'female' ? u.gender : '',
       online: isOnline(u),
     };
   }
@@ -287,6 +290,12 @@ function registerSocialRoutes(app, deps) {
   app.patch('/api/me/profile', requireAppKey, requireUser, (req, res) => {
     const u = store.users[req.user.userId];
     const body = req.body || {};
+    if (body.gender !== undefined) {
+      if (!['male', 'female', ''].includes(body.gender)) {
+        return res.status(400).json({ error: 'Invalid gender.', code: 'INVALID_INPUT' });
+      }
+      u.gender = body.gender || undefined;
+    }
     if (body.phoneVisibility !== undefined) {
       if (!PHONE_VIS.includes(body.phoneVisibility)) {
         return res.status(400).json({ error: 'Invalid phone visibility.', code: 'INVALID_INPUT' });
@@ -446,6 +455,28 @@ function registerSocialRoutes(app, deps) {
     const uid = str(req.params.id, 64);
     if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, users: followingOf(uid).map(miniView).filter(Boolean).slice(0, 500) });
+  });
+
+  // ─────────────────────────── النكز ───────────────────────────
+  // تنبيه لطيف لمستخدم آخر (مرة كل 10 دقائق لنفس الشخص).
+  const pokes = new Map();
+  app.post('/api/users/:id/poke', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const target = str(req.params.id, 64);
+    if (target === me || !store.users[target] || store.users[target].banned) {
+      return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    }
+    const key = `${me}>${target}`;
+    const last = pokes.get(key) || 0;
+    if (Date.now() - last < 10 * 60 * 1000) {
+      return res.status(429).json({ error: 'نكزته قبل قليل، انتظر قليلاً.', code: 'POKE_COOLDOWN', retryAfterSec: Math.ceil((10 * 60 * 1000 - (Date.now() - last)) / 1000) });
+    }
+    pokes.set(key, Date.now());
+    if (pokes.size > 20000) pokes.clear();
+    const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
+    notify({ title: 'نكزة 👋', body: `${meName} نكزك`, audience: target, kind: 'poke', ref: me });
+    saveStore(store);
+    res.json({ ok: true });
   });
 
   // ─────────────────────────── المتابعة ───────────────────────────

@@ -330,6 +330,8 @@ class ShippingRequest {
         if (deliveryPhotos.isNotEmpty) 'deliveryPhotos': deliveryPhotos,
         if (pickup != null) 'pickup': pickup!.toJson(),
         'pickupLabel': pickupLabel,
+        // العنوان الكامل لموقع التوصيل ليظهر للمندوب.
+        'dropoffLabel': dropoff.fullLabel,
         'dropoff': dropoff.toJson(),
         if (distanceKm != null) 'distanceKm': distanceKm,
         'estimatedCost': estimatedCost,

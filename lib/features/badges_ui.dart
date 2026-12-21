@@ -285,10 +285,13 @@ class _BadgeMedalState extends State<BadgeMedal> with SingleTickerProviderStateM
               child: Text(b.name,
                   maxLines: 1,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: context.palette.ink)),
+                  style: TextStyle(fontSize: s < 46 ? 9.5 : 11, fontWeight: FontWeight.w800, color: context.palette.ink)),
             ),
-            Text(b.levelName,
-                maxLines: 1, style: TextStyle(fontSize: 10, color: dark, fontWeight: FontWeight.w700)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(b.levelName,
+                  maxLines: 1, style: TextStyle(fontSize: s < 46 ? 8.5 : 10, color: dark, fontWeight: FontWeight.w700)),
+            ),
           ],
         ),
       ),
@@ -302,22 +305,25 @@ class BadgesStrip extends StatelessWidget {
   final void Function(BadgeInfo)? onTap;
   /// في ملفي الشخصي تظهر المخفية باهتة لأستطيع إظهارها.
   final bool showHidden;
-  const BadgesStrip({super.key, required this.badges, this.onTap, this.showHidden = false});
+  /// حجم الوسام (أصغر داخل مستطيل الأوسمة).
+  final double medalSize;
+  const BadgesStrip({super.key, required this.badges, this.onTap, this.showHidden = false, this.medalSize = 58});
 
   @override
   Widget build(BuildContext context) {
     final visible = badges.where((b) => showHidden || !b.hidden).toList();
     if (visible.isEmpty) return const SizedBox.shrink();
     return SizedBox(
-      height: 104,
+      height: medalSize + 46,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: EdgeInsets.symmetric(horizontal: medalSize < 46 ? 10 : 16, vertical: 6),
         itemCount: visible.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 6),
+        separatorBuilder: (context, index) => SizedBox(width: medalSize < 46 ? 2 : 6),
         itemBuilder: (context, i) => Opacity(
           opacity: visible[i].hidden ? 0.4 : 1,
           child: BadgeMedal(
+            size: medalSize,
             badge: visible[i],
             onTap: () => onTap != null ? onTap!(visible[i]) : showBadgeDetails(context, visible[i]),
           ),
@@ -338,7 +344,7 @@ class BadgesShowcase extends StatelessWidget {
     required this.badges,
     this.onTap,
     this.showHidden = false,
-    this.margin = const EdgeInsets.fromLTRB(14, 10, 14, 4),
+    this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 2),
   });
 
   @override
@@ -347,19 +353,32 @@ class BadgesShowcase extends StatelessWidget {
     final visible = badges.where((b) => showHidden || !b.hidden).toList();
     if (visible.isEmpty) return const SizedBox.shrink();
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // مستطيل صغير بعرض الأوسمة فقط (ولا يتجاوز عرض الشاشة).
+    return LayoutBuilder(builder: (context, c) {
+      final avail = c.maxWidth - margin.horizontal;
+      final upper = avail.isFinite && avail > 0 ? avail : 600.0;
+      final want = math.min(math.max(visible.length * 56.0 + 26, 150.0), upper);
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SizedBox(width: want + margin.horizontal, child: _box(context, p, dark, visible.length)),
+      );
+    });
+  }
+
+  Widget _box(BuildContext context, HarajPalette p, bool dark, int count) {
     return Container(
       margin: margin,
-      padding: const EdgeInsets.all(1.6),
+      padding: const EdgeInsets.all(1.2),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         gradient: LinearGradient(colors: [p.goldLight, p.gold, p.primary, p.gold, p.goldLight]),
         boxShadow: [
-          BoxShadow(color: p.gold.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6)),
+          BoxShadow(color: p.gold.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4)),
         ],
       ),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20.5),
+          borderRadius: BorderRadius.circular(15),
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
@@ -372,35 +391,35 @@ class BadgesShowcase extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(5),
+                    padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(colors: [p.goldLight, p.gold]),
                     ),
-                    child: const Icon(Icons.military_tech_rounded, color: Colors.white, size: 18),
+                    child: const Icon(Icons.military_tech_rounded, color: Colors.white, size: 13),
                   ),
-                  const SizedBox(width: 8),
-                  Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
                   const SizedBox(width: 6),
+                  Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5, color: p.ink)),
+                  const SizedBox(width: 5),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                     decoration: BoxDecoration(
                       color: p.gold.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: p.gold.withValues(alpha: 0.6)),
                     ),
-                    child: Text('${visible.length}', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900, fontSize: 12)),
+                    child: Text('$count', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900, fontSize: 10.5)),
                   ),
                   const Spacer(),
-                  Icon(Icons.auto_awesome_rounded, color: p.gold.withValues(alpha: 0.8), size: 18),
+                  Icon(Icons.auto_awesome_rounded, color: p.gold.withValues(alpha: 0.8), size: 13),
                 ],
               ),
             ),
-            BadgesStrip(badges: badges, onTap: onTap, showHidden: showHidden),
+            BadgesStrip(badges: badges, onTap: onTap, showHidden: showHidden, medalSize: 36),
           ],
         ),
       ),
@@ -639,27 +658,49 @@ const _storeGold = Color(0xFFF5B942);
 /// متجر الزينة الفاخر: إطارات وأسماء وعلامات وتأثيرات غلاف متحركة بالعملات الذهبية.
 class CosmeticStorePage extends StatefulWidget {
   final HarajState st;
-  const CosmeticStorePage(this.st, {super.key});
+  /// التبويب المفتوح أولاً: frame | nameStyle | nameBadge | coverEffect | ids | mine.
+  final String initialTab;
+  const CosmeticStorePage(this.st, {super.key, this.initialTab = 'frame'});
 
   @override
   State<CosmeticStorePage> createState() => _CosmeticStorePageState();
 }
 
-class _CosmeticStorePageState extends State<CosmeticStorePage> {
+class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTickerProviderStateMixin {
   bool _loading = true;
   String? _busy;
 
+  // كل ما يُشترى بالعملات في مكان واحد: القطع، والأرقام المميزة، ومشترياتي.
   static const _tabs = {
     'frame': ('الإطارات', Icons.radio_button_checked_rounded),
     'nameStyle': ('الأسماء', Icons.text_fields_rounded),
     'nameBadge': ('العلامات', Icons.workspace_premium_rounded),
     'coverEffect': ('الغلاف', Icons.auto_awesome_rounded),
+    'ids': ('الأرقام', Icons.tag_rounded),
+    'mine': ('مشترياتي', Icons.receipt_long_rounded),
   };
+  static final _keys = _tabs.keys.toList();
+
+  late final TabController _tab = TabController(
+    length: _tabs.length,
+    vsync: this,
+    initialIndex: math.max(0, _keys.indexOf(widget.initialTab)),
+  )..addListener(() {
+      if (mounted) setState(() {});
+    });
+
+  bool get _itemsTab => _tab.index < 4;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _tab.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -712,9 +753,7 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
     final st = widget.st;
     return AnimatedBuilder(
       animation: st,
-      builder: (context, _) => DefaultTabController(
-        length: _tabs.length,
-        child: Scaffold(
+      builder: (context, _) => Scaffold(
             backgroundColor: _storeBg,
             appBar: AppBar(
               backgroundColor: _storeBg,
@@ -723,16 +762,6 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
               iconTheme: const IconThemeData(color: Colors.white),
               title: const Text('متجر الزينة', style: TextStyle(fontWeight: FontWeight.w900)),
               actions: [
-                IconButton(
-                  tooltip: 'الأرقام المميزة',
-                  onPressed: () => Navigator.push(context, stateRoute(st, () => IdStorePage(st))),
-                  icon: const Icon(Icons.tag_rounded, color: _storeGold),
-                ),
-                IconButton(
-                  tooltip: 'مشترياتي',
-                  onPressed: () => Navigator.push(context, stateRoute(st, () => MyPurchasesPage(st))).then((_) => _load()),
-                  icon: const Icon(Icons.receipt_long_rounded, color: _storeGold),
-                ),
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 12),
                   child: Center(
@@ -753,7 +782,9 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
                 ),
               ],
               bottom: TabBar(
-                isScrollable: false,
+                controller: _tab,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
                 labelColor: _storeGold,
                 unselectedLabelColor: Colors.white60,
                 indicatorColor: _storeGold,
@@ -766,13 +797,15 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
             ),
             body: Column(
               children: [
-                _stage(st),
+                // منصة العرض لقطع الزينة فقط.
+                if (_itemsTab) _stage(st),
                 Expanded(
                   child: _loading
                       ? const Center(child: CircularProgressIndicator(color: _storeGold))
                       : TabBarView(
+                          controller: _tab,
                           children: [
-                            for (final type in _tabs.keys)
+                            for (final type in _keys.take(4))
                               Builder(builder: (context) {
                                 final items = st.cosmeticCatalog.where((x) => x.type == type).toList();
                                 if (items.isEmpty) {
@@ -792,13 +825,20 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> {
                                   itemBuilder: (_, i) => _card(items[i]),
                                 );
                               }),
+                            IdStoreView(st),
+                            MyPurchasesView(
+                              st: st,
+                              // تأثير الغلاف يحتاج مساحة محددة ليعرض حركته.
+                              preview: (it) => it.type == 'coverEffect'
+                                  ? SizedBox(width: 112, height: 92, child: _preview(it))
+                                  : _preview(it, scale: 0.9),
+                            ),
                           ],
                         ),
                 ),
               ],
             ),
           ),
-      ),
     );
   }
 

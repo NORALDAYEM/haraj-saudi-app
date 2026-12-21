@@ -45,6 +45,16 @@ class GeoPoint {
     return parts.isEmpty ? coordinatesText : parts.join('، ');
   }
 
+  /// العنوان كاملاً: الحي، المدينة، المنطقة، الدولة.
+  String get fullLabel {
+    final parts = <String>[];
+    for (final x in [district, city, region, country]) {
+      final v = (x ?? '').trim();
+      if (v.isNotEmpty && !parts.contains(v)) parts.add(v);
+    }
+    return parts.isEmpty ? coordinatesText : parts.join('، ');
+  }
+
   Uri get mapsUri => Uri.parse(
       'https://www.google.com/maps/search/?api=1&query=$latitude,$longitude');
 

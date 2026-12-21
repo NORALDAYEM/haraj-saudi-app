@@ -559,12 +559,14 @@ function registerMarketplaceRoutes(app, deps) {
   function threadView(t, me) {
     const other = me === t.buyerId ? t.sellerId : t.buyerId;
     const last = t.messages[t.messages.length - 1] || null;
-    const listing = store.listings[t.listingId];
+    const listing = t.direct ? null : store.listings[t.listingId];
+    const direct = Boolean(t.direct);
     return {
       id: t.id,
-      listingId: t.listingId,
-      listingTitle: listing ? listing.title : t.listingTitle,
-      imageUrl: listing ? listing.imageUrl : '',
+      direct,
+      listingId: direct ? '' : t.listingId,
+      listingTitle: direct ? 'محادثة خاصة' : listing ? listing.title : t.listingTitle,
+      imageUrl: direct ? (store.users[other] && store.users[other].avatarUrl) || '' : listing ? listing.imageUrl : '',
       otherName: (store.users[other] && store.users[other].name) || 'مستخدم حراج',
       otherId: other,
       otherAvatar: (store.users[other] && store.users[other].avatarUrl) || '',
@@ -572,9 +574,9 @@ function registerMarketplaceRoutes(app, deps) {
         const o = store.users[other];
         return Boolean(o && !o.hideOnline && o.lastSeenAt && Date.now() - Date.parse(o.lastSeenAt) <= 3 * 60 * 1000);
       })(),
-      iAmSeller: me === t.sellerId,
-      listingActive: Boolean(listing && isLive(listing)),
-      listingStatus: listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',
+      iAmSeller: !direct && me === t.sellerId,
+      listingActive: direct || Boolean(listing && isLive(listing)),
+      listingStatus: direct ? 'active' : listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',
       lastMessage: last
         ? { text: last.text || (last.attachment ? attachmentLabel[last.attachment.type] : ''), at: last.at, mine: last.from === me }
         : null,
@@ -664,6 +666,34 @@ function registerMarketplaceRoutes(app, deps) {
     const msg = pushMessage(t, me, text, geo(req.body && req.body.location));
     saveStore(store);
     res.status(201).json({ ok: true, chat: threadView(t, me), message: { ...msg, mine: true } });
+  });
+
+  // محادثة خاصة مع صديق (بدون إعلان): للأصدقاء أو إذا كان أحدكما يتابع الآخر.
+  app.post('/api/chats/direct', requireAppKey, requireUser, (req, res) => {
+    const me = req.user.userId;
+    const other = str(req.body && req.body.userId, 64);
+    const u = store.users[other];
+    if (!u || u.banned || other === me) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    const follows = store.follows || {};
+    const friends = store.friendships || {};
+    const related =
+      (Array.isArray(friends[me]) && friends[me].includes(other)) ||
+      (Array.isArray(follows[me]) && follows[me].includes(other)) ||
+      (Array.isArray(follows[other]) && follows[other].includes(me));
+    if (!related) {
+      return res.status(403).json({ error: 'المراسلة الخاصة متاحة للأصدقاء ومن تتابعهم أو يتابعونك.', code: 'NOT_FRIENDS' });
+    }
+    const [a, b] = [me, other].sort();
+    const threadId = 'D' + crypto.createHash('sha256').update(`direct|${a}|${b}`).digest('hex').slice(0, 20);
+    let t = store.chats[threadId];
+    if (!t) {
+      t = { id: threadId, direct: true, listingId: null, listingTitle: '', buyerId: a, sellerId: b, createdAt: iso(), updatedAt: iso(), messages: [] };
+      store.chats[threadId] = t;
+    }
+    const text = str(req.body && req.body.text, 1000);
+    if (text) pushMessage(t, me, text);
+    saveStore(store);
+    res.json({ ok: true, chat: threadView(t, me) });
   });
 
   app.get('/api/chats/:id/messages', requireAppKey, requireUser, (req, res) => {

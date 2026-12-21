@@ -210,8 +210,18 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.admin_panel_settings_rounded,
-                            color: Colors.white, size: 44),
+                        // أيقونة تطبيق الإدارة الرسمية.
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(26),
+                          child: Image.asset(
+                            'assets/icon/admin_icon.png',
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stack) => const Icon(
+                                Icons.admin_panel_settings_rounded,
+                                color: Colors.white,
+                                size: 44),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 18),

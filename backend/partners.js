@@ -407,8 +407,8 @@ function registerPartnerRoutes(app, deps) {
       id: r.id,
       service,
       parcel: parcelForDriver(r, mine),
-      // الطرد: يلزم كود الاستلام عند الاستلام وكود التسليم عند التسليم، مع صور قبل وبعد.
-      needsCode: service === 'parcel',
+      // الطرد ونقل العفش: يلزم كود الاستلام عند الاستلام وكود التسليم عند التسليم، مع صور قبل وبعد.
+      needsCode: Boolean(r.pickupCode && r.deliveryCode),
       pickupPhotos: r.pickupPhotos || [],
       deliveryPhotos: r.deliveryPhotos || [],
       itemTitle: r.itemTitle || (listing && listing.title) || 'شحنة',
@@ -589,7 +589,7 @@ function registerPartnerRoutes(app, deps) {
     const allowed = { assigned: ['onTheWay'], onTheWay: ['delivered'] };
     if (!(allowed[r.status] || []).includes(next)) return res.status(400).json({ error: 'Invalid status change.', code: 'INVALID_INPUT' });
     const photos = mediaList(b.photos, 6);
-    if (serviceOf(r) === 'parcel') {
+    if (r.pickupCode && r.deliveryCode) {
       // الطرد: كود الاستلام من المرسل وكود التسليم من المستلم، مع صور قبل وبعد التوصيل.
       const lockedUntil = Date.parse(r.codeLockUntil || '') || 0;
       if (lockedUntil > Date.now()) {
@@ -625,7 +625,7 @@ function registerPartnerRoutes(app, deps) {
       r.codeAttempts = 0;
       if (!photos.length) {
         return res.status(400).json({
-          error: next === 'onTheWay' ? 'صوّر الطرد عند الاستلام.' : 'صوّر الطرد عند التسليم.',
+          error: next === 'onTheWay' ? 'صوّر الطلبية عند الاستلام.' : 'صوّر الطلبية عند التسليم.',
           code: 'HANDOVER_PHOTOS',
         });
       }
@@ -644,15 +644,15 @@ function registerPartnerRoutes(app, deps) {
       // الدفع كاش من العميل للسائق، وعمولة التطبيق تُسجَّل مستحقات على السائق.
       recordCommission(store, r);
     }
-    const parcel = serviceOf(r) === 'parcel';
+    const parcel = Boolean(r.pickupCode && r.deliveryCode);
     notify({
       title:
         next === 'onTheWay'
           ? parcel
-            ? 'استلم السائق طردك 📦'
+            ? 'استلم المندوب طلبيتك 📦'
             : 'السائق في الطريق إليك 🚚'
           : parcel
-            ? 'تم تسليم طردك للمستلم ✅'
+            ? 'تم تسليم الطلبية للمستلم ✅'
             : 'تم توصيل شحنتك ✅',
       body: `${r.itemTitle || 'شحنتك'} — ${r.driverName}`,
       audience: r.userId,

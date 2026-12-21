@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../../main.dart';
 import '../requests_pages.dart' show ensureSignedIn;
 import '../track_page.dart';
+import '../address_picker.dart';
 import 'parcel_widgets.dart';
 
 export 'parcel_widgets.dart' show TransportOffers, ServiceSelector, serviceLabel, serviceIcon;
@@ -20,61 +21,77 @@ IconData vehicleIcon(String id) => switch (id) {
       _ => Icons.local_shipping_rounded,
     };
 
-/// بطاقة «اطلب سيارة» في الصفحة الرئيسية: مشوار، توصيل طرد، نقل عفش.
-class RideRequestEntry extends StatelessWidget {
-  final HarajState st;
-  const RideRequestEntry({super.key, required this.st});
-
-  void _open(BuildContext context, String service) =>
-      Navigator.push(context, stateRoute(st, () => RideRequestPage(st, initialService: service)));
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: LinearGradient(colors: [p.card, Color.lerp(p.card, p.gold, 0.12)!]),
-          border: Border.all(color: p.gold.withValues(alpha: 0.55), width: 1.2),
-          boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 5))],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
+/// قسم «مشاوير» في الرئيسية: يفتح خيارين، توصيل مشوار أو توصيل طرد.
+Future<void> showRideChooser(BuildContext context, HarajState st) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (ctx) {
+      final p = ctx.palette;
+      Widget option(String service, String title, String hint) => Expanded(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, stateRoute(st, () => RideRequestPage(st, initialService: service)));
+                },
+                child: Ink(
+                  padding: const EdgeInsets.fromLTRB(10, 16, 10, 14),
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(colors: [p.primaryLight, p.primary]),
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [p.card, Color.lerp(p.card, p.primaryLight, 0.18)!],
+                    ),
+                    border: Border.all(color: p.primary.withValues(alpha: 0.4), width: 1.2),
+                    boxShadow: [BoxShadow(color: p.primary.withValues(alpha: 0.12), blurRadius: 12, offset: const Offset(0, 5))],
                   ),
-                  child: const Icon(Icons.local_taxi_rounded, color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(st.tx('home.rideTitle', 'اطلب سيارة'),
-                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-                      Text(st.tx('home.rideSubtitle', 'السعر بالكيلو تلقائياً • يصل لأقرب سائق • الدفع كاش'),
-                          style: TextStyle(color: p.muted, fontSize: 12, height: 1.3)),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [p.primaryLight, p.primary])),
+                        child: Icon(serviceIcon(service), color: Colors.white, size: 30),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(title, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
+                      const SizedBox(height: 4),
+                      Text(hint, textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12, height: 1.35)),
                     ],
                   ),
                 ),
+              ),
+            ),
+          );
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(st.tx('home.rideCategory', 'مشاوير'),
+                textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
+            const SizedBox(height: 4),
+            Text('السعر بالكيلو تلقائياً • يصل الطلب لأقرب سائق • الدفع كاش',
+                textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12.5)),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                option('ride', 'توصيل مشوار', 'سيارة توصلك لوجهتك'),
+                const SizedBox(width: 10),
+                option('parcel', 'توصيل طرد', 'استلام وتسليم بكود مع صور الطرد'),
               ],
             ),
-            const SizedBox(height: 10),
-            ServiceSelector(selected: '', onChanged: (s) => _open(context, s)),
           ],
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 /// اختيار نقطة على الخريطة: الدبوس ثابت في الوسط، والمستخدم يحرك الخريطة.
@@ -96,6 +113,8 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
           ? LatLng(widget.st.userLocation!.latitude, widget.st.userLocation!.longitude)
           : const LatLng(24.7136, 46.6753);
   GeoPoint? _resolved;
+  LatLng? _resolvedFor;
+  double? _accuracy;
   bool _resolving = true;
   Timer? _debounce;
 
@@ -113,6 +132,7 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
   }
 
   void _moved(LatLng c) {
+    if (c != _center) _accuracy = null;
     _center = c;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), _resolve);
@@ -139,6 +159,7 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
     if (!mounted || c != _center) return;
     setState(() {
       _resolved = point;
+      _resolvedFor = c;
       _resolving = false;
     });
   }
@@ -147,25 +168,68 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
     try {
       final loc = await widget.st.captureLocation();
       final c = LatLng(loc.latitude, loc.longitude);
-      _map.move(c, 16);
+      _map.move(c, 18);
       _moved(c);
+      _accuracy = loc.accuracyMeters;
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
     }
+  }
+
+  /// العنوان من القوائم (الدولة، المنطقة، المدينة، الحي) ثم ضبط الدبوس بدقة.
+  Future<void> _fromLists() async {
+    final a = await showAddressPicker(context, widget.st, title: widget.title);
+    if (a == null || !mounted) return;
+    final pt = await a.locate();
+    if (!mounted) return;
+    if (pt == null) {
+      showAppSnack(context, 'تعذر إيجاد العنوان على الخريطة، حرّك الدبوس يدوياً', error: true);
+      return;
+    }
+    final c = LatLng(pt.latitude, pt.longitude);
+    _map.move(c, a.district.isNotEmpty ? 16 : (a.city.isNotEmpty ? 13 : 9));
+    _moved(c);
+    showAppSnack(context, 'حرّك الخريطة حتى يكون الدبوس على المكان بالضبط');
+  }
+
+  /// النقطة المؤكدة: إحداثيات الدبوس الحالية مع العنوان إن كان محسوباً لنفس النقطة.
+  GeoPoint _current() {
+    final base = _resolved != null && _resolvedFor == _center
+        ? _resolved!
+        : GeoPoint(latitude: _center.latitude, longitude: _center.longitude);
+    return GeoPoint(
+      latitude: _center.latitude,
+      longitude: _center.longitude,
+      accuracyMeters: _accuracy,
+      district: base.district,
+      city: base.city,
+      region: base.region,
+      country: base.country,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          TextButton.icon(
+            onPressed: _fromLists,
+            icon: const Icon(Icons.list_alt_rounded),
+            label: const Text('من القوائم'),
+          ),
+        ],
+      ),
       body: Stack(
         children: [
           FlutterMap(
             mapController: _map,
             options: MapOptions(
               initialCenter: _center,
-              initialZoom: 15,
+              initialZoom: widget.initial != null ? 17 : 15,
+              maxZoom: 19,
               onPositionChanged: (camera, hasGesture) => _moved(camera.center),
             ),
             children: [
@@ -214,19 +278,25 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
                           Icon(Icons.place_rounded, color: p.primary),
                           const SizedBox(width: 6),
                           Expanded(
-                            child: Text(
-                              _resolving ? 'جاري تحديد العنوان...' : (_resolved?.label ?? 'حرّك الخريطة لاختيار النقطة'),
-                              style: TextStyle(fontWeight: FontWeight.w800, color: p.ink),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _resolving ? 'جاري تحديد العنوان...' : (_resolved?.fullLabel ?? 'حرّك الخريطة لاختيار النقطة'),
+                                  style: TextStyle(fontWeight: FontWeight.w800, color: p.ink),
+                                ),
+                                Text(
+                                  'كبّر الخريطة وضع الدبوس على المكان بالضبط (المدخل أو البوابة)',
+                                  style: TextStyle(color: p.muted, fontSize: 11.5),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 10),
                       FilledButton.icon(
-                        onPressed: () => Navigator.pop(
-                          context,
-                          _resolved ?? GeoPoint(latitude: _center.latitude, longitude: _center.longitude),
-                        ),
+                        onPressed: () => Navigator.pop(context, _current()),
                         icon: const Icon(Icons.check_rounded),
                         label: const Text('تأكيد هذه النقطة'),
                       ),
@@ -397,7 +467,11 @@ class _RideRequestPageState extends State<RideRequestPage> {
         builder: (_) => MapPointPickerPage(
           st: st,
           initial: pickup ? _pickup : (_dropoff ?? _pickup),
-          title: pickup ? 'موقع الاستلام' : 'موقع التسليم',
+          title: switch (_service) {
+            'ride' => pickup ? 'موقع الالتقاء' : 'موقع الذهاب',
+            'parcel' => pickup ? 'موقع استلام الطرد' : 'موقع تسليم الطرد',
+            _ => pickup ? 'موقع الاستلام' : 'موقع التوصيل',
+          },
         ),
       ),
     );
@@ -465,7 +539,15 @@ class _RideRequestPageState extends State<RideRequestPage> {
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
     if (_pickup == null || _dropoff == null) {
-      showAppSnack(context, 'حدد موقع الاستلام وموقع التسليم', error: true);
+      showAppSnack(
+        context,
+        _service == 'ride' ? 'حدد موقع الالتقاء وموقع الذهاب بدقة' : 'حدد موقع الاستلام وموقع التوصيل بدقة',
+        error: true,
+      );
+      return;
+    }
+    if (_pickup!.distanceTo(_dropoff!) < 50) {
+      showAppSnack(context, 'الموقعان متطابقان تقريباً. حدد الوجهة بدقة على الخريطة', error: true);
       return;
     }
     Map<String, dynamic>? parcel;
@@ -488,7 +570,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
         pickup: _pickup,
         dropoff: _dropoff!,
         listing: widget.listing,
-        pickupLabel: _pickup!.label,
+        pickupLabel: _pickup!.fullLabel,
         schedule: _schedule,
         helpers: _helpers,
         note: _note.text,
@@ -516,7 +598,12 @@ class _RideRequestPageState extends State<RideRequestPage> {
     final p = context.palette;
     final point = pickup ? _pickup : _dropoff;
     final color = pickup ? p.success : p.danger;
-    final parcel = _service == 'parcel';
+    // المشوار: موقع الالتقاء وموقع الذهاب. التوصيل: موقع الاستلام وموقع التوصيل.
+    final title = switch (_service) {
+      'ride' => pickup ? 'موقع الالتقاء' : 'موقع الذهاب',
+      'parcel' => pickup ? 'موقع استلام الطرد' : 'موقع تسليم الطرد',
+      _ => pickup ? 'موقع الاستلام' : 'موقع التوصيل',
+    };
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
@@ -528,12 +615,12 @@ class _RideRequestPageState extends State<RideRequestPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    pickup ? (parcel ? 'استلام الطرد من' : 'الاستلام من') : (parcel ? 'تسليم الطرد إلى' : 'التسليم إلى'),
-                    style: TextStyle(color: p.muted, fontSize: 12),
-                  ),
-                  Text(point?.label ?? 'لم يُحدد بعد',
+                  Text(title, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  Text(point?.fullLabel ?? 'اضغط الخريطة وحدد المكان بدقة',
                       style: TextStyle(fontWeight: FontWeight.w800, color: point == null ? p.muted : p.ink)),
+                  if (point != null && point.accuracyMeters != null)
+                    Text('دقة التحديد ±${point.accuracyMeters!.round()} م',
+                        style: TextStyle(color: point.accuracyMeters! <= 30 ? p.success : p.gold, fontSize: 11)),
                 ],
               ),
             ),
@@ -663,7 +750,12 @@ class _RideRequestPageState extends State<RideRequestPage> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           if (widget.listing == null) ...[
-            ServiceSelector(selected: _service, onChanged: _setService),
+            // من قسم «مشاوير»: توصيل مشوار أو توصيل طرد (النقل الثقيل يُطلب من إعلانات العفش والسيارات).
+            ServiceSelector(
+              selected: _service,
+              onChanged: _setService,
+              services: _service == 'transport' ? kRideServices : const ['ride', 'parcel'],
+            ),
             const SizedBox(height: 6),
             Text(serviceHint(_service), textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12.5)),
             const SizedBox(height: 8),

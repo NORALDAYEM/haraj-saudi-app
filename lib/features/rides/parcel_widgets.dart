@@ -458,8 +458,8 @@ class HandoverCodesCard extends StatelessWidget {
   });
 
   Future<void> _sendToRecipient(BuildContext context) async {
-    final msg = 'مرحباً ${recipientName.isEmpty ? '' : recipientName}، سيصلك طرد عبر تطبيق حراج السعودية. '
-        'كود التسليم: $deliveryCode — أعطه للسائق فقط بعد استلام الطرد والتأكد منه.';
+    final msg = 'مرحباً ${recipientName.isEmpty ? '' : recipientName}، ستصلك طلبية عبر تطبيق حراج السعودية. '
+        'كود التسليم: $deliveryCode — أعطه للمندوب فقط بعد استلام الطلبية والتأكد منها.';
     final uri = Uri.parse('sms:$recipientPhone?body=${Uri.encodeComponent(msg)}');
     if (!await launchUrl(uri)) {
       await Clipboard.setData(ClipboardData(text: msg));
@@ -510,12 +510,12 @@ class HandoverCodesCard extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            box('كود الاستلام', 'أعطه للسائق عند استلامه الطرد منك', pickupCode, p.success, picked),
+            box('كود الاستلام', 'يُعطى للمندوب عند استلامه الطلبية', pickupCode, p.success, picked),
             const SizedBox(width: 8),
-            box('كود التسليم', 'للمستلم فقط: يعطيه للسائق عند الاستلام', deliveryCode, p.primary, status == 'delivered'),
+            box('كود التسليم', 'عند المستلم: يعطيه للمندوب عند وصول الطلبية', deliveryCode, p.primary, status == 'delivered'),
           ],
         ),
-        if (recipientPhone.isNotEmpty && deliveryCode.isNotEmpty && status != 'delivered') ...[
+        if (deliveryCode.isNotEmpty && status != 'delivered') ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _sendToRecipient(context),
@@ -578,13 +578,13 @@ class _HandoverSheetState extends State<_HandoverSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.pickup ? 'استلام الطرد من المرسل' : 'تسليم الطرد للمستلم',
+            Text(widget.pickup ? 'استلام الطلبية' : 'تسليم الطلبية للمستلم',
                 style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
             const SizedBox(height: 4),
             Text(
               widget.pickup
-                  ? 'اطلب من المرسل كود الاستلام، وصوّر الطرد قبل التحرك.'
-                  : 'اطلب من المستلم كود التسليم بعد أن يتأكد من الطرد، وصوّر الطرد عند التسليم.',
+                  ? 'اطلب كود الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.'
+                  : 'اطلب من المستلم كود التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
               style: TextStyle(color: p.muted, height: 1.4),
             ),
             const SizedBox(height: 14),
@@ -608,7 +608,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
               st: widget.st,
               max: 4,
               cameraOnly: true,
-              label: widget.pickup ? 'صور الطرد عند الاستلام (إجباري)' : 'صور الطرد عند التسليم (إجباري)',
+              label: widget.pickup ? 'صور الطلبية عند الاستلام (إجباري)' : 'صور الطلبية عند التسليم (إجباري)',
               onChanged: (v) => setState(() => _photos = v),
             ),
             const SizedBox(height: 16),

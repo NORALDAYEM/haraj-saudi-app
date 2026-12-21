@@ -113,10 +113,12 @@ class ChatThread {
   final String otherId;
   final String otherAvatar;
   final bool otherOnline;
+  /// محادثة خاصة مع صديق (بدون إعلان).
+  final bool direct;
 
-  /// جارية: الإعلان ما زال معروضاً ونشاط خلال آخر 30 يوماً.
+  /// جارية: الإعلان ما زال معروضاً (أو محادثة خاصة) ونشاط خلال آخر 30 يوماً.
   bool get isOngoing =>
-      listingActive && DateTime.now().difference(updatedAt) < const Duration(days: 30);
+      (direct || listingActive) && DateTime.now().difference(updatedAt) < const Duration(days: 30);
 
   const ChatThread({
     required this.id,
@@ -134,6 +136,7 @@ class ChatThread {
     this.otherId = '',
     this.otherAvatar = '',
     this.otherOnline = false,
+    this.direct = false,
   });
 
   static ChatThread? fromJson(Object? raw) {
@@ -157,6 +160,7 @@ class ChatThread {
       otherId: raw['otherId']?.toString() ?? '',
       otherAvatar: raw['otherAvatar']?.toString() ?? '',
       otherOnline: raw['otherOnline'] == true,
+      direct: raw['direct'] == true,
     );
   }
 }
@@ -332,6 +336,8 @@ class PublicProfile {
   final String friendRequestId;
   final int friends;
   final PublicIdInfo? pid;
+  /// male | female | '' (غير محدد).
+  final String gender;
 
   const PublicProfile({
     required this.id,
@@ -360,6 +366,7 @@ class PublicProfile {
     this.friendRequestId = '',
     this.friends = 0,
     this.pid,
+    this.gender = '',
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -394,6 +401,7 @@ class PublicProfile {
       friendRequestId: raw['friendRequestId']?.toString() ?? '',
       friends: n('friends'),
       pid: PublicIdInfo.fromJson(raw['pid']),
+      gender: raw['gender']?.toString() ?? '',
     );
   }
 }
