@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/commerce.dart';
+import 'pages/control.dart';
 import 'pages/dashboard.dart';
 import 'pages/ids.dart';
 import 'pages/market.dart';
@@ -40,6 +41,7 @@ final List<AdminSection> adminSections = [
   AdminSection('التعليقات', Icons.forum_rounded, 'comments.moderate', (s) => CommentsPage(session: s), 'الدعم والمراقبة'),
   AdminSection('الإعلانات والمزادات', Icons.storefront_rounded, 'listings.manage',
       (s) => ListingsPage(session: s), 'السوق والعمليات'),
+  AdminSection('الوظائف', Icons.work_rounded, 'jobs.manage', (s) => JobsAdminPage(session: s), 'السوق والعمليات'),
   AdminSection('الطلبات والشحن', Icons.local_shipping_rounded, 'requests.view',
       (s) => RequestsPage(session: s), 'السوق والعمليات'),
   AdminSection('المشاوير والعمولات', Icons.local_taxi_rounded, 'requests.manage', (s) => RidesPage(session: s), 'السوق والعمليات'),
@@ -52,6 +54,8 @@ final List<AdminSection> adminSections = [
       (s) => KycReviewPage(session: s), 'السوق والعمليات'),
   AdminSection('المدفوعات والعملات', Icons.account_balance_wallet_rounded, 'payments.view',
       (s) => PaymentsPage(session: s), 'السوق والعمليات'),
+  AdminSection('تشغيل وإيقاف الخصائص', Icons.toggle_on_rounded, 'settings.edit', (s) => FeaturesPage(session: s), 'التحكم بالتطبيق'),
+  AdminSection('الرسائل المنبثقة', Icons.chat_bubble_outline_rounded, 'messages.edit', (s) => PopupMessagesPage(session: s), 'التحكم بالتطبيق'),
   AdminSection('إعدادات التطبيق', Icons.tune_rounded, 'settings.edit', (s) => SettingsPage(session: s), 'التحكم بالتطبيق'),
   AdminSection('النصوص والأقسام', Icons.text_fields_rounded, 'content.edit', (s) => UiTextsPage(session: s), 'التحكم بالتطبيق'),
   AdminSection('استوديو التصميم', Icons.palette_rounded, 'appearance.edit',

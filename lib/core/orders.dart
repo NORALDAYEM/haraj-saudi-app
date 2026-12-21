@@ -122,7 +122,7 @@ class PurchaseRequest {
 
 // ─────────────────────────── طلبات عربية الشحن ───────────────────────────
 
-enum VehicleType { sedan, pickup, dyna, lorry, carCarrier }
+enum VehicleType { sedan, comfort, family, pickup, dyna, lorry, carCarrier }
 
 class VehicleInfo {
   final String name;
@@ -135,7 +135,11 @@ class VehicleInfo {
 extension VehicleTypeInfo on VehicleType {
   VehicleInfo get info => switch (this) {
         VehicleType.sedan =>
-          const VehicleInfo('سيارة صغيرة', 'مشاوير وتوصيل أغراض خفيفة', 10, 2),
+          const VehicleInfo('اقتصادي', 'سيارة صغيرة حتى 4 ركاب', 10, 2),
+        VehicleType.comfort =>
+          const VehicleInfo('مريح', 'سيارة أحدث وأوسع مع كابتن مميز', 14, 2.6),
+        VehicleType.family =>
+          const VehicleInfo('عائلي', 'حتى 7 ركاب مع مساحة للأمتعة', 18, 3.2),
         VehicleType.pickup =>
           const VehicleInfo('ونيت', 'أغراض صغيرة وأجهزة وكراتين', 80, 3),
         VehicleType.dyna =>
@@ -264,7 +268,7 @@ class ShippingRequest {
     List<String>? pickupPhotos,
     List<String>? deliveryPhotos,
   })  : createdAt = createdAt ?? DateTime.now(),
-        service = service.isNotEmpty ? service : (vehicle == VehicleType.sedan ? 'ride' : 'transport'),
+        service = service.isNotEmpty ? service : (const [VehicleType.sedan, VehicleType.comfort, VehicleType.family].contains(vehicle) ? 'ride' : 'transport'),
         pickupPhotos = pickupPhotos ?? <String>[],
         deliveryPhotos = deliveryPhotos ?? <String>[];
 

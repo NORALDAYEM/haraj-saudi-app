@@ -161,21 +161,6 @@ class _LoginPageState extends State<LoginPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(
-                        child: Container(
-                          width: 78,
-                          height: 78,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.35),
-                                width: 1.4),
-                          ),
-                          child: Center(child: AppLogo(st: widget.st, size: 50)),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
                       Text(
                         widget.st.displayAppName,
                         textAlign: TextAlign.center,
@@ -483,13 +468,14 @@ class _LoginPageState extends State<LoginPage> {
                               _LoginQuickAction(
                                 icon: Icons.business_center_rounded,
                                 label: 'حساب أعمال',
-                                onTap: () {
-                                  // حساب الأعمال ترقية لحساب مستخدم: ينشئ حسابه أولاً ثم يقدّم من «حسابي».
-                                  widget.st.cancelPasswordReset();
-                                  setState(() => _usePassword = false);
-                                  showAppSnack(context,
-                                      'أنشئ حسابك أولاً، ثم اختر «ترقية الحساب إلى حساب أعمال» من «حسابي» وأرفق المستندات');
-                                },
+                                onTap: _sending
+                                    ? null
+                                    : () async {
+                                        widget.st.cancelPasswordReset();
+                                        final login = await Navigator.push<bool>(
+                                            context, stateRoute(widget.st, () => BusinessSignupPage(widget.st)));
+                                        if (login == true && mounted) setState(() => _usePassword = widget.st.passwordLogin);
+                                      },
                               ),
                             ],
                           ),
@@ -503,6 +489,220 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// التقديم على حساب أعمال من شاشة الدخول: الاسم ورقم الجوال ثم رمز التحقق،
+/// وبعد إنشاء الحساب تُفتح صفحة تقديم حساب الأعمال لإكمال البيانات والمستندات.
+/// الرقم المسجل مسبقاً يُوجَّه لتسجيل الدخول والترقية من الملف الشخصي.
+class BusinessSignupPage extends StatefulWidget {
+  final HarajState st;
+  const BusinessSignupPage(this.st, {super.key});
+
+  @override
+  State<BusinessSignupPage> createState() => _BusinessSignupPageState();
+}
+
+class _BusinessSignupPageState extends State<BusinessSignupPage> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  bool _sending = false;
+  String? _phoneError;
+
+  static const _kinds = [
+    (Icons.local_taxi_rounded, 'سائق مشاوير وتوصيل'),
+    (Icons.local_shipping_rounded, 'نقل عفش وشحن'),
+    (Icons.directions_car_rounded, 'معرض سيارات'),
+    (Icons.chair_rounded, 'معرض أثاث'),
+    (Icons.apartment_rounded, 'مكتب عقار'),
+    (Icons.hotel_rounded, 'فندق وشقق'),
+    (Icons.store_mall_directory_rounded, 'تاجر ومتجر'),
+  ];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _registered() async {
+    final login = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(Icons.verified_user_rounded, color: ctx.palette.primary, size: 40),
+        title: const Text('أنت مسجل لدينا'),
+        content: const Text('هذا الرقم مسجل مسبقاً. ادخل لحسابك ثم قم بترقية حسابك إلى حساب أعمال من ملفك الشخصي.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إغلاق')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تسجيل الدخول')),
+        ],
+      ),
+    );
+    if (login == true && mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _continue() async {
+    FocusScope.of(context).unfocus();
+    final name = _name.text.trim();
+    if (name.length < 2) {
+      showAppSnack(context, 'أدخل الاسم التجاري أو اسمك الكامل', error: true);
+      return;
+    }
+    final localError = HarajState.validateLocalPhone(normalizeDigits(_phone.text));
+    setState(() => _phoneError = localError);
+    if (localError != null) return;
+    setState(() => _sending = true);
+    try {
+      final request = await widget.st.requestOtp(_phone.text, purpose: 'business');
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        stateRoute(widget.st, () => OtpVerifyPage(widget.st, request: request, name: name, purpose: 'business')),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code == ApiErrorCodes.accountExists) {
+        await _registered();
+      } else if (e.code == ApiErrorCodes.invalidPhone) {
+        setState(() => _phoneError = e.message);
+      } else {
+        showAppSnack(context, e.message, error: true);
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _pickCountry() async {
+    final picked = await showCountryPicker(context, selectedIso: widget.st.countryIso);
+    if (picked != null) {
+      widget.st.setCountry(picked.iso);
+      setState(() => _phoneError = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      appBar: AppBar(title: const Text('التقديم على حساب أعمال')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(children: [
+                  Icon(Icons.business_center_rounded, color: Colors.white, size: 30),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text('حساب أعمال موثّق',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 19)),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                const Text(
+                  'سجّل برقم جوالك، ثم أكمل بيانات نشاطك وأرفق المستندات. يراجع فريق الإدارة طلبك ويصلك القرار في الإشعارات.',
+                  style: TextStyle(color: Colors.white70, height: 1.5, fontSize: 12.5),
+                ),
+                const SizedBox(height: 10),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final k in _kinds)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(k.$1, size: 15, color: Colors.white),
+                        const SizedBox(width: 4),
+                        Text(k.$2, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                ]),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _StepRow(n: 1, text: 'الاسم ورقم الجوال', active: true),
+          _StepRow(n: 2, text: 'رمز التحقق وكلمة المرور', active: false),
+          _StepRow(n: 3, text: 'نوع النشاط والمستندات', active: false),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _name,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'الاسم التجاري أو اسمك الكامل', prefixIcon: Icon(Icons.badge_outlined)),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _CountryButton(country: widget.st.country, onTap: _sending ? null : _pickCountry),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]'))],
+                  decoration: InputDecoration(
+                    labelText: 'رقم الجوال',
+                    hintText: widget.st.country.sample.isEmpty ? null : widget.st.country.sample,
+                    errorText: _phoneError,
+                    prefixIcon: const Icon(Icons.phone_iphone_rounded),
+                  ),
+                  onSubmitted: (_) => _continue(),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _sending ? null : _continue,
+            icon: _sending
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.sms_rounded),
+            label: Text(_sending ? 'جاري الإرسال...' : 'إرسال رمز التحقق'),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('لديك حساب؟ سجّل الدخول ورقِّ حسابك من ملفك الشخصي'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepRow extends StatelessWidget {
+  final int n;
+  final String text;
+  final bool active;
+  const _StepRow({required this.n, required this.text, required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 13,
+          backgroundColor: active ? p.primary : p.border,
+          child: Text('$n', style: TextStyle(color: active ? Colors.white : p.muted, fontWeight: FontWeight.w900, fontSize: 12.5)),
+        ),
+        const SizedBox(width: 10),
+        Text(text, style: TextStyle(fontWeight: active ? FontWeight.w900 : FontWeight.w600, color: active ? p.ink : p.muted)),
+      ]),
     );
   }
 }
@@ -796,6 +996,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         name: widget.name,
       );
       if (!mounted) return;
+      if (widget.purpose == 'business') widget.st.openBusinessAfterLogin = true;
       // المستخدم الجديد ينتقل مباشرة لإنشاء كلمة المرور (شاشة التطبيق الرئيسية تعرضها تلقائياً).
       showAppSnack(
           context,

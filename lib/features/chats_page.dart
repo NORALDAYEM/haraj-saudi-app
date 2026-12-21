@@ -703,6 +703,8 @@ class FriendsTab extends StatefulWidget {
 
 class _FriendsTabState extends State<FriendsTab> {
   List<Map<String, dynamic>>? _friends;
+  List<Map<String, dynamic>> _incoming = const [];
+  List<Map<String, dynamic>> _outgoing = const [];
   String? _error;
   Timer? _poll;
 
@@ -726,6 +728,127 @@ class _FriendsTabState extends State<FriendsTab> {
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
+    try {
+      final r = await widget.st.api.get('/api/me/friend-requests');
+      List<Map<String, dynamic>> list(Object? raw) =>
+          (raw as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      if (mounted) {
+        setState(() {
+          _incoming = list(r['incoming']);
+          _outgoing = list(r['outgoing']);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _respond(Map r, bool accept) async {
+    try {
+      await widget.st.respondFriendRequest(r['id'].toString(), accept);
+      if (mounted) showAppSnack(context, accept ? 'أصبحتما صديقين' : 'تم رفض الطلب');
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
+  }
+
+  Future<void> _cancelRequest(Map r) async {
+    final u = r['user'] is Map ? r['user'] as Map : const {};
+    try {
+      await widget.st.api.delete('/api/users/${Uri.encodeComponent(u['id'].toString())}/friend');
+      if (mounted) showAppSnack(context, 'سُحب طلب الصداقة');
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
+  }
+
+  Future<void> _friendAction(Map<String, dynamic> u, String action) async {
+    final st = widget.st;
+    final id = Uri.encodeComponent(u['id'].toString());
+    final name = u['name']?.toString() ?? '';
+    if (action == 'block') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('حظر $name؟'),
+          content: const Text('تُلغى الصداقة والمتابعة، ولا يرى أي منكما إعلانات الآخر أو أي شيء يخصه.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: ctx.palette.danger),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حظر'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    try {
+      if (action == 'unfriend') {
+        await st.api.delete('/api/users/$id/friend');
+      } else if (action == 'unfollow') {
+        await st.api.delete('/api/users/$id/follow');
+      } else if (action == 'block') {
+        await st.api.post('/api/users/$id/block', {});
+        st.fetchListings();
+        st.fetchChats();
+      }
+      if (mounted) {
+        showAppSnack(context, switch (action) { 'block' => 'تم حظر $name', 'unfollow' => 'ألغيت متابعة $name', _ => 'أُلغيت الصداقة' });
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    }
+  }
+
+  Widget _requestsSection(HarajPalette p) {
+    if (_incoming.isEmpty && _outgoing.isEmpty) return const SizedBox.shrink();
+    Widget row(Map r, bool incoming) {
+      final u = r['user'] is Map ? Map<String, dynamic>.from(r['user'] as Map) : <String, dynamic>{};
+      return ListTile(
+        onTap: () => _open(u),
+        leading: AppAvatar(source: u['avatarUrl']?.toString() ?? '', name: u['name']?.toString() ?? '?', radius: 22),
+        title: Text(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(incoming ? 'يريد إضافتك صديقاً' : 'بانتظار قبوله', style: TextStyle(color: p.muted, fontSize: 12)),
+        trailing: incoming
+            ? Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: 'رفض',
+                  onPressed: () => _respond(r, false),
+                  icon: Icon(Icons.close_rounded, color: p.danger),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: () => _respond(r, true),
+                  child: const Text('قبول'),
+                ),
+              ])
+            : TextButton(onPressed: () => _cancelRequest(r), child: const Text('سحب الطلب')),
+      );
+    }
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: _incoming.isNotEmpty,
+          leading: Badge(
+            isLabelVisible: _incoming.isNotEmpty,
+            label: Text('${_incoming.length}'),
+            child: Icon(Icons.person_add_alt_1_rounded, color: p.primary),
+          ),
+          title: Text('طلبات الصداقة', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+          subtitle: Text('واردة ${_incoming.length} • مرسلة ${_outgoing.length}', style: TextStyle(color: p.muted, fontSize: 12)),
+          children: [
+            for (final r in _incoming) row(r, true),
+            for (final r in _outgoing) row(r, false),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -743,13 +866,15 @@ class _FriendsTabState extends State<FriendsTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: f.isEmpty
-          ? ListView(children: const [
-              SizedBox(height: 110),
-              _Notice(icon: Icons.group_add_rounded, text: 'لا يوجد أصدقاء بعد\nتابع البائعين من صفحاتهم ليظهروا هنا'),
+          ? ListView(children: [
+              _requestsSection(p),
+              const SizedBox(height: 90),
+              const _Notice(icon: Icons.group_add_rounded, text: 'لا يوجد أصدقاء بعد\nتابع البائعين من صفحاتهم ليظهروا هنا'),
             ])
           : ListView(
               padding: const EdgeInsets.only(bottom: 20),
               children: [
+                _requestsSection(p),
                 if (online.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
@@ -820,11 +945,21 @@ class _FriendsTabState extends State<FriendsTab> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (u['verified'] == true) Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 18),
-                        IconButton.filledTonal(
+                        if (widget.st.enableDirectChats)
+                          IconButton.filledTonal(
                           tooltip: 'إرسال رسالة',
                           visualDensity: VisualDensity.compact,
                           onPressed: () => _message(u),
                           icon: const Icon(Icons.chat_bubble_rounded, size: 18),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'خيارات',
+                          onSelected: (a) => _friendAction(u, a),
+                          itemBuilder: (_) => [
+                            if (u['isFriend'] == true) const PopupMenuItem(value: 'unfriend', child: Text('إلغاء الصداقة')),
+                            if (u['iFollow'] == true) const PopupMenuItem(value: 'unfollow', child: Text('إلغاء المتابعة')),
+                            const PopupMenuItem(value: 'block', child: Text('حظر')),
+                          ],
                         ),
                       ],
                     ),

@@ -12,7 +12,7 @@ const kRideServices = ['ride', 'parcel', 'transport'];
 
 /// السيارات المناسبة لكل خدمة (السيرفر يرسل القائمة الفعلية ويتحقق منها).
 const Map<String, List<String>> kServiceVehicles = {
-  'ride': ['sedan'],
+  'ride': ['sedan', 'comfort', 'family'],
   'parcel': ['sedan', 'pickup'],
   'transport': ['pickup', 'dyna', 'lorry', 'carCarrier'],
 };
@@ -742,7 +742,8 @@ class _TransportOffersState extends State<TransportOffers> {
                         backgroundColor: p.primary.withValues(alpha: 0.12),
                         child: Icon(
                           switch (q['vehicle']) {
-                            'sedan' => Icons.directions_car_rounded,
+                            'sedan' || 'comfort' => Icons.directions_car_rounded,
+                            'family' => Icons.airport_shuttle_rounded,
                             'carCarrier' => Icons.car_repair_rounded,
                             'lorry' => Icons.fire_truck_rounded,
                             _ => Icons.local_shipping_rounded,

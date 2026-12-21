@@ -78,6 +78,10 @@ test('ids: every user gets a stable 8-digit id; premium ids are bought, shown wi
   assert.equal(r.status, 200);
   assert.equal(r.data.id.id, pick.id);
   assert.equal(r.data.id.premium, true);
+  // الرقم القديم تُرك ويُعطى لأول مستخدم جديد، ولا عودة إليه.
+  assert.equal((await call('POST', '/api/ids/use-base', {}, a.token)).data.code, 'ID_LOCKED');
+  const newcomer = await loginUser('+966557400009', 'جديد');
+  assert.equal((await call('GET', '/api/ids/me', undefined, newcomer.token)).data.id.id, me.id);
   // محجوز الآن.
   r = await call('POST', '/api/ids/buy', { id: pick.id }, b.token);
   assert.equal(r.data.code, 'ID_TAKEN');
@@ -136,4 +140,12 @@ test('purchases: timed decorations expire and appear in my purchases', async () 
   assert.equal(prof.cosmetics.coverEffect, undefined);
   const s = (await call('GET', '/api/cosmetics', undefined, u.token)).data;
   assert.ok(s.expired.includes(cover.id));
+  // مسح التأثيرات يرجع البروفايل للافتراضي ولا يغيّر الرقم.
+  const pidBefore = (await call('GET', '/api/ids/me', undefined, u.token)).data.id.id;
+  await call('POST', '/api/cosmetics/equip', { type: permanent.type, id: permanent.id }, u.token);
+  assert.ok((await call('GET', '/api/me/profile', undefined, u.token)).data.profile.cosmetics[permanent.type]);
+  assert.equal((await call('POST', '/api/cosmetics/reset', {}, u.token)).status, 200);
+  const cleared = (await call('GET', '/api/me/profile', undefined, u.token)).data.profile;
+  assert.deepEqual(cleared.cosmetics, {});
+  assert.equal(cleared.pid.id, pidBefore);
 });

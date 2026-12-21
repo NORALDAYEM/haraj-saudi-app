@@ -725,6 +725,7 @@ class MyListingsPage extends StatelessWidget {
               itemCount: items.length,
               separatorBuilder: (_, __) => const SizedBox(height: 14),
               itemBuilder: (context, i) => ListingCard(
+                st: st,
                 item: items[i],
                 onTap: () => Navigator.push(
                   context,

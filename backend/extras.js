@@ -284,6 +284,8 @@ function registerExtraRoutes(app, deps) {
   });
 
   app.post('/api/cosmetics/:id/buy', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enableCosmeticStore === false) return res.status(403).json({ error: 'متجر الزينة متوقف حالياً.', code: 'FEATURE_DISABLED' });
+
     const uid = req.user.userId;
     const it = c.items[str(req.params.id, 40)];
     if (!it || !it.active) return res.status(404).json({ error: 'Item not found.', code: 'NOT_FOUND' });
@@ -327,6 +329,14 @@ function registerExtraRoutes(app, deps) {
     c.equipped[uid] = eq;
     saveStore(store);
     res.json({ ok: true, equipped: eq });
+  });
+
+  // مسح التأثيرات: يلغي تفعيل كل قطع الزينة ويرجع البروفايل للوضع الافتراضي.
+  // المشتريات تبقى في «مشترياتي» لإعادة تفعيلها، ورقم الـ ID لا يتأثر.
+  app.post('/api/cosmetics/reset', requireAppKey, requireUser, (req, res) => {
+    c.equipped[req.user.userId] = {};
+    saveStore(store);
+    res.json({ ok: true, equipped: {} });
   });
 
   app.get('/api/admin/cosmetics', requirePerm('store.manage'), (req, res) => {

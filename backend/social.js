@@ -3,6 +3,7 @@
 // الملفات الشخصية العامة، المتابعة، ورفع الصور (الصورة الشخصية، الغلاف، صور الإعلانات).
 
 const crypto = require('crypto');
+const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 const express = require('express');
 const { str, httpsUrl, phoneFor } = require('./admin');
 
@@ -350,7 +351,8 @@ function registerSocialRoutes(app, deps) {
     const following = new Set(followingOf(me));
     const followers = new Set(followersOf(me));
     const real = new Set(friendsOf(me));
-    const ids = [...new Set([...real, ...following, ...followers])];
+    const hidden = hiddenFor(store, me);
+    const ids = [...new Set([...real, ...following, ...followers])].filter((id) => !hidden.has(id));
     const friends = ids
       .map((id) => {
         const v = miniView(id);
@@ -371,16 +373,19 @@ function registerSocialRoutes(app, deps) {
           Number(b.mutual) - Number(a.mutual) ||
           a.name.localeCompare(b.name),
       );
-    const incoming = Object.values(store.friendRequests).filter((r) => r.to === me).length;
+    const incoming = Object.values(store.friendRequests).filter((r) => r.to === me && !hidden.has(r.from)).length;
     res.json({ ok: true, friends, online: friends.filter((f) => f.online).length, friendRequests: incoming });
   });
 
   // ── طلبات الصداقة ──
   app.post('/api/users/:id/friend', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enableFriendRequests === false) return res.status(403).json({ error: 'طلبات الصداقة متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+
     const me = req.user.userId;
     const target = str(req.params.id, 64);
     if (target === me) return res.status(400).json({ error: 'Cannot add yourself.', code: 'INVALID_INPUT' });
     if (!store.users[target] || store.users[target].banned) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
     const status = friendStatus(me, target);
     if (status === 'incoming') {
@@ -411,7 +416,10 @@ function registerSocialRoutes(app, deps) {
 
   app.get('/api/me/friend-requests', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
-    const all = Object.values(store.friendRequests).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const hidden = hiddenFor(store, me);
+    const all = Object.values(store.friendRequests)
+      .filter((r) => !hidden.has(r.from) && !hidden.has(r.to))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
     const pack = (r, uid) => {
       const v = miniView(uid);
       return v ? { id: r.id, at: r.at, user: v } : null;
@@ -440,32 +448,55 @@ function registerSocialRoutes(app, deps) {
 
   app.get('/api/users/:id', requireAppKey, (req, res) => {
     const viewer = optionalUser(req);
-    const p = profileView(str(req.params.id, 64), viewer ? viewer.userId : null);
+    const viewerId = viewer ? viewer.userId : null;
+    const uid = str(req.params.id, 64);
+    if (viewerId && isBlocked(store, viewerId, uid)) {
+      const blockedMe = Array.isArray((store.blocks || {})[uid]) && store.blocks[uid].includes(viewerId);
+      const iBlocked = Array.isArray((store.blocks || {})[viewerId]) && store.blocks[viewerId].includes(uid);
+      // من حظره الطرف الآخر لا يرى ملفه أبداً. ومن حظر غيره يرى اسمه فقط مع زر إلغاء الحظر.
+      if (blockedMe || !iBlocked || !store.users[uid]) return res.status(404).json({ error: 'هذا المستخدم غير متاح.', code: 'NOT_FOUND' });
+      const u = store.users[uid];
+      return res.json({ ok: true, profile: { id: uid, name: u.name || 'مستخدم حراج', avatarUrl: '', blockedByMe: true } });
+    }
+    const p = profileView(uid, viewerId);
     if (!p) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, profile: p });
   });
 
+  const visibleTo = (req) => {
+    const viewer = optionalUser(req);
+    const hidden = hiddenFor(store, viewer ? viewer.userId : null);
+    return (id) => !hidden.has(id);
+  };
+
   app.get('/api/users/:id/followers', requireAppKey, (req, res) => {
     const uid = str(req.params.id, 64);
     if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
-    res.json({ ok: true, users: followersOf(uid).map(miniView).filter(Boolean).slice(0, 500) });
+    const ok = visibleTo(req);
+    if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    res.json({ ok: true, users: followersOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
   });
 
   app.get('/api/users/:id/following', requireAppKey, (req, res) => {
     const uid = str(req.params.id, 64);
     if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
-    res.json({ ok: true, users: followingOf(uid).map(miniView).filter(Boolean).slice(0, 500) });
+    const ok = visibleTo(req);
+    if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    res.json({ ok: true, users: followingOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
   });
 
   // ─────────────────────────── النكز ───────────────────────────
   // تنبيه لطيف لمستخدم آخر (مرة كل 10 دقائق لنفس الشخص).
   const pokes = new Map();
   app.post('/api/users/:id/poke', requireAppKey, requireUser, (req, res) => {
+    if ((store.appConfig || {}).enablePokes === false) return res.status(403).json({ error: 'النكز متوقف حالياً.', code: 'FEATURE_DISABLED' });
+
     const me = req.user.userId;
     const target = str(req.params.id, 64);
     if (target === me || !store.users[target] || store.users[target].banned) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
+    if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const key = `${me}>${target}`;
     const last = pokes.get(key) || 0;
     if (Date.now() - last < 10 * 60 * 1000) {
@@ -488,6 +519,7 @@ function registerSocialRoutes(app, deps) {
     if (!store.users[target] || store.users[target].banned) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
+    if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const list = followingOf(me);
     if (!list.includes(target)) {
       if (list.length >= 2000) return res.status(429).json({ error: 'Following limit reached.', code: 'LIMIT' });

@@ -10,19 +10,32 @@ import '../requests_pages.dart' show ensureSignedIn;
 import '../track_page.dart';
 import '../address_picker.dart';
 import 'parcel_widgets.dart';
+import 'uber_ride_page.dart';
 
 export 'parcel_widgets.dart' show TransportOffers, ServiceSelector, serviceLabel, serviceIcon;
 
 IconData vehicleIcon(String id) => switch (id) {
       'sedan' => Icons.directions_car_rounded,
+      'comfort' => Icons.local_taxi_rounded,
+      'family' => Icons.airport_shuttle_rounded,
       'pickup' => Icons.local_shipping_outlined,
       'lorry' => Icons.fire_truck_rounded,
       'carCarrier' => Icons.car_repair_rounded,
       _ => Icons.local_shipping_rounded,
     };
 
-/// قسم «مشاوير» في الرئيسية: يفتح خيارين، توصيل مشوار أو توصيل طرد.
-Future<void> showRideChooser(BuildContext context, HarajState st) {
+/// قسم «مشاوير» في الرئيسية: يفتح خيارين، توصيل مشوار أو توصيل طرد (حسب ما تفعّله الإدارة).
+Future<void> showRideChooser(BuildContext context, HarajState st) async {
+  final ride = st.enableRides && st.enableShipping;
+  final parcel = st.enableParcels && st.enableShipping;
+  if (!ride && !parcel) {
+    showAppSnack(context, 'خدمة المشاوير متوقفة مؤقتاً', error: true);
+    return;
+  }
+  if (ride != parcel) {
+    await Navigator.push(context, stateRoute(st, () => UberRidePage(st, service: ride ? 'ride' : 'parcel')));
+    return;
+  }
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -36,7 +49,7 @@ Future<void> showRideChooser(BuildContext context, HarajState st) {
                 borderRadius: BorderRadius.circular(20),
                 onTap: () {
                   Navigator.pop(ctx);
-                  Navigator.push(context, stateRoute(st, () => RideRequestPage(st, initialService: service)));
+                  Navigator.push(context, stateRoute(st, () => UberRidePage(st, service: service)));
                 },
                 child: Ink(
                   padding: const EdgeInsets.fromLTRB(10, 16, 10, 14),

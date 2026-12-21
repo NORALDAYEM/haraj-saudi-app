@@ -338,6 +338,8 @@ class PublicProfile {
   final PublicIdInfo? pid;
   /// male | female | '' (غير محدد).
   final String gender;
+  /// حظرتُ هذا المستخدم: لا يظهر إلا اسمه مع زر إلغاء الحظر.
+  final bool blockedByMe;
 
   const PublicProfile({
     required this.id,
@@ -367,6 +369,7 @@ class PublicProfile {
     this.friends = 0,
     this.pid,
     this.gender = '',
+    this.blockedByMe = false,
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -402,6 +405,7 @@ class PublicProfile {
       friends: n('friends'),
       pid: PublicIdInfo.fromJson(raw['pid']),
       gender: raw['gender']?.toString() ?? '',
+      blockedByMe: raw['blockedByMe'] == true,
     );
   }
 }

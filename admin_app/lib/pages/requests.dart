@@ -18,7 +18,9 @@ const _purchaseStatus = {
   'cancelled': 'ملغي',
 };
 const _vehicles = {
-  'sedan': 'سيارة صغيرة',
+  'sedan': 'اقتصادي',
+  'comfort': 'مريح',
+  'family': 'عائلي',
   'pickup': 'ونيت',
   'dyna': 'دينا',
   'lorry': 'لوري',

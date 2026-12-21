@@ -117,6 +117,20 @@ const SCHEMA = [
     ],
   },
   {
+    id: 'listingCards',
+    title: 'بطاقات الإعلانات',
+    icon: 'view_agenda',
+    fields: [
+      f('listingImageHeight', 'number', 'ارتفاع صورة الإعلان', { min: 120, max: 320, step: 1, unit: 'px', preview: 'home' }),
+      f('listingCardRadius', 'number', 'استدارة البطاقة', { min: 0, max: 36, step: 1, unit: 'px', preview: 'home' }),
+      f('listingCardSpacing', 'number', 'المسافة بين البطاقات', { min: 4, max: 30, step: 1, unit: 'px', preview: 'home' }),
+      f('listingTitleSize', 'number', 'حجم عنوان الإعلان', { min: 12, max: 22, step: 0.5, unit: 'px', preview: 'home' }),
+      f('listingShowSeller', 'bool', 'إظهار البائع وصورته', { preview: 'home' }),
+      f('listingShowStats', 'bool', 'إظهار المشاهدات والتعليقات والتفاعلات', { preview: 'home' }),
+      f('listingShowDistance', 'bool', 'إظهار المسافة عن المستخدم', { preview: 'home' }),
+    ],
+  },
+  {
     id: 'profile',
     title: 'الملف الشخصي',
     icon: 'account_circle',
