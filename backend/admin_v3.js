@@ -252,7 +252,7 @@ function sanitizeAppPermissions(b, cur) {
 // ─────────────────────────── المسارات ───────────────────────────
 function registerAdminV3Routes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, keys } = deps;
-  const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth } = adminApi;
+  const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth, forbidden } = adminApi;
 
   const ensure = () => {
     store.mediaLibrary = store.mediaLibrary && typeof store.mediaLibrary === 'object' ? store.mediaLibrary : {};
@@ -268,7 +268,7 @@ function registerAdminV3Routes(app, deps) {
 
   const host = (req) => `https://${req.get('host')}`;
   const mediaUrl = (req, id) => `${host(req)}/api/media/${id}`;
-  const PICKER_PERMS = ['storage.view', 'storage.manage', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage'];
+  const PICKER_PERMS = ['storage.view', 'storage.manage', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
 
   /** أماكن استخدام الملف (المظهر، المحتوى، الإشعارات المنبثقة، الخلفيات...). */
   function usageOf(id) {
@@ -313,7 +313,8 @@ function registerAdminV3Routes(app, deps) {
 
   app.post(
     '/api/admin/library',
-    requirePerm(...PICKER_PERMS),
+    // عرض المخزن لا يكفي للرفع إليه.
+    requirePerm(...PICKER_PERMS.filter((p) => p !== 'storage.view')),
     express.raw({ type: () => true, limit: 30 * 1024 * 1024 }),
     async (req, res, next) => {
       try {
@@ -436,9 +437,22 @@ function registerAdminV3Routes(app, deps) {
     notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl });
     p.inboxSentAt = iso();
   };
+  /** فحص يعتمد على البيانات: المستخدم المستهدف موجود، والوصول لصندوق الجميع بصلاحيته. */
+  function popupDenied(req, res, v, delivers) {
+    if (v.audience.who === 'user' && !store.users[v.audience.userId]) {
+      res.status(400).json({ error: 'المستخدم المستهدف غير موجود.', code: 'INVALID_INPUT' });
+      return true;
+    }
+    if (delivers && v.status === 'active' && v.delivery.inbox && ['all', 'users'].includes(v.audience.who) && !hasPerm(req.admin, 'notifications.broadcast')) {
+      forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
+      return true;
+    }
+    return false;
+  }
   app.post('/api/admin/popups', requirePerm('popups.manage'), (req, res) => {
     const r = sanitizePopup(req.body || {});
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
+    if (popupDenied(req, res, r.value, true)) return;
     const p = { id: 'pp' + crypto.randomBytes(6).toString('hex'), ...r.value, createdAt: iso(), updatedAt: iso(), by: req.admin.name || req.admin.username };
     store.popups.push(p);
     if (store.popups.length > 200) store.popups.splice(0, store.popups.length - 200);
@@ -453,6 +467,7 @@ function registerAdminV3Routes(app, deps) {
     const r = sanitizePopup({ ...p, ...(req.body || {}) }, p);
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
     const wasActive = p.status === 'active';
+    if (popupDenied(req, res, r.value, !wasActive && !p.inboxSentAt)) return;
     Object.assign(p, r.value, { updatedAt: iso() });
     // نسخة جديدة: يظهر مجدداً لمن رآه سابقاً (إن طُلب).
     if ((req.body || {}).resend === true) p.revision = (Number(p.revision) || 0) + 1;

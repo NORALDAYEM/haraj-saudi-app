@@ -27,7 +27,7 @@ const APP_STATUS = { new: 'جديد', shortlisted: 'قائمة مختصرة', ac
 const JOB_KINDS = { offer: 'وظيفة شاغرة', seeker: 'باحث عن عمل' };
 
 function registerJobRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, isVerified } = deps;
+  const { store, saveStore, requireAppKey, adminApi, isVerified, control, mediaLinks } = deps;
   const { requireUser, optionalUser, notify, requirePerm, audit, spend, ledgerFor, moderatorPermissions } = adminApi;
   // optionalUser دالة تعيد المستخدم (أو null) وليست وسيطاً، فنغلّفها.
   const viewerOf = (req, _res, next) => {
@@ -106,7 +106,7 @@ function registerJobRoutes(app, deps) {
       featured: isFeatured(j),
       featuredUntil: j.featuredUntil || null,
       bumpedAt: j.bumpedAt || j.createdAt,
-      cv: cv && (cv.public || mine) ? cvView(cv, false) : null,
+      cv: cv && (cv.public || mine) ? (viewerId ? signed(cvView(cv, false)) : cvView(cv, false)) : null,
       createdAt: j.createdAt,
       expiresAt: j.expiresAt || null,
       views: j.views || 0,
@@ -351,7 +351,7 @@ function registerJobRoutes(app, deps) {
     const b = req.body || {};
     const message = str(b.message, 1500);
     if (message.length < 10) return res.status(400).json({ error: 'اكتب نبذة عنك وسبب تقديمك (10 أحرف على الأقل).', code: 'INVALID_INPUT' });
-    const cv = str(b.cvUrl, 300);
+    const cv = bareUrl(b.cvUrl);
     // السيرة المختارة (أو الافتراضية) تُرفق بنسخة ثابتة وقت التقديم.
     const mine = cvsOf(uid);
     const chosen = mine.find((c) => c.id === str(b.cvId, 40)) || (b.cvId === undefined ? mine.find((c) => c.isDefault) : null);
@@ -406,8 +406,8 @@ function registerJobRoutes(app, deps) {
           message: a.message,
           experience: a.experience,
           experienceLabel: EXPERIENCE[a.experience],
-          cvUrl: a.cvUrl,
-          cv: a.cv || null,
+          cvUrl: mediaLinks.sign(a.cvUrl),
+          cv: signed(a.cv || null),
           createdAt: a.createdAt,
           applicant: { id: a.userId, name: u.name || 'متقدم', avatarUrl: u.avatarUrl || '', phone: u.phone || '', verified: isVerified ? isVerified(a.userId) : false },
         };
@@ -439,6 +439,9 @@ function registerJobRoutes(app, deps) {
     return Array.isArray(list) ? list : [];
   }
   const MEDIA = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
+  // الروابط تُحفظ بلا توقيع وتُوقَّع عند الإرسال؛ التطبيق يعيد الرابط الموقّع كما وصله عند الحفظ.
+  const bareUrl = (v) => (typeof v === 'string' ? str(v.split('?')[0], 300) : '');
+  const signed = (v) => (v && v.fileUrl ? { ...v, fileUrl: mediaLinks.sign(v.fileUrl) } : v);
   function sanitizeCv(b, current = {}) {
     const list = (v, n, len = 80) => (Array.isArray(v) ? v : []).map((x) => str(x, len)).filter(Boolean).slice(0, n);
     const items = (v, n, fields) =>
@@ -462,7 +465,7 @@ function registerJobRoutes(app, deps) {
       education: items(b.education, 8, [['degree', 80], ['school', 100], ['year', 10]]),
       jobsHistory: items(b.jobsHistory, 12, [['title', 80], ['company', 80], ['from', 20], ['to', 20], ['description', 400]]),
       expectedSalary: Math.max(0, Math.round(Number(b.expectedSalary) || 0)),
-      fileUrl: MEDIA.test(str(b.fileUrl, 300)) ? str(b.fileUrl, 300) : '',
+      fileUrl: MEDIA.test(bareUrl(b.fileUrl)) ? bareUrl(b.fileUrl) : '',
       photoUrl: MEDIA.test(str(b.photoUrl, 300)) ? str(b.photoUrl, 300) : '',
       public: b.public === true,
       showPhone: b.showPhone === true,
@@ -504,7 +507,7 @@ function registerJobRoutes(app, deps) {
   }
 
   app.get('/api/me/cvs', requireAppKey, requireUser, (req, res) => {
-    res.json({ ok: true, max: Number(cfg().maxCvsPerUser) || 5, cvs: cvsOf(req.user.userId).map((c) => cvView(c, true)) });
+    res.json({ ok: true, max: Number(cfg().maxCvsPerUser) || 5, cvs: cvsOf(req.user.userId).map((c) => signed(cvView(c, true))) });
   });
 
   app.post('/api/me/cvs', requireAppKey, requireUser, (req, res) => {
@@ -520,7 +523,7 @@ function registerJobRoutes(app, deps) {
     if (c.public) list.forEach((x) => (x.public = false));
     store.cvs[uid] = [...list, c];
     saveStore(store);
-    res.status(201).json({ ok: true, cv: cvView(c, true) });
+    res.status(201).json({ ok: true, cv: signed(cvView(c, true)) });
   });
 
   app.patch('/api/me/cvs/:id', requireAppKey, requireUser, (req, res) => {
@@ -540,7 +543,7 @@ function registerJobRoutes(app, deps) {
     if (c.public) list.forEach((x) => x !== c && (x.public = false));
     c.updatedAt = iso();
     saveStore(store);
-    res.json({ ok: true, cv: cvView(c, true) });
+    res.json({ ok: true, cv: signed(cvView(c, true)) });
   });
 
   app.delete('/api/me/cvs/:id', requireAppKey, requireUser, (req, res) => {
@@ -581,7 +584,7 @@ function registerJobRoutes(app, deps) {
     if (q) list = list.filter((c) => `${c.fullName} ${c.headline} ${c.summary} ${(c.skills || []).join(' ')} ${c.city}`.toLowerCase().includes(q));
     list.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     const size = 30;
-    res.json({ ok: true, total: list.length, hasMore: list.length > (page + 1) * size, candidates: list.slice(page * size, (page + 1) * size).map((c) => cvView(c)) });
+    res.json({ ok: true, total: list.length, hasMore: list.length > (page + 1) * size, candidates: list.slice(page * size, (page + 1) * size).map((c) => (req.viewerId ? signed(cvView(c)) : cvView(c))) });
   });
 
   app.get('/api/candidates/:id', requireAppKey, viewerOf, (req, res) => {
@@ -591,7 +594,7 @@ function registerJobRoutes(app, deps) {
       const c = (Array.isArray(cvs) ? cvs : []).find((x) => x.id === id);
       if (c) {
         if (!c.public || isBlocked(store, req.viewerId, c.userId)) break;
-        return res.json({ ok: true, candidate: cvView(c, true, req.viewerId) });
+        return res.json({ ok: true, candidate: req.viewerId ? signed(cvView(c, true, req.viewerId)) : cvView(c, true) });
       }
     }
     return res.status(404).json({ error: 'هذه السيرة لم تعد متاحة.', code: 'NOT_FOUND' });
@@ -612,9 +615,10 @@ function registerJobRoutes(app, deps) {
     }
     const today = new Date().toISOString().slice(0, 10);
     const sent = store.jobInvites.filter((x) => x.from === me && String(x.at).startsWith(today)).length;
-    if (sent >= 30) return res.status(429).json({ error: 'وصلت للحد اليومي من الدعوات.', code: 'LIMIT' });
-    if (store.jobInvites.some((x) => x.from === me && x.to === c.userId && Date.now() - Date.parse(x.at) < 7 * 86400000)) {
-      return res.status(409).json({ error: 'سبق أن دعوت هذا المرشح خلال الأسبوع.', code: 'ALREADY_INVITED' });
+    if (sent >= control.get('jobs.invitesPerDay')) return res.status(429).json({ error: 'وصلت للحد اليومي من الدعوات.', code: 'LIMIT' });
+    const reinviteDays = control.get('jobs.reinviteDays');
+    if (store.jobInvites.some((x) => x.from === me && x.to === c.userId && Date.now() - Date.parse(x.at) < reinviteDays * 86400000)) {
+      return res.status(409).json({ error: reinviteDays === 7 ? 'سبق أن دعوت هذا المرشح خلال الأسبوع.' : `سبق أن دعوت هذا المرشح خلال ${reinviteDays} يوم.`, code: 'ALREADY_INVITED' });
     }
     const job = str(req.body && req.body.jobId, 40);
     const j = job ? J[job] : null;
@@ -635,7 +639,7 @@ function registerJobRoutes(app, deps) {
 
   // ── الإدارة ──
   // ── السير الذاتية في الإدارة: عرض العامة منها وإخفاء المخالفة عن أصحاب العمل ──
-  app.get('/api/admin/cvs', requirePerm('jobs.manage'), (req, res) => {
+  app.get('/api/admin/cvs', requirePerm('cvs.view'), (req, res) => {
     const q = str(req.query.q, 60).toLowerCase();
     let list = [];
     let total = 0;
@@ -643,7 +647,7 @@ function registerJobRoutes(app, deps) {
       for (const c of Array.isArray(cvs) ? cvs : []) {
         total += 1;
         if (req.query.public === '1' && !c.public) continue;
-        list.push({ ...cvView(c, true), userName: ((store.users || {})[uid] || {}).name || '' });
+        list.push({ ...signed(cvView(c, true)), userName: ((store.users || {})[uid] || {}).name || '' });
       }
     }
     if (q) list = list.filter((c) => `${c.fullName} ${c.headline} ${c.city} ${(c.skills || []).join(' ')}`.toLowerCase().includes(q));
@@ -661,7 +665,7 @@ function registerJobRoutes(app, deps) {
       audit(req, 'cv.hide', { id, userId: uid });
       notify({ title: 'تم إخفاء سيرتك الذاتية', body: 'أخفى فريق الإشراف سيرتك عن أصحاب العمل. راجعها ثم أظهرها من جديد.', audience: uid, kind: 'jobs', ref: id });
       saveStore(store);
-      return res.json({ ok: true, cv: cvView(c, true) });
+      return res.json({ ok: true, cv: signed(cvView(c, true)) });
     }
     return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
   });
@@ -695,7 +699,10 @@ function registerJobRoutes(app, deps) {
     const j = J[str(req.params.id, 40)];
     if (!j || j.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
-    if (['active', 'hidden', 'closed', 'deleted'].includes(b.status)) j.status = b.status;
+    if (b.status !== undefined && !['active', 'hidden', 'closed', 'deleted'].includes(b.status)) {
+      return res.status(400).json({ error: 'حالة الوظيفة غير صحيحة.', code: 'INVALID_INPUT' });
+    }
+    if (b.status !== undefined) j.status = b.status;
     if (typeof b.featured === 'boolean') j.featured = b.featured;
     j.updatedAt = iso();
     if (b.status === 'hidden') {

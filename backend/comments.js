@@ -14,10 +14,9 @@ const MODE_LABELS = {
   followers: 'متابعيني فقط',
   off: 'التعليقات مغلقة',
 };
-const MAX_PER_MINUTE = 6;
 
 function registerCommentRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, isVerified, badges } = deps;
+  const { store, saveStore, requireAppKey, adminApi, isVerified, badges, control } = deps;
   const { requireUser, optionalUser, notify, requirePerm, audit } = adminApi;
   store.comments = store.comments && typeof store.comments === 'object' ? store.comments : {};
 
@@ -155,7 +154,7 @@ function registerCommentRoutes(app, deps) {
     const text = str(req.body && req.body.text, 1000).trim();
     if (text.length < 1) return res.status(400).json({ error: 'Write a comment.', code: 'INVALID_INPUT' });
     const recent = all().filter((c) => c.userId === me && Date.now() - Date.parse(c.createdAt) < 60000).length;
-    if (recent >= MAX_PER_MINUTE) return res.status(429).json({ error: 'Slow down.', code: 'RATE_LIMITED' });
+    if (recent >= control.get('comments.perMinute')) return res.status(429).json({ error: 'Slow down.', code: 'RATE_LIMITED' });
     let parent = null;
     const parentId = str(req.body && req.body.parentId, 40);
     if (parentId) {

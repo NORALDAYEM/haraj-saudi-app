@@ -28,7 +28,7 @@ function hiddenFor(store, uid) {
 
 const BLOCKED_ERROR = { error: 'لا يمكن التواصل مع هذا المستخدم.', code: 'BLOCKED' };
 
-function registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi }) {
+function registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control }) {
   const { requireUser } = adminApi;
   const ensure = () => {
     store.blocks = store.blocks && typeof store.blocks === 'object' ? store.blocks : {};
@@ -57,7 +57,7 @@ function registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi })
     if (target === me) return res.status(400).json({ error: 'لا يمكنك حظر نفسك.', code: 'INVALID_INPUT' });
     if (!(store.users || {})[target]) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const list = listOf(store, me);
-    if (list.length >= 1000) return res.status(429).json({ error: 'وصلت للحد الأقصى من المحظورين.', code: 'LIMIT' });
+    if (list.length >= control.get('blocks.max')) return res.status(429).json({ error: 'وصلت للحد الأقصى من المحظورين.', code: 'LIMIT' });
     store.blocks[me] = [...new Set([...list, target])];
     cutTies(me, target);
     saveStore(store);

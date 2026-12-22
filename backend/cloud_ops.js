@@ -120,6 +120,7 @@ function registerCloudRoutes(app, { storage, adminApi, ops }) {
   app.post('/api/admin/storage/migrate', requirePerm('storage.manage'), async (req, res) => {
     if (!storage.objectStore()) return notConfigured(res);
     const started = await ops.startMigration();
+    adminApi.audit(req, 'storage.migrate', { started });
     res.json({ ok: true, started, migration: { ...ops.state } });
   });
 
@@ -127,6 +128,7 @@ function registerCloudRoutes(app, { storage, adminApi, ops }) {
     if (!storage.objectStore()) return notConfigured(res);
     try {
       const r = await ops.backupNow();
+      adminApi.audit(req, 'storage.backup', {});
       res.json({ ok: true, backup: r });
     } catch (e) {
       res.status(502).json({ error: `فشل النسخ الاحتياطي: ${String((e && (e.name || e.message)) || e).slice(0, 120)}`, code: 'BACKUP_FAILED' });

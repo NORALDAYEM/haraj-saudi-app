@@ -35,6 +35,8 @@ const { registerSharePages } = require('./share_pages');
 const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
 const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
+const { createControl } = require('./control');
+const { DEFS, ORDERED, validate } = require('./control_schema');
 
 const PORT = Number(process.env.PORT) || 3000;
 // مفاتيح PayPal تُقرأ عند كل طلب: من Render أو من صفحة المفاتيح في تطبيق الإدارة.
@@ -182,6 +184,7 @@ function saveStore(data) {
 }
 
 const store = loadStore();
+const control = createControl({ store, saveStore, events });
 
 const app = express();
 app.set('trust proxy', 1);
@@ -249,6 +252,21 @@ const apiLimiter = rateLimit({
 
 app.use('/api/', apiLimiter);
 
+/**
+ * وضع الصيانة يُفرض هنا لا في التطبيق فقط. يبقى متاحاً ما يحتاجه الخروج منه: الإعدادات والدخول والإدارة
+ * والصور، والدفع حتى لا تضيع عملية بدأها المستخدم قبل الصيانة.
+ */
+const MAINTENANCE_OPEN = /^\/(config$|admin\/|auth\/|paypal\/|media\/|images\/|telemetry$)/;
+app.use('/api/', (req, res, next) => {
+  if (store.appConfig.maintenanceMode !== true || MAINTENANCE_OPEN.test(req.path)) return next();
+  const user = adminApi.optionalUser(req);
+  if (user && adminApi.moderatorPermissions(user).length) return next();
+  return res.status(503).json({
+    error: store.appConfig.maintenanceMessage || 'التطبيق تحت الصيانة الآن. نعود إليكم قريباً.',
+    code: 'MAINTENANCE',
+  });
+});
+
 // واجهات الإدارة وطلبات المستخدمين (admin.js). الدوال المستخدمة معرّفة لاحقاً في هذا الملف.
 const adminApi = registerAdminAndRequestRoutes(app, {
   store,
@@ -261,32 +279,53 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   paypalMode: paypalModeNow,
   keys,
   storage,
+  control,
 });
+control.register(app, adminApi);
 const marketplace = registerMarketplaceRoutes(app, {
   store,
   saveStore,
   requireAppKey,
   adminApi,
+  control,
   kycSecret: () => SESSION_SECRET,
 });
-registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi });
+registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 // الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
 storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
-const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi });
-const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi });
+const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
+const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi });
-registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges });
-registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
+registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges, control });
+// روابط السير الذاتية تُفتح في متصفح الجوال بلا ترويسة دخول، فتُوقّع لمدة قصيرة لمن يحق له رؤيتها.
+const MEDIA_LINK_MS = 2 * 60 * 60 * 1000;
+const mediaSig = (id, exp) => crypto.createHmac('sha256', SESSION_SECRET).update(`media|${id}|${exp}`).digest('base64url');
+const mediaLinks = {
+  sign(url) {
+    const m = /^https:\/\/[^/\s]+\/api\/media\/([a-f0-9]{32})$/.exec(String(url || ''));
+    if (!m) return url;
+    const exp = Date.now() + MEDIA_LINK_MS;
+    return `${url}?exp=${exp}&sig=${mediaSig(m[1], exp)}`;
+  },
+  valid(id, query) {
+    const exp = Number(query && query.exp);
+    const sig = query && query.sig;
+    return typeof sig === 'string' && sig !== '' && exp > Date.now() && safeEqual(sig, mediaSig(id, exp));
+  },
+};
+registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, control, mediaLinks });
 registerMessageRoutes(app, { store, saveStore, adminApi });
-registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi });
+registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 registerSharePages(app, { store });
-registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi });
+registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
 const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys });
 // تغيير رقم جوال مستخدم من الإدارة (حساس: صلاحية خاصة وتأكيد كلمة المرور). المعرّف لا يتغير.
 app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdit'), adminApi.requireReauth, (req, res) => {
   const user = store.users[String(req.params.userId || '').slice(0, 64)];
   if (!user) return res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });
+  const deny = adminApi.canManage(req.admin, user);
+  if (deny) return adminApi.forbidden(res, deny);
   const normalized = normalizePhone(req.body && req.body.phone, req.body && req.body.country);
   if (!normalized) return res.status(400).json({ error: 'رقم الجوال غير صحيح.', code: 'INVALID_PHONE' });
   const { e164, country } = normalized;
@@ -302,6 +341,8 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
   user.phone = e164;
   user.country = country;
   user.phoneChangedAt = new Date().toISOString();
+  // الرقم قد يكون انتقل لشخص آخر، فتنتهي الجلسات القديمة كلها.
+  adminApi.endSessions(user);
   adminApi.audit(req, 'user.phone', { userId: user.userId, from: old ? `…${String(old).slice(-4)}` : '', to: `…${e164.slice(-4)}` });
   saveStore(store);
   res.json({ ok: true, phone: e164, country });
@@ -318,6 +359,8 @@ registerSocialRoutes(app, {
   saveStore,
   requireAppKey,
   adminApi,
+  control,
+  mediaLinks,
   storage,
   isVerified: marketplace.isVerified,
 });
@@ -534,18 +577,22 @@ app.get('/api/config', requireAppKey, (req, res) => {
     content: store.content,
     messages: publicMessages(store),
     ...adminV3.publicConfig(),
+    control: control.publicControl(),
   });
 });
 
-app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) => {
+app.put('/api/admin/config', adminApi.requirePerm('pricing.edit'), (req, res) => {
   try {
     const body = req.body || {};
+    // يُفحص كل شيء قبل أي كتابة: إما يُحفظ الطلب كاملاً أو لا يُحفظ منه شيء.
+    let nextPackages = store.packages;
+    let nextRules = store.pricingRules;
 
     if (body.packages !== undefined) {
       if (typeof body.packages !== 'object' || body.packages === null || Array.isArray(body.packages)) {
         return res.status(400).json({ error: 'packages must be an object keyed by coin amount.', code: 'INVALID_CONFIG' });
       }
-      const nextPackages = {};
+      nextPackages = {};
       for (const [key, pkg] of Object.entries(body.packages)) {
         const coins = sanitizePositiveInt(pkg && pkg.coins !== undefined ? pkg.coins : key, 1, 1000000);
         const amount = sanitizeAmount(pkg && pkg.amount);
@@ -561,44 +608,43 @@ app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) =
       if (Object.keys(nextPackages).length === 0) {
         return res.status(400).json({ error: 'At least one coin package is required.', code: 'INVALID_CONFIG' });
       }
-      store.packages = nextPackages;
     }
 
     if (body.pricingRules !== undefined) {
       if (typeof body.pricingRules !== 'object' || body.pricingRules === null || Array.isArray(body.pricingRules)) {
         return res.status(400).json({ error: 'pricingRules must be an object.', code: 'INVALID_CONFIG' });
       }
-      const nextRules = { ...store.pricingRules };
-      const fields = [
-        ['auctionEntryFeeCoins', 0, 100000],
-        ['standardAdCostCoins', 0, 100000],
-        ['featuredAdCostCoins', 0, 100000],
-        ['adDurationDays', 1, 365],
-        ['featuredDurationDays', 1, 365],
-        ['bumpCostCoins', 0, 100000],
-        ['seekerPostCostCoins', 0, 100000],
-        ['jobFeatureCostCoins', 0, 100000],
-        ['jobFeatureDays', 1, 365],
-        ['jobBumpCostCoins', 0, 100000],
-        ['nameChangeCostCoins', 0, 100000],
-        ['chatMediaCostCoins', 0, 100000],
-        ['coinPriceHalalas', 0, 100000],
-        ['customMinCoins', 1, 1000000],
-        ['customMaxCoins', 1, 1000000],
-      ];
-      for (const [field, min, max] of fields) {
-        if (body.pricingRules[field] !== undefined) {
-          const valid = sanitizePositiveInt(body.pricingRules[field], min, max);
-          if (valid === null) {
-            return res.status(400).json({ error: `Invalid value for pricingRules.${field}.`, code: 'INVALID_CONFIG' });
-          }
-          nextRules[field] = valid;
-        }
+      nextRules = { ...store.pricingRules };
+      for (const def of DEFS) {
+        if (!def.key.startsWith('pricingRules.')) continue;
+        const field = def.key.slice('pricingRules.'.length);
+        const raw = body.pricingRules[field];
+        if (raw === undefined) continue;
+        // الإدارة القديمة قد ترسل الرقم نصاً؛ الفارغ وnull يُرفضان ولا يصيران صفراً.
+        const v = validate(def, typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw);
+        if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_CONFIG', key: field });
+        nextRules[field] = v.value;
       }
-      store.pricingRules = nextRules;
+      for (const [low, high, error] of ORDERED) {
+        if (!low.startsWith('pricingRules.')) continue;
+        if (nextRules[low.slice(13)] > nextRules[high.slice(13)]) return res.status(400).json({ error, code: 'INVALID_CONFIG' });
+      }
     }
 
-    saveStore(store);
+    const packagesChanged = JSON.stringify(nextPackages) !== JSON.stringify(store.packages);
+    const rules = Object.keys(nextRules).filter((k) => nextRules[k] !== store.pricingRules[k]);
+    if (packagesChanged || rules.length) {
+      if (!adminApi.reauthOk(req)) return adminApi.requireReauth(req, res);
+      const before = control.snapshot();
+      store.packages = nextPackages;
+      store.pricingRules = nextRules;
+      control.recordDiff(req, before);
+      adminApi.audit(req, 'pricing.update', {
+        ...Object.fromEntries(rules.map((k) => [k, nextRules[k]])),
+        ...(packagesChanged ? { packages: Object.values(nextPackages).map((p) => `${p.coins}=${p.amount}`) } : {}),
+      });
+      saveStore(store);
+    }
 
     return res.json({
       ok: true,
@@ -618,6 +664,11 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
         error: 'PayPal credentials are not configured on the server.',
         code: 'PAYPAL_NOT_CONFIGURED',
       });
+    }
+
+    // الإيقاف يمنع بدء دفع جديد فقط؛ التأكيد وإشعارات PayPal تبقى حتى لا تضيع عملية بدأت.
+    if (store.appConfig.enablePayPal === false) {
+      return res.status(403).json({ error: 'الشحن متوقف مؤقتاً.', code: 'FEATURE_DISABLED' });
     }
 
     const requestedCoins = Number(req.body && req.body.coins);
@@ -1018,7 +1069,12 @@ app.post('/api/paypal/webhook', async (req, res) => {
         const coins = orderMeta ? orderMeta.coins : parsedCustom.coins;
         const userId = orderMeta ? orderMeta.userId : parsedCustom.userId;
 
-        if (currency === 'USD' && amount && coins > 0) {
+        // المبلغ المدفوع يجب أن يطابق الطلب المسجل، أو الباقة إن لم يعد الطلب محفوظاً.
+        const expected = orderMeta && orderMeta.amount ? orderMeta : store.packages[coins];
+        const paidInFull = Boolean(expected) && currency === 'USD' && Number(amount) === Number(expected.amount);
+        if (coins > 0 && amount && !paidInFull) console.error('webhook amount mismatch, not credited:', relatedOrderId);
+
+        if (paidInFull && amount && coins > 0) {
           store.capturedOrders[relatedOrderId] = {
             orderId: relatedOrderId,
             captureId,
@@ -1081,10 +1137,6 @@ app.post('/api/paypal/webhook', async (req, res) => {
 // الإرسال الحقيقي عبر Twilio Verify. الوضع التجريبي (OTP_DEV_MODE=true) يعمل فقط
 // إذا لم تُضبط مفاتيح Twilio، ويُرجع الرمز في الرد لأغراض الاختبار فقط.
 
-const OTP_RESEND_SECONDS = 60;
-const OTP_MAX_SENDS_PER_HOUR = 5;
-const OTP_MAX_ATTEMPTS = 5;
-const OTP_TTL_SECONDS = 600;
 const NON_SMS_TYPES = new Set([
   'FIXED_LINE',
   'TOLL_FREE',
@@ -1234,6 +1286,30 @@ function signToken(payload) {
   return `${body}.${sig}`;
 }
 
+/** رمز دخول المستخدم: يحمل نسخة جلساته ومعرّفاً خاصاً بهذه الجلسة. */
+function userToken(user, extra = {}) {
+  const now = Date.now();
+  return signToken({
+    uid: user.userId,
+    phone: user.phone,
+    ...extra,
+    sv: Number(user.sessionVersion) || 0,
+    sid: crypto.randomBytes(8).toString('hex'),
+    iat: now,
+    exp: now + control.get('session.userDays') * 24 * 60 * 60 * 1000,
+  });
+}
+const sessionKeyOf = (payload) => `${payload.sid || ''}:${payload.iat || 0}`;
+
+/** هل ما زالت جلسة المستخدم سارية؟ الرموز القديمة بلا نسخة تُعد صفراً فلا يخرج أحد عند التحديث. */
+function sessionAlive(payload) {
+  const user = store.users[payload.uid];
+  // المحظور يمر ليرى رسالة الحظر من كل مسار (USER_BANNED) بدل «انتهت الجلسة».
+  if (!user || user.banned) return true;
+  if ((Number(payload.sv) || 0) === (Number(user.sessionVersion) || 0)) return true;
+  return Array.isArray(user.keptSessions) && user.keptSessions.includes(sessionKeyOf(payload));
+}
+
 function verifyToken(token) {
   if (typeof token !== 'string' || !token.includes('.')) return null;
   const [body, sig] = token.split('.');
@@ -1242,6 +1318,7 @@ function verifyToken(token) {
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (!payload.exp || Date.now() > payload.exp) return null;
+    if (payload.uid && !sessionAlive(payload)) return null;
     return payload;
   } catch (_) {
     return null;
@@ -1319,18 +1396,20 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
       if (registered) return res.status(409).json({ error: 'This number is used by another account.', code: 'PHONE_IN_USE' });
     }
     const now = Date.now();
+    const resendSec = control.get('otp.resendSec');
+    const ttlSec = control.get('otp.ttlSec');
     const state = otpState.get(e164) || { sends: [], attempts: 0 };
     state.sends = state.sends.filter((t) => now - t < 60 * 60 * 1000);
     const last = state.sends[state.sends.length - 1];
-    if (last && now - last < OTP_RESEND_SECONDS * 1000) {
-      const retryAfter = Math.ceil((OTP_RESEND_SECONDS * 1000 - (now - last)) / 1000);
+    if (last && now - last < resendSec * 1000) {
+      const retryAfter = Math.ceil((resendSec * 1000 - (now - last)) / 1000);
       return res.status(429).json({
         error: 'Please wait before requesting a new code.',
         code: 'OTP_COOLDOWN',
         retryAfterSec: retryAfter,
       });
     }
-    if (state.sends.length >= OTP_MAX_SENDS_PER_HOUR) {
+    if (state.sends.length >= control.get('otp.sendsPerHour')) {
       return res.status(429).json({
         error: 'Too many codes requested for this number.',
         code: 'OTP_TOO_MANY_SENDS',
@@ -1359,7 +1438,7 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
     } else {
       // رمز يولّده السيرفر نفسه (textbee أو الوضع التجريبي)
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-      const smsText = `رمز التحقق في حراج السعودية: ${code}\nلا تشاركه مع أحد. صالح 10 دقائق.`;
+      const smsText = `رمز التحقق في حراج السعودية: ${code}\nلا تشاركه مع أحد. صالح ${minutesText(ttlSec)}.`;
       if (provider === 'infobip') {
         await sendInfobipSms(e164, smsText);
       } else if (provider === 'textbee') {
@@ -1369,7 +1448,7 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
         console.log(`[OTP_DEV_MODE] code for ${e164}: ${code}`);
       }
       state.devCode = code;
-      state.devExpiresAt = now + OTP_TTL_SECONDS * 1000;
+      state.devExpiresAt = now + ttlSec * 1000;
     }
     state.sends.push(now);
     state.attempts = 0;
@@ -1380,8 +1459,8 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
       phone: e164,
       country,
       channel: 'sms',
-      resendAfterSec: OTP_RESEND_SECONDS,
-      expiresInSec: OTP_TTL_SECONDS,
+      resendAfterSec: resendSec,
+      expiresInSec: ttlSec,
     };
     if (provider === 'dev') {
       body.devMode = true;
@@ -1394,6 +1473,11 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
 });
 
 
+const minutesText = (sec) => {
+  const m = Math.floor(sec / 60);
+  return m === 2 ? 'دقيقتين' : `${m} دقائق`;
+};
+
 function mkFail(status, body) {
   return { status, body };
 }
@@ -1404,7 +1488,7 @@ async function checkOtpCode(provider, e164, code) {
     if (!state || state.sends.length === 0) {
       return mkFail(400, { error: 'No code was requested for this number.', code: 'OTP_EXPIRED' });
     }
-    if (state.attempts >= OTP_MAX_ATTEMPTS) {
+    if (state.attempts >= control.get('otp.maxAttempts')) {
       return mkFail(429, { error: 'Too many wrong attempts.', code: 'OTP_TOO_MANY_ATTEMPTS' });
     }
     state.attempts += 1;
@@ -1434,7 +1518,7 @@ async function checkOtpCode(provider, e164, code) {
       return mkFail(400, {
         error: 'Incorrect code.',
         code: 'OTP_INVALID',
-        attemptsLeft: Math.max(0, OTP_MAX_ATTEMPTS - state.attempts),
+        attemptsLeft: Math.max(0, control.get('otp.maxAttempts') - state.attempts),
       });
     }
 
@@ -1485,13 +1569,7 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
     };
     if (!existing.createdAt) adminApi.welcomeBonus(userId);
     saveStore(store);
-    const token = signToken({
-      uid: userId,
-      phone: e164,
-      otp: true,
-      iat: Date.now(),
-      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
-    });
+    const token = userToken(store.users[userId], { otp: true });
     const u = store.users[userId];
     return res.json({
       ok: true,
@@ -1540,13 +1618,7 @@ app.post('/api/me/phone', otpLimiter, requireAppKey, async (req, res) => {
     user.country = country;
     user.phoneChangedAt = new Date().toISOString();
     saveStore(store);
-    const token = signToken({
-      uid: user.userId,
-      phone: e164,
-      otp: true,
-      iat: Date.now(),
-      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
-    });
+    const token = userToken(user, { otp: true });
     return res.json({ ok: true, phone: e164, country, token, user: publicUserRecord(user) });
   } catch (err) {
     return sendError(res, err, 'Unable to change phone number.');
@@ -1611,10 +1683,17 @@ app.post('/api/auth/password', requireAppKey, (req, res) => {
   if (has && !viaFreshOtp && !(typeof current === 'string' && checkPassword(current, user.pw))) {
     return res.status(403).json({ error: 'Current password is incorrect.', code: 'WRONG_PASSWORD' });
   }
+  // المشرف يدخل تطبيق الإدارة بكلمة المرور هذه، فلا تُعيَّن أول مرة من جلسة قديمة قد تكون مسروقة.
+  if (!has && !viaFreshOtp && adminApi.moderatorOf(user)) {
+    return res.status(403).json({ error: 'لحماية حساب الإشراف: سجّل الدخول برمز SMS ثم عيّن كلمة المرور خلال 15 دقيقة.', code: 'OTP_REQUIRED' });
+  }
   user.pw = hashPassword(next);
   user.pwUpdatedAt = new Date().toISOString();
+  // تغيير كلمة المرور يُخرج بقية الأجهزة. الجلسة الحالية تبقى: النسخ المثبتة لا تحفظ الرمز الجديد.
+  adminApi.endSessions(user);
+  user.keptSessions = [sessionKeyOf(payload)];
   saveStore(store);
-  return res.json({ ok: true, hasPassword: true });
+  return res.json({ ok: true, hasPassword: true, token: userToken(user) });
 });
 
 app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
@@ -1650,7 +1729,7 @@ app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
   passwordFailures.delete(e164);
   user.lastLoginAt = new Date().toISOString();
   saveStore(store);
-  const token = signToken({ uid: userId, phone: e164, iat: Date.now(), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+  const token = userToken(user);
   return res.json({ ok: true, verified: true, phone: e164, country, userId, token, name: user.name || '', hasPassword: true });
 });
 
@@ -1871,4 +1950,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+module.exports = { app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

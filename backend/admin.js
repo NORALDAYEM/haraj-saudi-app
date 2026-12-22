@@ -62,24 +62,44 @@ const PERMISSIONS = {
   'storage.manage': 'المخازن: رفع وتعديل وحذف الملفات',
   'keys.view': 'المفاتيح والربط: عرض الحالة فقط (بدون القيم)',
   'keys.manage': 'المفاتيح والربط: إضافة وتعديل وحذف المفاتيح (حساس)',
+  // الإصدار 4: فصل الصلاحيات المالية والحرجة والتحكم الموحد.
+  'pricing.edit': 'أسعار العملات والباقات والرسوم (حساس)',
+  'ridePricing.edit': 'تسعير المشاوير والعمولة (حساس)',
+  'app.critical': 'الإعدادات الحرجة: الصيانة والدفع والدخول والتوثيق (حساس)',
+  'limits.manage': 'حدود الاستخدام وسرعة التحديث',
+  'control.history': 'سجل تغييرات الإعدادات والتراجع عنها',
+  'control.schedule': 'جدولة تغييرات الإعدادات',
+  'control.transfer': 'تصدير واستيراد الإعدادات (حساس)',
+  'security.tune': 'ضبط الأمان: رموز التحقق ومدة الجلسات (حساس)',
+  'layout.edit': 'ترتيب وإظهار أقسام وعناصر التطبيق',
+  'options.edit': 'قوائم الاختيارات: أسباب البلاغ وحالات السلعة وغيرها',
+  'dues.settle': 'تسجيل سداد مستحقات السائقين (حساس)',
+  'ids.grant': 'منح وسحب الأرقام المميزة (حساس)',
+  'badges.grant': 'منح وسحب الشارات للمستخدمين',
+  'notifications.broadcast': 'إرسال إشعار لكل المستخدمين (حساس)',
+  'cvs.view': 'عرض السير الذاتية وملفاتها',
+  'users.sessions': 'إنهاء جلسات المستخدمين',
 };
 
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.names', 'kyc.review', 'partners.manage', 'badges.manage'],
-  'السوق والإعلانات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'jobs.manage'],
-  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'users.location'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.sessions', 'users.names', 'kyc.review', 'partners.manage', 'badges.manage', 'badges.grant'],
+  'السوق والإعلانات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'jobs.manage', 'cvs.view'],
+  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.chat', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage'],
-  'الإشعارات والرسائل': ['notifications.send', 'popups.manage', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage'],
-  'المحتوى والتصميم': ['appearance.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المال والمتاجر': ['payments.view', 'pricing.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
+  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'popups.manage', 'messages.edit'],
+  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage'],
+  'المحتوى والتصميم': ['appearance.edit', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'المخازن': ['storage.view', 'storage.manage'],
-  'الأمان والصلاحيات': ['admins.manage', 'keys.view', 'keys.manage', 'audit.view'],
+  'الأمان والصلاحيات': ['admins.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
 };
 // صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
-const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban'];
+const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
+  'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions'];
+// نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
+const PERMS_VERSION = 4;
 
 // صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
 // (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
@@ -100,12 +120,30 @@ const SPLIT_V3 = {
   'store.manage': ['ids.manage'],
   'messages.edit': ['popups.manage'],
 };
+// تقسيم الإصدار 4: من يملك القديمة يحتفظ بما كان يستطيعه فقط.
+// security.tune وcontrol.transfer وcontrol.schedule لا تُمنح ضمنياً لأحد.
+const SPLIT_V4 = {
+  'settings.edit': ['pricing.edit', 'ridePricing.edit', 'app.critical', 'limits.manage', 'control.history', 'options.edit'],
+  'features.toggle': ['app.critical'],
+  'appearance.edit': ['layout.edit'],
+  'content.edit': ['layout.edit'],
+  'partners.manage': ['dues.settle'],
+  'payments.view': ['dues.settle'],
+  'ids.manage': ['ids.grant'],
+  'badges.manage': ['badges.grant'],
+  'notifications.send': ['notifications.broadcast'],
+  // كان يصل صندوق كل المستخدمين عبر خيار «إرسال للصندوق».
+  'popups.manage': ['notifications.broadcast'],
+  'jobs.manage': ['cvs.view'],
+  'users.ban': ['users.sessions'],
+};
 function withLegacy(perms, version) {
   const list = Array.isArray(perms) ? perms : [];
   const v = Number(version) || 0;
   const out = new Set(list);
   if (v < 2) for (const p of list) for (const extra of LEGACY_IMPLIES[p] || []) out.add(extra);
   if (v < 3) for (const p of [...out]) for (const extra of SPLIT_V3[p] || []) out.add(extra);
+  if (v < 4) for (const p of [...out]) for (const extra of SPLIT_V4[p] || []) out.add(extra);
   return [...out].filter((p) => PERMISSIONS[p]);
 }
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
@@ -114,14 +152,18 @@ const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 // الإدارة العليا (المالك ومن يدير المسؤولين) تدخل من تطبيق الإدارة المنفصل فقط.
 // كل الصلاحيات قابلة للمنح والاستخدام من تطبيق المستخدمين، والحساسة منها تتطلب تأكيد كلمة المرور.
 const STAFF_PORTAL_BLOCKED = [];
-const isTopAdmin = (a) => a && (a.role === 'owner' || (Array.isArray(a.permissions) && a.permissions.includes('admins.manage')));
+const isTopAdmin = (a) => a && (a.role === 'owner' || effectivePermissions(a).includes('admins.manage'));
 // صلاحيات يمكن منحها لمستخدم عادي تمت ترقيته لمشرف.
 // كل صلاحية في تطبيق الإدارة يمكن منحها لمشرف في تطبيق المستخدمين.
 const MODERATOR_GRANTABLE = () => ALL_PERMISSIONS;
+// الأدوار المخصصة (store.roles): تُقرأ حيّة فيصل تعديل الدور لكل حامليه فوراً.
+let customRole = () => null;
 /** الصلاحيات الفعلية: المالك كل شيء، الأدوار الجاهزة من قالبها، والمخصص كما حُدد. */
 function effectivePermissions(a) {
   if (!a) return [];
   if (a.role === 'owner') return ALL_PERMISSIONS;
+  const role = a.roleId ? customRole(a.roleId) : null;
+  if (role) return cleanPermissions(role.permissions);
   if (a.role && a.role !== 'custom' && ROLE_TEMPLATES[a.role]) return ROLE_TEMPLATES[a.role].permissions;
   return withLegacy(a.permissions, a.permsVersion);
 }
@@ -129,7 +171,7 @@ const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_POR
 
 const ROLE_TEMPLATES = {
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
-  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => p !== 'admins.manage') },
+  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'security.tune'].includes(p)) },
   support: {
     label: 'دعم فني',
     permissions: [
@@ -147,11 +189,13 @@ const ROLE_TEMPLATES = {
       'users.names',
       'comments.moderate',
       'jobs.manage',
+      'cvs.view',
+      'notifications.broadcast',
     ],
   },
   finance: {
     label: 'مالية',
-    permissions: ['dashboard.view', 'users.view', 'users.phone', 'payments.view', 'coins.grant', 'coins.deduct'],
+    permissions: ['dashboard.view', 'users.view', 'users.phone', 'payments.view', 'coins.grant', 'coins.deduct', 'dues.settle'],
   },
   content: {
     label: 'محتوى وتسويق',
@@ -160,7 +204,9 @@ const ROLE_TEMPLATES = {
       'content.edit',
       'appearance.edit',
       'geo.edit',
+      'layout.edit',
       'notifications.send',
+      'notifications.broadcast',
       'listings.manage',
       'listings.feature',
       'comments.moderate',
@@ -181,6 +227,7 @@ const {
   newHandoverCode,
 } = require('./ride_pricing');
 const appearanceSchema = require('./appearance_schema');
+const { DEFS, validate } = require('./control_schema');
 const VEHICLES = RIDE_VEHICLES;
 const SCHEDULES = ['now', 'today', 'tomorrow'];
 
@@ -247,8 +294,6 @@ const DEFAULT_APP_CONFIG = {
   releaseNotes: '',
   latestVersionName: '',
 };
-
-const VIDEO_MODES = ['required', 'optional', 'off'];
 
 const DEFAULT_APPEARANCE = {
   defaultPreset: 'emerald',
@@ -427,6 +472,8 @@ const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', '
 
 // أحداث داخلية بين الوحدات (مثل: طلب شحن جديد ← تنبيه السائقين القريبين).
 const events = new (require('events').EventEmitter)();
+// كل وحدة تضيف مستمعاً واحداً عند التشغيل، فالعدد ثابت وليس تسرباً.
+events.setMaxListeners(40);
 
 function str(value, max = 200) {
   return String(value === undefined || value === null ? '' : value)
@@ -485,9 +532,48 @@ function checkPassword(password, admin) {
 /** بيانات المستخدم بدون أي أسرار (بصمة كلمة المرور). */
 function publicUserRecord(u) {
   if (!u) return u;
-  const { pw, ...rest } = u;
+  const { pw, keptSessions, sessionVersion, ...rest } = u;
   return { ...rest, hasPassword: Boolean(pw && pw.hash) };
 }
+
+const MODERATOR_PERMS = (m) => effectivePermissions({ ...m, role: 'custom' });
+
+/** سجل المستخدم كما يراه مسؤول: الهاتف والموقع والصلاحيات حسب صلاحياته هو. */
+function adminUserRecord(admin, u) {
+  if (!u) return u;
+  const can = (p) => Boolean(admin && (admin.role === 'owner' || (Array.isArray(admin.permissions) && admin.permissions.includes(p))));
+  const out = publicUserRecord(u);
+  if (!can('users.phone')) Object.assign(out, { phone: maskPhone(u.phone), phoneMasked: true });
+  if (!can('users.location')) for (const k of ['liveLocation', 'locationTrail', 'location']) delete out[k];
+  // الصلاحيات الفعلية لا المخزنة: حفظ القائمة كما وصلت لا يُسقط صلاحية مُرحَّلة.
+  if (u.moderator) out.moderator = { ...u.moderator, permissions: MODERATOR_PERMS(u.moderator), permsVersion: PERMS_VERSION };
+  return out;
+}
+
+/** قيود الحساب: تاريخ انتهاء الوصول وحدود منح العملات. يعيد { value } أو { error }. */
+function sanitizeConstraints(b) {
+  const value = {};
+  if (b.accessExpiresAt !== undefined) {
+    if (b.accessExpiresAt === null || b.accessExpiresAt === '') value.accessExpiresAt = null;
+    else {
+      const t = typeof b.accessExpiresAt === 'string' ? Date.parse(b.accessExpiresAt) : NaN;
+      if (!Number.isFinite(t) || t <= Date.now()) return { error: 'تاريخ انتهاء الوصول يجب أن يكون في المستقبل.' };
+      value.accessExpiresAt = new Date(t).toISOString();
+    }
+  }
+  if (b.limits !== undefined) {
+    const l = b.limits === null ? {} : b.limits;
+    if (!l || typeof l !== 'object' || Array.isArray(l)) return { error: 'حدود المنح غير صحيحة.' };
+    value.limits = {};
+    for (const k of ['coinsPerDay', 'coinsPerGrant']) {
+      const v = l[k] === undefined || l[k] === null ? 0 : l[k];
+      if (!Number.isInteger(v) || v < 0 || v > 1e8) return { error: 'حد المنح رقم صحيح من 0 فأكثر.' };
+      value.limits[k] = v;
+    }
+  }
+  return { value };
+}
+const accessExpired = (a) => Boolean(a && a.accessExpiresAt && Date.parse(a.accessExpiresAt) <= Date.now());
 
 /** يخفي منتصف رقم الجوال لمن لا يملك صلاحية رؤية الأرقام: +9665••••876 */
 function maskPhone(phone) {
@@ -532,6 +618,10 @@ function publicAdmin(a) {
     roleLabel: a.roleLabel || (ROLE_TEMPLATES[a.role] || ROLE_TEMPLATES.custom).label,
     // جلسات المشرفين تحمل صلاحياتها المفلترة مسبقاً.
     permissions: a.staffPortal || a.staffUser ? a.permissions : effectivePermissions(a),
+    roleId: a.roleId && customRole(a.roleId) ? a.roleId : null,
+    roleName: a.roleId && customRole(a.roleId) ? customRole(a.roleId).name : '',
+    accessExpiresAt: a.accessExpiresAt || null,
+    limits: { coinsPerDay: 0, coinsPerGrant: 0, ...(a.limits || {}) },
     active: a.active !== false,
     createdAt: a.createdAt,
     createdBy: a.createdBy || '',
@@ -541,7 +631,8 @@ function publicAdmin(a) {
 }
 
 function registerAdminAndRequestRoutes(app, deps) {
-  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode, keys } = deps;
+  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode, keys, control } = deps;
+  customRole = (id) => (store.roles && Object.prototype.hasOwnProperty.call(store.roles, id) ? store.roles[id] : null);
 
   store.appConfig = { ...DEFAULT_APP_CONFIG, ...(store.appConfig || {}) };
   store.appearance = { ...DEFAULT_APPEARANCE, ...(store.appearance || {}) };
@@ -629,7 +720,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   function moderatorOf(user) {
     const m = user && user.moderator;
     if (!m || m.active === false || user.banned) return null;
-    const permissions = withLegacy(cleanPermissions(m.permissions), m.permsVersion);
+    if (accessExpired(m)) return null;
+    const permissions = MODERATOR_PERMS(m);
     if (!permissions.length) return null;
     return {
       username: 'u:' + user.userId,
@@ -642,6 +734,9 @@ function registerAdminAndRequestRoutes(app, deps) {
       active: true,
       createdAt: m.since,
       createdBy: m.by || '',
+      roleId: m.roleId || null,
+      accessExpiresAt: m.accessExpiresAt || null,
+      limits: m.limits || {},
       staffPortal: true,
       staffUser: true,
     };
@@ -657,7 +752,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (payload && payload.role === 'admin') {
       const admin = store.admins[String(payload.username || '').toLowerCase()];
-      if (admin && admin.active !== false && (admin.tokenVersion || 1) === payload.tv) {
+      if (admin && admin.active !== false && !accessExpired(admin) && (admin.tokenVersion || 1) === payload.tv) {
         admin.lastActiveAt = new Date().toISOString();
         if (payload.sp) {
           // جلسة من تطبيق المستخدمين: صلاحيات الإشراف فقط مهما كان الدور.
@@ -705,14 +800,70 @@ function registerAdminAndRequestRoutes(app, deps) {
   const REAUTH_WINDOW_MS = 5 * 60 * 1000;
   const reauthTokens = new Map();
   const reauthFails = new Map();
-  function requireReauth(req, res, next) {
+  function reauthOk(req) {
     const payload = verifyToken(bearer(req));
-    if (payload && payload.iat && Date.now() - payload.iat < REAUTH_WINDOW_MS) return next();
-    if (req.admin && req.admin.username === 'admin-key') return next();
+    if (payload && payload.iat && Date.now() - payload.iat < REAUTH_WINDOW_MS) return true;
+    if (req.admin && req.admin.username === 'admin-key') return true;
     const t = String(req.headers['x-admin-reauth'] || '');
     const rec = t ? reauthTokens.get(t) : null;
-    if (rec && req.admin && rec.who === req.admin.username && rec.exp > Date.now()) return next();
+    return Boolean(rec && req.admin && rec.who === req.admin.username && rec.exp > Date.now());
+  }
+  function requireReauth(req, res, next) {
+    if (reauthOk(req)) return next();
     return res.status(428).json({ error: 'لحماية الحساب: أدخل كلمة المرور لتأكيد هذا الإجراء.', code: 'REAUTH_REQUIRED' });
+  }
+
+  const forbidden = (res, error, extra = {}) => res.status(403).json({ error, code: 'FORBIDDEN', ...extra });
+
+  /**
+   * هل يستطيع المسؤول تعديل حساب آخر؟ يعيد سبب الرفض أو null.
+   * غير المالك لا يعدّل نفسه، ولا من يملك صلاحية لا يملكها، ولا يمنح ما لا يملك.
+   * target: مسؤول من store.admins أو مستخدم من store.users.
+   */
+  function canManage(actor, target, nextPerms = []) {
+    if (!actor || !target) return 'غير مسموح.';
+    if (actor.role === 'owner') return null;
+    const isUser = Boolean(target.userId);
+    const same = isUser ? actor.userId === target.userId : String(actor.username).toLowerCase() === String(target.username || '').toLowerCase();
+    if (same) return 'لا يمكنك تعديل صلاحيات حسابك أو قيوده بنفسك.';
+    if (target.role === 'owner') return 'حساب المالك يعدّله المالك فقط.';
+    const current = isUser
+      ? target.moderator && target.moderator.active !== false ? MODERATOR_PERMS(target.moderator) : []
+      : effectivePermissions(target);
+    if (current.some((p) => !hasPerm(actor, p))) return 'هذا الحساب يملك صلاحيات لا تملكها.';
+    if (nextPerms.includes('admins.manage')) return 'صلاحية إدارة المسؤولين يمنحها المالك فقط.';
+    if (nextPerms.some((p) => !hasPerm(actor, p))) return 'لا يمكنك منح صلاحية لا تملكها.';
+    return null;
+  }
+
+  /** صلاحية مسؤول باسمه وقت التنفيذ (للتغييرات المجدولة). */
+  function actorCan(username, perms) {
+    const name = String(username || '');
+    if (name === 'admin-key') return Boolean(process.env.ADMIN_API_KEY);
+    const a = name.startsWith('u:') ? moderatorOf(store.users[name.slice(2)]) : store.admins[name.toLowerCase()];
+    if (!a || a.active === false || accessExpired(a)) return false;
+    const eff = { role: a.role, permissions: a.staffUser ? a.permissions : effectivePermissions(a) };
+    return [].concat(perms).some((p) => hasPerm(eff, p));
+  }
+
+  /** ينهي كل جلسات المستخدم على كل أجهزته. */
+  function endSessions(user) {
+    user.sessionVersion = (Number(user.sessionVersion) || 0) + 1;
+    user.keptSessions = [];
+  }
+
+  /** حظر أو فك حظر مستخدم بكل فحوصه. يعيد سبب الرفض أو null. */
+  function setBanned(req, user, banned, reason) {
+    if (!hasPerm(req.admin, 'users.ban')) return 'لا تملك صلاحية حظر المستخدمين.';
+    if (req.admin.staffUser && (user.userId === req.admin.userId || moderatorOf(user))) return 'المشرف لا يحظر نفسه ولا مشرفاً آخر.';
+    const deny = canManage(req.admin, user);
+    if (deny) return deny;
+    if (banned && !user.banned) endSessions(user);
+    user.banned = banned;
+    user.bannedReason = banned ? str(reason, 200) : '';
+    user.bannedAt = banned ? new Date().toISOString() : null;
+    audit(req, banned ? 'user.ban' : 'user.unban', { userId: user.userId, reason: user.bannedReason });
+    return null;
   }
 
   function requireUser(req, res, next) {
@@ -881,7 +1032,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, integrations: integrationsView() });
   });
 
-  app.put('/api/admin/integrations', requirePerm('settings.edit'), (req, res) => {
+  app.put('/api/admin/integrations', requirePerm('settings.edit', 'keys.manage'), requireReauth, (req, res) => {
     if (req.admin.role !== 'owner') {
       return res.status(403).json({ error: 'Only the owner can change integrations.', code: 'FORBIDDEN' });
     }
@@ -923,6 +1074,9 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(401).json({ error: 'Wrong username or password.', code: 'BAD_CREDENTIALS' });
     }
     loginFailures.delete(key);
+    if (accessExpired(admin)) {
+      return res.status(403).json({ error: 'انتهت مدة صلاحية هذا الحساب. تواصل مع المالك.', code: 'ADMIN_ACCESS_EXPIRED' });
+    }
     const staffPortal = req.body && req.body.portal === 'staff';
     if (staffPortal && isTopAdmin(admin)) {
       return res.status(403).json({ error: 'Top administrators sign in from the admin app only.', code: 'TOP_ADMIN_USE_ADMIN_APP' });
@@ -1028,7 +1182,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const username = str(req.body && req.body.username, 32);
     const password = String((req.body && req.body.password) || '');
-    const role = ROLE_TEMPLATES[req.body && req.body.role] ? req.body.role : 'custom';
+    const roleId = str(req.body && req.body.roleId, 40);
+    if (roleId && !customRole(roleId)) return res.status(400).json({ error: 'الدور غير موجود.', code: 'INVALID_INPUT' });
+    const role = !roleId && ROLE_TEMPLATES[req.body && req.body.role] ? req.body.role : 'custom';
+    const limitsIn = sanitizeConstraints(req.body || {});
+    if (limitsIn.error) return res.status(400).json({ error: limitsIn.error, code: 'INVALID_INPUT' });
     if (!/^[A-Za-z0-9_.\-\u0600-\u06FF]{3,32}$/.test(username)) {
       return res.status(400).json({ error: 'Username must be 3–32 letters or digits.', code: 'INVALID_INPUT' });
     }
@@ -1041,21 +1199,26 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (role === 'owner' && req.admin.role !== 'owner') {
       return res.status(403).json({ error: 'Only an owner can create owners.', code: 'FORBIDDEN' });
     }
-    const permissions =
-      role === 'custom' ? cleanPermissions(req.body.permissions) : ROLE_TEMPLATES[role].permissions;
+    const permissions = roleId
+      ? effectivePermissions({ roleId })
+      : role === 'custom' ? cleanPermissions(req.body.permissions) : ROLE_TEMPLATES[role].permissions;
+    const deny = canManage(req.admin, { username, role: 'custom', permissions: [] }, permissions);
+    if (deny) return forbidden(res, deny);
     const admin = {
       username,
       ...hashPassword(password),
       role,
       permissions,
-      permsVersion: 3,
+      permsVersion: PERMS_VERSION,
+      ...(roleId ? { roleId } : {}),
+      ...(role === 'owner' ? {} : limitsIn.value),
       active: true,
       tokenVersion: 1,
       createdAt: new Date().toISOString(),
       createdBy: req.admin.username,
     };
     store.admins[username.toLowerCase()] = admin;
-    audit(req, 'admins.create', { username, role, permissions });
+    audit(req, 'admins.create', { username, role, roleId: roleId || undefined, permissions, ...(role === 'owner' ? {} : limitsIn.value) });
     saveStore(store);
     res.json({ ok: true, admin: publicAdmin(admin) });
   });
@@ -1070,6 +1233,37 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (admin.role === 'owner' && req.admin.role !== 'owner') {
       return res.status(403).json({ error: 'Only an owner can change an owner.', code: 'FORBIDDEN' });
     }
+    // كل الفحوص قبل أي تعديل، حتى لا يبقى الحساب معدّلاً جزئياً عند الرفض.
+    const nextRole = body.role !== undefined ? body.role : admin.role;
+    const roleId = body.roleId ? str(body.roleId, 40) : '';
+    if (roleId && !customRole(roleId)) return res.status(400).json({ error: 'الدور غير موجود.', code: 'INVALID_INPUT' });
+    const nextPerms = roleId
+      ? effectivePermissions({ roleId })
+      : body.permissions !== undefined && nextRole === 'custom'
+        ? cleanPermissions(body.permissions)
+        : body.role !== undefined && ROLE_TEMPLATES[body.role] ? ROLE_TEMPLATES[body.role].permissions : [];
+    const deny = canManage(req.admin, admin, nextPerms);
+    if (deny) return forbidden(res, deny);
+    const constraints = sanitizeConstraints(body);
+    if (constraints.error) return res.status(400).json({ error: constraints.error, code: 'INVALID_INPUT' });
+    if (body.accessExpiresAt && nextRole === 'owner' && !roleId) {
+      return res.status(400).json({ error: 'حساب المالك لا تنتهي صلاحيته.', code: 'INVALID_INPUT' });
+    }
+    if (roleId && admin.role === 'owner' && ownersCount() <= 1) {
+      return res.status(409).json({ error: 'At least one owner must remain.', code: 'LAST_OWNER' });
+    }
+    if (body.active !== undefined && typeof body.active !== 'boolean') {
+      return res.status(400).json({ error: 'active must be boolean.', code: 'INVALID_INPUT' });
+    }
+    if (body.password !== undefined && String(body.password).length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, code: 'WEAK_PASSWORD' });
+    }
+    if (isSelf && body.active === false) {
+      return res.status(409).json({ error: 'You cannot disable your own account.', code: 'CONFLICT' });
+    }
+    if (admin.role === 'owner' && body.active === false && ownersCount() <= 1) {
+      return res.status(409).json({ error: 'At least one owner must remain.', code: 'LAST_OWNER' });
+    }
     if (body.role !== undefined) {
       if (!ROLE_TEMPLATES[body.role]) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
       if (body.role === 'owner' && req.admin.role !== 'owner') {
@@ -1078,29 +1272,43 @@ function registerAdminAndRequestRoutes(app, deps) {
       if (admin.role === 'owner' && body.role !== 'owner' && ownersCount() <= 1) {
         return res.status(409).json({ error: 'At least one owner must remain.', code: 'LAST_OWNER' });
       }
+      // قبل ترك الدور المخصص تُثبَّت صلاحياته الفعلية على الحساب.
+      if (body.role === 'custom' && admin.role !== 'custom') {
+        admin.permissions = effectivePermissions(admin);
+        admin.permsVersion = PERMS_VERSION;
+      }
       admin.role = body.role;
-      if (body.role !== 'custom') admin.permissions = ROLE_TEMPLATES[body.role].permissions;
+      if (body.role !== 'custom') {
+        admin.permissions = ROLE_TEMPLATES[body.role].permissions;
+        delete admin.roleId;
+      }
     }
-    if (body.permissions !== undefined && admin.role === 'custom') {
-      admin.permissions = cleanPermissions(body.permissions);
-      admin.permsVersion = 3;
+    if (roleId) {
+      Object.assign(admin, { role: 'custom', roleId, permissions: nextPerms, permsVersion: PERMS_VERSION });
+    } else if (body.permissions !== undefined && admin.role === 'custom') {
+      const cur = admin.roleId ? effectivePermissions(admin) : null;
+      // إرسال صلاحيات الدور نفسها بلا تغيير يبقي الحساب مرتبطاً بدوره.
+      const sameAsRole = cur && body.roleId === undefined && cur.length === nextPerms.length && cur.every((p) => nextPerms.includes(p));
+      if (!sameAsRole) {
+        delete admin.roleId;
+        admin.permissions = nextPerms;
+        admin.permsVersion = PERMS_VERSION;
+      }
+    } else if (body.roleId !== undefined && admin.roleId) {
+      admin.permissions = effectivePermissions(admin);
+      admin.permsVersion = PERMS_VERSION;
+      delete admin.roleId;
     }
+    if (admin.role === 'owner') {
+      delete admin.accessExpiresAt;
+      delete admin.limits;
+    } else Object.assign(admin, constraints.value);
     if (body.active !== undefined) {
-      if (typeof body.active !== 'boolean') return res.status(400).json({ error: 'active must be boolean.', code: 'INVALID_INPUT' });
-      if (isSelf && body.active === false) {
-        return res.status(409).json({ error: 'You cannot disable your own account.', code: 'CONFLICT' });
-      }
-      if (admin.role === 'owner' && body.active === false && ownersCount() <= 1) {
-        return res.status(409).json({ error: 'At least one owner must remain.', code: 'LAST_OWNER' });
-      }
       admin.active = body.active;
       admin.tokenVersion = (admin.tokenVersion || 1) + 1;
     }
     if (body.password !== undefined) {
       const pw = String(body.password);
-      if (pw.length < MIN_PASSWORD_LENGTH) {
-        return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, code: 'WEAK_PASSWORD' });
-      }
       Object.assign(admin, hashPassword(pw));
       admin.tokenVersion = (admin.tokenVersion || 1) + 1;
       admin.passwordChangedAt = new Date().toISOString();
@@ -1108,8 +1316,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     audit(req, 'admins.update', {
       username: admin.username,
       role: admin.role,
+      roleId: admin.roleId,
       permissions: admin.permissions,
       active: admin.active,
+      ...constraints.value,
       passwordReset: body.password !== undefined,
     });
     saveStore(store);
@@ -1128,8 +1338,105 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (admin.role === 'owner' && (req.admin.role !== 'owner' || ownersCount() <= 1)) {
       return res.status(409).json({ error: 'Cannot delete this owner.', code: 'LAST_OWNER' });
     }
+    const deny = canManage(req.admin, admin);
+    if (deny) return forbidden(res, deny);
     delete store.admins[key];
     audit(req, 'admins.delete', { username: admin.username });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  // ─────────────────────── إنهاء الجلسات ───────────────────────
+
+  app.post('/api/admin/admins/:username/sessions/revoke', requirePerm('admins.manage'), requireReauth, (req, res) => {
+    if (req.admin.staffUser) return forbidden(res, 'حسابات الإدارة تُدار من تطبيق الإدارة فقط.');
+    const admin = store.admins[str(req.params.username, 32).toLowerCase()];
+    if (!admin) return res.status(404).json({ error: 'المسؤول غير موجود.', code: 'NOT_FOUND' });
+    const deny = canManage(req.admin, admin);
+    if (deny) return forbidden(res, deny);
+    admin.tokenVersion = (admin.tokenVersion || 1) + 1;
+    audit(req, 'admins.sessions.revoke', { username: admin.username });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/users/:userId/sessions/revoke', requirePerm('users.sessions'), (req, res) => {
+    const user = store.users[str(req.params.userId, 64)];
+    if (!user) return res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });
+    const deny = canManage(req.admin, user);
+    if (deny) return forbidden(res, deny);
+    endSessions(user);
+    audit(req, 'user.sessions.revoke', { userId: user.userId });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  // ─────────────────────── الأدوار المخصصة ───────────────────────
+
+  const ensureRoles = () => {
+    store.roles = store.roles && typeof store.roles === 'object' && !Array.isArray(store.roles) ? store.roles : {};
+  };
+  ensureRoles();
+  events.on('store.loaded', ensureRoles);
+  const holdersOf = (id) => [
+    ...Object.values(store.admins).filter((a) => a.roleId === id),
+    ...Object.values(store.users).filter((u) => u.moderator && u.moderator.roleId === id),
+  ];
+  const roleView = (x) => ({ id: x.id, name: x.name, permissions: cleanPermissions(x.permissions), members: holdersOf(x.id).length, createdAt: x.createdAt, updatedAt: x.updatedAt });
+  const ownerOnly = (req, res, next) => (req.admin.role === 'owner' ? next() : forbidden(res, 'الأدوار يديرها المالك فقط.'));
+  /** يتحقق من بيانات الدور. يعيد { value } أو { error, status }. */
+  function sanitizeRole(b, current = null) {
+    const value = {};
+    if (!current || b.name !== undefined) {
+      value.name = str(b.name, 40);
+      if (value.name.length < 2) return { error: 'اسم الدور حرفان على الأقل.' };
+      const taken = Object.values(store.roles).some((x) => x !== current && x.name === value.name);
+      if (taken) return { error: 'يوجد دور بالاسم نفسه.', status: 409 };
+    }
+    if (!current || b.permissions !== undefined) {
+      if (!Array.isArray(b.permissions) || b.permissions.some((p) => !Object.prototype.hasOwnProperty.call(PERMISSIONS, p))) {
+        return { error: 'قائمة الصلاحيات غير صحيحة.' };
+      }
+      value.permissions = cleanPermissions(b.permissions);
+      if (!value.permissions.length) return { error: 'اختر صلاحية واحدة على الأقل.' };
+    }
+    return { value };
+  }
+
+  app.get('/api/admin/roles', requirePerm('admins.manage'), (req, res) => {
+    res.json({ ok: true, roles: Object.values(store.roles).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(roleView) });
+  });
+
+  app.post('/api/admin/roles', requirePerm('admins.manage'), ownerOnly, requireReauth, (req, res) => {
+    const v = sanitizeRole(req.body || {});
+    if (v.error) return res.status(v.status || 400).json({ error: v.error, code: v.status ? 'CONFLICT' : 'INVALID_INPUT' });
+    if (Object.keys(store.roles).length >= 50) return res.status(429).json({ error: 'الحد الأقصى 50 دوراً.', code: 'LIMIT' });
+    const at = new Date().toISOString();
+    const role = { id: 'r' + crypto.randomBytes(6).toString('hex'), ...v.value, createdAt: at, updatedAt: at, by: req.admin.username };
+    store.roles[role.id] = role;
+    audit(req, 'roles.create', { id: role.id, name: role.name, permissions: role.permissions });
+    saveStore(store);
+    res.status(201).json({ ok: true, role: roleView(role) });
+  });
+
+  app.patch('/api/admin/roles/:id', requirePerm('admins.manage'), ownerOnly, requireReauth, (req, res) => {
+    const role = customRole(str(req.params.id, 40));
+    if (!role) return res.status(404).json({ error: 'الدور غير موجود.', code: 'NOT_FOUND' });
+    const v = sanitizeRole(req.body || {}, role);
+    if (v.error) return res.status(v.status || 400).json({ error: v.error, code: v.status ? 'CONFLICT' : 'INVALID_INPUT' });
+    Object.assign(role, v.value, { updatedAt: new Date().toISOString() });
+    audit(req, 'roles.update', { id: role.id, name: role.name, permissions: role.permissions });
+    saveStore(store);
+    res.json({ ok: true, role: roleView(role) });
+  });
+
+  app.delete('/api/admin/roles/:id', requirePerm('admins.manage'), ownerOnly, requireReauth, (req, res) => {
+    const role = customRole(str(req.params.id, 40));
+    if (!role) return res.status(404).json({ error: 'الدور غير موجود.', code: 'NOT_FOUND' });
+    const members = holdersOf(role.id).length;
+    if (members) return res.status(409).json({ error: `الدور مستخدم في ${members} حساب. غيّر أدوارهم أولاً.`, code: 'ROLE_IN_USE', members });
+    delete store.roles[role.id];
+    audit(req, 'roles.delete', { id: role.id, name: role.name });
     saveStore(store);
     res.json({ ok: true });
   });
@@ -1151,7 +1458,21 @@ function registerAdminAndRequestRoutes(app, deps) {
     return { balance, credited };
   }
 
-  app.get('/api/admin/overview', requirePerm('dashboard.view'), (req, res) => {
+  // أجزاء الإعدادات لمن يملك صلاحية تعديلها، والإحصاءات لمن يملك «لوحة الإحصائيات» فقط.
+  const CONFIG_READERS = {
+    appConfig: ['settings.edit', 'features.toggle', 'app.critical', 'pricing.edit', 'versions.manage', 'limits.manage', 'maps.manage'],
+    pricingRules: ['pricing.edit', 'settings.edit'],
+    packages: ['pricing.edit', 'settings.edit'],
+    content: ['content.edit', 'texts.edit', 'layout.edit'],
+    appearance: ['appearance.edit', 'content.edit', 'layout.edit', 'branding.manage'],
+  };
+  app.get('/api/admin/overview', requirePerm('dashboard.view', ...new Set(Object.values(CONFIG_READERS).flat())), (req, res) => {
+    const full = hasPerm(req.admin, 'dashboard.view');
+    const config = {};
+    for (const [k, perms] of Object.entries(CONFIG_READERS)) {
+      if (full || perms.some((p) => hasPerm(req.admin, p))) config[k] = store[k];
+    }
+    if (!full) return res.json({ ok: true, ...config });
     const users = Object.values(store.users);
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
     const orders = Object.values(store.orders);
@@ -1210,16 +1531,50 @@ function registerAdminAndRequestRoutes(app, deps) {
           kycPending: Object.values(store.kyc || {}).filter((k) => k.status === 'pending').length,
         };
       })(),
-      appConfig: store.appConfig,
-      appearance: store.appearance,
-      content: store.content,
-      pricingRules: store.pricingRules,
-      packages: store.packages,
+      ...config,
       recentAudit: can('audit.view') ? store.auditLog.slice(-10).reverse() : [],
     });
   });
 
   // ─────────────────────────── المستخدمون ───────────────────────────
+
+  /** مطابقة رقم الجوال: بجزء منه لمن يرى الأرقام، وبالرقم كاملاً لغيره (حتى لا يُستنتج رقم مُقنَّع). */
+  function phoneMatches(admin, phone, digits) {
+    if (!phone || !digits) return false;
+    const local = digits.startsWith('0') ? digits.replace(/^0+/, '') : '';
+    if (hasPerm(admin, 'users.phone')) return digits.length >= 2 && (phone.includes(digits) || (local.length >= 2 && phone.includes(local)));
+    if (digits === phone || (local && local === phone)) return true;
+    // بلا رمز الدولة (1 إلى 3 خانات): الجزء الوطني كاملاً فقط.
+    const national = local || digits;
+    const parsed = national.length >= 7 && phone.endsWith(national) ? phone.length - national.length : 0;
+    return parsed > 0 && parsed === countryCodeLength(phone);
+  }
+  const { parsePhoneNumberFromString } = require('libphonenumber-js/max');
+  function countryCodeLength(phone) {
+    const p = parsePhoneNumberFromString('+' + phone);
+    return p ? String(p.countryCallingCode).length : -1;
+  }
+  const digitsOf = (q) => String(q).replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
+
+  // اختيار مستخدم في الصفحات التي تحتاجه (منح، إشعار، شارة...) دون منح قائمة المستخدمين كاملة.
+  const LOOKUP_PERMS = ['users.view', 'notifications.send', 'coins.grant', 'coins.deduct', 'ids.grant', 'badges.grant', 'popups.manage', 'requests.manage'];
+  app.get('/api/admin/users/lookup', requirePerm(...LOOKUP_PERMS), (req, res) => {
+    const q = str(req.query.q, 64).toLowerCase();
+    if (!q) return res.json({ ok: true, users: [] });
+    const digits = digitsOf(q);
+    const users = [];
+    for (const u of Object.values(store.users)) {
+      const hit =
+        phoneMatches(req.admin, String(u.phone || '').replace(/\D/g, ''), digits) ||
+        (digits && (String(u.publicId || '') === digits || String((u.premiumId && u.premiumId.id) || '') === digits)) ||
+        String(u.userId).toLowerCase() === q ||
+        String(u.name || '').toLowerCase().includes(q);
+      if (!hit) continue;
+      users.push({ userId: u.userId, name: u.name || '', avatarUrl: u.avatarUrl || '', phone: phoneFor(req.admin, u.phone) });
+      if (users.length >= 20) break;
+    }
+    res.json({ ok: true, users });
+  });
 
   app.get('/api/admin/users', requirePerm('users.view'), (req, res) => {
     const q = str(req.query.q, 64).toLowerCase();
@@ -1233,7 +1588,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       const local = digits.startsWith('0') ? digits.replace(/^0+/, '') : '';
       list = list.filter((u) => {
         const phone = String(u.phone || '').replace(/\D/g, '');
-        if (digits.length >= 2 && (phone.includes(digits) || (local.length >= 2 && phone.includes(local)))) return true;
+        if (phoneMatches(req.admin, phone, digits)) return true;
         // البحث برقم المعرّف (ID) العادي أو المميز.
         if (digits.length >= 1 && (String(u.publicId || '') === digits || String((u.premiumId && u.premiumId.id) || '') === digits)) return true;
         return String(u.userId).toLowerCase().includes(q) || String(u.name || '').toLowerCase().includes(q);
@@ -1242,18 +1597,17 @@ function registerAdminAndRequestRoutes(app, deps) {
       const starts = (u) => {
         const phone = String(u.phone || '').replace(/\D/g, '');
         const name = String(u.name || '').toLowerCase();
-        return (local && phone.replace(/^\d{1,3}/, '').startsWith(local)) || (digits && phone.startsWith(digits)) || name.startsWith(q) ? 1 : 0;
+        const seen = hasPerm(req.admin, 'users.phone');
+        return (seen && local && phone.replace(/^\d{1,3}/, '').startsWith(local)) || (seen && digits && phone.startsWith(digits)) || name.startsWith(q) ? 1 : 0;
       };
       list.sort((a, b) => starts(b) - starts(a));
     }
     if (filter === 'banned') list = list.filter((u) => u.banned);
     if (!q) list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    const seePhone = hasPerm(req.admin, 'users.phone');
     const page = list.slice(offset, offset + limit).map((u) => {
       const ledger = ledgerFor(u.userId);
       return {
-        ...publicUserRecord(u),
-        ...(seePhone ? {} : { phone: maskPhone(u.phone), phoneMasked: true }),
+        ...adminUserRecord(req.admin, u),
         balance: ledger.balance,
         coinsCredited: ledger.credited,
         purchaseRequests: Object.values(store.purchaseRequests).filter((r) => r.userId === u.userId).length,
@@ -1267,15 +1621,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     const user = store.users[str(req.params.userId, 64)];
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const banned = req.body && req.body.banned === true;
-    if (req.admin.staffUser && (user.userId === req.admin.userId || moderatorOf(user))) {
-      return res.status(403).json({ error: 'Moderators cannot ban other moderators.', code: 'FORBIDDEN' });
-    }
-    user.banned = banned;
-    user.bannedReason = banned ? str(req.body.reason, 200) : '';
-    user.bannedAt = banned ? new Date().toISOString() : null;
-    audit(req, banned ? 'user.ban' : 'user.unban', { userId: user.userId, reason: user.bannedReason });
+    const deny = setBanned(req, user, banned, req.body && req.body.reason);
+    if (deny) return forbidden(res, deny);
     saveStore(store);
-    res.json({ ok: true, user: publicUserRecord(user) });
+    res.json({ ok: true, user: adminUserRecord(req.admin, user) });
   });
 
   // ───────────── المناطق والمدن والأحياء لكل دولة (قابلة للتعديل من الإدارة) ─────────────
@@ -1329,7 +1678,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.get('/api/admin/moderators', requirePerm('admins.manage'), (req, res) => {
     const list = Object.values(store.users)
       .filter((u) => u.moderator && u.moderator.active !== false)
-      .map((u) => ({ userId: u.userId, name: u.name || '', phone: phoneFor(req.admin, u.phone), ...u.moderator }));
+      .map((u) => ({ userId: u.userId, name: u.name || '', phone: phoneFor(req.admin, u.phone), ...u.moderator, permissions: MODERATOR_PERMS(u.moderator), permsVersion: PERMS_VERSION, roleId: u.moderator.roleId || null }));
     res.json({
       ok: true,
       moderators: list,
@@ -1350,28 +1699,39 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (req.admin.staffPortal && !req.admin.staffUser) return res.status(403).json({ error: 'Top admins only.', code: 'FORBIDDEN' });
     const b = req.body || {};
+    const roleId = b.roleId ? str(b.roleId, 40) : '';
+    if (roleId && !customRole(roleId)) return res.status(400).json({ error: 'الدور غير موجود.', code: 'INVALID_INPUT' });
+    const nextPerms = b.active === false ? [] : roleId ? effectivePermissions({ roleId }) : cleanPermissions(b.permissions);
+    const deny = canManage(req.admin, user, nextPerms);
+    if (deny) return forbidden(res, deny);
+    const constraints = sanitizeConstraints(b);
+    if (constraints.error) return res.status(400).json({ error: constraints.error, code: 'INVALID_INPUT' });
     if (b.active === false) {
       delete user.moderator;
       audit(req, 'moderator.remove', { userId: user.userId });
       notify({ title: 'تم إنهاء صلاحيات الإشراف', body: 'شكراً لجهودك مع فريق حراج.', audience: user.userId, kind: 'admin' });
     } else {
-      const permissions = cleanPermissions(b.permissions);
+      const permissions = nextPerms;
       if (!permissions.length) return res.status(400).json({ error: 'Choose at least one permission.', code: 'INVALID_INPUT' });
-      if (req.admin.staffUser && permissions.some((x) => !hasPerm(req.admin, x))) {
-        return res.status(403).json({ error: 'You can only grant permissions you have.', code: 'FORBIDDEN' });
-      }
       const isNew = !user.moderator;
+      const prev = user.moderator || {};
+      // الدور المخصص يبقى إن أُرسلت صلاحياته نفسها بلا roleId (نسخ الإدارة القديمة).
+      const prevRole = b.roleId === undefined && prev.roleId ? MODERATOR_PERMS(prev) : null;
+      const keepRole = prevRole && prevRole.length === permissions.length && prevRole.every((p) => permissions.includes(p)) ? prev.roleId : '';
       user.moderator = {
         active: true,
         title: str(b.title, 40) || 'مشرف',
-        permsVersion: 3,
+        permsVersion: PERMS_VERSION,
+        ...(roleId || keepRole ? { roleId: roleId || keepRole } : {}),
+        accessExpiresAt: constraints.value.accessExpiresAt !== undefined ? constraints.value.accessExpiresAt : prev.accessExpiresAt || null,
+        limits: constraints.value.limits || prev.limits || {},
         // شارة «مشرف» في البروفايل: تظهر افتراضياً ويمكن للمشرف أو الإدارة إخفاؤها.
         showBadge: b.showBadge === undefined ? !(user.moderator && user.moderator.showBadge === false) : b.showBadge !== false,
         permissions,
         since: (user.moderator && user.moderator.since) || new Date().toISOString(),
         by: req.admin.username,
       };
-      audit(req, isNew ? 'moderator.add' : 'moderator.update', { userId: user.userId, permissions });
+      audit(req, isNew ? 'moderator.add' : 'moderator.update', { userId: user.userId, permissions, ...constraints.value });
       notify({
         title: isNew ? 'تمت ترقيتك لمشرف 🎖️' : 'تم تحديث صلاحياتك',
         body: `${user.moderator.title}: افتح «لوحة الإشراف» من حسابك.`,
@@ -1380,7 +1740,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       });
     }
     saveStore(store);
-    res.json({ ok: true, user: publicUserRecord(user) });
+    res.json({ ok: true, user: adminUserRecord(req.admin, user) });
   });
 
   // ─────────────────────────── العملات ───────────────────────────
@@ -1390,6 +1750,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     const list = store.grants.filter((g) => !userId || g.userId === userId).slice(-500).reverse();
     res.json({ ok: true, grants: list });
   });
+
+  /** ما منحه المسؤول منذ بداية اليوم بتوقيت الرياض (UTC+3 طوال السنة). */
+  function grantedToday(username) {
+    const day = (t) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
+    const today = day(Date.now());
+    let sum = 0;
+    for (let i = store.grants.length - 1; i >= 0; i--) {
+      const g = store.grants[i];
+      // الدفتر مرتب زمنياً، فنتوقف عند أول قيد من يوم سابق.
+      if (day(Date.parse(g.recordedAt)) < today) break;
+      if (g.type === 'ADMIN_GRANT' && g.by === username) sum += Number(g.coins) || 0;
+    }
+    return sum;
+  }
 
   app.post('/api/admin/grants', requirePerm('coins.grant', 'coins.deduct'), requireReauth, (req, res) => {
     const userId = str(req.body && req.body.userId, 64);
@@ -1404,6 +1778,19 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (coins === null || !Number.isInteger(coins) || coins === 0) {
       return res.status(400).json({ error: 'coins must be a non-zero integer.', code: 'INVALID_INPUT' });
+    }
+    if (coins > 0 && req.admin.role !== 'owner') {
+      if (req.admin.userId === userId) return forbidden(res, 'لا يمكنك منح نفسك عملات.');
+      const { coinsPerGrant = 0, coinsPerDay = 0 } = req.admin.limits || {};
+      if (coinsPerGrant > 0 && coins > coinsPerGrant) {
+        return res.status(429).json({ error: `أقصى منحة مسموحة لك ${coinsPerGrant} عملة.`, code: 'GRANT_LIMIT', limit: coinsPerGrant, used: 0 });
+      }
+      if (coinsPerDay > 0) {
+        const used = grantedToday(req.admin.username);
+        if (used + coins > coinsPerDay) {
+          return res.status(429).json({ error: `حدك اليومي للمنح ${coinsPerDay} عملة، واستخدمت منه ${used}.`, code: 'GRANT_LIMIT', limit: coinsPerDay, used });
+        }
+      }
     }
     const entry = {
       id: 'g' + crypto.randomBytes(8).toString('hex'),
@@ -1447,96 +1834,37 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ───────────────── الإعدادات والمحتوى والمظهر ─────────────────
 
-  // الخانات المنطقية (تشغيل/إيقاف) لصلاحية «تشغيل وإيقاف الخصائص»، وبيانات التحديث لصلاحية «الإصدارات»،
-  // وباقي الإعدادات لصلاحية «إعدادات التطبيق».
-  const VERSION_FIELDS = ['latestBuild', 'minBuild', 'updateUrl', 'updateMessage', 'updateTitle', 'releaseNotes', 'latestVersionName'];
-  // تعديل بيانات الإصدار (أحدث بناء، الحد الأدنى، رابط التحديث...) حساس: يتطلب تأكيد كلمة المرور.
-  const reauthForVersions = (req, res, next) =>
-    Object.keys(req.body || {}).some((k) => VERSION_FIELDS.includes(k)) ? requireReauth(req, res, next) : next();
-  app.put('/api/admin/app-config', requirePerm('settings.edit', 'features.toggle', 'versions.manage'), reauthForVersions, (req, res) => {
+  // الصلاحية والنوع والحدود لكل حقل من control_schema.js، ولا يُفحص إلا ما تغيّر فعلاً
+  // (صفحات الإدارة ترسل كل الحقول معاً، ومنها ما لا يملكه المسؤول ولم يغيّره).
+  app.put('/api/admin/app-config', requirePerm('settings.edit', 'features.toggle', 'versions.manage', 'app.critical', 'pricing.edit'), (req, res) => {
     const body = req.body || {};
-    for (const k of Object.keys(body)) {
-      const need = VERSION_FIELDS.includes(k) ? 'versions.manage' : typeof body[k] === 'boolean' ? 'features.toggle' : 'settings.edit';
-      if (!hasPerm(req.admin, need) && !(need === 'features.toggle' && hasPerm(req.admin, 'settings.edit'))) {
-        return res.status(403).json({ error: `لا تملك صلاحية تعديل «${k}».`, code: 'FORBIDDEN' });
-      }
-    }
     const next = { ...store.appConfig };
-    for (const key of [
-      'enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin',
-      'kycEnabled', 'enableLiveTracking', 'notificationSound', 'listingsPaid', 'enableJobs', 'enableRides', 'enableParcels',
-      'enablePokes', 'enableDirectChats', 'enableFriendRequests', 'enableIdStore', 'enableCosmeticStore', 'enableComments', 'enableReactions',
-      'paypalCardFirst', 'mapsUseGoogle', 'enableCandidates',
-    ]) {
-      if (body[key] !== undefined) {
-        if (typeof body[key] !== 'boolean') {
-          return res.status(400).json({ error: `${key} must be true or false.`, code: 'INVALID_CONFIG' });
-        }
-        next[key] = body[key];
-      }
-    }
-    if (body.welcomeBonusCoins !== undefined) {
-      const v = num(body.welcomeBonusCoins, 0, 100000);
-      if (v === null || !Number.isInteger(v)) {
-        return res.status(400).json({ error: 'welcomeBonusCoins must be 0–100000.', code: 'INVALID_CONFIG' });
-      }
-      next.welcomeBonusCoins = v;
-    }
-    if (body.maintenanceMessage !== undefined) next.maintenanceMessage = str(body.maintenanceMessage, 300);
-    if (body.announcement !== undefined) next.announcement = str(body.announcement, 300);
-    if (body.updateMessage !== undefined) next.updateMessage = str(body.updateMessage, 300);
-    if (body.updateTitle !== undefined) next.updateTitle = str(body.updateTitle, 60);
-    if (body.releaseNotes !== undefined) next.releaseNotes = String(body.releaseNotes || '').replace(/\r/g, '').trim().slice(0, 2000);
-    if (body.latestVersionName !== undefined) next.latestVersionName = str(body.latestVersionName, 30);
-    if (body.updateUrl !== undefined) {
-      const url = httpsUrl(body.updateUrl);
-      if (url === null) return res.status(400).json({ error: 'Update link must start with https://', code: 'INVALID_CONFIG' });
-      next.updateUrl = url;
-    }
-    const ints = [
-      ['minPhotos', 0, 20],
-      ['maxPhotos', 1, 20],
-      ['maxVideoMB', 1, 50],
-      ['maxVideoSeconds', 5, 300],
-      ['driverAcceptFeeCoins', 0, 100000],
-      ['latestBuild', 0, 1000000],
-      ['minBuild', 0, 1000000],
-      ['driverRadiusKm', 1, 500],
-      ['partnerListingCostCoins', 0, 100000],
-      ['partnerUpgradeCostCoins', 0, 100000],
-      ['jobPostCostCoins', 0, 100000],
-      ['jobExpiryDays', 1, 365],
-      ['maxJobsPerUser', 1, 500],
-      ['rideSearchTimeoutSec', 30, 1800],
-      ['maxCvsPerUser', 1, 20],
-    ];
-    for (const [key, min, max] of ints) {
-      if (body[key] === undefined) continue;
-      const v = num(body[key], min, max);
-      if (v === null || !Number.isInteger(v)) {
-        return res.status(400).json({ error: `${key} must be ${min}–${max}.`, code: 'INVALID_CONFIG' });
-      }
-      next[key] = v;
-    }
-    if (body.videoMode !== undefined) {
-      if (!VIDEO_MODES.includes(body.videoMode)) {
-        return res.status(400).json({ error: 'videoMode must be required, optional or off.', code: 'INVALID_CONFIG' });
-      }
-      next.videoMode = body.videoMode;
-    }
-    for (const key of ['kycDocumentPhoto', 'kycSelfieVideo']) {
-      if (body[key] === undefined) continue;
-      if (!VIDEO_MODES.includes(body[key])) {
-        return res.status(400).json({ error: `${key} must be required, optional or off.`, code: 'INVALID_CONFIG' });
-      }
-      next[key] = body[key];
+    let sensitive = false;
+    for (const def of DEFS) {
+      if (!def.key.startsWith('appConfig.')) continue;
+      const k = def.key.slice('appConfig.'.length);
+      if (body[k] === undefined) continue;
+      // النصوص الأطول تُقص كما كانت، وما عداها يُرفض.
+      const raw = def.type === 'text' && typeof body[k] === 'string' ? body[k].trim().slice(0, def.max) : body[k];
+      const v = validate(def, raw);
+      if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_CONFIG', key: k });
+      if (v.value === (store.appConfig[k] === undefined ? def.default : store.appConfig[k])) continue;
+      if (!def.perms.some((p) => hasPerm(req.admin, p))) return forbidden(res, `لا تملك صلاحية تعديل «${def.label}».`, { key: k });
+      sensitive = sensitive || def.sensitive;
+      next[k] = v.value;
     }
     if (next.minPhotos > next.maxPhotos) {
-      return res.status(400).json({ error: 'minPhotos cannot exceed maxPhotos.', code: 'INVALID_CONFIG' });
+      return res.status(400).json({ error: 'أقل عدد صور لا يتجاوز الأكثر.', code: 'INVALID_CONFIG' });
     }
-    store.appConfig = next;
-    audit(req, 'app-config.update', next);
-    saveStore(store);
+    if (sensitive && !reauthOk(req)) return requireReauth(req, res);
+    const changed = Object.keys(next).filter((k) => next[k] !== store.appConfig[k]);
+    if (changed.length) {
+      const before = control.snapshot();
+      store.appConfig = next;
+      control.recordDiff(req, before);
+      audit(req, 'app-config.update', Object.fromEntries(changed.map((k) => [k, next[k]])));
+      saveStore(store);
+    }
     res.json({ ok: true, appConfig: store.appConfig });
   });
 
@@ -1704,6 +2032,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (audience !== 'all' && !store.users[audience]) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
+    if (audience === 'all' && !hasPerm(req.admin, 'notifications.broadcast')) return forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
     const imageUrl = String((req.body && req.body.imageUrl) || '').trim();
     if (imageUrl && !MEDIA_URL.test(imageUrl)) {
       return res.status(400).json({ error: 'Upload the notification image first.', code: 'MEDIA_REQUIRED' });
@@ -1895,6 +2224,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, balance: ledgerFor(req.user.userId).balance, transactions: txs });
   });
 
+  /** الطلب كما يراه مسؤول: بلا أكواد الاستلام والتسليم، والأرقام والمسار الحي حسب صلاحياته. */
+  function adminRequestView(admin, r) {
+    // الأكواد سرية بين المرسل والمستلم والسائق، ولا تظهر في لوحة الإدارة.
+    const { pickupCode, deliveryCode, ...out } = r;
+    out.hasCodes = Boolean(pickupCode || deliveryCode);
+    // من يدير الطلبات يحتاج رقم التواصل للتنسيق؛ المشاهد فقط يراه مُقنَّعاً.
+    const manage = hasPerm(admin, 'requests.manage');
+    if (!manage && !hasPerm(admin, 'users.location')) delete out.track;
+    if (manage || hasPerm(admin, 'users.phone')) return out;
+    for (const k of ['phone', 'contactPhone', 'driverPhone']) if (out[k]) out[k] = maskPhone(out[k]);
+    if (out.parcel && out.parcel.recipientPhone) out.parcel = { ...out.parcel, recipientPhone: maskPhone(out.parcel.recipientPhone) };
+    return out;
+  }
+
   app.get('/api/admin/requests', requirePerm('requests.view'), (req, res) => {
     const kind = str(req.query.kind, 16) || 'shipping';
     const coll = collection(kind);
@@ -1903,15 +2246,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     let list = Object.values(coll);
     if (status) list = list.filter((r) => r.status === status);
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    // من يدير الطلبات يحتاج رقم التواصل للتنسيق؛ المشاهد فقط يراه مُقنَّعاً.
-    const full = hasPerm(req.admin, 'users.phone') || hasPerm(req.admin, 'requests.manage');
-    // أكواد الاستلام والتسليم سرية بين المرسل والمستلم والسائق، ولا تظهر في لوحة الإدارة.
-    const shown = list.slice(0, 500).map((r) => {
-      const { pickupCode, deliveryCode, ...rest } = r;
-      const out = { ...rest, hasCodes: Boolean(pickupCode || deliveryCode) };
-      if (full) return out;
-      return { ...out, phone: maskPhone(r.phone), contactPhone: r.contactPhone ? maskPhone(r.contactPhone) : r.contactPhone };
-    });
+    const shown = list.slice(0, 500).map((r) => adminRequestView(req.admin, r));
     res.json({ ok: true, total: list.length, requests: shown });
   });
 
@@ -1932,24 +2267,54 @@ function registerAdminAndRequestRoutes(app, deps) {
     const body = req.body || {};
     const allowed = kind === 'purchase' ? PURCHASE_STATUSES : SHIPPING_STATUSES;
     const before = item.status;
-    if (body.status !== undefined) {
-      if (!allowed.includes(body.status)) {
-        return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+    if (body.status !== undefined && !allowed.includes(body.status)) {
+      return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+    }
+    if (body.finalCost !== undefined && body.finalCost !== null && (typeof body.finalCost === 'boolean' || body.finalCost === '' || num(body.finalCost, 0, 1e7) === null)) {
+      return res.status(400).json({ error: 'Invalid final cost.', code: 'INVALID_INPUT' });
+    }
+    // تعيين سائق معتمد: يربط الطلب بحسابه فتُسجَّل عليه العمولة عند التوصيل.
+    let driver;
+    if (kind === 'shipping' && body.driverId !== undefined && body.driverId !== (item.driverId || null)) {
+      if (['delivered', 'cancelled'].includes(before)) {
+        return res.status(409).json({ error: 'انتهى هذا الطلب ولا يمكن تغيير سائقه.', code: 'CONFLICT' });
       }
-      item.status = body.status;
+      if (body.driverId === null || body.driverId === '') driver = null;
+      else {
+        driver = (store.partners || {})[str(body.driverId, 64)];
+        const u = driver && store.users[driver.userId];
+        if (!driver || driver.type !== 'driver' || driver.status !== 'approved' || !u || u.banned) {
+          return res.status(400).json({ error: 'اختر سائقاً معتمداً.', code: 'INVALID_DRIVER' });
+        }
+        if (driver.userId === item.userId) return res.status(400).json({ error: 'صاحب الطلب لا يكون سائقه.', code: 'INVALID_DRIVER' });
+      }
+    }
+    if (body.status !== undefined) item.status = body.status;
+    if (driver !== undefined) {
+      const u = driver ? store.users[driver.userId] : {};
+      item.driverId = driver ? driver.userId : null;
+      item.driverName = driver ? driver.businessName || u.name || 'سائق' : '';
+      item.driverPhone = driver ? u.phone || '' : '';
+      item.pendingOffer = null;
+      if (driver) {
+        item.assignedAt = new Date().toISOString();
+        if (item.status === 'pending') item.status = 'assigned';
+        notify({ title: 'عُيّن لك طلب من الإدارة 🚚', body: item.itemTitle || 'طلب شحن', audience: driver.userId, kind: 'job', ref: item.id });
+      }
     }
     if (kind === 'shipping') {
       if (body.driverName !== undefined) item.driverName = str(body.driverName, 80);
       if (body.driverPhone !== undefined) item.driverPhone = str(body.driverPhone, 32);
       if (body.finalCost !== undefined) {
-        const cost = body.finalCost === null ? null : num(body.finalCost, 0, 1e7);
-        if (body.finalCost !== null && cost === null) {
-          return res.status(400).json({ error: 'Invalid final cost.', code: 'INVALID_INPUT' });
-        }
-        item.finalCost = cost;
+        item.finalCost = body.finalCost === null ? null : num(body.finalCost, 0, 1e7);
       }
       // عند التوصيل تُسجَّل عمولة التطبيق على السائق (الدفع كاش بين العميل والسائق).
-      if (item.status === 'delivered' && before !== 'delivered') recordCommission(store, item);
+      if (item.status === 'delivered' && before !== 'delivered') {
+        item.deliveredAt = item.deliveredAt || new Date().toISOString();
+        const p = item.driverId && !item.commissionRecorded ? (store.partners || {})[item.driverId] : null;
+        if (p) p.completedJobs = (p.completedJobs || 0) + 1;
+        recordCommission(store, item);
+      }
     }
     if (body.adminNote !== undefined) item.adminNote = str(body.adminNote, 300);
     item.updatedAt = new Date().toISOString();
@@ -1967,19 +2332,19 @@ function registerAdminAndRequestRoutes(app, deps) {
         by: req.admin.username,
       });
     }
-    audit(req, `request.${kind}.update`, { id: item.id, status: item.status });
+    audit(req, `request.${kind}.update`, { id: item.id, status: item.status, driverId: item.driverId || undefined });
     saveStore(store);
-    return res.json({ ok: true, request: item });
+    return res.json({ ok: true, request: adminRequestView(req.admin, item) });
   });
 
   // سجل العمليات: تصفية بالفئة والمسؤول والتاريخ والبحث، مع صفحات (الأحدث أولاً).
   const AUDIT_CATEGORIES = {
     users: ['user', 'users', 'ban', 'kyc', 'name', 'moderator', 'partner', 'badge'],
     market: ['listing', 'comment', 'job', 'cv', 'report'],
-    money: ['grant', 'coins', 'payment', 'paypal', 'cosmetic', 'ids', 'package', 'pricing'],
+    money: ['grant', 'coins', 'payment', 'paypal', 'cosmetic', 'ids', 'package', 'pricing', 'rides'],
     content: ['appearance', 'content', 'ui', 'geo', 'messages', 'library', 'storage', 'branding'],
-    app: ['app-config', 'config', 'maps', 'ambience', 'appPermissions', 'versions', 'popup', 'notification', 'integrations'],
-    security: ['admin', 'keys', 'reauth', 'login', 'password'],
+    app: ['app-config', 'config', 'control', 'versions', 'maps', 'ambience', 'appPermissions', 'versions', 'popup', 'notification', 'integrations'],
+    security: ['admin', 'admins', 'roles', 'staff', 'keys', 'reauth', 'login', 'password'],
   };
   const categoryOf = (action) => {
     const head = String(action || '').split('.')[0];
@@ -2064,7 +2429,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth };
+  return { moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView };
 }
 
 module.exports = {
@@ -2076,6 +2441,9 @@ module.exports = {
   STAFF_PORTAL_BLOCKED,
   registerAdminAndRequestRoutes,
   publicUserRecord,
+  adminUserRecord,
+  MODERATOR_PERMS,
+  PERMS_VERSION,
   hashPassword,
   checkPassword,
   str,

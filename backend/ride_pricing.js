@@ -1,4 +1,5 @@
 'use strict';
+const { strictNum } = require('./control_schema');
 // تسعير مشوار السيارة من السيرفر (لا يُقبل سعر من التطبيق):
 // أجرة أساسية + سعر الكيلو حسب نوع السيارة، بحد أدنى، والدفع كاش عند الاستلام.
 // التطبيق يأخذ عمولة فقط تُسجَّل مستحقات على السائق بعد التوصيل.
@@ -100,8 +101,8 @@ function sanitizePricing(body, current) {
   const next = { ...current, vehicles: { ...current.vehicles } };
   for (const [key, [min, max]] of Object.entries(NUM_RANGES)) {
     if (body[key] === undefined) continue;
-    const v = Number(body[key]);
-    if (!Number.isFinite(v) || v < min || v > max) return { error: `${key} must be ${min}–${max}.` };
+    const v = strictNum(body[key], min, max);
+    if (v === null) return { error: `${key} must be ${min}–${max}.` };
     next[key] = v;
   }
   if (body.vehicles && typeof body.vehicles === 'object') {
@@ -111,8 +112,8 @@ function sanitizePricing(body, current) {
       const cur = { ...next.vehicles[id] };
       for (const [key, [min, max]] of Object.entries(VEHICLE_RANGES)) {
         if (b[key] === undefined) continue;
-        const v = Number(b[key]);
-        if (!Number.isFinite(v) || v < min || v > max) return { error: `${id}.${key} must be ${min}–${max}.` };
+        const v = strictNum(b[key], min, max);
+        if (v === null) return { error: `${id}.${key} must be ${min}–${max}.` };
         cur[key] = v;
       }
       if (b.label !== undefined) cur.label = String(b.label || '').trim().slice(0, 30) || cur.label;

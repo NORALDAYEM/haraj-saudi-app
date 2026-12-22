@@ -84,6 +84,11 @@ test('overview, users and app config', async () => {
   assert.equal(cfg.status, 200);
   const pub = await (await call('GET', '/api/config')).json();
   assert.equal(pub.appConfig.maintenanceMode, true);
+  // الصيانة يفرضها السيرفر: المستخدم يُوقف، ثم نطفئها لبقية الاختبارات.
+  const blocked = await call('GET', '/api/wallet', undefined, { Authorization: `Bearer ${userToken}` });
+  assert.equal(blocked.status, 503);
+  assert.equal((await blocked.json()).code, 'MAINTENANCE');
+  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: false }, auth)).status, 200);
   assert.equal(pub.appConfig.announcement, 'عروض اليوم');
 
   const bad = await call('PUT', '/api/admin/app-config', { enableAuctions: 'yes' }, auth);
@@ -151,6 +156,10 @@ test('banned users are blocked everywhere', async () => {
   assert.ok(audit.entries.some((e) => e.action === 'user.ban'));
 
   await call('POST', `/api/admin/users/${userId}/ban`, { banned: false }, adminAuth);
+  // الحظر ينهي الجلسات: بعد فك الحظر يدخل من جديد، والرمز القديم لا يعود.
+  const old = await call('GET', '/api/auth/me', undefined, { Authorization: `Bearer ${userToken}` });
+  assert.equal(old.status, 401);
+  userToken = (await loginUser('+966551112233')).token;
   const me2 = await call('GET', '/api/auth/me', undefined, { Authorization: `Bearer ${userToken}` });
   assert.equal(me2.status, 200);
 });
@@ -181,7 +190,9 @@ test('dynamic permissions: a support admin cannot change settings', async () => 
   const upd = await call('PATCH', '/api/admin/admins/sara', { role: 'custom', permissions: ['settings.edit', 'bogus'] }, owner);
   const updData = await upd.json();
   assert.deepEqual(updData.admin.permissions, ['settings.edit']);
-  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: false }, sara)).status, 200);
+  assert.equal((await call('PUT', '/api/admin/app-config', { announcement: 'تنبيه' }, sara)).status, 200);
+  // الصيانة لها صلاحية مستقلة منذ الإصدار 4.
+  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: true }, sara)).status, 403);
 
   // تعطيل الحساب يُبطل رمز الدخول فوراً
   await call('PATCH', '/api/admin/admins/sara', { active: false }, owner);

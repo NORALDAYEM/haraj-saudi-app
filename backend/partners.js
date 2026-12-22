@@ -59,8 +59,8 @@ function distanceKm(a, b) {
 }
 
 function registerPartnerRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor } = adminApi;
+  const { store, saveStore, requireAppKey, adminApi, control } = deps;
+  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, requireReauth } = adminApi;
   store.partners = store.partners && typeof store.partners === 'object' ? store.partners : {};
 
   const cfg = () => store.appConfig || {};
@@ -102,7 +102,7 @@ function registerPartnerRoutes(app, deps) {
       .filter((x) => x.d === null || x.d <= radius)
       .sort((a, b) => Number(b.match) - Number(a.match) || (a.d ?? 1e9) - (b.d ?? 1e9))
       .map((x) => x.id)
-      .slice(0, 20);
+      .slice(0, control.get('rides.maxCandidates'));
   }
   const currentDriver = (r) =>
     r.dispatch && r.dispatch.mode === 'sequential' ? r.dispatch.queue[r.dispatch.index] || null : null;
@@ -857,20 +857,27 @@ function registerPartnerRoutes(app, deps) {
   });
 
   // ── الإدارة ──
-  app.get('/api/admin/ride-pricing', requirePerm('settings.edit', 'requests.manage'), (req, res) => {
+  app.get('/api/admin/ride-pricing', requirePerm('ridePricing.edit', 'settings.edit', 'requests.manage'), (req, res) => {
     res.json({ ok: true, pricing: pricingOf(store), vehicles: RIDE_VEHICLES });
   });
 
-  app.put('/api/admin/ride-pricing', requirePerm('settings.edit'), (req, res) => {
+  app.put('/api/admin/ride-pricing', requirePerm('ridePricing.edit'), requireReauth, (req, res) => {
     const result = sanitizePricing(req.body || {}, pricingOf(store));
     if (result.error) return res.status(400).json({ error: result.error, code: 'INVALID_INPUT' });
+    const before = control.snapshot();
+    const old = pricingOf(store);
     store.ridePricing = result.value;
-    audit(req, 'rides.pricing', {});
+    control.recordDiff(req, before);
+    const next = pricingOf(store);
+    audit(req, 'rides.pricing', {
+      ...Object.fromEntries(Object.keys(next).filter((k) => k !== 'vehicles' && next[k] !== old[k]).map((k) => [k, next[k]])),
+      vehicles: RIDE_VEHICLES.filter((v) => JSON.stringify(next.vehicles[v]) !== JSON.stringify(old.vehicles[v])),
+    });
     saveStore(store);
     res.json({ ok: true, pricing: pricingOf(store) });
   });
 
-  app.get('/api/admin/driver-dues', requirePerm('partners.manage', 'payments.view'), (req, res) => {
+  app.get('/api/admin/driver-dues', requirePerm('dues.settle', 'partners.manage', 'payments.view'), (req, res) => {
     const list = Object.entries(store.driverDues || {})
       .map(([driverId, d]) => {
         const p = partnerOf(driverId) || {};
@@ -891,7 +898,7 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, drivers: list, totals, pricing: pricingOf(store) });
   });
 
-  app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('partners.manage', 'payments.view'), (req, res) => {
+  app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('dues.settle'), (req, res) => {
     const driverId = str(req.params.driverId, 64);
     const d = (store.driverDues || {})[driverId];
     if (!d) return res.status(404).json({ error: 'No dues for this driver.', code: 'NOT_FOUND' });

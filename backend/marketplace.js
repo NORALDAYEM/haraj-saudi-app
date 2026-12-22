@@ -9,18 +9,12 @@ const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
 const { reactionSummary } = require('./reactions');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 
-const CONDITIONS = ['جديد', 'مستعمل', 'مستعمل نظيف', 'يحتاج صيانة'];
-const RENTAL_PERIODS = ['', 'يومي', 'شهري', 'سنوي'];
-const KYC_DOCS = ['national_id', 'iqama', 'passport'];
-const MAX_ACTIVE_LISTINGS = 50;
-const MAX_MESSAGES_PER_THREAD = 500;
-
 function id(prefix) {
   return prefix + crypto.randomBytes(9).toString('hex');
 }
 
 function registerMarketplaceRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, kycSecret } = deps;
+  const { store, saveStore, requireAppKey, adminApi, kycSecret, control } = deps;
   const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions } = adminApi;
 
   store.listings = store.listings && typeof store.listings === 'object' ? store.listings : {};
@@ -194,21 +188,32 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, listing: publicListing(l, viewerId) });
   });
 
-  function validateListing(body, { partial = false } = {}) {
+  /** قيمة من قائمة تديرها الإدارة: المعطّل مرفوض إلا إن كان قيمة الإعلان الحالية. */
+  const pickOption = (listId, v, current) => v === current || control.activeOption(listId, v);
+
+  function validateListing(body, { partial = false, current = null } = {}) {
     const out = {};
     if (!partial || body.title !== undefined) {
-      const title = str(body.title, 100);
-      if (title.length < 3) return { error: 'Title must be at least 3 characters.' };
+      const title = str(body.title, control.get('listings.titleMax'));
+      const min = control.get('listings.titleMin');
+      // عنوان إعلان قديم لم يتغير لا يُرفض عند رفع الحد.
+      if (title.length < min && !(current && title === current.title)) return { error: `Title must be at least ${min} characters.` };
       out.title = title;
     }
-    if (!partial || body.description !== undefined) out.description = str(body.description, 2000);
+    if (!partial || body.description !== undefined) out.description = str(body.description, control.get('listings.descMax'));
     if (!partial || body.priceSar !== undefined) {
       const price = num(body.priceSar, 1, 1e9);
       if (price === null) return { error: 'Invalid price.' };
       out.priceSar = Math.round(price * 100) / 100;
     }
     if (!partial || body.condition !== undefined) {
-      out.condition = CONDITIONS.includes(body.condition) ? body.condition : 'مستعمل';
+      const list = control.options('listing.conditions');
+      const known = list.find((x) => x.id === body.condition);
+      if (known && !pickOption('listing.conditions', body.condition, current && current.condition)) {
+        return { error: `الحالة «${known.label}» لم تعد متاحة. اختر حالة أخرى.` };
+      }
+      // نسخ قديمة لا ترسل الحالة: «مستعمل» كما كان، أو أول حالة مفعّلة.
+      out.condition = known ? known.id : (list.find((x) => x.active && x.id === 'مستعمل') || list.find((x) => x.active)).id;
     }
     if (!partial || body.imageUrl !== undefined) {
       const url = httpsUrl(body.imageUrl);
@@ -264,6 +269,10 @@ function registerMarketplaceRoutes(app, deps) {
     if (media.error) return res.status(400).json({ error: media.error, code: media.code, ...media.extra });
     const isAuction = body.isAuction === true;
     const isRental = body.isRental === true && !isAuction;
+    const period = isRental && control.optionLabel('listing.rentalPeriods', body.rentalPeriod);
+    if (period && !control.activeOption('listing.rentalPeriods', body.rentalPeriod)) {
+      return res.status(400).json({ error: `فترة الإيجار «${period}» لم تعد متاحة. اختر فترة أخرى.`, code: 'INVALID_INPUT' });
+    }
     if (isAuction && cfg.enableAuctions === false) {
       return res.status(403).json({ error: 'Auctions are disabled.', code: 'FEATURE_DISABLED' });
     }
@@ -271,15 +280,15 @@ function registerMarketplaceRoutes(app, deps) {
       return res.status(403).json({ error: 'Rentals are disabled.', code: 'FEATURE_DISABLED' });
     }
     const active = Object.values(store.listings).filter((l) => l.userId === user.userId && isLive(l)).length;
-    if (active >= MAX_ACTIVE_LISTINGS) {
+    if (active >= control.get('listings.maxActive')) {
       return res.status(429).json({ error: 'Too many active listings.', code: 'LISTING_LIMIT' });
     }
     let auction = null;
     if (isAuction) {
-      const hours = num(body.durationHours, 1, 24 * 14);
+      const hours = num(body.durationHours, 1, control.get('auction.maxHours'));
       const minIncrement = num(body.minIncrement, 1, 1e7);
       if (hours === null || minIncrement === null) {
-        return res.status(400).json({ error: 'Auction needs duration (1h–14d) and a minimum increment.', code: 'INVALID_INPUT' });
+        return res.status(400).json({ error: `Auction needs duration (1–${control.get('auction.maxHours')}h) and a minimum increment.`, code: 'INVALID_INPUT' });
       }
       // سعر الإغلاق الفوري: أول مزايدة تصل له تُغلق المزاد للمشتري.
       let buyNowPrice = null;
@@ -330,7 +339,7 @@ function registerMarketplaceRoutes(app, deps) {
       businessName: isBusiness ? partner.businessName : '',
       isAuction,
       isRental,
-      rentalPeriod: isRental && RENTAL_PERIODS.includes(body.rentalPeriod) ? body.rentalPeriod : '',
+      rentalPeriod: isRental && control.activeOption('listing.rentalPeriods', body.rentalPeriod) ? body.rentalPeriod : '',
       location,
       region: str(body.region || location.region, 60),
       gov: str(body.gov || location.city, 60),
@@ -370,7 +379,7 @@ function registerMarketplaceRoutes(app, deps) {
     const l = ownListing(req, res);
     if (!l) return;
     const body = req.body || {};
-    const v = validateListing(body, { partial: true });
+    const v = validateListing(body, { partial: true, current: l });
     if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
     if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
       return res.status(409).json({ error: 'Cannot change the start price after bids.', code: 'CONFLICT' });
@@ -416,11 +425,11 @@ function registerMarketplaceRoutes(app, deps) {
     if (auctionOpen(l)) return res.status(409).json({ error: 'الإعلان في مزاد بالفعل.', code: 'CONFLICT' });
     if (l.isRental) return res.status(400).json({ error: 'إعلانات الإيجار لا تُعرض في المزاد.', code: 'INVALID_INPUT' });
     const b = req.body || {};
-    const hours = num(b.durationHours, 1, 24 * 14);
+    const hours = num(b.durationHours, 1, control.get('auction.maxHours'));
     const minIncrement = num(b.minIncrement, 1, 1e7);
     const startPrice = b.startPrice === undefined ? Number(l.priceSar) : num(b.startPrice, 1, 1e10);
     if (hours === null || minIncrement === null || !startPrice) {
-      return res.status(400).json({ error: 'حدد مدة المزاد (ساعة إلى 14 يوماً) وأقل زيادة وسعر البداية.', code: 'INVALID_INPUT' });
+      return res.status(400).json({ error: `حدد مدة المزاد (من ساعة إلى ${control.get('auction.maxHours')} ساعة) وأقل زيادة وسعر البداية.`, code: 'INVALID_INPUT' });
     }
     let buyNowPrice = null;
     if (b.buyNowPrice !== undefined && b.buyNowPrice !== null && b.buyNowPrice !== '') {
@@ -561,8 +570,9 @@ function registerMarketplaceRoutes(app, deps) {
         balance: ledgerFor(user.userId).balance,
       });
     }
-    // تمديد تلقائي إذا جاءت المزايدة في آخر دقيقتين لمنع القنص.
-    if (Date.parse(a.endsAt) - now() < 2 * 60 * 1000) a.endsAt = iso(now() + 2 * 60 * 1000);
+    // تمديد تلقائي إذا جاءت المزايدة في آخر اللحظات لمنع القنص.
+    const extend = control.get('auction.antiSnipeSec') * 1000;
+    if (Date.parse(a.endsAt) - now() < extend) a.endsAt = iso(now() + extend);
     notify({
       title: `مزايدة جديدة على «${l.title}»`,
       body: `أعلى سعر الآن ${bid.amount} ريال`,
@@ -646,7 +656,7 @@ function registerMarketplaceRoutes(app, deps) {
       otherAvatar: (store.users[other] && store.users[other].avatarUrl) || '',
       otherOnline: (() => {
         const o = store.users[other];
-        return Boolean(o && !o.hideOnline && o.lastSeenAt && Date.now() - Date.parse(o.lastSeenAt) <= 3 * 60 * 1000);
+        return Boolean(o && !o.hideOnline && o.lastSeenAt && Date.now() - Date.parse(o.lastSeenAt) <= control.get('presence.onlineSec') * 1000);
       })(),
       iAmSeller: !direct && me === t.sellerId,
       listingActive: direct || Boolean(listing && isLive(listing)),
@@ -688,7 +698,8 @@ function registerMarketplaceRoutes(app, deps) {
     if (location) msg.location = location;
     if (attachment) msg.attachment = attachment;
     t.messages.push(msg);
-    if (t.messages.length > MAX_MESSAGES_PER_THREAD) t.messages.splice(0, t.messages.length - MAX_MESSAGES_PER_THREAD);
+    const keep = control.get('chat.maxMessages');
+    if (t.messages.length > keep) t.messages.splice(0, t.messages.length - keep);
     t.updatedAt = msg.at;
     const to = from === t.buyerId ? t.sellerId : t.buyerId;
     const fromName = (store.users[from] && store.users[from].name) || 'مستخدم';
@@ -856,7 +867,7 @@ function registerMarketplaceRoutes(app, deps) {
     if (cfg.kycEnabled === false) {
       return res.status(403).json({ error: 'Verification is disabled.', code: 'FEATURE_DISABLED' });
     }
-    const docType = KYC_DOCS.includes(req.body && req.body.docType) ? req.body.docType : null;
+    const docType = control.activeOption('kyc.documents', req.body && req.body.docType) ? req.body.docType : null;
     const idNumber = str(req.body && req.body.idNumber, 30).replace(/\s+/g, '');
     if (!docType) return res.status(400).json({ error: 'Invalid document type.', code: 'INVALID_INPUT' });
     if (!/^[A-Za-z0-9]{6,20}$/.test(idNumber)) {
@@ -969,7 +980,15 @@ function registerMarketplaceRoutes(app, deps) {
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
     const can = (perm) => req.admin.role === 'owner' || (req.admin.permissions || []).includes(perm);
-    if ((body.status !== undefined || body.adminNote !== undefined) && !can('listings.manage')) {
+    // صفحة التمييز ترسل الملاحظة كما هي، فلا يُرفض الطلب إلا إن غيّرها فعلاً من لا يملك ذلك.
+    const note = body.adminNote === undefined ? undefined : str(body.adminNote, 300);
+    const noteChanged = Boolean(note) && note !== (l.adminNote || '');
+    if (body.status !== undefined && !['active', 'hidden'].includes(body.status)) {
+      return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+    }
+    const days = body.featuredDays === undefined ? undefined : num(body.featuredDays, 0, 365);
+    if (days === null) return res.status(400).json({ error: 'Invalid featuredDays.', code: 'INVALID_INPUT' });
+    if ((body.status !== undefined || noteChanged) && !can('listings.manage')) {
       return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
     }
     if (body.featuredDays !== undefined && !can('listings.feature')) {
@@ -983,7 +1002,7 @@ function registerMarketplaceRoutes(app, deps) {
       }
       const picked = {};
       for (const k of editKeys) picked[k] = body[k];
-      const v = validateListing(picked, { partial: true });
+      const v = validateListing(picked, { partial: true, current: l });
       if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
       edits = v.value || {};
       if (edits.priceSar !== undefined && l.isAuction && l.auction && l.auction.bidCount > 0) {
@@ -995,18 +1014,11 @@ function registerMarketplaceRoutes(app, deps) {
       if (['title', 'description', 'priceSar', 'condition'].includes(k)) l[k] = val;
     }
     if (edits.priceSar !== undefined && l.isAuction && l.auction && !l.auction.bidCount) l.auction.startPrice = edits.priceSar;
-    if (body.status !== undefined) {
-      if (!['active', 'hidden'].includes(body.status)) {
-        return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
-      }
-      l.status = body.status;
-    }
-    if (body.featuredDays !== undefined) {
-      const days = num(body.featuredDays, 0, 365);
-      if (days === null) return res.status(400).json({ error: 'Invalid featuredDays.', code: 'INVALID_INPUT' });
+    if (body.status !== undefined) l.status = body.status;
+    if (days !== undefined) {
       l.featuredUntil = days === 0 ? null : iso(now() + days * 86400000);
     }
-    if (body.adminNote !== undefined) l.adminNote = str(body.adminNote, 300);
+    if (note !== undefined && can('listings.manage')) l.adminNote = note;
     l.updatedAt = iso();
     if (before !== l.status && l.status === 'hidden') {
       notify({
@@ -1055,4 +1067,4 @@ function registerMarketplaceRoutes(app, deps) {
   return { isVerified };
 }
 
-module.exports = { registerMarketplaceRoutes, CONDITIONS, KYC_DOCS };
+module.exports = { registerMarketplaceRoutes };

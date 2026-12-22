@@ -4,6 +4,7 @@
 // ولون الرقم يميز المستخدم عن حساب الأعمال عن المشرف عن الإدارة.
 const crypto = require('crypto');
 const { str, events, liveSection } = require('./admin');
+const { strictNum } = require('./control_schema');
 
 const TIERS = ['legend', 'royal', 'diamond', 'gold', 'silver'];
 const TIER_LABELS = { legend: 'أسطوري', royal: 'ملكي', diamond: 'ماسي', gold: 'ذهبي', silver: 'فضي' };
@@ -364,7 +365,7 @@ function registerIdRoutes(app, deps) {
   });
 
   // ── الإدارة ──
-  app.get('/api/admin/ids', requirePerm('ids.manage'), (req, res) => {
+  app.get('/api/admin/ids', requirePerm('ids.manage', 'ids.grant'), (req, res) => {
     const tiers = tierSettings();
     const owners = Object.values(store.users || {})
       .filter((u) => premiumActive(u))
@@ -386,24 +387,25 @@ function registerIdRoutes(app, deps) {
 
   app.put('/api/admin/ids/settings', requirePerm('ids.manage'), (req, res) => {
     const b = req.body || {};
-    const cur = (S.settings.tiers = S.settings.tiers || {});
+    const cur = { ...(S.settings.tiers || {}) };
     for (const t of TIERS) {
       const x = (b.tiers || {})[t];
       if (!x || typeof x !== 'object') continue;
       const next = { ...DEFAULT_TIER_SETTINGS[t], ...(cur[t] || {}) };
       if (x.price !== undefined) {
-        const p = parseInt(x.price, 10);
-        if (!Number.isInteger(p) || p < 0 || p > 1e8) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
+        const p = strictNum(x.price, 0, 1e8, { int: true });
+        if (p === null) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
         next.price = p;
       }
       if (x.durationDays !== undefined) {
-        const d = parseInt(x.durationDays, 10);
-        if (!Number.isInteger(d) || d < 0 || d > 3650) return res.status(400).json({ error: 'Invalid duration.', code: 'INVALID_INPUT' });
+        const d = strictNum(x.durationDays, 0, 3650, { int: true });
+        if (d === null) return res.status(400).json({ error: 'Invalid duration.', code: 'INVALID_INPUT' });
         next.durationDays = d;
       }
       if (x.active !== undefined) next.active = x.active === true;
       cur[t] = next;
     }
+    S.settings.tiers = cur;
     if (Array.isArray(b.reserved)) {
       S.reserved = [...new Set(b.reserved.map((x) => String(x).replace(/\D/g, '')).filter((x) => /^[1-9]\d{0,7}$/.test(x)))].slice(0, 2000);
     }
@@ -413,11 +415,12 @@ function registerIdRoutes(app, deps) {
   });
 
   /** منح رقم (حتى المحجوز أو القصير) لمستخدم، أو سحبه. */
-  app.post('/api/admin/ids/assign', requirePerm('ids.manage'), (req, res) => {
+  app.post('/api/admin/ids/assign', requirePerm('ids.grant'), (req, res) => {
     const b = req.body || {};
     const uid = str(b.userId, 64);
     const u = store.users[uid];
     if (!u) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (b.role && !ROLES.includes(b.role)) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
     ensureUserId(uid);
     if (b.id === null || b.id === '') {
       if (u.premiumId && S.index[u.premiumId.id] === uid) delete S.index[u.premiumId.id];
@@ -441,7 +444,6 @@ function registerIdRoutes(app, deps) {
       notify({ title: 'حصلت على رقم مميز 🎉', body: `رقمك الجديد ${id}`, audience: uid, kind: 'admin' });
     }
     if (b.role !== undefined) {
-      if (b.role && !ROLES.includes(b.role)) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
       u.idRole = b.role || undefined;
     }
     audit(req, 'ids.assign', { userId: uid, id: u.premiumId ? u.premiumId.id : null, role: u.idRole || null });

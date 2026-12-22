@@ -2,15 +2,8 @@
 // البلاغات ومتجر تزيين البروفايل.
 const crypto = require('crypto');
 const { str, phoneFor, events, liveSection } = require('./admin');
+const { strictNum } = require('./control_schema');
 
-const REPORT_REASONS = {
-  fake: 'إعلان أو حساب مزيف',
-  scam: 'احتيال أو نصب',
-  offensive: 'محتوى مسيء',
-  prohibited: 'سلعة ممنوعة',
-  spam: 'إزعاج أو تكرار',
-  other: 'سبب آخر',
-};
 const MEDIA_RE = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 const COSMETIC_TYPES = {
   frame: 'إطار الصورة',
@@ -93,8 +86,8 @@ const LEGACY_EFFECTS = {
 };
 
 function registerExtraRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor } = adminApi;
+  const { store, saveStore, requireAppKey, adminApi, control } = deps;
+  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, hasPerm, setBanned, forbidden } = adminApi;
 
   store.reports = store.reports && typeof store.reports === 'object' ? store.reports : {};
   // تهيئة متجر الزينة وترقية القطع القديمة (تُعاد بعد تحميل البيانات من قاعدة البيانات).
@@ -130,13 +123,13 @@ function registerExtraRoutes(app, deps) {
   const c = liveSection(store, 'cosmetics');
 
   // ─────────────────────────── البلاغات ───────────────────────────
-  app.get('/api/reports/reasons', requireAppKey, (req, res) => res.json({ ok: true, reasons: REPORT_REASONS }));
+  app.get('/api/reports/reasons', requireAppKey, (req, res) => res.json({ ok: true, reasons: control.optionMap('report.reasons') }));
 
   app.post('/api/reports', requireAppKey, requireUser, (req, res) => {
     const b = req.body || {};
     const type = b.targetType === 'listing' ? 'listing' : b.targetType === 'user' ? 'user' : null;
     const targetId = str(b.targetId, 64);
-    const reason = REPORT_REASONS[b.reason] ? b.reason : null;
+    const reason = control.activeOption('report.reasons', b.reason) ? b.reason : null;
     if (!type || !reason) return res.status(400).json({ error: 'Choose what to report and why.', code: 'INVALID_INPUT' });
     const exists = type === 'listing' ? store.listings[targetId] : store.users[targetId];
     if (!exists) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
@@ -146,7 +139,7 @@ function registerExtraRoutes(app, deps) {
     if (mine.some((r) => r.status === 'open' && r.targetType === type && r.targetId === targetId)) {
       return res.status(409).json({ error: 'Already reported.', code: 'ALREADY_REPORTED' });
     }
-    if (mine.filter((r) => Date.now() - Date.parse(r.createdAt) < 86400000).length >= 20) {
+    if (mine.filter((r) => Date.now() - Date.parse(r.createdAt) < 86400000).length >= control.get('reports.perDay')) {
       return res.status(429).json({ error: 'Too many reports today.', code: 'LIMIT' });
     }
     const id = 'R' + crypto.randomBytes(6).toString('hex');
@@ -178,7 +171,7 @@ function registerExtraRoutes(app, deps) {
       if (u) target = { name: u.name || '', phone: phoneFor(admin, u.phone), banned: Boolean(u.banned) };
     }
     const sameTarget = Object.values(store.reports).filter((x) => x.targetType === r.targetType && x.targetId === r.targetId).length;
-    return { ...r, reasonLabel: REPORT_REASONS[r.reason], reporterName: reporter.name || '', reporterPhone: phoneFor(admin, reporter.phone), target, sameTarget };
+    return { ...r, reasonLabel: control.optionLabel('report.reasons', r.reason) || r.reason, reporterName: reporter.name || '', reporterPhone: phoneFor(admin, reporter.phone), target, sameTarget };
   };
 
   app.get('/api/admin/reports', requirePerm('reports.manage'), (req, res) => {
@@ -197,6 +190,7 @@ function registerExtraRoutes(app, deps) {
     if (!status) return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
     const action = ['none', 'hide_listing', 'ban_user'].includes(b.action) ? b.action : 'none';
     if (action === 'hide_listing') {
+      if (!hasPerm(req.admin, 'listings.manage')) return forbidden(res, 'لا تملك صلاحية إخفاء الإعلانات.');
       const l = r.targetType === 'listing' ? store.listings[r.targetId] : null;
       if (!l) return res.status(400).json({ error: 'Not a listing report.', code: 'INVALID_INPUT' });
       l.status = 'hidden';
@@ -207,9 +201,8 @@ function registerExtraRoutes(app, deps) {
       const uid = r.targetType === 'user' ? r.targetId : (store.listings[r.targetId] || {}).userId;
       const u = store.users[uid];
       if (!u) return res.status(400).json({ error: 'User not found.', code: 'NOT_FOUND' });
-      u.banned = true;
-      u.bannedReason = str(b.note, 200) || 'بلاغات من المستخدمين';
-      u.bannedAt = new Date().toISOString();
+      const deny = setBanned(req, u, true, str(b.note, 200) || 'بلاغات من المستخدمين');
+      if (deny) return forbidden(res, deny);
     }
     // كل البلاغات المفتوحة على نفس الهدف تُغلق معاً.
     for (const x of Object.values(store.reports)) {
@@ -367,14 +360,14 @@ function registerExtraRoutes(app, deps) {
     if (b.name !== undefined) next.name = str(b.name, 30);
     if (!next.name || next.name.length < 2) return res.status(400).json({ error: 'Name is required.', code: 'INVALID_INPUT' });
     if (b.price !== undefined) {
-      const p = parseInt(b.price, 10);
-      if (!Number.isInteger(p) || p < 0 || p > 1e7) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
+      const p = strictNum(b.price, 0, 1e7, { int: true });
+      if (p === null) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
       next.price = p;
     }
     if (b.rarity !== undefined) next.rarity = Math.max(1, Math.min(5, parseInt(b.rarity, 10) || 1));
     if (b.durationDays !== undefined) {
-      const d = parseInt(b.durationDays, 10);
-      if (!Number.isInteger(d) || d < 0 || d > 3650) return res.status(400).json({ error: 'Invalid duration.', code: 'INVALID_INPUT' });
+      const d = strictNum(b.durationDays, 0, 3650, { int: true });
+      if (d === null) return res.status(400).json({ error: 'Invalid duration.', code: 'INVALID_INPUT' });
       next.durationDays = d;
     }
     if (b.colors !== undefined) {
@@ -476,4 +469,4 @@ function registerExtraRoutes(app, deps) {
   return { cosmeticsOf };
 }
 
-module.exports = { registerExtraRoutes, REPORT_REASONS };
+module.exports = { registerExtraRoutes };

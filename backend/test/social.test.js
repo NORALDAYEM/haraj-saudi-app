@@ -187,7 +187,7 @@ test('live location sharing: opt-in, throttled, visible to admins only, can stop
   assert.equal(first.status, 200);
   const second = await call('POST', '/api/me/location', { lat: 24.72, lng: 46.68 }, u.token);
   assert.equal(second.data.throttled, true);
-  assert.equal((await call('GET', '/api/admin/live-locations')).status, 403);
+  assert.equal((await call('GET', '/api/admin/live-locations')).status, 401);
   const live = await call('GET', '/api/admin/live-locations', undefined, admin);
   const me = live.data.users.find((x) => x.userId === u.userId);
   assert.equal(me.lat, 24.71);
