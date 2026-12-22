@@ -192,5 +192,3 @@ test('rides: rating the driver after delivery, once', async () => {
   const jobs = (await call('GET', '/api/partner/jobs', undefined, driver.token)).data;
   assert.equal(jobs.rating.avg, 4);
 });
-
-

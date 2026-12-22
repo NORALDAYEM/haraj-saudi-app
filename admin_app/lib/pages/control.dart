@@ -484,9 +484,10 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
   final _key = GlobalKey<LoaderState>();
   String _status = '';
   String _q = '';
+  String _kind = '';
 
   String get _path {
-    final qs = <String, String>{if (_status.isNotEmpty) 'status': _status, if (_q.isNotEmpty) 'q': _q};
+    final qs = <String, String>{if (_status.isNotEmpty) 'status': _status, if (_q.isNotEmpty) 'q': _q, if (_kind.isNotEmpty) 'kind': _kind};
     return Uri(path: '/api/admin/jobs', queryParameters: qs.isEmpty ? null : qs).toString();
   }
 
@@ -533,6 +534,19 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(children: [
+            for (final k in const {'': 'كل الإعلانات', 'offer': 'وظائف شاغرة', 'seeker': 'باحثون عن عمل'}.entries)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: ChoiceChip(
+                  label: Text(k.value),
+                  selected: _kind == k.key,
+                  onSelected: (_) {
+                    setState(() => _kind = k.key);
+                    _key.currentState?.reload();
+                  },
+                ),
+              ),
+            const SizedBox(width: 10),
             for (final s in const {'': 'الكل', 'active': 'نشطة', 'hidden': 'مخفية', 'closed': 'مغلقة'}.entries)
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 6),
@@ -565,6 +579,8 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
                     const SizedBox(width: 8),
                     Expanded(
                         child: StatTile(label: 'طلبات التقديم', value: fmtNum(stats['applications']), icon: Icons.send_rounded, color: AdminColors.gold)),
+                    const SizedBox(width: 8),
+                    Expanded(child: StatTile(label: 'باحثون عن عمل', value: fmtNum(stats['seekers']), icon: Icons.person_search_rounded, color: AdminColors.info)),
                   ]),
                   const SizedBox(height: 10),
                   if (jobs.isEmpty)
@@ -581,6 +597,8 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
                                 Expanded(
                                   child: Text('${j['title']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
                                 ),
+                                if (j['kind'] == 'seeker') const Pill('باحث عن عمل', color: AdminColors.info),
+                                const SizedBox(width: 4),
                                 if (j['featured'] == true) const Pill('مميزة', color: AdminColors.gold),
                                 const SizedBox(width: 4),
                                 Pill(

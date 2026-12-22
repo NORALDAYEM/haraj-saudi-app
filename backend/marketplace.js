@@ -755,7 +755,12 @@ function registerMarketplaceRoutes(app, deps) {
     if (isBlocked(store, me, other)) return res.status(403).json(BLOCKED_ERROR);
     const follows = store.follows || {};
     const friends = store.friendships || {};
+    // التواصل مع صاحب إعلان وظيفة أو باحث عن عمل مسموح دون صداقة.
+    const jobId = str(req.body && req.body.jobId, 40);
+    const job = jobId ? (store.jobs || {})[jobId] : null;
+    const viaJob = Boolean(job && job.status === 'active' && job.userId === other);
     const related =
+      viaJob ||
       (Array.isArray(friends[me]) && friends[me].includes(other)) ||
       (Array.isArray(follows[me]) && follows[me].includes(other)) ||
       (Array.isArray(follows[other]) && follows[other].includes(me));
@@ -769,6 +774,7 @@ function registerMarketplaceRoutes(app, deps) {
       t = { id: threadId, direct: true, listingId: null, listingTitle: '', buyerId: a, sellerId: b, createdAt: iso(), updatedAt: iso(), messages: [] };
       store.chats[threadId] = t;
     }
+    if (viaJob) t.listingTitle = str(job.title, 90);
     const text = str(req.body && req.body.text, 1000);
     if (text) pushMessage(t, me, text);
     saveStore(store);

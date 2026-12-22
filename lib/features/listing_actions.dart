@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import 'promote.dart';
 import 'report_sheet.dart' show showReportSheet;
 import 'share_qr.dart' show shareListing;
 
@@ -60,8 +61,11 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
   return [
     if (owner) ...[
       row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
-      if (!item.isFeatured && st.shows('listing.featureAction'))
-        row(Icons.workspace_premium_rounded, 'تمييز الإعلان (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold),
+      // كل إعلان في أي قسم: تمييز ورفع لأعلى بالعملات الذهبية.
+      if (item.status == 'active' && st.shows('listing.featureAction'))
+        row(Icons.workspace_premium_rounded, '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold),
+      if (item.status == 'active' && st.shows('listing.bumpAction'))
+        row(Icons.keyboard_double_arrow_up_rounded, 'رفع لأعلى القائمة (${st.bumpCostCoins} عملة)', 'bump', color: p.gold),
       if (!item.isAuction && !item.isRental && st.enableAuctions) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
       if (cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'cancelAuction'),
       row(paused ? Icons.visibility_rounded : Icons.visibility_off_rounded, paused ? 'إظهار الإعلان' : 'إخفاء الإعلان', 'pause'),
@@ -89,7 +93,7 @@ Future<void> runListingAction(BuildContext context, HarajState st, ListingItem i
       if (context.mounted) showAppSnack(context, ok);
       onChanged?.call();
     } catch (e) {
-      if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (context.mounted) showCoinError(context, st, e);
     }
   }
 
@@ -98,8 +102,27 @@ Future<void> runListingAction(BuildContext context, HarajState st, ListingItem i
       final changes = await _editSheet(context, item);
       if (changes != null && changes.isNotEmpty) await run(() => st.editMyListing(item, changes), 'تم حفظ التعديلات');
     case 'feature':
-      if (await _confirm(context, 'تمييز الإعلان؟', 'يُخصم ${st.featuredAdCostCoins} عملة من رصيدك، ويظهر إعلانك أولاً بإطار مميز.')) {
+      if (await confirmCoinPurchase(
+        context,
+        st,
+        title: item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان',
+        description: 'يظهر إعلانك في أول القائمة بإطار ذهبي مميز لمدة ${st.featuredDurationDays} أيام${item.isFeatured ? ' إضافية' : ''}، فيصل لمشترين أكثر.',
+        cost: st.featuredAdCostCoins,
+        confirmLabel: 'ميّز إعلاني',
+      )) {
         await run(() => st.featureMyListing(item), 'تم تمييز الإعلان ⭐');
+      }
+    case 'bump':
+      if (await confirmCoinPurchase(
+        context,
+        st,
+        title: 'رفع الإعلان لأعلى',
+        description: 'يعود إعلانك لأول القائمة في قسمه كأنه نُشر الآن.',
+        cost: st.bumpCostCoins,
+        icon: Icons.keyboard_double_arrow_up_rounded,
+        confirmLabel: 'ارفع إعلاني',
+      )) {
+        await run(() => st.bumpMyListing(item), 'رُفع إعلانك لأعلى القائمة ⬆️');
       }
     case 'auction':
       final a = await _auctionSheet(context, item);

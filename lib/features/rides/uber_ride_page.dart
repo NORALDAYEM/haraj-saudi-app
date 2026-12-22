@@ -92,6 +92,8 @@ class UberRidePage extends StatefulWidget {
 class _UberRidePageState extends State<UberRidePage> {
   final _map = MapController();
   final _sheet = DraggableScrollableController();
+  /// ارتفاع اللوح السفلي الحالي (لتبقى أزرار الخريطة فوقه دائماً).
+  final _sheetExtent = ValueNotifier<double>(0.34);
   bool _mapReady = false;
   late String _service = widget.service == 'parcel' ? 'parcel' : 'ride';
   GeoPoint? _pickup;
@@ -125,6 +127,7 @@ class _UberRidePageState extends State<UberRidePage> {
   @override
   void dispose() {
     _sheet.dispose();
+    _sheetExtent.dispose();
     super.dispose();
   }
 
@@ -232,7 +235,7 @@ class _UberRidePageState extends State<UberRidePage> {
     _afterPoints();
     if (!pickup) {
       if (_sheet.isAttached) {
-        unawaited(_sheet.animateTo(0.5, duration: const Duration(milliseconds: 300), curve: Curves.easeOut));
+        unawaited(_sheet.animateTo(0.42, duration: const Duration(milliseconds: 300), curve: Curves.easeOut));
       }
     }
   }
@@ -408,9 +411,13 @@ class _UberRidePageState extends State<UberRidePage> {
               ),
             ),
           ),
-          PositionedDirectional(
-            end: 14,
-            bottom: MediaQuery.of(context).size.height * 0.5 + 10,
+          ValueListenableBuilder<double>(
+            valueListenable: _sheetExtent,
+            builder: (context, extent, child) => PositionedDirectional(
+              end: 14,
+              bottom: MediaQuery.of(context).size.height * extent + 10,
+              child: child!,
+            ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               MapLayerToggle(st: st),
               const SizedBox(height: 8),
@@ -422,11 +429,17 @@ class _UberRidePageState extends State<UberRidePage> {
               ),
             ]),
           ),
-          DraggableScrollableSheet(
+          // لوح سفلي صغير يترك الخريطة ظاهرة، ويُسحب للأعلى عند الحاجة.
+          NotificationListener<DraggableScrollableNotification>(
+            onNotification: (n) {
+              _sheetExtent.value = n.extent;
+              return false;
+            },
+            child: DraggableScrollableSheet(
             controller: _sheet,
-            initialChildSize: 0.48,
-            minChildSize: 0.22,
-            maxChildSize: 0.9,
+            initialChildSize: 0.34,
+            minChildSize: 0.14,
+            maxChildSize: 0.85,
             snap: true,
             builder: (context, scroll) => DecoratedBox(
               decoration: BoxDecoration(
@@ -455,6 +468,7 @@ class _UberRidePageState extends State<UberRidePage> {
               ),
             ),
           ),
+          ),
         ],
       ),
     );
@@ -467,24 +481,21 @@ class _UberRidePageState extends State<UberRidePage> {
         onTap: () => _pick(pickup),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          // سطر واحد مضغوط لكل نقطة: لا يغطي الخريطة.
+          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
           child: Row(
             children: [
-              _Dot(square: !pickup, size: 12),
-              const SizedBox(width: 10),
+              _Dot(square: !pickup, size: 9),
+              const SizedBox(width: 8),
+              Text(pickup ? (_isParcel ? 'الاستلام' : 'الالتقاء') : (_isParcel ? 'التسليم' : 'الوجهة'),
+                  style: TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w800)),
+              const SizedBox(width: 6),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(pickup ? _pickupTitle : (_isParcel ? 'موقع تسليم الطرد' : 'الوجهة'),
-                        style: TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w700)),
-                    Text(
-                      g?.fullLabel ?? (pickup ? 'جاري تحديد موقعك...' : _dropoffTitle),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: g == null ? p.muted : p.ink),
-                    ),
-                  ],
+                child: Text(
+                  g?.fullLabel ?? (pickup ? 'جاري تحديد موقعك...' : _dropoffTitle),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: g == null ? p.muted : p.ink),
                 ),
               ),
             ],
@@ -495,24 +506,27 @@ class _UberRidePageState extends State<UberRidePage> {
 
     return Material(
       color: p.card,
-      elevation: 6,
+      elevation: 4,
       shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(14),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+        padding: const EdgeInsets.fromLTRB(8, 2, 0, 2),
         child: Row(
           children: [
             Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   row(true),
-                  Divider(height: 1, indent: 28, color: p.border),
+                  Divider(height: 1, indent: 18, color: p.border),
                   row(false),
                 ],
               ),
             ),
             IconButton(
               tooltip: 'تبديل',
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
               onPressed: _pickup != null && _dropoff != null ? _swap : null,
               icon: const Icon(Icons.swap_vert_rounded),
             ),

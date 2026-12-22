@@ -3,7 +3,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'address_picker.dart' show AddressField;
+import 'chats_page.dart' show ChatThreadPage;
 import 'jobs/cv_pages.dart';
+import 'promote.dart';
 import 'requests_pages.dart' show ensureSignedIn;
 import 'ui_kit.dart';
 import 'user_profile_page.dart';
@@ -40,12 +42,16 @@ class JobsMeta {
     'senior': 'أكثر من 5 سنوات',
   };
   int postCost = 0;
+  int seekerPostCost = 5;
+  int featureCost = 30;
+  int featureDays = 7;
+  int bumpCost = 5;
 
   static final JobsMeta instance = JobsMeta();
   static bool _loaded = false;
 
-  static Future<JobsMeta> load(HarajState st) async {
-    if (_loaded) return instance;
+  static Future<JobsMeta> load(HarajState st, {bool refresh = false}) async {
+    if (_loaded && !refresh) return instance;
     try {
       final d = await st.api.get('/api/jobs/meta');
       Map<String, String> m(Object? raw) => raw is Map ? {for (final e in raw.entries) e.key.toString(): e.value.toString()} : const {};
@@ -55,7 +61,12 @@ class JobsMeta {
       if (c.isNotEmpty) instance.categories = c;
       if (t.isNotEmpty) instance.types = t;
       if (e.isNotEmpty) instance.experience = e;
-      instance.postCost = (d['postCostCoins'] as num?)?.toInt() ?? 0;
+      int n(String k, int def) => (d[k] as num?)?.toInt() ?? def;
+      instance.postCost = n('postCostCoins', 0);
+      instance.seekerPostCost = n('seekerPostCostCoins', instance.seekerPostCost);
+      instance.featureCost = n('featureCostCoins', instance.featureCost);
+      instance.featureDays = n('featureDays', instance.featureDays);
+      instance.bumpCost = n('bumpCostCoins', instance.bumpCost);
       _loaded = true;
     } catch (_) {}
     return instance;
@@ -79,6 +90,10 @@ IconData jobCategoryIcon(String id) => switch (id) {
     };
 
 String salaryText(Map j) {
+  if (j['kind'] == 'seeker') {
+    final want = (j['salaryMin'] as num?)?.toInt() ?? 0;
+    return want > 0 ? 'الراتب المتوقع: $want ر.س' : 'الراتب قابل للتفاوض';
+  }
   if (j['salaryHidden'] == true) return 'الراتب حسب الخبرة';
   final min = (j['salaryMin'] as num?)?.toInt() ?? 0;
   final max = (j['salaryMax'] as num?)?.toInt() ?? 0;
@@ -93,7 +108,7 @@ String _ago(Object? iso) {
   return t == null ? '' : formatAgo(t.toLocal());
 }
 
-/// قسم الوظائف: بحث وتصفية بالتصنيف والنوع والمدينة، وبطاقات احترافية، ونشر وظيفة.
+/// قسم الوظائف: إعلانات وظائف شاغرة، وإعلانات باحثين عن عمل، والبحث في السير الذاتية.
 class JobsPage extends StatefulWidget {
   final HarajState st;
   const JobsPage(this.st, {super.key});
@@ -103,6 +118,117 @@ class JobsPage extends StatefulWidget {
 }
 
 class _JobsPageState extends State<JobsPage> {
+  final _offers = GlobalKey<_JobsFeedState>();
+  final _seekers = GlobalKey<_JobsFeedState>();
+
+  HarajState get st => widget.st;
+
+  @override
+  void initState() {
+    super.initState();
+    JobsMeta.load(st, refresh: true).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _add() async {
+    if (!await ensureSignedIn(context, st)) return;
+    if (!mounted) return;
+    final meta = JobsMeta.instance;
+    final kind = !st.shows('jobs.seekers')
+        ? 'offer'
+        : await showModalBottomSheet<String>(
+            context: context,
+            showDragHandle: true,
+            builder: (ctx) {
+              final p = ctx.palette;
+              Widget tile(String k, IconData icon, String title, String sub, int cost) => ListTile(
+                    leading: CircleAvatar(backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(icon, color: p.primary)),
+                    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
+                    subtitle: Text(sub),
+                    trailing: cost > 0
+                        ? Text('$cost عملة', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900))
+                        : Text('مجاناً', style: TextStyle(color: p.success, fontWeight: FontWeight.w800)),
+                    onTap: () => Navigator.pop(ctx, k),
+                  );
+              return SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  tile('offer', Icons.campaign_rounded, 'أعلن عن وظيفة شاغرة', 'لأصحاب العمل والشركات', meta.postCost),
+                  tile('seeker', Icons.person_search_rounded, 'أعلن أنك تبحث عن عمل', 'يراك أصحاب العمل ويتواصلون معك', meta.seekerPostCost),
+                  const SizedBox(height: 8),
+                ]),
+              );
+            },
+          );
+    if (kind == null || !mounted) return;
+    final created = await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st, kind: kind)));
+    if (created == true) {
+      (kind == 'seeker' ? _seekers : _offers).currentState?.reload();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final withSeekers = st.shows('jobs.seekers');
+    final withCandidates = st.enableCandidates && st.shows('jobs.candidates');
+    final tabs = <(Tab, Widget)>[
+      (
+        const Tab(icon: Icon(Icons.work_outline_rounded, size: 20), text: 'وظائف شاغرة', iconMargin: EdgeInsets.only(bottom: 2)),
+        _JobsFeed(key: _offers, st: st, kind: 'offer'),
+      ),
+      if (withSeekers)
+        (
+          const Tab(icon: Icon(Icons.person_search_rounded, size: 20), text: 'باحثون عن عمل', iconMargin: EdgeInsets.only(bottom: 2)),
+          _JobsFeed(key: _seekers, st: st, kind: 'seeker'),
+        ),
+      if (withCandidates)
+        (
+          const Tab(icon: Icon(Icons.description_rounded, size: 20), text: 'السير الذاتية', iconMargin: EdgeInsets.only(bottom: 2)),
+          CandidatesView(st),
+        ),
+    ];
+    final scaffold = Scaffold(
+      appBar: AppBar(
+        title: const Text('الوظائف'),
+        actions: [
+          if (!st.isGuest) CoinBalanceChip(st),
+          if (!st.isGuest && st.shows('jobs.cvs'))
+            IconButton(
+              tooltip: 'سيري الذاتية',
+              onPressed: () => Navigator.push(context, stateRoute(st, () => CvLibraryPage(st))),
+              icon: const Icon(Icons.description_rounded),
+            ),
+          if (!st.isGuest)
+            IconButton(
+              tooltip: 'إعلاناتي وطلباتي',
+              onPressed: () => Navigator.push(context, stateRoute(st, () => MyJobsPage(st))),
+              icon: const Icon(Icons.folder_shared_rounded),
+            ),
+        ],
+        bottom: tabs.length > 1 ? TabBar(tabs: [for (final t in tabs) t.$1]) : null,
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _add,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('أضف إعلاناً'),
+      ),
+      body: tabs.length > 1 ? TabBarView(children: [for (final t in tabs) t.$2]) : tabs.first.$2,
+    );
+    return tabs.length > 1 ? DefaultTabController(length: tabs.length, child: scaffold) : scaffold;
+  }
+}
+
+/// قائمة إعلانات نوع واحد (وظائف شاغرة أو باحثون عن عمل) مع البحث والتصفية.
+class _JobsFeed extends StatefulWidget {
+  final HarajState st;
+  final String kind;
+  const _JobsFeed({super.key, required this.st, required this.kind});
+
+  @override
+  State<_JobsFeed> createState() => _JobsFeedState();
+}
+
+class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin {
   final _q = TextEditingController();
   JobsMeta _meta = JobsMeta.instance;
   List<Map<String, dynamic>> _jobs = const [];
@@ -114,6 +240,10 @@ class _JobsPageState extends State<JobsPage> {
   int _seq = 0;
 
   HarajState get st => widget.st;
+  bool get _seekers => widget.kind == 'seeker';
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -130,6 +260,8 @@ class _JobsPageState extends State<JobsPage> {
     super.dispose();
   }
 
+  Future<void> reload() => _load();
+
   Future<void> _load() async {
     final seq = ++_seq;
     setState(() {
@@ -139,6 +271,7 @@ class _JobsPageState extends State<JobsPage> {
     try {
       final city = st.userLocation?.city ?? '';
       final qs = <String, String>{
+        if (_seekers) 'kind': 'seeker',
         if (_q.text.trim().isNotEmpty) 'q': _q.text.trim(),
         if (_cat.isNotEmpty) 'category': _cat,
         if (_type.isNotEmpty) 'type': _type,
@@ -154,48 +287,10 @@ class _JobsPageState extends State<JobsPage> {
     }
   }
 
-  Future<void> _add() async {
-    if (!await ensureSignedIn(context, st)) return;
-    if (!mounted) return;
-    final created = await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st)));
-    if (created == true) _load();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final withCandidates = st.enableCandidates && st.shows('jobs.candidates');
-    final scaffold = Scaffold(
-      appBar: AppBar(
-        title: const Text('الوظائف'),
-        actions: [
-          if (!st.isGuest && st.shows('jobs.cvs'))
-            IconButton(
-              tooltip: 'سيري الذاتية',
-              onPressed: () => Navigator.push(context, stateRoute(st, () => CvLibraryPage(st))),
-              icon: const Icon(Icons.description_rounded),
-            ),
-          if (!st.isGuest)
-            IconButton(
-              tooltip: 'وظائفي وطلباتي',
-              onPressed: () => Navigator.push(context, stateRoute(st, () => MyJobsPage(st))),
-              icon: const Icon(Icons.folder_shared_rounded),
-            ),
-        ],
-        bottom: withCandidates
-            ? const TabBar(tabs: [
-                Tab(icon: Icon(Icons.work_outline_rounded, size: 20), text: 'وظائف متاحة', iconMargin: EdgeInsets.only(bottom: 2)),
-                Tab(icon: Icon(Icons.person_search_rounded, size: 20), text: 'ابحث عن موظف', iconMargin: EdgeInsets.only(bottom: 2)),
-              ])
-            : null,
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _add,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('أضف وظيفة'),
-      ),
-      body: withCandidates ? TabBarView(children: [_jobsBody(context), CandidatesView(st)]) : _jobsBody(context),
-    );
-    return withCandidates ? DefaultTabController(length: 2, child: scaffold) : scaffold;
+    super.build(context);
+    return _jobsBody(context);
   }
 
   Widget _jobsBody(BuildContext context) {
@@ -213,7 +308,7 @@ class _JobsPageState extends State<JobsPage> {
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _load(),
                   decoration: InputDecoration(
-                    hintText: 'ابحث بالمسمى أو الشركة أو المدينة',
+                    hintText: _seekers ? 'ابحث عن مسمى أو مهارة أو مدينة' : 'ابحث بالمسمى أو الشركة أو المدينة',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: _q.text.isEmpty
                         ? null
@@ -295,9 +390,10 @@ class _JobsPageState extends State<JobsPage> {
                 hasScrollBody: false,
                 child: Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.work_off_rounded, size: 56, color: p.muted),
+                    Icon(_seekers ? Icons.person_off_rounded : Icons.work_off_rounded, size: 56, color: p.muted),
                     const SizedBox(height: 8),
-                    Text(st.tx('jobs.empty', 'لا توجد وظائف مطابقة حالياً'), style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
+                    Text(_seekers ? st.tx('jobs.seekersEmpty', 'لا توجد إعلانات باحثين عن عمل حالياً') : st.tx('jobs.empty', 'لا توجد وظائف مطابقة حالياً'),
+                        style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
                   ]),
                 ),
               )
@@ -369,6 +465,7 @@ class JobCard extends StatelessWidget {
     final p = context.palette;
     final emp = job['employer'] is Map ? job['employer'] as Map : const {};
     final featured = job['featured'] == true;
+    final seeker = job['kind'] == 'seeker';
     final applied = job['applied'] is Map ? job['applied'] as Map : null;
     final status = job['status']?.toString() ?? 'active';
     Widget chip(IconData icon, String text) => Container(
@@ -400,7 +497,10 @@ class JobCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Logo(url: (job['logoUrl'] ?? '').toString(), name: (job['company'] ?? '').toString(), category: (job['category'] ?? '').toString()),
+                  if (seeker)
+                    AppAvatar(source: (emp['avatarUrl'] ?? '').toString(), name: (emp['name'] ?? '').toString(), radius: 26)
+                  else
+                    _Logo(url: (job['logoUrl'] ?? '').toString(), name: (job['company'] ?? '').toString(), category: (job['category'] ?? '').toString()),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -418,13 +518,17 @@ class JobCard extends StatelessWidget {
                               margin: const EdgeInsetsDirectional.only(start: 6),
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                               decoration: BoxDecoration(color: p.gold, borderRadius: BorderRadius.circular(8)),
-                              child: const Text('مميزة', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900)),
+                              child: const Text('مميز', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900)),
                             ),
                         ]),
                         const SizedBox(height: 2),
                         Row(children: [
+                          if (seeker) ...[
+                            Icon(Icons.person_search_rounded, size: 14, color: p.primary),
+                            const SizedBox(width: 3),
+                          ],
                           Flexible(
-                            child: Text('${job['company']}',
+                            child: Text(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${job['company']}',
                                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontWeight: FontWeight.w700, fontSize: 12.5)),
                           ),
                           if (emp['verified'] == true) ...[
@@ -596,6 +700,58 @@ class _JobDetailPageState extends State<JobDetailPage> {
     }
   }
 
+  /// باحث عن عمل: مراسلته مباشرة من إعلانه.
+  Future<void> _contact() async {
+    final j = _job;
+    if (j == null) return;
+    if (!await ensureSignedIn(context, st)) return;
+    final emp = j['employer'] is Map ? j['employer'] as Map : const {};
+    final uid = (emp['id'] ?? '').toString();
+    if (uid.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final id = await st.openDirectChat(uid, jobId: widget.jobId);
+      if (!mounted) return;
+      await Navigator.push(context, stateRoute(st, () => ChatThreadPage(st, threadId: id, title: (emp['name'] ?? '').toString())));
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// تمييز الإعلان أو رفعه لأعلى القائمة بالعملات الذهبية.
+  Future<void> _promote(String what) async {
+    final meta = await JobsMeta.load(st, refresh: true);
+    if (!mounted) return;
+    final feature = what == 'feature';
+    final seeker = _job?['kind'] == 'seeker';
+    final ok = await confirmCoinPurchase(
+      context,
+      st,
+      title: feature ? (_job?['featured'] == true ? 'تمديد التمييز' : 'تمييز الإعلان') : 'رفع الإعلان لأعلى',
+      description: feature
+          ? 'يظهر إعلانك أول القائمة بإطار ذهبي لمدة ${meta.featureDays} أيام${seeker ? '، فيراه أصحاب العمل قبل غيره' : '، فيصلك متقدمون أكثر'}.'
+          : 'يعود إعلانك لأول القائمة كأنه نُشر الآن.',
+      cost: feature ? meta.featureCost : meta.bumpCost,
+      icon: feature ? Icons.workspace_premium_rounded : Icons.keyboard_double_arrow_up_rounded,
+      confirmLabel: feature ? 'ميّز إعلاني' : 'ارفع إعلاني',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final d = await st.api.post('/api/jobs/${Uri.encodeComponent(widget.jobId)}/$what', {});
+      st.applyCoinBalance(d);
+      if (!mounted) return;
+      showAppSnack(context, feature ? 'تم تمييز إعلانك ⭐' : 'رُفع إعلانك لأعلى القائمة ⬆️');
+      await _load();
+    } catch (e) {
+      if (mounted) showCoinError(context, st, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _setStatus(String status) async {
     setState(() => _busy = true);
     try {
@@ -636,6 +792,8 @@ class _JobDetailPageState extends State<JobDetailPage> {
     }
     final emp = j['employer'] is Map ? j['employer'] as Map : const {};
     final mine = j['mine'] == true;
+    final seeker = j['kind'] == 'seeker';
+    final cv = j['cv'] is Map ? Map<String, dynamic>.from(j['cv'] as Map) : null;
     final applied = j['applied'] is Map ? j['applied'] as Map : null;
     final status = j['status']?.toString() ?? 'active';
     final reqs = [for (final x in (j['requirements'] as List? ?? const [])) x.toString()];
@@ -659,23 +817,29 @@ class _JobDetailPageState extends State<JobDetailPage> {
         );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تفاصيل الوظيفة'),
+        title: Text(seeker ? 'إعلان باحث عن عمل' : 'تفاصيل الوظيفة'),
         actions: [
           if (mine)
             PopupMenuButton<String>(
               onSelected: (v) async {
                 if (v == 'edit') {
-                  final ok = await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st, job: j)));
+                  final ok = await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st, job: j, kind: seeker ? 'seeker' : 'offer')));
                   if (ok == true) _load();
+                } else if (v == 'feature' || v == 'bump') {
+                  _promote(v);
                 } else {
                   _setStatus(v);
                 }
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                if (status == 'active') const PopupMenuItem(value: 'closed', child: Text('إغلاق التقديم')),
+                if (status == 'active' && st.shows('jobs.promote')) ...[
+                  PopupMenuItem(value: 'feature', child: Text('${j['featured'] == true ? 'تمديد التمييز' : 'تمييز الإعلان'} (${JobsMeta.instance.featureCost} عملة)')),
+                  PopupMenuItem(value: 'bump', child: Text('رفع لأعلى القائمة (${JobsMeta.instance.bumpCost} عملة)')),
+                ],
+                if (status == 'active') PopupMenuItem(value: 'closed', child: Text(seeker ? 'إيقاف الإعلان' : 'إغلاق التقديم')),
                 if (status == 'closed' || status == 'expired') const PopupMenuItem(value: 'active', child: Text('إعادة النشر')),
-                const PopupMenuItem(value: 'deleted', child: Text('حذف الوظيفة')),
+                PopupMenuItem(value: 'deleted', child: Text(seeker ? 'حذف الإعلان' : 'حذف الوظيفة')),
               ],
             ),
         ],
@@ -686,14 +850,17 @@ class _JobDetailPageState extends State<JobDetailPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Logo(url: (j['logoUrl'] ?? '').toString(), name: (j['company'] ?? '').toString(), category: (j['category'] ?? '').toString()),
+              if (seeker)
+                AppAvatar(source: (emp['avatarUrl'] ?? '').toString(), name: (emp['name'] ?? '').toString(), radius: 26)
+              else
+                _Logo(url: (j['logoUrl'] ?? '').toString(), name: (j['company'] ?? '').toString(), category: (j['category'] ?? '').toString()),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${j['title']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: p.ink, height: 1.25)),
-                  Text('${j['company']}', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
+                  Text(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${j['company']}', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text('${_ago(j['createdAt'])} • ${j['views'] ?? 0} مشاهدة • ${j['applicants'] ?? 0} متقدم',
+                  Text(seeker ? '${_ago(j['createdAt'])} • ${j['views'] ?? 0} مشاهدة' : '${_ago(j['createdAt'])} • ${j['views'] ?? 0} مشاهدة • ${j['applicants'] ?? 0} متقدم',
                       style: TextStyle(color: p.muted, fontSize: 12)),
                 ]),
               ),
@@ -707,7 +874,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
               gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('الراتب', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(seeker ? 'الراتب المتوقع' : 'الراتب', style: const TextStyle(color: Colors.white70, fontSize: 12)),
               Text(salaryText(j), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
@@ -721,11 +888,55 @@ class _JobDetailPageState extends State<JobDetailPage> {
               ]),
             ]),
           ),
-          section('وصف الوظيفة', Text('${j['description']}', style: TextStyle(color: p.ink, height: 1.55))),
+          // صاحب الإعلان: أدوات الترويج بالعملات ظاهرة مباشرة.
+          if (mine && status == 'active' && st.shows('jobs.promote'))
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: p.gold, side: BorderSide(color: p.gold)),
+                    onPressed: _busy ? null : () => _promote('feature'),
+                    icon: const Icon(Icons.workspace_premium_rounded, size: 18),
+                    label: Text('${j['featured'] == true ? 'تمديد' : 'تمييز'} • ${JobsMeta.instance.featureCost}'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: p.gold, side: BorderSide(color: p.gold)),
+                    onPressed: _busy ? null : () => _promote('bump'),
+                    icon: const Icon(Icons.keyboard_double_arrow_up_rounded, size: 18),
+                    label: Text('رفع لأعلى • ${JobsMeta.instance.bumpCost}'),
+                  ),
+                ),
+              ]),
+            ),
+          section(seeker ? 'نبذة عني وخبراتي' : 'وصف الوظيفة', Text('${j['description']}', style: TextStyle(color: p.ink, height: 1.55))),
+          if (seeker && cv != null)
+            section(
+              'السيرة الذاتية',
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: Icon(Icons.description_rounded, color: p.primary),
+                  title: Text('${cv['headline'] ?? cv['title'] ?? ''}'.trim().isEmpty ? 'السيرة الذاتية' : '${cv['headline'] ?? cv['title']}',
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text([
+                    if ((cv['years'] ?? 0) != 0) '${cv['years']} سنوات خبرة',
+                    ...[for (final x in (cv['skills'] as List? ?? const [])) x.toString()].take(4),
+                  ].join(' • ')),
+                  trailing: st.enableCandidates ? const Icon(Icons.chevron_left_rounded) : null,
+                  onTap: st.enableCandidates && !mine
+                      ? () => Navigator.push(context, stateRoute(st, () => CandidateDetailPage(st, id: cv['id'].toString())))
+                      : null,
+                ),
+              ),
+            ),
           if (reqs.isNotEmpty) section('المتطلبات', Column(children: [for (final r in reqs) bullet(r, Icons.check_circle_outline_rounded)])),
           if (bens.isNotEmpty) section('المزايا', Column(children: [for (final b in bens) bullet(b, Icons.card_giftcard_rounded)])),
           section(
-            'صاحب العمل',
+            seeker ? 'صاحب الإعلان' : 'صاحب العمل',
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: AppAvatar(source: (emp['avatarUrl'] ?? '').toString(), name: (emp['name'] ?? '').toString()),
@@ -751,7 +962,16 @@ class _JobDetailPageState extends State<JobDetailPage> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: mine
+          child: seeker
+              ? (mine
+                  ? const SizedBox.shrink()
+                  : FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                      onPressed: _busy || status != 'active' ? null : _contact,
+                      icon: const Icon(Icons.chat_rounded),
+                      label: Text(status != 'active' ? 'الإعلان متوقف' : 'راسله الآن'),
+                    ))
+              : mine
               ? FilledButton.icon(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   onPressed: () => Navigator.push(
@@ -786,11 +1006,13 @@ class _JobDetailPageState extends State<JobDetailPage> {
   }
 }
 
-/// نشر وظيفة أو تعديلها.
+/// نشر إعلان وظيفة شاغرة أو إعلان باحث عن عمل، أو تعديله.
 class JobEditorPage extends StatefulWidget {
   final HarajState st;
   final Map<String, dynamic>? job;
-  const JobEditorPage(this.st, {super.key, this.job});
+  /// offer: وظيفة شاغرة، seeker: باحث عن عمل.
+  final String kind;
+  const JobEditorPage(this.st, {super.key, this.job, this.kind = 'offer'});
 
   @override
   State<JobEditorPage> createState() => _JobEditorPageState();
@@ -812,6 +1034,30 @@ class _JobEditorPageState extends State<JobEditorPage> {
   late bool _hidden = _j['salaryHidden'] == true;
   bool _byPhone = false;
   bool _busy = false;
+  late final bool _seeker = (widget.job?['kind'] ?? widget.kind) == 'seeker';
+  late String _cvId = ((_j['cv'] is Map ? (_j['cv'] as Map)['id'] : null) ?? '').toString();
+  List<Map<String, dynamic>> _cvs = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (_seeker) _loadCvs();
+  }
+
+  Future<void> _loadCvs() async {
+    try {
+      final d = await widget.st.api.get('/api/me/cvs');
+      final list = (d['cvs'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      if (!mounted) return;
+      setState(() {
+        _cvs = list;
+        if (_cvId.isEmpty && widget.job == null) {
+          final def = list.where((c) => c['isDefault'] == true).firstOrNull ?? list.firstOrNull;
+          _cvId = (def?['id'] ?? '').toString();
+        }
+      });
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -823,8 +1069,10 @@ class _JobEditorPageState extends State<JobEditorPage> {
 
   Future<void> _save() async {
     final body = {
+      'kind': _seeker ? 'seeker' : 'offer',
+      if (_seeker) 'cvId': _cvId,
       'title': _title.text.trim(),
-      'company': _company.text.trim(),
+      'company': _seeker ? '' : _company.text.trim(),
       'description': _desc.text.trim(),
       'category': _cat,
       'type': _type,
@@ -842,15 +1090,16 @@ class _JobEditorPageState extends State<JobEditorPage> {
     setState(() => _busy = true);
     try {
       if (widget.job == null) {
-        await widget.st.api.post('/api/jobs', body);
+        final d = await widget.st.api.post('/api/jobs', body);
+        widget.st.applyCoinBalance(d);
       } else {
         await widget.st.api.patch('/api/jobs/${Uri.encodeComponent(widget.job!['id'].toString())}', body);
       }
       if (!mounted) return;
-      showAppSnack(context, widget.job == null ? 'نُشرت الوظيفة ✅' : 'تم حفظ التعديلات');
+      showAppSnack(context, widget.job == null ? (_seeker ? 'نُشر إعلانك، سيراه أصحاب العمل ✅' : 'نُشرت الوظيفة ✅') : 'تم حفظ التعديلات');
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (mounted) showCoinError(context, widget.st, e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -861,12 +1110,21 @@ class _JobEditorPageState extends State<JobEditorPage> {
     final p = context.palette;
     final meta = JobsMeta.instance;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.job == null ? 'أضف وظيفة' : 'تعديل الوظيفة')),
+      appBar: AppBar(
+          title: Text(widget.job == null ? (_seeker ? 'إعلان: أبحث عن عمل' : 'إعلان وظيفة شاغرة') : (_seeker ? 'تعديل إعلاني' : 'تعديل الوظيفة'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          TextField(controller: _title, maxLength: 90, decoration: const InputDecoration(labelText: 'مسمى الوظيفة', prefixIcon: Icon(Icons.work_rounded))),
-          TextField(controller: _company, maxLength: 80, decoration: const InputDecoration(labelText: 'اسم الجهة أو الشركة', prefixIcon: Icon(Icons.apartment_rounded))),
+          TextField(
+              controller: _title,
+              maxLength: 90,
+              decoration: InputDecoration(
+                labelText: _seeker ? 'المسمى أو المجال الذي تبحث عنه' : 'مسمى الوظيفة',
+                hintText: _seeker ? 'مثال: محاسب، سائق خاص، مصمم جرافيك' : null,
+                prefixIcon: const Icon(Icons.work_rounded),
+              )),
+          if (!_seeker)
+            TextField(controller: _company, maxLength: 80, decoration: const InputDecoration(labelText: 'اسم الجهة أو الشركة', prefixIcon: Icon(Icons.apartment_rounded))),
           DropdownButtonFormField<String>(
             initialValue: meta.categories.containsKey(_cat) ? _cat : 'other',
             decoration: const InputDecoration(labelText: 'التصنيف'),
@@ -874,7 +1132,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
             onChanged: (v) => setState(() => _cat = v ?? 'other'),
           ),
           const SizedBox(height: 10),
-          Text('نوع الدوام', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+          Text(_seeker ? 'نوع الدوام الذي تفضله' : 'نوع الدوام', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final e in meta.types.entries)
@@ -883,36 +1141,60 @@ class _JobEditorPageState extends State<JobEditorPage> {
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             initialValue: meta.experience.containsKey(_exp) ? _exp : 'none',
-            decoration: const InputDecoration(labelText: 'الخبرة المطلوبة'),
+            decoration: InputDecoration(labelText: _seeker ? 'سنوات خبرتك' : 'الخبرة المطلوبة'),
             items: [for (final e in meta.experience.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
             onChanged: (v) => setState(() => _exp = v ?? 'none'),
           ),
           const SizedBox(height: 10),
           AddressField(
             st: widget.st,
-            label: 'مدينة الوظيفة',
+            label: _seeker ? 'المدينة التي تريد العمل فيها' : 'مدينة الوظيفة',
             city: _city.text,
             onPicked: (a) => setState(() => _city.text = a.city.isNotEmpty ? a.city : a.region),
           ),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب من (ر.س)'))),
-            const SizedBox(width: 10),
-            Expanded(child: TextField(controller: _max, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'إلى (ر.س)'))),
-          ]),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _hidden,
-            onChanged: (v) => setState(() => _hidden = v),
-            title: const Text('إخفاء الراتب'),
-            subtitle: const Text('يظهر «حسب الخبرة» بدل الرقم'),
-          ),
+          if (_seeker)
+            TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب المتوقع (ر.س) — اتركه فارغاً للتفاوض'))
+          else ...[
+            Row(children: [
+              Expanded(child: TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب من (ر.س)'))),
+              const SizedBox(width: 10),
+              Expanded(child: TextField(controller: _max, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'إلى (ر.س)'))),
+            ]),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _hidden,
+              onChanged: (v) => setState(() => _hidden = v),
+              title: const Text('إخفاء الراتب'),
+              subtitle: const Text('يظهر «حسب الخبرة» بدل الرقم'),
+            ),
+          ],
+          const SizedBox(height: 8),
           TextField(
             controller: _desc,
             maxLines: 6,
             maxLength: 3000,
-            decoration: const InputDecoration(labelText: 'وصف الوظيفة والمهام', alignLabelWithHint: true),
+            decoration: InputDecoration(
+              labelText: _seeker ? 'نبذة عنك وخبراتك ومهاراتك' : 'وصف الوظيفة والمهام',
+              alignLabelWithHint: true,
+            ),
           ),
+          if (_seeker) ...[
+            DropdownButtonFormField<String>(
+              initialValue: _cvs.any((c) => c['id'] == _cvId) ? _cvId : '',
+              decoration: const InputDecoration(labelText: 'إرفاق سيرة ذاتية (اختياري)', prefixIcon: Icon(Icons.description_rounded)),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('بدون سيرة')),
+                for (final c in _cvs) DropdownMenuItem(value: c['id'].toString(), child: Text('${c['title'] ?? 'سيرتي'}', overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() => _cvId = v ?? ''),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Text('تظهر السيرة لأصحاب العمل إذا كانت «علنية» في سيرك الذاتية.', style: TextStyle(color: p.muted, fontSize: 12)),
+            ),
+          ],
+          if (!_seeker) ...[
           TextField(
             controller: _reqs,
             maxLines: 4,
@@ -931,16 +1213,24 @@ class _JobEditorPageState extends State<JobEditorPage> {
             title: const Text('السماح للمتقدمين بالاتصال بي'),
             subtitle: const Text('يظهر رقم جوالك في صفحة الوظيفة للمسجلين'),
           ),
-          if (widget.job == null && meta.postCost > 0)
+          ],
+          if (widget.job == null && (_seeker ? meta.seekerPostCost : meta.postCost) > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text('تكلفة النشر: ${meta.postCost} قطعة ذهبية', style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
+              child: Row(children: [
+                Icon(Icons.monetization_on_rounded, color: p.gold, size: 20),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('تكلفة النشر: ${_seeker ? meta.seekerPostCost : meta.postCost} عملة ذهبية • رصيدك ${widget.st.goldCoins}',
+                      style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
+                ),
+              ]),
             ),
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             onPressed: _busy ? null : _save,
             icon: const Icon(Icons.check_rounded),
-            label: Text(widget.job == null ? 'نشر الوظيفة' : 'حفظ'),
+            label: Text(widget.job == null ? (_seeker ? 'نشر إعلاني' : 'نشر الوظيفة') : 'حفظ'),
           ),
         ],
       ),
@@ -1001,7 +1291,7 @@ class _MyJobsPageState extends State<MyJobsPage> {
         appBar: AppBar(
           title: const Text('وظائفي وطلباتي'),
           bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-            Tab(text: 'وظائف نشرتها (${_jobs.length})'),
+            Tab(text: 'إعلاناتي (${_jobs.length})'),
             Tab(text: 'طلبات تقديمي (${_apps.length})'),
             const Tab(text: 'سيري الذاتية'),
           ]),
@@ -1012,7 +1302,7 @@ class _MyJobsPageState extends State<MyJobsPage> {
                 RefreshIndicator(
                   onRefresh: _load,
                   child: _jobs.isEmpty
-                      ? empty('لم تنشر وظائف بعد')
+                      ? empty('لم تنشر إعلانات بعد')
                       : ListView.separated(
                           padding: const EdgeInsets.all(12),
                           itemCount: _jobs.length,
@@ -1021,7 +1311,7 @@ class _MyJobsPageState extends State<MyJobsPage> {
                             final j = _jobs[i];
                             return JobCard(
                               job: j,
-                              trailing: Badge(
+                              trailing: j['kind'] == 'seeker' ? null : Badge(
                                 isLabelVisible: (j['applicants'] ?? 0) != 0,
                                 label: Text('${j['applicants']}'),
                                 child: IconButton(

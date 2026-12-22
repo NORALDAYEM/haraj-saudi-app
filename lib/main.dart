@@ -2154,6 +2154,13 @@ class HarajState extends ChangeNotifier {
     if (b != null) goldCoins = b;
   }
 
+  /// تحديث رصيد العملات من رد أي عملية مدفوعة (نشر، تمييز، رفع).
+  void applyCoinBalance(Map<String, dynamic> data) {
+    final before = goldCoins;
+    _applyBalance(data);
+    if (goldCoins != before) notifyListeners();
+  }
+
   /// يجلب الإعلانات من السيرفر (تُفلتر محلياً بالقسم والبحث والموقع).
   Future<bool> fetchListings() async {
     if (!liveMode) return false;
@@ -2885,9 +2892,9 @@ class HarajState extends ChangeNotifier {
   }
 
   /// يفتح (أو ينشئ) محادثة خاصة مع صديق ويعيد رقمها.
-  Future<String> openDirectChat(String userId) async {
+  Future<String> openDirectChat(String userId, {String? jobId}) async {
     _requireLiveSession();
-    final data = await api.post('/api/chats/direct', {'userId': userId});
+    final data = await api.post('/api/chats/direct', {'userId': userId, if (jobId != null) 'jobId': jobId});
     final chat = data['chat'];
     final id = chat is Map ? chat['id']?.toString() ?? '' : '';
     if (id.isEmpty) throw const ApiException('تعذر فتح المحادثة. حاول مرة أخرى.');
