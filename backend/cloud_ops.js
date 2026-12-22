@@ -90,18 +90,10 @@ function createCloudOps({ store, storage }) {
 
 function registerCloudRoutes(app, { storage, adminApi, ops }) {
   const { requirePerm } = adminApi;
-  const ownerOnly = (req, res) => {
-    if (!req.admin || req.admin.role !== 'owner') {
-      res.status(403).json({ error: 'التخزين السحابي للمالك فقط.', code: 'FORBIDDEN' });
-      return false;
-    }
-    return true;
-  };
   const notConfigured = (res) =>
     res.status(400).json({ error: 'أكمل مفاتيح التخزين السحابي واحفظها أولاً.', code: 'STORAGE_NOT_CONFIGURED' });
 
-  app.get('/api/admin/storage', requirePerm('settings.edit'), async (req, res) => {
-    if (!ownerOnly(req, res)) return;
+  app.get('/api/admin/storage', requirePerm('storage.view', 'storage.manage'), async (req, res) => {
     const os = storage.objectStore();
     const counts = await storage.mediaCounts().catch(() => ({ local: 0, localBytes: 0, cloud: 0 }));
     let backups = [];
@@ -125,15 +117,13 @@ function registerCloudRoutes(app, { storage, adminApi, ops }) {
     });
   });
 
-  app.post('/api/admin/storage/migrate', requirePerm('settings.edit'), async (req, res) => {
-    if (!ownerOnly(req, res)) return;
+  app.post('/api/admin/storage/migrate', requirePerm('storage.manage'), async (req, res) => {
     if (!storage.objectStore()) return notConfigured(res);
     const started = await ops.startMigration();
     res.json({ ok: true, started, migration: { ...ops.state } });
   });
 
-  app.post('/api/admin/storage/backup', requirePerm('settings.edit'), async (req, res) => {
-    if (!ownerOnly(req, res)) return;
+  app.post('/api/admin/storage/backup', requirePerm('storage.manage'), async (req, res) => {
     if (!storage.objectStore()) return notConfigured(res);
     try {
       const r = await ops.backupNow();

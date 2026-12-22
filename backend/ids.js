@@ -364,7 +364,7 @@ function registerIdRoutes(app, deps) {
   });
 
   // ── الإدارة ──
-  app.get('/api/admin/ids', requirePerm('store.manage'), (req, res) => {
+  app.get('/api/admin/ids', requirePerm('ids.manage'), (req, res) => {
     const tiers = tierSettings();
     const owners = Object.values(store.users || {})
       .filter((u) => premiumActive(u))
@@ -384,7 +384,7 @@ function registerIdRoutes(app, deps) {
     });
   });
 
-  app.put('/api/admin/ids/settings', requirePerm('store.manage'), (req, res) => {
+  app.put('/api/admin/ids/settings', requirePerm('ids.manage'), (req, res) => {
     const b = req.body || {};
     const cur = (S.settings.tiers = S.settings.tiers || {});
     for (const t of TIERS) {
@@ -413,7 +413,7 @@ function registerIdRoutes(app, deps) {
   });
 
   /** منح رقم (حتى المحجوز أو القصير) لمستخدم، أو سحبه. */
-  app.post('/api/admin/ids/assign', requirePerm('store.manage'), (req, res) => {
+  app.post('/api/admin/ids/assign', requirePerm('ids.manage'), (req, res) => {
     const b = req.body || {};
     const uid = str(b.userId, 64);
     const u = store.users[uid];

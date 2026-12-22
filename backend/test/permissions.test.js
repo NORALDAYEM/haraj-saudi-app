@@ -62,7 +62,7 @@ test('granular permissions: phone masking, deduct, moderator badge visibility', 
   assert.equal((await call('POST', '/api/admin/grants', { userId: target, coins: 5, reason: 't' }, auth)).status, 200);
   assert.equal((await call('POST', '/api/admin/grants', { userId: target, coins: -5, reason: 't' }, auth)).status, 403);
   const me = await (await call('GET', '/api/admin/me', undefined, auth)).json();
-  assert.ok(me.permissionGroups['المستخدمون'].includes('users.phone'));
+  assert.ok(me.permissionGroups['المستخدمون والحسابات'].includes('users.phone'));
 
   // شارة المشرف تظهر في البروفايل ويمكن إخفاؤها.
   const m = await loginUser('+966512340077');

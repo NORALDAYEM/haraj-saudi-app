@@ -45,20 +45,41 @@ const PERMISSIONS = {
   'jobs.manage': 'إدارة قسم الوظائف (إخفاء وتمييز وحذف)',
   'listings.edit': 'تعديل أي إعلان وتحويله لمزاد أو إلغاء مزاده',
   'maps.manage': 'إعدادات الخرائط ومزوّدها',
-  'messages.edit': 'الرسائل المنبثقة: نصوصها وإيقافها وطريقة ظهورها',
+  'messages.edit': 'رسائل التطبيق القصيرة: نصوصها وإيقافها وطريقة ظهورها',
+  // صلاحيات دقيقة جديدة (كل قسم بصلاحيته، بلا تكرار):
+  'users.edit': 'تعديل بيانات المستخدمين: الاسم والدولة والجنس والنبذة والصور',
+  'users.phoneEdit': 'تغيير رقم جوال المستخدم (حساس)',
+  'users.location': 'المواقع المباشرة للمستخدمين والسائقين',
+  'ids.manage': 'الأرقام المميزة (ID) وأسعارها',
+  'features.toggle': 'تشغيل وإيقاف خصائص التطبيق',
+  'versions.manage': 'التثبيت والإصدارات وبيانات التحديث (حساس)',
+  'branding.manage': 'هوية التطبيق: الاسم والأيقونة',
+  'ambience.manage': 'الخلفيات الحية: الموسيقى والفيديو والتأثيرات',
+  'appPermissions.manage': 'أذونات الجهاز: متى وكيف يطلبها التطبيق',
+  'popups.manage': 'الإشعارات المنبثقة: إنشاؤها وشكلها ونغمتها وجمهورها',
+  'texts.edit': 'النصوص وإظهار وإخفاء عناصر التطبيق',
+  'storage.view': 'المخازن: عرض الصور والملفات',
+  'storage.manage': 'المخازن: رفع وتعديل وحذف الملفات',
+  'keys.view': 'المفاتيح والربط: عرض الحالة فقط (بدون القيم)',
+  'keys.manage': 'المفاتيح والربط: إضافة وتعديل وحذف المفاتيح (حساس)',
 };
 
-// مجموعات الصلاحيات (للعرض المرتب في تطبيق الإدارة).
+// مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
-  'لوحة التحكم والإحصائيات': ['dashboard.view', 'stats.view', 'audit.view'],
-  'المستخدمون': ['users.view', 'users.phone', 'users.ban', 'users.names', 'kyc.review'],
-  'العملات والمدفوعات': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage'],
-  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'reports.manage', 'jobs.manage'],
-  'الطلبات وحسابات الأعمال': ['requests.view', 'requests.manage', 'partners.manage'],
-  'الدعم والمراقبة': ['support.chat', 'chats.monitor', 'notifications.send'],
-  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'messages.edit', 'geo.edit', 'maps.manage', 'badges.manage'],
-  'الإدارة العليا': ['admins.manage'],
+  'نظرة عامة': ['dashboard.view', 'stats.view'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.names', 'kyc.review', 'partners.manage', 'badges.manage'],
+  'السوق والإعلانات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'jobs.manage'],
+  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'users.location'],
+  'الدعم والمراقبة': ['support.chat', 'reports.manage', 'chats.monitor'],
+  'المال والمتاجر': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage'],
+  'الإشعارات والرسائل': ['notifications.send', 'popups.manage', 'messages.edit'],
+  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage'],
+  'المحتوى والتصميم': ['appearance.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المخازن': ['storage.view', 'storage.manage'],
+  'الأمان والصلاحيات': ['admins.manage', 'keys.view', 'keys.manage', 'audit.view'],
 };
+// صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
+const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban'];
 
 // صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
 // (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
@@ -70,12 +91,22 @@ const LEGACY_IMPLIES = {
   'reports.manage': ['comments.moderate'],
   'content.edit': ['geo.edit'],
 };
+// تقسيم الإصدار 3: أقسام كانت تتشارك صلاحية واحدة صار لكل منها صلاحيته؛ من يملك القديمة يحتفظ بقدرته.
+const SPLIT_V3 = {
+  'users.view': ['users.location'],
+  'settings.edit': ['features.toggle', 'versions.manage', 'ambience.manage', 'appPermissions.manage', 'branding.manage', 'keys.view'],
+  'content.edit': ['texts.edit', 'storage.view'],
+  'appearance.edit': ['storage.view'],
+  'store.manage': ['ids.manage'],
+  'messages.edit': ['popups.manage'],
+};
 function withLegacy(perms, version) {
   const list = Array.isArray(perms) ? perms : [];
-  if (Number(version) >= 2) return list;
+  const v = Number(version) || 0;
   const out = new Set(list);
-  for (const p of list) for (const extra of LEGACY_IMPLIES[p] || []) out.add(extra);
-  return [...out];
+  if (v < 2) for (const p of list) for (const extra of LEGACY_IMPLIES[p] || []) out.add(extra);
+  if (v < 3) for (const p of [...out]) for (const extra of SPLIT_V3[p] || []) out.add(extra);
+  return [...out].filter((p) => PERMISSIONS[p]);
 }
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
@@ -212,6 +243,9 @@ const DEFAULT_APP_CONFIG = {
   minBuild: 0,
   updateUrl: '',
   updateMessage: '',
+  updateTitle: '',
+  releaseNotes: '',
+  latestVersionName: '',
 };
 
 const VIDEO_MODES = ['required', 'optional', 'off'];
@@ -461,6 +495,8 @@ function cleanPermissions(list) {
 function publicAdmin(a) {
   return {
     username: a.username,
+    name: a.name || a.username,
+    avatarUrl: a.avatarUrl || '',
     role: a.role,
     roleLabel: a.roleLabel || (ROLE_TEMPLATES[a.role] || ROLE_TEMPLATES.custom).label,
     // جلسات المشرفين تحمل صلاحياتها المفلترة مسبقاً.
@@ -567,6 +603,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return {
       username: 'u:' + user.userId,
       name: user.name || 'مشرف',
+      avatarUrl: user.avatarUrl || '',
       userId: user.userId,
       role: 'moderator',
       roleLabel: m.title || 'مشرف',
@@ -745,14 +782,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     };
   }
 
-  // ───────────── صفحة المفاتيح (المالك فقط) ─────────────
-  const ownerOnly = (req, res) => {
-    if (req.admin.role !== 'owner') {
-      res.status(403).json({ error: 'Only the owner can view or change keys.', code: 'FORBIDDEN' });
-      return false;
-    }
-    return true;
-  };
+  // ───────────── صفحة المفاتيح (صلاحيتا «عرض المفاتيح» و«إدارة المفاتيح») ─────────────
   app.post('/api/admin/reauth', requirePerm(), (req, res) => {
     const who = req.admin.username;
     const f = reauthFails.get(who);
@@ -783,13 +813,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, reauthToken: token, expiresIn: REAUTH_WINDOW_MS / 1000 });
   });
 
-  app.get('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
-    if (!ownerOnly(req, res)) return;
+  app.get('/api/admin/keys', requirePerm('keys.view', 'keys.manage'), (req, res) => {
     res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
   });
   // اختبار التخزين السحابي: رفع ملف صغير ثم قراءته وحذفه.
-  app.post('/api/admin/keys/test-storage', requirePerm('settings.edit'), async (req, res) => {
-    if (!ownerOnly(req, res)) return;
+  app.post('/api/admin/keys/test-storage', requirePerm('keys.manage'), async (req, res) => {
     const os = deps.storage && deps.storage.objectStore();
     if (!os) return res.status(400).json({ error: 'Cloud storage keys are incomplete.', code: 'STORAGE_NOT_CONFIGURED' });
     const key = `healthcheck/${crypto.randomBytes(6).toString('hex')}.txt`;
@@ -805,8 +833,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
   });
 
-  app.put('/api/admin/keys', requirePerm('settings.edit'), requireReauth, (req, res) => {
-    if (!ownerOnly(req, res)) return;
+  app.put('/api/admin/keys', requirePerm('keys.manage'), requireReauth, (req, res) => {
     const values = req.body && typeof req.body.values === 'object' && req.body.values ? req.body.values : {};
     const changed = [];
     for (const [id, value] of Object.entries(values).slice(0, 40)) {
@@ -880,11 +907,51 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.get('/api/admin/me', requirePerm(), (req, res) => {
     res.json({
       ok: true,
-      admin: { ...publicAdmin(req.admin), name: req.admin.name || req.admin.username, staffPortal: Boolean(req.admin.staffPortal), staffUser: Boolean(req.admin.staffUser) },
+      admin: { ...publicAdmin(req.admin), name: req.admin.name || req.admin.username, avatarUrl: req.admin.avatarUrl || '', staffUserProfile: Boolean(req.admin.userId), staffPortal: Boolean(req.admin.staffPortal), staffUser: Boolean(req.admin.staffUser) },
       permissionCatalog: PERMISSIONS,
       permissionGroups: PERMISSION_GROUPS,
+      sensitivePermissions: SENSITIVE_PERMISSIONS,
       roleTemplates: ROLE_TEMPLATES,
     });
+  });
+
+  // تعديل ملف المسؤول: الاسم الظاهر وصورة البروفايل.
+  app.patch('/api/admin/me/profile', requirePerm(), (req, res) => {
+    const b = req.body || {};
+    const admin = store.admins[String(req.admin.username || '').toLowerCase()];
+    if (admin) {
+      if (b.name !== undefined) {
+        const name = str(b.name, 40);
+        if (name.length < 2) return res.status(400).json({ error: 'الاسم حرفان على الأقل.', code: 'INVALID_INPUT' });
+        admin.name = name;
+      }
+      if (b.avatarUrl !== undefined) {
+        if (b.avatarUrl === '') admin.avatarUrl = '';
+        else {
+          const url = httpsUrl(b.avatarUrl);
+          if (!url) return res.status(400).json({ error: 'رابط الصورة غير صالح.', code: 'INVALID_INPUT' });
+          admin.avatarUrl = url;
+        }
+      }
+      admin.updatedAt = new Date().toISOString();
+      audit(req, 'admin.profile.update', { fields: Object.keys(b) });
+      saveStore(store);
+      return res.json({ ok: true, admin: publicAdmin(admin) });
+    }
+    // مشرف من تطبيق المستخدمين: الصورة فقط (الاسم يُعدّل من ملفه الشخصي بموافقة الإدارة).
+    const user = req.admin.userId ? store.users[req.admin.userId] : null;
+    if (!user) return res.status(400).json({ error: 'تعذّر تحديث الملف.', code: 'INVALID_INPUT' });
+    if (b.avatarUrl !== undefined) {
+      if (b.avatarUrl === '') user.avatarUrl = '';
+      else {
+        const url = httpsUrl(b.avatarUrl);
+        if (!url) return res.status(400).json({ error: 'رابط الصورة غير صالح.', code: 'INVALID_INPUT' });
+        user.avatarUrl = url;
+      }
+      user.updatedAt = new Date().toISOString();
+      saveStore(store);
+    }
+    return res.json({ ok: true, admin: { username: 'u:' + user.userId, name: user.name || 'مشرف', avatarUrl: user.avatarUrl || '', staffUserProfile: true } });
   });
 
   app.post('/api/admin/me/password', requirePerm(), (req, res) => {
@@ -920,6 +987,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       admins: Object.values(store.admins).map(publicAdmin),
       permissionCatalog: PERMISSIONS,
       permissionGroups: PERMISSION_GROUPS,
+      sensitivePermissions: SENSITIVE_PERMISSIONS,
       roleTemplates: ROLE_TEMPLATES,
     });
   });
@@ -949,7 +1017,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ...hashPassword(password),
       role,
       permissions,
-      permsVersion: 2,
+      permsVersion: 3,
       active: true,
       tokenVersion: 1,
       createdAt: new Date().toISOString(),
@@ -984,7 +1052,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (body.permissions !== undefined && admin.role === 'custom') {
       admin.permissions = cleanPermissions(body.permissions);
-      admin.permsVersion = 2;
+      admin.permsVersion = 3;
     }
     if (body.active !== undefined) {
       if (typeof body.active !== 'boolean') return res.status(400).json({ error: 'active must be boolean.', code: 'INVALID_INPUT' });
@@ -1265,7 +1333,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       user.moderator = {
         active: true,
         title: str(b.title, 40) || 'مشرف',
-        permsVersion: 2,
+        permsVersion: 3,
         // شارة «مشرف» في البروفايل: تظهر افتراضياً ويمكن للمشرف أو الإدارة إخفاؤها.
         showBadge: b.showBadge === undefined ? !(user.moderator && user.moderator.showBadge === false) : b.showBadge !== false,
         permissions,
@@ -1348,8 +1416,20 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ───────────────── الإعدادات والمحتوى والمظهر ─────────────────
 
-  app.put('/api/admin/app-config', requirePerm('settings.edit'), (req, res) => {
+  // الخانات المنطقية (تشغيل/إيقاف) لصلاحية «تشغيل وإيقاف الخصائص»، وبيانات التحديث لصلاحية «الإصدارات»،
+  // وباقي الإعدادات لصلاحية «إعدادات التطبيق».
+  const VERSION_FIELDS = ['latestBuild', 'minBuild', 'updateUrl', 'updateMessage', 'updateTitle', 'releaseNotes', 'latestVersionName'];
+  // تعديل بيانات الإصدار (أحدث بناء، الحد الأدنى، رابط التحديث...) حساس: يتطلب تأكيد كلمة المرور.
+  const reauthForVersions = (req, res, next) =>
+    Object.keys(req.body || {}).some((k) => VERSION_FIELDS.includes(k)) ? requireReauth(req, res, next) : next();
+  app.put('/api/admin/app-config', requirePerm('settings.edit', 'features.toggle', 'versions.manage'), reauthForVersions, (req, res) => {
     const body = req.body || {};
+    for (const k of Object.keys(body)) {
+      const need = VERSION_FIELDS.includes(k) ? 'versions.manage' : typeof body[k] === 'boolean' ? 'features.toggle' : 'settings.edit';
+      if (!hasPerm(req.admin, need) && !(need === 'features.toggle' && hasPerm(req.admin, 'settings.edit'))) {
+        return res.status(403).json({ error: `لا تملك صلاحية تعديل «${k}».`, code: 'FORBIDDEN' });
+      }
+    }
     const next = { ...store.appConfig };
     for (const key of [
       'enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin',
@@ -1374,6 +1454,9 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (body.maintenanceMessage !== undefined) next.maintenanceMessage = str(body.maintenanceMessage, 300);
     if (body.announcement !== undefined) next.announcement = str(body.announcement, 300);
     if (body.updateMessage !== undefined) next.updateMessage = str(body.updateMessage, 300);
+    if (body.updateTitle !== undefined) next.updateTitle = str(body.updateTitle, 60);
+    if (body.releaseNotes !== undefined) next.releaseNotes = String(body.releaseNotes || '').replace(/\r/g, '').trim().slice(0, 2000);
+    if (body.latestVersionName !== undefined) next.latestVersionName = str(body.latestVersionName, 30);
     if (body.updateUrl !== undefined) {
       const url = httpsUrl(body.updateUrl);
       if (url === null) return res.status(400).json({ error: 'Update link must start with https://', code: 'INVALID_CONFIG' });
@@ -1560,12 +1643,12 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   // ─────────────────────── نصوص وأقسام الواجهة ───────────────────────
-  app.get('/api/admin/ui', requirePerm('content.edit'), (req, res) => {
+  app.get('/api/admin/ui', requirePerm('texts.edit'), (req, res) => {
     const ui = store.content.ui || { texts: {}, hidden: [] };
     res.json({ ok: true, texts: UI_TEXTS, sections: UI_SECTIONS, current: ui });
   });
 
-  app.put('/api/admin/ui', requirePerm('content.edit'), (req, res) => {
+  app.put('/api/admin/ui', requirePerm('texts.edit'), (req, res) => {
     const body = req.body || {};
     const texts = {};
     for (const [k, v] of Object.entries(body.texts && typeof body.texts === 'object' ? body.texts : {})) {
@@ -1858,8 +1941,50 @@ function registerAdminAndRequestRoutes(app, deps) {
     return res.json({ ok: true, request: item });
   });
 
+  // سجل العمليات: تصفية بالفئة والمسؤول والتاريخ والبحث، مع صفحات (الأحدث أولاً).
+  const AUDIT_CATEGORIES = {
+    users: ['user', 'users', 'ban', 'kyc', 'name', 'moderator', 'partner', 'badge'],
+    market: ['listing', 'comment', 'job', 'cv', 'report'],
+    money: ['grant', 'coins', 'payment', 'paypal', 'cosmetic', 'ids', 'package', 'pricing'],
+    content: ['appearance', 'content', 'ui', 'geo', 'messages', 'library', 'storage', 'branding'],
+    app: ['app-config', 'config', 'maps', 'ambience', 'appPermissions', 'versions', 'popup', 'notification', 'integrations'],
+    security: ['admin', 'keys', 'reauth', 'login', 'password'],
+  };
+  const categoryOf = (action) => {
+    const head = String(action || '').split('.')[0];
+    for (const [cat, prefixes] of Object.entries(AUDIT_CATEGORIES)) if (prefixes.includes(head)) return cat;
+    return 'other';
+  };
   app.get('/api/admin/audit', requirePerm('audit.view'), (req, res) => {
-    res.json({ ok: true, entries: store.auditLog.slice(-500).reverse() });
+    const q = str(req.query.q, 60).toLowerCase();
+    const cat = str(req.query.category, 20);
+    const by = str(req.query.by, 60);
+    const from = Date.parse(String(req.query.from || '')) || 0;
+    const to = Date.parse(String(req.query.to || '')) || 0;
+    const limit = Math.max(10, Math.min(300, parseInt(req.query.limit, 10) || 100));
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const all = store.auditLog.slice().reverse();
+    const actors = {};
+    const categories = {};
+    for (const e of all) {
+      actors[e.by] = (actors[e.by] || 0) + 1;
+      const c = categoryOf(e.action);
+      categories[c] = (categories[c] || 0) + 1;
+    }
+    let list = all;
+    if (cat) list = list.filter((e) => categoryOf(e.action) === cat);
+    if (by) list = list.filter((e) => e.by === by);
+    if (from) list = list.filter((e) => Date.parse(e.at) >= from);
+    if (to) list = list.filter((e) => Date.parse(e.at) <= to + 86400000 - 1);
+    if (q) list = list.filter((e) => `${e.action} ${e.by} ${JSON.stringify(e.details || {})}`.toLowerCase().includes(q));
+    res.json({
+      ok: true,
+      total: list.length,
+      entries: list.slice(offset, offset + limit).map((e) => ({ ...e, category: categoryOf(e.action) })),
+      actors,
+      categories,
+      hasMore: offset + limit < list.length,
+    });
   });
 
   /// يمنح هدية الترحيب مرة واحدة لكل مستخدم جديد.
@@ -1908,7 +2033,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions };
+  return { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth };
 }
 
 module.exports = {
