@@ -2,6 +2,11 @@ import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'coin_store_page.dart';
+import 'shared/uib_widgets.dart';
+
+/// متجر شحن العملات.
+void openCoinStore(BuildContext context, HarajState st) =>
+    Navigator.push(context, stateRoute(st, () => CoinStorePage(st)));
 
 /// شراء ميزة بالعملات الذهبية (تمييز، رفع لأعلى، نشر...): السعر والرصيد واضحان،
 /// ومع رصيد غير كافٍ يظهر زر «اشحن العملات» بدل التأكيد. يعيد true عند التأكيد.
@@ -14,65 +19,73 @@ Future<bool> confirmCoinPurchase(
   IconData icon = Icons.workspace_premium_rounded,
   String confirmLabel = 'تأكيد',
 }) async {
-  final r = await showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  final r = await showUiaSheet<bool>(
+    context,
     builder: (ctx) {
       final p = ctx.palette;
       final balance = st.goldCoins;
       final enough = !st.liveMode || cost <= 0 || balance >= cost;
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Center(
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [p.gold, Color.lerp(p.gold, Colors.black, 0.25)!])),
-                child: Icon(icon, color: Colors.white, size: 32),
+      return SheetBody(
+        children: [
+          Center(
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [p.gold, Color.lerp(p.gold, Colors.black, 0.25)!]),
               ),
+              child: Icon(icon, color: Colors.white, size: 32),
             ),
-            const SizedBox(height: 12),
-            Text(title, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
-            const SizedBox(height: 6),
-            Text(description, textAlign: TextAlign.center, style: TextStyle(color: p.muted, height: 1.45)),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(color: p.gold.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14), border: Border.all(color: p.gold.withValues(alpha: 0.4))),
-              child: Row(children: [
-                Icon(Icons.monetization_on_rounded, color: p.gold),
-                const SizedBox(width: 8),
-                Expanded(child: Text(cost > 0 ? 'التكلفة: $cost عملة ذهبية' : 'مجاناً', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink))),
-                Text('رصيدك: $balance', style: TextStyle(fontWeight: FontWeight.w800, color: enough ? p.success : p.danger)),
-              ]),
+          ),
+          const SizedBox(height: 12),
+          Text(title, textAlign: TextAlign.center, style: ctx.txTitle),
+          const SizedBox(height: 4),
+          Text(description, textAlign: TextAlign.center, style: ctx.txBody.copyWith(color: p.muted)),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: p.gold.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: p.gold.withValues(alpha: 0.4)),
             ),
-            const SizedBox(height: 14),
-            if (enough)
-              FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: p.gold),
-                onPressed: () => Navigator.pop(ctx, true),
-                icon: Icon(icon),
-                label: Text(cost > 0 ? '$confirmLabel ($cost عملة)' : confirmLabel),
-              )
-            else ...[
-              Text('رصيدك لا يكفي — تحتاج ${cost - balance} عملة إضافية.', textAlign: TextAlign.center, style: TextStyle(color: p.danger, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: p.gold),
-                onPressed: () {
-                  Navigator.pop(ctx, false);
-                  Navigator.push(context, stateRoute(st, () => CoinStorePage(st)));
-                },
-                icon: const Icon(Icons.add_card_rounded),
-                label: const Text('اشحن العملات الذهبية'),
-              ),
-            ],
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ليس الآن')),
-          ]),
-        ),
+            // السعر والرصيد متجاوران، وينزل الرصيد سطراً عند ضيق العرض.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 16,
+              runSpacing: 4,
+              children: [
+                Text(cost > 0 ? 'التكلفة: $cost عملة' : 'مجاناً', style: ctx.txStrong),
+                Text('رصيدك: $balance', style: ctx.txStrong.copyWith(color: enough ? p.success : p.danger)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (enough)
+            BusyButton(
+              color: p.gold,
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: icon,
+              label: cost > 0 ? '$confirmLabel ($cost عملة)' : confirmLabel,
+            )
+          else ...[
+            Text('رصيدك لا يكفي — تحتاج ${cost - balance} عملة إضافية.',
+                textAlign: TextAlign.center, style: ctx.txStrong.copyWith(color: p.danger)),
+            const SizedBox(height: 8),
+            BusyButton(
+              color: p.gold,
+              onPressed: () {
+                Navigator.pop(ctx, false);
+                openCoinStore(context, st);
+              },
+              icon: Icons.add_card_rounded,
+              label: 'اشحن العملات',
+            ),
+          ],
+          const SizedBox(height: 4),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ليس الآن')),
+        ],
       );
     },
   );
@@ -95,7 +108,7 @@ void showCoinError(BuildContext context, HarajState st, Object e) {
           FilledButton.icon(
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.push(context, stateRoute(st, () => CoinStorePage(st)));
+              openCoinStore(context, st);
             },
             icon: const Icon(Icons.add_card_rounded),
             label: const Text('اشحن العملات'),
@@ -125,7 +138,7 @@ class CoinBalanceChip extends StatelessWidget {
           avatar: Icon(Icons.monetization_on_rounded, color: p.gold, size: 18),
           label: Text('${st.goldCoins}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
           side: BorderSide(color: p.gold.withValues(alpha: 0.5)),
-          onPressed: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+          onPressed: () => openCoinStore(context, st),
         ),
       ),
     );
