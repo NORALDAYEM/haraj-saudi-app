@@ -3,31 +3,21 @@ import '../core/ui_text.dart';
 import '../main.dart';
 import 'rides/ride_request_page.dart';
 import 'location_gate.dart';
+import 'shared/uia_widgets.dart';
 import 'track_page.dart';
 
 /// يطلب تسجيل الدخول من الزائر قبل العمليات التي تحتاج حساباً.
 Future<bool> ensureSignedIn(BuildContext context, HarajState st) async {
   // في الوضع الحقيقي يلزم رقم جوال موثّق بجلسة سارية على السيرفر.
   if (!st.isGuest && (!st.liveMode || st.canSyncWithServer)) return true;
-  final go = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('سجّل الدخول أولاً'),
-      content: const Text(
-          'هذه العملية تحتاج حساباً موثّقاً برقم الجوال لحماية البائعين والمشترين.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('لاحقاً'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('تسجيل الدخول'),
-        ),
-      ],
-    ),
+  final go = await confirmAction(
+    context,
+    title: 'سجّل الدخول أولاً',
+    body: 'هذه العملية تحتاج حساباً موثّقاً برقم الجوال لحماية البائعين والمشترين.',
+    ok: 'تسجيل الدخول',
+    cancel: 'لاحقاً',
   );
-  if (go == true) {
+  if (go) {
     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     st.logout();
   }
@@ -50,12 +40,7 @@ Future<void> showPurchaseRequestSheet(
     showAppSnack(context, 'لا يمكنك إرسال طلب شراء على إعلانك.', error: true);
     return;
   }
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (_) => _PurchaseSheet(st: st, listing: listing),
-  );
+  await showUiaSheet<void>(context, builder: (_) => _PurchaseSheet(st: st, listing: listing));
 }
 
 class _PurchaseSheet extends StatefulWidget {
@@ -77,6 +62,8 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
   late VehicleType _vehicle =
       ShippingPricing.suggestFor(widget.listing.categoryId);
   bool _busy = false;
+  // آخر سعر نقل من السيرفر للسيارة المختارة.
+  List<Map<String, dynamic>> _quotes = const [];
   String? _offerError;
 
   @override
@@ -87,6 +74,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
   }
 
   Future<void> _submit() async {
+    final st = widget.st;
     final offer = _parseMoney(offerCtrl.text);
     if (offer == null || offer <= 0) {
       setState(() => _offerError = 'أدخل سعراً صحيحاً بالريال');
@@ -105,33 +93,58 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
             : 'نحتاج موقعك لإرساله للبائع مع طلب الشراء وترتيب الاستلام.',
       );
       if (point == null || !mounted) return;
-      String? shippingId;
-      if (_needsShipping) {
-        final shipping = widget.st.createShippingRequest(
-          itemTitle: widget.listing.title,
-          vehicle: _vehicle,
-          dropoff: point,
+      // طلب السيارة يُرسل بعد قبول السيرفر لطلب الشراء، حتى لا يبقى طلب نقل بلا شراء.
+      final shipping = !_needsShipping
+          ? null
+          : st.createShippingRequest(
+              itemTitle: widget.listing.title,
+              vehicle: _vehicle,
+              dropoff: point,
+              listing: widget.listing,
+              service: 'transport',
+              push: false,
+            );
+      PurchaseRequest? purchase;
+      try {
+        purchase = st.createPurchaseRequest(
           listing: widget.listing,
+          offerPrice: offer,
+          location: point,
+          note: noteCtrl.text,
+          shippingRequestId: shipping?.id,
         );
-        shippingId = shipping.id;
+        // الإرسال بالرقم نفسه آمن التكرار في السيرفر، وننتظره هنا لنعرف النتيجة.
+        if (st.canSyncWithServer) {
+          final d = await st.api.post('/api/requests/purchase', purchase.toJson());
+          final raw = d['request'];
+          if (raw is Map<String, dynamic>) st.applyRequestUpdate('purchase', raw);
+        }
+      } catch (_) {
+        // لم يُقبل الشراء: لا نترك طلباً محلياً ناقصاً ليعيد المستخدم المحاولة.
+        st.purchaseRequests.removeWhere((r) => r.id == purchase?.id && !r.synced);
+        st.shippingRequests.removeWhere((r) => r.id == shipping?.id);
+        rethrow;
       }
-      widget.st.createPurchaseRequest(
-        listing: widget.listing,
-        offerPrice: offer,
-        location: point,
-        note: noteCtrl.text,
-        shippingRequestId: shippingId,
-      );
+      Object? shippingError;
+      if (shipping != null) {
+        try {
+          await st.confirmShippingRequest(shipping);
+        } catch (e) {
+          st.shippingRequests.removeWhere((r) => r.id == shipping.id && !r.synced);
+          shippingError = e;
+        }
+      }
       if (!mounted) return;
+      if (shippingError != null) {
+        showAppSnack(context, 'أُرسل طلب الشراء، وتعذر طلب السيارة: ${friendlyError(shippingError)}', error: true);
+      } else {
+        showAppSnack(context, _needsShipping ? 'تم إرسال طلب الشراء وطلب السيارة' : 'تم إرسال طلب الشراء للبائع');
+      }
       Navigator.pop(context);
-      showAppSnack(
-        context,
-        _needsShipping
-            ? 'تم إرسال طلب الشراء وطلب السيارة'
-            : 'تم إرسال طلب الشراء للبائع',
-      );
     } on AppValidationException catch (e) {
       if (mounted) showAppSnack(context, e.message, error: true);
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -139,188 +152,77 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final listing = widget.listing;
-    final distanceKm = widget.st.distanceToListing(listing);
-    final estimate = ShippingPricing.estimate(
-      vehicle: _vehicle,
-      distanceKm: distanceKm == null ? null : distanceKm / 1000,
-    );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          20, 12, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final quote = _quotes.where((q) => q['vehicle'] == _vehicle.name).firstOrNull;
+    return SheetBody(
+      title: 'طلب شراء',
+      children: [
+        Row(
           children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: p.border,
-                  borderRadius: BorderRadius.circular(10),
-                ),
+            NetworkPhoto(url: listing.primaryImage, width: 64, height: 64, borderRadius: BorderRadius.circular(12)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RawText(listing.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                  RawText('${listing.seller} • ${formatSar(listing.priceSar)}', style: context.txSub),
+                ],
               ),
-            ),
-            const SizedBox(height: 14),
-            Text('طلب شراء',
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w800, color: p.ink)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                NetworkPhoto(
-                  url: listing.primaryImage,
-                  width: 64,
-                  height: 64,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      RawText(listing.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700, color: p.ink)),
-                      RawText('${listing.seller} • ${formatSar(listing.priceSar)}',
-                          style: TextStyle(color: p.muted, fontSize: 12)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: offerCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'سعرك المعروض (ر.س)',
-                errorText: _offerError,
-                prefixIcon: const Icon(Icons.payments_outlined),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: noteCtrl,
-              maxLines: 2,
-              maxLength: 300,
-              decoration: const InputDecoration(
-                labelText: 'ملاحظة للبائع (اختياري)',
-                prefixIcon: Icon(Icons.notes_rounded),
-              ),
-            ),
-            if (widget.st.enableShipping)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _needsShipping,
-              onChanged: (v) => setState(() => _needsShipping = v),
-              title: const Text('أحتاج سيارة لنقل المنتج'),
-              subtitle: const Text('اختر من عروض النقل: من موقع البائع إلى موقعك'),
-              secondary: const Icon(Icons.local_shipping_outlined),
-            ),
-            if (_needsShipping) ...[
-              // عروض السيارات والنقل مباشرة بأسعار السيرفر (من موقع البائع إلى موقعك).
-              TransportOffers(
-                st: widget.st,
-                pickup: listing.location,
-                dropoff: widget.st.userLocation,
-                vehicles: listing.categoryId == 'cars'
-                    ? const ['carCarrier', 'lorry']
-                    : const ['pickup', 'dyna', 'lorry'],
-                selected: _vehicle.name,
-                onSelect: (v) => setState(() => _vehicle =
-                    VehicleType.values.firstWhere((x) => x.name == v, orElse: () => _vehicle)),
-              ),
-              Text(
-                'التكلفة التقديرية للنقل: ${formatSar(estimate)}${distanceKm == null ? ' (تُحسب بدقة بعد تحديد موقعك)' : ''} • الدفع كاش للسائق',
-                style: TextStyle(color: p.muted, fontSize: 12),
-              ),
-            ],
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: _busy ? null : _submit,
-              icon: const Icon(Icons.my_location_rounded),
-              label: Text(_busy ? 'جاري الإرسال...' : 'تحديد موقعي وإرسال الطلب'),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// اختيار نوع عربية الشحن.
-class VehiclePicker extends StatelessWidget {
-  final VehicleType selected;
-  final ValueChanged<VehicleType> onChanged;
-  const VehiclePicker(
-      {super.key, required this.selected, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Column(
-      children: VehicleType.values.map((v) {
-        final info = v.info;
-        final isOn = v == selected;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Material(
-            color: isOn ? p.primary.withValues(alpha: 0.1) : p.card,
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => onChanged(v),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                      color: isOn ? p.primary : p.border,
-                      width: isOn ? 1.6 : 1),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      v == VehicleType.carCarrier
-                          ? Icons.car_repair_rounded
-                          : Icons.local_shipping_rounded,
-                      color: isOn ? p.primary : p.muted,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(info.name,
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w800, color: p.ink)),
-                          Text(info.fits,
-                              style:
-                                  TextStyle(color: p.muted, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      'من ${formatSar(info.baseFare)}',
-                      style: TextStyle(
-                          color: p.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: offerCtrl,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: 'سعرك المعروض (ر.س)',
+            errorText: _offerError,
+            prefixIcon: const Icon(Icons.payments_outlined),
           ),
-        );
-      }).toList(),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: noteCtrl,
+          maxLines: 2,
+          maxLength: 300,
+          decoration: const InputDecoration(
+            labelText: 'ملاحظة للبائع (اختياري)',
+            prefixIcon: Icon(Icons.notes_rounded),
+          ),
+        ),
+        if (widget.st.enableShipping)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _needsShipping,
+            onChanged: (v) => setState(() => _needsShipping = v),
+            title: const Text('أحتاج سيارة لنقل المنتج'),
+            subtitle: const Text('اختر من عروض النقل: من موقع البائع إلى موقعك'),
+            secondary: const Icon(Icons.local_shipping_outlined),
+          ),
+        if (_needsShipping) ...[
+          // عروض السيارات والنقل مباشرة بأسعار السيرفر (من موقع البائع إلى موقعك).
+          TransportOffers(
+            st: widget.st,
+            pickup: listing.location,
+            dropoff: widget.st.userLocation,
+            vehicles: listing.categoryId == 'cars' ? const ['carCarrier', 'lorry'] : const ['pickup', 'dyna', 'lorry'],
+            selected: _vehicle.name,
+            onQuotes: (q) => setState(() => _quotes = q),
+            onSelect: (v) => setState(() => _vehicle = VehicleType.values.firstWhere((x) => x.name == v, orElse: () => _vehicle)),
+          ),
+          if (quote != null)
+            Text('التكلفة التقديرية للنقل: ${formatSar((quote['price'] as num).toDouble())} • الدفع كاش للسائق', style: context.txSub),
+        ],
+        const SizedBox(height: 16),
+        BusyButton(
+          onPressed: _submit,
+          busy: _busy,
+          icon: Icons.my_location_rounded,
+          label: _busy ? 'جاري الإرسال...' : 'تحديد موقعي وإرسال الطلب',
+        ),
+      ],
     );
   }
 }
@@ -338,74 +240,122 @@ class ShippingRequestPage extends StatelessWidget {
 
 // ─────────────────────────────── القوائم ───────────────────────────────
 
-class _StatusChip extends StatelessWidget {
-  final String label;
-  final bool active;
-  const _StatusChip(this.label, {required this.active});
+/// يلغي الطلب في السيرفر أولاً ثم يحدّث القائمة. الطلب الذي لم يصل السيرفر بعد يُلغى محلياً.
+Future<void> _cancelRequest(BuildContext context, HarajState st,
+    {required String kind, required String id, required bool synced, required String what}) async {
+  if (!await confirmAction(context,
+      title: 'إلغاء $what', body: 'هل تريد إلغاء $what؟ لا يمكن التراجع عن الإلغاء.', ok: 'إلغاء الطلب', danger: true)) {
+    return;
+  }
+  if (!synced || !st.canSyncWithServer) {
+    kind == 'purchase' ? st.cancelPurchaseRequest(id) : st.cancelShippingRequest(id);
+    return;
+  }
+  try {
+    final d = await st.api.post('/api/requests/$kind/${Uri.encodeComponent(id)}/cancel', {});
+    final raw = d['request'];
+    if (raw is Map<String, dynamic>) st.applyRequestUpdate(kind, raw);
+    if (context.mounted) showAppSnack(context, 'أُلغي الطلب');
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+  }
+}
+
+/// زر إلغاء ينتظر رد السيرفر ويمنع الضغط المزدوج.
+class _CancelButton extends StatefulWidget {
+  final Future<void> Function() onCancel;
+  const _CancelButton(this.onCancel);
+
+  @override
+  State<_CancelButton> createState() => _CancelButtonState();
+}
+
+class _CancelButtonState extends State<_CancelButton> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        style: TextButton.styleFrom(foregroundColor: context.palette.danger),
+        onPressed: _busy
+            ? null
+            : () async {
+                setState(() => _busy = true);
+                await widget.onCancel();
+                if (mounted) setState(() => _busy = false);
+              },
+        child: Text(_busy ? 'جاري الإلغاء...' : 'إلغاء الطلب'),
+      );
+}
+
+/// قائمة طلبات: سحب للتحديث، وحالة فارغة، وبطاقات متباعدة.
+class _RequestList extends StatelessWidget {
+  final HarajState st;
+  final int count;
+  final IconData emptyIcon;
+  final String emptyText;
+  final double bottom;
+  final IndexedWidgetBuilder itemBuilder;
+  const _RequestList(
+      {required this.st,
+      required this.count,
+      required this.emptyIcon,
+      required this.emptyText,
+      this.bottom = 16,
+      required this.itemBuilder});
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+        onRefresh: () async {
+          try {
+            await st.syncUserData();
+          } catch (e) {
+            if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+          }
+        },
+        child: count == 0
+            ? StateView.empty(emptyIcon, emptyText, scrollable: true)
+            : ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(16, 16, 16, bottom),
+                itemCount: count,
+                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                itemBuilder: itemBuilder,
+              ),
+      );
+}
+
+/// رأس بطاقة الطلب: صورة أو أيقونة، وعنوان، وسطر ثانوي، والحالة تحتهما.
+class _RequestHeader extends StatelessWidget {
+  final Widget leading;
+  final String title;
+  final String subtitle;
+  final String status;
+  final bool open;
+  const _RequestHeader({required this.leading, required this.title, required this.subtitle, required this.status, required this.open});
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final color = active ? p.gold : p.muted;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(label,
-          style: TextStyle(
-              color: color, fontSize: 11.5, fontWeight: FontWeight.w700)),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _EmptyState(this.icon, this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: p.muted),
-            const SizedBox(height: 10),
-            Text(text,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: p.muted, fontSize: 15)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-Future<bool> _confirmCancel(BuildContext context, String what) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text('إلغاء $what'),
-      content: Text('هل تريد إلغاء $what؟ لا يمكن التراجع عن الإلغاء.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('رجوع'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: ctx.palette.danger),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('إلغاء الطلب'),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        leading,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              RawText(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+              const SizedBox(height: 4),
+              Text(subtitle, style: context.txSub),
+              const SizedBox(height: 8),
+              TagChip(status, color: open ? p.gold : p.muted),
+            ],
+          ),
         ),
       ],
-    ),
-  );
-  return ok == true;
+    );
+  }
 }
 
 class PurchaseRequestsPage extends StatelessWidget {
@@ -414,107 +364,51 @@ class PurchaseRequestsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final items = st.purchaseRequests;
     return Scaffold(
       appBar: AppBar(title: const Text('طلبات الشراء')),
-      body: items.isEmpty
-          ? const _EmptyState(Icons.shopping_bag_outlined,
-              'لا توجد طلبات شراء بعد.\nافتح أي إعلان واضغط «طلب شراء».')
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final r = items[i];
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            NetworkPhoto(
-                              url: r.imageUrl,
-                              width: 56,
-                              height: 56,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  RawText(r.listingTitle,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: p.ink)),
-                                  Text(
-                                      'البائع: ${r.sellerName} • ${formatAgo(r.createdAt)}',
-                                      style: TextStyle(
-                                          color: p.muted, fontSize: 12)),
-                                ],
-                              ),
-                            ),
-                            _StatusChip(r.status.label, active: r.isOpen),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'عرضك: ${formatSar(r.offerPrice)}  •  سعر الإعلان: ${formatSar(r.listedPrice)}',
-                          style: TextStyle(
-                              color: p.primary, fontWeight: FontWeight.w700),
-                        ),
-                        if (r.note.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text('ملاحظة: ${r.note}',
-                                style: TextStyle(color: p.muted)),
-                          ),
-                        const SizedBox(height: 8),
-                        if (r.adminNote.isNotEmpty)
-                          _AdminNote(r.adminNote),
-                        LocationSummaryCard(
-                            point: r.location, title: 'موقعك المرسل للبائع'),
-                        if (r.shippingRequestId != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Row(
-                              children: [
-                                Icon(Icons.local_shipping_outlined,
-                                    size: 16, color: p.muted),
-                                const SizedBox(width: 4),
-                                Text('مرتبط بطلب سيارة',
-                                    style: TextStyle(
-                                        color: p.muted, fontSize: 12)),
-                              ],
-                            ),
-                          ),
-                        if (r.isOpen)
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: TextButton(
-                              onPressed: () async {
-                                if (await _confirmCancel(
-                                    context, 'طلب الشراء')) {
-                                  st.cancelPurchaseRequest(r.id);
-                                }
-                              },
-                              child: Text('إلغاء الطلب',
-                                  style: TextStyle(color: p.danger)),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
+      body: _RequestList(
+        st: st,
+        count: items.length,
+        emptyIcon: Icons.shopping_bag_outlined,
+        emptyText: 'لا توجد طلبات شراء بعد.\nافتح أي إعلان واضغط «طلب شراء».',
+        itemBuilder: (context, i) => _card(context, items[i]),
+      ),
     );
   }
+
+  Widget _card(BuildContext context, PurchaseRequest r) => Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _RequestHeader(
+                leading: NetworkPhoto(url: r.imageUrl, width: 56, height: 56, borderRadius: BorderRadius.circular(12)),
+                title: r.listingTitle,
+                subtitle: 'البائع: ${r.sellerName} • ${formatAgo(r.createdAt)}',
+                status: r.status.label,
+                open: r.isOpen,
+              ),
+              const SizedBox(height: 12),
+              Text('عرضك: ${formatSar(r.offerPrice)}', style: context.txStrong.copyWith(color: context.palette.primary)),
+              Text('سعر الإعلان: ${formatSar(r.listedPrice)}', style: context.txSub),
+              if (r.note.isNotEmpty) IconLine(Icons.notes_rounded, r.note, raw: true),
+              if (r.adminNote.isNotEmpty) _AdminNote(r.adminNote),
+              const SizedBox(height: 8),
+              LocationSummaryCard(point: r.location, title: 'موقعك المرسل للبائع'),
+              if (r.shippingRequestId != null) IconLine(Icons.local_shipping_outlined, 'مرتبط بطلب سيارة', style: context.txSub),
+              if (r.isOpen)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: _CancelButton(
+                      () => _cancelRequest(context, st, kind: 'purchase', id: r.id, synced: r.synced, what: 'طلب الشراء')),
+                ),
+            ],
+          ),
+        ),
+      );
 }
 
 class ShippingRequestsPage extends StatelessWidget {
@@ -523,131 +417,100 @@ class ShippingRequestsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final items = st.shippingRequests;
     return Scaffold(
       appBar: AppBar(title: const Text('طلبات السيارة')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.push(
-            context, stateRoute(st, () => ShippingRequestPage(st))),
+        onPressed: () => showRideChooser(context, st, transport: true),
         icon: const Icon(Icons.add_rounded),
         label: const Text('طلب جديد'),
       ),
-      body: items.isEmpty
-          ? const _EmptyState(Icons.local_shipping_outlined,
-              'لا توجد طلبات شحن بعد.\nاطلب ونيت أو دينا أو لوري أو سطحة لنقل مشترياتك.')
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-              itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final r = items[i];
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            CircleAvatar(
-                              backgroundColor:
-                                  p.primary.withValues(alpha: 0.12),
-                              child: Icon(Icons.local_shipping_rounded,
-                                  color: p.primary),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  RawText('${r.vehicle.info.name} • ${r.itemTitle}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: p.ink)),
-                                  Text(
-                                      '${r.schedule.label} • ${formatAgo(r.createdAt)}',
-                                      style: TextStyle(
-                                          color: p.muted, fontSize: 12)),
-                                ],
-                              ),
-                            ),
-                            _StatusChip(r.status.label, active: r.isOpen),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        _RouteRow(
-                            icon: Icons.trip_origin_rounded,
-                            label: 'الاستلام',
-                            value: r.pickupLabel),
-                        _RouteRow(
-                            icon: Icons.flag_rounded,
-                            label: 'التسليم',
-                            value: r.dropoff.label),
-                        if (r.distanceKm != null)
-                          _RouteRow(
-                              icon: Icons.straighten_rounded,
-                              label: 'المسافة',
-                              value: formatDistance(r.distanceKm! * 1000)),
-                        if (r.helpers > 0)
-                          _RouteRow(
-                              icon: Icons.groups_2_outlined,
-                              label: 'العمال',
-                              value: '${r.helpers}'),
-                        if (r.driverName.isNotEmpty)
-                          _RouteRow(
-                              icon: Icons.badge_outlined,
-                              label: 'السائق',
-                              value: r.driverPhone.isEmpty
-                                  ? r.driverName
-                                  : '${r.driverName} • ${r.driverPhone}'),
-                        if (r.adminNote.isNotEmpty) _AdminNote(r.adminNote),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Text(
-                                r.finalCost != null
-                                    ? 'التكلفة المعتمدة: ${formatSar(r.cost)}'
-                                    : 'التكلفة التقديرية: ${formatSar(r.estimatedCost)}',
-                                style: TextStyle(
-                                    color: p.primary,
-                                    fontWeight: FontWeight.w800)),
-                            const Spacer(),
-                            if (st.liveMode && r.status != ShippingStatus.cancelled)
-                              FilledButton.tonalIcon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  stateRoute(st, () => TrackShipmentPage(st, requestId: r.id, title: r.itemTitle.isEmpty ? 'تتبع الشحنة' : r.itemTitle)),
-                                ),
-                                icon: Icon(r.status == ShippingStatus.pending ? Icons.local_offer_rounded : Icons.near_me_rounded, size: 18),
-                                label: Text(r.status == ShippingStatus.pending ? 'العروض' : 'تتبع مباشر'),
-                              ),
-                            IconButton(
-                              tooltip: 'موقع التسليم على الخريطة',
-                              icon: Icon(Icons.map_outlined, color: p.primary),
-                              onPressed: () => openInMaps(context, r.dropoff),
-                            ),
-                            if (r.isOpen)
-                              TextButton(
-                                onPressed: () async {
-                                  if (await _confirmCancel(
-                                      context, 'طلب الشحن')) {
-                                    st.cancelShippingRequest(r.id);
-                                  }
-                                },
-                                child: Text('إلغاء',
-                                    style: TextStyle(color: p.danger)),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+      body: _RequestList(
+        st: st,
+        count: items.length,
+        bottom: 96,
+        emptyIcon: Icons.local_shipping_outlined,
+        emptyText: 'لا توجد طلبات بعد.\nاطلب مشواراً أو توصيل طرد أو سيارة لنقل مشترياتك.',
+        itemBuilder: (context, i) => _card(context, items[i]),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, ShippingRequest r) {
+    final p = context.palette;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _RequestHeader(
+              leading: CircleAvatar(
+                backgroundColor: p.primary.withValues(alpha: 0.12),
+                child: Icon(serviceIcon(r.service), color: p.primary),
+              ),
+              title: '${r.vehicle.info.name} • ${r.itemTitle}',
+              subtitle: '${r.schedule.label} • ${formatAgo(r.createdAt)}',
+              status: r.status.label,
+              open: r.isOpen,
             ),
+            const SizedBox(height: 8),
+            IconLine(Icons.trip_origin_rounded, 'من: ${r.pickupLabel}'),
+            IconLine(
+              Icons.flag_rounded,
+              'إلى: ${r.dropoff.label}',
+              trailing: IconButton(
+                tooltip: 'موقع التسليم على الخريطة',
+                icon: Icon(Icons.map_outlined, color: p.primary),
+                onPressed: () => openInMaps(context, r.dropoff),
+              ),
+            ),
+            if (r.distanceKm != null || r.helpers > 0)
+              IconLine(
+                Icons.straighten_rounded,
+                [
+                  if (r.distanceKm != null) formatDistance(r.distanceKm! * 1000),
+                  if (r.helpers > 0) 'عمال التحميل: ${r.helpers}',
+                ].join(' • '),
+              ),
+            if (r.driverName.isNotEmpty)
+              IconLine(Icons.badge_outlined, 'السائق: ${[r.driverName, if (r.driverPhone.isNotEmpty) r.driverPhone].join(' • ')}'),
+            if (r.adminNote.isNotEmpty) _AdminNote(r.adminNote),
+            const SizedBox(height: 4),
+            Text(
+              r.finalCost != null ? 'التكلفة المعتمدة: ${formatSar(r.cost)}' : 'التكلفة التقديرية: ${formatSar(r.estimatedCost)}',
+              style: context.txStrong.copyWith(color: p.primary),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (st.liveMode && r.status != ShippingStatus.cancelled)
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      stateRoute(
+                          st, () => TrackShipmentPage(st, requestId: r.id, title: r.itemTitle.isEmpty ? 'تتبع الشحنة' : r.itemTitle)),
+                    ),
+                    icon: Icon(r.status == ShippingStatus.pending ? Icons.local_offer_rounded : Icons.near_me_rounded, size: 20),
+                    label: Text(switch (r.status) {
+                      ShippingStatus.pending => 'العروض',
+                      ShippingStatus.delivered => 'التفاصيل والتقييم',
+                      _ => 'تتبع مباشر',
+                    }),
+                  ),
+                if (r.isOpen)
+                  _CancelButton(
+                      () => _cancelRequest(context, st, kind: 'shipping', id: r.id, synced: r.synced, what: 'طلب السيارة')),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -657,55 +520,10 @@ class _AdminNote extends StatelessWidget {
   const _AdminNote(this.text);
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: p.gold.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.gold.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.support_agent_rounded, size: 18, color: p.gold),
-          const SizedBox(width: 6),
-          Expanded(child: Text('من الإدارة: $text', style: TextStyle(color: p.ink))),
-        ],
-      ),
-    );
-  }
-}
-
-class _RouteRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  const _RouteRow(
-      {required this.icon, required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: p.primary),
-          const SizedBox(width: 6),
-          Text('$label: ', style: TextStyle(color: p.muted, fontSize: 13)),
-          Expanded(
-            child: Text(value,
-                style: TextStyle(
-                    color: p.ink, fontSize: 13, fontWeight: FontWeight.w600)),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: InfoNote(Icons.support_agent_rounded, 'من الإدارة: $text', color: context.palette.gold),
+      );
 }
 
 class MyListingsPage extends StatelessWidget {
@@ -717,22 +535,17 @@ class MyListingsPage extends StatelessWidget {
     final items = st.myListings;
     return Scaffold(
       appBar: AppBar(title: const Text('إعلاناتي')),
-      body: items.isEmpty
-          ? const _EmptyState(Icons.storefront_outlined,
-              'لم تنشر أي إعلان بعد.\nاضغط «أضف إعلان» من الشريط السفلي.')
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 14),
-              itemBuilder: (context, i) => ListingCard(
-                st: st,
-                item: items[i],
-                onTap: () => Navigator.push(
-                  context,
-                  stateRoute(st, () => ListingDetailPage(st, items[i])),
-                ),
-              ),
-            ),
+      body: _RequestList(
+        st: st,
+        count: items.length,
+        emptyIcon: Icons.storefront_outlined,
+        emptyText: 'لم تنشر أي إعلان بعد.\nاضغط «أضف إعلان» من الشريط السفلي.',
+        itemBuilder: (context, i) => ListingCard(
+          st: st,
+          item: items[i],
+          onTap: () => Navigator.push(context, stateRoute(st, () => ListingDetailPage(st, items[i]))),
+        ),
+      ),
     );
   }
 }
