@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
-import 'admins.dart' show PermissionGroupsEditor;
+import 'access_fields.dart';
+import 'admins.dart' show PermissionGroupsEditor, grantablePermissions, loadRoles;
 import 'storage.dart' show MediaField;
 
 class UsersPage extends StatefulWidget {
@@ -60,6 +62,7 @@ class _UsersPageState extends State<UsersPage> {
                     hintText: 'بحث بالجوال أو الاسم أو المعرّف',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: IconButton(
+                        tooltip: 'بحث',
                         icon: const Icon(Icons.arrow_back_rounded), onPressed: _apply),
                   ),
                 ),
@@ -110,13 +113,11 @@ class _UsersPageState extends State<UsersPage> {
                       title: Text(name),
                       subtitle: Text(
                           [
-                            '${u['phone']}',
-                            if (u['premiumId'] is Map) 'ID ${(u['premiumId'] as Map)['id']} ★' else if (u['publicId'] != null) 'ID ${u['publicId']}',
+                            ltr(u['phone']),
+                            if (u['premiumId'] is Map) 'رقمه ${(u['premiumId'] as Map)['id']} ★' else if (u['publicId'] != null) 'رقمه ${u['publicId']}',
                             '${flagOf(u['country'])} ${u['country'] ?? ''}',
-                            if (u['device'] is Map) '${(u['device'] as Map)['brand'] ?? ''} ${(u['device'] as Map)['model'] ?? ''}'.trim(),
-                          ].where((e) => e.trim().isNotEmpty).join(' • '),
-                          textDirection: TextDirection.ltr,
-                          textAlign: TextAlign.right),
+                            if (u['device'] is Map) ltr('${(u['device'] as Map)['brand'] ?? ''} ${(u['device'] as Map)['model'] ?? ''}'),
+                          ].where((e) => e.trim().isNotEmpty).join(' • ')),
                       trailing: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.end,
@@ -212,11 +213,12 @@ class _UserSheetState extends State<UserSheet> {
   }
 
   Future<void> _grant(int sign) async {
-    final amount = int.tryParse(coinsCtrl.text.trim());
+    final amount = int.tryParse(toLatinDigits(coinsCtrl.text.trim()));
     if (amount == null || amount <= 0) {
       showMsg(context, 'أدخل عدد عملات صحيحاً', error: true);
       return;
     }
+    if (!await confirmCoins(context, widget.user, amount * sign, reasonCtrl.text.trim()) || !mounted) return;
     final done = await runAction(
       context,
       widget.session,
@@ -228,6 +230,12 @@ class _UserSheetState extends State<UserSheet> {
       success: sign > 0 ? 'تم منح $amount عملة' : 'تم خصم $amount عملة',
     );
     if (done && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _revokeSessions() async {
+    if (!await confirm(context, 'إنهاء الجلسات', 'سيخرج «${userName(widget.user)}» من كل أجهزته ويحتاج لتسجيل الدخول من جديد.', ok: 'إنهاء الجلسات', danger: true)) return;
+    if (!mounted) return;
+    await runAction(context, widget.session, () => widget.session.api.post('/api/admin/users/${Uri.encodeComponent(_id)}/sessions/revoke'), success: 'أُنهيت كل جلسات المستخدم');
   }
 
   Future<void> _notify() async {
@@ -262,7 +270,8 @@ class _UserSheetState extends State<UserSheet> {
             Text((u['name']?.toString() ?? '').isEmpty ? 'بدون اسم' : u['name'].toString(),
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            SelectableText('${u['phone']}  •  $_id', textDirection: TextDirection.ltr),
+            PhoneText(u['phone'], selectable: true),
+            SelectableText(_id, textDirection: TextDirection.ltr, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
             const SizedBox(height: 10),
             Wrap(
               spacing: 6,
@@ -310,13 +319,16 @@ class _UserSheetState extends State<UserSheet> {
             ],
             if (s.can('users.ban')) ...[
               const SizedBox(height: 14),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                    backgroundColor: banned ? AdminColors.primary : AdminColors.danger),
+              ActionButton(
+                label: banned ? 'فك الحظر' : 'حظر المستخدم',
+                icon: banned ? Icons.lock_open_rounded : Icons.block_rounded,
+                danger: !banned,
                 onPressed: _toggleBan,
-                icon: Icon(banned ? Icons.lock_open_rounded : Icons.block_rounded),
-                label: Text(banned ? 'فك الحظر' : 'حظر المستخدم'),
               ),
+            ],
+            if (s.can('users.sessions')) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'إنهاء كل جلساته', icon: Icons.phonelink_erase_rounded, outlined: true, onPressed: _revokeSessions),
             ],
             if (s.can('coins.grant') || s.can('coins.deduct')) ...[
               const SectionHeader('العملات'),
@@ -335,20 +347,12 @@ class _UserSheetState extends State<UserSheet> {
                 children: [
                   if (s.can('coins.grant'))
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => _grant(1),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('منح'),
-                    ),
+                    child: ActionButton(label: 'منح', icon: Icons.add_rounded, onPressed: () => _grant(1)),
                   ),
                   if (s.can('coins.grant') && s.can('coins.deduct')) const SizedBox(width: 8),
                   if (s.can('coins.deduct'))
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _grant(-1),
-                      icon: const Icon(Icons.remove_rounded),
-                      label: const Text('خصم'),
-                    ),
+                    child: ActionButton(label: 'خصم', icon: Icons.remove_rounded, outlined: true, danger: true, onPressed: () => _grant(-1)),
                   ),
                 ],
               ),
@@ -363,11 +367,7 @@ class _UserSheetState extends State<UserSheet> {
                 decoration: const InputDecoration(labelText: 'النص'),
               ),
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _notify,
-                icon: const Icon(Icons.send_rounded),
-                label: const Text('إرسال للمستخدم'),
-              ),
+              ActionButton(label: 'إرسال للمستخدم', icon: Icons.send_rounded, outlined: true, onPressed: _notify),
             ],
           ],
         ),
@@ -376,6 +376,18 @@ class _UserSheetState extends State<UserSheet> {
   }
 }
 
+
+/// اسم المستخدم كما يظهر في رسائل التأكيد.
+String userName(Map<String, dynamic> u) => '${u['name'] ?? ''}'.trim().isEmpty ? 'مستخدم بدون اسم' : '${u['name']}';
+
+/// تأكيد منح أو خصم عملات يذكر الاسم والعدد.
+Future<bool> confirmCoins(BuildContext context, Map<String, dynamic> user, int coins, String reason) => confirm(
+      context,
+      coins > 0 ? 'منح عملات' : 'خصم عملات',
+      '${coins > 0 ? 'منح' : 'خصم'} ${fmtNum(coins.abs())} عملة ${coins > 0 ? 'لـ' : 'من'} «${userName(user)}»؟${reason.isEmpty ? '' : '\nالسبب: $reason'}',
+      ok: coins > 0 ? 'منح' : 'خصم',
+      danger: coins < 0,
+    );
 
 /// علم الدولة من رمزها (SA → 🇸🇦).
 String flagOf(Object? iso) {
@@ -518,34 +530,57 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
   late bool _showBadge = (widget.user['moderator'] as Map?)?['showBadge'] != false;
   String? _error;
   bool _busy = false;
+  List<Map<String, dynamic>> _roles = const [];
+  late final Map<String, dynamic> _mod = asMap(widget.user['moderator']);
+  late String _roleId = '${_mod['roleId'] ?? ''}';
+  late final AccessLimits _limits = AccessLimits.from(_mod);
+  late final String _before = _snapshot;
+
+  /// بصمة الحقول لمعرفة وجود تغيير غير محفوظ.
+  String get _snapshot => '${_title.text.trim()}|$_roleId|$_showBadge|${(_perms.toList()..sort()).join(',')}';
+  Set<String> get _allowed {
+    final all = {for (final g in _grantable) '${g['key']}'};
+    final mine = grantablePermissions(widget.session);
+    return mine.isEmpty ? all : all.intersection(mine);
+  }
+
+  int get _changes => (_snapshot != _before ? 1 : 0) + _limits.changes;
 
   @override
   void initState() {
     super.initState();
+    _before;
+    _title.addListener(() => setState(() {}));
     _load();
   }
 
   @override
   void dispose() {
+    _limits.dispose();
     _title.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    setState(() => _error = null);
     try {
       final d = await widget.session.guard(() => widget.session.api.get('/api/admin/moderators'));
+      final roles = await loadRoles(widget.session);
       if (!mounted) return;
-      setState(() => _grantable = (d['grantable'] as List? ?? const [])
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList());
+      setState(() {
+        _grantable = asMapList(d['grantable']);
+        _roles = roles;
+      });
     } catch (e) {
       if (mounted) setState(() => _error = adminError(e));
     }
   }
 
   Future<void> _save({bool remove = false}) async {
-    if (!remove && _perms.isEmpty) {
+    if (!remove && _limits.error != null) return showMsg(context, _limits.error!, error: true);
+    if (remove && !await confirm(context, 'إلغاء الإشراف', 'سيفقد «${userName(widget.user)}» كل صلاحيات الإشراف. متابعة؟', ok: 'إلغاء الإشراف', danger: true)) return;
+    if (!mounted) return;
+    if (!remove && _roleId.isEmpty && _perms.isEmpty) {
       showMsg(context, 'اختر صلاحية واحدة على الأقل', error: true);
       return;
     }
@@ -558,7 +593,13 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
         '/api/admin/users/$id/moderator',
         remove
             ? {'active': false}
-            : {'title': _title.text.trim(), 'permissions': _perms.toList(), 'showBadge': _showBadge},
+            : {
+                'title': _title.text.trim(),
+                // roleId فارغ صراحة يفك ارتباط الحساب بدوره السابق.
+                if (_roleId.isNotEmpty) 'roleId': _roleId else ...{'permissions': _perms.toList(), if ('${_mod['roleId'] ?? ''}'.isNotEmpty) 'roleId': null},
+                'showBadge': _showBadge,
+                ..._limits.body(),
+              },
       ),
       success: remove ? 'تم إلغاء الإشراف' : 'تم حفظ صلاحيات المشرف',
     );
@@ -570,16 +611,19 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
   @override
   Widget build(BuildContext context) {
     final isMod = widget.user['moderator'] is Map;
-    return Scaffold(
+    return UnsavedScope(
+      count: _changes,
+      onDiscard: () {},
+      child: Scaffold(
       appBar: AppBar(title: Text('مشرف: ${widget.user['name'] ?? ''}')),
       body: _grantable.isEmpty
-          ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
+          ? Center(child: _error == null ? const CircularProgressIndicator() : ErrorView(_error!, onRetry: _load))
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
                   'يدخل المشرف من تطبيق المستخدمين بنفس رقمه وكلمة مروره، وتظهر له «لوحة الإشراف» بالصلاحيات المختارة فقط. '
-                  'صلاحيات الإدارة العليا (الإعدادات، المظهر، المسؤولون، العملات، المدفوعات، السجل) لا تُمنح للمشرفين.',
+                  'تستطيع منح الصلاحيات التي تملكها فقط، وصلاحية «إدارة المسؤولين» يمنحها المالك وحده.',
                   style: TextStyle(color: AdminColors.muted, height: 1.6),
                 ),
                 const SizedBox(height: 14),
@@ -608,8 +652,26 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
                   value: _showBadge,
                   onChanged: (v) => setState(() => _showBadge = v),
                 ),
+                if (_roles.isNotEmpty) ...[
+                  const SectionHeader('الدور'),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    ChoiceChip(label: const Text('صلاحيات يدوية'), selected: _roleId.isEmpty, onSelected: (_) => setState(() => _roleId = '')),
+                    for (final r in _roles)
+                      ChoiceChip(
+                        avatar: const Icon(Icons.badge_rounded, size: 16),
+                        label: Text('${r['name']}'),
+                        selected: _roleId == '${r['id']}',
+                        onSelected: (_) => setState(() => _roleId = '${r['id']}'),
+                      ),
+                  ]),
+                ],
+                AccessLimitsFields(value: _limits, onChanged: () => setState(() {})),
                 const SectionHeader('الصلاحيات'),
+                if (_roleId.isNotEmpty)
+                  const Text('صلاحياته من الدور المختار، وتتغير تلقائياً عند تعديل الدور.', style: TextStyle(color: AdminColors.muted))
+                else
                 PermissionGroupsEditor(
+                  allowed: _allowed,
                   labels: {for (final g in _grantable) g['key'].toString(): g['label']?.toString() ?? g['key'].toString()},
                   selected: _perms,
                   onChanged: () => setState(() {}),
@@ -631,6 +693,7 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
                 ],
               ],
             ),
+      ),
     );
   }
 }
@@ -690,25 +753,18 @@ class NameRequestsPage extends StatelessWidget {
                     Text('«${r['currentName']}» ← «${r['name']}»',
                         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                     const SizedBox(height: 4),
-                    Text('${r['phone'] ?? ''}  •  ${fmtDate(r['at'])}', textDirection: TextDirection.ltr,
+                    Text('${ltr(r['phone'])}  •  ${fmtDate(r['at'])}',
                         style: const TextStyle(color: AdminColors.muted)),
                     if ((r['fee'] as num? ?? 0) > 0) Text('الرسوم المدفوعة: ${r['fee']} قطعة', style: const TextStyle(color: AdminColors.gold)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
-                          child: FilledButton(
-                            onPressed: () => _decide(context, r, true, reload),
-                            child: const Text('اعتماد'),
-                          ),
+                          child: ActionButton(label: 'اعتماد', onPressed: () => _decide(context, r, true, reload)),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),
-                            onPressed: () => _decide(context, r, false, reload),
-                            child: const Text('رفض'),
-                          ),
+                          child: ActionButton(label: 'رفض', outlined: true, danger: true, onPressed: () => _decide(context, r, false, reload)),
                         ),
                       ],
                     ),
@@ -768,6 +824,7 @@ class _UserEditPageState extends State<UserEditPage> {
   Future<void> _load() async {
     try {
       final d = await widget.session.guard(() => widget.session.api.get('/api/admin/users/${widget.userId}/profile'));
+      if (!mounted) return;
       final u = asMap(d['user']);
       final det = asMap(u['details']);
       setState(() {
@@ -786,18 +843,20 @@ class _UserEditPageState extends State<UserEditPage> {
         _cover = '${u['coverUrl'] ?? ''}';
         _hideOnline = u['hideOnline'] == true;
         _phone.text = '${u['phone'] ?? ''}';
+        _saved = _body();
+        for (final c in _c.values) {
+          c.addListener(_touch);
+        }
       });
     } catch (e) {
-      setState(() => _error = adminError(e));
+      if (mounted) setState(() => _error = adminError(e));
     }
   }
 
-  Future<void> _save() async {
-    setState(() => _busy = true);
-    final ok = await runAction(
-      context,
-      widget.session,
-      () => widget.session.api.patch('/api/admin/users/${widget.userId}/profile', {
+  void _touch() => setState(() {});
+
+  Map<String, dynamic> _saved = const {};
+  Map<String, dynamic> _body() => {
         'name': _t('name').text.trim(),
         'gender': _gender,
         'country': _country,
@@ -807,7 +866,22 @@ class _UserEditPageState extends State<UserEditPage> {
         'coverUrl': _cover,
         'hideOnline': _hideOnline,
         'details': {for (final k in const ['occupation', 'workplace', 'specialty', 'region', 'district']) k: _t(k).text.trim(), 'city': _t('city').text.trim()},
-      }),
+      };
+
+  /// المتغير فقط (بيانات العمل والعنوان وحدة واحدة عند السيرفر).
+  Map<String, dynamic> get _changed => {
+        for (final e in _body().entries)
+          if ('${_saved[e.key]}' != '${e.value}') e.key: e.value,
+      };
+
+  Future<void> _save() async {
+    final body = _changed;
+    if (body.isEmpty) return Navigator.pop(context, false);
+    setState(() => _busy = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.patch('/api/admin/users/${widget.userId}/profile', body),
       success: 'تم حفظ بيانات المستخدم',
     );
     if (!mounted) return;
@@ -826,7 +900,10 @@ class _UserEditPageState extends State<UserEditPage> {
   @override
   Widget build(BuildContext context) {
     final u = _u;
-    return Scaffold(
+    return UnsavedScope(
+      count: u == null || !_canEdit ? 0 : _changed.length,
+      onDiscard: () {},
+      child: Scaffold(
       appBar: AppBar(title: Text(u == null ? 'تعديل المستخدم' : 'تعديل: ${u['name'] ?? ''}')),
       bottomNavigationBar: u == null || !_canEdit
           ? null
@@ -837,7 +914,7 @@ class _UserEditPageState extends State<UserEditPage> {
               ),
             ),
       body: u == null
-          ? Center(child: _error != null ? Text(_error!, style: const TextStyle(color: AdminColors.danger)) : const CircularProgressIndicator())
+          ? Center(child: _error != null ? ErrorView(_error!, onRetry: _load) : const CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
               children: [
@@ -896,12 +973,13 @@ class _UserEditPageState extends State<UserEditPage> {
                     children: [
                       TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'الرقم الجديد', hintText: '05xxxxxxxx أو +9665...')),
                       const SizedBox(height: 8),
-                      OutlinedButton.icon(onPressed: _savePhone, icon: const Icon(Icons.swap_horiz_rounded), label: const Text('تغيير الرقم')),
+                      ActionButton(label: 'تغيير الرقم', icon: Icons.swap_horiz_rounded, outlined: true, onPressed: _savePhone),
                     ],
                   ),
                 if (!_canEdit && !_canPhone) const EmptyView('لا تملك صلاحية تعديل بيانات المستخدمين', icon: Icons.lock_outline_rounded),
               ],
             ),
+      ),
     );
   }
 }

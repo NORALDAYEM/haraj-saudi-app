@@ -7,7 +7,7 @@ import 'api.dart';
 import 'control_kit.dart';
 import 'nav.dart';
 import 'pages/control_center.dart' show ControlCenterPage;
-import 'pages/storage.dart' show pickMedia;
+import 'pages/storage.dart' show uploadMyAvatar;
 import 'sections.dart';
 import 'session.dart';
 import 'ui.dart';
@@ -522,7 +522,7 @@ class _AdminShellState extends State<AdminShell> {
             title: const Text('تغيير الصورة الشخصية'),
             onTap: () async {
               Navigator.pop(ctx);
-              final url = await pickMedia(context, s, kind: 'image', square: true, title: 'صورتك الشخصية');
+              final url = await uploadMyAvatar(context, s);
               if (url != null && mounted) await runAction(context, s, () => s.updateMyProfile(avatarUrl: url), success: 'تم تحديث الصورة');
             },
           ),

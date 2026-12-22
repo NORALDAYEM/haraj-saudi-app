@@ -63,6 +63,20 @@ Future<Map<String, dynamic>?> uploadToLibrary(BuildContext context, AdminSession
   }
 }
 
+/// صورة المسؤول الشخصية: مسار رفع خاص متاح لكل مسؤول بلا صلاحية المخازن.
+Future<String?> uploadMyAvatar(BuildContext context, AdminSession session) async {
+  try {
+    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1024, maxHeight: 1024, imageQuality: 90);
+    if (f == null) return null;
+    final bytes = await f.readAsBytes();
+    final d = await session.guard(() => session.api.postBytes('/api/admin/uploads?purpose=avatar', bytes, 'application/octet-stream'));
+    return d['url']?.toString();
+  } catch (e) {
+    if (context.mounted) showMsg(context, adminError(e), error: true);
+    return null;
+  }
+}
+
 /// منتقي المخازن: يظهر في كل مكان يحتاج صورة أو فيديو أو صوتاً — اختيار من المخزن أو رفع جديد.
 Future<String?> pickMedia(BuildContext context, AdminSession session, {String kind = 'image', bool square = false, String title = ''}) {
   return showModalBottomSheet<String>(
