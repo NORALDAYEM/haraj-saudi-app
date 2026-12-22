@@ -98,6 +98,12 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
   }
 
   // أقسام تطبيق الإدارة التي لها صفحة مخصصة في لوحة الإشراف (لا نكررها).
+  /// معرّفات أقسام الإدارة التي لها صفحة أصلية هنا. المعرّف ثابت ولو تغيّر عنوان القسم.
+  static const _nativeIds = {
+    'tickets', 'users', 'comments', 'names', 'reports', 'listings', 'kyc', 'partners', 'chats', 'push', 'stats', //
+  };
+
+  /// العناوين القديمة احتياطاً إن تغيّر المعرّف.
   static const _nativeTitles = {
     'الدعم الفني',
     'المستخدمون',
@@ -229,12 +235,18 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
     String groupOf(String perm) =>
         groups.entries.firstWhere((g) => g.value.contains(perm), orElse: () => const MapEntry('أخرى', [])).key;
     final native = _sections.where((s) => perms.contains(s.perm)).toList();
+    final nativeTitles = {
+      ..._nativeTitles,
+      for (final g in admin.adminTree)
+        for (final n in g.children)
+          if (_nativeIds.contains(n.id)) n.title,
+    };
     final advanced = admin.adminSections
         .where((s) =>
             s.permission != null &&
             s.permission != '#owner' &&
             perms.contains(s.permission) &&
-            !_nativeTitles.contains(s.title))
+            !nativeTitles.contains(s.title))
         .toList();
     final groupOrder = [...groups.keys, 'أخرى'];
     return Scaffold(
