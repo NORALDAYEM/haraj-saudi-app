@@ -49,7 +49,7 @@ class DashboardPage extends StatelessWidget {
                 crossAxisCount: cols,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                mainAxisExtent: 74,
+                mainAxisExtent: 82,
               ),
               children: tiles,
             );

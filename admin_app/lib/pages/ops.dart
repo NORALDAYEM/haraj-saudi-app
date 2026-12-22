@@ -323,7 +323,7 @@ class _StatsPageState extends State<StatsPage> {
                 crossAxisCount: MediaQuery.of(context).size.width > 700 ? 6 : 3,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                mainAxisExtent: 74,
+                mainAxisExtent: 82,
               ),
               children: tiles,
             );

@@ -51,7 +51,8 @@ Future<void> _expectClean(WidgetTester tester, String name, Future<void> Functio
   }
 
   for (final e in errors.where(benign)) {
-    debugPrint('⚠️ $name: ${e.exceptionAsString().split('\n').first}');
+    final where = e.toString().split('\n').where((l) => l.contains('/lib/')).take(2).map((l) => l.trim()).join(' | ');
+    debugPrint('⚠️ $name: ${e.exceptionAsString().split('\n').first} $where');
   }
   final real = errors.where((e) => !benign(e)).toList();
   expect(real, isEmpty, reason: '$name:\n${real.map((e) => '${e.exceptionAsString()}\n${e.stack.toString().split('\n').take(12).join('\n')}').join('\n---\n')}');
@@ -126,11 +127,19 @@ void main() {
       final menu = find.byTooltip('Open navigation menu');
       if (menu.evaluate().isNotEmpty) {
         await tester.tap(menu.first);
-        await tester.pump(const Duration(milliseconds: 600));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
         await tester.tap(find.text('بحث في كل الأقسام'));
-        await tester.pump(const Duration(milliseconds: 600));
-        await tester.enterText(find.byType(TextField).last, 'المخازن');
-        await tester.pump(const Duration(milliseconds: 300));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        final fields = find.byType(TextField);
+        if (fields.evaluate().isNotEmpty) {
+          await tester.enterText(fields.last, 'المخازن');
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(find.textContaining('مكتبة التطبيق'), findsWidgets);
+        }
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 70));
