@@ -37,6 +37,30 @@ const PROFILE_TILE_KEYS = {
 
 const f = (key, type, label, extra = {}) => ({ key, type, label, ...extra });
 
+// الخطوط المضمّنة في تطبيق المستخدمين (كلها برخصة OFL المجانية).
+const FONTS = {
+  Tajawal: 'تجوال (الافتراضي)',
+  Almarai: 'المراعي',
+  IBMPlexSansArabic: 'آي بي إم بلكس العربي',
+  Amiri: 'أميري (نسخ كلاسيكي)',
+  Lalezar: 'لاله‌زار (عناوين زخرفية)',
+};
+const WEIGHTS = { '': 'تلقائي', 400: 'عادي', 500: 'متوسط', 700: 'عريض', 800: 'عريض جداً', 900: 'أسود' };
+// كل نوع من نصوص التطبيق: [المفتاح، الاسم، أقل حجم، أكبر حجم].
+const TEXT_ROLES = [
+  ['pageTitle', 'عناوين الصفحات (الشريط العلوي)', 12, 30],
+  ['headline', 'العناوين الكبيرة', 14, 40],
+  ['title', 'عناوين الأقسام والبطاقات', 11, 30],
+  ['body', 'النص الأساسي', 10, 24],
+  ['small', 'النصوص الصغيرة والثانوية', 8, 18],
+  ['button', 'نصوص الأزرار', 10, 24],
+  ['input', 'عناوين وتلميحات خانات الإدخال', 10, 24],
+  ['tab', 'التبويبات', 9, 22],
+  ['nav', 'أسماء الشريط السفلي', 8, 18],
+  ['chip', 'الشرائح والوسوم', 8, 18],
+  ['listTile', 'عناصر القوائم', 10, 24],
+];
+
 const SCHEMA = [
   {
     id: 'brand',
@@ -83,6 +107,41 @@ const SCHEMA = [
       f('fontScale', 'percent', 'حجم الخط العام', { min: 0.7, max: 1.6, step: 0.01, preview: 'app', help: '100% هو الحجم الطبيعي.' }),
       f('glassOpacity', 'percent', 'كثافة الزجاج', { min: 0.1, max: 1, step: 0.01, preview: 'cards' }),
       f('blurSigma', 'number', 'قوة الضبابية خلف الزجاج', { min: 0, max: 40, step: 1, unit: '', preview: 'topBar' }),
+    ],
+  },
+  {
+    id: 'typography',
+    title: 'الخطوط والنصوص',
+    icon: 'text_fields',
+    fields: [
+      f('fontFamily', 'select', 'شكل خط التطبيق (كل النصوص)', { options: FONTS, preview: 'app', help: 'يُطبّق على كل الكتابات في التطبيق بلا استثناء.' }),
+      f('headingFontFamily', 'select', 'شكل خط العناوين', { options: { '': 'نفس خط التطبيق', ...FONTS }, preview: 'app' }),
+      f('fontWeightBoost', 'select', 'سماكة الخط العامة', { options: { light: 'أخف', normal: 'عادي', bold: 'أعرض' }, preview: 'app' }),
+      ...TEXT_ROLES.flatMap(([k, label, min, max]) => [
+        f(`text.${k}Size`, 'number', `${label}: الحجم`, { min, max, step: 0.5, unit: 'px', preview: 'app' }),
+        f(`text.${k}Color`, 'color', `${label}: اللون`, { allowEmpty: true, preview: 'app', help: 'فارغ = لون الهوية (يُطبّق في الوضع الفاتح).' }),
+        f(`text.${k}Weight`, 'select', `${label}: السماكة`, { options: WEIGHTS, preview: 'app' }),
+      ]),
+    ],
+  },
+  {
+    id: 'boxes',
+    title: 'أحجام المربعات والحركة',
+    icon: 'crop_square',
+    fields: [
+      f('boxDensity', 'select', 'كثافة المربعات والعناصر', { options: { compact: 'مضغوطة', standard: 'عادية', spacious: 'واسعة' }, preview: 'app', help: 'تكبّر أو تصغّر المربعات والأزرار والقوائم معاً.' }),
+      f('buttonHeight', 'number', 'ارتفاع الأزرار', { min: 32, max: 72, step: 1, unit: 'px', preview: 'buttons' }),
+      f('inputPadding', 'number', 'ارتفاع خانات الإدخال (المسافة الداخلية)', { min: 6, max: 26, step: 1, unit: 'px', preview: 'app' }),
+      f('listTilePadding', 'number', 'المسافة الجانبية لعناصر القوائم', { min: 4, max: 32, step: 1, unit: 'px', preview: 'app' }),
+      f('cardMargin', 'number', 'المسافة بين البطاقات', { min: 0, max: 20, step: 1, unit: 'px', preview: 'cards' }),
+      f('dialogRadius', 'number', 'استدارة النوافذ المنبثقة', { min: 0, max: 40, step: 1, unit: 'px', preview: 'app' }),
+      f('sheetRadius', 'number', 'استدارة القوائم السفلية', { min: 0, max: 40, step: 1, unit: 'px', preview: 'app' }),
+      f('boxMotion', 'select', 'حركة المربعات عند اللمس أو مرور المؤشر', {
+        options: { none: 'ثابتة', press: 'تنضغط عند اللمس', lift: 'ترتفع مع ظل عند اللمس أو المرور' },
+        preview: 'cards',
+        help: 'تشمل بطاقات الإعلانات والوظائف ومربعات الأقسام والملف الشخصي.',
+      }),
+      f('navHideOnScroll', 'bool', 'إخفاء الشريط السفلي أثناء التمرير لأسفل', { preview: 'bottomNav', help: 'متوقف: الشريط ثابت دائماً. مفعّل: يختفي عند النزول ويعود عند الصعود.' }),
     ],
   },
   {
@@ -319,6 +378,15 @@ const SECTIONS = {
   colors: [['النصوص', ['colorOverrides.ink', 'colorOverrides.muted']], ['الخلفيات والبطاقات', ['colorOverrides.surface', 'colorOverrides.card', 'colorOverrides.inputFill', 'colorOverrides.border']], ['ألوان الحالات', ['colorOverrides.gold', 'colorOverrides.danger', 'colorOverrides.success', 'colorOverrides.verifiedBlue']]],
   surfaces: [['التطبيق', ['surfaces.appBackground', 'surfaces.topBar', 'surfaces.bottomNav']], ['الرئيسية', ['surfaces.homeHeader', 'surfaces.homeCategories']], ['الملف والدخول', ['surfaces.profileHeader', 'surfaces.loginBackground']]],
   shape: [['الأزرار', ['buttonStyle', 'buttonRadius']], ['البطاقات والخط', ['cardRadius', 'fontScale']], ['الزجاج والتمويه', ['glassOpacity', 'blurSigma']]],
+  typography: [
+    ['شكل الخط', ['fontFamily', 'headingFontFamily', 'fontWeightBoost']],
+    ...TEXT_ROLES.map(([k, label]) => [label, [`text.${k}Size`, `text.${k}Color`, `text.${k}Weight`]]),
+  ],
+  boxes: [
+    ['الأحجام', ['boxDensity', 'buttonHeight', 'inputPadding', 'listTilePadding', 'cardMargin']],
+    ['الاستدارة', ['dialogRadius', 'sheetRadius']],
+    ['الحركة والتثبيت', ['boxMotion', 'navHideOnScroll']],
+  ],
   nav: [['الأبعاد', ['navBarHeight', 'navIconSize', 'addButtonSize']], ['الألوان', ['navColorful']]],
   home: [['التخطيط', ['homePinnedTop', 'homeGap', 'homeSideMargin', 'topBarHeight']], ['البحث', ['homeSearchPadding', 'homeSearchRadius']], ['البنر', ['bannerHeight', 'bannerRadius', 'bannerOpacity']], ['الأقسام', ['categoryIconSize', 'categorySpacing', 'categoryPanelPadding', 'categoryPanelRadius']]],
   listingCards: [['الشكل والأبعاد', ['listingImageHeight', 'listingCardRadius', 'listingCardSpacing', 'listingTitleSize']], ['المعلومات الظاهرة', ['listingShowSeller', 'listingShowStats', 'listingShowDistance']]],
@@ -338,4 +406,4 @@ function schemaWithDefaults(defaults) {
   }));
 }
 
-module.exports = { SCHEMA, FIELDS, SURFACES, COLOR_OVERRIDES, applyPatch, resetKeys, schemaWithDefaults, validSurface };
+module.exports = { SCHEMA, FIELDS, SURFACES, COLOR_OVERRIDES, FONTS, TEXT_ROLES, applyPatch, resetKeys, schemaWithDefaults, validSurface };

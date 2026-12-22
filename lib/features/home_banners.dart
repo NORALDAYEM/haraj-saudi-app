@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import 'ui_kit.dart' show MotionBox;
 
 /// شريحة إعلان في الرئيسية (من لوحة الإدارة).
 class HomeBanner {
@@ -292,7 +293,9 @@ class CategoryTile extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: GestureDetector(
+      child: MotionBox(
+        radius: size / 2,
+        child: GestureDetector(
         onTap: onTap,
         child: SizedBox(
           width: size,
@@ -349,6 +352,7 @@ class CategoryTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -477,7 +477,8 @@ class JobCard extends StatelessWidget {
             Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.ink)),
           ]),
         );
-    return Material(
+    return MotionBox(
+      child: Material(
       color: p.card,
       borderRadius: BorderRadius.circular(18),
       elevation: featured ? 3 : 0.5,
@@ -574,6 +575,7 @@ class JobCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

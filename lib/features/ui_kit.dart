@@ -544,3 +544,62 @@ class SettingIcon extends StatelessWidget {
     );
   }
 }
+
+/// حركة المربعات من الإدارة («أحجام المربعات والحركة»): ثابتة، أو تنضغط عند اللمس،
+/// أو ترتفع مع ظل عند اللمس أو مرور المؤشر. لا تعترض اللمسات (المستمع سلبي).
+class MotionBox extends StatefulWidget {
+  final Widget child;
+  final double radius;
+  const MotionBox({super.key, required this.child, this.radius = 18});
+
+  @override
+  State<MotionBox> createState() => _MotionBoxState();
+}
+
+class _MotionBoxState extends State<MotionBox> {
+  bool _down = false;
+  bool _hover = false;
+
+  void _set({bool? down, bool? hover}) {
+    if (!mounted) return;
+    setState(() {
+      if (down != null) _down = down;
+      if (hover != null) _hover = hover;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = TypographySpec.current.boxMotion;
+    if (mode == 'none') return widget.child;
+    final lift = mode == 'lift';
+    final active = _down || (lift && _hover);
+    Widget c = AnimatedScale(
+      scale: lift ? (active ? 1.02 : 1.0) : (_down ? 0.965 : 1.0),
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      child: widget.child,
+    );
+    if (lift) {
+      c = AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        transform: Matrix4.translationValues(0, active ? -3 : 0, 0),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(widget.radius),
+          boxShadow: active ? [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 16, offset: const Offset(0, 8))] : const [],
+        ),
+        child: c,
+      );
+    }
+    return MouseRegion(
+      onEnter: (_) => _set(hover: true),
+      onExit: (_) => _set(hover: false, down: false),
+      child: Listener(
+        onPointerDown: (_) => _set(down: true),
+        onPointerUp: (_) => _set(down: false),
+        onPointerCancel: (_) => _set(down: false),
+        child: c,
+      ),
+    );
+  }
+}

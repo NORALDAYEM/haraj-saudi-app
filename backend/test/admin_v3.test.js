@@ -249,3 +249,35 @@ test('speed: large JSON is gzipped and authenticated sessions are not limited pe
     assert.equal(r.status, 200, `request ${i} was limited`);
   }
 });
+
+test('design studio: fonts, every text type and box sizes/motion are editable and reach the app', async () => {
+  const token = await owner();
+  const schema = (await call('GET', '/api/admin/appearance/schema', undefined, token)).data;
+  const typo = schema.groups.find((g) => g.id === 'typography');
+  const boxes = schema.groups.find((g) => g.id === 'boxes');
+  assert.ok(typo && boxes);
+  assert.ok(typo.fields.some((f) => f.key === 'fontFamily' && f.options.Almarai));
+  for (const role of ['pageTitle', 'headline', 'title', 'body', 'small', 'button', 'input', 'tab', 'nav', 'chip', 'listTile']) {
+    for (const p of ['Size', 'Color', 'Weight']) assert.ok(typo.fields.some((f) => f.key === `text.${role}${p}`), `${role}${p}`);
+  }
+  assert.ok(boxes.fields.some((f) => f.key === 'boxMotion'));
+  assert.ok(!typo.fields.some((f) => f.section === 'أخرى'));
+  const put = await call(
+    'PUT',
+    '/api/admin/appearance',
+    { fontFamily: 'Almarai', headingFontFamily: 'Lalezar', text: { bodySize: 16, bodyColor: '#123456', pageTitleWeight: '900' }, boxMotion: 'lift', buttonHeight: 54, navHideOnScroll: true },
+    token,
+  );
+  assert.equal(put.status, 200, JSON.stringify(put.data));
+  const cfg = (await call('GET', '/api/config')).data.appearance;
+  assert.equal(cfg.fontFamily, 'Almarai');
+  assert.equal(cfg.headingFontFamily, 'Lalezar');
+  assert.equal(cfg.text.bodySize, 16);
+  assert.equal(cfg.text.bodyColor, '#123456');
+  assert.equal(cfg.text.titleSize, 16, 'untouched roles keep their defaults');
+  assert.equal(cfg.boxMotion, 'lift');
+  assert.equal(cfg.buttonHeight, 54);
+  assert.equal(cfg.navHideOnScroll, true);
+  assert.equal((await call('PUT', '/api/admin/appearance', { fontFamily: 'Comic' }, token)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/appearance', { text: { bodySize: 99 } }, token)).status, 400);
+});

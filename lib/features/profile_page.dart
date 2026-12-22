@@ -806,7 +806,9 @@ class _PhotoAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final custom = st.profileTileImages[tileKey] ?? '';
     final usePhoto = custom.isNotEmpty || st.profileTileStyle == 'photo';
-    return Material(
+    return MotionBox(
+      radius: 20,
+      child: Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
@@ -907,6 +909,7 @@ class _PhotoAction extends StatelessWidget {
           },
         ),
       ),
+    ),
     );
   }
 }
