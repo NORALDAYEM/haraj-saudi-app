@@ -655,6 +655,41 @@ class _AccountPageState extends State<AccountPage> {
 
 /// محرر صلاحيات دقيق: بحث، مجموعات بنفس ترتيب أقسام الإدارة، «تحديد الكل» لكل مجموعة وللجميع،
 /// وعلامة حمراء للصلاحيات الحساسة. كل صلاحية تظهر مرة واحدة فقط.
+class _PickModeratorPage extends StatelessWidget {
+  final AdminSession session;
+  const _PickModeratorPage({required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('ترقية مستخدم لمشرف')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('اكتب بداية رقم الجوال (مثل 055) أو جزءاً من الاسم، ثم اختر المستخدم.',
+              style: TextStyle(color: AdminColors.muted)),
+          const SizedBox(height: 10),
+          UserPickerField(
+            session: session,
+            label: 'المستخدم',
+            onSelected: (u) async {
+              if (u == null) return;
+              final changed = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(builder: (_) => ModeratorEditPage(session: session, user: u)),
+              );
+              if (changed == true && context.mounted) Navigator.pop(context, true);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// محرر صلاحيات مجمّع: كل مجموعة قابلة للطي مع «تحديد الكل»، وعدد المحدد منها.
+
 class PermissionGroupsEditor extends StatefulWidget {
   final Map<String, String> labels;
   final Set<String> selected;
