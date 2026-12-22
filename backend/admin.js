@@ -198,6 +198,8 @@ const DEFAULT_APP_CONFIG = {
   paypalCardFirst: true,
   // خرائط Google عند ضبط مفتاحها (وإيقافها يعيد OpenStreetMap المجانية).
   mapsUseGoogle: true,
+  // مزوّد الخرائط: auto (Google ثم TomTom ثم المجانية) | google | tomtom | osm.
+  mapsProvider: 'auto',
   // قسم الوظائف: البحث عن موظفين (السير الذاتية العامة).
   enableCandidates: true,
   maxCvsPerUser: 5,

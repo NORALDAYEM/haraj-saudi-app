@@ -6,19 +6,36 @@ import 'package:latlong2/latlong.dart';
 
 import '../../main.dart';
 
-/// إعداد الخرائط من السيرفر: Google (عادي/قمر صناعي) إذا أُضيف مفتاحها من الإدارة،
+/// إعداد الخرائط من السيرفر: Google أو TomTom (عادي/قمر صناعي) حسب اختيار الإدارة،
 /// وإلا OpenStreetMap. كل خرائط التطبيق تقرأ من هنا لتبقى بنفس الشكل.
 class MapConfig {
   final String provider;
   final String roadUrl;
   final String? satelliteUrl;
+  /// طبقة أسماء الشوارع فوق صور القمر الصناعي (TomTom).
+  final String? satelliteOverlayUrl;
   final String attribution;
+  final int roadMaxZoom;
+  final int satelliteMaxZoom;
 
-  const MapConfig({required this.provider, required this.roadUrl, this.satelliteUrl, required this.attribution});
+  const MapConfig({
+    required this.provider,
+    required this.roadUrl,
+    this.satelliteUrl,
+    this.satelliteOverlayUrl,
+    required this.attribution,
+    this.roadMaxZoom = 19,
+    this.satelliteMaxZoom = 19,
+  });
 
   bool get isGoogle => provider == 'google';
   bool get hasSatellite => satelliteUrl != null && satelliteUrl!.isNotEmpty;
-  int get maxNativeZoom => isGoogle ? 22 : 19;
+  int get maxNativeZoom => roadMaxZoom;
+  String get attributionText => switch (provider) {
+        'google' => '© Google',
+        'tomtom' => '© TomTom',
+        _ => '© OpenStreetMap',
+      };
 
   static const osm = MapConfig(
     provider: 'osm',
@@ -47,11 +64,18 @@ class MapConfig {
       final road = tiles['roadmap']?.toString() ?? '';
       if (!road.startsWith('https://')) return;
       final sat = tiles['satellite']?.toString();
+      final overlay = tiles['satelliteOverlay']?.toString();
+      final prov = d['provider']?.toString() ?? 'osm';
+      final mz = d['maxZoom'] is Map ? d['maxZoom'] as Map : const {};
+      final isGoogle = prov == 'google';
       current.value = MapConfig(
-        provider: d['provider']?.toString() == 'google' ? 'google' : 'osm',
+        provider: const ['google', 'tomtom'].contains(prov) ? prov : 'osm',
         roadUrl: road,
         satelliteUrl: sat != null && sat.startsWith('https://') ? sat : null,
+        satelliteOverlayUrl: overlay != null && overlay.startsWith('https://') ? overlay : null,
         attribution: d['attribution']?.toString() ?? 'OpenStreetMap',
+        roadMaxZoom: (mz['roadmap'] as num?)?.toInt() ?? (isGoogle ? 22 : 19),
+        satelliteMaxZoom: (mz['satellite'] as num?)?.toInt() ?? (isGoogle ? 22 : 19),
       );
       if (!current.value.hasSatellite) satellite.value = false;
       _loadedAt = DateTime.now();
@@ -84,13 +108,26 @@ class _AppTileLayerState extends State<AppTileLayer> {
       listenable: Listenable.merge([MapConfig.current, MapConfig.satellite]),
       builder: (context, _) {
         final c = MapConfig.current.value;
-        final url = MapConfig.satellite.value && c.hasSatellite ? c.satelliteUrl! : c.roadUrl;
-        return TileLayer(
+        final sat = MapConfig.satellite.value && c.hasSatellite;
+        final url = sat ? c.satelliteUrl! : c.roadUrl;
+        final base = TileLayer(
           key: ValueKey(url),
           urlTemplate: url,
-          maxNativeZoom: c.maxNativeZoom,
+          maxNativeZoom: sat ? c.satelliteMaxZoom : c.roadMaxZoom,
           userAgentPackageName: 'sa.haraj.haraj_saudi_app',
         );
+        final overlay = c.satelliteOverlayUrl;
+        if (!sat || overlay == null) return base;
+        // صور القمر الصناعي ثم أسماء الشوارع والأحياء فوقها.
+        return Stack(fit: StackFit.expand, children: [
+          base,
+          TileLayer(
+            key: ValueKey(overlay),
+            urlTemplate: overlay,
+            maxNativeZoom: c.roadMaxZoom,
+            userAgentPackageName: 'sa.haraj.haraj_saudi_app',
+          ),
+        ]);
       },
     );
   }
@@ -105,7 +142,7 @@ class AppMapAttribution extends StatelessWidget {
     return ValueListenableBuilder<MapConfig>(
       valueListenable: MapConfig.current,
       builder: (context, c, _) => SimpleAttributionWidget(
-        source: Text(c.isGoogle ? '© Google' : '© OpenStreetMap', style: const TextStyle(fontSize: 11)),
+        source: Text(c.attributionText, style: const TextStyle(fontSize: 11)),
         backgroundColor: Colors.white.withValues(alpha: 0.8),
       ),
     );
