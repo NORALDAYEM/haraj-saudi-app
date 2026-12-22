@@ -15,7 +15,11 @@ class ListingActionsButton extends StatelessWidget {
   final Color? color;
   final bool onImage;
   final VoidCallback? onChanged;
-  const ListingActionsButton({super.key, required this.st, required this.item, this.color, this.onImage = false, this.onChanged});
+
+  /// داخل صفحة التفاصيل: ما له زر ظاهر في الصفحة لا يتكرر في القائمة.
+  final bool inDetails;
+  const ListingActionsButton(
+      {super.key, required this.st, required this.item, this.color, this.onImage = false, this.onChanged, this.inDetails = false});
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +30,7 @@ class ListingActionsButton extends StatelessWidget {
       position: PopupMenuPosition.under,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       icon: Icon(Icons.more_vert_rounded, color: color ?? (onImage ? Colors.white : null)),
-      itemBuilder: (ctx) => _entries(ctx, st, item),
+      itemBuilder: (ctx) => _entries(ctx, st, item, inDetails),
       onSelected: (a) => runListingAction(context, st, item, a, onChanged: onChanged),
     );
     if (!onImage) return btn;
@@ -41,11 +45,15 @@ class ListingActionsButton extends StatelessWidget {
 bool _isOwner(HarajState st, ListingItem item) =>
     st.isOwnListing(item) || (st.verifiedUserId != null && item.sellerId.isNotEmpty && item.sellerId == st.verifiedUserId);
 
-List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, ListingItem item) {
+List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, ListingItem item, bool inDetails) {
   final owner = _isOwner(st, item);
   final canHide = st.hasModPermission('listings.manage');
   final canFeature = st.hasModPermission('listings.feature');
   final canEdit = st.hasModPermission('listings.edit');
+  final shown = st.control.visibleIds('listing.ownerActions');
+  // الرفع والتمييز يختفيان هنا أيضاً إن أخفتهما الإدارة، والحذف يبقى متاحاً دائماً في أحد المكانين.
+  bool coinAction(String id, String flag) =>
+      item.status == 'active' && st.shows(flag) && shown.contains(id) && !inDetails;
   final paused = item.status == 'paused';
   final auction = item.auction;
   // مزاد مفتوح بلا مزايدات (يمكن إلغاؤه).
@@ -64,14 +72,14 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
     if (owner) ...[
       row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
       // كل إعلان في أي قسم: تمييز ورفع لأعلى بالعملات الذهبية.
-      if (item.status == 'active' && st.shows('listing.featureAction'))
+      if (coinAction('feature', 'listing.featureAction'))
         row(Icons.workspace_premium_rounded, '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold),
-      if (item.status == 'active' && st.shows('listing.bumpAction'))
+      if (coinAction('bump', 'listing.bumpAction'))
         row(Icons.keyboard_double_arrow_up_rounded, 'رفع لأعلى القائمة (${st.bumpCostCoins} عملة)', 'bump', color: p.gold),
       if (!item.isAuction && !item.isRental && st.enableAuctions) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
       if (cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'cancelAuction'),
       row(paused ? Icons.visibility_rounded : Icons.visibility_off_rounded, paused ? 'إظهار الإعلان' : 'إخفاء الإعلان', 'pause'),
-      row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
+      if (!inDetails || !shown.contains('delete')) row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
       const PopupMenuDivider(height: 8),
     ] else if (canHide || canFeature || canEdit) ...[
       if (canEdit) row(Icons.edit_note_rounded, 'تعديل (إشراف)', 'modEdit'),
@@ -81,7 +89,7 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
       if (canEdit) row(Icons.delete_forever_rounded, 'حذف (إشراف)', 'modDelete', color: p.danger),
       const PopupMenuDivider(height: 8),
     ],
-    if (st.shows('listing.share')) row(Icons.ios_share_rounded, 'مشاركة', 'share'),
+    if (st.shows('listing.share') && !inDetails) row(Icons.ios_share_rounded, 'مشاركة', 'share'),
     if (!owner) row(Icons.flag_outlined, 'إبلاغ', 'report', color: p.danger),
   ];
 }
@@ -189,13 +197,12 @@ Future<bool> _confirm(BuildContext context, String title, String body, {bool dan
   return r == true;
 }
 
-const _conditions = ['جديد', 'مستعمل', 'مستعمل نظيف', 'يحتاج صيانة'];
-
 Future<Map<String, dynamic>?> _editSheet(BuildContext context, ListingItem item) {
   final title = TextEditingController(text: item.title);
   final price = TextEditingController(text: item.priceSar.toStringAsFixed(0));
   final desc = TextEditingController(text: item.description);
-  var cond = _conditions.contains(item.condition) ? item.condition : 'مستعمل';
+  var cond = item.condition;
+  final conditions = RemoteControl.current.activeOptions('listing.conditions', keep: cond);
   final bidsLocked = item.isAuction && (item.auction?.bidCount ?? 0) > 0;
   return showModalBottomSheet<Map<String, dynamic>>(
     context: context,
@@ -223,7 +230,7 @@ Future<Map<String, dynamic>?> _editSheet(BuildContext context, ListingItem item)
               ),
               const SizedBox(height: 10),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final c in _conditions) ChoiceChip(label: Text(c), selected: cond == c, onSelected: (_) => set(() => cond = c)),
+                for (final o in conditions) ChoiceChip(label: Text(o.label), selected: cond == o.id, onSelected: (_) => set(() => cond = o.id)),
               ]),
               const SizedBox(height: 10),
               TextField(controller: desc, maxLines: 5, maxLength: math.max(item.description.length, setting('listings.descMax', 2000)), decoration: const InputDecoration(labelText: 'الوصف', alignLabelWithHint: true)),

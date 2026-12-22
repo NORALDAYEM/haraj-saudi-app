@@ -8,8 +8,6 @@ import '../main.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
 
-const _docTypes = {'national_id': 'هوية وطنية', 'iqama': 'إقامة', 'passport': 'جواز سفر'};
-
 /// توثيق الهوية: رقم المستند + صورة الهوية/الجواز + فيديو تحقق حي.
 /// ما هو إجباري أو اختياري أو موقوف تحدده الإدارة.
 /// الملفات خاصة: يراها صاحبها وفريق التوثيق فقط.
@@ -240,6 +238,8 @@ class _KycPageState extends State<KycPage> {
         (st.kycStatus == KycStatus.unverified || st.kycStatus == KycStatus.rejected);
     final uploading = _docUploading || _videoUploading;
     var stepNo = 1;
+    final docs = st.control.activeOptions('kyc.documents');
+    if (!docs.any((o) => o.id == _doc)) _doc = docs.first.id;
     return Scaffold(
       appBar: AppBar(title: const Text('توثيق الهوية')),
       body: ListView(
@@ -264,7 +264,7 @@ class _KycPageState extends State<KycPage> {
                       const SizedBox(height: 4),
                       Text(body, style: TextStyle(color: p.ink)),
                       if (k.maskedId.isNotEmpty)
-                        Text('${_docTypes[k.docType] ?? k.docType} • ${k.maskedId}',
+                        Text('${st.control.optionLabel('kyc.documents', k.docType)} • ${k.maskedId}',
                             textDirection: TextDirection.ltr, style: TextStyle(color: p.muted, fontSize: 12)),
                     ],
                   ),
@@ -287,11 +287,10 @@ class _KycPageState extends State<KycPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DropdownButtonFormField<String>(
+                    key: ValueKey('doc-$_doc'),
                     initialValue: _doc,
                     decoration: const InputDecoration(labelText: 'نوع المستند'),
-                    items: _docTypes.entries
-                        .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-                        .toList(),
+                    items: [for (final o in docs) DropdownMenuItem(value: o.id, child: Text(o.label))],
                     onChanged: (v) => setState(() => _doc = v ?? _doc),
                   ),
                   const SizedBox(height: 12),
