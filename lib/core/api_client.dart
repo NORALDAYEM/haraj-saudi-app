@@ -117,7 +117,16 @@ class ApiClient {
     return raw;
   }
 
-  Future<Map<String, dynamic>> get(String path) => _send('GET', path);
+  Future<Map<String, dynamic>> get(String path) async {
+    final sw = Stopwatch()..start();
+    try {
+      return await _send('GET', path);
+    } on ApiException catch (e) {
+      // اتصال قديم أغلقه السيرفر: إعادة القراءة مرة واحدة باتصال جديد.
+      if (e.code == ApiErrorCodes.offline && sw.elapsed < const Duration(seconds: 5)) return _send('GET', path);
+      rethrow;
+    }
+  }
 
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) =>
       _send('POST', path, body: body);
@@ -155,9 +164,18 @@ class ApiClient {
       );
     }
 
-    HttpClientRequest? req;
+    Timer? guard;
     try {
-      req = await _client.openUrl(method, uri).timeout(timeout);
+      // مهلة صارمة: الطلب المتأخر يُلغى ويُحرَّر اتصاله (لا تتراكم اتصالات معلقة).
+      final opening = _client.openUrl(method, uri);
+      final HttpClientRequest req;
+      try {
+        req = await opening.timeout(timeout);
+      } on TimeoutException {
+        unawaited(opening.then((r) => r.abort(), onError: (Object _) {}));
+        rethrow;
+      }
+      guard = Timer(timeout, () => req.abort(TimeoutException('request timeout')));
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
       req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       if (appKey.isNotEmpty) req.headers.set('x-app-key', appKey);
@@ -172,8 +190,8 @@ class ApiClient {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
       }
-      final res = await req.close().timeout(timeout);
-      final text = await res.transform(utf8.decoder).join().timeout(timeout);
+      final res = await req.close();
+      final text = await res.transform(utf8.decoder).join();
       final ok = res.statusCode >= 200 && res.statusCode < 300;
 
       Map<String, dynamic> data = const {};
@@ -207,7 +225,6 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } on TimeoutException {
-      req?.abort();
       throw const ApiException(
         'الاتصال بطيء. تحقق من الإنترنت وحاول مجدداً.',
         code: ApiErrorCodes.timeout,
@@ -227,13 +244,15 @@ class ApiClient {
         'انقطع الاتصال. حاول مرة أخرى.',
         code: ApiErrorCodes.offline,
       );
+    } finally {
+      guard?.cancel();
     }
   }
 
   /// اتصال واحد يُعاد استخدامه: بدون مصافحة TLS جديدة لكل طلب (أسرع على شبكات الجوال).
   static final HttpClient _client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 12)
-    ..idleTimeout = const Duration(seconds: 30)
+    ..idleTimeout = const Duration(seconds: 15)
     ..autoUncompress = true;
 
   static String _messageFor(
