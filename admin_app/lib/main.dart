@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'control_kit.dart';
 import 'nav.dart';
+import 'pages/control_center.dart' show ControlCenterPage;
 import 'pages/storage.dart' show pickMedia;
 import 'sections.dart';
 import 'session.dart';
@@ -472,10 +473,11 @@ class _AdminShellState extends State<AdminShell> {
   }
 
   /// كل انتقال يمر من هنا: لا ينتقل إن اختار المستخدم البقاء لحفظ تغييراته.
-  Future<void> _open(List<AdminNode> path) async {
+  Future<bool> _open(List<AdminNode> path) async {
     _scaffold.currentState?.closeDrawer();
-    if (!await NavMemory.select(path) || !mounted) return;
+    if (!await NavMemory.select(path) || !mounted) return false;
     setState(() => _groupId = path.first.id);
+    return true;
   }
 
   Future<void> _logout() async {
@@ -490,9 +492,16 @@ class _AdminShellState extends State<AdminShell> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _DeepSearch(paths: leaves),
+      builder: (_) => _DeepSearch(paths: leaves, session: widget.session),
     );
-    if (picked != null && mounted) _open(picked);
+    if (picked == null || !mounted) return;
+    // نتيجة من خيارات مركز التحكم: تُفتح الصفحة على الخيار نفسه.
+    if (picked.last is _OptionHit) {
+      final path = leaves.firstWhere((p) => p.last.id == 'controlCenter');
+      if (await _open(path)) ControlCenterPage.openQuery.value = picked.last.title;
+      return;
+    }
+    await _open(picked);
   }
 
   void _profileSheet() {
@@ -704,10 +713,16 @@ class _AdminShellState extends State<AdminShell> {
   }
 }
 
+/// نتيجة بحث تشير إلى خيار داخل مركز التحكم.
+class _OptionHit extends AdminNode {
+  const _OptionHit(super.id, super.title, super.icon, {super.hint});
+}
+
 /// بحث شامل: أي قسم بأي عمق، يظهر مع مساره الكامل.
 class _DeepSearch extends StatefulWidget {
   final List<List<AdminNode>> paths;
-  const _DeepSearch({required this.paths});
+  final AdminSession session;
+  const _DeepSearch({required this.paths, required this.session});
 
   @override
   State<_DeepSearch> createState() => _DeepSearchState();
@@ -717,8 +732,22 @@ class _DeepSearchState extends State<_DeepSearch> {
   String _q = '';
 
   @override
+  void initState() {
+    super.initState();
+    ControlCatalog.load(widget.session).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final list = widget.paths.where((p) => _q.isEmpty || p.any((n) => n.title.contains(_q))).toList();
+    final list = widget.paths.where((p) => matchesArabic(p.map((n) => n.title).join(' '), _q)).toList();
+    final options = [
+      if (_q.isNotEmpty && widget.paths.any((p) => p.last.id == 'controlCenter'))
+        for (final g in ControlCatalog.groups)
+          for (final f in g.fields)
+            if (matchesArabic('${f.label} ${f.help}', _q)) _OptionHit(f.key, f.label, g.icon, hint: g.title),
+    ];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SizedBox(
@@ -741,6 +770,15 @@ class _DeepSearchState extends State<_DeepSearch> {
                   subtitle: Text(p.take(p.length - 1).map((n) => n.title).join('  ›  '), style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
                   onTap: () => Navigator.pop(context, p),
                 ),
+              if (options.isNotEmpty) const LuxDivider(label: 'خيارات مركز التحكم', icon: Icons.tune_rounded),
+              for (final o in options)
+                ListTile(
+                  leading: Icon(o.icon),
+                  title: Text(o.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text('مركز التحكم  ›  ${o.hint}', style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                  onTap: () => Navigator.pop(context, <AdminNode>[o]),
+                ),
+              if (list.isEmpty && options.isEmpty) const EmptyView('لا توجد نتائج', icon: Icons.search_off_rounded),
             ]),
           ),
         ]),

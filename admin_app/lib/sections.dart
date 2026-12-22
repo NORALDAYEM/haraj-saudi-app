@@ -5,7 +5,13 @@ import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/connection.dart';
 import 'pages/commerce.dart';
+import 'control_kit.dart' show kControlPermissions;
 import 'pages/control.dart';
+import 'pages/control_backup.dart';
+import 'pages/control_center.dart';
+import 'pages/control_content.dart';
+import 'pages/control_history.dart';
+import 'pages/control_schedule.dart';
 import 'pages/dashboard.dart';
 import 'pages/experience.dart';
 import 'pages/ids.dart';
@@ -16,6 +22,7 @@ import 'pages/payments.dart';
 import 'pages/popups.dart';
 import 'pages/requests.dart';
 import 'pages/rides.dart';
+import 'pages/roles.dart';
 import 'pages/settings.dart';
 import 'pages/storage.dart';
 import 'pages/studio.dart';
@@ -24,7 +31,7 @@ import 'pages/versions.dart';
 import 'session.dart';
 
 /// شجرة تطبيق الإدارة: أقسام رئيسية (القائمة الجانبية) ← فرعية (شريط أعلى الصفحة) ← تحت الفرعية...
-/// كل صفحة لها صلاحية واحدة خاصة بها، ولا تتكرر صلاحية في قسمين.
+/// صلاحية كل صفحة تطابق ما يقبله مسارها في السيرفر؛ والمسارات التي تقبل أكثر من صلاحية تستخدم anyOf.
 final List<AdminNode> adminTree = [
   const AdminNode('overview', 'نظرة عامة', Icons.insights_rounded, color: Color(0xFF10B981), children: [
     AdminNode('dashboard', 'لوحة الإحصائيات', Icons.space_dashboard_rounded, permission: 'dashboard.view', page: _dashboard),
@@ -63,8 +70,11 @@ final List<AdminNode> adminTree = [
     AdminNode('messages', 'رسائل التطبيق القصيرة', Icons.chat_bubble_outline_rounded, permission: 'messages.edit', page: _messages),
   ]),
   const AdminNode('control', 'التحكم بالتطبيق', Icons.tune_rounded, color: Color(0xFFF97316), children: [
+    AdminNode('controlCenter', 'مركز التحكم', Icons.dashboard_customize_rounded, anyOf: kControlPermissions, page: _controlCenter),
     AdminNode('features', 'تشغيل وإيقاف الخصائص', Icons.toggle_on_rounded, permission: 'features.toggle', page: _features),
     AdminNode('settings', 'إعدادات التطبيق', Icons.settings_rounded, permission: 'settings.edit', page: _settings),
+    AdminNode('schedule', 'جدولة التغييرات', Icons.schedule_rounded, permission: 'control.schedule', page: _schedule),
+    AdminNode('backup', 'نسخ الإعدادات', Icons.save_alt_rounded, permission: 'control.transfer', page: _backup),
     AdminNode('ambience', 'الخلفيات الحية', Icons.music_video_rounded, children: [
       AdminNode('music', 'الموسيقى', Icons.music_note_rounded, permission: 'ambience.manage', page: _music),
       AdminNode('video', 'الفيديو', Icons.movie_rounded, permission: 'ambience.manage', page: _video),
@@ -82,7 +92,12 @@ final List<AdminNode> adminTree = [
   const AdminNode('design', 'المحتوى والتصميم', Icons.palette_rounded, color: Color(0xFFA855F7), children: [
     AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, permission: 'appearance.edit', page: _studio),
     AdminNode('content', 'المحتوى والأقسام', Icons.dashboard_customize_rounded, permission: 'content.edit', page: _content),
-    AdminNode('texts', 'النصوص وإظهار العناصر', Icons.text_fields_rounded, permission: 'texts.edit', page: _texts),
+    AdminNode('textsGroup', 'النصوص', Icons.text_fields_rounded, children: [
+      AdminNode('appTexts', 'نصوص التطبيق', Icons.translate_rounded, permission: 'texts.edit', page: _appTexts),
+      AdminNode('texts', 'النصوص وإظهار العناصر', Icons.toggle_on_rounded, permission: 'texts.edit', page: _texts),
+    ]),
+    AdminNode('layouts', 'ترتيب الشاشات', Icons.reorder_rounded, permission: 'layout.edit', page: _layouts),
+    AdminNode('options', 'قوائم الاختيار', Icons.checklist_rounded, permission: 'options.edit', page: _options),
     AdminNode('geo', 'المناطق والمدن والأحياء', Icons.location_city_rounded, permission: 'geo.edit', page: _geo),
   ]),
   const AdminNode('storage', 'المخازن', Icons.inventory_2_rounded, color: Color(0xFF14B8A6), children: [
@@ -92,8 +107,10 @@ final List<AdminNode> adminTree = [
   ]),
   const AdminNode('security', 'الأمان والصلاحيات', Icons.lock_rounded, color: Color(0xFFEF4444), children: [
     AdminNode('admins', 'المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, permission: 'admins.manage', page: _admins),
+    AdminNode('roles', 'الأدوار', Icons.badge_rounded, permission: 'admins.manage', page: _roles),
     AdminNode('keys', 'المفاتيح والربط', Icons.key_rounded, permission: 'keys.view', page: _keys),
     AdminNode('audit', 'سجل العمليات', Icons.history_rounded, permission: 'audit.view', page: _audit),
+    AdminNode('history', 'سجل التغييرات', Icons.manage_history_rounded, permission: 'control.history', page: _history),
   ]),
   const AdminNode('me', 'حسابي', Icons.account_circle_rounded, color: Color(0xFF94A3B8), children: [
     AdminNode('account', 'ملفي الشخصي', Icons.person_rounded, page: _account),
@@ -102,6 +119,14 @@ final List<AdminNode> adminTree = [
   ]),
 ];
 
+Widget _controlCenter(AdminSession s) => ControlCenterPage(session: s);
+Widget _schedule(AdminSession s) => ControlSchedulePage(session: s);
+Widget _backup(AdminSession s) => ControlBackupPage(session: s);
+Widget _appTexts(AdminSession s) => AppTextsPage(session: s);
+Widget _layouts(AdminSession s) => LayoutsPage(session: s);
+Widget _options(AdminSession s) => OptionsPage(session: s);
+Widget _history(AdminSession s) => ControlHistoryPage(session: s);
+Widget _roles(AdminSession s) => RolesPage(session: s);
 Widget _dashboard(AdminSession s) => DashboardPage(session: s);
 Widget _server(AdminSession s) => ServerConnectionPage(session: s);
 Widget _stats(AdminSession s) => StatsPage(session: s);
@@ -156,21 +181,22 @@ class AdminSection {
   final String? permission;
   final Widget Function(AdminSession s) page;
   final String group;
-  const AdminSection(this.title, this.icon, this.permission, this.page, [this.group = '']);
+
+  /// كل الصلاحيات التي تفتح القسم؛ [permission] هي الأولى منها.
+  final List<String> anyOf;
+  const AdminSection(this.title, this.icon, this.permission, this.page, [this.group = '', this.anyOf = const []]);
 }
 
-String? _firstPermission(AdminNode n) {
-  if (n.permission != null) return n.permission;
-  for (final c in n.children) {
-    final p = _firstPermission(c);
-    if (p != null) return p;
-  }
-  return null;
+Set<String> _allPermissions(AdminNode n) => {...n.permissions, for (final c in n.children) ..._allPermissions(c)};
+
+AdminSection _section(AdminNode g, AdminNode n) {
+  final perms = _allPermissions(n).toList();
+  return AdminSection(n.title, n.icon, perms.isEmpty ? null : perms.first, (s) => NodeView(node: n, session: s, depth: 1), g.title, perms);
 }
 
 /// كل الأقسام الفرعية كقائمة (كل قسم يعرض شجرته الداخلية بنفس الشكل).
 final List<AdminSection> adminSections = [
   for (final g in adminTree)
     for (final n in g.children)
-      AdminSection(n.title, n.icon, _firstPermission(n), (s) => NodeView(node: n, session: s, depth: 1), g.title),
+      _section(g, n),
 ];

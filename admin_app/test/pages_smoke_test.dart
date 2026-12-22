@@ -14,8 +14,10 @@ import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-final Map<String, dynamic> _fx =
-    jsonDecode(File('test/fixtures/admin_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
+Map<String, dynamic> _read(String name) => jsonDecode(File('test/fixtures/$name').readAsStringSync()) as Map<String, dynamic>;
+
+// بيانات مسارات التحكم الجديدة (بشكل العقد) تُدمج فوق البيانات المولّدة من السيرفر.
+final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('control_fixtures.json')};
 
 Object? _fixtureFor(String path) {
   final p = path.split('?').first;
@@ -85,7 +87,7 @@ void main() {
   final leaves = [for (final g in adminTree) ...g.leaves(session)];
 
   test('every page of the tree is reachable for the owner', () {
-    expect(leaves.length, greaterThan(40));
+    expect(leaves.length, greaterThan(48));
     expect(leaves.map((p) => p.last.id).toSet().length, leaves.length, reason: 'duplicate page ids');
   });
 

@@ -1,0 +1,280 @@
+// سلوك صفحات التحكم: إرسال المتغير فقط، التعارض، حارس الخروج، والعناصر المقفلة.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_admin/api.dart';
+import 'package:haraj_admin/control_kit.dart';
+import 'package:haraj_admin/main.dart';
+import 'package:haraj_admin/nav.dart';
+import 'package:haraj_admin/pages/control_center.dart';
+import 'package:haraj_admin/pages/control_content.dart';
+import 'package:haraj_admin/pages/control_history.dart';
+import 'package:haraj_admin/sections.dart';
+import 'package:haraj_admin/session.dart';
+import 'package:haraj_admin/ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final Map<String, dynamic> _fx = jsonDecode(File('test/fixtures/control_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
+
+class Call {
+  final String method;
+  final String path;
+  final Map<String, dynamic>? body;
+  Call(this.method, this.path, this.body);
+}
+
+final List<Call> calls = [];
+
+/// رد مخصص للكتابة، والقراءة من البيانات الجاهزة.
+void _server({(int, Object) Function(Call c)? onWrite, Object? Function(String path)? onRead}) {
+  calls.clear();
+  AdminApi.testTransport = (method, path, body) async {
+    final c = Call(method, path, body == null ? null : jsonDecode(jsonEncode(body)) as Map<String, dynamic>);
+    if (method == 'GET') {
+      final d = onRead?.call(path) ?? _fx[path.split('?').first];
+      return d == null ? (404, '{"error":"غير موجود","code":"NOT_FOUND"}') : (200, jsonEncode(d));
+    }
+    calls.add(c);
+    final (status, data) = onWrite?.call(c) ?? (200, {'ok': true, 'rev': 8});
+    return (status, jsonEncode(data));
+  };
+}
+
+AdminSession _session([List<String>? perms]) => AdminSession(defaultBaseUrl: 'https://fixture.test')
+  ..api.token = 'fixture-token'
+  ..profile = AdminProfile(username: 'fixture', role: perms == null ? 'owner' : 'custom', roleLabel: '', permissions: perms ?? const []);
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 12; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _pump(WidgetTester t, Widget page, {bool scaffold = true}) async {
+  t.view.physicalSize = const Size(1170, 2532);
+  t.view.devicePixelRatio = 3;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(MaterialApp(
+    theme: buildAdminTheme(),
+    builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+    home: scaffold ? Scaffold(body: page) : page,
+  ));
+  await _settle(t);
+}
+
+Future<void> _tapText(WidgetTester t, String text) async {
+  await t.tap(find.text(text).last);
+  await _settle(t);
+}
+
+/// يبحث عن خيار تحديث الرئيسية ويكتب له قيمة.
+Future<void> _editPoll(WidgetTester t, String value) async {
+  await t.enterText(find.byType(TextField).first, 'تحديث الإشعارات والرئيسيه');
+  await _settle(t);
+  await t.enterText(find.byType(TextFormField), value);
+  await _settle(t);
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    NavMemory.selected.clear();
+    ControlCatalog.groups = const [];
+  });
+
+  test('arabic search ignores hamza, taa marbuta and tashkeel', () {
+    expect(matchesArabic('أسعار الإعلانات المُميَّزة', 'اسعار مميزه'), isTrue);
+    expect(matchesArabic('إعدادات', 'اعدادات'), isTrue);
+    expect(matchesArabic('المزادات', 'وظائف'), isFalse);
+  });
+
+  test('numbers: empty and invalid are errors, never zero', () {
+    const f = ControlField(key: 'k', label: 'l', type: 'int', min: 1, max: 50);
+    expect(f.parse('').$2, isNotNull);
+    expect(f.parse('abc').$2, isNotNull);
+    expect(f.parse('51').$2, contains('50'));
+    expect(f.parse('١٢').$1, 12);
+  });
+
+  test('big imports are split under the server body limit', () {
+    final parts = splitChanges({for (var i = 0; i < 60; i++) 'k$i': 'ن' * 500});
+    expect(parts.length, greaterThan(2));
+    expect(parts.every((p) => utf8.encode(jsonEncode(p)).length < 30000), isTrue);
+    expect(parts.expand((p) => p.keys).toSet().length, 60);
+    expect(splitChanges({for (var i = 0; i < 250; i++) 'k$i': 1}).map((p) => p.length), [100, 100, 50]);
+  });
+
+  test('riyadh time is UTC+3', () {
+    expect(riyadhToUtc(2030, 1, 1, 2, 30).toIso8601String(), '2029-12-31T23:30:00.000Z');
+    expect(fmtRiyadh('2029-12-31T23:30:00.000Z'), '2030/01/01 02:30');
+  });
+
+  testWidgets('control center: save sends only the changed key with rev and note', (t) async {
+    _server();
+    await _pump(t, ControlCenterPage(session: _session()));
+    await _editPoll(t, '90');
+    expect(find.text('تغيير واحد غير محفوظ'), findsOneWidget);
+    await _tapText(t, 'حفظ');
+    expect(find.text('مراجعة قبل الحفظ'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'سبب');
+    await _tapText(t, 'حفظ');
+    expect(calls.single.method, 'PUT');
+    expect(calls.single.path, '/api/admin/control');
+    expect(calls.single.body, {'baseRev': 7, 'changes': {'client.homePollSec': 90}, 'note': 'سبب'});
+    expect(find.text('تغيير واحد غير محفوظ'), findsNothing);
+  });
+
+  testWidgets('control center: out of range value blocks saving', (t) async {
+    _server();
+    await _pump(t, ControlCenterPage(session: _session()));
+    await _editPoll(t, '5');
+    expect(find.textContaining('المسموح'), findsOneWidget);
+    await _tapText(t, 'حفظ');
+    expect(find.text('مراجعة قبل الحفظ'), findsNothing);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('control center: a 409 reloads and keeps the draft, then saves on the new rev', (t) async {
+    var rev = 7;
+    _server(
+      onRead: (p) => p == '/api/admin/control' ? {..._fx[p] as Map<String, dynamic>, 'rev': rev} : null,
+      onWrite: (c) {
+        if (c.body!['baseRev'] == 9) return (200, {'ok': true, 'rev': 10});
+        rev = 9;
+        return (409, {'error': 'عدّل مسؤول آخر الإعدادات.', 'code': 'CONTROL_CONFLICT', 'rev': 9});
+      },
+    );
+    await _pump(t, ControlCenterPage(session: _session()));
+    await _editPoll(t, '90');
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(find.text('تغيير واحد غير محفوظ'), findsOneWidget);
+    expect(find.text('90'), findsOneWidget);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(calls.map((c) => c.body!['baseRev']), [7, 9]);
+    expect(calls.last.body!['changes'], {'client.homePollSec': 90});
+    await t.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('control center: a sensitive change asks for the password then retries', (t) async {
+    var asked = 0;
+    AdminSession.reauthPrompt = (_) async {
+      asked++;
+      return 'fixture-password';
+    };
+    addTearDown(() => AdminSession.reauthPrompt = null);
+    var puts = 0;
+    _server(onWrite: (c) {
+      if (c.path == '/api/admin/reauth') return (200, {'ok': true, 'reauthToken': 'fixture', 'expiresIn': 300});
+      return ++puts == 1 ? (428, {'error': 'أكد كلمة المرور.', 'code': 'REAUTH_REQUIRED'}) : (200, {'ok': true, 'rev': 8});
+    });
+    await _pump(t, ControlCenterPage(session: _session()));
+    await _editPoll(t, '90');
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(asked, 1);
+    expect(puts, 2);
+  });
+
+  testWidgets('leaving with unsaved changes asks first: sub navigation, side menu and back button', (t) async {
+    _server();
+    await _pump(t, AdminShell(session: _session()), scaffold: false);
+    final group = adminTree.firstWhere((g) => g.children.any((c) => c.id == 'controlCenter'));
+    final page = group.children.firstWhere((c) => c.id == 'controlCenter');
+    final other = group.children.firstWhere((c) => c.id == 'schedule');
+    // فتح مركز التحكم من البحث الشامل كما يفعل المستخدم.
+    await t.tap(find.byTooltip('بحث في كل الأقسام').first);
+    await _settle(t);
+    await t.enterText(find.byType(TextField).last, page.title);
+    await _settle(t);
+    await _tapText(t, page.title);
+    expect(find.byType(ControlCenterPage), findsOneWidget);
+    await _editPoll(t, '90');
+
+    // البقاء: لا تنتقل الصفحة وتبقى المسودة.
+    var moved = NavMemory.select([group, other]);
+    await _settle(t);
+    expect(find.text('الخروج دون حفظ؟'), findsOneWidget);
+    await _tapText(t, 'البقاء');
+    expect(await moved, isFalse);
+    expect(find.text('تغيير واحد غير محفوظ'), findsOneWidget);
+
+    // زر الرجوع في الجوال.
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(find.text('الخروج دون حفظ؟'), findsOneWidget);
+    await _tapText(t, 'البقاء');
+
+    // القائمة الجانبية: فتح قسم رئيسي آخر يسأل أيضاً.
+    await t.tap(find.byTooltip('Open navigation menu'));
+    await _settle(t);
+    await _tapText(t, adminTree.first.title);
+    expect(find.text('الخروج دون حفظ؟'), findsOneWidget);
+    await _tapText(t, 'البقاء');
+
+    // الخروج دون حفظ ينتقل فعلاً ولا يرسل شيئاً.
+    moved = NavMemory.select([group, other]);
+    await _settle(t);
+    await _tapText(t, 'خروج دون حفظ');
+    expect(await moved, isTrue);
+    await _settle(t);
+    expect(find.byType(ControlCenterPage), findsNothing);
+    expect(calls, isEmpty);
+    expect(UnsavedGuard.dirty, isFalse);
+  });
+
+  testWidgets('layouts: locked items have no switch, hiding another sends the whole order', (t) async {
+    _server();
+    await _pump(t, LayoutsPage(session: _session()));
+    final items = ((_fx['/api/admin/control/layouts'] as Map)['layouts'] as List).first['items'] as List;
+    final locked = items.where((i) => i['locked'] == true).length;
+    expect(find.byIcon(Icons.lock_rounded), findsNWidgets(locked));
+    expect(find.byType(Switch), findsNWidgets(items.length - locked));
+    await t.tap(find.byType(Switch).first);
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(calls.single.path, '/api/admin/control/layouts/nav.tabs');
+    final sent = calls.single.body!['items'] as List;
+    expect(sent.length, items.length);
+    expect(sent.where((i) => i['visible'] == false).map((i) => i['id']), ['chats']);
+  });
+
+  testWidgets('options: a new choice is sent without an id', (t) async {
+    _server();
+    await _pump(t, OptionsPage(session: _session()));
+    await t.scrollUntilVisible(find.text('إضافة اختيار'), 200, scrollable: find.byType(Scrollable).last);
+    await _tapText(t, 'إضافة اختيار');
+    await t.enterText(find.byType(TextField), 'سبب جديد');
+    await _tapText(t, 'إضافة');
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    final sent = (calls.single.body!['items'] as List).last as Map;
+    expect(sent, {'label': 'سبب جديد', 'active': true});
+  });
+
+  testWidgets('texts: restoring the original sends null', (t) async {
+    _server();
+    await _pump(t, AppTextsPage(session: _session()));
+    await t.tap(find.byTooltip('استعادة النص الأصلي').first);
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(calls.single.body, {'changes': {'t1': null}});
+  });
+
+  testWidgets('history: rollback confirms, and a conflict offers forcing it', (t) async {
+    _server(onWrite: (c) => c.body!['force'] == true ? (200, {'ok': true, 'rev': 8}) : (409, {'error': 'تغيّر بعد هذا التعديل.', 'code': 'CONTROL_CONFLICT', 'key': 'client.homePollSec'}));
+    await _pump(t, ControlHistoryPage(session: _session()));
+    await t.tap(find.text('تراجع').first);
+    await _settle(t);
+    await _tapText(t, 'تراجع');
+    expect(find.text('تغيّرت القيم بعد هذا التعديل'), findsOneWidget);
+    await _tapText(t, 'استعادة على أي حال');
+    expect(calls.map((c) => c.body!['force']), [false, true]);
+    expect(calls.last.path, '/api/admin/control/history/h3/rollback');
+  });
+}

@@ -89,7 +89,7 @@ const Map<String, List<String>> kPermissionGroups = {
 
 const Set<String> kSensitivePermissions = {
   'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
-  'pricing.edit', 'ridePricing.edit', 'app.critical', 'security.tune', 'control.transfer', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view',
+  'pricing.edit', 'ridePricing.edit', 'app.critical', 'security.tune', 'control.transfer', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
 };
 
 /// الكتالوج الحالي من السيرفر (أو الاحتياطي أعلاه).

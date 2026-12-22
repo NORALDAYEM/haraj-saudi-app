@@ -202,6 +202,12 @@ class AdminApi {
     return _en[e] ?? e;
   }
 
+  /// رسالة السيرفر إن كانت بالعربية.
+  static String? _arabic(Map<String, dynamic> data) {
+    final e = data['error']?.toString() ?? '';
+    return RegExp(r'[\u0600-\u06FF]').hasMatch(e) ? e : null;
+  }
+
   static String _message(int status, String? code, Map<String, dynamic> data) {
     switch (code) {
       case 'BAD_CREDENTIALS':
@@ -222,22 +228,17 @@ class AdminApi {
       case 'SETUP_DONE':
         return 'تم إنشاء حساب المالك مسبقاً. سجّل الدخول.';
       case 'FORBIDDEN':
-        return data['key'] == null
-            ? 'ليست لديك صلاحية لهذه العملية.'
-            : 'ليست لديك صلاحية لتعديل الخيار (${data['key']}).';
+        return _arabic(data) ?? 'ليست لديك صلاحية لهذه العملية.';
       case 'INVALID_CONTROL':
-        {
-          final e = _detail(data);
-          return RegExp(r'[\u0600-\u06FF]').hasMatch(e) ? e : 'قيمة غير صحيحة في الخيار (${data['key'] ?? ''}).';
-        }
+        return _arabic(data) ?? 'قيمة غير صحيحة في الخيار (${data['key'] ?? ''}).';
       case 'CONTROL_CONFLICT':
         return 'عدّل مسؤول آخر الإعدادات قبلك. حُدّثت القيم وبقيت تغييراتك كما هي، راجعها ثم احفظ.';
       case 'REAUTH_REQUIRED':
         return 'هذه العملية تحتاج تأكيد كلمة مرورك.';
       case 'ROLE_IN_USE':
-        return 'لا يمكن حذف دور يحمله مسؤولون أو مشرفون. انقلهم لدور آخر أولاً.';
+        return _arabic(data) ?? 'لا يمكن حذف دور يحمله مسؤولون أو مشرفون. انقلهم لدور آخر أولاً.';
       case 'GRANT_LIMIT':
-        return 'تجاوزت حد العملات المسموح لك: الحد ${data['limit'] ?? '-'}، والمستخدم منه ${data['used'] ?? 0}.';
+        return _arabic(data) ?? 'تجاوزت حد العملات المسموح لك: الحد ${data['limit'] ?? '-'}، والمستخدم منه ${data['used'] ?? 0}.';
       case 'UNAUTHORIZED':
         return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
       case 'WEAK_PASSWORD':
@@ -269,8 +270,8 @@ class AdminApi {
         return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
     }
     // رسالة السيرفر بالعربية تظهر كما هي.
-    final err = data['error']?.toString() ?? '';
-    if (RegExp(r'[\u0600-\u06FF]').hasMatch(err)) return err;
+    final err = _arabic(data);
+    if (err != null) return err;
     if (status == 401) return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
     if (status == 403) return 'ليست لديك صلاحية لهذه العملية.';
     // Render المجاني ينام ثم يستيقظ خلال ثوانٍ.

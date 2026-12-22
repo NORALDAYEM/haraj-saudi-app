@@ -1,0 +1,1927 @@
+{
+ "/api/admin/control": {
+  "ok": true,
+  "rev": 7,
+  "groups": [
+   {
+    "id": "critical",
+    "title": "التشغيل الحرج",
+    "icon": "warning",
+    "fields": [
+     {
+      "key": "appConfig.maintenanceMode",
+      "label": "وضع الصيانة",
+      "help": "يوقف التطبيق عن المستخدمين، ويبقى متاحاً للمشرفين.",
+      "type": "bool",
+      "default": false,
+      "value": false,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enablePayPal",
+      "label": "الشحن عبر PayPal",
+      "help": "إيقافه يمنع بدء عمليات دفع جديدة، ولا يمس عملية بدأت.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.passwordLogin",
+      "label": "الدخول بكلمة المرور",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.kycEnabled",
+      "label": "توثيق الهوية",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.requireKycToBid",
+      "label": "اشتراط التوثيق للمزايدة",
+      "help": "",
+      "type": "bool",
+      "default": false,
+      "value": false,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.kycDocumentPhoto",
+      "label": "صورة وثيقة الهوية عند التوثيق",
+      "help": "",
+      "type": "enum",
+      "default": "required",
+      "value": "required",
+      "unit": "",
+      "options": [
+       {
+        "id": "required",
+        "label": "إجباري"
+       },
+       {
+        "id": "optional",
+        "label": "اختياري"
+       },
+       {
+        "id": "off",
+        "label": "متوقف"
+       }
+      ],
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.kycSelfieVideo",
+      "label": "فيديو السيلفي عند التوثيق",
+      "help": "",
+      "type": "enum",
+      "default": "optional",
+      "value": "optional",
+      "unit": "",
+      "options": [
+       {
+        "id": "required",
+        "label": "إجباري"
+       },
+       {
+        "id": "optional",
+        "label": "اختياري"
+       },
+       {
+        "id": "off",
+        "label": "متوقف"
+       }
+      ],
+      "sensitive": true,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "features",
+    "title": "تشغيل وإيقاف الخصائص",
+    "icon": "toggle_on",
+    "fields": [
+     {
+      "key": "appConfig.enableAuctions",
+      "label": "المزادات",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableRentals",
+      "label": "الإيجار والحجز",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableShipping",
+      "label": "طلب سيارات الشحن",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableLiveTracking",
+      "label": "مشاركة الموقع المباشر",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.notificationSound",
+      "label": "نغمة حراج مع الإشعارات",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableJobs",
+      "label": "قسم الوظائف",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": false,
+      "unit": "",
+      "sensitive": false,
+      "modified": true
+     },
+     {
+      "key": "appConfig.enableCandidates",
+      "label": "البحث عن موظفين",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableRides",
+      "label": "المشاوير",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableParcels",
+      "label": "توصيل الطرود",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enablePokes",
+      "label": "النكز",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableDirectChats",
+      "label": "المراسلة الخاصة",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableFriendRequests",
+      "label": "طلبات الصداقة",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableIdStore",
+      "label": "متجر الأرقام المميزة",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableCosmeticStore",
+      "label": "متجر الزينة",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableComments",
+      "label": "التعليقات",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.enableReactions",
+      "label": "التفاعلات",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.paypalCardFirst",
+      "label": "فتح الدفع على إدخال البطاقة مباشرة",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.mapsUseGoogle",
+      "label": "خرائط Google عند ضبط مفتاحها",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.mapsProvider",
+      "label": "مزوّد الخرائط",
+      "help": "",
+      "type": "enum",
+      "default": "auto",
+      "value": "auto",
+      "unit": "",
+      "options": [
+       {
+        "id": "auto",
+        "label": "تلقائي"
+       },
+       {
+        "id": "google",
+        "label": "Google"
+       },
+       {
+        "id": "tomtom",
+        "label": "TomTom"
+       },
+       {
+        "id": "osm",
+        "label": "OpenStreetMap"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "pricing",
+    "title": "الأسعار والعملات",
+    "icon": "payments",
+    "fields": [
+     {
+      "key": "appConfig.listingsPaid",
+      "label": "نشر الإعلانات بالعملات",
+      "help": "إيقافه يجعل النشر مجانياً.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.standardAdCostCoins",
+      "label": "سعر الإعلان العادي",
+      "help": "",
+      "type": "int",
+      "default": 15,
+      "value": 15,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.featuredAdCostCoins",
+      "label": "سعر الإعلان المميز",
+      "help": "",
+      "type": "int",
+      "default": 40,
+      "value": 40,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.bumpCostCoins",
+      "label": "سعر رفع الإعلان لأعلى",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.auctionEntryFeeCoins",
+      "label": "رسوم دخول المزاد",
+      "help": "",
+      "type": "int",
+      "default": 10,
+      "value": 10,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.adDurationDays",
+      "label": "مدة الإعلان",
+      "help": "",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.featuredDurationDays",
+      "label": "مدة تمييز الإعلان",
+      "help": "",
+      "type": "int",
+      "default": 7,
+      "value": 7,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.seekerPostCostCoins",
+      "label": "سعر نشر إعلان باحث عن عمل",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.jobFeatureCostCoins",
+      "label": "سعر تمييز إعلان وظيفة",
+      "help": "",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.jobFeatureDays",
+      "label": "مدة تمييز الوظيفة",
+      "help": "",
+      "type": "int",
+      "default": 7,
+      "value": 7,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.jobBumpCostCoins",
+      "label": "سعر رفع إعلان الوظيفة",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.nameChangeCostCoins",
+      "label": "سعر تغيير الاسم",
+      "help": "0 = مجاني.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.chatMediaCostCoins",
+      "label": "سعر إرسال وسائط في الدردشة",
+      "help": "0 = مجاني.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.coinPriceHalalas",
+      "label": "سعر العملة الواحدة",
+      "help": "0 يوقف الشحن الحر.",
+      "type": "int",
+      "default": 38,
+      "value": 38,
+      "min": 0,
+      "max": 100000,
+      "unit": "هللة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.customMinCoins",
+      "label": "أقل عدد في الشحن الحر",
+      "help": "",
+      "type": "int",
+      "default": 20,
+      "value": 20,
+      "min": 1,
+      "max": 1000000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "pricingRules.customMaxCoins",
+      "label": "أكبر عدد في الشحن الحر",
+      "help": "",
+      "type": "int",
+      "default": 100000,
+      "value": 100000,
+      "min": 1,
+      "max": 1000000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.welcomeBonusCoins",
+      "label": "هدية الترحيب",
+      "help": "",
+      "type": "int",
+      "default": 50,
+      "value": 50,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.driverAcceptFeeCoins",
+      "label": "رسوم قبول السائق للطلب",
+      "help": "",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.partnerListingCostCoins",
+      "label": "سعر نشر إعلان لحسابات الأعمال",
+      "help": "",
+      "type": "int",
+      "default": 10,
+      "value": 10,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.partnerUpgradeCostCoins",
+      "label": "سعر الترقية لحساب أعمال",
+      "help": "0 = مجانية.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.jobPostCostCoins",
+      "label": "سعر نشر وظيفة",
+      "help": "",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "listings",
+    "title": "الإعلانات والوسائط",
+    "icon": "sell",
+    "fields": [
+     {
+      "key": "appConfig.minPhotos",
+      "label": "أقل عدد صور للإعلان",
+      "help": "",
+      "type": "int",
+      "default": 4,
+      "value": 4,
+      "min": 0,
+      "max": 20,
+      "unit": "صورة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.maxPhotos",
+      "label": "أكثر عدد صور للإعلان",
+      "help": "",
+      "type": "int",
+      "default": 10,
+      "value": 10,
+      "min": 1,
+      "max": 20,
+      "unit": "صورة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.videoMode",
+      "label": "فيديو الإعلان",
+      "help": "",
+      "type": "enum",
+      "default": "required",
+      "value": "required",
+      "unit": "",
+      "options": [
+       {
+        "id": "required",
+        "label": "إجباري"
+       },
+       {
+        "id": "optional",
+        "label": "اختياري"
+       },
+       {
+        "id": "off",
+        "label": "متوقف"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.maxVideoMB",
+      "label": "أكبر حجم للفيديو",
+      "help": "",
+      "type": "int",
+      "default": 25,
+      "value": 25,
+      "min": 1,
+      "max": 50,
+      "unit": "ميجا",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.maxVideoSeconds",
+      "label": "أطول مدة للفيديو",
+      "help": "",
+      "type": "int",
+      "default": 60,
+      "value": 60,
+      "min": 5,
+      "max": 300,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "listings.maxActive",
+      "label": "أقصى إعلانات نشطة لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 50,
+      "value": 50,
+      "min": 1,
+      "max": 500,
+      "unit": "إعلان",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "listings.titleMin",
+      "label": "أقل طول لعنوان الإعلان",
+      "help": "",
+      "type": "int",
+      "default": 3,
+      "value": 3,
+      "min": 1,
+      "max": 20,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "listings.titleMax",
+      "label": "أقصى طول لعنوان الإعلان",
+      "help": "",
+      "type": "int",
+      "default": 100,
+      "value": 100,
+      "min": 20,
+      "max": 100,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "listings.descMax",
+      "label": "أقصى طول لوصف الإعلان",
+      "help": "",
+      "type": "int",
+      "default": 2000,
+      "value": 2000,
+      "min": 200,
+      "max": 5000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "auctions",
+    "title": "المزادات",
+    "icon": "gavel",
+    "fields": [
+     {
+      "key": "auction.maxHours",
+      "label": "أطول مدة للمزاد",
+      "help": "",
+      "type": "int",
+      "default": 336,
+      "value": 336,
+      "min": 1,
+      "max": 720,
+      "unit": "ساعة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "auction.antiSnipeSec",
+      "label": "تمديد المزاد عند المزايدة المتأخرة",
+      "help": "0 يوقف التمديد.",
+      "type": "int",
+      "default": 120,
+      "value": 120,
+      "min": 0,
+      "max": 900,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "jobs",
+    "title": "الوظائف والسير الذاتية",
+    "icon": "work",
+    "fields": [
+     {
+      "key": "appConfig.jobExpiryDays",
+      "label": "مدة إعلان الوظيفة",
+      "help": "",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.maxJobsPerUser",
+      "label": "أقصى وظائف نشطة لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 20,
+      "value": 20,
+      "min": 1,
+      "max": 500,
+      "unit": "وظيفة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.maxCvsPerUser",
+      "label": "أقصى سير ذاتية لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 1,
+      "max": 20,
+      "unit": "سيرة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "jobs.invitesPerDay",
+      "label": "دعوات المرشحين في اليوم",
+      "help": "",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 1,
+      "max": 200,
+      "unit": "دعوة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "jobs.reinviteDays",
+      "label": "المدة قبل دعوة المرشح نفسه",
+      "help": "",
+      "type": "int",
+      "default": 7,
+      "value": 7,
+      "min": 1,
+      "max": 60,
+      "unit": "يوم",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "rides",
+    "title": "المشاوير والتوصيل",
+    "icon": "local_taxi",
+    "fields": [
+     {
+      "key": "appConfig.driverRadiusKm",
+      "label": "نطاق البحث عن سائق",
+      "help": "",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 1,
+      "max": 500,
+      "unit": "كم",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.rideSearchTimeoutSec",
+      "label": "مهلة البحث عن سائق في التطبيق",
+      "help": "",
+      "type": "int",
+      "default": 180,
+      "value": 180,
+      "min": 30,
+      "max": 1800,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "rides.maxCandidates",
+      "label": "عدد السائقين قبل النشر للجميع",
+      "help": "",
+      "type": "int",
+      "default": 20,
+      "value": 20,
+      "min": 1,
+      "max": 50,
+      "unit": "سائق",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.commissionPercent",
+      "label": "عمولة التطبيق",
+      "help": "",
+      "type": "number",
+      "default": 10,
+      "value": 10,
+      "min": 0,
+      "max": 50,
+      "unit": "%",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.counterLimitPercent",
+      "label": "أقصى تعديل للسعر من السائق",
+      "help": "",
+      "type": "number",
+      "default": 20,
+      "value": 20,
+      "min": 0,
+      "max": 100,
+      "unit": "%",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.roadFactor",
+      "label": "معامل مسافة الطريق",
+      "help": "",
+      "type": "number",
+      "default": 1.25,
+      "value": 1.25,
+      "min": 1,
+      "max": 2,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.minKm",
+      "label": "أقل مسافة محتسبة",
+      "help": "",
+      "type": "number",
+      "default": 2,
+      "value": 2,
+      "min": 0,
+      "max": 50,
+      "unit": "كم",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.helperFee",
+      "label": "أجرة العامل المساعد",
+      "help": "",
+      "type": "number",
+      "default": 100,
+      "value": 100,
+      "min": 0,
+      "max": 2000,
+      "unit": "ريال",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.roundTo",
+      "label": "تقريب السعر",
+      "help": "",
+      "type": "number",
+      "default": 5,
+      "value": 5,
+      "min": 1,
+      "max": 100,
+      "unit": "ريال",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.dispatchTimeoutSec",
+      "label": "مهلة السائق لقبول الطلب",
+      "help": "",
+      "type": "number",
+      "default": 45,
+      "value": 45,
+      "min": 15,
+      "max": 600,
+      "unit": "ثانية",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.customerOfferTimeoutSec",
+      "label": "مهلة العميل للرد على السعر",
+      "help": "",
+      "type": "number",
+      "default": 120,
+      "value": 120,
+      "min": 30,
+      "max": 1800,
+      "unit": "ثانية",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "ridePricing.maxDriverDuesSar",
+      "label": "حد مستحقات السائق قبل الإيقاف",
+      "help": "0 = بلا حد.",
+      "type": "number",
+      "default": 500,
+      "value": 500,
+      "min": 0,
+      "max": 100000,
+      "unit": "ريال",
+      "sensitive": true,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "social",
+    "title": "التواصل والدردشة",
+    "icon": "forum",
+    "fields": [
+     {
+      "key": "chat.maxMessages",
+      "label": "الرسائل المحفوظة لكل محادثة",
+      "help": "تحذير: خفضه يحذف الرسائل الأقدم نهائياً، والتراجع لا يعيدها.",
+      "type": "int",
+      "default": 500,
+      "value": 500,
+      "min": 200,
+      "max": 1000,
+      "unit": "رسالة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "presence.onlineSec",
+      "label": "مدة اعتبار المستخدم متصلاً",
+      "help": "",
+      "type": "int",
+      "default": 180,
+      "value": 180,
+      "min": 60,
+      "max": 900,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "comments.perMinute",
+      "label": "التعليقات في الدقيقة لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 6,
+      "value": 6,
+      "min": 1,
+      "max": 30,
+      "unit": "تعليق",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "social.pokeCooldownMin",
+      "label": "المدة بين نكزتين للشخص نفسه",
+      "help": "",
+      "type": "int",
+      "default": 10,
+      "value": 10,
+      "min": 1,
+      "max": 1440,
+      "unit": "دقيقة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "social.maxFollowing",
+      "label": "أقصى عدد متابَعين",
+      "help": "",
+      "type": "int",
+      "default": 2000,
+      "value": 2000,
+      "min": 100,
+      "max": 5000,
+      "unit": "حساب",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "blocks.max",
+      "label": "أقصى عدد محظورين",
+      "help": "",
+      "type": "int",
+      "default": 1000,
+      "value": 1000,
+      "min": 50,
+      "max": 2000,
+      "unit": "حساب",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "support",
+    "title": "الدعم والبلاغات",
+    "icon": "support_agent",
+    "fields": [
+     {
+      "key": "reports.perDay",
+      "label": "البلاغات في اليوم لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 20,
+      "value": 20,
+      "min": 3,
+      "max": 100,
+      "unit": "بلاغ",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "support.userPerMinute",
+      "label": "رسائل الدعم في الدقيقة لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 15,
+      "value": 15,
+      "min": 3,
+      "max": 60,
+      "unit": "رسالة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "support.guestPerHour",
+      "label": "طلبات الدعم للزائر في الساعة",
+      "help": "",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 5,
+      "max": 100,
+      "unit": "طلب",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "uploads",
+    "title": "حدود الرفع",
+    "icon": "upload",
+    "fields": [
+     {
+      "key": "uploads.filesPerDay",
+      "label": "الملفات المرفوعة في اليوم لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 80,
+      "value": 80,
+      "min": 5,
+      "max": 200,
+      "unit": "ملف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "uploads.videosPerDay",
+      "label": "الفيديوهات المرفوعة في اليوم لكل مستخدم",
+      "help": "",
+      "type": "int",
+      "default": 10,
+      "value": 10,
+      "min": 0,
+      "max": 20,
+      "unit": "فيديو",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "client",
+    "title": "سرعة تحديث التطبيق",
+    "icon": "speed",
+    "fields": [
+     {
+      "key": "client.homePollSec",
+      "label": "تحديث الإشعارات والرئيسية",
+      "help": "القيمة الأصغر أسرع وأثقل على الخادم.",
+      "type": "int",
+      "default": 45,
+      "value": 60,
+      "min": 30,
+      "max": 300,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": true
+     },
+     {
+      "key": "client.chatPollSec",
+      "label": "تحديث المحادثة المفتوحة",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 3,
+      "max": 30,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "client.chatListPollSec",
+      "label": "تحديث قائمة المحادثات",
+      "help": "",
+      "type": "int",
+      "default": 20,
+      "value": 20,
+      "min": 10,
+      "max": 120,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "client.trackPollSec",
+      "label": "تحديث تتبع السائق",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 5,
+      "max": 60,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "client.auctionPollSec",
+      "label": "تحديث صفحة المزاد",
+      "help": "",
+      "type": "int",
+      "default": 10,
+      "value": 10,
+      "min": 5,
+      "max": 60,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "messages",
+    "title": "الإعلانات العامة للمستخدمين",
+    "icon": "campaign",
+    "fields": [
+     {
+      "key": "appConfig.announcement",
+      "label": "إعلان عام أعلى التطبيق",
+      "help": "",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 300,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "appConfig.maintenanceMessage",
+      "label": "رسالة الصيانة",
+      "help": "",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 300,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "versions",
+    "title": "الإصدارات والتحديث",
+    "icon": "system_update",
+    "fields": [
+     {
+      "key": "appConfig.latestBuild",
+      "label": "رقم أحدث بناء",
+      "help": "",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 1000000,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.minBuild",
+      "label": "أقل بناء مسموح",
+      "help": "من نسخته أقدم يُجبر على التحديث.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 1000000,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.latestVersionName",
+      "label": "اسم أحدث إصدار",
+      "help": "",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 30,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.updateUrl",
+      "label": "رابط التحديث",
+      "help": "",
+      "type": "url",
+      "default": "",
+      "value": "",
+      "max": 500,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.updateTitle",
+      "label": "عنوان التحديث",
+      "help": "",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 60,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.updateMessage",
+      "label": "رسالة التحديث",
+      "help": "",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 300,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "appConfig.releaseNotes",
+      "label": "ملاحظات الإصدار",
+      "help": "",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 2000,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "security",
+    "title": "الأمان والدخول",
+    "icon": "lock",
+    "fields": [
+     {
+      "key": "otp.resendSec",
+      "label": "المدة قبل إعادة إرسال الرمز",
+      "help": "",
+      "type": "int",
+      "default": 60,
+      "value": 60,
+      "min": 60,
+      "max": 300,
+      "unit": "ثانية",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "otp.sendsPerHour",
+      "label": "رموز التحقق في الساعة لكل رقم",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 2,
+      "max": 5,
+      "unit": "رمز",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "otp.maxAttempts",
+      "label": "محاولات إدخال الرمز",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 3,
+      "max": 5,
+      "unit": "محاولة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "otp.ttlSec",
+      "label": "صلاحية رمز التحقق",
+      "help": "لا يؤثر عند الإرسال عبر Twilio.",
+      "type": "int",
+      "default": 600,
+      "value": 600,
+      "min": 120,
+      "max": 600,
+      "unit": "ثانية",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "session.userDays",
+      "label": "مدة جلسة المستخدم",
+      "help": "يُطبّق على عمليات الدخول الجديدة.",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 1,
+      "max": 30,
+      "unit": "يوم",
+      "sensitive": true,
+      "modified": false
+     }
+    ]
+   }
+  ]
+ },
+ "/api/admin/control/history": {
+  "ok": true,
+  "total": 3,
+  "items": [
+   {
+    "id": "h3",
+    "at": "2026-01-03T10:00:00.000Z",
+    "by": "fixture-owner",
+    "source": "admin",
+    "note": "تجربة",
+    "changes": [
+     {
+      "key": "client.homePollSec",
+      "label": "تحديث الإشعارات والرئيسية",
+      "from": 45,
+      "to": 60
+     },
+     {
+      "key": "appConfig.enableJobs",
+      "label": "قسم الوظائف",
+      "from": true,
+      "to": false
+     }
+    ]
+   },
+   {
+    "id": "h2",
+    "at": "2026-01-02T10:00:00.000Z",
+    "by": "fixture-owner",
+    "source": "layout",
+    "note": "",
+    "changes": [
+     {
+      "key": "layout:nav.tabs",
+      "label": "التنقل السفلي",
+      "from": null,
+      "to": [
+       {
+        "id": "home",
+        "visible": true
+       },
+       {
+        "id": "chats",
+        "visible": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "h1",
+    "at": "2026-01-01T10:00:00.000Z",
+    "by": "fixture-owner",
+    "source": "texts",
+    "note": "",
+    "changes": [
+     {
+      "key": "text:t1",
+      "label": "أضف إعلانك",
+      "from": null,
+      "to": "انشر إعلانك"
+     }
+    ]
+   }
+  ]
+ },
+ "/api/admin/control/schedule": {
+  "ok": true,
+  "items": [
+   {
+    "id": "s1",
+    "at": "2030-01-01T09:00:00.000Z",
+    "revertAt": "2030-01-02T09:00:00.000Z",
+    "changes": [
+     {
+      "key": "client.homePollSec",
+      "label": "تحديث الإشعارات والرئيسية",
+      "from": 60,
+      "to": 90
+     }
+    ],
+    "note": "",
+    "by": "fixture-owner",
+    "status": "pending",
+    "error": ""
+   },
+   {
+    "id": "s2",
+    "at": "2026-01-01T09:00:00.000Z",
+    "revertAt": null,
+    "changes": [
+     {
+      "key": "appConfig.enableJobs",
+      "label": "قسم الوظائف",
+      "from": true,
+      "to": false
+     }
+    ],
+    "note": "صيانة",
+    "by": "fixture-owner",
+    "status": "failed",
+    "error": "لا تملك الصلاحية."
+   }
+  ]
+ },
+ "/api/admin/control/export": {
+  "ok": true,
+  "v": 1,
+  "rev": 7,
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "values": {
+   "appConfig.enableAuctions": true,
+   "appConfig.enableRentals": true,
+   "appConfig.enableShipping": true,
+   "appConfig.enableLiveTracking": true,
+   "appConfig.notificationSound": true,
+   "appConfig.enableJobs": false,
+   "appConfig.enableCandidates": true,
+   "appConfig.enableRides": true,
+   "appConfig.enableParcels": true,
+   "appConfig.enablePokes": true,
+   "appConfig.enableDirectChats": true,
+   "appConfig.enableFriendRequests": true,
+   "appConfig.enableIdStore": true,
+   "appConfig.enableCosmeticStore": true,
+   "appConfig.enableComments": true,
+   "appConfig.enableReactions": true,
+   "appConfig.paypalCardFirst": true,
+   "appConfig.mapsUseGoogle": true,
+   "appConfig.mapsProvider": "auto",
+   "appConfig.minPhotos": 4,
+   "appConfig.maxPhotos": 10,
+   "appConfig.videoMode": "required",
+   "appConfig.maxVideoMB": 25,
+   "appConfig.maxVideoSeconds": 60,
+   "listings.maxActive": 50,
+   "listings.titleMin": 3,
+   "listings.titleMax": 100,
+   "listings.descMax": 2000,
+   "auction.maxHours": 336,
+   "auction.antiSnipeSec": 120,
+   "appConfig.jobExpiryDays": 30,
+   "appConfig.maxJobsPerUser": 20,
+   "appConfig.maxCvsPerUser": 5,
+   "jobs.invitesPerDay": 30,
+   "jobs.reinviteDays": 7,
+   "appConfig.driverRadiusKm": 30,
+   "appConfig.rideSearchTimeoutSec": 180,
+   "rides.maxCandidates": 20,
+   "presence.onlineSec": 180,
+   "comments.perMinute": 6,
+   "social.pokeCooldownMin": 10,
+   "social.maxFollowing": 2000,
+   "blocks.max": 1000,
+   "reports.perDay": 20,
+   "support.userPerMinute": 15,
+   "support.guestPerHour": 30,
+   "uploads.filesPerDay": 80,
+   "uploads.videosPerDay": 10,
+   "client.homePollSec": 60,
+   "client.chatPollSec": 5,
+   "client.chatListPollSec": 20,
+   "client.trackPollSec": 5,
+   "client.auctionPollSec": 10,
+   "appConfig.announcement": "",
+   "appConfig.maintenanceMessage": ""
+  }
+ },
+ "/api/admin/control/texts": {
+  "ok": true,
+  "total": 90,
+  "groups": [
+   "الرئيسية",
+   "الإعلانات"
+  ],
+  "items": [
+   {
+    "id": "t1",
+    "text": "أضف إعلانك",
+    "group": "الرئيسية",
+    "value": "انشر إعلانك",
+    "modified": true
+   },
+   {
+    "id": "t2",
+    "text": "بحث",
+    "group": "الرئيسية",
+    "value": "بحث",
+    "modified": false
+   },
+   {
+    "id": "t3",
+    "text": "تفاصيل الإعلان",
+    "group": "الإعلانات",
+    "value": "تفاصيل الإعلان",
+    "modified": false
+   }
+  ]
+ },
+ "/api/admin/control/layouts": {
+  "ok": true,
+  "layouts": [
+   {
+    "id": "nav.tabs",
+    "title": "التنقل السفلي",
+    "items": [
+     {
+      "id": "home",
+      "label": "الرئيسية",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "chats",
+      "label": "المحادثات",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "add",
+      "label": "إضافة إعلان",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "profile",
+      "label": "حسابي",
+      "locked": true,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "profile.menu",
+    "title": "قائمة حسابي",
+    "items": [
+     {
+      "id": "wallet",
+      "label": "المحفظة",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "logout",
+      "label": "تسجيل الخروج",
+      "locked": true,
+      "visible": true
+     }
+    ]
+   }
+  ]
+ },
+ "/api/admin/control/options": {
+  "ok": true,
+  "lists": [
+   {
+    "id": "report.reasons",
+    "title": "أسباب البلاغ",
+    "items": [
+     {
+      "id": "fake",
+      "label": "إعلان أو حساب مزيف",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "scam",
+      "label": "احتيال أو نصب",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "offensive",
+      "label": "محتوى مسيء",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "prohibited",
+      "label": "سلعة ممنوعة",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "spam",
+      "label": "إزعاج أو تكرار",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "other",
+      "label": "سبب آخر",
+      "active": true,
+      "builtin": true
+     }
+    ]
+   },
+   {
+    "id": "support.categories",
+    "title": "أنواع مشاكل الدعم الفني",
+    "items": [
+     {
+      "id": "account",
+      "label": "مشكلة في الحساب أو الدخول",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "payment",
+      "label": "الدفع والعملات",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "listing",
+      "label": "الإعلانات",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "fraud",
+      "label": "بلاغ احتيال أو مخالفة",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "shipping",
+      "label": "الشحن والتوصيل",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "technical",
+      "label": "مشكلة تقنية في التطبيق",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "other",
+      "label": "أخرى",
+      "active": true,
+      "builtin": true
+     }
+    ]
+   },
+   {
+    "id": "listing.conditions",
+    "title": "حالات السلعة",
+    "items": [
+     {
+      "id": "جديد",
+      "label": "جديد",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "مستعمل",
+      "label": "مستعمل",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "مستعمل نظيف",
+      "label": "مستعمل نظيف",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "يحتاج صيانة",
+      "label": "يحتاج صيانة",
+      "active": true,
+      "builtin": true
+     }
+    ]
+   },
+   {
+    "id": "listing.rentalPeriods",
+    "title": "فترات الإيجار",
+    "items": [
+     {
+      "id": "يومي",
+      "label": "يومي",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "شهري",
+      "label": "شهري",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "سنوي",
+      "label": "سنوي",
+      "active": true,
+      "builtin": true
+     }
+    ]
+   },
+   {
+    "id": "kyc.documents",
+    "title": "وثائق الهوية المقبولة",
+    "items": [
+     {
+      "id": "national_id",
+      "label": "هوية وطنية",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "iqama",
+      "label": "إقامة",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "passport",
+      "label": "جواز سفر",
+      "active": true,
+      "builtin": true
+     }
+    ]
+   }
+  ]
+ },
+ "/api/admin/roles": {
+  "ok": true,
+  "roles": [
+   {
+    "id": "r1",
+    "name": "مشرف الإعلانات",
+    "permissions": [
+     "listings.manage",
+     "comments.moderate"
+    ],
+    "members": 2
+   },
+   {
+    "id": "r2",
+    "name": "مدير المحتوى",
+    "permissions": [
+     "content.edit",
+     "texts.edit"
+    ],
+    "members": 0
+   }
+  ]
+ },
+ "/api/admin/users/lookup": {
+  "ok": true,
+  "users": [
+   {
+    "userId": "user-test-1",
+    "name": "مستخدم تجريبي",
+    "avatarUrl": "",
+    "phone": "966500000000"
+   }
+  ]
+ }
+}

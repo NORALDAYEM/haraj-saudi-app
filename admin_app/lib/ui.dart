@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'control_kit.dart' show UnsavedGuard;
 import 'session.dart';
 
 /// ثيم تطبيق الإدارة: يُحفظ على الجهاز ويتغير فوراً من «ثيم الإدارة».
@@ -362,6 +363,8 @@ void showMsg(BuildContext context, String text, {bool error = false}) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       backgroundColor: error ? AdminColors.danger : null,
+      // فوق شريط الحفظ حتى لا تحجب الرسالة زر «حفظ».
+      margin: UnsavedGuard.dirty ? const EdgeInsets.fromLTRB(15, 5, 15, 125) : null,
       content: Text(text),
     ));
 }
@@ -803,12 +806,6 @@ class _UserPickerFieldState extends State<UserPickerField> {
   int _seq = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _search('');
-  }
-
-  @override
   void dispose() {
     _debounce?.cancel();
     _ctrl.dispose();
@@ -817,6 +814,13 @@ class _UserPickerFieldState extends State<UserPickerField> {
 
   Future<void> _search(String q) async {
     final mine = ++_seq;
+    if (q.trim().isEmpty) {
+      return setState(() {
+        _loading = false;
+        _error = null;
+        _results = const [];
+      });
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -873,6 +877,7 @@ class _UserPickerFieldState extends State<UserPickerField> {
           ),
           onChanged: (v) {
             _debounce?.cancel();
+            setState(() => _loading = v.trim().isNotEmpty);
             _debounce = Timer(const Duration(milliseconds: 300), () => _search(v));
           },
         ),
@@ -885,7 +890,7 @@ class _UserPickerFieldState extends State<UserPickerField> {
                 : _results.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.all(14),
-                    child: Text(_loading ? 'جاري البحث...' : 'لا توجد نتائج', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted)),
+                    child: Text(_loading ? 'جاري البحث...' : (_ctrl.text.trim().isEmpty ? 'اكتب الاسم أو الرقم لتظهر النتائج' : 'لا توجد نتائج'), textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted)),
                   )
                 : ListView.separated(
                     shrinkWrap: true,

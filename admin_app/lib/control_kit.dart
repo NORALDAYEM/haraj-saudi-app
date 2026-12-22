@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'session.dart';
 import 'ui.dart';
 
 // عناصر التحكم المشتركة: الحقول والمسودة وشريط الحفظ وملخص التغييرات وحارس الخروج.
@@ -185,19 +188,51 @@ class ControlGroup {
   static List<ControlGroup> listFrom(Map<String, dynamic> data) => [for (final g in asMapList(data['groups'])) ControlGroup.fromJson(g)];
 }
 
+/// كل خيارات التحكم المسموحة للمسؤول، محفوظة مؤقتاً لأسماء السجل والجدولة والبحث الشامل.
+class ControlCatalog {
+  static List<ControlGroup> groups = const [];
+  static String _owner = '';
+  static Map<String, ControlField> get fields => {for (final g in groups) for (final f in g.fields) f.key: f};
+
+  /// لا يرمي خطأً: من لا يملك الصلاحية يبقى الفهرس فارغاً له.
+  static Future<void> load(AdminSession s, {bool force = false}) async {
+    if (!s.canAny(kControlPermissions)) {
+      groups = const [];
+      return;
+    }
+    final me = s.profile?.username ?? '';
+    if (groups.isNotEmpty && !force && me == _owner) return;
+    if (me != _owner) groups = const [];
+    _owner = me;
+    try {
+      groups = ControlGroup.listFrom(await s.api.get('/api/admin/control'));
+    } catch (_) {
+      // تبقى آخر نسخة معروفة.
+    }
+  }
+}
+
+/// الصلاحيات التي تفتح خياراً واحداً على الأقل في مركز التحكم (السيرفر يعيد المسموح فقط).
+const kControlPermissions = [
+  'settings.edit', 'limits.manage', 'features.toggle', 'app.critical', 'pricing.edit', 'ridePricing.edit', 'maps.manage', 'versions.manage', 'security.tune', //
+];
+
 IconData controlIcon(String name) => switch (name) {
-      'features' || 'toggle' || 'services' => Icons.toggle_on_rounded,
-      'critical' || 'app' || 'power' => Icons.power_settings_new_rounded,
-      'pricing' || 'money' || 'coins' || 'prices' => Icons.payments_rounded,
+      'features' || 'toggle' || 'toggle_on' || 'services' => Icons.toggle_on_rounded,
+      'critical' || 'warning' || 'app' || 'power' => Icons.power_settings_new_rounded,
+      'pricing' || 'money' || 'coins' || 'prices' || 'payments' => Icons.payments_rounded,
       'listings' || 'listing' || 'market' || 'sell' => Icons.sell_rounded,
       'auction' || 'auctions' || 'gavel' => Icons.gavel_rounded,
       'client' || 'refresh' || 'performance' || 'speed' || 'sync' => Icons.sync_rounded,
       'media' || 'image' || 'photos' => Icons.photo_library_rounded,
-      'rides' || 'drivers' || 'car' || 'taxi' => Icons.local_taxi_rounded,
+      'rides' || 'drivers' || 'car' || 'taxi' || 'local_taxi' => Icons.local_taxi_rounded,
       'jobs' || 'work' => Icons.work_rounded,
       'security' || 'lock' || 'login' || 'auth' => Icons.lock_rounded,
-      'versions' || 'update' || 'version' => Icons.system_update_rounded,
-      'chat' || 'support' => Icons.forum_rounded,
+      'versions' || 'update' || 'version' || 'system_update' => Icons.system_update_rounded,
+      'chat' || 'social' || 'forum' => Icons.forum_rounded,
+      'support' || 'support_agent' => Icons.support_agent_rounded,
+      'uploads' || 'upload' => Icons.upload_rounded,
+      'messages' || 'campaign' => Icons.campaign_rounded,
       'limits' => Icons.straighten_rounded,
       'users' || 'people' => Icons.people_alt_rounded,
       _ => Icons.tune_rounded,
@@ -451,6 +486,25 @@ class ControlGroupsView extends StatelessWidget {
   }
 }
 
+/// يقسم التغييرات الكبيرة إلى طلبات أصغر من حد السيرفر (24KB و100 عنصر لكل طلب).
+List<Map<String, Object?>> splitChanges(Map<String, Object?> all, {int maxBytes = 24000, int maxItems = 100}) {
+  final out = <Map<String, Object?>>[];
+  var part = <String, Object?>{};
+  var size = 0;
+  for (final e in all.entries) {
+    final n = utf8.encode(jsonEncode({e.key: e.value})).length;
+    if (part.isNotEmpty && (size + n > maxBytes || part.length >= maxItems)) {
+      out.add(part);
+      part = {};
+      size = 0;
+    }
+    part[e.key] = e.value;
+    size += n;
+  }
+  if (part.isNotEmpty) out.add(part);
+  return out;
+}
+
 // ─────────────────────── شريط الحفظ وملخص التغييرات ───────────────────────
 
 String changesLabel(int n) => switch (n) {
@@ -516,8 +570,18 @@ class ChangeRow {
   final bool sensitive;
   const ChangeRow(this.label, this.from, this.to, {this.sensitive = false});
 
-  static List<ChangeRow> fromJson(Object? list) =>
-      [for (final c in asMapList(list)) ChangeRow('${c['label'] ?? c['key']}', readableValue(c['from']), readableValue(c['to']))];
+  /// صفوف من السيرفر؛ تُعرض القيم بوحداتها وأسماء اختياراتها إن كان الخيار معروفاً.
+  static List<ChangeRow> fromJson(Object? list) {
+    final known = ControlCatalog.fields;
+    return [
+      for (final c in asMapList(list))
+        ChangeRow(
+          '${c['label'] ?? c['key']}',
+          known['${c['key']}']?.display(c['from']) ?? readableValue(c['from']),
+          known['${c['key']}']?.display(c['to']) ?? readableValue(c['to']),
+        ),
+    ];
+  }
 }
 
 /// قيمة عامة من السيرفر بصيغة مفهومة.
