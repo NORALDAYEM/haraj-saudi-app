@@ -289,7 +289,11 @@ class LuxDivider extends StatelessWidget {
         if (label != null) ...[
           const SizedBox(width: 10),
           if (icon != null) ...[Icon(icon, size: 16, color: c), const SizedBox(width: 6)],
-          Text(label!, style: TextStyle(color: c, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.2)),
+          Flexible(
+            flex: 3,
+            child: Text(label!,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.2)),
+          ),
           const SizedBox(width: 10),
         ],
         line(false),

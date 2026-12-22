@@ -423,10 +423,11 @@ class _MessagesViewState extends State<_MessagesView> {
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
           initialValue: _group,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'القسم'),
           items: [
             const DropdownMenuItem(value: '', child: Text('كل الأقسام')),
-            for (final g in groups) DropdownMenuItem(value: g, child: Text(g)),
+            for (final g in groups) DropdownMenuItem(value: g, child: Text(g, maxLines: 1, overflow: TextOverflow.ellipsis)),
           ],
           onChanged: (v) => setState(() => _group = v ?? ''),
         ),

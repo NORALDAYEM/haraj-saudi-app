@@ -94,7 +94,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       decoration: const InputDecoration(labelText: 'النص'),
                     ),
                     const SizedBox(height: 10),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (_imageUrl.isNotEmpty)
                           ClipRRect(
