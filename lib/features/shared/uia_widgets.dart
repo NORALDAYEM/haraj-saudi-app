@@ -357,6 +357,70 @@ class PickChip extends StatelessWidget {
   }
 }
 
+/// شبكة بأعمدة متساوية، وارتفاع كل صف حسب أطول محتوى فيه، فلا يُقص النص مع تكبير الخط.
+class EvenGrid extends StatelessWidget {
+  final int columns;
+  final List<Widget> children;
+  const EvenGrid({super.key, required this.columns, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          for (var i = 0; i < children.length; i += columns)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var c = 0; c < columns; c++) ...[
+                      if (c > 0) const SizedBox(width: 8),
+                      Expanded(child: i + c < children.length ? children[i + c] : const SizedBox.shrink()),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+}
+
+/// مربع اختيار بأيقونة ونص: نوع النشاط، تصنيف الوظيفة...
+class IconTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const IconTile({super.key, required this.icon, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: selected ? p.primary : p.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: selected ? p.primary : p.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 28, color: selected ? Colors.white : p.primary),
+              const SizedBox(height: 4),
+              Text(label, textAlign: TextAlign.center, style: context.txTiny.copyWith(color: selected ? Colors.white : p.ink)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// عنوان قسم داخل صفحة، مع أيقونة اختيارية.
 class SectionTitle extends StatelessWidget {
   final String text;
