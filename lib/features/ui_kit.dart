@@ -31,7 +31,7 @@ ThemeData applyGlass(ThemeData t, HarajState st) {
       dragHandleColor: p.gold,
       dragHandleSize: const Size(44, 5),
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(st.typography.sheetRadius)),
         side: BorderSide(color: p.gold.withValues(alpha: 0.35), width: 1.2),
       ),
     ),
@@ -40,7 +40,7 @@ ThemeData applyGlass(ThemeData t, HarajState st) {
       surfaceTintColor: Colors.transparent,
       elevation: 18,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(st.typography.dialogRadius),
         side: BorderSide(color: p.gold.withValues(alpha: 0.35), width: 1.2),
       ),
     ),
@@ -145,7 +145,8 @@ class GlassBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sigma = blur ?? 16;
+    // «قوة الضبابية خلف الزجاج» من تطبيق الإدارة.
+    final sigma = blur ?? HarajState.glassBlur;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
@@ -478,7 +479,7 @@ class GlassBar extends StatelessWidget {
     }
     return ClipRect(
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        filter: ui.ImageFilter.blur(sigmaX: HarajState.glassBlur, sigmaY: HarajState.glassBlur),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: p.card.withValues(alpha: 0.55),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../main.dart';
@@ -209,7 +211,7 @@ Future<Map<String, dynamic>?> _editSheet(BuildContext context, ListingItem item)
             children: [
               const Text('تعديل الإعلان', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
               const SizedBox(height: 12),
-              TextField(controller: title, maxLength: 100, decoration: const InputDecoration(labelText: 'العنوان')),
+              TextField(controller: title, maxLength: math.max(item.title.length, setting('listings.titleMax', 100)), decoration: const InputDecoration(labelText: 'العنوان')),
               TextField(
                 controller: price,
                 enabled: !bidsLocked,
@@ -224,9 +226,14 @@ Future<Map<String, dynamic>?> _editSheet(BuildContext context, ListingItem item)
                 for (final c in _conditions) ChoiceChip(label: Text(c), selected: cond == c, onSelected: (_) => set(() => cond = c)),
               ]),
               const SizedBox(height: 10),
-              TextField(controller: desc, maxLines: 5, maxLength: 2000, decoration: const InputDecoration(labelText: 'الوصف', alignLabelWithHint: true)),
+              TextField(controller: desc, maxLines: 5, maxLength: math.max(item.description.length, setting('listings.descMax', 2000)), decoration: const InputDecoration(labelText: 'الوصف', alignLabelWithHint: true)),
               FilledButton.icon(
                 onPressed: () {
+                  final titleMin = setting('listings.titleMin', 3);
+                  if (title.text.trim() != item.title && title.text.trim().length < titleMin) {
+                    showAppSnack(ctx, 'اكتب عنواناً واضحاً للإعلان ($titleMin أحرف على الأقل)', error: true);
+                    return;
+                  }
                   final out = <String, dynamic>{};
                   if (title.text.trim() != item.title) out['title'] = title.text.trim();
                   final pr = double.tryParse(normalizeDigits(price.text).trim());
@@ -255,8 +262,8 @@ Future<(int, int, int?, int?)?> _auctionSheet(BuildContext context, ListingItem 
   final start = TextEditingController(text: item.priceSar.toStringAsFixed(0));
   final inc = TextEditingController(text: '50');
   final buyNow = TextEditingController();
-  var hours = 24;
-  const durations = {6: '6 ساعات', 12: '12 ساعة', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع', 336: 'أسبوعان'};
+  final durations = auctionDurations(const {6: '6 ساعات', 12: '12 ساعة', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع', 336: 'أسبوعان'});
+  var hours = durations.containsKey(24) ? 24 : durations.keys.last;
   return showModalBottomSheet<(int, int, int?, int?)>(
     context: context,
     isScrollControlled: true,

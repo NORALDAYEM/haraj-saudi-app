@@ -56,13 +56,13 @@ class ChatsPage extends StatefulWidget {
 }
 
 class _ChatsPageState extends State<ChatsPage> {
-  Timer? _poll;
+  RemotePoller? _poll;
 
   @override
   void initState() {
     super.initState();
     unawaited(widget.st.fetchChats());
-    _poll = Timer.periodic(const Duration(seconds: 20), (_) => widget.st.fetchChats());
+    _poll = RemotePoller('client.chatListPollSec', 20, () => widget.st.fetchChats());
   }
 
   @override
@@ -278,7 +278,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   bool _loading = false;
   bool _sending = false;
   String? _error;
-  Timer? _poll;
+  RemotePoller? _poll;
   final VoiceRecorder _voice = VoiceRecorder();
   Timer? _recTick;
   bool _recording = false;
@@ -287,7 +287,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   void initState() {
     super.initState();
     if (threadId != null) _load();
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
+    _poll = RemotePoller('client.chatPollSec', 5, () {
       if (threadId != null) _load(silent: true);
     });
   }

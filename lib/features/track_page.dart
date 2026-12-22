@@ -29,7 +29,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
   final _started = DateTime.now();
   Map<String, dynamic>? _data;
   String? _error;
-  Timer? _timer;
+  RemotePoller? _timer;
   Timer? _clock;
   bool _follow = true;
   bool _busy = false;
@@ -45,7 +45,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    _timer = RemotePoller('client.trackPollSec', 5, _load);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _data?['status'] == 'pending') setState(() {});
     });

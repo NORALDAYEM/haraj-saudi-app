@@ -153,7 +153,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
   bool _bidding = false;
   String? _error;
   Timer? _tick;
-  Timer? _poll;
+  RemotePoller? _poll;
   final amountCtrl = TextEditingController();
 
   @override
@@ -162,7 +162,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) => _load(silent: true));
+    _poll = RemotePoller('client.auctionPollSec', 10, () => _load(silent: true));
     _load();
   }
 

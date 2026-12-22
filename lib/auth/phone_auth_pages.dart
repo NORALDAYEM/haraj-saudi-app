@@ -227,7 +227,6 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             child: GlassBox(
                         radius: 24,
-                        blur: 24,
                         opacity: widget.st.loginCardOpacity,
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                         child: Theme(
