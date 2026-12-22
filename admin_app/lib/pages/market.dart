@@ -3,6 +3,7 @@ import 'package:video_player/video_player.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'users.dart' show askText, readNumber;
 
 // ─────────────────────────── الإعلانات والمزادات ───────────────────────────
 
@@ -98,7 +99,9 @@ class _ListingsPageState extends State<ListingsPage> {
                         '\n${l['district'] ?? ''} • ${fmtDate(l['createdAt'])} • ${l['views']} مشاهدة',
                       ),
                       isThreeLine: true,
-                      trailing: Wrap(
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         spacing: 4,
                         children: [
                           if (l['isFeatured'] == true) const Pill('مميز', color: AdminColors.gold),
@@ -146,84 +149,171 @@ class _ListingSheetState extends State<_ListingSheet> {
     super.dispose();
   }
 
-  Future<void> _patch(Map<String, dynamic> body, String success) async {
+  String get _path => '/api/admin/listings/${Uri.encodeComponent(widget.listing['id'].toString())}';
+  String get _title => '${widget.listing['title'] ?? ''}';
+
+  /// عملية واحدة في كل مرة، وتُغلق اللوحة بعد نجاحها.
+  Future<void> _run(Future<void> Function() call, String success) async {
+    if (_busy) return;
     setState(() => _busy = true);
-    final ok = await runAction(
-      context,
-      widget.session,
-      () => widget.session.api.patch(
-          '/api/admin/listings/${Uri.encodeComponent(widget.listing['id'].toString())}',
-          {...body, 'adminNote': noteCtrl.text.trim()}),
-      success: success,
-    );
+    final ok = await runAction(context, widget.session, call, success: success);
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) Navigator.pop(context, true);
   }
 
+  Future<void> _patch(Map<String, dynamic> body, String success) {
+    final note = noteCtrl.text.trim();
+    // الملاحظة لصاحب listings.manage فقط، ولا تُرسل إن لم تتغير.
+    final changed = widget.session.can('listings.manage') && note != '${widget.listing['adminNote'] ?? ''}'.trim();
+    return _run(() => widget.session.api.patch(_path, {...body, if (changed) 'adminNote': note}), success);
+  }
+
+  Future<void> _edit() async {
+    final body = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _EditListingDialog(listing: widget.listing));
+    if (body != null && mounted) await _patch(body, 'تم تعديل الإعلان');
+  }
+
+  Future<void> _delete() async {
+    if (!await confirm(context, 'حذف الإعلان؟', 'سيُحذف «$_title» نهائياً ويصل إشعار لصاحبه «${widget.listing['seller']}».', ok: 'حذف', danger: true) || !mounted) return;
+    await _run(() => widget.session.api.delete(_path), 'حُذف الإعلان');
+  }
+
+  Future<void> _cancelAuction() async {
+    if (!await confirm(context, 'إلغاء المزاد؟', 'سيتحول «$_title» إلى إعلان عادي بسعره الحالي.', ok: 'إلغاء المزاد', danger: true) || !mounted) return;
+    await _run(() => widget.session.api.delete('$_path/auction'), 'أُلغي المزاد وبقي الإعلان');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = widget.listing;
+    final s = widget.session;
     final hidden = l['rawStatus'] == 'hidden';
+    final featured = l['isFeatured'] == true;
+    final auction = asMap(l['auction']);
+    final bids = (auction['bidCount'] as num?)?.toInt() ?? 0;
+    // السيرفر يرفض إلغاء مزاد جارٍ عليه مزايدات أو حذفه.
+    final locked = auction['open'] == true && bids > 0;
     return Padding(
       padding: EdgeInsets.fromLTRB(18, 16, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l['title']?.toString() ?? '', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            Text(_title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text('البائع: ${l['seller']} ${l['phone'] ?? ''}', style: const TextStyle(color: AdminColors.muted)),
-            SelectableText('رقم الإعلان: ${l['id']}', style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+            Text('البائع: ${l['seller']} ${ltr(l['phone'])}', style: const TextStyle(color: AdminColors.muted)),
+            SelectableText('رقم الإعلان: ${ltr(l['id'])}', style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
             if ((l['description']?.toString() ?? '').isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(l['description'].toString()),
             ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: noteCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(labelText: 'ملاحظة للبائع (تصله في الإشعار)'),
-            ),
-            const SizedBox(height: 12),
-            if (widget.session.can('listings.manage')) ...[
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: hidden ? AdminColors.primary : AdminColors.danger),
+            if (s.can('listings.manage')) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'ملاحظة للبائع (تصله عند الإخفاء)'),
+              ),
+              const SizedBox(height: 12),
+              ActionButton(
+                label: hidden ? 'إظهار الإعلان' : 'إخفاء الإعلان',
+                icon: hidden ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                danger: !hidden,
                 onPressed: _busy
                     ? null
                     : () => _patch({'status': hidden ? 'active' : 'hidden'},
                         hidden ? 'تمت إعادة الإعلان للظهور' : 'تم إخفاء الإعلان وإشعار البائع'),
-                icon: Icon(hidden ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                label: Text(hidden ? 'إظهار الإعلان' : 'إخفاء الإعلان'),
               ),
+            ],
+            if (s.can('listings.feature')) ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _patch({'featuredDays': 7}, 'تم تمييز الإعلان 7 أيام'),
-                      icon: const Icon(Icons.star_rounded, color: AdminColors.gold),
-                      label: const Text('تمييز 7 أيام'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: l['isFeatured'] == true && !_busy
-                          ? () => _patch({'featuredDays': 0}, 'تم إلغاء التمييز')
-                          : null,
-                      icon: const Icon(Icons.star_border_rounded),
-                      label: const Text('إلغاء التمييز'),
-                    ),
-                  ),
-                ],
+              ActionButton(
+                label: featured ? 'إلغاء التمييز' : 'تمييز 7 أيام',
+                icon: featured ? Icons.star_border_rounded : Icons.star_rounded,
+                outlined: true,
+                onPressed: _busy ? null : () => _patch({'featuredDays': featured ? 0 : 7}, featured ? 'تم إلغاء التمييز' : 'تم تمييز الإعلان 7 أيام'),
               ),
+            ],
+            if (s.can('listings.edit')) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'تعديل الإعلان', icon: Icons.edit_rounded, outlined: true, onPressed: _busy ? null : _edit),
+              if (l['isAuction'] == true && !locked) ...[
+                const SizedBox(height: 8),
+                ActionButton(label: 'إلغاء المزاد', icon: Icons.gavel_rounded, outlined: true, danger: true, onPressed: _busy ? null : _cancelAuction),
+              ],
+              if (!locked) ...[
+                const SizedBox(height: 8),
+                ActionButton(label: 'حذف الإعلان', icon: Icons.delete_outline_rounded, outlined: true, danger: true, onPressed: _busy ? null : _delete),
+              ],
             ],
           ],
         ),
       ),
     );
   }
+}
+
+/// تعديل عنوان الإعلان ووصفه وسعره. يعيد المتغير فقط.
+class _EditListingDialog extends StatefulWidget {
+  final Map<String, dynamic> listing;
+  const _EditListingDialog({required this.listing});
+
+  @override
+  State<_EditListingDialog> createState() => _EditListingDialogState();
+}
+
+class _EditListingDialogState extends State<_EditListingDialog> {
+  late final _title = TextEditingController(text: '${widget.listing['title'] ?? ''}');
+  late final _desc = TextEditingController(text: '${widget.listing['description'] ?? ''}');
+  late final _price = TextEditingController(text: '${widget.listing['priceSar'] ?? ''}');
+  late final bool _priceLocked = ((asMap(widget.listing['auction'])['bidCount'] as num?) ?? 0) > 0;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _desc.dispose();
+    _price.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final l = widget.listing;
+    final title = _title.text.trim();
+    if (title.isEmpty) return showMsg(context, 'اكتب عنوان الإعلان', error: true);
+    final body = <String, dynamic>{
+      if (title != '${l['title'] ?? ''}') 'title': title,
+      if (_desc.text.trim() != '${l['description'] ?? ''}'.trim()) 'description': _desc.text.trim(),
+    };
+    if (!_priceLocked) {
+      final price = readNumber(context, 'السعر', _price.text, min: 1, max: 1000000000, decimal: true);
+      if (price == null) return;
+      if (price != l['priceSar']) body['priceSar'] = price;
+    }
+    Navigator.pop(context, body.isEmpty ? null : body);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('تعديل الإعلان'),
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(controller: _title, decoration: const InputDecoration(labelText: 'العنوان')),
+          const SizedBox(height: 10),
+          TextField(controller: _desc, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'الوصف', alignLabelWithHint: true)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _price,
+            enabled: !_priceLocked,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: 'السعر', suffixText: 'ر.س', helperText: _priceLocked ? 'لا يتغير بعد وجود مزايدات' : null),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton(onPressed: _submit, child: const Text('حفظ')),
+        ],
+      );
 }
 
 // ─────────────────────────────── توثيق الهوية ───────────────────────────────
@@ -246,21 +336,9 @@ class _KycReviewPageState extends State<KycReviewPage> {
   Future<void> _review(Map<String, dynamic> item, bool approve) async {
     String note = '';
     if (!approve) {
-      final ctrl = TextEditingController();
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('سبب الرفض'),
-          content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'مثال: الرقم غير مطابق')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفض')),
-          ],
-        ),
-      );
-      note = ctrl.text.trim();
-      ctrl.dispose();
-      if (ok != true) return;
+      final r = await askText(context, 'رفض توثيق «${item['name']}»', label: 'سبب الرفض (يصل للمستخدم)', ok: 'رفض', danger: true);
+      if (r == null) return;
+      note = r;
     }
     if (!mounted) return;
     final ok = await runAction(
@@ -323,7 +401,7 @@ class _KycReviewPageState extends State<KycReviewPage> {
                           Row(
                             children: [
                               Expanded(
-                                child: Text('${k['name']}  ${k['phone']}',
+                                child: Text('${k['name']}  ${ltr(k['phone'])}',
                                     style: const TextStyle(fontWeight: FontWeight.w800)),
                               ),
                               Pill(_filters[k['status']] ?? '${k['status']}',
@@ -339,7 +417,7 @@ class _KycReviewPageState extends State<KycReviewPage> {
                           if (k['duplicate'] == true)
                             const Padding(
                               padding: EdgeInsets.only(top: 6),
-                              child: Text('⚠️ نفس رقم الهوية موثق لحساب آخر',
+                              child: Text('نفس رقم الهوية موثق لحساب آخر',
                                   style: TextStyle(color: AdminColors.danger, fontWeight: FontWeight.w700)),
                             ),
                           if ((k['note']?.toString() ?? '').isNotEmpty)
@@ -350,19 +428,11 @@ class _KycReviewPageState extends State<KycReviewPage> {
                             Row(
                               children: [
                                 Expanded(
-                                  child: FilledButton.icon(
-                                    onPressed: () => _review(k, true),
-                                    icon: const Icon(Icons.check_rounded),
-                                    label: const Text('توثيق'),
-                                  ),
+                                  child: ActionButton(label: 'توثيق', icon: Icons.check_rounded, onPressed: () => _review(k, true)),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _review(k, false),
-                                    icon: const Icon(Icons.close_rounded, color: AdminColors.danger),
-                                    label: const Text('رفض', style: TextStyle(color: AdminColors.danger)),
-                                  ),
+                                  child: ActionButton(label: 'رفض', icon: Icons.close_rounded, outlined: true, danger: true, onPressed: () => _review(k, false)),
                                 ),
                               ],
                             ),
@@ -545,6 +615,7 @@ class _KycVideoPageState extends State<_KycVideoPage> {
               child: Row(
                 children: [
                   IconButton(
+                    tooltip: _c.value.isPlaying ? 'إيقاف مؤقت' : 'تشغيل',
                     icon: Icon(_c.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                         color: Colors.white, size: 32),
                     onPressed: () => _c.value.isPlaying ? _c.pause() : _c.play(),
