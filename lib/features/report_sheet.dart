@@ -3,13 +3,13 @@ import '../core/ui_text.dart';
 import '../main.dart';
 import 'requests_pages.dart';
 
-const _reasons = {
-  'fake': ('إعلان أو حساب مزيف', Icons.person_off_rounded),
-  'scam': ('احتيال أو نصب', Icons.gpp_bad_rounded),
-  'offensive': ('محتوى مسيء', Icons.report_rounded),
-  'prohibited': ('سلعة ممنوعة', Icons.block_rounded),
-  'spam': ('إزعاج أو تكرار', Icons.repeat_rounded),
-  'other': ('سبب آخر', Icons.more_horiz_rounded),
+const _reasonIcons = {
+  'fake': Icons.person_off_rounded,
+  'scam': Icons.gpp_bad_rounded,
+  'offensive': Icons.report_rounded,
+  'prohibited': Icons.block_rounded,
+  'spam': Icons.repeat_rounded,
+  'other': Icons.more_horiz_rounded,
 };
 
 /// إبلاغ عن إعلان أو مستخدم، يصل لفريق الإدارة للمراجعة.
@@ -40,14 +40,14 @@ Future<void> showReportSheet(BuildContext context, HarajState st, {required Stri
               const SizedBox(height: 6),
               Text('بلاغك سري ولا يعرف صاحبه من أبلغ.', style: TextStyle(color: ctx.palette.muted, fontSize: 12)),
               const SizedBox(height: 8),
-              for (final e in _reasons.entries)
+              for (final o in st.control.activeOptions('report.reasons'))
                 RadioListTile<String>(
                   contentPadding: EdgeInsets.zero,
-                  value: e.key,
+                  value: o.id,
                   groupValue: reason,
                   onChanged: (v) => set(() => reason = v),
-                  title: Text(e.value.$1),
-                  secondary: Icon(e.value.$2),
+                  title: Text(o.label),
+                  secondary: Icon(_reasonIcons[o.id] ?? Icons.flag_outlined),
                 ),
               TextField(
                 controller: details,

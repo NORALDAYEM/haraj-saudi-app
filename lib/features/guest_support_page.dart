@@ -8,16 +8,6 @@ import '../main.dart';
 
 const _kGuestTickets = 'guest_support_tickets';
 
-const supportCategories = <String, String>{
-  'account': 'مشكلة في الحساب أو الدخول',
-  'payment': 'الدفع والعملات',
-  'listing': 'الإعلانات',
-  'fraud': 'بلاغ احتيال أو مخالفة',
-  'shipping': 'الشحن والتوصيل',
-  'technical': 'مشكلة تقنية في التطبيق',
-  'other': 'أخرى',
-};
-
 const _categoryIcons = <String, IconData>{
   'account': Icons.manage_accounts_rounded,
   'payment': Icons.payments_rounded,
@@ -212,7 +202,7 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
         'id': t['id'],
         'number': t['number'],
         'token': data['token'],
-        'subject': supportCategories[_category] ?? '',
+        'subject': widget.st.control.optionLabel('support.categories', _category ?? ''),
         'at': DateTime.now().toIso8601String(),
       };
       final list = [entry, ..._saved];
@@ -314,12 +304,12 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final c in supportCategories.entries)
+              for (final o in widget.st.control.activeOptions('support.categories'))
                 ChoiceChip(
-                  avatar: Icon(_categoryIcons[c.key], size: 18),
-                  label: Text(c.value),
-                  selected: _category == c.key,
-                  onSelected: (_) => setState(() => _category = c.key),
+                  avatar: Icon(_categoryIcons[o.id] ?? Icons.help_center_rounded, size: 18),
+                  label: Text(o.label),
+                  selected: _category == o.id,
+                  onSelected: (_) => setState(() => _category = o.id),
                 ),
             ],
           ),
