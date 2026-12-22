@@ -829,74 +829,8 @@ class _UserProfilePageState extends State<UserProfilePage> {
     );
   }
 
-  void _more(PublicProfile pr) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.ios_share_rounded),
-              title: const Text('مشاركة الملف الشخصي'),
-              onTap: () {
-                Navigator.pop(ctx);
-                shareProfile(context, widget.st, userId: pr.id, name: pr.name, pid: pr.pid?.id ?? '');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_2_rounded),
-              title: const Text('رمز QR للملف'),
-              onTap: () {
-                Navigator.pop(ctx);
-                showProfileQr(context, widget.st, userId: pr.id, name: pr.name, avatar: pr.avatarUrl, pid: pr.pid);
-              },
-            ),
-            if (pr.phone.isNotEmpty) ...[
-              ListTile(
-                leading: const Icon(Icons.call_rounded),
-                title: const Text('اتصال'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  launchUrl(Uri(scheme: 'tel', path: pr.phone));
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.chat_rounded),
-                title: const Text('واتساب'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  launchUrl(Uri.parse('https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}'),
-                      mode: LaunchMode.externalApplication);
-                },
-              ),
-            ],
-            if (!pr.isMe) ...[
-              ListTile(
-                leading: Icon(Icons.block_rounded, color: context.palette.danger),
-                title: Text('حظر المستخدم', style: TextStyle(color: context.palette.danger)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _block(pr, true);
-                },
-              ),
-              ListTile(
-                leading: Icon(Icons.flag_outlined, color: context.palette.danger),
-                title: Text('إبلاغ عن المستخدم', style: TextStyle(color: context.palette.danger)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  showReportSheet(context, widget.st, type: 'user', id: pr.id);
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// أزرار صغيرة: متابعة، إضافة صديق، نكز، رسالة (للأصدقاء ومن تتابعهم)، والمزيد.
+  /// شريط تواصل بارز: أيقونات دائرية صغيرة واضحة (متابعة، صداقة، نكز، رسالة).
+  /// خيارات المشاركة والحظر والإبلاغ في زر النقاط الثلاث أعلى الصفحة فقط.
   Widget _actionBar(PublicProfile pr) {
     final p = context.palette;
     final status = pr.friendStatus ?? 'none';
@@ -906,53 +840,64 @@ class _UserProfilePageState extends State<UserProfilePage> {
       'incoming' => ('قبول', Icons.how_to_reg_rounded),
       _ => ('إضافة', Icons.person_add_alt_1_rounded),
     };
-    final friendFilled = status == 'none' || status == 'incoming';
     final canMessage = st.enableDirectChats && (status == 'friends' || pr.isFollowing);
     // خيار الصداقة يظهر إذا كانت الطلبات مفعّلة، أو كانت هناك صداقة/طلب قائم يحتاج إدارة.
     final showFriend = st.enableFriendRequests || status != 'none';
-    Widget chip(String label, IconData icon, Color color, bool filled, VoidCallback? onTap) => Padding(
-          padding: const EdgeInsetsDirectional.only(end: 6),
-          child: Material(
-            color: filled ? color : p.card,
-            shape: StadiumBorder(side: BorderSide(color: color.withValues(alpha: filled ? 0 : 0.7))),
-            elevation: filled ? 1.5 : 0,
+    Widget action(String label, IconData icon, List<Color> colors, VoidCallback? onTap, {bool active = true}) => Expanded(
+          child: MotionBox(
+            radius: 30,
             child: InkWell(
-              customBorder: const StadiumBorder(),
+              borderRadius: BorderRadius.circular(16),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 15, color: filled ? Colors.white : color),
-                    const SizedBox(width: 4),
-                    Text(label,
-                        style: TextStyle(
-                            color: filled ? Colors.white : color, fontWeight: FontWeight.w800, fontSize: 12)),
-                  ],
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: active ? LinearGradient(colors: colors, begin: Alignment.topRight, end: Alignment.bottomLeft) : null,
+                      color: active ? null : p.card,
+                      border: active ? null : Border.all(color: colors.last.withValues(alpha: 0.7), width: 1.4),
+                      boxShadow: active ? [BoxShadow(color: colors.last.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))] : null,
+                    ),
+                    child: Icon(icon, size: 20, color: active ? Colors.white : colors.last),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.ink)),
+                ]),
               ),
             ),
           ),
         );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            decoration: BoxDecoration(
+              color: p.card,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: p.gold.withValues(alpha: 0.35)),
+              boxShadow: [BoxShadow(color: p.primaryDark.withValues(alpha: 0.10), blurRadius: 18, offset: const Offset(0, 6))],
+            ),
             child: Row(
               children: [
-                chip(pr.isFollowing ? 'تتابعه' : 'متابعة', pr.isFollowing ? Icons.check_rounded : Icons.add_rounded, p.primary,
-                    !pr.isFollowing, _busy ? null : _toggleFollow),
+                action(pr.isFollowing ? 'تتابعه' : 'متابعة', pr.isFollowing ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
+                    const [Color(0xFF34D399), Color(0xFF059669)], _busy ? null : _toggleFollow,
+                    active: !pr.isFollowing),
                 if (showFriend)
-                  chip(friendLabel, friendIcon, const Color(0xFF2563EB), friendFilled, _busy ? null : _friend),
+                  action(friendLabel, friendIcon, const [Color(0xFF60A5FA), Color(0xFF1D4ED8)], _busy ? null : _friend,
+                      active: status == 'none' || status == 'incoming'),
                 if (st.enablePokes)
-                  chip('نكز', Icons.waving_hand_rounded, const Color(0xFFF59E0B), false, _busy ? null : () => _poke(pr)),
+                  action('نكز', Icons.waving_hand_rounded, const [Color(0xFFFBBF24), Color(0xFFD97706)], _busy ? null : () => _poke(pr)),
                 if (canMessage)
-                  chip('رسالة', Icons.chat_bubble_rounded, const Color(0xFF10B981), false, _busy ? null : () => _message(pr)),
-                chip('المزيد', Icons.more_horiz_rounded, p.muted, false, () => _more(pr)),
+                  action('رسالة', Icons.forum_rounded, const [Color(0xFFA78BFA), Color(0xFF7C3AED)], _busy ? null : () => _message(pr)),
               ],
             ),
           ),

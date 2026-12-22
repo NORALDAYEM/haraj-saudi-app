@@ -256,6 +256,116 @@ extension HarajThemeContext on BuildContext {
   bool get isDarkMode => Theme.of(this).brightness == Brightness.dark;
 }
 
+/// إعداد نوع واحد من النصوص من «الخطوط والنصوص» في الإدارة.
+@immutable
+class TextRoleSpec {
+  final double? size;
+  final Color? color;
+  final FontWeight? weight;
+  const TextRoleSpec({this.size, this.color, this.weight});
+}
+
+/// الخطوط وأحجام المربعات وحركتها من استوديو التصميم (تُطبّق على كل التطبيق).
+@immutable
+class TypographySpec {
+  static const fonts = ['Tajawal', 'Almarai', 'IBMPlexSansArabic', 'Amiri', 'Lalezar'];
+  /// الإعداد الحالي للتطبيق (للعناصر المرسومة يدوياً مثل الشريط السفلي وحركة المربعات).
+  static TypographySpec current = const TypographySpec();
+  /// الأحجام الافتراضية لكل نوع (تُستخدم لتكبير أو تصغير أنماطه بنسبة واحدة).
+  static const defaults = {
+    'pageTitle': 18.0, 'headline': 24.0, 'title': 16.0, 'body': 14.0, 'small': 12.0, 'button': 15.0,
+    'input': 16.0, 'tab': 14.0, 'nav': 12.0, 'chip': 14.0, 'listTile': 16.0,
+  };
+
+  final String family;
+  final String headingFamily;
+  final int weightDelta;
+  final Map<String, TextRoleSpec> roles;
+  final VisualDensity density;
+  final double buttonHeight;
+  final double inputPadding;
+  final double listTilePadding;
+  final double cardMargin;
+  final double dialogRadius;
+  final double sheetRadius;
+  /// none | press | lift
+  final String boxMotion;
+  final bool navHideOnScroll;
+
+  const TypographySpec({
+    this.family = 'Tajawal',
+    this.headingFamily = 'Tajawal',
+    this.weightDelta = 0,
+    this.roles = const {},
+    this.density = VisualDensity.standard,
+    this.buttonHeight = 48,
+    this.inputPadding = 14,
+    this.listTilePadding = 16,
+    this.cardMargin = 4,
+    this.dialogRadius = 24,
+    this.sheetRadius = 24,
+    this.boxMotion = 'press',
+    this.navHideOnScroll = false,
+  });
+
+  double size(String role) => roles[role]?.size ?? defaults[role] ?? 14;
+  /// نسبة تكبير نوع النص عن حجمه الافتراضي.
+  double factor(String role) => size(role) / (defaults[role] ?? 14);
+
+  static Color? _hex(Object? v) {
+    final s = '${v ?? ''}';
+    if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s)) return null;
+    return Color(int.parse('FF${s.substring(1)}', radix: 16));
+  }
+
+  static FontWeight? _weight(Object? v) => switch ('${v ?? ''}') {
+        '400' => FontWeight.w400,
+        '500' => FontWeight.w500,
+        '700' => FontWeight.w700,
+        '800' => FontWeight.w800,
+        '900' => FontWeight.w900,
+        _ => null,
+      };
+
+  factory TypographySpec.fromLook(Map<String, dynamic> look) {
+    String font(Object? v, String def) => fonts.contains(v) ? v as String : def;
+    double dim(String k, double def, double lo, double hi) {
+      final v = look[k];
+      return v is num ? v.toDouble().clamp(lo, hi) : def;
+    }
+
+    final family = font(look['fontFamily'], 'Tajawal');
+    final text = look['text'] is Map ? Map<String, dynamic>.from(look['text'] as Map) : const <String, dynamic>{};
+    final roles = <String, TextRoleSpec>{
+      for (final r in defaults.keys)
+        r: TextRoleSpec(
+          size: text['${r}Size'] is num ? (text['${r}Size'] as num).toDouble().clamp(6.0, 48.0) : null,
+          color: _hex(text['${r}Color']),
+          weight: _weight(text['${r}Weight']),
+        ),
+    };
+    return TypographySpec(
+      family: family,
+      headingFamily: font(look['headingFontFamily'], family),
+      weightDelta: switch (look['fontWeightBoost']) { 'light' => -1, 'bold' => 1, _ => 0 },
+      roles: roles,
+      density: switch (look['boxDensity']) {
+        'compact' => VisualDensity.compact,
+        'spacious' => const VisualDensity(horizontal: 1, vertical: 1),
+        _ => VisualDensity.standard,
+      },
+      buttonHeight: dim('buttonHeight', 48, 32, 72),
+      inputPadding: dim('inputPadding', 14, 6, 26),
+      listTilePadding: dim('listTilePadding', 16, 4, 32),
+      cardMargin: dim('cardMargin', 4, 0, 20),
+      dialogRadius: dim('dialogRadius', 24, 0, 40),
+      sheetRadius: dim('sheetRadius', 24, 0, 40),
+      boxMotion: const ['none', 'press', 'lift'].contains(look['boxMotion']) ? look['boxMotion'] as String : 'press',
+      navHideOnScroll: look['navHideOnScroll'] == true,
+    );
+  }
+}
+
 /// يبني ThemeData كامل ومتسق لكل المكوّنات من هوية لونية ووضع عرض.
 class AppTheme {
   AppTheme._();
@@ -276,6 +386,7 @@ class AppTheme {
     double cardRadius = radiusLg,
     Map<String, Color> colorOverrides = const {},
     Map<String, SurfaceSpec> surfaces = const {},
+    TypographySpec typo = const TypographySpec(),
   }) {
     var p = HarajPalette.from(preset, brightness);
     final isDark = brightness == Brightness.dark;
@@ -326,17 +437,18 @@ class AppTheme {
       outlineVariant: p.border,
     );
 
+    // شكل الخط العام يشمل كل الكتابات (حتى التي لا تستخدم أنماط الثيم مباشرة).
     final base = ThemeData(
       useMaterial3: true,
-      fontFamily: 'Tajawal',
+      fontFamily: typo.family,
       brightness: brightness,
       colorScheme: scheme,
-      visualDensity: VisualDensity.adaptivePlatformDensity,
+      visualDensity: typo.density,
     );
 
     final colored =
         base.textTheme.apply(bodyColor: p.ink, displayColor: p.ink);
-    final textTheme = colored.copyWith(
+    final themed = colored.copyWith(
       titleLarge: colored.titleLarge?.copyWith(fontWeight: FontWeight.w800),
       titleMedium: colored.titleMedium?.copyWith(fontWeight: FontWeight.w700),
       bodyMedium: colored.bodyMedium?.copyWith(height: 1.5),
@@ -344,6 +456,39 @@ class AppTheme {
       headlineSmall: colored.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
       labelLarge: colored.labelLarge?.copyWith(fontWeight: FontWeight.w700),
     );
+    // كل نوع نص: الحجم (بنسبة لكل أنماطه)، اللون (في الوضع الفاتح)، السماكة، وخط العناوين.
+    TextStyle? role(TextStyle? st, String r, {bool heading = false}) {
+      if (st == null) return null;
+      final spec = typo.roles[r];
+      var out = st.copyWith(
+        fontFamily: heading ? typo.headingFamily : typo.family,
+        fontSize: (st.fontSize ?? TypographySpec.defaults[r] ?? 14) * typo.factor(r),
+      );
+      if (spec?.weight != null) out = out.copyWith(fontWeight: spec!.weight);
+      if (!isDark && spec?.color != null) out = out.copyWith(color: spec!.color);
+      if (typo.weightDelta != 0 && out.fontWeight != null) out = out.apply(fontWeightDelta: typo.weightDelta);
+      return out;
+    }
+
+    final textTheme = themed.copyWith(
+      displayLarge: role(themed.displayLarge, 'headline', heading: true),
+      displayMedium: role(themed.displayMedium, 'headline', heading: true),
+      displaySmall: role(themed.displaySmall, 'headline', heading: true),
+      headlineLarge: role(themed.headlineLarge, 'headline', heading: true),
+      headlineMedium: role(themed.headlineMedium, 'headline', heading: true),
+      headlineSmall: role(themed.headlineSmall, 'headline', heading: true),
+      titleLarge: role(themed.titleLarge, 'title', heading: true),
+      titleMedium: role(themed.titleMedium, 'title', heading: true),
+      titleSmall: role(themed.titleSmall, 'title', heading: true),
+      bodyLarge: role(themed.bodyLarge, 'body'),
+      bodyMedium: role(themed.bodyMedium, 'body'),
+      bodySmall: role(themed.bodySmall, 'small'),
+      labelLarge: role(themed.labelLarge, 'button'),
+      labelMedium: role(themed.labelMedium, 'small'),
+      labelSmall: role(themed.labelSmall, 'small'),
+    );
+    TextStyle roleStyle(String r, {FontWeight? weight, Color? color, bool heading = false}) =>
+        role(TextStyle(fontSize: TypographySpec.defaults[r], fontWeight: weight, color: color), r, heading: heading)!;
 
     OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
         OutlineInputBorder(
@@ -360,8 +505,10 @@ class AppTheme {
       'outlined' => (Colors.transparent, p.primary, BorderSide(color: p.primary, width: 1.6)),
       _ => (p.primary, Colors.white, BorderSide.none),
     };
-    const buttonPadding = EdgeInsets.symmetric(horizontal: 20, vertical: 14);
-    const buttonText = TextStyle(fontWeight: FontWeight.w700, fontSize: 15);
+    // ارتفاع الأزرار من الإدارة (الحشو العمودي يتبعه، والحد الأدنى يضمنه).
+    final buttonPadding = EdgeInsets.symmetric(horizontal: 20, vertical: ((typo.buttonHeight - 20) / 2).clamp(4.0, 26.0));
+    final buttonMin = Size(64, typo.buttonHeight);
+    final buttonText = roleStyle('button', weight: FontWeight.w700);
 
     return base.copyWith(
       scaffoldBackgroundColor: p.surface,
@@ -376,18 +523,14 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         systemOverlayStyle: SystemUiOverlayStyle.light,
-        titleTextStyle: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w800,
-          color: isDark ? p.ink : Colors.white,
-        ),
+        titleTextStyle: roleStyle('pageTitle', weight: FontWeight.w800, color: isDark ? p.ink : Colors.white, heading: true),
         iconTheme: IconThemeData(color: isDark ? p.ink : Colors.white),
       ),
       cardTheme: CardThemeData(
         color: p.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        margin: const EdgeInsets.symmetric(vertical: 4),
+        margin: EdgeInsets.symmetric(vertical: typo.cardMargin),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(cardRadius),
           side: BorderSide(color: p.border),
@@ -396,10 +539,9 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.inputFill,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        labelStyle: TextStyle(color: p.muted),
-        hintStyle: TextStyle(color: p.muted),
+        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: typo.inputPadding),
+        labelStyle: roleStyle('input', color: p.muted),
+        hintStyle: roleStyle('input', color: p.muted),
         prefixIconColor: p.muted,
         suffixIconColor: p.muted,
         border: inputBorder(p.border),
@@ -415,6 +557,7 @@ class AppTheme {
           disabledBackgroundColor: p.border,
           disabledForegroundColor: p.muted,
           padding: buttonPadding,
+          minimumSize: buttonMin,
           textStyle: buttonText,
           shape: buttonShape,
           side: btnSide,
@@ -427,6 +570,7 @@ class AppTheme {
           side: btnSide,
           elevation: 0,
           padding: buttonPadding,
+          minimumSize: buttonMin,
           textStyle: buttonText,
           shape: buttonShape,
         ),
@@ -436,6 +580,7 @@ class AppTheme {
           foregroundColor: p.primary,
           side: BorderSide(color: p.border),
           padding: buttonPadding,
+          minimumSize: buttonMin,
           textStyle: buttonText,
           shape: buttonShape,
         ),
@@ -443,7 +588,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: p.primary,
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          textStyle: role(const TextStyle(fontSize: 14, fontWeight: FontWeight.w700), 'button'),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -453,11 +598,9 @@ class AppTheme {
         elevation: 0,
         height: 68,
         labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            fontSize: 12,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w800
-                : FontWeight.w500,
+          (states) => roleStyle(
+            'nav',
+            weight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
             color: states.contains(WidgetState.selected) ? p.primary : p.muted,
           ),
         ),
@@ -474,13 +617,14 @@ class AppTheme {
         indicatorColor: isDark ? p.primary : Colors.white,
         indicatorSize: TabBarIndicatorSize.label,
         dividerColor: Colors.transparent,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+        labelStyle: roleStyle('tab', weight: FontWeight.w800),
+        unselectedLabelStyle: roleStyle('tab', weight: FontWeight.w600),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: p.card,
         selectedColor: p.primary,
         side: BorderSide(color: p.border),
-        labelStyle: TextStyle(color: p.ink, fontWeight: FontWeight.w600),
+        labelStyle: roleStyle('chip', weight: FontWeight.w600, color: p.ink),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusXl),
         ),
@@ -488,6 +632,9 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: p.primary,
         textColor: p.ink,
+        titleTextStyle: roleStyle('listTile', color: p.ink),
+        subtitleTextStyle: roleStyle('small', color: p.muted),
+        contentPadding: EdgeInsets.symmetric(horizontal: typo.listTilePadding),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusLg),
         ),
@@ -540,15 +687,15 @@ class AppTheme {
         backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: p.card,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(radiusXl)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(typo.sheetRadius)),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusXl),
+          borderRadius: BorderRadius.circular(typo.dialogRadius),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(

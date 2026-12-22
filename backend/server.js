@@ -69,6 +69,11 @@ const DEFAULT_PRICING_RULES = {
   adDurationDays: 30,
   featuredDurationDays: 7,
   bumpCostCoins: 5,
+  // قسم الوظائف: نشر إعلان باحث عن عمل، وتمييز ورفع إعلانات الوظائف.
+  seekerPostCostCoins: 5,
+  jobFeatureCostCoins: 30,
+  jobFeatureDays: 7,
+  jobBumpCostCoins: 5,
   nameChangeCostCoins: 0,
   chatMediaCostCoins: 0,
   // شحن عدد يكتبه المستخدم: سعر العملة الواحدة بالهللة (100 هللة = 1 ريال)، والحد الأدنى والأعلى.
@@ -571,6 +576,10 @@ app.put('/api/admin/config', adminApi.requirePerm('settings.edit'), (req, res) =
         ['adDurationDays', 1, 365],
         ['featuredDurationDays', 1, 365],
         ['bumpCostCoins', 0, 100000],
+        ['seekerPostCostCoins', 0, 100000],
+        ['jobFeatureCostCoins', 0, 100000],
+        ['jobFeatureDays', 1, 365],
+        ['jobBumpCostCoins', 0, 100000],
         ['nameChangeCostCoins', 0, 100000],
         ['chatMediaCostCoins', 0, 100000],
         ['coinPriceHalalas', 0, 100000],

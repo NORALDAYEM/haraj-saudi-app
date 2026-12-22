@@ -313,40 +313,34 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
             right: 12,
             bottom: 12,
             child: SafeArea(
+              // مستطيل صغير: العنوان في سطر وزر التأكيد بجانبه، والخريطة تبقى ظاهرة.
               child: Card(
-                elevation: 10,
+                elevation: 8,
+                margin: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.place_rounded, color: p.primary),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _resolving ? 'جاري تحديد العنوان...' : (_resolved?.fullLabel ?? 'حرّك الخريطة لاختيار النقطة'),
-                                  style: TextStyle(fontWeight: FontWeight.w800, color: p.ink),
-                                ),
-                                Text(
-                                  'كبّر الخريطة وضع الدبوس على المكان بالضبط (المدخل أو البوابة)',
-                                  style: TextStyle(color: p.muted, fontSize: 11.5),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      Icon(Icons.place_rounded, color: p.primary, size: 20),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _resolving ? 'جاري تحديد العنوان...' : (_resolved?.fullLabel ?? 'حرّك الخريطة لاختيار النقطة'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w800, color: p.ink, fontSize: 12.5),
+                        ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(width: 6),
                       FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
                         onPressed: () => Navigator.pop(context, _current()),
-                        icon: const Icon(Icons.check_rounded),
-                        label: const Text('تأكيد هذه النقطة'),
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: const Text('تأكيد'),
                       ),
                     ],
                   ),

@@ -58,6 +58,8 @@ const _iconByName = {
   'account_circle': Icons.account_circle_rounded,
   'login': Icons.login_rounded,
   'view_agenda': Icons.view_agenda_rounded,
+  'text_fields': Icons.text_fields_rounded,
+  'crop_square': Icons.crop_square_rounded,
 };
 
 class _Studio extends StatefulWidget {

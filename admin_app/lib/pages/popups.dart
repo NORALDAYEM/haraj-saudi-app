@@ -178,7 +178,7 @@ class PopupsPage extends StatelessWidget {
   Widget _meta(IconData i, String t) => Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(i, size: 13, color: AdminColors.muted),
         const SizedBox(width: 3),
-        Text(t, style: const TextStyle(color: AdminColors.muted, fontSize: 11.5)),
+        Flexible(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 11.5))),
       ]);
 }
 

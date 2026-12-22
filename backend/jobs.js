@@ -23,6 +23,8 @@ const JOB_CATEGORIES = {
 };
 const EXPERIENCE = { none: 'بدون خبرة', junior: 'سنة إلى سنتين', mid: '3 إلى 5 سنوات', senior: 'أكثر من 5 سنوات' };
 const APP_STATUS = { new: 'جديد', shortlisted: 'قائمة مختصرة', accepted: 'مقبول', rejected: 'مرفوض' };
+// نوعا الإعلان: وظيفة شاغرة من صاحب عمل، أو إعلان شخص يبحث عن عمل.
+const JOB_KINDS = { offer: 'وظيفة شاغرة', seeker: 'باحث عن عمل' };
 
 function registerJobRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, isVerified } = deps;
@@ -54,14 +56,34 @@ function registerJobRoutes(app, deps) {
   const iso = () => new Date().toISOString();
   const rid = (p) => p + crypto.randomBytes(8).toString('hex');
   const isLive = (j) => j.status === 'active' && (!j.expiresAt || Date.parse(j.expiresAt) > Date.now());
+  const kindOf = (j) => (j.kind === 'seeker' ? 'seeker' : 'offer');
+  // التمييز المدفوع بالعملات (بمدة) أو من الإدارة.
+  const isFeatured = (j) => Boolean(j.featured) || Boolean(j.featuredUntil && Date.parse(j.featuredUntil) > Date.now());
+  // أسعار العملات من «أسعار وقواعد التطبيق» في الإدارة.
+  const prices = () => {
+    const r = store.pricingRules || {};
+    const n = (v, d) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : d);
+    return {
+      post: n(cfg().jobPostCostCoins, 0),
+      seekerPost: n(r.seekerPostCostCoins, 5),
+      feature: n(r.jobFeatureCostCoins, 30),
+      featureDays: Math.max(1, n(r.jobFeatureDays, 7)),
+      bump: n(r.jobBumpCostCoins, 5),
+    };
+  };
   const off = (res) => res.status(403).json({ error: 'قسم الوظائف متوقف حالياً.', code: 'FEATURE_DISABLED' });
 
   function jobView(j, viewerId, full = false) {
     const u = (store.users || {})[j.userId] || {};
     const mine = viewerId && viewerId === j.userId;
     const applied = viewerId ? appsList().find((a) => a.jobId === j.id && a.userId === viewerId) : null;
+    const seeker = kindOf(j) === 'seeker';
+    // إعلان الباحث يُرفق سيرته المختارة (إن كانت علنية أو كان صاحبها هو المشاهد).
+    const cv = seeker && j.cvId ? cvsOf(j.userId).find((c) => c.id === j.cvId) : null;
     return {
       id: j.id,
+      kind: kindOf(j),
+      kindLabel: JOB_KINDS[kindOf(j)],
       title: j.title,
       company: j.company,
       category: j.category,
@@ -81,7 +103,10 @@ function registerJobRoutes(app, deps) {
       benefits: full ? j.benefits || [] : undefined,
       logoUrl: j.logoUrl || '',
       status: isLive(j) ? 'active' : j.status === 'active' ? 'expired' : j.status,
-      featured: Boolean(j.featured),
+      featured: isFeatured(j),
+      featuredUntil: j.featuredUntil || null,
+      bumpedAt: j.bumpedAt || j.createdAt,
+      cv: cv && (cv.public || mine) ? cvView(cv, false) : null,
       createdAt: j.createdAt,
       expiresAt: j.expiresAt || null,
       views: j.views || 0,
@@ -92,16 +117,24 @@ function registerJobRoutes(app, deps) {
     };
   }
 
-  function sanitize(b, current) {
+  function sanitize(b, current, uid) {
     const out = {};
+    const kind = current ? kindOf(current) : b.kind === 'seeker' ? 'seeker' : 'offer';
+    const seeker = kind === 'seeker';
     const title = str(b.title, 90);
     const company = str(b.company, 80);
     const description = str(b.description, 3000);
-    if (title.length < 4) return { error: 'اكتب مسمى الوظيفة (4 أحرف على الأقل).' };
-    if (company.length < 2) return { error: 'اكتب اسم الجهة أو الشركة.' };
-    if (description.length < 20) return { error: 'اكتب وصفاً للوظيفة (20 حرفاً على الأقل).' };
+    if (title.length < 4) return { error: seeker ? 'اكتب المسمى أو المجال الذي تبحث عنه (4 أحرف على الأقل).' : 'اكتب مسمى الوظيفة (4 أحرف على الأقل).' };
+    if (!seeker && company.length < 2) return { error: 'اكتب اسم الجهة أو الشركة.' };
+    if (description.length < 20) return { error: seeker ? 'اكتب نبذة عنك وخبراتك (20 حرفاً على الأقل).' : 'اكتب وصفاً للوظيفة (20 حرفاً على الأقل).' };
+    out.kind = kind;
+    if (seeker) {
+      const owner = uid || (current && current.userId);
+      const cvId = str(b.cvId, 40);
+      out.cvId = cvId && cvsOf(owner).some((c) => c.id === cvId) ? cvId : '';
+    }
     out.title = title;
-    out.company = company;
+    out.company = seeker ? company || 'باحث عن عمل' : company;
     out.description = description;
     out.category = JOB_CATEGORIES[b.category] ? b.category : 'other';
     out.type = JOB_TYPES[b.type] ? b.type : 'full';
@@ -134,7 +167,12 @@ function registerJobRoutes(app, deps) {
       categories: JOB_CATEGORIES,
       experience: EXPERIENCE,
       statuses: APP_STATUS,
-      postCostCoins: Number(cfg().jobPostCostCoins) || 0,
+      kinds: JOB_KINDS,
+      postCostCoins: prices().post,
+      seekerPostCostCoins: prices().seekerPost,
+      featureCostCoins: prices().feature,
+      featureDays: prices().featureDays,
+      bumpCostCoins: prices().bump,
       expiryDays: Number(cfg().jobExpiryDays) || 30,
     });
   });
@@ -152,13 +190,15 @@ function registerJobRoutes(app, deps) {
     const page = Math.max(0, parseInt(req.query.page, 10) || 0);
     const viewer = req.viewerId;
     const hidden = hiddenFor(store, viewer);
-    let list = jobsList().filter((j) => isLive(j) && !hidden.has(j.userId));
+    const kind = req.query.kind === 'seeker' ? 'seeker' : 'offer';
+    let list = jobsList().filter((j) => isLive(j) && !hidden.has(j.userId) && kindOf(j) === kind);
     if (country) list = list.filter((j) => (j.country || 'SA') === country);
     if (cat && JOB_CATEGORIES[cat]) list = list.filter((j) => j.category === cat);
     if (type && JOB_TYPES[type]) list = list.filter((j) => j.type === type);
     if (city) list = list.filter((j) => j.city === city || j.region === city);
     if (q) list = list.filter((j) => `${j.title} ${j.company} ${j.description} ${j.city}`.toLowerCase().includes(q));
-    list.sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    // المميز أولاً، ثم الأحدث رفعاً (الرفع للأعلى بالعملات يعيد الإعلان لأول القائمة).
+    list.sort((a, b) => Number(isFeatured(b)) - Number(isFeatured(a)) || String(b.bumpedAt || b.createdAt).localeCompare(String(a.bumpedAt || a.createdAt)));
     const size = 30;
     res.json({
       ok: true,
@@ -191,10 +231,11 @@ function registerJobRoutes(app, deps) {
     const mine = jobsList().filter((j) => j.userId === uid && isLive(j));
     const max = Number(cfg().maxJobsPerUser) || 20;
     if (mine.length >= max) return res.status(429).json({ error: `الحد الأقصى ${max} وظيفة نشطة.`, code: 'LIMIT' });
-    const r = sanitize(req.body || {});
+    const r = sanitize(req.body || {}, null, uid);
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
-    const cost = Number(cfg().jobPostCostCoins) || 0;
-    if (cost > 0 && !spend(uid, cost, 'نشر وظيفة', 'job')) {
+    const seeker = r.value.kind === 'seeker';
+    const cost = seeker ? prices().seekerPost : prices().post;
+    if (cost > 0 && !spend(uid, cost, seeker ? 'نشر إعلان باحث عن عمل' : 'نشر وظيفة', 'job')) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: cost, balance: ledgerFor(uid).balance });
     }
     const days = Math.max(1, Number(cfg().jobExpiryDays) || 30);
@@ -206,6 +247,8 @@ function registerJobRoutes(app, deps) {
       country: String(((store.users || {})[uid] || {}).country || 'SA').toUpperCase(),
       status: 'active',
       featured: false,
+      featuredUntil: null,
+      bumpedAt: iso(),
       views: 0,
       createdAt: iso(),
       updatedAt: iso(),
@@ -213,7 +256,7 @@ function registerJobRoutes(app, deps) {
     };
     J[j.id] = j;
     saveStore(store);
-    res.status(201).json({ ok: true, job: jobView(j, uid, true) });
+    res.status(201).json({ ok: true, job: jobView(j, uid, true), balance: ledgerFor(uid).balance });
   });
 
   const ownJob = (req, res) => {
@@ -237,7 +280,7 @@ function registerJobRoutes(app, deps) {
       }
     }
     if (b.title !== undefined) {
-      const r = sanitize({ ...j, ...b }, j);
+      const r = sanitize({ ...j, ...b }, j, j.userId);
       if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
       Object.assign(j, r.value);
     }
@@ -252,6 +295,36 @@ function registerJobRoutes(app, deps) {
     j.status = 'deleted';
     saveStore(store);
     res.json({ ok: true });
+  });
+
+  // ── التمييز والرفع لأعلى بالعملات الذهبية ──
+  app.post('/api/jobs/:id/feature', requireAppKey, requireUser, (req, res) => {
+    const j = ownJob(req, res);
+    if (!j) return;
+    if (!isLive(j)) return res.status(409).json({ error: 'الإعلان غير نشط. أعد نشره أولاً.', code: 'CONFLICT' });
+    const p = prices();
+    if (p.feature > 0 && !spend(j.userId, p.feature, 'تمييز إعلان وظيفة', j.id)) {
+      return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: p.feature, balance: ledgerFor(j.userId).balance });
+    }
+    const from = j.featuredUntil && Date.parse(j.featuredUntil) > Date.now() ? Date.parse(j.featuredUntil) : Date.now();
+    j.featuredUntil = new Date(from + p.featureDays * 86400000).toISOString();
+    j.updatedAt = iso();
+    saveStore(store);
+    res.json({ ok: true, job: jobView(j, j.userId, true), balance: ledgerFor(j.userId).balance });
+  });
+
+  app.post('/api/jobs/:id/bump', requireAppKey, requireUser, (req, res) => {
+    const j = ownJob(req, res);
+    if (!j) return;
+    if (!isLive(j)) return res.status(409).json({ error: 'الإعلان غير نشط. أعد نشره أولاً.', code: 'CONFLICT' });
+    const p = prices();
+    if (p.bump > 0 && !spend(j.userId, p.bump, 'رفع إعلان وظيفة لأعلى', j.id)) {
+      return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: p.bump, balance: ledgerFor(j.userId).balance });
+    }
+    j.bumpedAt = iso();
+    j.updatedAt = iso();
+    saveStore(store);
+    res.json({ ok: true, job: jobView(j, j.userId, true), balance: ledgerFor(j.userId).balance });
   });
 
   app.get('/api/me/jobs', requireAppKey, requireUser, (req, res) => {
@@ -269,6 +342,7 @@ function registerJobRoutes(app, deps) {
     const uid = req.user.userId;
     const j = J[str(req.params.id, 40)];
     if (!j || !isLive(j)) return res.status(404).json({ error: 'هذه الوظيفة لم تعد متاحة.', code: 'NOT_FOUND' });
+    if (kindOf(j) === 'seeker') return res.status(400).json({ error: 'هذا إعلان باحث عن عمل: تواصل معه بالمراسلة.', code: 'INVALID_INPUT' });
     if (j.userId === uid) return res.status(400).json({ error: 'لا يمكنك التقديم على وظيفتك.', code: 'INVALID_INPUT' });
     if (isBlocked(store, uid, j.userId)) return res.status(404).json({ error: 'هذه الوظيفة لم تعد متاحة.', code: 'NOT_FOUND' });
     if (appsList().some((a) => a.jobId === j.id && a.userId === uid)) {
@@ -596,6 +670,7 @@ function registerJobRoutes(app, deps) {
     const status = str(req.query.status, 20);
     const q = str(req.query.q, 60).toLowerCase();
     let list = jobsList().filter((j) => j.status !== 'deleted');
+    if (req.query.kind === 'seeker' || req.query.kind === 'offer') list = list.filter((j) => kindOf(j) === req.query.kind);
     if (status) list = list.filter((j) => (status === 'active' ? isLive(j) : j.status === status));
     if (q) list = list.filter((j) => `${j.title} ${j.company}`.toLowerCase().includes(q));
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -607,6 +682,7 @@ function registerJobRoutes(app, deps) {
         active: all.filter(isLive).length,
         hidden: all.filter((j) => j.status === 'hidden').length,
         applications: appsList().length,
+        seekers: all.filter((j) => kindOf(j) === 'seeker').length,
       },
       jobs: list.slice(0, 300).map((j) => {
         const u = (store.users || {})[j.userId] || {};

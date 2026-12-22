@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -475,7 +476,11 @@ class HarajState extends ChangeNotifier {
         cardRadius: cardRadius,
         colorOverrides: colorOverrides,
         surfaces: surfaces,
+        typo: typography,
       );
+
+  /// الخطوط وأحجام المربعات وحركتها من «الخطوط والنصوص» في الإدارة.
+  TypographySpec typography = const TypographySpec();
 
   void setThemeMode(ThemeMode mode) {
     if (themeMode == mode) return;
@@ -1806,6 +1811,8 @@ class HarajState extends ChangeNotifier {
       if (cr is num) cardRadius = cr.toDouble().clamp(0.0, 60.0);
       final fs = look['fontScale'];
       if (fs is num) fontScale = fs.toDouble().clamp(0.7, 1.6);
+      typography = TypographySpec.fromLook(Map<String, dynamic>.from(look));
+      TypographySpec.current = typography;
       double dim(String k, double cur, double lo, double hi) {
         final v = look[k];
         return v is num ? v.toDouble().clamp(lo, hi) : cur;
@@ -2152,6 +2159,13 @@ class HarajState extends ChangeNotifier {
   void _applyBalance(Map<String, dynamic> data) {
     final b = (data['balance'] as num?)?.toInt();
     if (b != null) goldCoins = b;
+  }
+
+  /// تحديث رصيد العملات من رد أي عملية مدفوعة (نشر، تمييز، رفع).
+  void applyCoinBalance(Map<String, dynamic> data) {
+    final before = goldCoins;
+    _applyBalance(data);
+    if (goldCoins != before) notifyListeners();
   }
 
   /// يجلب الإعلانات من السيرفر (تُفلتر محلياً بالقسم والبحث والموقع).
@@ -2885,9 +2899,9 @@ class HarajState extends ChangeNotifier {
   }
 
   /// يفتح (أو ينشئ) محادثة خاصة مع صديق ويعيد رقمها.
-  Future<String> openDirectChat(String userId) async {
+  Future<String> openDirectChat(String userId, {String? jobId}) async {
     _requireLiveSession();
-    final data = await api.post('/api/chats/direct', {'userId': userId});
+    final data = await api.post('/api/chats/direct', {'userId': userId, if (jobId != null) 'jobId': jobId});
     final chat = data['chat'];
     final id = chat is Map ? chat['id']?.toString() ?? '' : '';
     if (id.isEmpty) throw const ApiException('تعذر فتح المحادثة. حاول مرة أخرى.');
@@ -3912,6 +3926,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int idx = 0;
+  bool _navVisible = true;
   Timer? _poll;
 
   @override
@@ -4035,8 +4050,22 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
             )
-          : pages[idx],
-      bottomNavigationBar: EditableRegion(
+          : NotificationListener<UserScrollNotification>(
+              // «إخفاء الشريط السفلي أثناء التمرير» من الإدارة: يختفي عند النزول ويعود عند الصعود.
+              onNotification: (n) {
+                if (!widget.st.typography.navHideOnScroll || n.metrics.axis != Axis.vertical) return false;
+                final show = n.direction != ScrollDirection.reverse;
+                if (n.direction != ScrollDirection.idle && show != _navVisible) setState(() => _navVisible = show);
+                return false;
+              },
+              child: pages[idx],
+            ),
+      bottomNavigationBar: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        child: !_navVisible && widget.st.typography.navHideOnScroll
+            ? const SizedBox(width: double.infinity)
+            : EditableRegion(
         st: widget.st,
         spec: EditSpecs.bottomNav,
         child: _LuxNavBar(
@@ -4055,6 +4084,7 @@ class _MainShellState extends State<MainShell> {
           _NavItem(Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
               color: const Color(0xFF8B5CF6)),
         ],
+      ),
       ),
       ),
     ));
@@ -4211,9 +4241,9 @@ class _LuxNavTile extends StatelessWidget {
               item.label,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-                color: selected ? c : p.muted,
+                fontSize: 10.5 * TypographySpec.current.factor('nav'),
+                fontWeight: TypographySpec.current.roles['nav']?.weight ?? (selected ? FontWeight.w900 : FontWeight.w600),
+                color: selected ? c : (TypographySpec.current.roles['nav']?.color ?? p.muted),
               ),
             ),
           ),
@@ -4243,7 +4273,7 @@ class _AddNavLabel extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(label,
                 maxLines: 1,
-                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
+                style: TextStyle(fontSize: 10.5 * TypographySpec.current.factor('nav'), fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
           ),
         ),
       ),
@@ -5086,7 +5116,9 @@ class ListingCard extends StatelessWidget {
           ]),
         );
     final place = [item.district, item.gov].where((x) => x.trim().isNotEmpty).join('، ');
-    return Material(
+    return MotionBox(
+      radius: radius,
+      child: Material(
       color: p.card,
       borderRadius: BorderRadius.circular(radius),
       elevation: item.isFeatured ? 3 : 0,
@@ -5248,6 +5280,7 @@ class ListingCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

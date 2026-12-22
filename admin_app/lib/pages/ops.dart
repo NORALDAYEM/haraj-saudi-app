@@ -163,7 +163,7 @@ class _KeysPageState extends State<KeysPage> {
                             Row(children: [
                               Icon(_groupIcons[g['id']] ?? Icons.key_rounded, color: AdminColors.primary),
                               const SizedBox(width: 8),
-                              Text(g['label'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                              Expanded(child: Text(g['label'].toString(), style: const TextStyle(fontWeight: FontWeight.w800))),
                             ]),
                             for (final k in asMapList(g['keys'])) _keyField(k),
                             if (g['id'] == 'storage') ...[
