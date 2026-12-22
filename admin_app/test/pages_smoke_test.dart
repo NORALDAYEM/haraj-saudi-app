@@ -38,8 +38,15 @@ AdminSession _ownerSession() {
 /// يجمع كل أخطاء الرسم أثناء [body] (الأخطاء الحقيقية تُفشل الاختبار، وتجاوز المساحة يُطبع تنبيهاً).
 Future<void> _expectClean(WidgetTester tester, String name, Future<void> Function() body) async {
   final errors = <FlutterErrorDetails>[];
+  final where = <FlutterErrorDetails, String>{};
   final old = FlutterError.onError;
-  FlutterError.onError = errors.add;
+  // مكان الخطأ يُقرأ فوراً (بعد إغلاق الصفحة لا يمكن وصف عناصرها).
+  FlutterError.onError = (d) {
+    errors.add(d);
+    try {
+      where[d] = d.toString().split('\n').where((l) => l.contains('/lib/')).take(2).map((l) => l.trim()).join(' | ');
+    } catch (_) {}
+  };
   try {
     await body();
   } finally {
@@ -51,11 +58,11 @@ Future<void> _expectClean(WidgetTester tester, String name, Future<void> Functio
   }
 
   for (final e in errors.where(benign)) {
-    final where = e.toString().split('\n').where((l) => l.contains('/lib/')).take(2).map((l) => l.trim()).join(' | ');
-    debugPrint('⚠️ $name: ${e.exceptionAsString().split('\n').first} $where');
+    debugPrint('⚠️ $name: ${e.exceptionAsString().split('\n').first} ${where[e] ?? ''}');
   }
   final real = errors.where((e) => !benign(e)).toList();
-  expect(real, isEmpty, reason: '$name:\n${real.map((e) => '${e.exceptionAsString()}\n${e.stack.toString().split('\n').take(12).join('\n')}').join('\n---\n')}');
+  expect(real.map((e) => e.exceptionAsString()).toList(), isEmpty,
+      reason: '$name:\n${real.map((e) => '${where[e] ?? ''}\n${e.stack.toString().split('\n').take(12).join('\n')}').join('\n---\n')}');
 }
 
 void _phone(WidgetTester tester) {

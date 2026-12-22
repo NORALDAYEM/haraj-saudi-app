@@ -640,13 +640,16 @@ class _AdminShellState extends State<AdminShell> {
     final col = g.color ?? Theme.of(context).colorScheme.primary;
     final kids = g.visibleChildren(s);
     final current = NavMemory.pathFrom(g, s);
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 3),
-      decoration: BoxDecoration(
-        color: selected ? col.withValues(alpha: 0.12) : Colors.transparent,
+    // Material (لا حاوية ملونة) حتى تظهر لمسة الضغط على عناصر القائمة.
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+      color: selected ? col.withValues(alpha: 0.12) : Colors.transparent,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AdminTheme.radius * 0.8),
-        border: Border.all(color: selected ? col.withValues(alpha: 0.45) : Colors.transparent),
+        side: BorderSide(color: selected ? col.withValues(alpha: 0.45) : Colors.transparent),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
@@ -683,6 +686,7 @@ class _AdminShellState extends State<AdminShell> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
