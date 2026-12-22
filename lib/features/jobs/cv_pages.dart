@@ -1,12 +1,12 @@
 import 'package:file_picker/file_picker.dart';
 import '../../core/ui_text.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../main.dart';
-import '../address_picker.dart' show showAddressPicker;
+import '../address_picker.dart' show AddressField, showAddressPicker;
 import '../jobs_page.dart' show JobsMeta, jobCategoryIcon;
 import '../requests_pages.dart' show ensureSignedIn;
+import '../shared/uia_widgets.dart';
 import '../ui_kit.dart';
 import '../user_profile_page.dart';
 
@@ -16,7 +16,10 @@ List<String> _strings(Object? raw) => (raw as List? ?? const []).map((e) => e.to
 
 Future<void> openCvFile(BuildContext context, String url) async {
   if (!url.startsWith('https://')) return;
-  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  var ok = false;
+  try {
+    ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  } catch (_) {}
   if (!ok && context.mounted) showAppSnack(context, 'تعذر فتح الملف', error: true);
 }
 
@@ -83,18 +86,15 @@ class _CvLibraryPageState extends State<CvLibraryPage> {
   }
 
   Future<void> _delete(Map cv) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('حذف السيرة؟'),
-        content: Text('ستُحذف «${cv['title']}» نهائياً. الطلبات التي أرسلتها سابقاً تبقى بنسختها.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
-        ],
-      ),
+    final yes = await confirmAction(
+      context,
+      title: 'حذف السيرة؟',
+      body: 'ستُحذف «${cv['title']}» نهائياً. الطلبات التي أرسلتها سابقاً تبقى بنسختها.',
+      ok: 'حذف',
+      cancel: 'تراجع',
+      danger: true,
     );
-    if (yes != true) return;
+    if (!yes) return;
     try {
       await st.api.delete('/api/me/cvs/${Uri.encodeComponent(cv['id'].toString())}');
       if (mounted) showAppSnack(context, 'حُذفت السيرة');
@@ -106,43 +106,26 @@ class _CvLibraryPageState extends State<CvLibraryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    final body = _loading
-        ? const Center(child: CircularProgressIndicator())
-        : _error != null
-            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(_error!, style: TextStyle(color: p.muted)),
-                TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
-              ]))
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+    PopupMenuItem<String> option(String value, IconData icon, String text) => PopupMenuItem(
+          value: value,
+          child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Flexible(child: Text(text))]),
+        );
+    final body = RefreshIndicator(
+      onRefresh: _load,
+      child: _loading
+          ? const StateView.loading(scrollable: true)
+          : _error != null
+              ? StateView.error(_error!, _load, scrollable: true)
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: p.primary.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(14)),
-                      child: Row(children: [
-                        Icon(Icons.info_outline_rounded, color: p.primary, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'احفظ سيرتك مرة واحدة وقدّم بها بضغطة. «الافتراضية» تُرفق تلقائياً، و«العامة» يراها أصحاب العمل في البحث عن موظفين. (${_cvs.length} من $_max)',
-                            style: TextStyle(color: p.ink, fontSize: 12.5, height: 1.45),
-                          ),
-                        ),
-                      ]),
+                    InfoNote(
+                      Icons.info_outline_rounded,
+                      'احفظ سيرتك مرة واحدة وقدّم بها بضغطة. «الافتراضية» تُرفق تلقائياً، و«العامة» يراها أصحاب العمل في البحث عن موظفين. (${_cvs.length} من $_max)',
                     ),
                     const SizedBox(height: 12),
-                    if (_cvs.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 40),
-                        child: Column(children: [
-                          Icon(Icons.description_outlined, size: 56, color: p.muted),
-                          const SizedBox(height: 8),
-                          Text('لم تضف سيرة ذاتية بعد', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
-                        ]),
-                      ),
+                    if (_cvs.isEmpty) const StateView.empty(Icons.description_outlined, 'لم تضف سيرة ذاتية بعد'),
                     for (final c in _cvs) ...[
                       CvCard(
                         cv: c,
@@ -167,25 +150,18 @@ class _CvLibraryPageState extends State<CvLibraryPage> {
                             }
                           },
                           itemBuilder: (_) => [
-                            const PopupMenuItem(value: 'edit', child: ListTile(dense: true, leading: Icon(Icons.edit_rounded), title: Text('تعديل'))),
-                            if (c['isDefault'] != true)
-                              const PopupMenuItem(value: 'default', child: ListTile(dense: true, leading: Icon(Icons.check_circle_outline_rounded), title: Text('اجعلها الافتراضية'))),
+                            option('edit', Icons.edit_rounded, 'تعديل'),
+                            if (c['isDefault'] != true) option('default', Icons.check_circle_outline_rounded, 'اجعلها الافتراضية'),
                             if (st.enableCandidates)
-                              PopupMenuItem(
-                                value: 'public',
-                                child: ListTile(
-                                  dense: true,
-                                  leading: Icon(c['public'] == true ? Icons.visibility_off_rounded : Icons.travel_explore_rounded),
-                                  title: Text(c['public'] == true ? 'إخفاء عن أصحاب العمل' : 'إظهار لأصحاب العمل'),
-                                ),
-                              ),
-                            if ('${c['fileUrl'] ?? ''}'.isNotEmpty)
-                              const PopupMenuItem(value: 'file', child: ListTile(dense: true, leading: Icon(Icons.picture_as_pdf_rounded), title: Text('فتح ملف PDF'))),
-                            const PopupMenuItem(value: 'delete', child: ListTile(dense: true, leading: Icon(Icons.delete_outline_rounded), title: Text('حذف'))),
+                              c['public'] == true
+                                  ? option('public', Icons.visibility_off_rounded, 'إخفاء عن أصحاب العمل')
+                                  : option('public', Icons.travel_explore_rounded, 'إظهار لأصحاب العمل'),
+                            if ('${c['fileUrl'] ?? ''}'.isNotEmpty) option('file', Icons.picture_as_pdf_rounded, 'فتح ملف PDF'),
+                            option('delete', Icons.delete_outline_rounded, 'حذف'),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                     ],
                   ],
                 ),
@@ -221,25 +197,18 @@ class CvCard extends StatelessWidget {
     final city = '${cv['city'] ?? ''}';
     final exp = '${cv['experienceLabel'] ?? ''}';
     final salary = (cv['expectedSalary'] as num?)?.toInt() ?? 0;
-    Widget tag(String t, {Color? c, IconData? icon}) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(color: (c ?? p.primary).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, size: 13, color: c ?? p.primary), const SizedBox(width: 3)],
-            Text(t, style: TextStyle(color: c ?? p.primary, fontSize: 11.5, fontWeight: FontWeight.w700)),
-          ]),
-        );
     return Card(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 4, 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AppAvatar(source: '${cv['photoUrl'] ?? ''}', name: '${cv['fullName'] ?? ''}', radius: 24),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,26 +216,26 @@ class CvCard extends StatelessWidget {
                     Row(children: [
                       Flexible(
                         child: RawText(candidate ? '${cv['fullName']}' : '${cv['title']}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 15)),
+                            maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txCard),
                       ),
                       if (cv['verified'] == true) ...[const SizedBox(width: 4), Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue)],
                     ]),
                     if ('${cv['headline'] ?? ''}'.isNotEmpty)
-                      RawText('${cv['headline']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12.5)),
-                    if (!candidate) RawText('${cv['fullName']}', style: TextStyle(color: p.muted, fontSize: 12)),
-                    const SizedBox(height: 6),
-                    Wrap(spacing: 5, runSpacing: 5, children: [
-                      if (!candidate && cv['isDefault'] == true) tag('الافتراضية', c: p.success, icon: Icons.check_circle_rounded),
-                      if (!candidate && cv['public'] == true) tag('ظاهرة لأصحاب العمل', c: p.gold, icon: Icons.travel_explore_rounded),
-                      if ('${cv['categoryLabel'] ?? ''}'.isNotEmpty) tag('${cv['categoryLabel']}', icon: jobCategoryIcon('${cv['category']}')),
-                      if (exp.isNotEmpty) tag(exp, icon: Icons.timeline_rounded),
-                      if (city.isNotEmpty) tag(city, icon: Icons.place_rounded),
-                      if (salary > 0) tag('$salary ر.س', icon: Icons.payments_rounded),
-                      if ('${cv['fileUrl'] ?? ''}'.isNotEmpty) tag('PDF', c: p.danger, icon: Icons.picture_as_pdf_rounded),
+                      RawText('${cv['headline']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txSub),
+                    if (!candidate) RawText('${cv['fullName']}', style: context.txSub),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      if (!candidate && cv['isDefault'] == true) TagChip('الافتراضية', color: p.success, icon: Icons.check_circle_rounded),
+                      if (!candidate && cv['public'] == true) TagChip('ظاهرة لأصحاب العمل', color: p.gold, icon: Icons.travel_explore_rounded),
+                      if ('${cv['categoryLabel'] ?? ''}'.isNotEmpty) TagChip('${cv['categoryLabel']}', icon: jobCategoryIcon('${cv['category']}')),
+                      if (exp.isNotEmpty) TagChip(exp, icon: Icons.timeline_rounded),
+                      if (city.isNotEmpty) TagChip(city, icon: Icons.place_rounded, raw: true),
+                      if (salary > 0) TagChip('$salary ر.س', icon: Icons.payments_rounded),
+                      if ('${cv['fileUrl'] ?? ''}'.isNotEmpty) TagChip('PDF', color: p.danger, icon: Icons.picture_as_pdf_rounded),
                     ]),
                     if (candidate && skills.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      RawText(skills.take(6).join(' • '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: 12)),
+                      const SizedBox(height: 8),
+                      RawText(skills.take(6).join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txSub),
                     ],
                   ],
                 ),
@@ -333,7 +302,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
       final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf'], withData: true);
       final f = r == null || r.files.isEmpty ? null : r.files.first;
       final bytes = f?.bytes;
-      if (bytes == null) return;
+      if (bytes == null || !mounted) return;
       setState(() => _uploading = true);
       final url = await st.uploadDocument(bytes);
       if (mounted) setState(() => _fileUrl = url);
@@ -347,22 +316,16 @@ class _CvEditorPageState extends State<CvEditorPage> {
 
   Future<void> _pickPhoto() async {
     try {
-      final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 900, imageQuality: 82);
-      if (x == null) return;
+      final bytes = await pickImageBytes(context, document: true);
+      if (bytes == null || bytes.isEmpty || !mounted) return;
       setState(() => _uploading = true);
-      final url = await st.uploadImage(await x.readAsBytes());
+      final url = await st.uploadImage(bytes, contentType: imageMimeOf(bytes));
       if (mounted) setState(() => _photoUrl = url);
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
-  }
-
-  Future<void> _pickCity() async {
-    final a = await showAddressPicker(context, st, title: 'مدينة السكن');
-    if (a == null || !mounted) return;
-    setState(() => _city = a.city.isNotEmpty ? a.city : a.region);
   }
 
   void _addTo(List<String> list, TextEditingController c, int max) {
@@ -377,30 +340,24 @@ class _CvEditorPageState extends State<CvEditorPage> {
         ? const [('degree', 'المؤهل / التخصص'), ('school', 'الجامعة / المعهد'), ('year', 'سنة التخرج')]
         : const [('title', 'المسمى الوظيفي'), ('company', 'جهة العمل'), ('from', 'من (مثال 2021)'), ('to', 'إلى (أو «حالياً»)'), ('description', 'المهام والإنجازات')];
     final ctrls = {for (final f in fields) f.$1: TextEditingController(text: '${item?[f.$1] ?? ''}')};
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(education ? 'مؤهل دراسي' : 'خبرة عملية', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 10),
-            for (final f in fields) ...[
-              TextField(controller: ctrls[f.$1], maxLines: f.$1 == 'description' ? 3 : 1, decoration: InputDecoration(labelText: f.$2)),
-              const SizedBox(height: 8),
-            ],
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
-          ]),
-        ),
+    final ok = await showUiaSheet<bool>(
+      context,
+      builder: (ctx) => SheetBody(
+        title: education ? 'مؤهل دراسي' : 'خبرة عملية',
+        children: [
+          for (final f in fields) ...[
+            TextField(controller: ctrls[f.$1], maxLines: f.$1 == 'description' ? 3 : 1, decoration: InputDecoration(labelText: f.$2)),
+            const SizedBox(height: 12),
+          ],
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+        ],
       ),
     );
     final value = {for (final e in ctrls.entries) e.key: e.value.text.trim()};
     for (final c in ctrls.values) {
       c.dispose();
     }
-    if (ok != true || value.values.every((v) => v.isEmpty)) return;
+    if (ok != true || !mounted || value.values.every((v) => v.isEmpty)) return;
     setState(() {
       if (item == null) {
         list.add(value);
@@ -461,14 +418,6 @@ class _CvEditorPageState extends State<CvEditorPage> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final meta = JobsMeta.instance;
-    Widget section(String t, IconData icon) => Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 8),
-          child: Row(children: [
-            Icon(icon, size: 19, color: p.primary),
-            const SizedBox(width: 6),
-            Text(t, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 15)),
-          ]),
-        );
     Widget chipsInput(List<String> list, TextEditingController c, String hint, int max) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -478,12 +427,12 @@ class _CvEditorPageState extends State<CvEditorPage> {
               onSubmitted: (_) => _addTo(list, c, max),
               decoration: InputDecoration(
                 hintText: hint,
-                suffixIcon: IconButton(icon: const Icon(Icons.add_circle_rounded), onPressed: () => _addTo(list, c, max)),
+                suffixIcon: IconButton(tooltip: 'إضافة', icon: const Icon(Icons.add_circle_rounded), onPressed: () => _addTo(list, c, max)),
               ),
             ),
             if (list.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, children: [
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, children: [
                 for (final s in list) InputChip(label: RawText(s), onDeleted: () => setState(() => list.remove(s))),
               ]),
             ],
@@ -494,16 +443,15 @@ class _CvEditorPageState extends State<CvEditorPage> {
           children: [
             for (final it in list)
               Card(
-                margin: const EdgeInsets.only(bottom: 6),
+                margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  dense: true,
                   leading: Icon(education ? Icons.school_rounded : Icons.work_history_rounded, color: p.primary),
-                  title: RawText(education ? '${it['degree']}' : '${it['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  title: RawText(education ? '${it['degree']}' : '${it['title']}', style: context.txStrong),
                   subtitle: RawText(education
                       ? [it['school'], it['year']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')
                       : [it['company'], [it['from'], it['to']].where((x) => '${x ?? ''}'.isNotEmpty).join(' – ')].where((x) => '$x'.isNotEmpty).join(' • ')),
                   onTap: () => _editItem(list, item: it, education: education),
-                  trailing: IconButton(icon: const Icon(Icons.close_rounded, size: 18), onPressed: () => setState(() => list.remove(it))),
+                  trailing: IconButton(tooltip: 'حذف', icon: const Icon(Icons.close_rounded, size: 20), onPressed: () => setState(() => list.remove(it))),
                 ),
               ),
             OutlinedButton.icon(
@@ -517,84 +465,81 @@ class _CvEditorPageState extends State<CvEditorPage> {
       appBar: AppBar(title: Text(_isNew ? 'سيرة ذاتية جديدة' : 'تعديل السيرة')),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          child: FilledButton.icon(
-            onPressed: _busy || _uploading ? null : _save,
-            icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_rounded),
-            label: const Text('حفظ السيرة'),
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: BusyButton(onPressed: _uploading ? null : _save, busy: _busy, icon: Icons.save_rounded, label: 'حفظ السيرة'),
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           Row(children: [
-            GestureDetector(
-              onTap: _uploading ? null : _pickPhoto,
-              child: Stack(children: [
-                AppAvatar(source: _photoUrl.isNotEmpty ? _photoUrl : st.avatarUrl, name: _name.text, radius: 34),
-                PositionedDirectional(
-                  bottom: 0,
-                  end: 0,
-                  child: CircleAvatar(radius: 12, backgroundColor: p.primary, child: const Icon(Icons.camera_alt_rounded, size: 13, color: Colors.white)),
-                ),
-              ]),
+            Tooltip(
+              message: 'تغيير الصورة',
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _uploading ? null : _pickPhoto,
+                child: Stack(children: [
+                  AppAvatar(source: _photoUrl.isNotEmpty ? _photoUrl : st.avatarUrl, name: _name.text, radius: 32),
+                  PositionedDirectional(
+                    bottom: 0,
+                    end: 0,
+                    child: CircleAvatar(radius: 12, backgroundColor: p.primary, child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white)),
+                  ),
+                ]),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(child: TextField(controller: _title, maxLength: 60, decoration: const InputDecoration(labelText: 'اسم السيرة (لك فقط)', hintText: 'مثال: سيرة المبيعات'))),
           ]),
-          section('البيانات الأساسية', Icons.person_rounded),
+          const SectionTitle('البيانات الأساسية', icon: Icons.person_rounded),
           TextField(controller: _name, maxLength: 80, decoration: const InputDecoration(labelText: 'الاسم الكامل *')),
           TextField(controller: _headline, maxLength: 100, decoration: const InputDecoration(labelText: 'المسمى المهني', hintText: 'مثال: مندوب مبيعات ميداني')),
           const SizedBox(height: 4),
-          InkWell(
-            onTap: _pickCity,
-            borderRadius: BorderRadius.circular(12),
-            child: InputDecorator(
-              decoration: const InputDecoration(labelText: 'مدينة السكن', suffixIcon: Icon(Icons.arrow_drop_down_rounded)),
-              child: Text(_city.isEmpty ? 'اختر من القائمة' : _city, style: TextStyle(color: _city.isEmpty ? p.muted : p.ink)),
-            ),
+          AddressField(
+            st: st,
+            label: 'مدينة السكن',
+            city: _city,
+            onPicked: (a) => setState(() => _city = a.city.isNotEmpty ? a.city : a.region),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(controller: _nationality, maxLength: 40, decoration: const InputDecoration(labelText: 'الجنسية')),
-          section('المجال والخبرة', Icons.work_rounded),
+          const SectionTitle('المجال والخبرة', icon: Icons.work_rounded),
           DropdownButtonFormField<String>(
             initialValue: meta.categories.containsKey(_category) ? _category : 'other',
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'المجال'),
             items: [
               for (final e in meta.categories.entries)
-                DropdownMenuItem(value: e.key, child: Row(children: [Icon(jobCategoryIcon(e.key), size: 18, color: p.primary), const SizedBox(width: 8), Text(e.value)])),
+                DropdownMenuItem(value: e.key, child: Row(children: [Icon(jobCategoryIcon(e.key), size: 18, color: p.primary), const SizedBox(width: 8), Expanded(child: Text(e.value, overflow: TextOverflow.ellipsis))])),
             ],
             onChanged: (v) => setState(() => _category = v ?? 'other'),
           ),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: meta.experience.containsKey(_experience) ? _experience : 'none',
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'الخبرة'),
-                items: [for (final e in meta.experience.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                onChanged: (v) => setState(() => _experience = v ?? 'none'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(width: 96, child: TextField(controller: _years, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سنوات'))),
-          ]),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: meta.experience.containsKey(_experience) ? _experience : 'none',
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'الخبرة'),
+            items: [
+              for (final e in meta.experience.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() => _experience = v ?? 'none'),
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: _years, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد سنوات الخبرة')),
+          const SizedBox(height: 12),
           TextField(controller: _salary, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب المتوقع (ر.س شهرياً)')),
-          section('نبذة عنك', Icons.notes_rounded),
+          const SectionTitle('نبذة عنك', icon: Icons.notes_rounded),
           TextField(controller: _summary, maxLines: 5, maxLength: 1500, decoration: const InputDecoration(hintText: 'عرّف بنفسك وبأهم إنجازاتك ومهاراتك', alignLabelWithHint: true)),
-          section('المهارات', Icons.bolt_rounded),
+          const SectionTitle('المهارات', icon: Icons.bolt_rounded),
           chipsInput(_skills, _skillInput, 'اكتب مهارة واضغط +', 25),
-          section('اللغات', Icons.translate_rounded),
+          const SectionTitle('اللغات', icon: Icons.translate_rounded),
           chipsInput(_langs, _langInput, 'مثال: العربية، الإنجليزية', 10),
-          section('الخبرات العملية', Icons.work_history_rounded),
+          const SectionTitle('الخبرات العملية', icon: Icons.work_history_rounded),
           itemsList(_work, false),
-          section('التعليم', Icons.school_rounded),
+          const SectionTitle('التعليم', icon: Icons.school_rounded),
           itemsList(_edu, true),
-          section('ملف السيرة (PDF)', Icons.picture_as_pdf_rounded),
+          const SectionTitle('ملف السيرة (PDF)', icon: Icons.picture_as_pdf_rounded),
           if (_fileUrl.isNotEmpty)
             Card(
               child: ListTile(
@@ -602,15 +547,15 @@ class _CvEditorPageState extends State<CvEditorPage> {
                 title: const Text('ملف السيرة مرفوع'),
                 subtitle: const Text('يراه صاحب العمل عند تقديمك'),
                 onTap: () => openCvFile(context, _fileUrl),
-                trailing: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _fileUrl = '')),
+                trailing: IconButton(tooltip: 'إزالة الملف', icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _fileUrl = '')),
               ),
             ),
           OutlinedButton.icon(
             onPressed: _uploading ? null : _pickPdf,
-            icon: _uploading ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.upload_file_rounded),
-            label: Text(_fileUrl.isEmpty ? 'رفع ملف PDF (حتى 5 ميجا)' : 'استبدال الملف'),
+            icon: const Icon(Icons.upload_file_rounded),
+            label: Text(_uploading ? 'جاري الرفع...' : _fileUrl.isEmpty ? 'رفع ملف PDF (حتى 5 ميجا)' : 'استبدال الملف'),
           ),
-          section('الظهور', Icons.tune_rounded),
+          const SectionTitle('الظهور', icon: Icons.tune_rounded),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _isDefault,
@@ -643,59 +588,53 @@ class _CvEditorPageState extends State<CvEditorPage> {
 
 /// يعيد: null عند الإلغاء، '' للتقديم بلا سيرة، أو معرف السيرة.
 Future<String?> pickCvForApply(BuildContext context, HarajState st) async {
-  List<Map<String, dynamic>> cvs;
+  final List<Map<String, dynamic>> cvs;
   try {
     cvs = _maps((await st.api.get('/api/me/cvs'))['cvs']);
-  } catch (_) {
-    cvs = const [];
+  } catch (e) {
+    // لا نعرض «لا توجد سيرة» لمن لديه سيرة وتعذر تحميلها.
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+    return null;
   }
   if (!context.mounted) return null;
   var chosen = cvs.where((c) => c['isDefault'] == true).map((c) => '${c['id']}').firstOrNull ?? (cvs.isEmpty ? '' : '${cvs.first['id']}');
-  return showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  return showUiaSheet<String>(
+    context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('أرفق سيرتك الذاتية', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 8),
-            if (cvs.isEmpty)
-              Text('لا توجد لديك سيرة محفوظة. أنشئ واحدة لتقدم بها بسرعة في كل مرة.', style: TextStyle(color: ctx.palette.muted)),
-            for (final c in cvs)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                onTap: () => set(() => chosen = '${c['id']}'),
-                leading: Icon(chosen == '${c['id']}' ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: ctx.palette.primary),
-                title: RawText('${c['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: RawText([c['headline'], if ('${c['fileUrl'] ?? ''}'.isNotEmpty) 'مع ملف PDF'].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
-              ),
-            ListTile(
+      builder: (ctx, set) {
+        Widget option(String id, Widget title, [Widget? subtitle]) => ListTile(
               contentPadding: EdgeInsets.zero,
-              onTap: () => set(() => chosen = ''),
-              leading: Icon(chosen == '' ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: ctx.palette.primary),
-              title: const Text('بدون سيرة (النبذة فقط)'),
-            ),
-            const SizedBox(height: 6),
-            Row(children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final saved = await Navigator.push<bool>(ctx, stateRoute(st, () => CvEditorPage(st)));
-                    if (saved == true && ctx.mounted) Navigator.pop(ctx, '__reload__');
-                  },
-                  icon: const Icon(Icons.note_add_rounded),
-                  label: const Text('سيرة جديدة'),
-                ),
+              onTap: () => set(() => chosen = id),
+              leading: Icon(chosen == id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: ctx.palette.primary),
+              title: title,
+              subtitle: subtitle,
+            );
+        return SheetBody(
+          title: 'أرفق سيرتك الذاتية',
+          subtitle: cvs.isEmpty ? 'لا توجد لديك سيرة محفوظة. أنشئ واحدة لتقدم بها بسرعة في كل مرة.' : null,
+          children: [
+            for (final c in cvs)
+              option(
+                '${c['id']}',
+                RawText('${c['title']}', style: ctx.txStrong),
+                RawText([c['headline'], if ('${c['fileUrl'] ?? ''}'.isNotEmpty) uiText('مع ملف PDF')].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
               ),
-              const SizedBox(width: 10),
-              Expanded(child: FilledButton(onPressed: () => Navigator.pop(ctx, chosen), child: const Text('متابعة'))),
+            option('', const Text('بدون سيرة (النبذة فقط)')),
+            const SizedBox(height: 8),
+            EvenGrid(columns: 2, children: [
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final saved = await Navigator.push<bool>(ctx, stateRoute(st, () => CvEditorPage(st)));
+                  if (saved == true && ctx.mounted) Navigator.pop(ctx, '__reload__');
+                },
+                icon: const Icon(Icons.note_add_rounded),
+                label: const Text('سيرة جديدة'),
+              ),
+              FilledButton(onPressed: () => Navigator.pop(ctx, chosen), child: const Text('متابعة')),
             ]),
-          ]),
-        ),
-      ),
+          ],
+        );
+      },
     ),
   ).then<String?>((v) => v == '__reload__' && context.mounted ? pickCvForApply(context, st) : Future<String?>.value(v));
 }
@@ -715,6 +654,8 @@ class _CandidatesViewState extends State<CandidatesView> {
   final _q = TextEditingController();
   List<Map<String, dynamic>> _list = const [];
   int _total = 0;
+  int _page = 0;
+  bool _more = false;
   bool _loading = true;
   String? _error;
   String _cat = '';
@@ -736,8 +677,10 @@ class _CandidatesViewState extends State<CandidatesView> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool next = false}) async {
+    if (next && _loading) return;
     final seq = ++_seq;
+    final page = next ? _page + 1 : 0;
     setState(() {
       _loading = true;
       _error = null;
@@ -748,11 +691,16 @@ class _CandidatesViewState extends State<CandidatesView> {
         if (_cat.isNotEmpty) 'category': _cat,
         if (_exp.isNotEmpty) 'experience': _exp,
         if (_city.isNotEmpty) 'city': _city,
+        if (page > 0) 'page': '$page',
       };
       final d = await st.api.get(Uri(path: '/api/candidates', queryParameters: qs.isEmpty ? null : qs).toString());
       if (!mounted || seq != _seq) return;
       setState(() {
-        _list = _maps(d['candidates']);
+        final list = _maps(d['candidates']);
+        final seen = {for (final c in _list) c['id']};
+        _list = next ? [..._list, ...list.where((c) => !seen.contains(c['id']))] : list;
+        _page = page;
+        _more = d['hasMore'] == true;
         _total = (d['total'] as num?)?.toInt() ?? _list.length;
       });
     } catch (e) {
@@ -771,21 +719,31 @@ class _CandidatesViewState extends State<CandidatesView> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final meta = JobsMeta.instance;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
           TextField(
             controller: _q,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _load(),
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: 'ابحث بالمهارة أو المسمى أو الاسم',
-              prefixIcon: const Icon(Icons.person_search_rounded),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _q.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'مسح البحث',
+                      onPressed: () {
+                        _q.clear();
+                        _load();
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
             ),
           ),
           const SizedBox(height: 8),
@@ -793,10 +751,10 @@ class _CandidatesViewState extends State<CandidatesView> {
             scrollDirection: Axis.horizontal,
             child: Row(children: [
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 6),
-                child: FilterChip(
-                  avatar: const Icon(Icons.place_rounded, size: 16),
-                  label: Text(_city.isEmpty ? 'كل المدن' : _city),
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: PickChip(
+                  icon: Icons.place_rounded,
+                  label: _city.isEmpty ? 'كل المدن' : _city,
                   selected: _city.isNotEmpty,
                   onSelected: (v) {
                     if (v) {
@@ -809,7 +767,7 @@ class _CandidatesViewState extends State<CandidatesView> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 6),
+                padding: const EdgeInsetsDirectional.only(end: 8),
                 child: PopupMenuButton<String>(
                   position: PopupMenuPosition.under,
                   onSelected: (v) {
@@ -819,7 +777,7 @@ class _CandidatesViewState extends State<CandidatesView> {
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: '', child: Text('كل المجالات')),
                     for (final e in meta.categories.entries)
-                      PopupMenuItem(value: e.key, child: Row(children: [Icon(jobCategoryIcon(e.key), size: 18), const SizedBox(width: 8), Text(e.value)])),
+                      PopupMenuItem(value: e.key, child: Row(children: [Icon(jobCategoryIcon(e.key), size: 18), const SizedBox(width: 8), Flexible(child: Text(e.value))])),
                   ],
                   child: Chip(
                     avatar: Icon(_cat.isEmpty ? Icons.category_rounded : jobCategoryIcon(_cat), size: 16),
@@ -829,9 +787,9 @@ class _CandidatesViewState extends State<CandidatesView> {
               ),
               for (final e in meta.experience.entries)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: ChoiceChip(
-                    label: Text(e.value),
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: PickChip(
+                    label: e.value,
                     selected: _exp == e.key,
                     onSelected: (v) {
                       setState(() => _exp = v ? e.key : '');
@@ -841,29 +799,16 @@ class _CandidatesViewState extends State<CandidatesView> {
                 ),
             ]),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           if (!_loading && _error == null)
-            Text('$_total مرشح', style: TextStyle(color: p.muted, fontSize: 12, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
+            Text('$_total مرشح', style: context.txSub),
+          const SizedBox(height: 8),
           if (_loading && _list.isEmpty)
-            const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
-          else if (_error != null && _list.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(30),
-              child: Column(children: [
-                Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-                TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
-              ]),
-            )
+            const StateView.loading()
+          else if (_error != null)
+            StateView.error(_error!, _load)
           else if (_list.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Column(children: [
-                Icon(Icons.person_search_rounded, size: 56, color: p.muted),
-                const SizedBox(height: 8),
-                Text('لا يوجد مرشحون مطابقون حالياً', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
-              ]),
-            )
+            const StateView.empty(Icons.person_search_rounded, 'لا يوجد مرشحون مطابقون حالياً')
           else
             for (final c in _list) ...[
               CvCard(
@@ -871,8 +816,13 @@ class _CandidatesViewState extends State<CandidatesView> {
                 candidate: true,
                 onTap: () => Navigator.push(context, stateRoute(st, () => CandidateDetailPage(st, id: '${c['id']}'))),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
             ],
+          if (_more && _error == null)
+            OutlinedButton(
+              onPressed: _loading ? null : () => _load(next: true),
+              child: Text(_loading ? 'جاري التحميل...' : 'عرض المزيد (${_list.length} من $_total)'),
+            ),
         ],
       ),
     );
@@ -891,18 +841,20 @@ class CvDetailsView extends StatelessWidget {
     final langs = _strings(cv['languages']);
     final edu = _maps(cv['education']);
     final work = _maps(cv['jobsHistory']);
-    Widget section(String t, IconData icon, Widget child) => Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(icon, size: 18, color: p.primary),
-              const SizedBox(width: 6),
-              Text(t, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-            ]),
-            const SizedBox(height: 6),
-            child,
-          ]),
-        );
+    Widget section(String t, IconData icon, Widget child) =>
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SectionTitle(t, icon: icon), child]);
+    // سطر في الخبرات أو التعليم.
+    Widget entry(String title, List<Object?> lines) {
+      final text = lines.where((x) => '${x ?? ''}'.isNotEmpty).join('\n');
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          RawText(title, style: context.txStrong),
+          if (text.isNotEmpty) RawText(text, style: context.txSub),
+        ]),
+      );
+    }
+
     final facts = <(IconData, String)>[
       if ('${cv['categoryLabel'] ?? ''}'.isNotEmpty) (jobCategoryIcon('${cv['category']}'), '${cv['categoryLabel']}'),
       if ('${cv['experienceLabel'] ?? ''}'.isNotEmpty) (Icons.timeline_rounded, '${cv['experienceLabel']}${((cv['years'] as num?) ?? 0) > 0 ? ' (${cv['years']} سنة)' : ''}'),
@@ -915,37 +867,22 @@ class CvDetailsView extends StatelessWidget {
       children: [
         if (facts.isNotEmpty)
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final f in facts)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(10), border: Border.all(color: p.border)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(f.$1, size: 15, color: p.primary),
-                  const SizedBox(width: 5),
-                  Text(f.$2, style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w700)),
-                ]),
-              ),
+            for (final f in facts) TagChip(f.$2, icon: f.$1, ink: p.ink, raw: true),
           ]),
         if ('${cv['summary'] ?? ''}'.isNotEmpty)
-          section('نبذة', Icons.notes_rounded, RawText('${cv['summary']}', style: TextStyle(color: p.ink, height: 1.5))),
+          section('نبذة', Icons.notes_rounded, RawText('${cv['summary']}', style: context.txBody)),
         if (skills.isNotEmpty)
-          section('المهارات', Icons.bolt_rounded, Wrap(spacing: 6, runSpacing: 6, children: [for (final s in skills) Chip(label: RawText(s), visualDensity: VisualDensity.compact)])),
+          section('المهارات', Icons.bolt_rounded, Wrap(spacing: 8, runSpacing: 8, children: [for (final s in skills) TagChip(s, ink: p.ink, raw: true)])),
         if (work.isNotEmpty)
           section(
             'الخبرات العملية',
             Icons.work_history_rounded,
             Column(children: [
               for (final w in work)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: Icon(Icons.circle, size: 10, color: p.primary),
-                  title: Text('${w['title']}${'${w['company'] ?? ''}'.isNotEmpty ? ' — ${w['company']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: RawText([
-                    [w['from'], w['to']].where((x) => '${x ?? ''}'.isNotEmpty).join(' – '),
-                    w['description'],
-                  ].where((x) => '${x ?? ''}'.isNotEmpty).join('\n')),
-                ),
+                entry('${w['title']}${'${w['company'] ?? ''}'.isNotEmpty ? ' — ${w['company']}' : ''}', [
+                  [w['from'], w['to']].where((x) => '${x ?? ''}'.isNotEmpty).join(' – '),
+                  w['description'],
+                ]),
             ]),
           ),
         if (edu.isNotEmpty)
@@ -953,19 +890,12 @@ class CvDetailsView extends StatelessWidget {
             'التعليم',
             Icons.school_rounded,
             Column(children: [
-              for (final e in edu)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: Icon(Icons.circle, size: 10, color: p.primary),
-                  title: RawText('${e['degree']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: RawText([e['school'], e['year']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
-                ),
+              for (final e in edu) entry('${e['degree']}', [e['school'], e['year']]),
             ]),
           ),
-        if (langs.isNotEmpty) section('اللغات', Icons.translate_rounded, Text(langs.join('، '), style: TextStyle(color: p.ink))),
+        if (langs.isNotEmpty) section('اللغات', Icons.translate_rounded, RawText(langs.join('، '), style: context.txBody)),
         if ('${cv['fileUrl'] ?? ''}'.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: () => openCvFile(context, '${cv['fileUrl']}'),
             icon: Icon(Icons.picture_as_pdf_rounded, color: p.danger),
@@ -1000,6 +930,7 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
   }
 
   Future<void> _load() async {
+    if (_error != null) setState(() => _error = null);
     try {
       final d = await st.api.get('/api/candidates/${Uri.encodeComponent(widget.id)}');
       if (mounted) setState(() => _c = d['candidate'] is Map ? Map<String, dynamic>.from(d['candidate'] as Map) : null);
@@ -1011,38 +942,41 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
   Future<void> _invite() async {
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
-    List<Map<String, dynamic>> jobs = const [];
+    setState(() => _busy = true);
+    final List<Map<String, dynamic>> jobs;
     try {
-      jobs = _maps((await st.api.get('/api/me/jobs'))['jobs']).where((j) => j['status'] == 'active').toList();
-    } catch (_) {}
+      jobs = _maps((await st.api.get('/api/me/jobs'))['jobs']).where((j) => j['status'] == 'active' && j['kind'] != 'seeker').toList();
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (!mounted) return;
     var jobId = jobs.isEmpty ? '' : '${jobs.first['id']}';
     final note = TextEditingController();
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('دعوة ${_c?['fullName']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: jobId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'للتقديم على'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('تواصل عام (بدون وظيفة محددة)')),
-                for (final j in jobs) DropdownMenuItem(value: '${j['id']}', child: RawText('${j['title']}', overflow: TextOverflow.ellipsis)),
-              ],
-              onChanged: (v) => set(() => jobId = v ?? ''),
-            ),
-            const SizedBox(height: 10),
-            TextField(controller: note, maxLength: 300, maxLines: 3, decoration: const InputDecoration(labelText: 'رسالة قصيرة (اختياري)')),
-            FilledButton.icon(onPressed: () => Navigator.pop(ctx, true), icon: const Icon(Icons.send_rounded), label: const Text('إرسال الدعوة')),
-          ]),
-        ),
+    final ok = await showUiaSheet<bool>(
+      context,
+      builder: (ctx) => SheetBody(
+        title: 'دعوة للتقديم',
+        children: [
+          RawText('${_c?['fullName']}', style: ctx.txStrong),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: jobId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'للتقديم على'),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('تواصل عام (بدون وظيفة محددة)', overflow: TextOverflow.ellipsis)),
+              for (final j in jobs) DropdownMenuItem(value: '${j['id']}', child: RawText('${j['title']}', overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => jobId = v ?? '',
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: note, maxLength: 300, maxLines: 3, decoration: const InputDecoration(labelText: 'رسالة قصيرة (اختياري)')),
+          const SizedBox(height: 8),
+          FilledButton.icon(onPressed: () => Navigator.pop(ctx, true), icon: const Icon(Icons.send_rounded), label: const Text('إرسال الدعوة')),
+        ],
       ),
     );
     final text = note.text.trim();
@@ -1064,56 +998,52 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
     final p = context.palette;
     final c = _c;
     final phone = '${c?['phone'] ?? ''}';
+    // صاحب السيرة لا يدعو نفسه.
+    final mine = c != null && c['userId'] == st.verifiedUserId;
     return Scaffold(
       appBar: AppBar(title: const Text('السيرة الذاتية')),
-      bottomNavigationBar: c == null
+      bottomNavigationBar: c == null || mine
           ? null
           : SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: Row(children: [
                   if (phone.isNotEmpty) ...[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
-                        icon: const Icon(Icons.call_rounded),
-                        label: const Text('اتصال'),
-                      ),
+                    IconButton.filledTonal(
+                      tooltip: 'اتصال',
+                      onPressed: () => contactPhone(context, phone),
+                      icon: const Icon(Icons.call_rounded),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                   ],
                   Expanded(
-                    flex: 2,
-                    child: FilledButton.icon(
-                      onPressed: _busy ? null : _invite,
-                      icon: const Icon(Icons.mark_email_unread_rounded),
-                      label: const Text('دعوة للتقديم'),
-                    ),
+                    child: BusyButton(onPressed: _invite, busy: _busy, icon: Icons.mark_email_unread_rounded, label: 'دعوة للتقديم'),
                   ),
                 ]),
               ),
             ),
       body: c == null
-          ? Center(child: _error != null ? Text(_error!, style: TextStyle(color: p.muted)) : const CircularProgressIndicator())
+          ? (_error != null ? StateView.error(_error!, _load) : const StateView.loading())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 Row(children: [
-                  GestureDetector(
+                  InkWell(
+                    customBorder: const CircleBorder(),
                     onTap: () => Navigator.push(
                       context,
                       stateRoute(st, () => UserProfilePage(st, userId: '${c['userId']}', name: '${c['fullName']}', avatar: '${c['photoUrl'] ?? ''}')),
                     ),
-                    child: AppAvatar(source: '${c['photoUrl'] ?? ''}', name: '${c['fullName']}', radius: 34),
+                    child: AppAvatar(source: '${c['photoUrl'] ?? ''}', name: '${c['fullName']}', radius: 32),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Flexible(child: RawText('${c['fullName']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink))),
+                        Flexible(child: RawText('${c['fullName']}', style: context.txTitle)),
                         if (c['verified'] == true) ...[const SizedBox(width: 4), Icon(Icons.verified_rounded, size: 18, color: p.verifiedBlue)],
                       ]),
-                      if ('${c['headline'] ?? ''}'.isNotEmpty) RawText('${c['headline']}', style: TextStyle(color: p.muted)),
+                      if ('${c['headline'] ?? ''}'.isNotEmpty) RawText('${c['headline']}', style: context.txSub),
                     ]),
                   ),
                 ]),
