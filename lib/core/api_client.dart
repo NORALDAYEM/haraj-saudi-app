@@ -155,10 +155,11 @@ class ApiClient {
       );
     }
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    HttpClientRequest? req;
     try {
-      final req = await client.openUrl(method, uri).timeout(timeout);
+      req = await _client.openUrl(method, uri).timeout(timeout);
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       if (appKey.isNotEmpty) req.headers.set('x-app-key', appKey);
       if (userToken.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $userToken');
@@ -206,6 +207,7 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } on TimeoutException {
+      req?.abort();
       throw const ApiException(
         'الاتصال بطيء. تحقق من الإنترنت وحاول مجدداً.',
         code: ApiErrorCodes.timeout,
@@ -225,10 +227,14 @@ class ApiClient {
         'انقطع الاتصال. حاول مرة أخرى.',
         code: ApiErrorCodes.offline,
       );
-    } finally {
-      client.close(force: true);
     }
   }
+
+  /// اتصال واحد يُعاد استخدامه: بدون مصافحة TLS جديدة لكل طلب (أسرع على شبكات الجوال).
+  static final HttpClient _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 12)
+    ..idleTimeout = const Duration(seconds: 30)
+    ..autoUncompress = true;
 
   static String _messageFor(
       int status, String? code, Map<String, dynamic> data) {

@@ -604,7 +604,7 @@ class PopupPreview extends StatelessWidget {
         case 'image':
           return '${style['iconUrl'] ?? ''}'.isEmpty
               ? Icon(Icons.image_rounded, color: accent, size: 32)
-              : ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network('${style['iconUrl']}', width: 44, height: 44, fit: BoxFit.cover));
+              : ClipRRect(borderRadius: BorderRadius.circular(10), child: NetImage('${style['iconUrl']}', width: 44, height: 44));
         case 'none':
           return const SizedBox.shrink();
         default:
@@ -620,7 +620,7 @@ class PopupPreview extends StatelessWidget {
         if ('${style['imageUrl'] ?? ''}'.isNotEmpty && layout != 'toast' && layout != 'banner')
           ClipRRect(
             borderRadius: BorderRadius.circular(r * 0.6),
-            child: Image.network('${style['imageUrl']}', height: 70, width: double.infinity, fit: style['imageFit'] == 'contain' ? BoxFit.contain : BoxFit.cover),
+            child: NetImage('${style['imageUrl']}', height: 70, width: double.infinity, fit: style['imageFit'] == 'contain' ? BoxFit.contain : BoxFit.cover),
           ),
         Row(children: [
           icon(),

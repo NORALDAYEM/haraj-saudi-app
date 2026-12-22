@@ -274,8 +274,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(10),
-                        child: Image.network(u, width: 74, height: 74, fit: BoxFit.cover,
-                            errorBuilder: (context, error, stack) => const SizedBox(width: 74, child: Icon(Icons.broken_image_outlined))),
+                        child: NetImage(u, width: 74, height: 74, error: const SizedBox(width: 74, child: Icon(Icons.broken_image_outlined))),
                       ),
                     ),
                   ),

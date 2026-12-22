@@ -654,7 +654,7 @@ class _AppearanceFormState extends State<_AppearanceForm> {
               fit: StackFit.expand,
               children: [
                 if (_bg == 'image' && url.startsWith('https://'))
-                  Image.network(url, fit: BoxFit.cover, errorBuilder: (context, error, stack) => const SizedBox())
+                  NetImage(url, error: const SizedBox())
                 else if (_bg == 'plain')
                   ColoredBox(color: _mode == 'dark' ? const Color(0xFF0B1120) : const Color(0xFFF3F6F5))
                 else
@@ -1179,8 +1179,7 @@ class _ContentFormState extends State<_ContentForm> {
                     icon: _cats[i].iconUrl.startsWith('https://')
                         ? ClipRRect(
                             borderRadius: BorderRadius.circular(_shape == 'circle' ? 20 : _shape == 'square' ? 3 : 8),
-                            child: Image.network(_cats[i].iconUrl, width: 30, height: 30, fit: BoxFit.cover,
-                                errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
+                            child: NetImage(_cats[i].iconUrl, width: 30, height: 30, error: const Icon(Icons.broken_image_outlined)),
                           )
                         : Icon(_icons[_cats[i].icon], color: AdminColors.primary),
                     onSelected: (v) async {
@@ -1538,9 +1537,7 @@ class _ImageFieldState extends State<_ImageField> {
               ),
               clipBehavior: Clip.antiAlias,
               child: url.startsWith('https://')
-                  ? Image.network(url,
-                      fit: widget.square ? BoxFit.contain : BoxFit.cover,
-                      errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined))
+                  ? NetImage(url, fit: widget.square ? BoxFit.contain : BoxFit.cover, error: const Icon(Icons.broken_image_outlined))
                   : const Icon(Icons.add_photo_alternate_outlined, color: AdminColors.muted),
             ),
             const SizedBox(width: 10),

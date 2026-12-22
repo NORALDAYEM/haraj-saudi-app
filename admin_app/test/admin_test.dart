@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_admin/api.dart';
+import 'package:haraj_admin/nav.dart';
 import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
 
@@ -52,5 +54,15 @@ void main() {
     expect(const AdminApiException('x', status: 401, code: 'UNAUTHORIZED').isSessionExpired, isTrue);
     expect(const AdminApiException('x', status: 401, code: 'BAD_CREDENTIALS').isSessionExpired, isFalse);
     expect(adminError(Exception('boom')), contains('خطأ'));
+  });
+
+  test('server connection page: admin app only, hidden in the staff portal', () {
+    const node = AdminNode('server', 'الاتصال بالسيرفر', Icons.dns_rounded, permission: '#app');
+    const owner = AdminProfile(username: 'Admin', role: 'owner', roleLabel: 'المالك', permissions: []);
+    final app = AdminSession(defaultBaseUrl: 'https://example.com')..profile = owner;
+    final staff = AdminSession(staffPortal: true)..profile = owner;
+    expect(node.visibleFor(app), isTrue);
+    expect(node.visibleFor(staff), isFalse);
+    expect(app.defaultBaseUrl, 'https://example.com');
   });
 }

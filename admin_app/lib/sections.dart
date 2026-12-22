@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'nav.dart';
 import 'pages/admins.dart';
 import 'pages/badges.dart';
+import 'pages/connection.dart';
 import 'pages/commerce.dart';
 import 'pages/control.dart';
 import 'pages/dashboard.dart';
@@ -97,10 +98,12 @@ final List<AdminNode> adminTree = [
   const AdminNode('me', 'حسابي', Icons.account_circle_rounded, color: Color(0xFF94A3B8), children: [
     AdminNode('account', 'ملفي الشخصي', Icons.person_rounded, page: _account),
     AdminNode('theme', 'ثيم الإدارة', Icons.format_paint_rounded, page: _theme),
+    AdminNode('server', 'الاتصال بالسيرفر', Icons.dns_rounded, permission: '#app', page: _server),
   ]),
 ];
 
 Widget _dashboard(AdminSession s) => DashboardPage(session: s);
+Widget _server(AdminSession s) => ServerConnectionPage(session: s);
 Widget _stats(AdminSession s) => StatsPage(session: s);
 Widget _users(AdminSession s) => UsersPage(session: s);
 Widget _names(AdminSession s) => NameRequestsPage(session: s);

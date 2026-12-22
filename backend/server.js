@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -199,9 +200,43 @@ app.use(
 
 app.use(express.json({ limit: '32kb' }));
 
+// ضغط ردود JSON الكبيرة (gzip) لتسريع التطبيقين على شبكات الجوال. بدون مكتبات إضافية.
+app.use((req, res, next) => {
+  if (!/\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))) return next();
+  const sendJson = res.json.bind(res);
+  res.json = (obj) => {
+    if (res.headersSent || res.getHeader('Content-Encoding')) return sendJson(obj);
+    let body;
+    try {
+      body = JSON.stringify(obj);
+    } catch (_) {
+      return sendJson(obj);
+    }
+    if (typeof body !== 'string' || body.length < 2048) return sendJson(obj);
+    const gz = zlib.gzipSync(body, { level: 4 });
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.vary('Accept-Encoding');
+    res.setHeader('Content-Length', gz.length);
+    return res.end(gz);
+  };
+  next();
+});
+
+/// الطلبات الموثّقة تُحسب لكل جلسة لا لكل عنوان IP: شبكات الجوال تشارك عنواناً واحداً بين مستخدمين كثيرين،
+/// وتطبيق الإدارة يحدّث صفحاته دورياً، فالحد القديم (120 طلباً لكل IP) كان يوقف التطبيقين معاً.
+function sessionKey(req) {
+  const m = /^Bearer\s+(\S{20,})$/i.exec(String(req.headers.authorization || ''));
+  return m ? 's:' + crypto.createHash('sha256').update(m[1]).digest('hex').slice(0, 32) : '';
+}
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 120,
+  max: (req) => {
+    if (!sessionKey(req)) return 900;
+    return req.path.startsWith('/admin/') ? 3000 : 1500;
+  },
+  keyGenerator: (req) => sessionKey(req) || `ip:${req.ip}`,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests. Please try again later.', code: 'RATE_LIMITED' },

@@ -428,7 +428,7 @@ class _BrandingEditorState extends State<_BrandingEditor> {
               height: 110,
               decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(_v['adaptive'] == false ? 22 : 55), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 16)]),
               clipBehavior: Clip.antiAlias,
-              child: icon.isEmpty ? const Icon(Icons.apps_rounded, size: 52, color: Colors.black26) : Padding(padding: const EdgeInsets.all(14), child: Image.network(icon, fit: BoxFit.contain)),
+              child: icon.isEmpty ? const Icon(Icons.apps_rounded, size: 52, color: Colors.black26) : Padding(padding: const EdgeInsets.all(14), child: NetImage(icon, fit: BoxFit.contain)),
             ),
             const SizedBox(height: 8),
             Text(_name.text.isEmpty ? 'اسم التطبيق' : _name.text, style: const TextStyle(fontWeight: FontWeight.w800)),

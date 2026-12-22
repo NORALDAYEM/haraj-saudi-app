@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -110,7 +111,20 @@ class AdminColors {
   static const Color muted = Color(0xFF94A3B8);
 }
 
+ThemeData? _themeCache;
+int _themeCacheKey = -1;
+
+/// الثيم يُبنى مرة واحدة لكل تغيير (بناؤه مكلف)، لا مع كل إعادة رسم.
 ThemeData buildAdminTheme() {
+  final key = Object.hash(AdminTheme.version.value, AdminTheme.accent.value.toARGB32(), AdminTheme.tone, AdminTheme.radius,
+      AdminTheme.density, AdminTheme.cardStyle);
+  final cached = _themeCache;
+  if (cached != null && key == _themeCacheKey) return cached;
+  _themeCacheKey = key;
+  return _themeCache = _buildAdminTheme();
+}
+
+ThemeData _buildAdminTheme() {
   final accent = AdminTheme.accent.value;
   final (_, bg, surface, card, borderC) = AdminTheme.palette;
   final r = AdminTheme.radius;
@@ -401,6 +415,10 @@ class LoaderState extends State<Loader> {
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = true;
+  bool _slow = false;
+  bool _inFlight = false;
+  String _sig = '';
+  Timer? _slowTimer;
 
   @override
   void initState() {
@@ -408,20 +426,51 @@ class LoaderState extends State<Loader> {
     reload();
   }
 
-  Future<void> reload() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
+
+  /// [silent]: تحديث دوري بالخلفية بدون مؤشر تحميل، ولا يعيد الرسم إن لم تتغير البيانات.
+  Future<void> reload({bool silent = false}) async {
+    if (_inFlight && silent) return;
+    _inFlight = true;
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+      _slowTimer?.cancel();
+      _slowTimer = Timer(const Duration(seconds: 5), () {
+        if (mounted && _loading) setState(() => _slow = true);
+      });
+    }
     try {
       final d = await widget.session.guard(widget.load);
       if (!mounted) return;
-      setState(() => _data = d);
+      String sig;
+      try {
+        sig = jsonEncode(d);
+      } catch (_) {
+        sig = '${DateTime.now().microsecondsSinceEpoch}';
+      }
+      if (sig != _sig || _data == null) {
+        _sig = sig;
+        setState(() => _data = d);
+      }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = adminError(e));
+      if (!silent || _data == null) setState(() => _error = adminError(e));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      _inFlight = false;
+      _slowTimer?.cancel();
+      if (mounted && (_loading || _slow)) {
+        setState(() {
+          _loading = false;
+          _slow = false;
+        });
+      }
     }
   }
 
@@ -429,7 +478,21 @@ class LoaderState extends State<Loader> {
   Widget build(BuildContext context) {
     final data = _data;
     if (data == null) {
-      if (_loading) return const Center(child: CircularProgressIndicator());
+      if (_loading) {
+        return Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const CircularProgressIndicator(),
+            if (_slow) ...[
+              const SizedBox(height: 14),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 32),
+                child: Text('السيرفر يستيقظ الآن (الخطة المجانية تنام عند عدم الاستخدام)... قد يستغرق حتى دقيقة.',
+                    textAlign: TextAlign.center, style: TextStyle(color: AdminColors.muted)),
+              ),
+            ],
+          ]),
+        );
+      }
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -573,14 +636,19 @@ class EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        const SizedBox(height: 80),
+    // صفحة كاملة: قابلة للسحب للتحديث. داخل قائمة أخرى: عمود عادي (القائمة داخل قائمة تكسر الرسم).
+    return LayoutBuilder(builder: (context, c) {
+      final full = c.maxHeight.isFinite;
+      final children = [
+        SizedBox(height: full ? 80 : 24),
         Icon(icon, size: 52, color: AdminColors.muted),
         const SizedBox(height: 10),
         Text(text, textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted)),
-      ],
-    );
+        if (!full) const SizedBox(height: 16),
+      ];
+      if (full) return ListView(physics: const AlwaysScrollableScrollPhysics(), children: children);
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    });
   }
 }
 
@@ -766,8 +834,50 @@ class AdminAvatar extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: url.startsWith('https://')
-          ? Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(letter, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: radius * 0.8))))
+          ? NetImage(url, width: radius * 2, height: radius * 2, error: Center(child: Text(letter, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: radius * 0.8))))
           : Center(child: Text(letter, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: radius * 0.8))),
     );
+  }
+}
+
+/// صورة من الشبكة تُفك بحجم عرضها فقط (لا بدقتها الأصلية): أخف على الذاكرة وأسرع بكثير في القوائم والشبكات.
+class NetImage extends StatelessWidget {
+  final String url;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Widget? error;
+  final Map<String, String>? headers;
+  const NetImage(this.url, {super.key, this.width, this.height, this.fit = BoxFit.cover, this.error, this.headers});
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    Widget img(double? box) {
+      // «تغطية» قد تكبّر الصورة لتملأ المربع، فنفكها بدقة أعلى قليلاً.
+      final px = ((box ?? 400) * dpr * (fit == BoxFit.cover ? 1.8 : 1.2)).round().clamp(48, 1600);
+      return Image.network(
+        url,
+        width: width,
+        height: height,
+        fit: fit,
+        headers: headers,
+        cacheWidth: px,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, __, ___) => error ?? const Center(child: Icon(Icons.broken_image_rounded, color: AdminColors.muted)),
+      );
+    }
+
+    final w = width != null && width!.isFinite ? width : null;
+    final h = height != null && height!.isFinite ? height : null;
+    if (w != null) return img(h != null && h > w ? h : w);
+    if (h != null) return img(h);
+    return LayoutBuilder(builder: (context, c) {
+      final bw = c.maxWidth.isFinite ? c.maxWidth : null;
+      final bh = c.maxHeight.isFinite ? c.maxHeight : null;
+      final box = bw == null ? bh : (bh != null && bh > bw ? bh : bw);
+      return img(box);
+    });
   }
 }
