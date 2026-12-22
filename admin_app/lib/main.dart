@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
+import 'control_kit.dart';
 import 'nav.dart';
 import 'pages/storage.dart' show pickMedia;
 import 'sections.dart';
@@ -51,6 +52,7 @@ Future<String?> _askAdminPassword(String? error) async {
               errorText: error,
               prefixIcon: const Icon(Icons.password_rounded),
               suffixIcon: IconButton(
+                tooltip: hide ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
                 icon: Icon(hide ? Icons.visibility_rounded : Icons.visibility_off_rounded),
                 onPressed: () => set(() => hide = !hide),
               ),
@@ -377,6 +379,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                                   labelText: _setup ? 'كلمة المرور الجديدة' : 'كلمة المرور',
                                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                                   suffixIcon: IconButton(
+                                    tooltip: 'إظهار أو إخفاء كلمة المرور',
                                     icon: Icon(_hide
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined),
@@ -459,6 +462,7 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   String _groupId = '';
+  final _scaffold = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
@@ -467,9 +471,16 @@ class _AdminShellState extends State<AdminShell> {
     widget.session.refreshProfile().catchError((Object _) {});
   }
 
-  void _open(List<AdminNode> path) {
-    NavMemory.select(path);
+  /// كل انتقال يمر من هنا: لا ينتقل إن اختار المستخدم البقاء لحفظ تغييراته.
+  Future<void> _open(List<AdminNode> path) async {
+    _scaffold.currentState?.closeDrawer();
+    if (!await NavMemory.select(path) || !mounted) return;
     setState(() => _groupId = path.first.id);
+  }
+
+  Future<void> _logout() async {
+    if (!await confirm(context, 'تسجيل الخروج', 'الخروج من تطبيق الإدارة؟', ok: 'خروج')) return;
+    if (await UnsavedGuard.canLeave()) await widget.session.logout();
   }
 
   Future<void> _search(List<AdminNode> groups) async {
@@ -529,7 +540,7 @@ class _AdminShellState extends State<AdminShell> {
             title: const Text('تسجيل الخروج', style: TextStyle(color: AdminColors.danger)),
             onTap: () async {
               Navigator.pop(ctx);
-              if (await confirm(context, 'تسجيل الخروج', 'الخروج من تطبيق الإدارة؟', ok: 'خروج')) await s.logout();
+              await _logout();
             },
           ),
         ]),
@@ -596,7 +607,7 @@ class _AdminShellState extends State<AdminShell> {
                   builder: (context, _, __) => ListView(
                     padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
                     children: [
-                      for (final g in groups) _drawerGroup(g, g.id == group.id, wide),
+                      for (final g in groups) _drawerGroup(g, g.id == group.id),
                     ],
                   ),
                 ),
@@ -629,13 +640,18 @@ class _AdminShellState extends State<AdminShell> {
             ]),
           );
         }
-        return Scaffold(appBar: appBar, drawer: drawer, body: body);
+        return Scaffold(key: _scaffold, appBar: appBar, drawer: drawer, body: body);
       },
     );
   }
 
+  /// فتح قسم رئيسي من القائمة (تبقى القائمة مفتوحة لاختيار فرعه).
+  Future<void> _switchGroup(AdminNode g) async {
+    if (await UnsavedGuard.canLeave() && mounted) setState(() => _groupId = g.id);
+  }
+
   /// قسم رئيسي في القائمة: أيقونة ملونة وعدد الأقسام الفرعية، ويتوسع ليعرض فروعه.
-  Widget _drawerGroup(AdminNode g, bool selected, bool wide) {
+  Widget _drawerGroup(AdminNode g, bool selected) {
     final s = widget.session;
     final col = g.color ?? Theme.of(context).colorScheme.primary;
     final kids = g.visibleChildren(s);
@@ -669,20 +685,16 @@ class _AdminShellState extends State<AdminShell> {
           title: Text(g.title, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: selected ? col : AdminColors.ink)),
           subtitle: Text('${kids.length} أقسام', style: const TextStyle(color: AdminColors.muted, fontSize: 11)),
           onExpansionChanged: (open) {
-            if (open && !selected) setState(() => _groupId = g.id);
+            if (open && !selected) _switchGroup(g);
           },
           children: [
             for (final k in kids)
               ListTile(
                 dense: true,
-                visualDensity: VisualDensity.compact,
                 leading: Icon(k.icon, size: 18, color: current.contains(k) ? col : AdminColors.muted),
                 title: Text(k.title, style: TextStyle(fontWeight: current.contains(k) ? FontWeight.w900 : FontWeight.w600, color: current.contains(k) ? col : AdminColors.ink)),
                 trailing: k.isLeaf ? null : Text('${k.visibleChildren(s).length}', style: const TextStyle(color: AdminColors.muted, fontSize: 11)),
-                onTap: () {
-                  _open([g, k]);
-                  if (!wide) Navigator.of(context).maybePop();
-                },
+                onTap: () => _open([g, k]),
               ),
           ],
         ),

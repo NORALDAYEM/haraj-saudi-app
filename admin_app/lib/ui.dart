@@ -201,7 +201,7 @@ ThemeData _buildAdminTheme() {
       style: FilledButton.styleFrom(
         backgroundColor: accent,
         foregroundColor: Colors.white,
-        minimumSize: Size(64, compact ? 40 : 46),
+        minimumSize: const Size(64, 48),
         padding: EdgeInsets.symmetric(horizontal: 18, vertical: compact ? 10 : 13),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.78)),
         textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w800),
@@ -211,7 +211,7 @@ ThemeData _buildAdminTheme() {
       style: OutlinedButton.styleFrom(
         foregroundColor: AdminColors.ink,
         side: BorderSide(color: borderC),
-        minimumSize: Size(64, compact ? 40 : 46),
+        minimumSize: const Size(64, 48),
         padding: EdgeInsets.symmetric(horizontal: 18, vertical: compact ? 10 : 13),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.78)),
         textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
@@ -526,12 +526,97 @@ class LoaderState extends State<Loader> {
   }
 }
 
+/// رقم جوال: يُعرض من اليسار لليمين دائماً حتى داخل نص عربي (وإلا تنعكس علامة + والأرقام).
+class PhoneText extends StatelessWidget {
+  final Object? phone;
+  final TextStyle? style;
+  final bool selectable;
+  const PhoneText(this.phone, {super.key, this.style, this.selectable = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = '${phone ?? ''}'.trim();
+    if (p.isEmpty) return Text('بدون رقم', style: style);
+    return selectable
+        ? SelectableText(p, textDirection: TextDirection.ltr, style: style)
+        : Text(p, textDirection: TextDirection.ltr, style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
+  }
+}
+
+/// يعزل نصاً لاتينياً (رقم، معرّف) داخل جملة عربية حتى لا ينعكس ترتيبه.
+String ltr(Object? v) {
+  final s = '${v ?? ''}'.trim();
+  return s.isEmpty ? '' : '\u2066$s\u2069';
+}
+
+/// زر عملية: يتعطل أثناء التنفيذ فلا يُرسل الطلب مرتين بالضغط المزدوج.
+class ActionButton extends StatefulWidget {
+  final String label;
+  final IconData? icon;
+  final Future<void> Function()? onPressed;
+  final bool outlined;
+  final bool danger;
+  final Color? color;
+  const ActionButton({super.key, required this.label, required this.onPressed, this.icon, this.outlined = false, this.danger = false, this.color});
+
+  @override
+  State<ActionButton> createState() => _ActionButtonState();
+}
+
+class _ActionButtonState extends State<ActionButton> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onPressed!();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tap = _busy || widget.onPressed == null ? null : _run;
+    final c = widget.danger ? AdminColors.danger : widget.color;
+    final icon = _busy
+        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+        : (widget.icon == null ? null : Icon(widget.icon));
+    final label = Text(widget.label);
+    if (widget.outlined) {
+      return OutlinedButton.icon(style: c == null ? null : OutlinedButton.styleFrom(foregroundColor: c), onPressed: tap, icon: icon, label: label);
+    }
+    return FilledButton.icon(style: c == null ? null : FilledButton.styleFrom(backgroundColor: c), onPressed: tap, icon: icon, label: label);
+  }
+}
+
+/// حالة خطأ واضحة مع إعادة المحاولة (لا تظهر كأنها «لا نتائج»).
+class ErrorView extends StatelessWidget {
+  final String text;
+  final VoidCallback onRetry;
+  const ErrorView(this.text, {super.key, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off_rounded, size: 40, color: AdminColors.danger),
+          const SizedBox(height: 8),
+          Text(text, textAlign: TextAlign.center),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh_rounded), label: const Text('إعادة المحاولة')),
+        ]),
+      );
+}
+
 class StatTile extends StatelessWidget {
   final String label;
   final String value;
   final IconData icon;
   final Color color;
   final String? hint;
+  final VoidCallback? onTap;
 
   const StatTile({
     super.key,
@@ -540,10 +625,22 @@ class StatTile extends StatelessWidget {
     required this.icon,
     this.color = AdminColors.primary,
     this.hint,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (onTap == null) return _box();
+    return Semantics(
+      button: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(borderRadius: BorderRadius.circular(14), onTap: onTap, child: _box()),
+      ),
+    );
+  }
+
+  Widget _box() {
     // مربع تقرير صغير ومرتب: أيقونة ملونة + الرقم، والعنوان تحته.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -702,6 +799,7 @@ class _UserPickerFieldState extends State<UserPickerField> {
   List<Map<String, dynamic>> _results = const [];
   Map<String, dynamic>? _selected;
   bool _loading = false;
+  String? _error;
   int _seq = 0;
 
   @override
@@ -719,14 +817,17 @@ class _UserPickerFieldState extends State<UserPickerField> {
 
   Future<void> _search(String q) async {
     final mine = ++_seq;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final d = await widget.session.guard(
-          () => widget.session.api.get('/api/admin/users?limit=30&q=${Uri.encodeQueryComponent(q.trim())}'));
+          () => widget.session.api.get('/api/admin/users/lookup?q=${Uri.encodeQueryComponent(q.trim())}'));
       if (!mounted || mine != _seq) return;
       setState(() => _results = asMapList(d['users']));
-    } catch (_) {
-      if (mounted && mine == _seq) setState(() => _results = const []);
+    } catch (e) {
+      if (mounted && mine == _seq) setState(() => _error = adminError(e));
     } finally {
       if (mounted && mine == _seq) setState(() => _loading = false);
     }
@@ -742,7 +843,7 @@ class _UserPickerFieldState extends State<UserPickerField> {
           leading: const Icon(Icons.person_pin_rounded, color: AdminColors.primary),
           title: Text((sel['name'] ?? '').toString().isEmpty ? 'بدون اسم' : sel['name'].toString(),
               style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text('${sel['phone'] ?? ''}', textDirection: TextDirection.ltr, textAlign: TextAlign.end),
+          subtitle: Align(alignment: AlignmentDirectional.centerStart, child: PhoneText(sel['phone'])),
           trailing: IconButton(
             tooltip: 'تغيير',
             icon: const Icon(Icons.close_rounded),
@@ -779,10 +880,12 @@ class _UserPickerFieldState extends State<UserPickerField> {
         ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 260),
           child: Card(
-            child: _results.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(14),
-                    child: Text('لا توجد نتائج', textAlign: TextAlign.center, style: TextStyle(color: AdminColors.muted)),
+            child: _error != null
+                ? SingleChildScrollView(child: ErrorView(_error!, onRetry: () => _search(_ctrl.text)))
+                : _results.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(_loading ? 'جاري البحث...' : 'لا توجد نتائج', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted)),
                   )
                 : ListView.separated(
                     shrinkWrap: true,
@@ -793,15 +896,9 @@ class _UserPickerFieldState extends State<UserPickerField> {
                       final u = _results[i];
                       return ListTile(
                         dense: true,
-                        leading: CircleAvatar(
-                          radius: 16,
-                          backgroundColor: AdminColors.surface,
-                          child: Text(((u['name'] ?? '?').toString().trim().isEmpty ? '?' : u['name'].toString().trim()[0]),
-                              style: const TextStyle(fontWeight: FontWeight.w800)),
-                        ),
+                        leading: AdminAvatar(url: '${u['avatarUrl'] ?? ''}', name: '${u['name'] ?? ''}', radius: 17),
                         title: Text((u['name'] ?? '').toString().isEmpty ? 'بدون اسم' : u['name'].toString()),
-                        subtitle: Text('${u['phone'] ?? ''}  •  الرصيد ${u['balance'] ?? 0}', textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.end),
+                        subtitle: Align(alignment: AlignmentDirectional.centerStart, child: PhoneText(u['phone'])),
                         trailing: u['banned'] == true ? const Icon(Icons.block_rounded, color: AdminColors.danger, size: 18) : null,
                         onTap: () {
                           setState(() => _selected = u);

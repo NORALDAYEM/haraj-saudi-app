@@ -8,7 +8,9 @@ class AdminApiException implements Exception {
   final String message;
   final int? status;
   final String? code;
-  const AdminApiException(this.message, {this.status, this.code});
+  /// رد السيرفر الكامل (مثل المفتاح المرفوض أو الحد المستهلك).
+  final Map<String, dynamic> data;
+  const AdminApiException(this.message, {this.status, this.code, this.data = const {}});
 
   bool get isSessionExpired => status == 401 && code != 'BAD_CREDENTIALS';
 
@@ -78,7 +80,7 @@ class AdminApi {
     final data = await _decode(text);
     if (status < 200 || status >= 300) {
       final code = data['code']?.toString();
-      throw AdminApiException(_message(status, code, data), status: status, code: code);
+      throw AdminApiException(_message(status, code, data), status: status, code: code, data: data);
     }
     return data;
   }
@@ -220,7 +222,22 @@ class AdminApi {
       case 'SETUP_DONE':
         return 'تم إنشاء حساب المالك مسبقاً. سجّل الدخول.';
       case 'FORBIDDEN':
-        return 'ليست لديك صلاحية لهذه العملية.';
+        return data['key'] == null
+            ? 'ليست لديك صلاحية لهذه العملية.'
+            : 'ليست لديك صلاحية لتعديل الخيار (${data['key']}).';
+      case 'INVALID_CONTROL':
+        {
+          final e = _detail(data);
+          return RegExp(r'[\u0600-\u06FF]').hasMatch(e) ? e : 'قيمة غير صحيحة في الخيار (${data['key'] ?? ''}).';
+        }
+      case 'CONTROL_CONFLICT':
+        return 'عدّل مسؤول آخر الإعدادات قبلك. حُدّثت القيم وبقيت تغييراتك كما هي، راجعها ثم احفظ.';
+      case 'REAUTH_REQUIRED':
+        return 'هذه العملية تحتاج تأكيد كلمة مرورك.';
+      case 'ROLE_IN_USE':
+        return 'لا يمكن حذف دور يحمله مسؤولون أو مشرفون. انقلهم لدور آخر أولاً.';
+      case 'GRANT_LIMIT':
+        return 'تجاوزت حد العملات المسموح لك: الحد ${data['limit'] ?? '-'}، والمستخدم منه ${data['used'] ?? 0}.';
       case 'UNAUTHORIZED':
         return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
       case 'WEAK_PASSWORD':
