@@ -577,6 +577,8 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
     }
     const customId = `coins_${pkg.coins}|user_${userId}`;
+    // PayPal لا يدعم الريال كعملة دفع، فالمبلغ يُحصّل بالدولار ويظهر سعره بالريال في اسم المنتج.
+    const sarPrice = Number(pkg.sar || Number(pkg.amount) * SAR_PER_USD).toFixed(2);
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
@@ -591,19 +593,36 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
         purchase_units: [
           {
             custom_id: customId,
-            description: `شحن ${pkg.coins} عملة في تطبيق حراج السعودية`,
+            description: `شحن ${pkg.coins} عملة في تطبيق حراج السعودية (${sarPrice} ر.س)`,
             amount: {
               currency_code: 'USD',
               value: pkg.amount,
+              breakdown: { item_total: { currency_code: 'USD', value: pkg.amount } },
             },
+            items: [
+              {
+                name: `${pkg.coins} عملة ذهبية — ${sarPrice} ر.س`,
+                quantity: '1',
+                category: 'DIGITAL_GOODS',
+                unit_amount: { currency_code: 'USD', value: pkg.amount },
+              },
+            ],
           },
         ],
-        application_context: {
-          brand_name: 'حراج السعودية',
-          locale: 'ar-SA',
-          user_action: 'PAY_NOW',
-          return_url: `${baseUrl}/paypal/return`,
-          cancel_url: `${baseUrl}/paypal/cancel`,
+        // صفحة الدفع: تفتح مباشرة على إدخال البطاقة (فيزا/ماستركارد) بدل تسجيل الدخول لـ PayPal،
+        // مع بقاء خيار الدفع بحساب PayPal. (تتحكم بها الإدارة: paypalCardFirst)
+        payment_source: {
+          paypal: {
+            experience_context: {
+              brand_name: 'حراج السعودية',
+              locale: 'ar-SA',
+              user_action: 'PAY_NOW',
+              shipping_preference: 'NO_SHIPPING',
+              landing_page: store.appConfig.paypalCardFirst === false ? 'NO_PREFERENCE' : 'GUEST_CHECKOUT',
+              return_url: `${baseUrl}/paypal/return`,
+              cancel_url: `${baseUrl}/paypal/cancel`,
+            },
+          },
         },
       }),
     });
@@ -618,7 +637,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     }
 
     const approveLink = Array.isArray(data.links)
-      ? data.links.find((l) => l.rel === 'approve')
+      ? data.links.find((l) => l.rel === 'payer-action') || data.links.find((l) => l.rel === 'approve')
       : null;
 
     if (!approveLink || !approveLink.href) {
@@ -646,12 +665,230 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       coins: pkg.coins,
       amount: pkg.amount,
       currency: 'USD',
+      sar: Number(sarPrice),
       userId,
     });
   } catch (err) {
     return sendError(res, err, 'Unable to create payment order.');
   }
 });
+
+/**
+ * يؤكد طلب PayPal (Capture) ويضيف العملات مرة واحدة فقط. يُستدعى من التطبيق، ومن صفحة العودة
+ * بعد الدفع مباشرة، ومن إشعار PayPal (Webhook)، فتظهر العملات تلقائياً دون ضغط أي زر.
+ */
+// أسباب رفض الدفع بالعربي (من رد PayPal أو رمز رد البنك على البطاقة).
+const DECLINE_ISSUES = {
+  INSTRUMENT_DECLINED: 'رفض البنك البطاقة. تأكد من صحة بياناتها ورصيدها أو استخدم بطاقة أخرى.',
+  CARD_EXPIRED: 'البطاقة منتهية الصلاحية. استخدم بطاقة أخرى.',
+  TRANSACTION_REFUSED: 'رُفضت العملية من PayPal. جرّب بطاقة أخرى.',
+  PAYER_CANNOT_PAY: 'تعذّر الدفع بهذه البطاقة أو الحساب. جرّب وسيلة أخرى.',
+  PAYER_ACCOUNT_RESTRICTED: 'حساب PayPal المستخدم مقيد. جرّب بطاقة أخرى.',
+  MAX_NUMBER_OF_PAYMENT_ATTEMPTS_EXCEEDED: 'تجاوزت عدد محاولات الدفع المسموحة. حاول لاحقاً.',
+  DUPLICATE_INVOICE_ID: 'هذه العملية مكررة.',
+};
+const DECLINE_CODES = {
+  5120: 'رصيد البطاقة غير كافٍ لإتمام العملية.',
+  5400: 'البطاقة منتهية الصلاحية.',
+  5110: 'رمز التحقق (CVV) غير صحيح.',
+  '00N7': 'رمز التحقق (CVV) غير صحيح.',
+  1330: 'رقم البطاقة غير صحيح.',
+  5180: 'البطاقة غير صالحة أو غير مفعّلة للشراء عبر الإنترنت.',
+  5650: 'البنك يطلب تحققاً إضافياً للبطاقة. أعد المحاولة وأكمل التحقق.',
+  9500: 'رفض البنك العملية للاشتباه بها. تواصل مع البنك.',
+  9520: 'البطاقة مُبلّغ عن فقدانها أو سرقتها.',
+  '0500': 'رفض البنك العملية. تواصل مع البنك أو جرّب بطاقة أخرى.',
+  5100: 'رفض البنك العملية. تواصل مع البنك أو جرّب بطاقة أخرى.',
+};
+function declineReasonOf(captureObj) {
+  const pr = (captureObj && captureObj.processor_response) || {};
+  if (pr.cvv_code === 'N') return DECLINE_CODES['00N7'];
+  return DECLINE_CODES[String(pr.response_code || '')] || 'رفض البنك عملية الدفع. تأكد من بيانات البطاقة ورصيدها أو جرّب بطاقة أخرى.';
+}
+function markOrderFailed(orderId, status, reason) {
+  if (store.orders[orderId]) {
+    store.orders[orderId].status = status;
+    store.orders[orderId].failReason = reason;
+    store.orders[orderId].updatedAt = new Date().toISOString();
+    saveStore(store);
+  }
+}
+
+const capturesInFlight = new Map();
+function captureAndCredit(orderId) {
+  // طلبان متزامنان لنفس الطلب (صفحة العودة والتطبيق معاً) يشتركان في نفس العملية.
+  if (capturesInFlight.has(orderId)) return capturesInFlight.get(orderId);
+  const p = captureAndCreditOnce(orderId).finally(() => capturesInFlight.delete(orderId));
+  capturesInFlight.set(orderId, p);
+  return p;
+}
+
+async function captureAndCreditOnce(orderId) {
+  const reply = (status, body) => ({ status, body });
+  if (store.capturedOrders[orderId]) {
+    const existing = store.capturedOrders[orderId];
+    return reply(409, {
+      error: 'Order already captured and credited.',
+      code: 'ALREADY_CAPTURED',
+      alreadyCaptured: true,
+      orderId,
+      coins: existing.coins,
+      userId: existing.userId,
+    });
+  }
+
+  const orderMeta = store.orders[orderId] || null;
+
+  const token = await getAccessToken();
+  const captureRes = await paypalFetch(
+    `${paypalBaseUrl()}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    }
+  );
+
+  const data = await readJsonSafe(captureRes);
+  if (!captureRes.ok) {
+    console.error('PayPal capture-order rejected with status:', captureRes.status);
+    const issue =
+      Array.isArray(data.details) && data.details[0] && data.details[0].issue
+        ? String(data.details[0].issue)
+        : '';
+    if (issue === 'ORDER_NOT_APPROVED' || issue === 'PAYER_ACTION_REQUIRED') {
+      return reply(400, {
+        error: 'The buyer has not approved this payment yet.',
+        code: 'ORDER_NOT_APPROVED',
+      });
+    }
+    if (issue === 'ORDER_ALREADY_CAPTURED') {
+      return reply(409, {
+        error: 'Order already captured.',
+        code: 'ALREADY_CAPTURED',
+        alreadyCaptured: true,
+      });
+    }
+    if (DECLINE_ISSUES[issue]) {
+      markOrderFailed(orderId, 'DECLINED', DECLINE_ISSUES[issue]);
+      return reply(402, { error: DECLINE_ISSUES[issue], code: 'PAYMENT_DECLINED', reason: DECLINE_ISSUES[issue] });
+    }
+    if (captureRes.status === 404) {
+      return reply(404, { error: 'PayPal order not found.', code: 'ORDER_NOT_FOUND' });
+    }
+    return reply(502, {
+      error: 'Failed to capture PayPal order.',
+      code: 'PAYPAL_CAPTURE_FAILED',
+    });
+  }
+
+  if (data.status !== 'COMPLETED') {
+    return reply(400, {
+      error: 'Payment order is not completed.',
+      code: 'ORDER_NOT_APPROVED',
+      status: data.status,
+    });
+  }
+
+  const captureObj =
+    data.purchase_units &&
+    data.purchase_units[0] &&
+    data.purchase_units[0].payments &&
+    data.purchase_units[0].payments.captures &&
+    data.purchase_units[0].payments.captures[0];
+
+  if (captureObj && captureObj.status === 'DECLINED') {
+    const reason = declineReasonOf(captureObj);
+    markOrderFailed(orderId, 'DECLINED', reason);
+    return reply(402, { error: reason, code: 'PAYMENT_DECLINED', reason });
+  }
+  if (captureObj && captureObj.status === 'PENDING' && store.orders[orderId]) {
+    // قيد مراجعة PayPal: تُضاف العملات تلقائياً عند اعتمادها (إشعار PAYMENT.CAPTURE.COMPLETED).
+    store.orders[orderId].status = 'PENDING';
+    saveStore(store);
+  }
+  if (!captureObj || captureObj.status !== 'COMPLETED') {
+    return reply(400, {
+      error: 'Payment capture is not completed.',
+      code: 'CAPTURE_PENDING',
+    });
+  }
+
+  const capturedAmount = captureObj.amount && sanitizeAmount(captureObj.amount.value);
+  const capturedCurrency = String(
+    (captureObj.amount && captureObj.amount.currency_code) || ''
+  ).toUpperCase();
+
+  if (capturedCurrency !== 'USD' || !capturedAmount) {
+    return reply(400, {
+      error: 'Invalid captured currency or amount.',
+    });
+  }
+
+  const parsedCustom = parseCustomId(captureObj.custom_id);
+  let coins = orderMeta ? orderMeta.coins : parsedCustom.coins;
+  const userId = orderMeta ? orderMeta.userId : parsedCustom.userId;
+
+  if (orderMeta) {
+    if (orderMeta.currency !== capturedCurrency || orderMeta.amount !== capturedAmount) {
+      return reply(400, {
+        error: 'Captured amount or currency does not match the original order.',
+      });
+    }
+  } else {
+    const pkg = store.packages[coins];
+    if (!pkg || pkg.amount !== capturedAmount || pkg.currency !== capturedCurrency) {
+      return reply(400, {
+        error: 'Unable to match captured payment to a valid coin package.',
+      });
+    }
+  }
+
+  const capturedRecord = {
+    orderId,
+    captureId: captureObj.id || null,
+    userId,
+    coins,
+    amount: capturedAmount,
+    currency: capturedCurrency,
+    status: 'COMPLETED',
+    capturedAt: new Date().toISOString(),
+  };
+
+  store.capturedOrders[orderId] = capturedRecord;
+  if (store.orders[orderId]) {
+    store.orders[orderId].status = 'COMPLETED';
+  }
+  adminApi.notify({
+    title: `تم شحن ${coins} عملة في رصيدك`,
+    body: 'شكراً لك، تمت عملية الدفع عبر PayPal بنجاح.',
+    audience: userId,
+    kind: 'wallet',
+    ref: orderId,
+  });
+  recordGrant({
+    type: 'CREDIT',
+    source: 'capture-order',
+    orderId,
+    captureId: capturedRecord.captureId,
+    userId,
+    coins,
+  });
+  saveStore(store);
+
+  return reply(200, {
+    ok: true,
+    status: 'COMPLETED',
+    orderId,
+    captureId: capturedRecord.captureId,
+    userId,
+    coins,
+    amount: capturedAmount,
+    currency: capturedCurrency,
+  });
+}
 
 app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
   try {
@@ -667,155 +904,8 @@ app.post('/api/paypal/capture-order', requireAppKey, async (req, res) => {
       return res.status(400).json({ error: 'A valid orderId is required.', code: 'INVALID_ORDER_ID' });
     }
 
-    if (store.capturedOrders[orderId]) {
-      const existing = store.capturedOrders[orderId];
-      return res.status(409).json({
-        error: 'Order already captured and credited.',
-        code: 'ALREADY_CAPTURED',
-        alreadyCaptured: true,
-        orderId,
-        coins: existing.coins,
-        userId: existing.userId,
-      });
-    }
-
-    const orderMeta = store.orders[orderId] || null;
-
-    const token = await getAccessToken();
-    const captureRes = await paypalFetch(
-      `${paypalBaseUrl()}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      }
-    );
-
-    const data = await readJsonSafe(captureRes);
-    if (!captureRes.ok) {
-      console.error('PayPal capture-order rejected with status:', captureRes.status);
-      const issue =
-        Array.isArray(data.details) && data.details[0] && data.details[0].issue
-          ? String(data.details[0].issue)
-          : '';
-      if (issue === 'ORDER_NOT_APPROVED' || issue === 'PAYER_ACTION_REQUIRED') {
-        return res.status(400).json({
-          error: 'The buyer has not approved this payment yet.',
-          code: 'ORDER_NOT_APPROVED',
-        });
-      }
-      if (issue === 'ORDER_ALREADY_CAPTURED') {
-        return res.status(409).json({
-          error: 'Order already captured.',
-          code: 'ALREADY_CAPTURED',
-          alreadyCaptured: true,
-        });
-      }
-      if (captureRes.status === 404) {
-        return res.status(404).json({ error: 'PayPal order not found.', code: 'ORDER_NOT_FOUND' });
-      }
-      return res.status(502).json({
-        error: 'Failed to capture PayPal order.',
-        code: 'PAYPAL_CAPTURE_FAILED',
-      });
-    }
-
-    if (data.status !== 'COMPLETED') {
-      return res.status(400).json({
-        error: 'Payment order is not completed.',
-        code: 'ORDER_NOT_APPROVED',
-        status: data.status,
-      });
-    }
-
-    const captureObj =
-      data.purchase_units &&
-      data.purchase_units[0] &&
-      data.purchase_units[0].payments &&
-      data.purchase_units[0].payments.captures &&
-      data.purchase_units[0].payments.captures[0];
-
-    if (!captureObj || captureObj.status !== 'COMPLETED') {
-      return res.status(400).json({
-        error: 'Payment capture is not completed.',
-        code: 'CAPTURE_PENDING',
-      });
-    }
-
-    const capturedAmount = captureObj.amount && sanitizeAmount(captureObj.amount.value);
-    const capturedCurrency = String(
-      (captureObj.amount && captureObj.amount.currency_code) || ''
-    ).toUpperCase();
-
-    if (capturedCurrency !== 'USD' || !capturedAmount) {
-      return res.status(400).json({
-        error: 'Invalid captured currency or amount.',
-      });
-    }
-
-    const parsedCustom = parseCustomId(captureObj.custom_id);
-    let coins = orderMeta ? orderMeta.coins : parsedCustom.coins;
-    const userId = orderMeta ? orderMeta.userId : parsedCustom.userId;
-
-    if (orderMeta) {
-      if (orderMeta.currency !== capturedCurrency || orderMeta.amount !== capturedAmount) {
-        return res.status(400).json({
-          error: 'Captured amount or currency does not match the original order.',
-        });
-      }
-    } else {
-      const pkg = store.packages[coins];
-      if (!pkg || pkg.amount !== capturedAmount || pkg.currency !== capturedCurrency) {
-        return res.status(400).json({
-          error: 'Unable to match captured payment to a valid coin package.',
-        });
-      }
-    }
-
-    const capturedRecord = {
-      orderId,
-      captureId: captureObj.id || null,
-      userId,
-      coins,
-      amount: capturedAmount,
-      currency: capturedCurrency,
-      status: 'COMPLETED',
-      capturedAt: new Date().toISOString(),
-    };
-
-    store.capturedOrders[orderId] = capturedRecord;
-    if (store.orders[orderId]) {
-      store.orders[orderId].status = 'COMPLETED';
-    }
-    adminApi.notify({
-      title: `تم شحن ${coins} عملة في رصيدك`,
-      body: 'شكراً لك، تمت عملية الدفع عبر PayPal بنجاح.',
-      audience: userId,
-      kind: 'wallet',
-      ref: orderId,
-    });
-    recordGrant({
-      type: 'CREDIT',
-      source: 'capture-order',
-      orderId,
-      captureId: capturedRecord.captureId,
-      userId,
-      coins,
-    });
-    saveStore(store);
-
-    return res.json({
-      ok: true,
-      status: 'COMPLETED',
-      orderId,
-      captureId: capturedRecord.captureId,
-      userId,
-      coins,
-      amount: capturedAmount,
-      currency: capturedCurrency,
-    });
+    const r = await captureAndCredit(orderId);
+    return res.status(r.status).json(r.body);
   } catch (err) {
     return sendError(res, err, 'Unable to capture payment order.');
   }
@@ -843,8 +933,13 @@ app.post('/api/paypal/webhook', async (req, res) => {
     const captureId = resource.id || null;
     const parsedCustom = parseCustomId(resource.custom_id);
 
-    if (eventType === 'PAYMENT.CAPTURE.COMPLETED') {
-      if (relatedOrderId && !store.capturedOrders[relatedOrderId]) {
+    if (eventType === 'CHECKOUT.ORDER.APPROVED') {
+      // وافق المشتري على الدفع: نؤكده فوراً فتُضاف العملات حتى لو لم يرجع للتطبيق.
+      if (resource.id && store.orders[resource.id] && !store.capturedOrders[resource.id]) {
+        await captureAndCredit(String(resource.id)).catch((e) => console.warn('auto capture failed:', e && e.message));
+      }
+    } else if (eventType === 'PAYMENT.CAPTURE.COMPLETED') {
+      if (relatedOrderId && !store.capturedOrders[relatedOrderId] && !capturesInFlight.has(relatedOrderId)) {
         const orderMeta = store.orders[relatedOrderId] || null;
         const amount = resource.amount && sanitizeAmount(resource.amount.value);
         const currency = String((resource.amount && resource.amount.currency_code) || '').toUpperCase();
@@ -1487,52 +1582,121 @@ app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
   return res.json({ ok: true, verified: true, phone: e164, country, userId, token, name: user.name || '', hasPassword: true });
 });
 
-app.get('/paypal/return', (req, res) => {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.send(`<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>تمت الموافقة على الدفع</title>
-  <style>
-    body { font-family: Tahoma, Arial, sans-serif; background: #f3f6f8; text-align: center; padding: 48px 20px; color: #1f2937; }
-    .card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 32px 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
-    h1 { color: #15803d; font-size: 22px; margin-bottom: 12px; }
-    p { line-height: 1.7; font-size: 15px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h1>تمت الموافقة على عملية الدفع</h1>
-    <p>يرجى العودة الآن إلى تطبيق <strong>حراج السعودية</strong> والضغط على زر <strong>«تأكيد واستلام العملات»</strong> لإتمام التحقق وإضافة العملات إلى رصيدك.</p>
-  </div>
-</body>
-</html>`);
+// حالة طلب الدفع: التطبيق يتابعها تلقائياً فتظهر العملات فور اكتمال الدفع.
+app.get('/api/paypal/order-status/:id', requireAppKey, (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  if (!/^[A-Za-z0-9-]{5,64}$/.test(orderId)) return res.status(400).json({ error: 'Invalid order.', code: 'INVALID_ORDER_ID' });
+  const done = store.capturedOrders[orderId];
+  if (done) return res.json({ ok: true, status: 'COMPLETED', coins: done.coins });
+  const o = store.orders[orderId];
+  if (!o) return res.status(404).json({ error: 'Order not found.', code: 'ORDER_NOT_FOUND' });
+  return res.json({ ok: true, status: o.status || 'CREATED', coins: o.coins, reason: o.failReason || '' });
 });
 
-app.get('/paypal/cancel', (req, res) => {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.send(`<!DOCTYPE html>
+// ───────── العودة من PayPal: تأكيد الدفع ثم الرجوع للتطبيق تلقائياً ─────────
+const APP_PACKAGE = 'sa.haraj.haraj_saudi_app';
+const htmlEsc = (v) =>
+  String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** نتيجة طلب الدفع من بيانات السيرفر نفسها (لا يُقبل نص من الرابط حتى لا يُستغل لرسائل مزيفة). */
+function payPalResultFor(orderId) {
+  const done = store.capturedOrders[orderId];
+  if (done) return { orderId, status: 'success', coins: done.coins, reason: '' };
+  const o = store.orders[orderId];
+  if (o && o.status === 'DECLINED') return { orderId, status: 'failed', coins: 0, reason: o.failReason || '' };
+  if (o && o.status === 'CANCELLED') return { orderId, status: 'cancelled', coins: 0, reason: '' };
+  return { orderId, status: 'pending', coins: o ? o.coins : 0, reason: '' };
+}
+
+/** رابط يفتح التطبيق على أندرويد (وإن تعذّر يفتح صفحة النتيجة في المتصفح). */
+function appReturnLinks(req, result) {
+  const qs = new URLSearchParams({ status: result.status, token: result.orderId || '' }).toString();
+  const fallback = `${getBaseUrl(req)}/paypal/result?${qs}`;
+  return {
+    intent: `intent://paypal/return?${qs}#Intent;scheme=harajsaudi;package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallback)};end`,
+    scheme: `harajsaudi://paypal/return?${qs}`,
+    fallback,
+  };
+}
+
+function resultPage(result, links) {
+  const ok = result.status === 'success';
+  const pending = result.status === 'pending';
+  const color = ok ? '#15803d' : pending ? '#b45309' : '#b91c1c';
+  const icon = ok ? '✅' : pending ? '⏳' : '❌';
+  const title = ok ? 'تم الدفع بنجاح' : pending ? 'جاري تأكيد الدفع' : result.status === 'cancelled' ? 'أُلغيت عملية الدفع' : 'لم تتم عملية الدفع';
+  const body = ok
+    ? `أُضيفت <strong>${Number(result.coins) || 0}</strong> عملة إلى رصيدك.`
+    : pending
+      ? 'ستُضاف العملات تلقائياً فور تأكيد PayPal للدفع.'
+      : result.status === 'cancelled'
+        ? 'لم يُخصم أي مبلغ. يمكنك المحاولة مرة أخرى في أي وقت.'
+        : `${htmlEsc(result.reason || 'رفض البنك عملية الدفع.')}<br>لم يُخصم أي مبلغ.`;
+  return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>تم إلغاء عملية الدفع</title>
+  <title>${title}</title>
   <style>
     body { font-family: Tahoma, Arial, sans-serif; background: #f3f6f8; text-align: center; padding: 48px 20px; color: #1f2937; }
-    .card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 32px 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
-    h1 { color: #b91c1c; font-size: 22px; margin-bottom: 12px; }
-    p { line-height: 1.7; font-size: 15px; }
+    .card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 18px; padding: 30px 22px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    .big { font-size: 48px; }
+    h1 { color: ${color}; font-size: 22px; margin: 10px 0; }
+    p { line-height: 1.8; font-size: 15px; }
+    a.btn { display: block; margin-top: 18px; background: #14532d; color: #fff; text-decoration: none; padding: 14px; border-radius: 14px; font-weight: bold; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>تم إلغاء عملية الدفع</h1>
-    <p>لم يتم خصم أي مبلغ. يمكنك العودة إلى تطبيق <strong>حراج السعودية</strong> والمحاولة مرة أخرى في أي وقت.</p>
+    <div class="big">${icon}</div>
+    <h1>${title}</h1>
+    <p>${body}</p>
+    ${links ? `<a class="btn" href="${htmlEsc(links.intent)}">العودة لتطبيق حراج السعودية</a>` : ''}
   </div>
 </body>
-</html>`);
+</html>`;
+}
+
+/** يعيد المشتري للتطبيق مباشرة على أندرويد، أو يعرض صفحة النتيجة. */
+function sendPayPalResult(req, res, result) {
+  res.setHeader('Cache-Control', 'no-store');
+  const links = appReturnLinks(req, result);
+  if (/Android/i.test(String(req.headers['user-agent'] || ''))) return res.redirect(302, links.intent);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(resultPage(result, links));
+}
+
+/** صفحة العودة بعد الدفع: تؤكد الطلب وتضيف العملات فوراً، ثم ترجع المشتري للتطبيق. */
+app.get('/paypal/return', async (req, res) => {
+  const orderId = String(req.query.token || '').trim();
+  const valid = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && store.orders[orderId];
+  if (valid && isConfigured()) {
+    // يؤكد الدفع ويضيف العملات؛ وإن تعذّر الآن يبقى «جاري التأكيد» ويكمل التطبيق المتابعة.
+    await captureAndCredit(orderId).catch(() => {});
+  }
+  return sendPayPalResult(req, res, valid ? payPalResultFor(orderId) : { orderId: '', status: 'pending', coins: 0, reason: '' });
+});
+
+/** ألغى المشتري الدفع من صفحة PayPal. */
+app.get('/paypal/cancel', (req, res) => {
+  const orderId = String(req.query.token || '').trim();
+  const valid = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && store.orders[orderId];
+  if (valid && !store.capturedOrders[orderId]) {
+    markOrderFailed(orderId, 'CANCELLED', 'أُلغيت عملية الدفع ولم يُخصم أي مبلغ.');
+  }
+  return sendPayPalResult(req, res, valid ? payPalResultFor(orderId) : { orderId: '', status: 'cancelled', coins: 0, reason: '' });
+});
+
+/** صفحة النتيجة (احتياطية إذا لم يفتح التطبيق تلقائياً). */
+app.get('/paypal/result', (req, res) => {
+  const orderId = String(req.query.token || '').trim();
+  const result = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && store.orders[orderId]
+    ? payPalResultFor(orderId)
+    : { orderId: '', status: 'pending', coins: 0, reason: '' };
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(resultPage(result, appReturnLinks(req, result)));
 });
 
 app.use((req, res) => {

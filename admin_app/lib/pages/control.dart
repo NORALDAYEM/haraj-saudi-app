@@ -62,6 +62,7 @@ const _groups = <String, List<_Flag>>{
     _Flag('enableIdStore', 'متجر الأرقام المميزة (ID)', 'شراء الأرقام المميزة', Icons.tag_rounded),
     _Flag('enableJobs', 'قسم الوظائف', 'نشر الوظائف والتقديم عليها', Icons.work_rounded),
     _Flag('enablePayPal', 'شحن العملات عبر PayPal', 'شراء الباقات', Icons.account_balance_wallet_rounded),
+    _Flag('paypalCardFirst', 'الدفع بالبطاقة مباشرة', 'صفحة PayPal تفتح على إدخال الفيزا بدل تسجيل الدخول', Icons.credit_card_rounded),
   ],
   'الحساب والأمان': [
     _Flag('passwordLogin', 'الدخول بكلمة المرور', 'بعد أول تحقق برسالة SMS', Icons.password_rounded),
