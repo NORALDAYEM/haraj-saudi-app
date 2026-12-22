@@ -179,28 +179,9 @@ class _UserSheetState extends State<UserSheet> {
     final banned = widget.user['banned'] == true;
     String reason = '';
     if (!banned) {
-      final ctrl = TextEditingController();
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('حظر المستخدم'),
-          content: TextField(
-            controller: ctrl,
-            decoration: const InputDecoration(labelText: 'سبب الحظر'),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AdminColors.danger),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حظر'),
-            ),
-          ],
-        ),
-      );
-      reason = ctrl.text;
-      ctrl.dispose();
-      if (ok != true) return;
+      final r = await askText(context, 'حظر المستخدم', label: 'سبب الحظر', body: 'لن يستطيع «${userName(widget.user)}» الدخول إلى حسابه.', ok: 'حظر', danger: true);
+      if (r == null) return;
+      reason = r;
     }
     if (!mounted) return;
     final done = await runAction(
@@ -379,6 +360,58 @@ class _UserSheetState extends State<UserSheet> {
 
 /// اسم المستخدم كما يظهر في رسائل التأكيد.
 String userName(Map<String, dynamic> u) => '${u['name'] ?? ''}'.trim().isEmpty ? 'مستخدم بدون اسم' : '${u['name']}';
+
+/// نافذة تطلب نصاً قصيراً (سبب، ملاحظة) قبل العملية. تعيد null عند الإلغاء.
+Future<String?> askText(BuildContext context, String title, {required String label, String? body, String ok = 'تأكيد', bool danger = false}) =>
+    showDialog<String>(context: context, builder: (_) => _AskText(title: title, label: label, body: body, ok: ok, danger: danger));
+
+class _AskText extends StatefulWidget {
+  final String title;
+  final String label;
+  final String? body;
+  final String ok;
+  final bool danger;
+  const _AskText({required this.title, required this.label, required this.body, required this.ok, required this.danger});
+
+  @override
+  State<_AskText> createState() => _AskTextState();
+}
+
+class _AskTextState extends State<_AskText> {
+  final _c = TextEditingController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (widget.body != null) ...[Text(widget.body!), const SizedBox(height: 12)],
+          TextField(controller: _c, minLines: 1, maxLines: 3, decoration: InputDecoration(labelText: widget.label)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton(
+            style: widget.danger ? FilledButton.styleFrom(backgroundColor: AdminColors.danger) : null,
+            onPressed: () => Navigator.pop(context, _c.text.trim()),
+            child: Text(widget.ok),
+          ),
+        ],
+      );
+}
+
+/// يقرأ رقماً من خانة. الفارغ والخطأ وما خرج عن الحدود يعرض رسالة ويعيد null (لا يُرسل صفراً بدلاً منه).
+num? readNumber(BuildContext context, String label, String text, {num min = 0, num max = 100000000, bool decimal = false}) {
+  final (v, error) = ControlField(key: '', label: label, type: decimal ? 'number' : 'int', min: min, max: max).parse(text);
+  if (error == null) return v as num;
+  showMsg(context, '$label: $error', error: true);
+  return null;
+}
 
 /// تأكيد منح أو خصم عملات يذكر الاسم والعدد.
 Future<bool> confirmCoins(BuildContext context, Map<String, dynamic> user, int coins, String reason) => confirm(
@@ -706,21 +739,9 @@ class NameRequestsPage extends StatelessWidget {
   Future<void> _decide(BuildContext context, Map<String, dynamic> r, bool approve, VoidCallback reload) async {
     String note = '';
     if (!approve) {
-      final ctrl = TextEditingController();
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('رفض الاسم'),
-          content: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'السبب (يصل للمستخدم)')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفض')),
-          ],
-        ),
-      );
-      note = ctrl.text.trim();
-      ctrl.dispose();
-      if (ok != true || !context.mounted) return;
+      final r2 = await askText(context, 'رفض الاسم «${r['name']}»', label: 'السبب (يصل للمستخدم)', ok: 'رفض', danger: true);
+      if (r2 == null || !context.mounted) return;
+      note = r2;
     }
     final done = await runAction(
       context,
@@ -755,7 +776,7 @@ class NameRequestsPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text('${ltr(r['phone'])}  •  ${fmtDate(r['at'])}',
                         style: const TextStyle(color: AdminColors.muted)),
-                    if ((r['fee'] as num? ?? 0) > 0) Text('الرسوم المدفوعة: ${r['fee']} قطعة', style: const TextStyle(color: AdminColors.gold)),
+                    if ((r['fee'] as num? ?? 0) > 0) Text('الرسوم المدفوعة: ${fmtNum(r['fee'])} عملة', style: const TextStyle(color: AdminColors.gold)),
                     const SizedBox(height: 8),
                     Row(
                       children: [

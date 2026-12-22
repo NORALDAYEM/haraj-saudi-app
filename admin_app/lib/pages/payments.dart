@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'users.dart' show confirmCoins, readNumber;
 
 class PaymentsPage extends StatelessWidget {
   final AdminSession session;
@@ -10,20 +11,24 @@ class PaymentsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canGrant = session.can('coins.grant') || session.can('coins.deduct');
+    final canOrders = session.can('payments.view');
+    final canLedger = canOrders || session.can('coins.grant');
+    final tabs = [canGrant, canOrders, canLedger].where((x) => x).length;
+    if (tabs == 0) return const EmptyView('لا تملك صلاحية المدفوعات أو العملات', icon: Icons.lock_outline_rounded);
     return DefaultTabController(
-      length: canGrant ? 3 : 2,
+      length: tabs,
       child: Column(
         children: [
-          TabBar(tabs: [
-            if (canGrant) const Tab(text: 'منح عملات'),
-            const Tab(text: 'عمليات PayPal'),
-            const Tab(text: 'سجل العملات'),
+          TabBar(isScrollable: true, tabAlignment: TabAlignment.center, tabs: [
+            if (canGrant) Tab(text: !session.can('coins.deduct') ? 'منح عملات' : !session.can('coins.grant') ? 'خصم عملات' : 'منح وخصم'),
+            if (canOrders) const Tab(text: 'عمليات PayPal'),
+            if (canLedger) const Tab(text: 'سجل العملات'),
           ]),
           Expanded(
             child: TabBarView(
               children: [
                 if (canGrant) _GrantCoinsForm(session: session),
-                Loader(
+                if (canOrders) Loader(
                   session: session,
                   load: () => session.api.get('/api/admin/orders'),
                   builder: (context, d, reload) {
@@ -51,7 +56,7 @@ class PaymentsPage extends StatelessWidget {
                           child: ListTile(
                             leading: Icon(Icons.payments_rounded, color: color),
                             title: Text('${fmtNum(o['coins'])} عملة • \$${o['amount'] ?? ''}'),
-                            subtitle: Text('${o['userId'] ?? ''}\n${o['orderId'] ?? ''} • ${fmtDate(o['capturedAt'] ?? o['createdAt'])}'),
+                            subtitle: Text('${ltr(o['userId'])}\n${ltr(o['orderId'])} • ${fmtDate(o['capturedAt'] ?? o['createdAt'])}'),
                             isThreeLine: true,
                             trailing: Pill(label, color: color),
                           ),
@@ -60,7 +65,7 @@ class PaymentsPage extends StatelessWidget {
                     );
                   },
                 ),
-                Loader(
+                if (canLedger) Loader(
                   session: session,
                   load: () => session.api.get('/api/admin/grants'),
                   builder: (context, d, reload) {
@@ -72,20 +77,22 @@ class PaymentsPage extends StatelessWidget {
                       itemBuilder: (_, i) {
                         final g = list[i];
                         final type = g['type']?.toString() ?? '';
-                        final minus = type == 'REVOKE' || type == 'ADMIN_DEDUCT';
+                        final minus = const ['REVOKE', 'ADMIN_DEDUCT', 'SPEND'].contains(type);
                         final label = switch (type) {
                           'CREDIT' => 'شحن PayPal',
                           'REVOKE' => 'استرداد PayPal',
                           'ADMIN_GRANT' => 'منحة إدارية',
                           'ADMIN_DEDUCT' => 'خصم إداري',
+                          'SPEND' => 'شراء داخل التطبيق',
+                          'REFUND' => 'استرداد',
                           _ => type,
                         };
                         return Card(
                           child: ListTile(
                             leading: Icon(minus ? Icons.remove_circle_rounded : Icons.add_circle_rounded,
                                 color: minus ? AdminColors.danger : AdminColors.primary),
-                            title: Text('${minus ? '-' : '+'}${fmtNum(g['coins'])} عملة • $label'),
-                            subtitle: Text('${g['userId'] ?? ''}${(g['reason'] ?? '').toString().isEmpty ? '' : ' • ${g['reason']}'}\n${g['by'] ?? g['source'] ?? ''} • ${fmtDate(g['recordedAt'])}'),
+                            title: Text('${minus ? '−' : '+'}${fmtNum(g['coins'])} عملة • $label'),
+                            subtitle: Text('${ltr(g['userId'])}${(g['reason'] ?? '').toString().isEmpty ? '' : ' • ${g['reason']}'}\n${g['by'] ?? g['source'] ?? ''} • ${fmtDate(g['recordedAt'])}'),
                             isThreeLine: true,
                           ),
                         );
@@ -127,19 +134,25 @@ class _GrantCoinsFormState extends State<_GrantCoinsForm> {
   }
 
   Future<void> _grant(int sign) async {
-    final amount = int.tryParse(_coins.text.trim());
-    if (_user == null) return showMsg(context, 'اختر المستخدم أولاً', error: true);
-    if (amount == null || amount <= 0) return showMsg(context, 'أدخل عدد عملات صحيحاً', error: true);
+    final user = _user;
+    if (_busy) return;
+    if (user == null) return showMsg(context, 'اختر المستخدم أولاً', error: true);
+    final amount = readNumber(context, 'عدد العملات', _coins.text, min: 1, max: 1000000);
+    if (amount == null) return;
     setState(() => _busy = true);
+    if (!await confirmCoins(context, user, amount.toInt() * sign, _reason.text.trim()) || !mounted) {
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
     final ok = await runAction(
       context,
       widget.session,
       () => widget.session.api.post('/api/admin/grants', {
-        'userId': _user!['userId'],
+        'userId': user['userId'],
         'coins': amount * sign,
         'reason': _reason.text.trim(),
       }),
-      success: sign > 0 ? 'تم منح $amount عملة لـ ${_user!['name'] ?? ''}' : 'تم خصم $amount عملة',
+      success: sign > 0 ? 'تم منح ${fmtNum(amount)} عملة' : 'تم خصم ${fmtNum(amount)} عملة',
     );
     if (!mounted) return;
     setState(() {
