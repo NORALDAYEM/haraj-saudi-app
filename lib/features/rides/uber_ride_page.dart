@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../main.dart';
 import '../requests_pages.dart' show ensureSignedIn;
 import '../track_page.dart';
+import '../maps/app_map.dart';
 import 'parcel_widgets.dart';
 import 'ride_request_page.dart' show MapPointPickerPage, vehicleIcon;
 
@@ -369,10 +370,7 @@ class _UberRidePageState extends State<UberRidePage> {
               },
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-              ),
+              AppTileLayer(st: st),
               if (route != null)
                 PolylineLayer(polylines: [
                   Polyline(
@@ -388,7 +386,7 @@ class _UberRidePageState extends State<UberRidePage> {
                 if (a != null) Marker(point: a, width: 26, height: 26, child: const _Dot(square: false)),
                 if (b != null) Marker(point: b, width: 26, height: 26, child: const _Dot(square: true)),
               ]),
-              const RichAttributionWidget(attributions: [TextSourceAttribution('OpenStreetMap')]),
+              const AppMapAttribution(),
             ],
           ),
           // البطاقة العلوية: من وإلى.
@@ -413,12 +411,16 @@ class _UberRidePageState extends State<UberRidePage> {
           PositionedDirectional(
             end: 14,
             bottom: MediaQuery.of(context).size.height * 0.5 + 10,
-            child: FloatingActionButton.small(
-              heroTag: 'ride-me',
-              backgroundColor: p.card,
-              onPressed: () => _locateMe(),
-              child: Icon(Icons.my_location_rounded, color: p.primary),
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              MapLayerToggle(st: st),
+              const SizedBox(height: 8),
+              FloatingActionButton.small(
+                heroTag: 'ride-me',
+                backgroundColor: p.card,
+                onPressed: () => _locateMe(),
+                child: Icon(Icons.my_location_rounded, color: p.primary),
+              ),
+            ]),
           ),
           DraggableScrollableSheet(
             controller: _sheet,

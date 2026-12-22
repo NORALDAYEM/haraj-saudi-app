@@ -340,6 +340,10 @@ class PublicProfile {
   final String gender;
   /// حظرتُ هذا المستخدم: لا يظهر إلا اسمه مع زر إلغاء الحظر.
   final bool blockedByMe;
+  /// تفاصيل الملف: العمل، التعليم، العنوان، اللغات، روابط التواصل (فارغة إن أخفاها صاحبها).
+  final Map<String, dynamic> details;
+  /// السيرة الذاتية العامة إن وُجدت.
+  final String cvId;
 
   const PublicProfile({
     required this.id,
@@ -370,6 +374,8 @@ class PublicProfile {
     this.pid,
     this.gender = '',
     this.blockedByMe = false,
+    this.details = const {},
+    this.cvId = '',
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -406,6 +412,8 @@ class PublicProfile {
       pid: PublicIdInfo.fromJson(raw['pid']),
       gender: raw['gender']?.toString() ?? '',
       blockedByMe: raw['blockedByMe'] == true,
+      details: raw['details'] is Map ? Map<String, dynamic>.from(raw['details'] as Map) : const {},
+      cvId: raw['cvId']?.toString() ?? '',
     );
   }
 }

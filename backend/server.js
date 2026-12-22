@@ -32,6 +32,7 @@ const { registerMessageRoutes, publicMessages } = require('./messages');
 const { registerBlockRoutes } = require('./blocks');
 const { registerSharePages } = require('./share_pages');
 const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
+const { registerMapRoutes } = require('./maps');
 
 const PORT = Number(process.env.PORT) || 3000;
 // مفاتيح PayPal تُقرأ عند كل طلب: من Render أو من صفحة المفاتيح في تطبيق الإدارة.
@@ -239,6 +240,7 @@ registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: 
 registerMessageRoutes(app, { store, saveStore, adminApi });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerSharePages(app, { store });
+registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi });
 const cloudOps = createCloudOps({ store, storage });
 registerCloudRoutes(app, { storage, adminApi, ops: cloudOps });
 // بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.

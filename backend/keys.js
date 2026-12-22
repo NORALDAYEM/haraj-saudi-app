@@ -6,6 +6,7 @@ const KEY_GROUPS = [
   { id: 'wallet', label: 'المحفظة والدفع (PayPal)', icon: 'wallet' },
   { id: 'sms', label: 'رسائل التحقق SMS', icon: 'sms' },
   { id: 'storage', label: 'التخزين السحابي للصور والفيديو (iDrive e2)', icon: 'cloud' },
+  { id: 'maps', label: 'خرائط Google (البحث والخرائط الفضائية)', icon: 'map' },
   { id: 'server', label: 'السيرفر وقاعدة البيانات', icon: 'server' },
 ];
 
@@ -29,6 +30,8 @@ const KEY_DEFS = [
   { id: 'e2.bucket', group: 'storage', env: 'E2_BUCKET', label: 'اسم الـ Bucket (اختياري)', help: 'اتركه فارغاً وسيُنشئ السيرفر Bucket خاصاً تلقائياً، أو اكتب اسم Bucket خاص أنشأته في iDrive e2. الملفات تُعرض عبر السيرفر فلا يلزم جعله عاماً.', pattern: /^[a-z0-9][a-z0-9.-]{2,62}$/ },
   { id: 'e2.accessKeyId', group: 'storage', env: 'E2_ACCESS_KEY_ID', label: 'Access Key ID', help: 'من iDrive e2 ← Access Keys ← Create Access Key (صلاحية قراءة وكتابة على الـ Bucket).', pattern: /^[A-Za-z0-9]{10,128}$/ },
   { id: 'e2.secretAccessKey', group: 'storage', env: 'E2_SECRET_ACCESS_KEY', label: 'Secret Access Key', secret: true, help: 'يظهر مرة واحدة عند إنشاء المفتاح في iDrive e2. لا تشاركه مع أحد.', pattern: /^\S{20,128}$/ },
+
+  { id: 'google.mapsKey', group: 'maps', env: 'GOOGLE_MAPS_API_KEY', label: 'مفتاح Google Maps (API Key)', secret: true, help: 'من console.cloud.google.com ← APIs & Services ← Credentials ← Create API key. فعّل في المشروع: Map Tiles API و Places API (New) و Geocoding API، واربط المشروع بحساب فوترة. يبدأ عادة بـ AIza.', pattern: /^AIza[0-9A-Za-z_-]{30,45}$/ },
 
   { id: 'server.publicBaseUrl', group: 'server', env: 'PUBLIC_BASE_URL', label: 'رابط السيرفر العام', help: 'رابط السيرفر على Render مثل https://haraj-saudi-backend.onrender.com. يُستخدم في روابط الدفع والصور.', pattern: /^https:\/\/[a-z0-9.-]+(:\d+)?$/i },
   { id: 'server.sessionSecret', group: 'server', env: 'SESSION_SECRET', label: 'مفتاح تشفير الجلسات', secret: true, readOnly: true, help: 'يولده Render تلقائياً ويشفر كل الجلسات والمفاتيح. لا يُعدّل من هنا حتى لا تنقطع كل الحسابات.' },

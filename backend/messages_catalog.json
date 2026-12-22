@@ -497,6 +497,13 @@
   "file": "lib/features/auctions_page.dart"
  },
  {
+  "id": "594e4e8abf74",
+  "text": "اكتب سعر البداية وأقل زيادة بأرقام صحيحة",
+  "kind": "error",
+  "group": "الإعلانات والمزادات والرئيسية",
+  "file": "lib/features/listing_actions.dart"
+ },
+ {
   "id": "7505156a4a69",
   "text": "اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)",
   "kind": "error",
@@ -544,6 +551,13 @@
   "kind": "error",
   "group": "الإعلانات والمزادات والرئيسية",
   "file": "lib/main.dart"
+ },
+ {
+  "id": "f50f03471efa",
+  "text": "سعر الشراء الفوري يجب أن يكون أعلى من سعر البداية",
+  "kind": "error",
+  "group": "الإعلانات والمزادات والرئيسية",
+  "file": "lib/features/listing_actions.dart"
  },
  {
   "id": "9273a4dcd7df",
@@ -868,6 +882,13 @@
   "file": "lib/features/profile_page.dart"
  },
  {
+  "id": "4225e90bd422",
+  "text": "رابط الموقع يجب أن يبدأ بـ https://",
+  "kind": "error",
+  "group": "الملف الشخصي والمتابعة",
+  "file": "lib/features/profile_details.dart"
+ },
+ {
   "id": "19ef47de16df",
   "text": "سجّل فيديو التحقق الحي",
   "kind": "error",
@@ -882,6 +903,34 @@
   "file": "lib/features/profile_page.dart"
  },
  {
+  "id": "f74c96504558",
+  "text": "أُرسلت الدعوة، وسيصله إشعار ✅",
+  "kind": "success",
+  "group": "الوظائف",
+  "file": "lib/features/jobs/cv_pages.dart"
+ },
+ {
+  "id": "b13b82816334",
+  "text": "أضف نبذة عنك أو ارفع ملف سيرتك PDF",
+  "kind": "error",
+  "group": "الوظائف",
+  "file": "lib/features/jobs/cv_pages.dart"
+ },
+ {
+  "id": "1970adeb8f71",
+  "text": "اكتب اسمك الكامل",
+  "kind": "error",
+  "group": "الوظائف",
+  "file": "lib/features/jobs/cv_pages.dart"
+ },
+ {
+  "id": "a929b754604e",
+  "text": "تعذر فتح الملف",
+  "kind": "error",
+  "group": "الوظائف",
+  "file": "lib/features/jobs/cv_pages.dart"
+ },
+ {
   "id": "61fa17b79b34",
   "text": "تم إرسال طلبك لصاحب العمل ✅",
   "kind": "success",
@@ -894,6 +943,27 @@
   "kind": "success",
   "group": "الوظائف",
   "file": "lib/features/jobs_page.dart"
+ },
+ {
+  "id": "48c122ff3d03",
+  "text": "تم حفظ السيرة ✅",
+  "kind": "success",
+  "group": "الوظائف",
+  "file": "lib/features/jobs/cv_pages.dart"
+ },
+ {
+  "id": "3af1a8284447",
+  "text": "تم رفع ملف السيرة ✅",
+  "kind": "success",
+  "group": "الوظائف",
+  "file": "lib/features/jobs/cv_pages.dart"
+ },
+ {
+  "id": "829b104ea80b",
+  "text": "حُذفت السيرة",
+  "kind": "success",
+  "group": "الوظائف",
+  "file": "lib/features/jobs/cv_pages.dart"
  },
  {
   "id": "cfbd3ae68649",

@@ -14,6 +14,7 @@ import 'report_sheet.dart';
 import 'requests_pages.dart';
 import 'share_qr.dart';
 import 'ui_kit.dart';
+import 'profile_details.dart' show ProfileAboutCard;
 
 /// رأس الملف الشخصي: صورة الغلاف، الصورة الشخصية، الاسم، النبذة، والإحصاءات.
 class ProfileHero extends StatelessWidget {
@@ -779,6 +780,55 @@ class _UserProfilePageState extends State<UserProfilePage> {
     }
   }
 
+  /// نفس خيارات «المزيد» كقائمة منسدلة صغيرة بجانب زر الرجوع (يمين الشاشة).
+  Widget _menuButton(PublicProfile pr) {
+    final p = context.palette;
+    PopupMenuItem<String> row(IconData icon, String title, String value, {Color? color}) => PopupMenuItem<String>(
+          value: value,
+          height: 42,
+          child: Row(children: [
+            Icon(icon, size: 20, color: color ?? p.primary),
+            const SizedBox(width: 10),
+            Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: color ?? p.ink)),
+          ]),
+        );
+    return PopupMenuButton<String>(
+      tooltip: 'المزيد',
+      position: PopupMenuPosition.under,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      icon: const Icon(Icons.more_vert_rounded),
+      onSelected: (v) {
+        switch (v) {
+          case 'share':
+            shareProfile(context, widget.st, userId: pr.id, name: pr.name, pid: pr.pid?.id ?? '');
+          case 'qr':
+            showProfileQr(context, widget.st, userId: pr.id, name: pr.name, avatar: pr.avatarUrl, pid: pr.pid);
+          case 'call':
+            launchUrl(Uri(scheme: 'tel', path: pr.phone));
+          case 'wa':
+            launchUrl(Uri.parse('https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}'), mode: LaunchMode.externalApplication);
+          case 'block':
+            _block(pr, true);
+          case 'report':
+            showReportSheet(context, widget.st, type: 'user', id: pr.id);
+        }
+      },
+      itemBuilder: (_) => [
+        row(Icons.ios_share_rounded, 'مشاركة الملف', 'share'),
+        row(Icons.qr_code_2_rounded, 'رمز QR للملف', 'qr'),
+        if (pr.phone.isNotEmpty) ...[
+          row(Icons.call_rounded, 'اتصال', 'call'),
+          row(Icons.chat_rounded, 'واتساب', 'wa'),
+        ],
+        if (!pr.isMe) ...[
+          const PopupMenuDivider(height: 8),
+          row(Icons.block_rounded, 'حظر المستخدم', 'block', color: p.danger),
+          row(Icons.flag_outlined, 'إبلاغ', 'report', color: p.danger),
+        ],
+      ],
+    );
+  }
+
   void _more(PublicProfile pr) {
     showModalBottomSheet<void>(
       context: context,
@@ -995,15 +1045,14 @@ class _UserProfilePageState extends State<UserProfilePage> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
-        actions: [
-          // ثلاث نقاط: مشاركة الملف، رمز QR، الحظر والإبلاغ.
-          if (pr != null)
-            IconButton(
-              tooltip: 'المزيد',
-              onPressed: () => _more(pr),
-              icon: const Icon(Icons.more_vert_rounded),
-            ),
-        ],
+        // زر الرجوع ثم ثلاث نقاط (مشاركة، QR، اتصال، حظر، إبلاغ) في يمين الشاشة.
+        leadingWidth: pr != null ? 100 : null,
+        leading: pr == null
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                if (Navigator.canPop(context)) const BackButton(),
+                _menuButton(pr),
+              ]),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
@@ -1043,6 +1092,13 @@ class _UserProfilePageState extends State<UserProfilePage> {
             ),
             // أزرار المتابعة والصداقة والتواصل تحت الإحصاءات.
             if (pr != null && !pr.isMe) SliverToBoxAdapter(child: _actionBar(pr)),
+            if (pr != null && (pr.details.isNotEmpty || pr.cvId.isNotEmpty))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: ProfileAboutCard(st: widget.st, details: pr.details, cvId: pr.cvId),
+                ),
+              ),
             if (_loading && pr == null)
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
             else if (_error != null)

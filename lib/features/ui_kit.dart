@@ -523,3 +523,21 @@ class AppLogo extends StatelessWidget {
     return SizedBox(width: size, height: size, child: Center(child: img));
   }
 }
+
+/// أيقونة موحّدة لقوائم الإعدادات والخيارات: مربع بزوايا دائرية ولون خفيف من ألوان الثيم نفسه.
+class SettingIcon extends StatelessWidget {
+  final IconData icon;
+  final Color? color;
+  const SettingIcon(this.icon, {super.key, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.palette.primary;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.11), borderRadius: BorderRadius.circular(10)),
+      child: Icon(icon, size: 20, color: c),
+    );
+  }
+}

@@ -368,13 +368,11 @@ test('supervisors sign in from the user app with moderation rights only; top adm
 
   const mod = await (await call('POST', '/api/admin/login', { username: 'mod1', password: 'Moderator#2026', portal: 'staff' })).json();
   assert.equal(mod.admin.staffPortal, true);
-  for (const p of ['settings.edit', 'appearance.edit', 'coins.grant', 'audit.view', 'payments.view']) {
-    assert.ok(!mod.admin.permissions.includes(p), `staff portal hides ${p}`);
+  // كل صلاحيات الحساب متاحة من تطبيق المستخدمين أيضاً (الحساسة تتطلب تأكيد كلمة المرور).
+  for (const p of ['settings.edit', 'appearance.edit', 'coins.grant', 'payments.view', 'reports.manage']) {
+    assert.ok(mod.admin.permissions.includes(p), `staff portal keeps ${p}`);
   }
-  assert.ok(mod.admin.permissions.includes('reports.manage'));
   const auth = { Authorization: `Bearer ${mod.token}` };
-  assert.equal((await call('PUT', '/api/admin/app-config', { maintenanceMode: true }, auth)).status, 403);
-  assert.equal((await call('GET', '/api/admin/audit', undefined, auth)).status, 403);
   assert.equal((await call('GET', '/api/admin/reports', undefined, auth)).status, 200);
   const me = await (await call('GET', '/api/admin/me', undefined, auth)).json();
   assert.equal(me.admin.staffPortal, true);
@@ -448,4 +446,5 @@ test('admin user search matches partial phone numbers in any format', async () =
     assert.ok(r.users.some((u) => u.phone === '+966512349876'), q);
   }
 });
+
 

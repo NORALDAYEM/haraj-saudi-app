@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import 'address_picker.dart' show AddressField;
+import 'jobs/cv_pages.dart';
 import 'requests_pages.dart' show ensureSignedIn;
 import 'ui_kit.dart';
 import 'user_profile_page.dart';
@@ -161,12 +163,17 @@ class _JobsPageState extends State<JobsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    final city = st.userLocation?.city ?? '';
-    return Scaffold(
+    final withCandidates = st.enableCandidates && st.shows('jobs.candidates');
+    final scaffold = Scaffold(
       appBar: AppBar(
         title: const Text('الوظائف'),
         actions: [
+          if (!st.isGuest && st.shows('jobs.cvs'))
+            IconButton(
+              tooltip: 'سيري الذاتية',
+              onPressed: () => Navigator.push(context, stateRoute(st, () => CvLibraryPage(st))),
+              icon: const Icon(Icons.description_rounded),
+            ),
           if (!st.isGuest)
             IconButton(
               tooltip: 'وظائفي وطلباتي',
@@ -174,13 +181,27 @@ class _JobsPageState extends State<JobsPage> {
               icon: const Icon(Icons.folder_shared_rounded),
             ),
         ],
+        bottom: withCandidates
+            ? const TabBar(tabs: [
+                Tab(icon: Icon(Icons.work_outline_rounded, size: 20), text: 'وظائف متاحة', iconMargin: EdgeInsets.only(bottom: 2)),
+                Tab(icon: Icon(Icons.person_search_rounded, size: 20), text: 'ابحث عن موظف', iconMargin: EdgeInsets.only(bottom: 2)),
+              ])
+            : null,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
         icon: const Icon(Icons.add_rounded),
         label: const Text('أضف وظيفة'),
       ),
-      body: RefreshIndicator(
+      body: withCandidates ? TabBarView(children: [_jobsBody(context), CandidatesView(st)]) : _jobsBody(context),
+    );
+    return withCandidates ? DefaultTabController(length: 2, child: scaffold) : scaffold;
+  }
+
+  Widget _jobsBody(BuildContext context) {
+    final p = context.palette;
+    final city = st.userLocation?.city ?? '';
+    return RefreshIndicator(
         onRefresh: _load,
         child: CustomScrollView(
           slivers: [
@@ -297,7 +318,6 @@ class _JobsPageState extends State<JobsPage> {
               ),
           ],
         ),
-      ),
     );
   }
 
@@ -512,6 +532,9 @@ class _JobDetailPageState extends State<JobDetailPage> {
   Future<void> _apply() async {
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
+    // السيرة الذاتية المحفوظة (الافتراضية مختارة مسبقاً).
+    final cvId = await pickCvForApply(context, st);
+    if (cvId == null || !mounted) return;
     final meta = JobsMeta.instance;
     final msg = TextEditingController();
     var exp = 'none';
@@ -562,7 +585,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      await st.api.post('/api/jobs/${Uri.encodeComponent(widget.jobId)}/apply', {'message': text, 'experience': exp});
+      await st.api.post('/api/jobs/${Uri.encodeComponent(widget.jobId)}/apply', {'message': text, 'experience': exp, 'cvId': cvId});
       if (!mounted) return;
       showAppSnack(context, 'تم إرسال طلبك لصاحب العمل ✅');
       await _load();
@@ -865,7 +888,12 @@ class _JobEditorPageState extends State<JobEditorPage> {
             onChanged: (v) => setState(() => _exp = v ?? 'none'),
           ),
           const SizedBox(height: 10),
-          TextField(controller: _city, decoration: const InputDecoration(labelText: 'المدينة', prefixIcon: Icon(Icons.place_rounded))),
+          AddressField(
+            st: widget.st,
+            label: 'مدينة الوظيفة',
+            city: _city.text,
+            onPicked: (a) => setState(() => _city.text = a.city.isNotEmpty ? a.city : a.region),
+          ),
           const SizedBox(height: 10),
           Row(children: [
             Expanded(child: TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب من (ر.س)'))),
@@ -968,13 +996,14 @@ class _MyJobsPageState extends State<MyJobsPage> {
           Center(child: Text(t, style: TextStyle(color: p.muted))),
         ]);
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('وظائفي وطلباتي'),
-          bottom: TabBar(tabs: [
+          bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
             Tab(text: 'وظائف نشرتها (${_jobs.length})'),
             Tab(text: 'طلبات تقديمي (${_apps.length})'),
+            const Tab(text: 'سيري الذاتية'),
           ]),
         ),
         body: _loading
@@ -1031,6 +1060,7 @@ class _MyJobsPageState extends State<MyJobsPage> {
                           },
                         ),
                 ),
+                CvLibraryPage(st, embedded: true),
               ]),
       ),
     );
@@ -1085,6 +1115,37 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
     }
   }
 
+  void _showCv(Map<String, dynamic> cv) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.8,
+        maxChildSize: 0.95,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [
+            Row(children: [
+              AppAvatar(source: '${cv['photoUrl'] ?? ''}', name: '${cv['fullName'] ?? ''}', radius: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${cv['fullName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                  if ('${cv['headline'] ?? ''}'.isNotEmpty) Text('${cv['headline']}', style: TextStyle(color: ctx.palette.muted)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            CvDetailsView(cv: cv),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -1114,6 +1175,8 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
                           final u = a['applicant'] is Map ? a['applicant'] as Map : const {};
                           final s = a['status']?.toString() ?? 'new';
                           final phone = (u['phone'] ?? '').toString();
+                          final cv = a['cv'] is Map ? Map<String, dynamic>.from(a['cv'] as Map) : null;
+                          final cvUrl = (a['cvUrl'] ?? '').toString();
                           return Card(
                             child: Padding(
                               padding: const EdgeInsets.all(12),
@@ -1148,6 +1211,18 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
                                   Text('${a['message']}', style: TextStyle(color: p.ink, height: 1.45)),
                                   const SizedBox(height: 8),
                                   Wrap(spacing: 6, runSpacing: 6, children: [
+                                    if (cv != null)
+                                      ActionChip(
+                                        avatar: Icon(Icons.description_rounded, size: 16, color: p.primary),
+                                        label: const Text('السيرة الذاتية'),
+                                        onPressed: () => _showCv(cv),
+                                      ),
+                                    if (cvUrl.isNotEmpty)
+                                      ActionChip(
+                                        avatar: Icon(Icons.picture_as_pdf_rounded, size: 16, color: p.danger),
+                                        label: const Text('ملف PDF'),
+                                        onPressed: () => openCvFile(context, cvUrl),
+                                      ),
                                     if (phone.isNotEmpty)
                                       ActionChip(
                                         avatar: const Icon(Icons.call_rounded, size: 16),

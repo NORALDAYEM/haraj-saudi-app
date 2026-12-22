@@ -16,15 +16,62 @@ Future<void> main() async {
   runApp(HarajAdminApp(session: session));
 }
 
+final adminNavigatorKey = GlobalKey<NavigatorState>();
+
+/// نافذة تأكيد كلمة مرور المدير قبل العمليات الحساسة (حذف/إضافة مفتاح، المشرفون، الصلاحيات).
+Future<String?> _askAdminPassword(String? error) async {
+  final ctx = adminNavigatorKey.currentContext;
+  if (ctx == null) return null;
+  final ctrl = TextEditingController();
+  var hide = true;
+  final r = await showDialog<String>(
+    context: ctx,
+    barrierDismissible: false,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        icon: const Icon(Icons.lock_rounded),
+        title: const Text('تأكيد كلمة المرور'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('هذه عملية حساسة. اكتب كلمة مرورك للمتابعة (يبقى التأكيد صالحاً 5 دقائق).', textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            obscureText: hide,
+            onSubmitted: (v) => Navigator.pop(d, v),
+            decoration: InputDecoration(
+              labelText: 'كلمة المرور',
+              errorText: error,
+              prefixIcon: const Icon(Icons.password_rounded),
+              suffixIcon: IconButton(
+                icon: Icon(hide ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                onPressed: () => set(() => hide = !hide),
+              ),
+            ),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctrl.text), child: const Text('تأكيد')),
+        ],
+      ),
+    ),
+  );
+  ctrl.dispose();
+  return r;
+}
+
 class HarajAdminApp extends StatelessWidget {
   final AdminSession session;
   const HarajAdminApp({super.key, required this.session});
 
   @override
   Widget build(BuildContext context) {
+    AdminSession.reauthPrompt = _askAdminPassword;
     return ListenableBuilder(
       listenable: session,
       builder: (context, _) => MaterialApp(
+        navigatorKey: adminNavigatorKey,
         debugShowCheckedModeBanner: false,
         title: 'حراج — الإدارة',
         locale: const Locale('ar', 'SA'),
@@ -373,8 +420,8 @@ class _AdminShellState extends State<AdminShell> {
         .where((x) => x.permission == null ||
             (x.permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(x.permission!)))
         .toList();
-    // ترتيب الأقسام بالمجموعة (بترتيب ظهورها) حتى لا يتكرر عنوان المجموعة في القائمة.
-    final groupOrder = <String>[];
+    // ترتيب الأقسام بالمجموعة (حسب adminGroups ثم بترتيب الظهور) حتى لا يتكرر عنوان المجموعة.
+    final groupOrder = <String>[for (final g in adminGroups.keys) if (allowed.any((x) => x.group == g)) g];
     for (final x in allowed) {
       if (!groupOrder.contains(x.group)) groupOrder.add(x.group);
     }
@@ -419,9 +466,27 @@ class _AdminShellState extends State<AdminShell> {
         for (var i = 0; i < visible.length; i++) ...[
           if (i == 0 || visible[i].group != visible[i - 1].group)
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 14, 28, 6),
-              child: Text(visible[i].group,
-                  style: const TextStyle(color: AdminColors.muted, fontSize: 12, fontWeight: FontWeight.w800)),
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 6),
+              child: Row(children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: (adminGroups[visible[i].group]?.$2 ?? AdminColors.muted).withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(adminGroups[visible[i].group]?.$1 ?? Icons.folder_rounded,
+                      size: 15, color: adminGroups[visible[i].group]?.$2 ?? AdminColors.muted),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(visible[i].group,
+                      style: TextStyle(
+                          color: adminGroups[visible[i].group]?.$2 ?? AdminColors.muted, fontSize: 12.5, fontWeight: FontWeight.w900)),
+                ),
+                Text('${visible.where((x) => x.group == visible[i].group).length}',
+                    style: const TextStyle(color: AdminColors.muted, fontSize: 11)),
+              ]),
             ),
           NavigationDrawerDestination(icon: Icon(visible[i].icon), label: Text(visible[i].title)),
         ],

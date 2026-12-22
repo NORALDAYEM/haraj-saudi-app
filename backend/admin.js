@@ -43,6 +43,8 @@ const PERMISSIONS = {
   'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
   'geo.edit': 'تعديل المناطق والمدن والأحياء',
   'jobs.manage': 'إدارة قسم الوظائف (إخفاء وتمييز وحذف)',
+  'listings.edit': 'تعديل أي إعلان وتحويله لمزاد أو إلغاء مزاده',
+  'maps.manage': 'إعدادات الخرائط ومزوّدها',
   'messages.edit': 'الرسائل المنبثقة: نصوصها وإيقافها وطريقة ظهورها',
 };
 
@@ -51,10 +53,10 @@ const PERMISSION_GROUPS = {
   'لوحة التحكم والإحصائيات': ['dashboard.view', 'stats.view', 'audit.view'],
   'المستخدمون': ['users.view', 'users.phone', 'users.ban', 'users.names', 'kyc.review'],
   'العملات والمدفوعات': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage'],
-  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'comments.moderate', 'reports.manage', 'jobs.manage'],
+  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'reports.manage', 'jobs.manage'],
   'الطلبات وحسابات الأعمال': ['requests.view', 'requests.manage', 'partners.manage'],
   'الدعم والمراقبة': ['support.chat', 'chats.monitor', 'notifications.send'],
-  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'messages.edit', 'geo.edit', 'badges.manage'],
+  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'messages.edit', 'geo.edit', 'maps.manage', 'badges.manage'],
   'الإدارة العليا': ['admins.manage'],
 };
 
@@ -79,17 +81,8 @@ const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
 
 // بوابة المشرفين داخل تطبيق المستخدمين: صلاحيات الإشراف فقط.
 // الإدارة العليا (المالك ومن يدير المسؤولين) تدخل من تطبيق الإدارة المنفصل فقط.
-const STAFF_PORTAL_BLOCKED = [
-  'admins.manage',
-  'settings.edit',
-  'appearance.edit',
-  'content.edit',
-  'coins.grant',
-  'payments.view',
-  'audit.view',
-  'store.manage',
-  'badges.manage',
-];
+// كل الصلاحيات قابلة للمنح والاستخدام من تطبيق المستخدمين، والحساسة منها تتطلب تأكيد كلمة المرور.
+const STAFF_PORTAL_BLOCKED = [];
 const isTopAdmin = (a) => a && (a.role === 'owner' || (Array.isArray(a.permissions) && a.permissions.includes('admins.manage')));
 // صلاحيات يمكن منحها لمستخدم عادي تمت ترقيته لمشرف.
 // كل صلاحية في تطبيق الإدارة يمكن منحها لمشرف في تطبيق المستخدمين.
@@ -203,6 +196,11 @@ const DEFAULT_APP_CONFIG = {
   enableReactions: true,
   // صفحة الدفع تفتح مباشرة على إدخال البطاقة بدل تسجيل الدخول لـ PayPal.
   paypalCardFirst: true,
+  // خرائط Google عند ضبط مفتاحها (وإيقافها يعيد OpenStreetMap المجانية).
+  mapsUseGoogle: true,
+  // قسم الوظائف: البحث عن موظفين (السير الذاتية العامة).
+  enableCandidates: true,
+  maxCvsPerUser: 5,
   jobPostCostCoins: 0,
   jobExpiryDays: 30,
   maxJobsPerUser: 20,
@@ -350,6 +348,12 @@ const UI_SECTIONS = {
   'profile.qr': 'الحساب: رمز QR والمسح ومشاركة الملف',
   'profile.resetEffects': 'الحساب: زر مسح التأثيرات',
   'listing.share': 'الإعلان: زر المشاركة',
+  'listing.menu': 'الإعلان: زر النقاط الثلاث على البطاقة (الخيارات)',
+  'listing.featureAction': 'الإعلان: خيار «تمييز الإعلان» لصاحبه',
+  'jobs.candidates': 'الوظائف: تبويب «ابحث عن موظف» (المرشحون)',
+  'jobs.cvs': 'الوظائف: السير الذاتية المحفوظة',
+  'maps.search': 'الخرائط: البحث عن مكان',
+  'maps.satellite': 'الخرائط: زر القمر الصناعي',
 };
 
 const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
@@ -626,6 +630,21 @@ function registerAdminAndRequestRoutes(app, deps) {
     };
   }
 
+  // ───── تأكيد كلمة المرور للإجراءات الحساسة (المفاتيح، المسؤولون، الصلاحيات، العملات) ─────
+  // يُكتفى بتسجيل دخول أو تأكيد خلال آخر 5 دقائق، وإلا يُطلب إدخال كلمة المرور من جديد.
+  const REAUTH_WINDOW_MS = 5 * 60 * 1000;
+  const reauthTokens = new Map();
+  const reauthFails = new Map();
+  function requireReauth(req, res, next) {
+    const payload = verifyToken(bearer(req));
+    if (payload && payload.iat && Date.now() - payload.iat < REAUTH_WINDOW_MS) return next();
+    if (req.admin && req.admin.username === 'admin-key') return next();
+    const t = String(req.headers['x-admin-reauth'] || '');
+    const rec = t ? reauthTokens.get(t) : null;
+    if (rec && req.admin && rec.who === req.admin.username && rec.exp > Date.now()) return next();
+    return res.status(428).json({ error: 'لحماية الحساب: أدخل كلمة المرور لتأكيد هذا الإجراء.', code: 'REAUTH_REQUIRED' });
+  }
+
   function requireUser(req, res, next) {
     const payload = verifyToken(bearer(req));
     if (!payload || payload.role === 'admin' || !payload.uid) {
@@ -732,6 +751,36 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     return true;
   };
+  app.post('/api/admin/reauth', requirePerm(), (req, res) => {
+    const who = req.admin.username;
+    const f = reauthFails.get(who);
+    if (f && f.until > Date.now()) {
+      return res.status(429).json({ error: 'محاولات خاطئة كثيرة. حاول بعد 10 دقائق.', code: 'RATE_LIMITED' });
+    }
+    const password = String((req.body && req.body.password) || '');
+    let ok = false;
+    if (req.admin.staffUser) {
+      const u = store.users[req.admin.userId];
+      if (!u || !u.pw || !u.pw.hash) {
+        return res.status(400).json({ error: 'عيّن كلمة مرور لحسابك أولاً من «حسابي» ثم أعد المحاولة.', code: 'NO_PASSWORD' });
+      }
+      ok = checkPassword(password, u.pw);
+    } else {
+      ok = checkPassword(password, store.admins[String(who).toLowerCase()]);
+    }
+    if (!ok) {
+      const n = ((f && f.n) || 0) + 1;
+      reauthFails.set(who, { n, until: n >= 5 ? Date.now() + 10 * 60 * 1000 : 0 });
+      audit(req, 'reauth.failed', {});
+      return res.status(400).json({ error: 'كلمة المرور غير صحيحة.', code: 'WRONG_PASSWORD' });
+    }
+    reauthFails.delete(who);
+    for (const [k, v] of reauthTokens) if (v.exp < Date.now()) reauthTokens.delete(k);
+    const token = crypto.randomBytes(24).toString('hex');
+    reauthTokens.set(token, { who, exp: Date.now() + REAUTH_WINDOW_MS });
+    res.json({ ok: true, reauthToken: token, expiresIn: REAUTH_WINDOW_MS / 1000 });
+  });
+
   app.get('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
     if (!ownerOnly(req, res)) return;
     res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
@@ -754,7 +803,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
   });
 
-  app.put('/api/admin/keys', requirePerm('settings.edit'), (req, res) => {
+  app.put('/api/admin/keys', requirePerm('settings.edit'), requireReauth, (req, res) => {
     if (!ownerOnly(req, res)) return;
     const values = req.body && typeof req.body.values === 'object' && req.body.values ? req.body.values : {};
     const changed = [];
@@ -873,7 +922,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     });
   });
 
-  app.post('/api/admin/admins', requirePerm('admins.manage'), (req, res) => {
+  app.post('/api/admin/admins', requirePerm('admins.manage'), requireReauth, (req, res) => {
     // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
     if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const username = str(req.body && req.body.username, 32);
@@ -910,7 +959,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, admin: publicAdmin(admin) });
   });
 
-  app.patch('/api/admin/admins/:username', requirePerm('admins.manage'), (req, res) => {
+  app.patch('/api/admin/admins/:username', requirePerm('admins.manage'), requireReauth, (req, res) => {
     // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
     if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const admin = store.admins[str(req.params.username, 32).toLowerCase()];
@@ -966,7 +1015,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, admin: publicAdmin(admin) });
   });
 
-  app.delete('/api/admin/admins/:username', requirePerm('admins.manage'), (req, res) => {
+  app.delete('/api/admin/admins/:username', requirePerm('admins.manage'), requireReauth, (req, res) => {
     // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
     if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const key = str(req.params.username, 32).toLowerCase();
@@ -1191,7 +1240,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     });
   });
 
-  app.put('/api/admin/users/:userId/moderator', requirePerm('admins.manage'), (req, res) => {
+  app.put('/api/admin/users/:userId/moderator', requirePerm('admins.manage'), requireReauth, (req, res) => {
     const user = store.users[str(req.params.userId, 64)];
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     // المشرف المخوّل بإدارة المشرفين لا يعدّل نفسه، ولا يمنح صلاحية لا يملكها.
@@ -1241,7 +1290,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, grants: list });
   });
 
-  app.post('/api/admin/grants', requirePerm('coins.grant', 'coins.deduct'), (req, res) => {
+  app.post('/api/admin/grants', requirePerm('coins.grant', 'coins.deduct'), requireReauth, (req, res) => {
     const userId = str(req.body && req.body.userId, 64);
     const coins = num(req.body && req.body.coins, -1000000, 1000000);
     const needed = Number(coins) < 0 ? 'coins.deduct' : 'coins.grant';
@@ -1304,7 +1353,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       'enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin',
       'kycEnabled', 'enableLiveTracking', 'notificationSound', 'listingsPaid', 'enableJobs', 'enableRides', 'enableParcels',
       'enablePokes', 'enableDirectChats', 'enableFriendRequests', 'enableIdStore', 'enableCosmeticStore', 'enableComments', 'enableReactions',
-      'paypalCardFirst',
+      'paypalCardFirst', 'mapsUseGoogle', 'enableCandidates',
     ]) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {
@@ -1343,6 +1392,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ['jobExpiryDays', 1, 365],
       ['maxJobsPerUser', 1, 500],
       ['rideSearchTimeoutSec', 30, 1800],
+      ['maxCvsPerUser', 1, 20],
     ];
     for (const [key, min, max] of ints) {
       if (body[key] === undefined) continue;

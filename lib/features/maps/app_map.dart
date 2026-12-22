@@ -1,0 +1,300 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../main.dart';
+
+/// إعداد الخرائط من السيرفر: Google (عادي/قمر صناعي) إذا أُضيف مفتاحها من الإدارة،
+/// وإلا OpenStreetMap. كل خرائط التطبيق تقرأ من هنا لتبقى بنفس الشكل.
+class MapConfig {
+  final String provider;
+  final String roadUrl;
+  final String? satelliteUrl;
+  final String attribution;
+
+  const MapConfig({required this.provider, required this.roadUrl, this.satelliteUrl, required this.attribution});
+
+  bool get isGoogle => provider == 'google';
+  bool get hasSatellite => satelliteUrl != null && satelliteUrl!.isNotEmpty;
+  int get maxNativeZoom => isGoogle ? 22 : 19;
+
+  static const osm = MapConfig(
+    provider: 'osm',
+    roadUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: 'OpenStreetMap',
+  );
+
+  static final ValueNotifier<MapConfig> current = ValueNotifier(osm);
+  static final ValueNotifier<bool> satellite = ValueNotifier(false);
+  static DateTime? _loadedAt;
+  static Future<void>? _loading;
+
+  /// تحميل الإعداد مرة كل 6 ساعات (جلسة بلاطات Google تبقى صالحة أياماً).
+  static Future<void> ensure(HarajState st) {
+    if (!st.liveMode) return Future.value();
+    final at = _loadedAt;
+    if (at != null && DateTime.now().difference(at) < const Duration(hours: 6)) return Future.value();
+    return _loading ??= _load(st).whenComplete(() => _loading = null);
+  }
+
+  static Future<void> _load(HarajState st) async {
+    try {
+      final d = await st.api.get('/api/maps/config');
+      final tiles = d['tiles'];
+      if (tiles is! Map) return;
+      final road = tiles['roadmap']?.toString() ?? '';
+      if (!road.startsWith('https://')) return;
+      final sat = tiles['satellite']?.toString();
+      current.value = MapConfig(
+        provider: d['provider']?.toString() == 'google' ? 'google' : 'osm',
+        roadUrl: road,
+        satelliteUrl: sat != null && sat.startsWith('https://') ? sat : null,
+        attribution: d['attribution']?.toString() ?? 'OpenStreetMap',
+      );
+      if (!current.value.hasSatellite) satellite.value = false;
+      _loadedAt = DateTime.now();
+    } catch (_) {
+      // تبقى OpenStreetMap عند تعذر الاتصال.
+    }
+  }
+}
+
+/// طبقة البلاطات الموحدة لكل خرائط التطبيق.
+class AppTileLayer extends StatefulWidget {
+  final HarajState? st;
+  const AppTileLayer({super.key, this.st});
+
+  @override
+  State<AppTileLayer> createState() => _AppTileLayerState();
+}
+
+class _AppTileLayerState extends State<AppTileLayer> {
+  @override
+  void initState() {
+    super.initState();
+    final st = widget.st;
+    if (st != null) unawaited(MapConfig.ensure(st));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([MapConfig.current, MapConfig.satellite]),
+      builder: (context, _) {
+        final c = MapConfig.current.value;
+        final url = MapConfig.satellite.value && c.hasSatellite ? c.satelliteUrl! : c.roadUrl;
+        return TileLayer(
+          key: ValueKey(url),
+          urlTemplate: url,
+          maxNativeZoom: c.maxNativeZoom,
+          userAgentPackageName: 'sa.haraj.haraj_saudi_app',
+        );
+      },
+    );
+  }
+}
+
+/// نسبة الخريطة لمصدرها (مطلوبة من Google وOpenStreetMap).
+class AppMapAttribution extends StatelessWidget {
+  const AppMapAttribution({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<MapConfig>(
+      valueListenable: MapConfig.current,
+      builder: (context, c, _) => SimpleAttributionWidget(
+        source: Text(c.isGoogle ? '© Google' : '© OpenStreetMap', style: const TextStyle(fontSize: 11)),
+        backgroundColor: Colors.white.withValues(alpha: 0.8),
+      ),
+    );
+  }
+}
+
+/// زر تبديل عادي/قمر صناعي (يظهر فقط إن توفرت خرائط Google الفضائية).
+class MapLayerToggle extends StatelessWidget {
+  final HarajState st;
+  const MapLayerToggle({super.key, required this.st});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!st.shows('maps.satellite')) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge([MapConfig.current, MapConfig.satellite]),
+      builder: (context, _) {
+        if (!MapConfig.current.value.hasSatellite) return const SizedBox.shrink();
+        final on = MapConfig.satellite.value;
+        return FloatingActionButton.small(
+          heroTag: null,
+          tooltip: on ? 'الخريطة العادية' : 'القمر الصناعي',
+          onPressed: () => MapConfig.satellite.value = !on,
+          child: Icon(on ? Icons.map_rounded : Icons.satellite_alt_rounded),
+        );
+      },
+    );
+  }
+}
+
+class MapPlace {
+  final String name, address;
+  final double lat, lng;
+  const MapPlace({required this.name, required this.address, required this.lat, required this.lng});
+  LatLng get point => LatLng(lat, lng);
+}
+
+/// البحث عن مكان (Google Places إن توفر المفتاح، وإلا OpenStreetMap).
+Future<List<MapPlace>> searchPlaces(HarajState st, String q, {LatLng? near}) async {
+  if (!st.liveMode || q.trim().length < 2) return const [];
+  final params = <String>['q=${Uri.encodeQueryComponent(q.trim())}'];
+  if (near != null) {
+    params.add('lat=${near.latitude.toStringAsFixed(5)}');
+    params.add('lng=${near.longitude.toStringAsFixed(5)}');
+  }
+  final d = await st.api.get('/api/maps/search?${params.join('&')}');
+  final raw = d['results'];
+  if (raw is! List) return const [];
+  final out = <MapPlace>[];
+  for (final r in raw) {
+    if (r is! Map) continue;
+    final lat = (r['lat'] as num?)?.toDouble();
+    final lng = (r['lng'] as num?)?.toDouble();
+    if (lat == null || lng == null) continue;
+    out.add(MapPlace(name: r['name']?.toString() ?? '', address: r['address']?.toString() ?? '', lat: lat, lng: lng));
+  }
+  return out;
+}
+
+/// اسم المكان من الإحداثيات عبر السيرفر (أدق من مكتبة الجهاز ويعمل بلا خدمات Google على الهاتف).
+Future<Map<String, String>?> reverseGeocode(HarajState st, LatLng c) async {
+  if (!st.liveMode) return null;
+  final d = await st.api.get('/api/maps/reverse?lat=${c.latitude.toStringAsFixed(6)}&lng=${c.longitude.toStringAsFixed(6)}');
+  final a = d['address'];
+  if (a is! Map) return null;
+  return {for (final e in a.entries) e.key.toString(): e.value?.toString() ?? ''};
+}
+
+/// شريط بحث عن مكان فوق الخريطة مع قائمة نتائج.
+class MapSearchBar extends StatefulWidget {
+  final HarajState st;
+  final LatLng Function() near;
+  final ValueChanged<MapPlace> onPick;
+  const MapSearchBar({super.key, required this.st, required this.near, required this.onPick});
+
+  @override
+  State<MapSearchBar> createState() => _MapSearchBarState();
+}
+
+class _MapSearchBarState extends State<MapSearchBar> {
+  final _q = TextEditingController();
+  final _focus = FocusNode();
+  Timer? _debounce;
+  List<MapPlace> _results = const [];
+  bool _busy = false;
+  int _seq = 0;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _q.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _changed(String v) {
+    _debounce?.cancel();
+    if (v.trim().length < 2) {
+      setState(() => _results = const []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 450), () => _search(v));
+  }
+
+  Future<void> _search(String v) async {
+    final seq = ++_seq;
+    setState(() => _busy = true);
+    try {
+      final r = await searchPlaces(widget.st, v, near: widget.near());
+      if (!mounted || seq != _seq) return;
+      setState(() => _results = r);
+    } catch (e) {
+      if (mounted && seq == _seq) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted && seq == _seq) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          elevation: 6,
+          borderRadius: BorderRadius.circular(14),
+          color: p.card,
+          child: TextField(
+            controller: _q,
+            focusNode: _focus,
+            textInputAction: TextInputAction.search,
+            onChanged: _changed,
+            onSubmitted: _search,
+            decoration: InputDecoration(
+              hintText: 'ابحث عن حي، شارع، معلم أو محل...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _busy
+                  ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
+                  : _q.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _q.clear();
+                            setState(() => _results = const []);
+                          },
+                        ),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+        ),
+        if (_results.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.only(top: 6),
+            constraints: const BoxConstraints(maxHeight: 260),
+            decoration: BoxDecoration(
+              color: p.card,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 4))],
+            ),
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: _results.length,
+              separatorBuilder: (_, __) => Divider(height: 1, color: p.border),
+              itemBuilder: (context, i) {
+                final r = _results[i];
+                return ListTile(
+                  dense: true,
+                  leading: Icon(Icons.place_outlined, color: p.primary),
+                  title: Text(r.name.isEmpty ? r.address : r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: r.name.isEmpty ? null : Text(r.address, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: () {
+                    _focus.unfocus();
+                    setState(() => _results = const []);
+                    _q.text = r.name.isEmpty ? r.address : r.name;
+                    widget.onPick(r);
+                  },
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}

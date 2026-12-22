@@ -22,6 +22,7 @@ import 'core/market_models.dart';
 import 'core/orders.dart';
 import 'features/badges_ui.dart';
 import 'features/jobs_page.dart' show JobsPage;
+import 'features/listing_actions.dart' show ListingActionsButton;
 import 'features/share_qr.dart' show shareListing;
 import 'features/business/business_pages.dart' show BusinessModePage;
 import 'features/home_banners.dart';
@@ -38,7 +39,6 @@ import 'features/ui_kit.dart';
 import 'features/user_profile_page.dart';
 import 'features/coin_store_page.dart';
 import 'features/profile_page.dart';
-import 'features/report_sheet.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
 
@@ -1507,6 +1507,8 @@ class HarajState extends ChangeNotifier {
   bool enableShipping = true;
   // تشغيل وإيقاف الخصائص من تطبيق الإدارة.
   bool enableJobs = true;
+  bool enableCandidates = true;
+  int maxCvsPerUser = 5;
   bool enableRides = true;
   bool enableParcels = true;
   bool enablePokes = true;
@@ -1718,6 +1720,8 @@ class HarajState extends ChangeNotifier {
       requireKycToBid = flag('requireKycToBid', requireKycToBid);
       maintenanceMode = flag('maintenanceMode', maintenanceMode);
       enableJobs = flag('enableJobs', enableJobs);
+      enableCandidates = flag('enableCandidates', enableCandidates);
+      maxCvsPerUser = (cfg['maxCvsPerUser'] as num?)?.toInt() ?? maxCvsPerUser;
       enableRides = flag('enableRides', enableRides);
       enableParcels = flag('enableParcels', enableParcels);
       enablePokes = flag('enablePokes', enablePokes);
@@ -2309,6 +2313,59 @@ class HarajState extends ChangeNotifier {
     await _ownerAction(item, '', method: 'PATCH', body: {'status': 'sold'});
   }
 
+  /// تعديل بيانات الإعلان (العنوان، السعر، الوصف، الحالة).
+  Future<void> editMyListing(ListingItem item, Map<String, dynamic> changes) async {
+    await _ownerAction(item, '', method: 'PATCH', body: changes);
+  }
+
+  /// إخفاء الإعلان مؤقتاً (لا يراه غيرك) أو إظهاره من جديد.
+  Future<void> setListingPaused(ListingItem item, bool paused) async {
+    await _ownerAction(item, '', method: 'PATCH', body: {'status': paused ? 'paused' : 'active'});
+    if (paused) listings.removeWhere((l) => l.id == item.id);
+    notifyListeners();
+  }
+
+  /// رفع الإعلان للمزاد أو إلغاء المزاد (قبل أي مزايدة).
+  Future<void> startListingAuction(ListingItem item, {required int hours, required int minIncrement, int? startPrice, int? buyNowPrice}) async {
+    await _ownerAction(item, '/auction', body: {
+      'durationHours': hours,
+      'minIncrement': minIncrement,
+      if (startPrice != null) 'startPrice': startPrice,
+      if (buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
+    });
+  }
+
+  Future<void> cancelListingAuction(ListingItem item) async {
+    _requireLiveSession();
+    final data = await api.delete('/api/listings/${Uri.encodeComponent(item.id)}/auction');
+    final l = _listingFrom(data['listing']);
+    if (l != null) _replaceListing(l);
+    notifyListeners();
+  }
+
+  /// إجراءات المشرف على أي إعلان (إخفاء/إظهار/تمييز) عبر صلاحياته.
+  Future<void> moderateListing(ListingItem item, Map<String, dynamic> body) async {
+    _requireLiveSession();
+    await api.patch('/api/admin/listings/${Uri.encodeComponent(item.id)}', body);
+    if (body['status'] == 'hidden') listings.removeWhere((l) => l.id == item.id);
+    unawaited(fetchListings());
+    notifyListeners();
+  }
+
+  /// المشرف بصلاحية «تعديل الإعلانات»: إلغاء مزاد أو حذف إعلان أي مستخدم.
+  Future<void> moderatorCancelAuction(ListingItem item) async {
+    _requireLiveSession();
+    await api.delete('/api/admin/listings/${Uri.encodeComponent(item.id)}/auction');
+    unawaited(fetchListings());
+  }
+
+  Future<void> moderatorDeleteListing(ListingItem item) async {
+    _requireLiveSession();
+    await api.delete('/api/admin/listings/${Uri.encodeComponent(item.id)}');
+    listings.removeWhere((l) => l.id == item.id);
+    notifyListeners();
+  }
+
   Future<void> deleteMyListing(ListingItem item) async {
     if (liveMode) {
       _requireLiveSession();
@@ -2523,6 +2580,9 @@ class HarajState extends ChangeNotifier {
   String bio = '';
   /// male | female | '' : علامة الجنس في الملف الشخصي.
   String myGender = '';
+  /// تفاصيل ملفي (العمل، التعليم، العنوان، اللغات، روابط التواصل).
+  Map<String, dynamic> myDetails = const {};
+  String myPublicCvId = '';
   int followersCount = 0;
   int followingCount = 0;
 
@@ -2691,6 +2751,8 @@ class HarajState extends ChangeNotifier {
     bio = p.bio;
     followersCount = p.followers;
     myGender = p.gender;
+    myDetails = p.details;
+    myPublicCvId = p.cvId;
     followingCount = p.following;
     notifyListeners();
   }
@@ -2715,6 +2777,17 @@ class HarajState extends ChangeNotifier {
       throw const AppValidationException('الصورة كبيرة جداً (الحد 1.5 ميجا).');
     }
     final data = await api.postBytes(private ? '/api/uploads?purpose=kyc' : '/api/uploads', bytes, contentType);
+    final url = data['url']?.toString() ?? '';
+    if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
+    return url;
+  }
+
+  /// يرفع ملف PDF (السيرة الذاتية) ويعيد رابطه.
+  Future<String> uploadDocument(List<int> bytes) async {
+    _requireLiveSession();
+    if (bytes.length < 5) throw const AppValidationException('الملف فارغ.');
+    if (bytes.length > 5 * 1024 * 1024) throw const AppValidationException('الملف كبير جداً (الحد 5 ميجا).');
+    final data = await api.postBytes('/api/uploads/document', bytes, 'application/pdf');
     final url = data['url']?.toString() ?? '';
     if (!url.startsWith('https://')) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     return url;
@@ -2745,7 +2818,7 @@ class HarajState extends ChangeNotifier {
   }
 
   /// تحديث الاسم والنبذة والصور على السيرفر (أو محلياً في الوضع التجريبي).
-  Future<void> updateMyProfile({String? name, String? bio, String? avatarUrl, String? coverUrl, String? gender}) async {
+  Future<void> updateMyProfile({String? name, String? bio, String? avatarUrl, String? coverUrl, String? gender, Map<String, dynamic>? details}) async {
     if (name != null && name.trim().length < 2) {
       throw const AppValidationException('الاسم يجب أن يكون حرفين على الأقل.');
     }
@@ -2753,6 +2826,7 @@ class HarajState extends ChangeNotifier {
       if (name != null) userName = name.trim();
       if (bio != null) this.bio = bio.trim();
       if (gender != null) myGender = gender;
+      if (details != null) myDetails = details;
       notifyListeners();
       return;
     }
@@ -2763,6 +2837,7 @@ class HarajState extends ChangeNotifier {
       if (avatarUrl != null) 'avatarUrl': avatarUrl,
       if (coverUrl != null) 'coverUrl': coverUrl,
       if (gender != null) 'gender': gender,
+      if (details != null) 'details': details,
     });
     final p = PublicProfile.fromJson(data['profile']);
     if (p != null) _applyMyProfile(p);
@@ -4989,6 +5064,8 @@ class ListingCard extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Wrap(spacing: 6, runSpacing: 6, children: [
+                              if (item.status == 'paused') badge('مخفي', p.muted, Icons.visibility_off_rounded),
+                              if (item.status == 'hidden') badge('أخفاه المشرف', p.danger, Icons.block_rounded),
                               if (item.isFeatured) badge('مميز', p.gold, Icons.workspace_premium_rounded),
                               if (item.isAuction) badge('مزاد', p.danger, Icons.gavel_rounded),
                               if (item.isRental) badge(item.rentalPeriod.isNotEmpty ? 'إيجار ${item.rentalPeriod}' : 'إيجار', p.primaryLight, Icons.key_rounded),
@@ -5005,6 +5082,11 @@ class ListingCard extends StatelessWidget {
                               const SizedBox(width: 3),
                               Text('$photos'),
                             ])),
+                          // النقاط الثلاث في طرف الإعلان.
+                          if (s != null && s.liveMode && s.shows('listing.menu')) ...[
+                            const SizedBox(width: 6),
+                            ListingActionsButton(st: s, item: item, onImage: true),
+                          ],
                         ],
                       ),
                     ),
@@ -5220,11 +5302,20 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             icon: const Icon(Icons.share_outlined),
             onPressed: () => shareListing(context, widget.st, item),
           ),
-          if (!own && widget.st.liveMode)
-            IconButton(
-              tooltip: 'إبلاغ',
-              icon: const Icon(Icons.flag_outlined),
-              onPressed: () => showReportSheet(context, widget.st, type: 'listing', id: item.id),
+          // النقاط الثلاث: التعديل والإخفاء والتمييز والمزاد والحذف لصاحب الإعلان، والإبلاغ لغيره.
+          if (widget.st.liveMode)
+            ListingActionsButton(
+              st: widget.st,
+              item: item,
+              onChanged: () {
+                if (!mounted) return;
+                final gone = !widget.st.listings.any((l) => l.id == item.id) && !widget.st.myListings.any((l) => l.id == item.id);
+                if (gone) {
+                  Navigator.maybePop(context);
+                } else {
+                  setState(() {});
+                }
+              },
             ),
         ],
       ),

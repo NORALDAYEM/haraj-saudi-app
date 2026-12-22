@@ -6,10 +6,13 @@ import 'package:path_provider/path_provider.dart';
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
 import 'address_picker.dart';
+import 'maps/app_map.dart' show AppTileLayer;
 import 'rides/ride_request_page.dart' show MapPointPickerPage;
 import 'badges_ui.dart';
 import 'business/business_pages.dart';
 import 'change_phone_page.dart';
+import 'jobs/cv_pages.dart' show CvLibraryPage;
+import 'profile_details.dart';
 import 'moderation/moderation_pages.dart';
 import 'support_hub_page.dart';
 import '../theme/theme_settings_page.dart';
@@ -138,168 +141,87 @@ Future<void> toggleLiveTracking(BuildContext context, HarajState st, bool on) as
   }
 }
 
+/// تعديل الملف الشخصي كاملاً: الأساسية، الجنس، العنوان، العمل والتعليم، السيرة، اللغات، روابط التواصل.
 Future<void> editProfileInfo(BuildContext context, HarajState st) async {
-  final nameCtrl = TextEditingController(text: st.userName);
-  final bioCtrl = TextEditingController(text: st.bio);
-  var gender = st.myGender;
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setLocal) => AlertDialog(
-      title: const Text('تعديل الملف الشخصي'),
-      content: SingleChildScrollView(
-        child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: nameCtrl,
-            maxLength: 40,
-            decoration: InputDecoration(
-              labelText: 'الاسم',
-              helperText: st.liveMode ? 'تغيير الاسم لا يُعتمد إلا بعد موافقة الإدارة' : null,
-            ),
-          ),
-          if (st.pendingName != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text('بانتظار الموافقة: «${st.pendingName}»',
-                  style: TextStyle(color: ctx.palette.gold, fontWeight: FontWeight.w700)),
-            ),
-          TextField(
-            controller: bioCtrl,
-            maxLength: 300,
-            minLines: 2,
-            maxLines: 4,
-            decoration: const InputDecoration(labelText: 'نبذة عنك', hintText: 'مثال: معرض سيارات في الرياض'),
-          ),
-          // علامة الذكر أو الأنثى بجانب اسمك.
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text('الجنس', style: TextStyle(fontWeight: FontWeight.w800, color: ctx.palette.ink)),
-          ),
-          const SizedBox(height: 6),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'male', icon: Icon(Icons.male_rounded, color: Color(0xFF3B82F6)), label: Text('ذكر')),
-              ButtonSegment(value: 'female', icon: Icon(Icons.female_rounded, color: Color(0xFFEC4899)), label: Text('أنثى')),
-            ],
-            emptySelectionAllowed: true,
-            selected: {if (gender.isNotEmpty) gender},
-            onSelectionChanged: (v) => setLocal(() => gender = v.isEmpty ? '' : v.first),
-          ),
+  await Navigator.push<bool>(context, stateRoute(st, () => EditProfilePage(st)));
+}
+
+/// قائمة ملفي المنسدلة: المشاركة، رمز QR، المسح، سيري الذاتية، المحظورون، ومسح التأثيرات.
+class MyProfileMenuButton extends StatelessWidget {
+  final HarajState st;
+  const MyProfileMenuButton({super.key, required this.st});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    PopupMenuItem<String> row(IconData icon, String title, String value, {Color? color}) => PopupMenuItem<String>(
+          value: value,
+          height: 42,
+          child: Row(children: [
+            Icon(icon, size: 20, color: color ?? p.primary),
+            const SizedBox(width: 10),
+            Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: color ?? p.ink)),
+          ]),
+        );
+    return Material(
+      color: Colors.black.withValues(alpha: 0.35),
+      shape: const CircleBorder(),
+      child: PopupMenuButton<String>(
+        tooltip: 'المزيد',
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+        onSelected: (v) => _runMyProfileAction(context, st, v),
+        itemBuilder: (_) => [
+          if (st.shows('profile.qr')) ...[
+            row(Icons.ios_share_rounded, 'مشاركة ملفي', 'share'),
+            row(Icons.qr_code_2_rounded, 'رمز QR الخاص بي', 'qr'),
+            row(Icons.qr_code_scanner_rounded, 'مسح رمز QR', 'scan'),
+            const PopupMenuDivider(height: 8),
+          ],
+          if (st.enableJobs && st.shows('jobs.cvs')) row(Icons.description_rounded, 'سيري الذاتية', 'cvs'),
+          row(Icons.block_rounded, 'المحظورون', 'blocked'),
+          if (st.shows('profile.resetEffects')) row(Icons.auto_fix_off_rounded, 'مسح التأثيرات', 'reset', color: p.danger),
         ],
       ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
-      ],
-    ),
-    ),
-  );
-  final name = nameCtrl.text.trim();
-  final bio = bioCtrl.text;
-  nameCtrl.dispose();
-  bioCtrl.dispose();
-  if (ok != true || !context.mounted) return;
-  final nameChanged = name != st.userName.trim();
-  try {
-    await st.updateMyProfile(
-      name: nameChanged ? name : null,
-      bio: bio,
-      gender: gender != st.myGender ? gender : null,
     );
-    if (context.mounted) {
-      showAppSnack(
-          context,
-          nameChanged && st.liveMode
-              ? 'تم إرسال طلب تغيير الاسم للإدارة، وسيصلك إشعار بعد المراجعة'
-              : 'تم حفظ ملفك الشخصي');
-    }
-  } catch (e) {
-    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
   }
 }
 
-/// قائمة ملفي: المشاركة، رمز QR، المسح، المحظورون، ومسح التأثيرات.
-Future<void> showMyProfileMenu(BuildContext context, HarajState st) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (st.shows('profile.qr'))
-          ListTile(
-            leading: const Icon(Icons.ios_share_rounded),
-            title: const Text('مشاركة ملفي الشخصي'),
-            subtitle: const Text('واتساب، سناب، تويتر وغيرها'),
-            onTap: () {
-              Navigator.pop(ctx);
-              shareProfile(context, st, userId: st.verifiedUserId ?? '', name: st.userName, pid: st.myPid?.id ?? '');
-            },
-          ),
-          if (st.shows('profile.qr'))
-          ListTile(
-            leading: const Icon(Icons.qr_code_2_rounded),
-            title: const Text('رمز QR الخاص بي'),
-            onTap: () {
-              Navigator.pop(ctx);
-              showProfileQr(context, st, userId: st.verifiedUserId ?? '', name: st.userName, avatar: st.avatarSource, pid: st.myPid);
-            },
-          ),
-          if (st.shows('profile.qr'))
-          ListTile(
-            leading: const Icon(Icons.qr_code_scanner_rounded),
-            title: const Text('مسح رمز QR'),
-            subtitle: const Text('افتح ملف أي مستخدم أو إعلان بمسح رمزه'),
-            onTap: () {
-              Navigator.pop(ctx);
-              openQrScanner(context, st);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.block_rounded),
-            title: const Text('المحظورون'),
-            onTap: () {
-              Navigator.pop(ctx);
-              Navigator.push(context, stateRoute(st, () => BlockedUsersPage(st)));
-            },
-          ),
-          if (st.shows('profile.resetEffects'))
-          ListTile(
-            leading: const Icon(Icons.auto_fix_off_rounded),
-            title: const Text('مسح التأثيرات'),
-            subtitle: const Text('إرجاع البروفايل للوضع الافتراضي (رقم الـ ID لا يتغير)'),
-            onTap: () async {
-              Navigator.pop(ctx);
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (d) => AlertDialog(
-                  title: const Text('مسح كل التأثيرات؟'),
-                  content: const Text(
-                      'سيُلغى تفعيل الإطار ولون الاسم والعلامة وتأثير الغلاف، ويعود ملفك للشكل الافتراضي. '
-                      'مشترياتك تبقى في «مشترياتي» ويمكنك إعادة تفعيلها، ورقم الـ ID لا يتغير.'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('تراجع')),
-                    FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('مسح')),
-                  ],
-                ),
-              );
-              if (ok != true || !context.mounted) return;
-              try {
-                await st.resetCosmetics();
-                if (context.mounted) showAppSnack(context, 'عاد ملفك للوضع الافتراضي');
-              } catch (e) {
-                if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
-              }
-            },
-          ),
-        ],
-      ),
-    ),
-  );
+Future<void> _runMyProfileAction(BuildContext context, HarajState st, String action) async {
+  switch (action) {
+    case 'share':
+      await shareProfile(context, st, userId: st.verifiedUserId ?? '', name: st.userName, pid: st.myPid?.id ?? '');
+    case 'qr':
+      showProfileQr(context, st, userId: st.verifiedUserId ?? '', name: st.userName, avatar: st.avatarSource, pid: st.myPid);
+    case 'scan':
+      openQrScanner(context, st);
+    case 'cvs':
+      Navigator.push(context, stateRoute(st, () => CvLibraryPage(st)));
+    case 'blocked':
+      Navigator.push(context, stateRoute(st, () => BlockedUsersPage(st)));
+    case 'reset':
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('مسح كل التأثيرات؟'),
+          content: const Text(
+              'سيُلغى تفعيل الإطار ولون الاسم والعلامة وتأثير الغلاف، ويعود ملفك للشكل الافتراضي. '
+              'مشترياتك تبقى في «مشترياتي» ويمكنك إعادة تفعيلها، ورقم الـ ID لا يتغير.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('تراجع')),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('مسح')),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) return;
+      try {
+        await st.resetCosmetics();
+        if (context.mounted) showAppSnack(context, 'عاد ملفك للوضع الافتراضي');
+      } catch (e) {
+        if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+      }
+  }
 }
 
 /// المستخدمون المحظورون مع إلغاء الحظر.
@@ -499,16 +421,8 @@ class ProfilePage extends StatelessWidget {
               if (!st.isGuest)
                 PositionedDirectional(
                   top: MediaQuery.of(context).padding.top + 6,
-                  end: 8,
-                  child: Material(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    shape: const CircleBorder(),
-                    child: IconButton(
-                      tooltip: 'المزيد',
-                      onPressed: () => showMyProfileMenu(context, st),
-                      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-                    ),
-                  ),
+                  start: 8,
+                  child: MyProfileMenuButton(st: st),
                 ),
             ],
           ),
@@ -518,6 +432,20 @@ class ProfilePage extends StatelessWidget {
           if (st.myBadges.isNotEmpty)
             SliverToBoxAdapter(
               child: BadgesShowcase(badges: st.myBadges, onTap: onBadge, showHidden: true),
+            ),
+          // نبذة: العمل والتعليم والعنوان واللغات وروابط التواصل والسيرة.
+          if (!st.isGuest)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                child: ProfileAboutCard(
+                  st: st,
+                  details: st.myDetails,
+                  cvId: st.myPublicCvId,
+                  mine: true,
+                  onEdit: () => editProfileInfo(context, st),
+                ),
+              ),
             ),
           if (st.pendingName != null)
             SliverToBoxAdapter(
@@ -680,7 +608,7 @@ class ProfilePage extends StatelessWidget {
                       children: [
                         // بيانات الملف: الاسم والنبذة والنوع (تظهر علامة ذكر/أنثى للمستخدمين).
                         ListTile(
-                          leading: Icon(
+                          leading: SettingIcon(
                             st.myGender == 'female'
                                 ? Icons.female_rounded
                                 : st.myGender == 'male'
@@ -694,13 +622,23 @@ class ProfilePage extends StatelessWidget {
                           ),
                           title: const Text('بيانات الملف الشخصي'),
                           subtitle: Text(
-                              'النوع: ${st.myGender == 'female' ? 'أنثى' : st.myGender == 'male' ? 'ذكر' : 'غير محدد'} • الاسم والنبذة'),
+                              'الجنس: ${st.myGender == 'female' ? 'أنثى' : st.myGender == 'male' ? 'ذكر' : 'غير محدد'} • العمل والتعليم والعنوان والروابط • اكتمال ${profileCompletion(st)}%'),
                           trailing: const Icon(Icons.edit_rounded, size: 18),
                           onTap: () => editProfileInfo(context, st),
                         ),
+                        if (st.enableJobs && st.shows('jobs.cvs')) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const SettingIcon(Icons.description_rounded),
+                            title: const Text('سيري الذاتية (CV)'),
+                            subtitle: Text(st.myPublicCvId.isNotEmpty ? 'سيرة ظاهرة لأصحاب العمل' : 'احفظ أكثر من سيرة وقدّم بها بضغطة'),
+                            trailing: const Icon(Icons.chevron_left_rounded),
+                            onTap: () => Navigator.push(context, stateRoute(st, () => CvLibraryPage(st))),
+                          ),
+                        ],
                         const Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.verified_user_outlined),
+                          leading: SettingIcon(Icons.verified_user_outlined),
                           title: const Text('توثيق الهوية'),
                           subtitle: Text(switch (st.kycStatus) {
                             KycStatus.unverified => 'غير موثق',
@@ -713,7 +651,7 @@ class ProfilePage extends StatelessWidget {
                         ),
                         const Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.phone_iphone_rounded),
+                          leading: SettingIcon(Icons.phone_iphone_rounded),
                           title: Text('رقم الجوال ${st.country.flag}'),
                           subtitle: Text(st.userPhone, textDirection: TextDirection.ltr, textAlign: TextAlign.end),
                           trailing: const Icon(Icons.edit_rounded, size: 18),
@@ -721,7 +659,7 @@ class ProfilePage extends StatelessWidget {
                         ),
                         const Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.phone_locked_rounded),
+                          leading: SettingIcon(Icons.phone_locked_rounded),
                           title: const Text('من يرى رقم جوالي'),
                           subtitle: Text(phoneVisibilityLabel(st.phoneVisibility)),
                           trailing: const Icon(Icons.chevron_left_rounded),
@@ -730,7 +668,7 @@ class ProfilePage extends StatelessWidget {
                         if (st.passwordLogin && st.phoneVerified) ...[
                           const Divider(height: 1),
                           ListTile(
-                            leading: const Icon(Icons.password_rounded),
+                            leading: SettingIcon(Icons.password_rounded),
                             title: Text(st.hasPassword ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور للدخول'),
                             subtitle: const Text('ادخل برقمك وكلمة المرور بدون رسائل SMS'),
                             trailing: const Icon(Icons.chevron_left_rounded),
@@ -741,7 +679,7 @@ class ProfilePage extends StatelessWidget {
                         if (st.enableLiveTracking) ...[
                           const Divider(height: 1),
                           SwitchListTile(
-                            secondary: Icon(Icons.my_location_rounded,
+                            secondary: SettingIcon(Icons.my_location_rounded,
                                 color: st.liveTracking ? context.palette.success : null),
                             title: const Text('مشاركة موقعي المباشر'),
                             subtitle: Text(st.liveTracking
@@ -761,7 +699,7 @@ class ProfilePage extends StatelessWidget {
                     children: [
                       if (st.allowUserThemeChange) ...[
                         ListTile(
-                          leading: const Icon(Icons.palette_outlined),
+                          leading: SettingIcon(Icons.palette_outlined),
                           title: const Text('المظهر والثيمات'),
                           subtitle: Text(_themeSummary()),
                           trailing: const Icon(Icons.chevron_left_rounded),
@@ -773,7 +711,7 @@ class ProfilePage extends StatelessWidget {
                       // الدعم الفني في مكان واحد فقط.
                       if (st.shows('profile.support')) ...[
                         ListTile(
-                          leading: const Icon(Icons.support_agent_rounded),
+                          leading: SettingIcon(Icons.support_agent_rounded),
                           title: const Text('الدعم الفني والمساعدة'),
                           subtitle: const Text('محادثة مباشرة، تذاكر برقم للمتابعة، اتصال وواتساب، والشروط'),
                           trailing: const Icon(Icons.chevron_left_rounded),
@@ -782,7 +720,7 @@ class ProfilePage extends StatelessWidget {
                         const Divider(height: 1),
                       ],
                       ListTile(
-                        leading: Icon(Icons.logout_rounded, color: p.danger),
+                        leading: SettingIcon(Icons.logout_rounded, color: p.danger),
                         title: Text('تسجيل الخروج',
                             style: TextStyle(color: p.danger)),
                         onTap: () async {
@@ -1005,10 +943,7 @@ class _MyLocationCard extends StatelessWidget {
                     child: FlutterMap(
                       options: MapOptions(initialCenter: LatLng(loc.latitude, loc.longitude), initialZoom: 14),
                       children: [
-                        TileLayer(
-                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-                        ),
+                        AppTileLayer(st: st),
                         MarkerLayer(markers: [
                           Marker(
                             point: LatLng(loc.latitude, loc.longitude),

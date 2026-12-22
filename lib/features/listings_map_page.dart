@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../main.dart';
 import 'location_gate.dart';
+import 'maps/app_map.dart';
 
 /// خريطة الإعلانات: صورة المنتج وسعره على موقعه، مع موقعي والإعلانات القريبة.
 class ListingsMapPage extends StatefulWidget {
@@ -57,10 +58,7 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
                   onTap: (_, __) => setState(() => _selected = null),
                 ),
                 children: [
-                  TileLayer(
-                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-                  ),
+                  AppTileLayer(st: st),
                   MarkerLayer(
                     markers: [
                       if (me != null)
@@ -90,8 +88,13 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
                         ),
                     ],
                   ),
-                  const RichAttributionWidget(attributions: [TextSourceAttribution('OpenStreetMap')]),
+                  const AppMapAttribution(),
                 ],
+              ),
+              PositionedDirectional(
+                end: 12,
+                top: items.isEmpty ? 76 : 12,
+                child: MapLayerToggle(st: st),
               ),
               if (_selected != null)
                 Positioned(

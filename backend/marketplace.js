@@ -187,7 +187,7 @@ function registerMarketplaceRoutes(app, deps) {
     const l = store.listings[str(req.params.id, 64)];
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
-    if (!l || l.status === 'deleted' || (l.status === 'hidden' && l.userId !== viewerId) || isBlocked(store, viewerId, l.userId)) {
+    if (!l || l.status === 'deleted' || (['hidden', 'paused'].includes(l.status) && l.userId !== viewerId) || isBlocked(store, viewerId, l.userId)) {
       return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     }
     if (viewerId !== l.userId) l.views = (l.views || 0) + 1;
@@ -391,11 +391,74 @@ function registerMarketplaceRoutes(app, deps) {
     Object.assign(l, v.value);
     if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
     if (body.status !== undefined) {
-      if (!['active', 'sold'].includes(body.status) || l.status === 'hidden') {
-        return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+      // paused: إخفاء مؤقت من صاحب الإعلان (لا يظهر لأحد غيره) ويمكنه إظهاره متى شاء.
+      if (!['active', 'sold', 'paused'].includes(body.status) || l.status === 'hidden') {
+        return res.status(400).json({ error: l.status === 'hidden' ? 'أخفت الإدارة هذا الإعلان.' : 'Invalid status.', code: 'INVALID_INPUT' });
+      }
+      if (body.status === 'paused' && auctionOpen(l) && l.auction.bidCount > 0) {
+        return res.status(409).json({ error: 'لا يمكن إخفاء مزاد عليه مزايدات.', code: 'CONFLICT' });
       }
       l.status = body.status;
     }
+    l.updatedAt = iso();
+    saveStore(store);
+    res.json({ ok: true, listing: publicListing(l, req.user.userId) });
+  });
+
+  // تحويل الإعلان لمزاد (من قائمة النقاط الثلاث) أو إلغاء المزاد قبل أي مزايدة.
+  app.post('/api/listings/:id/auction', requireAppKey, requireUser, (req, res) => {
+    const l = ownListing(req, res);
+    if (!l) return;
+    if ((store.appConfig || {}).enableAuctions === false) {
+      return res.status(403).json({ error: 'المزادات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    }
+    if (!isLive(l)) return res.status(409).json({ error: 'الإعلان غير نشط.', code: 'CONFLICT' });
+    if (auctionOpen(l)) return res.status(409).json({ error: 'الإعلان في مزاد بالفعل.', code: 'CONFLICT' });
+    if (l.isRental) return res.status(400).json({ error: 'إعلانات الإيجار لا تُعرض في المزاد.', code: 'INVALID_INPUT' });
+    const b = req.body || {};
+    const hours = num(b.durationHours, 1, 24 * 14);
+    const minIncrement = num(b.minIncrement, 1, 1e7);
+    const startPrice = b.startPrice === undefined ? Number(l.priceSar) : num(b.startPrice, 1, 1e10);
+    if (hours === null || minIncrement === null || !startPrice) {
+      return res.status(400).json({ error: 'حدد مدة المزاد (ساعة إلى 14 يوماً) وأقل زيادة وسعر البداية.', code: 'INVALID_INPUT' });
+    }
+    let buyNowPrice = null;
+    if (b.buyNowPrice !== undefined && b.buyNowPrice !== null && b.buyNowPrice !== '') {
+      buyNowPrice = num(b.buyNowPrice, 1, 1e10);
+      if (buyNowPrice === null || buyNowPrice <= startPrice) {
+        return res.status(400).json({ error: 'سعر الشراء الفوري يجب أن يكون أعلى من سعر البداية.', code: 'INVALID_BUY_NOW' });
+      }
+      buyNowPrice = Math.round(buyNowPrice);
+    }
+    l.isAuction = true;
+    l.priceSar = Math.round(startPrice);
+    l.auction = {
+      startPrice: Math.round(startPrice),
+      buyNowPrice,
+      minIncrement: Math.round(minIncrement),
+      endsAt: iso(now() + Math.round(hours) * 3600 * 1000),
+      currentBid: null,
+      leaderId: null,
+      bidCount: 0,
+      entrants: [],
+      closed: false,
+    };
+    // المزاد يبقى ظاهراً حتى نهايته.
+    if (Date.parse(l.expiresAt) < Date.parse(l.auction.endsAt)) l.expiresAt = l.auction.endsAt;
+    l.updatedAt = iso();
+    saveStore(store);
+    res.json({ ok: true, listing: publicListing(l, req.user.userId) });
+  });
+
+  app.delete('/api/listings/:id/auction', requireAppKey, requireUser, (req, res) => {
+    const l = ownListing(req, res);
+    if (!l) return;
+    if (!l.isAuction || !l.auction) return res.status(409).json({ error: 'الإعلان ليس في مزاد.', code: 'CONFLICT' });
+    if (l.auction.bidCount > 0 && !l.auction.closed) {
+      return res.status(409).json({ error: 'لا يمكن إلغاء المزاد بعد وجود مزايدات.', code: 'CONFLICT' });
+    }
+    l.isAuction = false;
+    l.auction = null;
     l.updatedAt = iso();
     saveStore(store);
     res.json({ ok: true, listing: publicListing(l, req.user.userId) });
@@ -895,7 +958,7 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, total: list.length, listings: list });
   });
 
-  app.patch('/api/admin/listings/:id', requirePerm('listings.manage', 'listings.feature'), (req, res) => {
+  app.patch('/api/admin/listings/:id', requirePerm('listings.manage', 'listings.feature', 'listings.edit'), (req, res) => {
     const l = store.listings[str(req.params.id, 64)];
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
@@ -906,7 +969,26 @@ function registerMarketplaceRoutes(app, deps) {
     if (body.featuredDays !== undefined && !can('listings.feature')) {
       return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
     }
+    const editKeys = ['title', 'description', 'priceSar', 'condition'].filter((k) => body[k] !== undefined);
+    let edits = {};
+    if (editKeys.length) {
+      if (!can('listings.edit')) {
+        return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
+      }
+      const picked = {};
+      for (const k of editKeys) picked[k] = body[k];
+      const v = validateListing(picked, { partial: true });
+      if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
+      edits = v.value || {};
+      if (edits.priceSar !== undefined && l.isAuction && l.auction && l.auction.bidCount > 0) {
+        return res.status(409).json({ error: 'لا يمكن تغيير سعر مزاد عليه مزايدات.', code: 'CONFLICT' });
+      }
+    }
     const before = l.status;
+    for (const [k, val] of Object.entries(edits)) {
+      if (['title', 'description', 'priceSar', 'condition'].includes(k)) l[k] = val;
+    }
+    if (edits.priceSar !== undefined && l.isAuction && l.auction && !l.auction.bidCount) l.auction.startPrice = edits.priceSar;
     if (body.status !== undefined) {
       if (!['active', 'hidden'].includes(body.status)) {
         return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
@@ -929,9 +1011,39 @@ function registerMarketplaceRoutes(app, deps) {
         ref: l.id,
       });
     }
-    audit(req, 'listing.update', { id: l.id, status: l.status, featuredUntil: l.featuredUntil });
+    audit(req, 'listing.update', { id: l.id, status: l.status, featuredUntil: l.featuredUntil, edited: Object.keys(edits) });
     saveStore(store);
     res.json({ ok: true, listing: { ...publicListing(l), rawStatus: l.status, adminNote: l.adminNote || '' } });
+  });
+
+  // المشرف بصلاحية «تعديل الإعلانات»: إلغاء مزاد بلا مزايدات أو حذف إعلان.
+  app.delete('/api/admin/listings/:id/auction', requirePerm('listings.edit'), (req, res) => {
+    const l = store.listings[str(req.params.id, 64)];
+    if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (!l.isAuction || !l.auction) return res.status(409).json({ error: 'الإعلان ليس في مزاد.', code: 'CONFLICT' });
+    if (l.auction.bidCount > 0 && !l.auction.closed) {
+      return res.status(409).json({ error: 'لا يمكن إلغاء المزاد بعد وجود مزايدات.', code: 'CONFLICT' });
+    }
+    l.isAuction = false;
+    l.auction = null;
+    l.updatedAt = iso();
+    audit(req, 'listing.auction.cancel', { id: l.id });
+    saveStore(store);
+    res.json({ ok: true, listing: publicListing(l) });
+  });
+
+  app.delete('/api/admin/listings/:id', requirePerm('listings.edit'), (req, res) => {
+    const l = store.listings[str(req.params.id, 64)];
+    if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (auctionOpen(l) && l.auction.bidCount > 0) {
+      return res.status(409).json({ error: 'لا يمكن حذف مزاد عليه مزايدات — أخفه بدلاً من ذلك.', code: 'CONFLICT' });
+    }
+    l.status = 'deleted';
+    l.updatedAt = iso();
+    notify({ title: `حُذف إعلانك «${l.title}»`, body: 'حذفه فريق الإشراف. تواصل مع الدعم لمعرفة السبب.', audience: l.userId, kind: 'listing', ref: l.id });
+    audit(req, 'listing.delete', { id: l.id });
+    saveStore(store);
+    res.json({ ok: true });
   });
 
   return { isVerified };

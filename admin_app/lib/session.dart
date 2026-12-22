@@ -211,13 +211,40 @@ class AdminSession extends ChangeNotifier {
   }
 
   /// يستدعي السيرفر، ويُخرج المسؤول تلقائياً إذا انتهت الجلسة.
+  /// تُضبط من التطبيق: تطلب كلمة مرور المدير وتعيدها (أو null عند الإلغاء).
+  static Future<String?> Function(String? error)? reauthPrompt;
+
   Future<T> guard<T>(Future<T> Function() call) async {
     try {
       return await call();
     } on AdminApiException catch (e) {
       if (e.isSessionExpired) await logout();
+      // عملية حساسة (مفاتيح، مشرفون، صلاحيات): نطلب كلمة المرور ثم نعيد المحاولة مرة واحدة.
+      if (e.code == 'REAUTH_REQUIRED' && await confirmPassword()) return call();
       rethrow;
     }
+  }
+
+  /// يطلب كلمة المرور ويحصل على تأكيد صالح لبضع دقائق.
+  Future<bool> confirmPassword() async {
+    final prompt = reauthPrompt;
+    if (prompt == null) return false;
+    String? error;
+    for (var i = 0; i < 3; i++) {
+      final pw = await prompt(error);
+      if (pw == null || pw.isEmpty) return false;
+      try {
+        final d = await api.post('/api/admin/reauth', {'password': pw});
+        api.reauthToken = d['reauthToken']?.toString();
+        final secs = (d['expiresIn'] as num?)?.toInt() ?? 300;
+        api.reauthUntil = DateTime.now().add(Duration(seconds: secs - 10));
+        return true;
+      } on AdminApiException catch (e) {
+        if (e.code != 'WRONG_PASSWORD') rethrow;
+        error = e.message;
+      }
+    }
+    return false;
   }
 
   Future<void> _save() async {
@@ -231,6 +258,8 @@ class AdminSession extends ChangeNotifier {
 
   Future<void> _clearToken() async {
     api.token = null;
+    api.reauthToken = null;
+    api.reauthUntil = null;
     final prefs = _prefs;
     if (prefs == null) return;
     await prefs.remove(_kToken);
