@@ -1,0 +1,130 @@
+# حراج السعودية: دليل العمل على المشروع
+
+منصة إعلانات مبوبة ومزادات ومشاوير ووظائف. المستودع يضم تطبيقي Flutter وخادم Node واحدًا.
+
+## القواعد الأساسية (إلزامية)
+
+1. **كل زر يرتبط بوظيفة حقيقية في الخادم، بلا بيانات وهمية.** لا `onPressed: () {}`، ولا رسالة نجاح قبل رد الخادم، ولا قوائم ثابتة تُعرض كأنها بيانات. إن لم توجد الواجهة في الخادم فأنشئها أولًا أو لا تضف الزر. (أزرار معاينة الثيم في `lib/theme/theme_settings_page.dart` للعرض فقط.)
+2. **الصلاحيات تُفحص في الخادم وليس في الواجهة فقط.** إخفاء الزر تحسين للعرض وليس حماية. كل مسار `/api/admin/*` جديد يحتاج `requirePerm('...')`، وكل مسار مستخدم يعدّل بيانات يحتاج `requireAppKey, requireUser` مع فحص ملكية العنصر.
+3. **لا تُكتب المفاتيح أو كلمات المرور في الكود أبدًا**، ولا في الاختبارات أو السجلات أو الوثائق أو رسائل الـ commit. مكانها متغيرات البيئة في Render، أو صفحة «المفاتيح والربط» في تطبيق الإدارة (تُحفظ مشفرة عبر `backend/keys.js`)، أو GitHub Secrets. قيم الاختبارات تكون مصطنعة بوضوح. إن وجدت سرًا مكشوفًا فاذكر الملف والسطر فقط دون قيمته.
+4. **الردود والواجهة بالعربية مع دعم الاتجاه من اليمين لليسار.** يشمل ذلك الرد على صاحب المشروع، ونصوص الواجهة، ورسائل الخطأ التي تصل للمستخدم.
+
+## بنية المشروع
+
+| الجزء | المجلد | الوصف |
+|---|---|---|
+| تطبيق المستخدم | `lib/` | Flutter، الحزمة `haraj_saudi_app` |
+| تطبيق الإدارة | `admin_app/` | Flutter منفصل، الحزمة `haraj_admin` |
+| الخادم | `backend/` | Node.js و Express، يعمل على Render |
+
+تطبيق المستخدم **يعتمد على `admin_app` كحزمة محلية** (`path: admin_app`) ويعرض صفحاتها للمشرفين داخل «لوحة الإشراف». لذلك أي تعديل في `admin_app/lib` قد يؤثر في التطبيقين.
+
+### تطبيق المستخدم `lib/`
+- `main.dart`: الحالة المركزية `HarajState` والرئيسية وتفاصيل الإعلان وإضافة إعلان وشحن العملات. ملف كبير، فضع الصفحات الجديدة في `lib/features/`.
+- `auth/phone_auth_pages.dart`: الدخول برمز SMS وكلمة المرور.
+- `core/`: عميل الخادم `api_client.dart` (يحوّل أكواد الخطأ إلى رسائل عربية)، والنماذج والموقع والحفظ المحلي.
+- `features/`: صفحات الميزات، ومنها `rides/` و`jobs/` و`business/` و`moderation/`.
+- `theme/`: الثيمات والألوان.
+- بدون `BACKEND_URL` يعمل التطبيق في **وضع تجريبي محلي** (`liveMode` غير مفعّل). هذا سلوك قديم للعرض، فلا توسّعه ولا تجعل أي ميزة جديدة تعتمد عليه.
+
+### تطبيق الإدارة `admin_app/lib/`
+- `sections.dart`: شجرة الأقسام `adminTree`، وكل صفحة مربوطة بصلاحية.
+- `nav.dart`: التنقل، و`session.dart`: الجلسة و`can()` و`guard()` وتأكيد كلمة المرور.
+- `api.dart`: عميل الخادم، و`ui.dart`: العناصر المشتركة مثل `runAction` و`confirm` و`Loader` و`showMsg`.
+- `pages/`: صفحات الأقسام.
+
+### الخادم `backend/`
+- `server.js`: نقطة البداية، والدخول وOTP وكلمة المرور، وPayPal، وتسجيل بقية الوحدات.
+- `admin.js`: قائمة الصلاحيات `PERMISSIONS` والأدوار، و`requirePerm` و`requireReauth` و`requireUser`، والمحفظة (`ledgerFor` و`spend`)، وسجل العمليات `audit`.
+- `admin_v3.js`: المكتبة والنوافذ المنبثقة والهوية والإصدارات. `ops.js`: الإحصاءات والدعم ومراقبة الدردشات.
+- `marketplace.js`: الإعلانات والمزادات والمحادثات وتوثيق الهوية. `partners.js` و`ride_pricing.js`: السائقون والمشاوير والأسعار.
+- `social.js`: الملفات الشخصية والمتابعة ورفع الملفات وعرضها. ثم `comments.js` و`jobs.js` و`badges.js` و`extras.js` و`ids.js` و`blocks.js` و`maps.js` و`share_pages.js`.
+- `messages.js` و`messages_catalog.json`: كتالوج رسائل التطبيق القصيرة، والكتالوج **ملف مولّد**.
+- `storage.js` و`cloud.js` و`cloud_ops.js`: التخزين والنسخ الاحتياطي. `keys.js`: المفاتيح.
+
+### كيف تُحفظ البيانات
+- كل البيانات في كائن واحد `store` في الذاكرة. بعد أي تعديل استدعِ `saveStore(store)`.
+- مع `DATABASE_URL` يُحفظ الكائن كاملًا في صف JSONB واحد (`app_store`) بعد تجميع 300ms، وبدونه في ملف `DATA_FILE_PATH`.
+- عند الإقلاع تُستبدل أقسام `store` بما في القاعدة، فلا تحتفظ بمرجع قديم لقسم منه. أي قسم جديد يهيَّأ عند التسجيل وعند حدث `store.loaded` إن احتاج.
+- الملفات المرفوعة في جدول `app_images`، أو في تخزين متوافق مع S3 (iDrive e2) متى ضُبطت مفاتيحه.
+- لأن الحالة في الذاكرة، يعمل الخادم **بنسخة واحدة فقط**. لا تشغّل نسختين على القاعدة نفسها.
+
+## التشغيل والبناء والاختبار
+
+### الخادم
+```bash
+cd backend
+npm ci
+cp .env.example .env                  # ثم عبّئ القيم محليًا، والملف مستثنى من git
+node --env-file=.env server.js        # يتطلب Node 20.6 أو أحدث
+npm run check                         # فحص صياغة server.js فقط
+npm test                              # كل الاختبارات
+node --test test/otp.test.js          # ملف واحد
+```
+- `npm start` يشغّل `node server.js` و**لا يقرأ `.env`** لأن المشروع بلا `dotenv`. استخدمه حين تكون المتغيرات مضبوطة في البيئة كما في Render.
+- المنفذ من `PORT`: قيمته في `.env.example` هي 10000، والافتراضي في الكود 3000.
+- `.env.example` يضبط `PAYPAL_MODE=live`. غيّره إلى `sandbox` محليًا.
+- لتجربة الدخول محليًا بلا SMS اضبط `OTP_DEV_MODE=true`. **ممنوع في الإنتاج.**
+
+### تطبيق المستخدم (من جذر المستودع)
+```bash
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
+flutter run --dart-define=BACKEND_URL=https://your-service.onrender.com --dart-define=APP_API_KEY="$APP_API_KEY"
+flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY"
+flutter build appbundle --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY"
+```
+
+### تطبيق الإدارة
+```bash
+cd admin_app
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
+flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL"
+```
+
+مجلدا `android/` و`ios/` غير محفوظين في المستودع، ويولّدهما CI. قبل أول تشغيل أو بناء محلي:
+```bash
+# من الجذر
+flutter create --org sa.haraj --project-name haraj_saudi_app --platforms=android,ios . && rm -f test/widget_test.dart
+# من admin_app
+flutter create --org sa.haraj --project-name haraj_admin --platforms=android . && rm -f test/widget_test.dart
+```
+لا تضف المجلدات المولّدة إلى الـ commit. أذونات Android والأيقونات والرابط العميق تُضاف داخل `.github/workflows/build_release.yml`، فالبناء المحلي لا يطابق نسخة CI تمامًا.
+
+### ملفات مولّدة، حدّثها بعد التعديل (من الجذر)
+```bash
+# بعد تغيير نصوص showAppSnack أو رسائل api_client.dart (يفشل اختبار الخادم إن لم تُحدّث)
+node backend/scripts/build_messages.js
+# بعد تغيير ردود مسارات الإدارة المستخدمة في الصفحات
+node backend/scripts/admin_fixtures.js admin_app/test/fixtures/admin_fixtures.json
+```
+
+### CI والنشر
+- `build_release.yml` يعمل عند الدفع إلى `main` وعلى كل Pull Request إليه: اختبارات الخادم، ثم التحليل والاختبار والبناء للتطبيقين. الدفع إلى `main` ينشر الإصدارات أيضًا.
+- `render.yaml`: خادم مجاني في فرانكفورت مع `autoDeploy: true`، أي أن **الدمج في `main` يصل للإنتاج**.
+- `keep_alive.yml` والمنشّط الداخلي يطلبان `/health` كل 10 دقائق حتى لا ينام الخادم.
+
+## طريقة العمل على ميزة جديدة
+
+1. ابدأ من الخادم: المسار، ثم الصلاحية أو الملكية، ثم التحقق من المدخلات، ثم `saveStore`، ثم `audit` لعمليات الإدارة.
+2. صلاحية جديدة: أضفها إلى `PERMISSIONS` و`PERMISSION_GROUPS` في `backend/admin.js` (وإلى `SENSITIVE_PERMISSIONS` إن كانت حساسة)، ثم اربط صفحتها في `sections.dart`.
+3. العمليات الحساسة (المفاتيح، المشرفون، العملات، أرقام الجوال) تحتاج `requireReauth` أيضًا، وتُستدعى في الواجهة عبر `runAction` أو `session.guard`.
+4. الأسعار والأرصدة تُحسب في الخادم فقط. الخصم عبر `spend()` والرصيد عبر `ledgerFor()`.
+5. الخطأ يرجع بصيغة `{ error, code }`. الرسالة العربية تظهر كما هي، وإن كانت إنجليزية فأضف ترجمة `code` في `lib/core/api_client.dart` أو `admin_app/lib/api.dart`.
+6. أضف اختبارًا في `backend/test/` يغطي النجاح والرفض (بلا دخول، وبلا صلاحية، ومستخدم غير المالك).
+7. شغّل اختبارات الجزء المتأثر قبل الـ commit، واذكر بصراحة ما لم تستطع تشغيله.
+
+## الوكلاء المتخصصون `.claude/agents/`
+
+| الوكيل | متى يُستخدم | يعدّل الملفات؟ |
+|---|---|---|
+| `security-reviewer` | الدخول وOTP والصلاحيات والمفاتيح والرفع والدفع | لا |
+| `code-reviewer` | بعد أي تعديل وقبل الدمج | لا |
+| `arabic-ui-reviewer` | بعد تعديل شاشة أو نص | لا |
+| `qa-tester` | ربط الأزرار بالخادم وكتابة الاختبارات وتشغيلها | نعم |
+| `backend-expert` | بطء الخادم والتخزين وحدود Render | نعم |
+
+الوكلاء الثلاثة الأوائل للقراءة فقط ولا يستطيعون تشغيل `git diff`. مرّر لهم قائمة الملفات المتغيرة وملخص التعديل أو نص الـ diff.
