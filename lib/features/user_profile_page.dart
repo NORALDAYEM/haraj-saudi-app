@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import '../core/ui_text.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
@@ -634,14 +633,6 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
     });
   }
 
-  Future<void> _launch(Uri uri) async {
-    var ok = false;
-    try {
-      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {}
-    if (!ok && mounted) showAppSnack(context, 'تعذر فتح التطبيق', error: true);
-  }
-
   /// نفس خيارات «المزيد» كقائمة منسدلة صغيرة بجانب زر الرجوع (يمين الشاشة).
   Widget _menuButton(PublicProfile pr) {
     final p = context.palette;
@@ -663,7 +654,7 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
           case 'call':
             contactPhone(context, pr.phone);
           case 'wa':
-            _launch(Uri.parse('https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}'));
+            openExternal(context, 'https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}');
           case 'block':
             _block(pr, true);
           case 'report':

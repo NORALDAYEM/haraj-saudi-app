@@ -3,6 +3,8 @@
 library;
 
 import '../../core/ui_text.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../../main.dart';
 import '../auctions_page.dart' show AuctionDetailPage;
 import '../ui_kit.dart';
@@ -63,7 +65,8 @@ class PersonAvatar extends StatelessWidget {
   final double radius;
   final bool online;
   final bool ring;
-  const PersonAvatar({super.key, required this.source, required this.name, this.radius = 24, this.online = false, this.ring = false});
+  const PersonAvatar(
+      {super.key, required this.source, required this.name, this.radius = 24, this.online = false, this.ring = false});
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -118,8 +121,7 @@ class PersonRow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           NameLine(name, verified: verified),
-                          if (subtitle != null)
-                            Text(subtitle!, style: context.txSub.copyWith(color: subtitleColor)),
+                          if (subtitle != null) Text(subtitle!, style: context.txSub.copyWith(color: subtitleColor)),
                         ],
                       ),
                     ),
@@ -146,7 +148,8 @@ class NameLine extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Flexible(child: RawText(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style ?? context.txStrong)),
+          Flexible(
+              child: RawText(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style ?? context.txStrong)),
           if (verified) ...[
             const SizedBox(width: 4),
             Icon(Icons.verified_rounded, color: context.palette.verifiedBlue, size: 16, semanticLabel: 'موثّق'),
@@ -176,6 +179,15 @@ Future<void> blockUser(HarajState st, String userId) async {
 void openUserProfile(BuildContext context, HarajState st, String userId, {String name = '', String avatar = ''}) {
   if (userId.isEmpty) return;
   Navigator.push(context, stateRoute(st, () => UserProfilePage(st, userId: userId, name: name, avatar: avatar)));
+}
+
+/// يفتح رابطاً خارج التطبيق، ويخبر المستخدم إن تعذر فتحه.
+Future<void> openExternal(BuildContext context, String url) async {
+  var ok = false;
+  try {
+    ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  } catch (_) {}
+  if (!ok && context.mounted) showAppSnack(context, 'تعذر فتح الرابط', error: true);
 }
 
 /// يجلب الإعلان من الخادم ثم يفتح صفحته، أو صفحة المزاد إن كان مزاداً ([post] تفتح صفحة الإعلان وتعليقاته دائماً).
@@ -216,7 +228,8 @@ class StoreTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = applyGlass(st.buildTheme(st.themePreset, Brightness.dark), st);
-    final p = t.extension<HarajPalette>()!.copyWith(primary: StoreTone.gold, gold: StoreTone.gold, card: StoreTone.bottom);
+    final p =
+        t.extension<HarajPalette>()!.copyWith(primary: StoreTone.gold, gold: StoreTone.gold, card: StoreTone.bottom);
     return Theme(
       data: t.copyWith(
         extensions: [...t.extensions.values.where((e) => e is! HarajPalette), p],
@@ -241,8 +254,8 @@ class StoreCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           gradient: const LinearGradient(
               begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [StoreTone.top, StoreTone.bottom]),
-          border: Border.all(
-              color: selected ? StoreTone.gold : accent.withValues(alpha: 0.6), width: selected ? 2 : 1.2),
+          border:
+              Border.all(color: selected ? StoreTone.gold : accent.withValues(alpha: 0.6), width: selected ? 2 : 1.2),
           boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.2), blurRadius: 12)],
         ),
         child: Material(
@@ -265,7 +278,13 @@ class StoreButton extends StatelessWidget {
   final Color color;
   final VoidCallback? onPressed;
   const StoreButton(
-      {super.key, required this.label, this.coins, this.icon, this.busy = false, this.color = StoreTone.gold, this.onPressed});
+      {super.key,
+      required this.label,
+      this.coins,
+      this.icon,
+      this.busy = false,
+      this.color = StoreTone.gold,
+      this.onPressed});
 
   @override
   Widget build(BuildContext context) => SizedBox(

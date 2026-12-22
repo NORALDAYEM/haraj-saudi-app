@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
 import '../main.dart';
+import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
 import 'experience/experience.dart' show PermissionsFlow;
 
@@ -122,24 +123,23 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
   }
 
   Future<void> _chooseSource({required bool video}) async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
+    final source = await showUiaSheet<ImageSource>(
+      context,
+      builder: (ctx) => SheetBody(
+        title: video ? 'فيديو الإعلان' : 'صور الإعلان',
         children: [
           ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: Icon(video ? Icons.video_library_outlined : Icons.photo_library_outlined),
             title: Text(video ? 'اختيار فيديو من المعرض' : 'اختيار صور من المعرض'),
             onTap: () => Navigator.pop(ctx, ImageSource.gallery),
           ),
           ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: Icon(video ? Icons.videocam_outlined : Icons.photo_camera_outlined),
             title: Text(video ? 'تصوير فيديو' : 'التقاط صورة'),
             onTap: () => Navigator.pop(ctx, ImageSource.camera),
           ),
-          const SizedBox(height: 8),
         ],
       ),
     );
@@ -160,31 +160,17 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(Icons.photo_library_rounded, color: p.primary),
-            const SizedBox(width: 6),
-            Text('صور الإعلان', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink, fontSize: 16)),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: (enough ? p.success : p.danger).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                st.minPhotos > 0 ? '$done / ${st.minPhotos} إجباري' : '$done / ${st.maxPhotos}',
-                style: TextStyle(color: enough ? p.success : p.danger, fontWeight: FontWeight.w800, fontSize: 12),
-              ),
-            ),
-          ],
+        _heading(
+          Icons.photo_library_rounded,
+          'صور الإعلان',
+          TagChip(st.minPhotos > 0 ? '$done / ${st.minPhotos} إجباري' : '$done / ${st.maxPhotos}',
+              color: enough ? p.success : p.danger),
         ),
         const SizedBox(height: 4),
-        Text('الصورة الأولى هي غلاف الإعلان. اضغط «اجعلها غلافاً» على أي صورة لتغييره.',
-            style: TextStyle(color: p.muted, fontSize: 12)),
+        Text('الصورة الأولى هي غلاف الإعلان. اضغط «غلاف» على أي صورة لتغييره.', style: context.txSub),
         const SizedBox(height: 8),
         SizedBox(
-          height: 104,
+          height: 120,
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
@@ -196,19 +182,15 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
         ),
         if (st.videoMode != 'off') ...[
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Icon(Icons.videocam_rounded, color: p.primary),
-              const SizedBox(width: 6),
-              Text('فيديو الإعلان', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink, fontSize: 16)),
-              const SizedBox(width: 6),
-              Text(st.videoMode == 'required' ? '(إجباري)' : '(اختياري)',
-                  style: TextStyle(color: st.videoMode == 'required' ? p.danger : p.muted, fontSize: 12)),
-              const Spacer(),
-              Text('حتى ${st.maxVideoSeconds} ث • ${st.maxVideoMB} ميجا', style: TextStyle(color: p.muted, fontSize: 12)),
-            ],
+          _heading(
+            Icons.videocam_rounded,
+            'فيديو الإعلان',
+            TagChip(st.videoMode == 'required' ? 'إجباري' : 'اختياري',
+                color: st.videoMode == 'required' ? p.danger : p.muted),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
+          Text('حتى ${st.maxVideoSeconds} ث • ${st.maxVideoMB} ميجا', style: context.txSub),
+          const SizedBox(height: 8),
           _videoBytes == null
               ? _AddTile(
                   icon: Icons.video_call_rounded,
@@ -250,11 +232,11 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
                                   : _videoError != null
                                       ? 'تعذر رفع الفيديو'
                                       : 'الفيديو جاهز ✓',
-                              style: TextStyle(fontWeight: FontWeight.w800, color: _videoError != null ? p.danger : p.ink),
+                              style: context.txStrong.copyWith(color: _videoError != null ? p.danger : p.ink),
                             ),
                             Text(
                               _videoError ?? '${(_videoBytes!.length / 1048576).toStringAsFixed(1)} ميجا',
-                              style: TextStyle(color: p.muted, fontSize: 12),
+                              style: context.txSub,
                             ),
                           ],
                         ),
@@ -285,6 +267,25 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
     );
   }
 
+  /// عنوان القسم وحالته، وتنزل الحالة سطراً إن ضاق العرض.
+  Widget _heading(IconData icon, String title, Widget status) => Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: context.palette.primary),
+              const SizedBox(width: 8),
+              Text(title, style: context.txCard),
+            ],
+          ),
+          status,
+        ],
+      );
+
   Widget _photoTile(int i) {
     final p = context.palette;
     final photo = _photos[i];
@@ -293,8 +294,8 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: SizedBox(
-          width: 104,
-          height: 104,
+          width: 120,
+          height: 120,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -317,51 +318,39 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.refresh_rounded, color: Colors.white),
-                          Text('إعادة', style: TextStyle(color: Colors.white, fontSize: 12)),
+                          Text('إعادة', style: TextStyle(color: Colors.white, fontSize: 12.5)),
                         ],
                       ),
                     ),
                   ),
                 ),
-              if (i != 0 && photo.url != null)
+              if (photo.url != null)
                 PositionedDirectional(
-                  bottom: 4,
-                  start: 4,
-                  child: InkWell(
-                    onTap: () => setState(() => _photos.insert(0, _photos.removeAt(i))),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                      decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(8)),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.star_border_rounded, color: Colors.white, size: 13),
-                          SizedBox(width: 2),
-                          Text('اجعلها غلافاً', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (i == 0 && photo.url != null)
-                PositionedDirectional(
-                  bottom: 4,
-                  start: 4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(color: p.gold, borderRadius: BorderRadius.circular(8)),
-                    child: const Text('الغلاف', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
-                  ),
+                  bottom: 0,
+                  start: 0,
+                  child: i == 0
+                      ? Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: TagChip('الغلاف', color: p.gold, solid: true),
+                        )
+                      : InkWell(
+                          onTap: () => setState(() => _photos.insert(0, _photos.removeAt(i))),
+                          child: const Padding(
+                            padding: EdgeInsets.fromLTRB(8, 16, 8, 8),
+                            child: TagChip('غلاف', icon: Icons.star_border_rounded, color: Color(0xCC000000), solid: true),
+                          ),
+                        ),
                 ),
               PositionedDirectional(
-                top: 2,
-                end: 2,
-                child: InkWell(
-                  onTap: photo.uploading ? null : () => setState(() => _photos.removeAt(i)),
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
+                top: 0,
+                end: 0,
+                child: IconButton(
+                  tooltip: 'إزالة الصورة',
+                  onPressed: photo.uploading ? null : () => setState(() => _photos.removeAt(i)),
+                  icon: Container(
+                    padding: const EdgeInsets.all(4),
                     decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
-                    child: const Icon(Icons.close_rounded, color: Colors.white, size: 16),
+                    child: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
                   ),
                 ),
               ),
@@ -390,8 +379,9 @@ class _AddTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
-          width: wide ? double.infinity : 104,
-          height: wide ? 72 : 104,
+          width: wide ? double.infinity : 120,
+          constraints: BoxConstraints(minHeight: wide ? 72 : 120),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: p.primary.withValues(alpha: 0.45), width: 1.4),
@@ -402,15 +392,15 @@ class _AddTile extends StatelessWidget {
                   children: [
                     Icon(icon, color: p.primary),
                     const SizedBox(width: 8),
-                    Text(label, style: TextStyle(color: p.primary, fontWeight: FontWeight.w800)),
+                    Flexible(child: Text(label, style: context.txStrong.copyWith(color: p.primary))),
                   ],
                 )
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(icon, color: p.primary, size: 28),
-                    const SizedBox(height: 6),
-                    Text(label, style: TextStyle(color: p.primary, fontWeight: FontWeight.w700, fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Text(label, textAlign: TextAlign.center, style: context.txTiny.copyWith(color: p.primary)),
                   ],
                 ),
         ),
@@ -450,13 +440,15 @@ class ListingVideoCard extends StatelessWidget {
                 ),
                 PositionedDirectional(
                   bottom: 12,
-                  start: 14,
+                  start: 12,
+                  end: 12,
                   child: Row(
                     children: [
                       Icon(Icons.videocam_rounded, color: p.goldLight, size: 18),
                       const SizedBox(width: 6),
-                      const Text('شاهد فيديو الإعلان',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                      Expanded(
+                        child: Text('شاهد فيديو الإعلان', style: context.txStrong.copyWith(color: Colors.white)),
+                      ),
                     ],
                   ),
                 ),
@@ -481,13 +473,18 @@ class VideoPlayerPage extends StatefulWidget {
 }
 
 class _VideoPlayerPageState extends State<VideoPlayerPage> {
-  late final VideoPlayerController _c =
-      VideoPlayerController.networkUrl(Uri.parse(widget.url), httpHeaders: widget.headers);
+  late VideoPlayerController _c;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _open();
+  }
+
+  void _open() {
+    _c = VideoPlayerController.networkUrl(Uri.parse(widget.url), httpHeaders: widget.headers);
+    _c.addListener(_tick);
     _c.initialize().then((_) {
       if (!mounted) return;
       setState(() {});
@@ -495,7 +492,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }, onError: (Object _) {
       if (mounted) setState(() => _error = 'تعذر تشغيل الفيديو. تحقق من الإنترنت وحاول مجدداً.');
     });
-    _c.addListener(_tick);
+  }
+
+  void _retry() {
+    _c.removeListener(_tick);
+    _c.dispose();
+    setState(() {
+      _error = null;
+      _open();
+    });
   }
 
   void _tick() {
@@ -520,7 +525,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('فيديو الإعلان')),
       body: Center(
         child: _error != null
-            ? Text(_error!, style: const TextStyle(color: Colors.white70), textAlign: TextAlign.center)
+            ? Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!, style: context.txBody.copyWith(color: Colors.white70), textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _retry,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('إعادة المحاولة'),
+                    ),
+                  ],
+                ),
+              )
             : !v.isInitialized
                 ? const CircularProgressIndicator(color: Colors.white)
                 : GestureDetector(
@@ -539,7 +558,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                               padding: const EdgeInsets.all(8),
                               child: Row(
                                 children: [
-                                  Text(_fmt(v.position), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                                  Text(_fmt(v.position), style: const TextStyle(color: Colors.white, fontSize: 12.5)),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: VideoProgressIndicator(_c,
@@ -547,7 +566,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                                         colors: const VideoProgressColors(playedColor: Colors.white)),
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(_fmt(v.duration), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                                  Text(_fmt(v.duration), style: const TextStyle(color: Colors.white, fontSize: 12.5)),
                                 ],
                               ),
                             ),
