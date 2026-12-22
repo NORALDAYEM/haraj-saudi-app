@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
 import 'chat_media.dart';
+import 'experience/experience.dart' show PermissionsFlow;
 import 'location_gate.dart';
 import 'requests_pages.dart';
 import 'ui_kit.dart';
@@ -413,6 +414,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
 
   Future<void> _startVoice() async {
     if (_needThread()) return;
+    // شرح إذن المايك قبل الطلب إن ضبطته الإدارة «قبل الاستخدام».
+    if (!await PermissionsFlow.rationale(context, widget.st, 'microphone')) return;
     try {
       final ok = await _voice.start();
       if (!ok) {

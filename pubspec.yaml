@@ -44,6 +44,7 @@ flutter:
   assets:
     - assets/design/
     - assets/icon/
+    - assets/sounds/
   fonts:
     - family: Tajawal
       fonts:

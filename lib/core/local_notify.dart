@@ -16,7 +16,19 @@ class LocalNotify {
 
   static const _channelId = 'haraj_alerts_v1';
 
-  Future<void> init() async {
+  /// قنوات النغمات: لكل نغمة قناة (أندرويد يربط الصوت بالقناة).
+  static const tones = {'haraj': 'haraj_notify', 'chime': 'chime', 'bell': 'bell', 'pop': 'pop'};
+  static String _channelFor(String tone) => tone == 'default' ? 'haraj_default_v1' : tones.containsKey(tone) ? 'haraj_tone_${tone}_v1' : _channelId;
+
+  /// [requestPermission]: طلب إذن الإشعارات فوراً (يُترك لشاشة الأذونات المخصصة إن كانت مفعّلة).
+  Future<void> requestPermission() async {
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await android?.requestNotificationsPermission();
+    } catch (_) {}
+  }
+
+  Future<void> init({bool requestPermission = true}) async {
     if (_ready || kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
     try {
       await _plugin.initialize(
@@ -36,7 +48,25 @@ class LocalNotify {
         playSound: true,
         enableVibration: true,
       ));
-      await android?.requestNotificationsPermission();
+      for (final t in tones.entries) {
+        if (t.key == 'haraj') continue;
+        await android?.createNotificationChannel(AndroidNotificationChannel(
+          'haraj_tone_${t.key}_v1',
+          'إشعارات بنغمة ${t.key}',
+          description: 'الإشعارات المنبثقة من الإدارة',
+          importance: Importance.high,
+          sound: RawResourceAndroidNotificationSound(t.value),
+          playSound: true,
+        ));
+      }
+      await android?.createNotificationChannel(const AndroidNotificationChannel(
+        'haraj_default_v1',
+        'إشعارات بنغمة الجهاز',
+        description: 'الإشعارات المنبثقة من الإدارة',
+        importance: Importance.high,
+        playSound: true,
+      ));
+      if (requestPermission) await android?.requestNotificationsPermission();
       _ready = true;
     } catch (e) {
       debugPrint('LocalNotify init failed: $e');
@@ -71,6 +101,7 @@ class LocalNotify {
     String largeIconUrl = '',
     String? payload,
     bool sound = true,
+    String tone = 'haraj',
     Color color = const Color(0xFF059669),
   }) async {
     if (!_ready) return;
@@ -92,13 +123,13 @@ class LocalNotify {
         body,
         NotificationDetails(
           android: AndroidNotificationDetails(
-            _channelId,
-            'تنبيهات حراج',
+            tone == 'haraj' ? _channelId : _channelFor(tone),
+            tone == 'haraj' ? 'تنبيهات حراج' : 'إشعارات بنغمة $tone',
             channelDescription: 'الرسائل والمزادات والطلبات والدعم',
             importance: Importance.high,
             priority: Priority.high,
-            playSound: sound,
-            sound: const RawResourceAndroidNotificationSound('haraj_notify'),
+            playSound: sound && tone != 'none',
+            sound: tone == 'default' || tone == 'none' ? null : RawResourceAndroidNotificationSound(tones[tone] ?? 'haraj_notify'),
             color: color,
             colorized: false,
             largeIcon: icon != null ? ByteArrayAndroidBitmap(icon) : null,

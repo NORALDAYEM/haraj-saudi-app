@@ -1,0 +1,247 @@
+import 'package:flutter/material.dart';
+
+import 'session.dart';
+import 'ui.dart';
+
+/// عقدة في شجرة تطبيق الإدارة: قسم رئيسي ← فرعي ← تحت الفرعي ← ... بلا حد للعمق.
+/// العقدة إما صفحة (page) أو تحتوي أقساماً أدنى (children) تظهر شريطاً أعلى الصفحة.
+class AdminNode {
+  final String id;
+  final String title;
+  final IconData icon;
+  /// الصلاحية المطلوبة: null للجميع، '#owner' للمالك فقط.
+  final String? permission;
+  final Color? color;
+  final String? hint;
+  final Widget Function(AdminSession s)? page;
+  final List<AdminNode> children;
+
+  const AdminNode(this.id, this.title, this.icon, {this.permission, this.color, this.hint, this.page, this.children = const []});
+
+  bool get isLeaf => children.isEmpty;
+
+  bool _allowed(AdminSession s) =>
+      permission == null || (permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(permission!));
+
+  /// العقدة ظاهرة إذا كانت صفحة مسموحة، أو فيها فرع واحد مسموح على الأقل.
+  bool visibleFor(AdminSession s) => _allowed(s) && (isLeaf || children.any((c) => c.visibleFor(s)));
+
+  List<AdminNode> visibleChildren(AdminSession s) => children.where((c) => c.visibleFor(s)).toList();
+
+  /// كل الصفحات النهائية مع مسارها (للبحث الشامل).
+  Iterable<List<AdminNode>> leaves(AdminSession s, [List<AdminNode> path = const []]) sync* {
+    if (!visibleFor(s)) return;
+    final p = [...path, this];
+    if (isLeaf) {
+      yield p;
+    } else {
+      for (final c in children) {
+        yield* c.leaves(s, p);
+      }
+    }
+  }
+}
+
+/// الاختيار الحالي داخل كل عقدة (يبقى محفوظاً عند التنقل بين الأقسام).
+class NavMemory {
+  static final Map<String, String> selected = {};
+  static final ValueNotifier<int> changes = ValueNotifier(0);
+
+  static void select(List<AdminNode> path) {
+    for (var i = 0; i < path.length - 1; i++) {
+      selected[path[i].id] = path[i + 1].id;
+    }
+    changes.value++;
+  }
+
+  /// المسار الحالي من العقدة إلى صفحتها المختارة.
+  static List<AdminNode> pathFrom(AdminNode node, AdminSession s) {
+    final out = [node];
+    var cur = node;
+    while (!cur.isLeaf) {
+      final kids = cur.visibleChildren(s);
+      if (kids.isEmpty) break;
+      final want = selected[cur.id];
+      cur = kids.firstWhere((k) => k.id == want, orElse: () => kids.first);
+      out.add(cur);
+    }
+    return out;
+  }
+}
+
+/// يعرض العقدة: إن كانت لها أقسام فرعية يظهر شريط خياراتها أعلى الصفحة، ثم القسم المختار (متداخلاً لأي عمق).
+class NodeView extends StatelessWidget {
+  final AdminNode node;
+  final AdminSession session;
+  final int depth;
+  const NodeView({super.key, required this.node, required this.session, this.depth = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    if (node.isLeaf) {
+      final page = node.page;
+      return page == null ? const SizedBox.shrink() : KeyedSubtree(key: ValueKey('page-${node.id}'), child: page(session));
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: NavMemory.changes,
+      builder: (context, _, __) {
+        final kids = node.visibleChildren(session);
+        if (kids.isEmpty) return const EmptyView('لا توجد أقسام متاحة لصلاحياتك', icon: Icons.lock_outline_rounded);
+        final want = NavMemory.selected[node.id];
+        final current = kids.firstWhere((k) => k.id == want, orElse: () => kids.first);
+        return Column(
+          children: [
+            SubNavBar(
+              items: kids,
+              selectedId: current.id,
+              depth: depth,
+              accent: node.color,
+              onSelect: (k) {
+                NavMemory.selected[node.id] = k.id;
+                NavMemory.changes.value++;
+              },
+            ),
+            Expanded(child: NodeView(key: ValueKey('node-${current.id}'), node: current, session: session, depth: depth + 1)),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// شريط الخيارات الفرعية: طويل وقابل للتمرير، بشكل يختلف قليلاً حسب العمق ليتضح المستوى.
+class SubNavBar extends StatelessWidget {
+  final List<AdminNode> items;
+  final String selectedId;
+  final int depth;
+  final Color? accent;
+  final ValueChanged<AdminNode> onSelect;
+  const SubNavBar({super.key, required this.items, required this.selectedId, required this.depth, required this.onSelect, this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = accent ?? theme.colorScheme.primary;
+    final r = AdminTheme.radius;
+    final big = depth == 0;
+    final mid = depth == 1;
+    return Container(
+      decoration: BoxDecoration(
+        color: big ? theme.canvasColor : Colors.transparent,
+        border: Border(bottom: BorderSide(color: theme.dividerTheme.color ?? AdminColors.border)),
+        gradient: big && AdminTheme.gradientHeaders
+            ? LinearGradient(colors: [c.withValues(alpha: 0.10), Colors.transparent], begin: Alignment.topCenter, end: Alignment.bottomCenter)
+            : null,
+      ),
+      child: SizedBox(
+        height: big ? 62 : (mid ? 50 : 44),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: big ? 10 : 7),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => SizedBox(width: big ? 8 : 6),
+          itemBuilder: (context, i) {
+            final it = items[i];
+            final on = it.id == selectedId;
+            final col = it.color ?? c;
+            if (big) {
+              // المستوى الأول: أزرار عريضة بأيقونة ملونة.
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                decoration: BoxDecoration(
+                  gradient: on ? LinearGradient(colors: [col, Color.lerp(col, Colors.black, 0.25)!]) : null,
+                  color: on ? null : theme.cardTheme.color,
+                  borderRadius: BorderRadius.circular(r * 0.75),
+                  border: Border.all(color: on ? Colors.transparent : (theme.dividerTheme.color ?? AdminColors.border)),
+                  boxShadow: on ? [BoxShadow(color: col.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))] : null,
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(r * 0.75),
+                  onTap: () => onSelect(it),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(it.icon, size: 18, color: on ? Colors.white : col),
+                      const SizedBox(width: 7),
+                      Text(it.title,
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: on ? Colors.white : AdminColors.ink)),
+                    ]),
+                  ),
+                ),
+              );
+            }
+            if (mid) {
+              // المستوى الثاني: شرائح بإطار وخط سفلي.
+              return InkWell(
+                borderRadius: BorderRadius.circular(r * 0.6),
+                onTap: () => onSelect(it),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: on ? col.withValues(alpha: 0.16) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(r * 0.6),
+                    border: Border.all(color: on ? col.withValues(alpha: 0.7) : (theme.dividerTheme.color ?? AdminColors.border)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(it.icon, size: 16, color: on ? col : AdminColors.muted),
+                    const SizedBox(width: 6),
+                    Text(it.title, style: TextStyle(fontWeight: on ? FontWeight.w900 : FontWeight.w600, fontSize: 12.5, color: on ? col : AdminColors.ink)),
+                  ]),
+                ),
+              );
+            }
+            // المستوى الثالث وما بعده: نص مع مؤشر سفلي.
+            return InkWell(
+              onTap: () => onSelect(it),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: on ? col : Colors.transparent, width: 2.4))),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(it.icon, size: 14, color: on ? col : AdminColors.muted),
+                  const SizedBox(width: 4),
+                  Text(it.title, style: TextStyle(fontSize: 12, fontWeight: on ? FontWeight.w900 : FontWeight.w600, color: on ? col : AdminColors.muted)),
+                ]),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// مسار التنقل: القسم الرئيسي › الفرعي › ...
+class Breadcrumb extends StatelessWidget {
+  final List<AdminNode> path;
+  const Breadcrumb({super.key, required this.path});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.primary;
+    final head = path.isEmpty ? null : path.first;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      if (head != null) Icon(head.icon, size: 20, color: head.color ?? c),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text.rich(
+          TextSpan(children: [
+            for (var i = 0; i < path.length; i++) ...[
+              if (i > 0) const TextSpan(text: '  ›  ', style: TextStyle(color: AdminColors.muted, fontWeight: FontWeight.w400)),
+              TextSpan(
+                text: path[i].title,
+                style: TextStyle(
+                  fontWeight: i == path.length - 1 ? FontWeight.w900 : FontWeight.w600,
+                  color: i == path.length - 1 ? AdminColors.ink : AdminColors.muted,
+                  fontSize: i == path.length - 1 ? 15.5 : 13,
+                ),
+              ),
+            ],
+          ]),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+        ),
+      ),
+    ]);
+  }
+}

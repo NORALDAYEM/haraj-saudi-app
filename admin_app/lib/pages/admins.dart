@@ -4,6 +4,7 @@ import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'dashboard.dart';
+import 'storage.dart' show pickMedia;
 import 'users.dart' show ModeratorEditPage;
 
 const _roleLabels = {
@@ -270,38 +271,237 @@ class _AdminEditorState extends State<_AdminEditor> {
 
 // ─────────────────────────── سجل العمليات ───────────────────────────
 
-class AuditPage extends StatelessWidget {
+const _auditCats = <String, (String, IconData, Color)>{
+  '': ('الكل', Icons.all_inclusive_rounded, AdminColors.ink),
+  'users': ('المستخدمون', Icons.people_alt_rounded, Color(0xFF3B82F6)),
+  'market': ('السوق', Icons.storefront_rounded, Color(0xFFF59E0B)),
+  'money': ('المال', Icons.payments_rounded, Color(0xFF22C55E)),
+  'content': ('المحتوى والمخازن', Icons.palette_rounded, Color(0xFFF97316)),
+  'app': ('التحكم بالتطبيق', Icons.tune_rounded, Color(0xFFEC4899)),
+  'security': ('الأمان', Icons.lock_rounded, Color(0xFFEF4444)),
+  'other': ('أخرى', Icons.more_horiz_rounded, AdminColors.muted),
+};
+
+/// سجل العمليات: مرتب بالأيام، مع تصفية بالفئة والمسؤول والتاريخ والبحث، وتفاصيل منسقة.
+class AuditPage extends StatefulWidget {
   final AdminSession session;
   const AuditPage({super.key, required this.session});
 
   @override
+  State<AuditPage> createState() => _AuditPageState();
+}
+
+class _AuditPageState extends State<AuditPage> {
+  String _cat = '';
+  String _by = '';
+  String _q = '';
+  DateTimeRange? _range;
+  final List<Map<String, dynamic>> _items = [];
+  Map<String, dynamic> _actors = const {};
+  Map<String, dynamic> _cats = const {};
+  int _total = 0;
+  bool _hasMore = false;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(reset: true);
+  }
+
+  String _d(DateTime t) => '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+  Future<void> _load({bool reset = false}) async {
+    setState(() => _loading = true);
+    final qs = {
+      'limit': '60',
+      'offset': '${reset ? 0 : _items.length}',
+      if (_cat.isNotEmpty) 'category': _cat,
+      if (_by.isNotEmpty) 'by': _by,
+      if (_q.isNotEmpty) 'q': _q,
+      if (_range != null) 'from': _d(_range!.start),
+      if (_range != null) 'to': _d(_range!.end),
+    };
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get(Uri(path: '/api/admin/audit', queryParameters: qs).toString()));
+      if (!mounted) return;
+      setState(() {
+        if (reset) _items.clear();
+        _items.addAll(asMapList(d['entries']));
+        _actors = asMap(d['actors']);
+        _cats = asMap(d['categories']);
+        _total = (d['total'] as num?)?.toInt() ?? 0;
+        _hasMore = d['hasMore'] == true;
+      });
+    } catch (e) {
+      if (mounted) showMsg(context, adminError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _dayLabel(DateTime t) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(t.year, t.month, t.day);
+    final diff = today.difference(day).inDays;
+    if (diff == 0) return 'اليوم';
+    if (diff == 1) return 'أمس';
+    return '${t.day}/${t.month}/${t.year}';
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Loader(
-      session: session,
-      load: () => session.api.get('/api/admin/audit'),
-      builder: (context, d, reload) {
-        final list = asMapList(d['entries']);
-        if (list.isEmpty) return const EmptyView('لا توجد عمليات مسجلة', icon: Icons.history_rounded);
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: list.length,
-          itemBuilder: (_, i) {
-            final e = list[i];
-            final details = e['details'];
-            return Card(
-              child: ListTile(
-                leading: const Icon(Icons.history_rounded),
-                title: Text(auditLabel(e['action']?.toString() ?? '')),
-                subtitle: Text(
-                  '${e['by']} • ${fmtDate(e['at'])}${details is Map && details.isNotEmpty ? '\n${details.entries.map((x) => '${x.key}: ${x.value}').join('، ')}' : ''}',
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
+    final rows = <Widget>[];
+    String? lastDay;
+    for (final e in _items) {
+      final t = DateTime.tryParse('${e['at']}')?.toLocal();
+      final day = t == null ? '' : _dayLabel(t);
+      if (day != lastDay) {
+        rows.add(LuxDivider(label: day, icon: Icons.calendar_today_rounded, padding: const EdgeInsets.only(top: 16, bottom: 6)));
+        lastDay = day;
+      }
+      rows.add(_entry(e, t));
+    }
+    return RefreshIndicator(
+      onRefresh: () => _load(reset: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
+        children: [
+          TextField(
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث في العمليات والتفاصيل'),
+            onSubmitted: (v) {
+              _q = v.trim();
+              _load(reset: true);
+            },
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final c in _auditCats.entries)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: ChoiceChip(
+                    avatar: Icon(c.value.$2, size: 16, color: c.value.$3),
+                    label: Text('${c.value.$1}${c.key.isEmpty ? '' : ' (${_cats[c.key] ?? 0})'}'),
+                    selected: _cat == c.key,
+                    onSelected: (_) {
+                      _cat = c.key;
+                      _load(reset: true);
+                    },
+                  ),
                 ),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: _by,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'المسؤول', isDense: true, prefixIcon: Icon(Icons.person_search_rounded)),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('كل المسؤولين')),
+                  for (final a in _actors.entries) DropdownMenuItem(value: a.key, child: Text('${a.key} (${a.value})', overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) {
+                  _by = v ?? '';
+                  _load(reset: true);
+                },
               ),
-            );
-          },
-        );
-      },
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final r = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                  lastDate: DateTime.now(),
+                  initialDateRange: _range,
+                );
+                if (r == null) return;
+                _range = r;
+                _load(reset: true);
+              },
+              icon: const Icon(Icons.date_range_rounded),
+              label: Text(_range == null ? 'كل التواريخ' : '${_range!.start.day}/${_range!.start.month} – ${_range!.end.day}/${_range!.end.month}'),
+            ),
+            if (_range != null)
+              IconButton(
+                onPressed: () {
+                  _range = null;
+                  _load(reset: true);
+                },
+                icon: const Icon(Icons.close_rounded),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Text('$_total عملية', style: const TextStyle(color: AdminColors.muted, fontWeight: FontWeight.w700)),
+          if (_items.isEmpty && !_loading) const EmptyView('لا توجد عمليات مطابقة', icon: Icons.history_rounded),
+          ...rows,
+          if (_loading) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
+          if (_hasMore && !_loading)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.expand_more_rounded), label: const Text('عرض المزيد')),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _entry(Map<String, dynamic> e, DateTime? t) {
+    final cat = _auditCats['${e['category']}'] ?? _auditCats['other']!;
+    final details = e['details'];
+    final pairs = <(String, String)>[];
+    if (details is Map) {
+      for (final x in details.entries) {
+        final v = x.value is List ? (x.value as List).join('، ') : '${x.value}';
+        pairs.add(('${x.key}', v.length > 120 ? '${v.substring(0, 120)}…' : v));
+      }
+    } else if (details is List) {
+      pairs.add(('الحقول', details.join('، ')));
+    }
+    final time = t == null ? '' : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    return Card(
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          leading: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: cat.$3.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(11)),
+            child: Icon(cat.$2, color: cat.$3, size: 20),
+          ),
+          title: Text(auditLabel('${e['action']}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          subtitle: Row(children: [
+            const Icon(Icons.person_rounded, size: 13, color: AdminColors.muted),
+            const SizedBox(width: 3),
+            Flexible(child: Text('${e['by']}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 12))),
+            const SizedBox(width: 10),
+            const Icon(Icons.schedule_rounded, size: 13, color: AdminColors.muted),
+            const SizedBox(width: 3),
+            Text(time, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+          ]),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (pairs.isEmpty) const Text('لا توجد تفاصيل إضافية', style: TextStyle(color: AdminColors.muted)),
+            for (final p in pairs)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 110, child: Text(p.$1, textDirection: TextDirection.ltr, style: const TextStyle(color: AdminColors.muted, fontSize: 12))),
+                  Expanded(child: SelectableText(p.$2, style: const TextStyle(fontSize: 12.5))),
+                ]),
+              ),
+            const SizedBox(height: 4),
+            Text('${e['action']}${e['ip'] != null ? '  •  IP ${e['ip']}' : ''}', textDirection: TextDirection.ltr, style: const TextStyle(color: AdminColors.muted, fontSize: 10.5)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -320,6 +520,7 @@ class _AccountPageState extends State<AccountPage> {
   final currentCtrl = TextEditingController();
   final nextCtrl = TextEditingController();
   final confirmCtrl = TextEditingController();
+  late final nameCtrl = TextEditingController(text: widget.session.profile?.displayName ?? '');
   bool _saving = false;
 
   @override
@@ -327,6 +528,7 @@ class _AccountPageState extends State<AccountPage> {
     currentCtrl.dispose();
     nextCtrl.dispose();
     confirmCtrl.dispose();
+    nameCtrl.dispose();
     super.dispose();
   }
 
@@ -353,53 +555,83 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _avatar() async {
+    final url = await pickMedia(context, widget.session, kind: 'image', square: true, title: 'صورتك الشخصية');
+    if (url == null || !mounted) return;
+    await runAction(context, widget.session, () => widget.session.updateMyProfile(avatarUrl: url), success: 'تم تحديث الصورة');
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
     final p = s.profile;
+    final c = Theme.of(context).colorScheme.primary;
+    final mine = [
+      for (final g in PermissionCatalog.groups.entries)
+        if (g.value.any(s.can)) (g.key, g.value.where(s.can).toList()),
+    ];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Card(
-          child: ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: AdminColors.primary,
-              child: Icon(Icons.person_rounded, color: Colors.white),
-            ),
-            title: Text(p?.username ?? ''),
-            subtitle: Text('${p?.roleLabel ?? ''} • ${s.api.baseUrl}'),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(gradient: LinearGradient(colors: [c.withValues(alpha: 0.22), Colors.transparent], begin: Alignment.topRight, end: Alignment.bottomLeft)),
+            child: Row(children: [
+              GestureDetector(
+                onTap: _avatar,
+                child: Stack(children: [
+                  AdminAvatar(url: p?.avatarUrl ?? '', name: p?.displayName ?? '', radius: 38),
+                  PositionedDirectional(
+                    bottom: 0,
+                    end: 0,
+                    child: CircleAvatar(radius: 13, backgroundColor: c, child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white)),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p?.displayName ?? '', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                  Text('@${p?.username ?? ''}', textDirection: TextDirection.ltr, style: const TextStyle(color: AdminColors.muted)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 6, children: [Pill(p?.roleLabel ?? ''), Pill('${mine.fold<int>(0, (n, g) => n + g.$2.length)} صلاحية', color: AdminColors.info)]),
+                ]),
+              ),
+            ]),
           ),
         ),
-        const SectionHeader('صلاحياتي'),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final e in kPermissionLabels.entries)
-              if (s.can(e.key)) Pill(e.value),
-          ],
-        ),
-        const SectionHeader('تغيير كلمة المرور'),
-        TextField(
-          controller: currentCtrl,
-          obscureText: true,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'كلمة المرور الحالية'),
-        ),
+        if (p != null && !p.staffUserProfile) ...[
+          const LuxDivider(label: 'الاسم الظاهر', icon: Icons.badge_rounded),
+          Row(children: [
+            Expanded(child: TextField(controller: nameCtrl, maxLength: 40, decoration: const InputDecoration(labelText: 'الاسم'))),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: () async {
+                await runAction(context, s, () => s.updateMyProfile(name: nameCtrl.text.trim()), success: 'تم حفظ الاسم');
+                if (mounted) setState(() {});
+              },
+              child: const Text('حفظ'),
+            ),
+          ]),
+        ],
+        const LuxDivider(label: 'صلاحياتي', icon: Icons.verified_user_rounded),
+        for (final g in mine) ...[
+          Text(g.$1, style: const TextStyle(fontWeight: FontWeight.w800, color: AdminColors.muted, fontSize: 12.5)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final k in g.$2) Pill(PermissionCatalog.labels[k] ?? k, color: PermissionCatalog.sensitive.contains(k) ? AdminColors.danger : AdminColors.primary),
+          ]),
+          const SizedBox(height: 10),
+        ],
+        const LuxDivider(label: 'تغيير كلمة المرور', icon: Icons.password_rounded),
+        TextField(controller: currentCtrl, obscureText: true, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'كلمة المرور الحالية')),
         const SizedBox(height: 10),
-        TextField(
-          controller: nextCtrl,
-          obscureText: true,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة'),
-        ),
+        TextField(controller: nextCtrl, obscureText: true, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة')),
         const SizedBox(height: 10),
-        TextField(
-          controller: confirmCtrl,
-          obscureText: true,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الجديدة'),
-        ),
+        TextField(controller: confirmCtrl, obscureText: true, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الجديدة')),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: _saving ? null : _change,
@@ -421,43 +653,9 @@ class _AccountPageState extends State<AccountPage> {
   }
 }
 
-
-/// اختيار المستخدم بالبحث التلقائي ثم ضبط صلاحيات الإشراف له.
-class _PickModeratorPage extends StatelessWidget {
-  final AdminSession session;
-  const _PickModeratorPage({required this.session});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('ترقية مستخدم لمشرف')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text('اكتب بداية رقم الجوال (مثل 055) أو جزءاً من الاسم، ثم اختر المستخدم.',
-              style: TextStyle(color: AdminColors.muted)),
-          const SizedBox(height: 10),
-          UserPickerField(
-            session: session,
-            label: 'المستخدم',
-            onSelected: (u) async {
-              if (u == null) return;
-              final changed = await Navigator.push<bool>(
-                context,
-                MaterialPageRoute(builder: (_) => ModeratorEditPage(session: session, user: u)),
-              );
-              if (changed == true && context.mounted) Navigator.pop(context, true);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-
-/// محرر صلاحيات مجمّع: كل مجموعة قابلة للطي مع «تحديد الكل»، وعدد المحدد منها.
-class PermissionGroupsEditor extends StatelessWidget {
+/// محرر صلاحيات دقيق: بحث، مجموعات بنفس ترتيب أقسام الإدارة، «تحديد الكل» لكل مجموعة وللجميع،
+/// وعلامة حمراء للصلاحيات الحساسة. كل صلاحية تظهر مرة واحدة فقط.
+class PermissionGroupsEditor extends StatefulWidget {
   final Map<String, String> labels;
   final Set<String> selected;
   final VoidCallback onChanged;
@@ -471,56 +669,134 @@ class PermissionGroupsEditor extends StatelessWidget {
   });
 
   @override
+  State<PermissionGroupsEditor> createState() => _PermissionGroupsEditorState();
+}
+
+class _PermissionGroupsEditorState extends State<PermissionGroupsEditor> {
+  String _q = '';
+
+  @override
   Widget build(BuildContext context) {
+    final labels = {...PermissionCatalog.labels, ...widget.labels};
+    final selected = widget.selected;
+    bool ok(String k) => labels.containsKey(k) && (widget.allowed.isEmpty || widget.allowed.contains(k));
     final groups = <String, List<String>>{};
     final placed = <String>{};
-    for (final g in kPermissionGroups.entries) {
-      final keys = g.value.where((k) => labels.containsKey(k) && (allowed.isEmpty || allowed.contains(k))).toList();
-      if (keys.isNotEmpty) groups[g.key] = keys;
+    for (final g in PermissionCatalog.groups.entries) {
+      final keys = g.value.where((k) => ok(k) && !placed.contains(k)).toList();
       placed.addAll(g.value);
+      if (keys.isNotEmpty) groups[g.key] = keys;
     }
-    final rest = labels.keys.where((k) => !placed.contains(k) && (allowed.isEmpty || allowed.contains(k))).toList();
+    final rest = labels.keys.where((k) => !placed.contains(k) && ok(k)).toList();
     if (rest.isNotEmpty) groups['أخرى'] = rest;
+    final all = groups.values.expand((x) => x).toList();
+    bool match(String k) => _q.isEmpty || (labels[k] ?? k).contains(_q) || k.contains(_q);
+    final c = Theme.of(context).colorScheme.primary;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final g in groups.entries)
-          Card(
-            child: ExpansionTile(
-              initiallyExpanded: g.value.any(selected.contains),
-              title: Text(g.key, style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text('${g.value.where(selected.contains).length} من ${g.value.length}',
-                  style: const TextStyle(fontSize: 12, color: AdminColors.muted)),
-              leading: Checkbox(
-                tristate: true,
-                value: g.value.every(selected.contains)
-                    ? true
-                    : g.value.any(selected.contains)
-                        ? null
-                        : false,
-                onChanged: (_) {
-                  if (g.value.every(selected.contains)) {
-                    selected.removeAll(g.value);
-                  } else {
-                    selected.addAll(g.value);
-                  }
-                  onChanged();
-                },
-              ),
-              children: [
-                for (final k in g.value)
-                  CheckboxListTile(
-                    dense: true,
-                    value: selected.contains(k),
-                    title: Text(labels[k] ?? k),
-                    subtitle: Text(k, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 10.5, color: AdminColors.muted)),
-                    onChanged: (v) {
-                      v == true ? selected.add(k) : selected.remove(k);
-                      onChanged();
-                    },
-                  ),
-              ],
+        Row(children: [
+          Expanded(
+            child: TextField(
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث عن صلاحية', isDense: true),
+              onChanged: (v) => setState(() => _q = v.trim()),
             ),
           ),
+          const SizedBox(width: 8),
+          Text('${all.where(selected.contains).length}/${all.length}', style: TextStyle(color: c, fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, children: [
+          ActionChip(
+            avatar: const Icon(Icons.done_all_rounded, size: 16),
+            label: const Text('تحديد الكل'),
+            onPressed: () {
+              selected.addAll(all);
+              widget.onChanged();
+              setState(() {});
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.remove_done_rounded, size: 16),
+            label: const Text('إلغاء الكل'),
+            onPressed: () {
+              selected.removeAll(all);
+              widget.onChanged();
+              setState(() {});
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.shield_outlined, size: 16, color: AdminColors.danger),
+            label: const Text('إزالة الحساسة'),
+            onPressed: () {
+              selected.removeAll(PermissionCatalog.sensitive);
+              widget.onChanged();
+              setState(() {});
+            },
+          ),
+        ]),
+        const SizedBox(height: 6),
+        for (final g in groups.entries)
+          if (g.value.any(match))
+            Card(
+              child: ExpansionTile(
+                initiallyExpanded: _q.isNotEmpty || g.value.any(selected.contains),
+                title: Text(g.key, style: const TextStyle(fontWeight: FontWeight.w900)),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: g.value.isEmpty ? 0 : g.value.where(selected.contains).length / g.value.length,
+                          minHeight: 5,
+                          backgroundColor: AdminColors.border,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('${g.value.where(selected.contains).length} من ${g.value.length}', style: const TextStyle(fontSize: 12, color: AdminColors.muted)),
+                  ]),
+                ),
+                leading: Checkbox(
+                  tristate: true,
+                  value: g.value.every(selected.contains)
+                      ? true
+                      : g.value.any(selected.contains)
+                          ? null
+                          : false,
+                  onChanged: (_) {
+                    if (g.value.every(selected.contains)) {
+                      selected.removeAll(g.value);
+                    } else {
+                      selected.addAll(g.value);
+                    }
+                    widget.onChanged();
+                    setState(() {});
+                  },
+                ),
+                children: [
+                  for (final k in g.value)
+                    if (match(k))
+                      CheckboxListTile(
+                        dense: true,
+                        value: selected.contains(k),
+                        title: Row(children: [
+                          Expanded(child: Text(labels[k] ?? k)),
+                          if (PermissionCatalog.sensitive.contains(k))
+                            const Padding(padding: EdgeInsetsDirectional.only(start: 6), child: Pill('حساسة', color: AdminColors.danger)),
+                        ]),
+                        subtitle: Text(k, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 10.5, color: AdminColors.muted)),
+                        onChanged: (v) {
+                          v == true ? selected.add(k) : selected.remove(k);
+                          widget.onChanged();
+                          setState(() {});
+                        },
+                      ),
+                ],
+              ),
+            ),
       ],
     );
   }

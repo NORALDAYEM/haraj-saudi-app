@@ -15,6 +15,7 @@ import 'jobs/cv_pages.dart' show CvLibraryPage;
 import 'profile_details.dart';
 import 'moderation/moderation_pages.dart';
 import 'support_hub_page.dart';
+import 'experience/experience.dart' show AmbienceMusic;
 import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
 import 'live_edit.dart';
@@ -705,6 +706,19 @@ class ProfilePage extends StatelessWidget {
                           trailing: const Icon(Icons.chevron_left_rounded),
                           onTap: () => Navigator.push(context,
                               stateRoute(st, () => ThemeSettingsPage(st))),
+                        ),
+                        const Divider(height: 1),
+                      ],
+                      // موسيقى الخلفية (تظهر فقط إن فعّلتها الإدارة وسمحت بكتمها).
+                      if (AmbienceMusic.instance.available && AmbienceMusic.instance.userCanMute) ...[
+                        ValueListenableBuilder<bool>(
+                          valueListenable: AmbienceMusic.instance.muted,
+                          builder: (context, muted, _) => SwitchListTile(
+                            secondary: SettingIcon(Icons.music_note_rounded),
+                            title: const Text('موسيقى الخلفية'),
+                            value: !muted,
+                            onChanged: (on) => AmbienceMusic.instance.setMuted(!on),
+                          ),
                         ),
                         const Divider(height: 1),
                       ],

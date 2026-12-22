@@ -2,8 +2,99 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'api.dart';
 import 'session.dart';
+
+/// ثيم تطبيق الإدارة: يُحفظ على الجهاز ويتغير فوراً من «ثيم الإدارة».
+class AdminTheme {
+  static const options = <(String, Color)>[
+    ('زمردي', Color(0xFF10B981)),
+    ('أزرق ملكي', Color(0xFF3B82F6)),
+    ('بنفسجي', Color(0xFF8B5CF6)),
+    ('ذهبي', Color(0xFFF59E0B)),
+    ('وردي', Color(0xFFEC4899)),
+    ('فيروزي', Color(0xFF06B6D4)),
+    ('أحمر', Color(0xFFEF4444)),
+    ('نيلي', Color(0xFF6366F1)),
+    ('برتقالي', Color(0xFFF97316)),
+    ('ليموني', Color(0xFF84CC16)),
+  ];
+  /// درجات الخلفية: (الاسم، الخلفية، السطح، البطاقة، الحدود).
+  static const tones = <String, (String, Color, Color, Color, Color)>{
+    'midnight': ('ليلي أزرق', Color(0xFF0B1220), Color(0xFF121A2B), Color(0xFF172036), Color(0xFF26324D)),
+    'graphite': ('رمادي فحمي', Color(0xFF111214), Color(0xFF18191C), Color(0xFF1F2125), Color(0xFF2E3137)),
+    'royal': ('ملكي بنفسجي', Color(0xFF110E1F), Color(0xFF181430), Color(0xFF201A3D), Color(0xFF332A5C)),
+    'emerald': ('زمردي داكن', Color(0xFF07130F), Color(0xFF0C1C16), Color(0xFF10241C), Color(0xFF1E3D31)),
+    'black': ('أسود فاخر', Color(0xFF000000), Color(0xFF0A0A0A), Color(0xFF121212), Color(0xFF262626)),
+  };
+  static final ValueNotifier<Color> accent = ValueNotifier(options.first.$2);
+  static String tone = 'midnight';
+  static double radius = 18;
+  static String density = 'comfortable'; // compact | comfortable
+  static double fontScale = 1.0;
+  static String cardStyle = 'outlined'; // outlined | filled | glass
+  static bool gradientHeaders = true;
+  /// يزيد مع كل تغيير ليعاد بناء التطبيق بالثيم الجديد.
+  static final ValueNotifier<int> version = ValueNotifier(0);
+
+  static (String, Color, Color, Color, Color) get palette => tones[tone] ?? tones['midnight']!;
+
+  static Future<void> load() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final v = p.getInt('admin_accent_color');
+      if (v != null) accent.value = Color(v);
+      tone = tones.containsKey(p.getString('admin_tone')) ? p.getString('admin_tone')! : 'midnight';
+      radius = (p.getDouble('admin_radius') ?? 18).clamp(6, 28).toDouble();
+      density = p.getString('admin_density') == 'compact' ? 'compact' : 'comfortable';
+      fontScale = (p.getDouble('admin_font_scale') ?? 1).clamp(0.85, 1.25).toDouble();
+      cardStyle = const ['outlined', 'filled', 'glass'].contains(p.getString('admin_card_style')) ? p.getString('admin_card_style')! : 'outlined';
+      gradientHeaders = p.getBool('admin_gradient_headers') ?? true;
+    } catch (_) {}
+  }
+
+  static Future<void> _save() async {
+    version.value++;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt('admin_accent_color', accent.value.toARGB32());
+      await p.setString('admin_tone', tone);
+      await p.setDouble('admin_radius', radius);
+      await p.setString('admin_density', density);
+      await p.setDouble('admin_font_scale', fontScale);
+      await p.setString('admin_card_style', cardStyle);
+      await p.setBool('admin_gradient_headers', gradientHeaders);
+    } catch (_) {}
+  }
+
+  static Future<void> setAccent(Color c) async {
+    accent.value = c;
+    await _save();
+  }
+
+  static Future<void> update({String? tone, double? radius, String? density, double? fontScale, String? cardStyle, bool? gradientHeaders}) async {
+    if (tone != null) AdminTheme.tone = tone;
+    if (radius != null) AdminTheme.radius = radius;
+    if (density != null) AdminTheme.density = density;
+    if (fontScale != null) AdminTheme.fontScale = fontScale;
+    if (cardStyle != null) AdminTheme.cardStyle = cardStyle;
+    if (gradientHeaders != null) AdminTheme.gradientHeaders = gradientHeaders;
+    await _save();
+  }
+
+  static Future<void> reset() async {
+    accent.value = options.first.$2;
+    tone = 'midnight';
+    radius = 18;
+    density = 'comfortable';
+    fontScale = 1;
+    cardStyle = 'outlined';
+    gradientHeaders = true;
+    await _save();
+  }
+}
 
 /// ألوان تطبيق الإدارة (هوية داكنة فاخرة).
 class AdminColors {
@@ -20,86 +111,230 @@ class AdminColors {
 }
 
 ThemeData buildAdminTheme() {
+  final accent = AdminTheme.accent.value;
+  final (_, bg, surface, card, borderC) = AdminTheme.palette;
+  final r = AdminTheme.radius;
+  final compact = AdminTheme.density == 'compact';
   final scheme = ColorScheme.fromSeed(
-    seedColor: AdminColors.primary,
+    seedColor: accent,
     brightness: Brightness.dark,
   ).copyWith(
-    primary: AdminColors.primary,
+    primary: accent,
     secondary: AdminColors.gold,
-    surface: AdminColors.card,
+    surface: card,
     onSurface: AdminColors.ink,
     error: AdminColors.danger,
-    outline: AdminColors.border,
+    outline: borderC,
   );
   OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(r * 0.78),
         borderSide: BorderSide(color: c, width: w),
       );
+  final cardColor = switch (AdminTheme.cardStyle) {
+    'filled' => Color.alphaBlend(accent.withValues(alpha: 0.06), card),
+    'glass' => card.withValues(alpha: 0.72),
+    _ => card,
+  };
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'Tajawal',
     brightness: Brightness.dark,
     colorScheme: scheme,
-    scaffoldBackgroundColor: AdminColors.bg,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AdminColors.bg,
+    visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+    scaffoldBackgroundColor: bg,
+    canvasColor: surface,
+    appBarTheme: AppBarTheme(
+      backgroundColor: bg,
       foregroundColor: AdminColors.ink,
       elevation: 0,
       centerTitle: true,
       surfaceTintColor: Colors.transparent,
+      titleTextStyle: const TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w800, color: AdminColors.ink),
     ),
     cardTheme: CardThemeData(
-      color: AdminColors.card,
+      color: cardColor,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
-      margin: const EdgeInsets.symmetric(vertical: 5),
+      margin: EdgeInsets.symmetric(vertical: compact ? 3 : 5),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AdminColors.border),
+        borderRadius: BorderRadius.circular(r),
+        side: AdminTheme.cardStyle == 'filled' ? BorderSide.none : BorderSide(color: borderC),
       ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r + 4), side: BorderSide(color: borderC)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(r + 6))),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.8), side: BorderSide(color: borderC)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AdminColors.surface,
+      fillColor: surface,
+      isDense: compact,
       labelStyle: const TextStyle(color: AdminColors.muted),
       hintStyle: const TextStyle(color: AdminColors.muted),
-      border: border(AdminColors.border),
-      enabledBorder: border(AdminColors.border),
-      focusedBorder: border(AdminColors.primary, 1.6),
+      border: border(borderC),
+      enabledBorder: border(borderC),
+      focusedBorder: border(accent, 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AdminColors.primary,
+        backgroundColor: accent,
         foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        minimumSize: Size(64, compact ? 40 : 46),
+        padding: EdgeInsets.symmetric(horizontal: 18, vertical: compact ? 10 : 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.78)),
+        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w800),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: AdminColors.ink,
-        side: const BorderSide(color: AdminColors.border),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: BorderSide(color: borderC),
+        minimumSize: Size(64, compact ? 40 : 46),
+        padding: EdgeInsets.symmetric(horizontal: 18, vertical: compact ? 10 : 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.78)),
+        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
       ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: accent,
+        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.6)),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: surface,
+      side: BorderSide(color: borderC),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.6)),
+      labelStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w600, color: AdminColors.ink),
+      selectedColor: accent.withValues(alpha: 0.22),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : AdminColors.muted),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? accent : surface),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: const Color(0xFF1F2A40),
-      contentTextStyle: const TextStyle(color: Colors.white),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      contentTextStyle: const TextStyle(color: Colors.white, fontFamily: 'Tajawal'),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.7)),
     ),
-    dividerTheme: const DividerThemeData(color: AdminColors.border, space: 1),
-    listTileTheme: const ListTileThemeData(
-      iconColor: AdminColors.primary,
+    dividerTheme: DividerThemeData(color: borderC, space: 1),
+    listTileTheme: ListTileThemeData(
+      iconColor: accent,
       textColor: AdminColors.ink,
+      dense: compact,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.7)),
     ),
-    navigationDrawerTheme: const NavigationDrawerThemeData(
-      backgroundColor: AdminColors.surface,
-      indicatorColor: Color(0x3310B981),
+    navigationDrawerTheme: NavigationDrawerThemeData(
+      backgroundColor: surface,
+      indicatorColor: accent.withValues(alpha: 0.20),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: accent,
+      unselectedLabelColor: AdminColors.muted,
+      indicatorColor: accent,
+      dividerColor: borderC,
+      labelStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w800),
     ),
   );
+}
+
+/// فاصل فاخر: خط متدرج يتلاشى من الطرفين مع عنوان اختياري في المنتصف.
+class LuxDivider extends StatelessWidget {
+  final String? label;
+  final IconData? icon;
+  final EdgeInsetsGeometry padding;
+  const LuxDivider({super.key, this.label, this.icon, this.padding = const EdgeInsets.symmetric(vertical: 14)});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.primary;
+    Widget line(bool start) => Expanded(
+          child: Container(
+            height: 1.2,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: start ? [Colors.transparent, c.withValues(alpha: 0.55)] : [c.withValues(alpha: 0.55), Colors.transparent],
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: padding,
+      child: Row(children: [
+        line(true),
+        if (label != null) ...[
+          const SizedBox(width: 10),
+          if (icon != null) ...[Icon(icon, size: 16, color: c), const SizedBox(width: 6)],
+          Text(label!, style: TextStyle(color: c, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.2)),
+          const SizedBox(width: 10),
+        ],
+        line(false),
+      ]),
+    );
+  }
+}
+
+/// بطاقة قسم: عنوان بأيقونة ملونة ووصف اختياري، ثم المحتوى.
+class SectionCard extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+  final Color? color;
+  final List<Widget> children;
+  final Widget? trailing;
+  const SectionCard({super.key, required this.title, required this.icon, required this.children, this.subtitle, this.color, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Theme.of(context).colorScheme.primary;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            decoration: BoxDecoration(
+              gradient: AdminTheme.gradientHeaders
+                  ? LinearGradient(colors: [c.withValues(alpha: 0.16), Colors.transparent], begin: AlignmentDirectional.centerStart, end: AlignmentDirectional.centerEnd)
+                  : null,
+            ),
+            child: Row(children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: c.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(AdminTheme.radius * 0.55)),
+                child: Icon(icon, size: 19, color: c),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                  if (subtitle != null) Text(subtitle!, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                ]),
+              ),
+              if (trailing != null) trailing!,
+            ]),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 void showMsg(BuildContext context, String text, {bool error = false}) {
@@ -506,6 +741,33 @@ class _UserPickerFieldState extends State<UserPickerField> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// صورة المسؤول أو أول حرف من اسمه.
+class AdminAvatar extends StatelessWidget {
+  final String url;
+  final String name;
+  final double radius;
+  const AdminAvatar({super.key, required this.url, required this.name, this.radius = 22});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.primary;
+    final letter = name.trim().isEmpty ? '؟' : name.trim().characters.first;
+    return Container(
+      width: radius * 2,
+      height: radius * 2,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(colors: [c, Color.lerp(c, Colors.black, 0.35)!]),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: url.startsWith('https://')
+          ? Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(letter, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: radius * 0.8))))
+          : Center(child: Text(letter, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: radius * 0.8))),
     );
   }
 }

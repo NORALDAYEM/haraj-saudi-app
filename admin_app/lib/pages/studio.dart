@@ -72,6 +72,22 @@ class _Studio extends StatefulWidget {
 }
 
 class _StudioState extends State<_Studio> {
+  String _groupId = '';
+  String _section = '';
+  Map<String, dynamic>? get _currentGroup {
+    if (widget.groups.isEmpty) return null;
+    return widget.groups.firstWhere((g) => g['id'] == _groupId, orElse: () => widget.groups.first);
+  }
+
+  List<String> _sectionsOf(Map<String, dynamic> g) {
+    final list = [for (final x in (g['sections'] as List? ?? const [])) '$x'];
+    for (final f in asMapList(g['fields'])) {
+      final sec = '${f['section'] ?? 'أخرى'}';
+      if (!list.contains(sec)) list.add(sec);
+    }
+    return list;
+  }
+
   /// التعديلات غير المحفوظة: مفتاح الخانة ← القيمة الجديدة.
   final Map<String, dynamic> _draft = {};
   String _search = '';
@@ -210,22 +226,80 @@ class _StudioState extends State<_Studio> {
             ),
           ),
         ],
-        for (final g in widget.groups) ...[
-          if (asMapList(g['fields']).any((f) => q.isEmpty || f['label'].toString().contains(q) || '${f['help'] ?? ''}'.contains(q)))
-            Card(
-              margin: const EdgeInsets.only(top: 12),
-              child: ExpansionTile(
-                initiallyExpanded: q.isNotEmpty || g == widget.groups.first,
-                leading: Icon(_iconByName[g['icon']] ?? Icons.tune_rounded, color: AdminColors.gold),
-                title: Text('${g['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('${asMapList(g['fields']).length} خانة', style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
-                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        if (q.isNotEmpty) ...[
+          // بحث: كل الخانات المطابقة من كل الأقسام.
+          for (final g in widget.groups)
+            for (final f in asMapList(g['fields']))
+              if (f['label'].toString().contains(q) || '${f['help'] ?? ''}'.contains(q)) _fieldCard(f),
+        ] else ...[
+          const SizedBox(height: 12),
+          // المستوى الثاني: مجموعات التصميم، والمستوى الثالث: أقسامها الفرعية.
+          SizedBox(
+            height: 46,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final g in widget.groups)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: ChoiceChip(
+                      avatar: Icon(_iconByName[g['icon']] ?? Icons.tune_rounded, size: 17, color: _currentGroup?['id'] == g['id'] ? Colors.white : AdminColors.gold),
+                      label: Text('${g['title']}'),
+                      selected: _currentGroup?['id'] == g['id'],
+                      selectedColor: Theme.of(context).colorScheme.primary,
+                      labelStyle: TextStyle(fontWeight: FontWeight.w800, color: _currentGroup?['id'] == g['id'] ? Colors.white : AdminColors.ink),
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() {
+                        _groupId = '${g['id']}';
+                        _section = '';
+                      }),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (_currentGroup != null) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
                 children: [
-                  for (final f in asMapList(g['fields']))
-                    if (q.isEmpty || f['label'].toString().contains(q) || '${f['help'] ?? ''}'.contains(q)) _fieldCard(f),
+                  for (final sec in ['الكل', ..._sectionsOf(_currentGroup!)])
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 4),
+                      child: InkWell(
+                        onTap: () => setState(() => _section = sec == 'الكل' ? '' : sec),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: (_section.isEmpty ? 'الكل' : _section) == sec ? Theme.of(context).colorScheme.primary : Colors.transparent,
+                                width: 2.4,
+                              ),
+                            ),
+                          ),
+                          child: Text(sec,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: (_section.isEmpty ? 'الكل' : _section) == sec ? FontWeight.w900 : FontWeight.w600,
+                                color: (_section.isEmpty ? 'الكل' : _section) == sec ? Theme.of(context).colorScheme.primary : AdminColors.muted,
+                              )),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
+            for (final sec in _sectionsOf(_currentGroup!))
+              if (_section.isEmpty || _section == sec) ...[
+                LuxDivider(label: sec, icon: Icons.label_important_outline_rounded, padding: const EdgeInsets.only(top: 14, bottom: 6)),
+                for (final f in asMapList(_currentGroup!['fields']))
+                  if ((f['section'] ?? 'أخرى') == sec) _fieldCard(f),
+              ],
+          ],
         ],
       ],
     );
