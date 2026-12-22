@@ -218,6 +218,45 @@ function registerSocialRoutes(app, deps) {
     }
   }
 
+  // تفاصيل الملف الشخصي: العمل والتعليم والعنوان واللغات وروابط التواصل.
+  const EDUCATION = { secondary: 'ثانوي', diploma: 'دبلوم', bachelor: 'بكالوريوس', master: 'ماجستير', phd: 'دكتوراه', other: 'أخرى' };
+  const SOCIAL_KEYS = ['instagram', 'snapchat', 'x', 'tiktok', 'youtube', 'linkedin'];
+  function sanitizeDetails(raw) {
+    const d = raw && typeof raw === 'object' ? raw : {};
+    const social = d.social && typeof d.social === 'object' ? d.social : {};
+    const handle = (v) => str(v, 60).replace(/^@+/, '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40);
+    const website = str(d.website, 200);
+    if (website && !/^https:\/\/[^\s]+\.[^\s]+$/.test(website)) return { error: 'رابط الموقع يجب أن يبدأ بـ https://' };
+    return {
+      value: {
+        occupation: str(d.occupation, 60),
+        workplace: str(d.workplace, 80),
+        education: EDUCATION[d.education] ? d.education : '',
+        specialty: str(d.specialty, 80),
+        region: str(d.region, 60),
+        city: str(d.city, 60),
+        district: str(d.district, 60),
+        website,
+        languages: (Array.isArray(d.languages) ? d.languages : []).map((x) => str(x, 30)).filter(Boolean).slice(0, 8),
+        interests: (Array.isArray(d.interests) ? d.interests : []).map((x) => str(x, 30)).filter(Boolean).slice(0, 12),
+        social: Object.fromEntries(SOCIAL_KEYS.map((k) => [k, handle(social[k])]).filter(([, v]) => v)),
+        visible: d.visible !== false,
+      },
+    };
+  }
+  function detailsView(u, own) {
+    const d = u.details;
+    if (!d || (!own && d.visible === false)) return undefined;
+    return { ...d, educationLabel: EDUCATION[d.education] || '' };
+  }
+  // السيرة الذاتية العامة (إن وُجدت) ليفتحها الزوار من الملف.
+  function publicCvId(uid) {
+    const cfg = store.appConfig || {};
+    if (cfg.enableCandidates === false || cfg.enableJobs === false) return undefined;
+    const c = ((store.cvs || {})[uid] || []).find((x) => x && x.public);
+    return c ? c.id : undefined;
+  }
+
   function profileView(uid, viewerId) {
     const u = store.users[uid];
     if (!u || u.banned) return null;
@@ -255,6 +294,8 @@ function registerSocialRoutes(app, deps) {
       hideOnline: viewerId === uid ? Boolean(u.hideOnline) : undefined,
       pendingName: viewerId === uid && u.nameRequest && u.nameRequest.status === 'pending' ? u.nameRequest.name : undefined,
       phone: canSeePhone(u, viewerId) ? u.phone : undefined,
+      details: detailsView(u, viewerId === uid),
+      cvId: publicCvId(uid),
     };
   }
 
@@ -330,6 +371,12 @@ function registerSocialRoutes(app, deps) {
     if (body.showModeratorBadge !== undefined && u.moderator) u.moderator.showBadge = body.showModeratorBadge === true;
     if (body.bio !== undefined) u.bio = str(body.bio, 300);
     if (body.city !== undefined) u.city = str(body.city, 60);
+    if (body.details !== undefined) {
+      const r = sanitizeDetails(body.details);
+      if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
+      u.details = r.value;
+      if (u.details.city) u.city = u.details.city;
+    }
     for (const key of ['avatarUrl', 'coverUrl']) {
       if (body[key] === undefined) continue;
       const url = httpsUrl(body[key]);
@@ -598,6 +645,32 @@ function registerSocialRoutes(app, deps) {
         const id = crypto.randomBytes(16).toString('hex');
         await storage.putImage(id, 'admin', mime, buf);
         res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime, bytes: buf.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // ملف السيرة الذاتية PDF حتى 5 ميجا (يُتحقق من محتواه وليس من اسمه).
+  app.post(
+    '/api/uploads/document',
+    requireAppKey,
+    requireUser,
+    express.raw({ type: ['application/pdf', 'application/octet-stream'], limit: 5 * 1024 * 1024 }),
+    async (req, res, next) => {
+      try {
+        const buf = req.body;
+        if (!Buffer.isBuffer(buf) || buf.length < 8 || buf.slice(0, 5).toString('ascii') !== '%PDF-') {
+          return res.status(415).json({ error: 'ارفع ملف PDF فقط.', code: 'UNSUPPORTED_FILE' });
+        }
+        const me = req.user.userId;
+        const key = `${me}|${new Date().toISOString().slice(0, 10)}`;
+        const count = uploadsToday.get(key) || 0;
+        if (count >= MAX_UPLOADS_PER_DAY) return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
+        uploadsToday.set(key, count + 1);
+        const id = crypto.randomBytes(16).toString('hex');
+        await storage.putImage(id, `cv:${me}`, 'application/pdf', buf);
+        res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime: 'application/pdf', bytes: buf.length });
       } catch (err) {
         next(err);
       }

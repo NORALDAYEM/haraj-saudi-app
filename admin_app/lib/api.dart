@@ -22,6 +22,9 @@ class AdminApi {
   String baseUrl;
   String? token;
   final Duration timeout;
+  /// تأكيد كلمة المرور للعمليات الحساسة (صالح بضع دقائق).
+  String? reauthToken;
+  DateTime? reauthUntil;
 
   AdminApi({required this.baseUrl, this.token, this.timeout = const Duration(seconds: 25)});
 
@@ -72,6 +75,11 @@ class AdminApi {
       final t = token;
       if (t != null && t.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $t');
+      }
+      final ra = reauthToken;
+      final until = reauthUntil;
+      if (ra != null && until != null && DateTime.now().isBefore(until)) {
+        req.headers.set('x-admin-reauth', ra);
       }
       if (bytes != null) {
         req.headers.contentType = ContentType.parse(bytesType ?? 'application/octet-stream');

@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import 'maps/app_map.dart';
 import 'rides/parcel_widgets.dart';
 import 'rides/uber_ride_page.dart' show RoutePath;
 
@@ -276,10 +277,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
               },
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-              ),
+              AppTileLayer(st: st),
               if (_route != null)
                 PolylineLayer(polylines: [
                   Polyline(
@@ -326,7 +324,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                     ),
                 ],
               ),
-              const RichAttributionWidget(attributions: [TextSourceAttribution('OpenStreetMap')]),
+              const AppMapAttribution(),
             ],
           ),
           SafeArea(

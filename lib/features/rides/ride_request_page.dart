@@ -9,6 +9,7 @@ import '../../main.dart';
 import '../requests_pages.dart' show ensureSignedIn;
 import '../track_page.dart';
 import '../address_picker.dart';
+import '../maps/app_map.dart';
 import 'parcel_widgets.dart';
 import 'uber_ride_page.dart';
 
@@ -156,7 +157,23 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
     if (!mounted) return;
     setState(() => _resolving = true);
     var point = GeoPoint(latitude: c.latitude, longitude: c.longitude);
+    var done = false;
+    // أولاً من السيرفر (Google Geocoding إن توفر مفتاحها)، ثم من مكتبة الجهاز.
     try {
+      final a = await reverseGeocode(widget.st, c).timeout(const Duration(seconds: 7));
+      if (a != null) {
+        String? clean(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
+        point = point.copyWith(
+          district: clean(a['district']) ?? clean(a['street']),
+          city: clean(a['city']),
+          region: clean(a['region']),
+          country: clean(a['country']),
+        );
+        done = point.city != null || point.district != null;
+      }
+    } catch (_) {}
+    if (!done) {
+      try {
       final marks = await geocoding.placemarkFromCoordinates(c.latitude, c.longitude).timeout(const Duration(seconds: 6));
       if (marks.isNotEmpty) {
         final m = marks.first;
@@ -169,6 +186,7 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
         );
       }
     } catch (_) {}
+    }
     if (!mounted || c != _center) return;
     setState(() {
       _resolved = point;
@@ -242,15 +260,12 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
             options: MapOptions(
               initialCenter: _center,
               initialZoom: widget.initial != null ? 17 : 15,
-              maxZoom: 19,
+              maxZoom: 21,
               onPositionChanged: (camera, hasGesture) => _moved(camera.center),
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-              ),
-              const RichAttributionWidget(attributions: [TextSourceAttribution('OpenStreetMap')]),
+              AppTileLayer(st: widget.st),
+              const AppMapAttribution(),
             ],
           ),
           // الدبوس في منتصف الخريطة.
@@ -264,14 +279,34 @@ class _MapPointPickerPageState extends State<MapPointPickerPage> {
               ),
             ),
           ),
+          // البحث عن مكان بالاسم ثم ضبط الدبوس.
+          if (widget.st.shows('maps.search'))
+            Positioned(
+              top: 10,
+              left: 12,
+              right: 64,
+              child: MapSearchBar(
+                st: widget.st,
+                near: () => _center,
+                onPick: (r) {
+                  _map.move(r.point, 17);
+                  _moved(r.point);
+                },
+              ),
+            ),
           PositionedDirectional(
             top: 12,
             end: 12,
-            child: FloatingActionButton.small(
-              heroTag: 'my-loc',
-              onPressed: _myLocation,
-              child: const Icon(Icons.my_location_rounded),
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              FloatingActionButton.small(
+                heroTag: 'my-loc',
+                tooltip: 'موقعي الحالي',
+                onPressed: _myLocation,
+                child: const Icon(Icons.my_location_rounded),
+              ),
+              const SizedBox(height: 8),
+              MapLayerToggle(st: widget.st),
+            ]),
           ),
           Positioned(
             left: 12,

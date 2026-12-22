@@ -42,20 +42,59 @@ class PickedAddress {
 }
 
 /// نافذة اختيار العنوان بقوائم منسدلة متدرجة حسب الدولة.
-Future<PickedAddress?> showAddressPicker(BuildContext context, HarajState st, {String title = 'اختيار العنوان'}) {
+Future<PickedAddress?> showAddressPicker(BuildContext context, HarajState st,
+    {String title = 'اختيار العنوان', String region = '', String city = '', String district = ''}) {
   return showModalBottomSheet<PickedAddress>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => _AddressSheet(st: st, title: title),
+    builder: (_) => _AddressSheet(st: st, title: title, region: region, city: city, district: district),
   );
+}
+
+/// حقل عنوان: يفتح القوائم المنسدلة المترابطة (الدولة ← المنطقة ← المدينة ← الحي) بدل الكتابة.
+class AddressField extends StatelessWidget {
+  final HarajState st;
+  final String label;
+  final String region, city, district;
+  final ValueChanged<PickedAddress> onPicked;
+  final IconData icon;
+  const AddressField({
+    super.key,
+    required this.st,
+    required this.label,
+    required this.onPicked,
+    this.region = '',
+    this.city = '',
+    this.district = '',
+    this.icon = Icons.place_rounded,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = [district, city, region].where((x) => x.trim().isNotEmpty).join('، ');
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () async {
+        final a = await showAddressPicker(context, st, title: label, region: region, city: city, district: district);
+        if (a != null) onPicked(a);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon), suffixIcon: const Icon(Icons.arrow_drop_down_rounded)),
+        child: Text(text.isEmpty ? 'اختر من القائمة' : text,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text.isEmpty ? p.muted : p.ink, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
 }
 
 class _AddressSheet extends StatefulWidget {
   final HarajState st;
   final String title;
-  const _AddressSheet({required this.st, required this.title});
+  final String region, city, district;
+  const _AddressSheet({required this.st, required this.title, this.region = '', this.city = '', this.district = ''});
 
   @override
   State<_AddressSheet> createState() => _AddressSheetState();
@@ -72,7 +111,11 @@ class _AddressSheetState extends State<_AddressSheet> {
   @override
   void initState() {
     super.initState();
-    _region = widget.st.region;
+    _region = widget.region.isNotEmpty ? widget.region : widget.st.region;
+    if (widget.region.isNotEmpty) {
+      _city = widget.city;
+      _district = widget.district;
+    }
     _loadGeo();
   }
 
@@ -110,6 +153,11 @@ class _AddressSheetState extends State<_AddressSheet> {
     if (!_geo.containsKey(_region)) {
       _region = '';
       _city = '';
+      _district = '';
+    } else if (!(_geo[_region]?.containsKey(_city) ?? false)) {
+      _city = '';
+      _district = '';
+    } else if (!(_geo[_region]?[_city]?.contains(_district) ?? false)) {
       _district = '';
     }
     if (mounted) setState(() {});

@@ -193,3 +193,4 @@ test('rides: rating the driver after delivery, once', async () => {
   assert.equal(jobs.rating.avg, 4);
 });
 
+

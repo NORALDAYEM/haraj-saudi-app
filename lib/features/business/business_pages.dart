@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/live_tracker.dart';
 import '../../core/local_notify.dart';
 import '../../main.dart';
+import '../address_picker.dart' show AddressField;
 import '../chats_page.dart';
 import '../coin_store_page.dart';
 import '../notifications_page.dart';
@@ -310,7 +311,12 @@ class _ApplyPageState extends State<ApplyPage> {
               decoration: InputDecoration(labelText: _type == 'driver' ? 'اسمك كما يظهر للعملاء' : 'الاسم التجاري'),
             ),
             const SizedBox(height: 10),
-            TextField(controller: cityCtrl, decoration: const InputDecoration(labelText: 'المدينة')),
+            AddressField(
+              st: widget.st,
+              label: 'المدينة',
+              city: cityCtrl.text,
+              onPicked: (a) => setState(() => cityCtrl.text = a.city.isNotEmpty ? a.city : a.region),
+            ),
             const SizedBox(height: 10),
             TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'نبذة (اختياري)')),
             if (_type == 'driver') ...[

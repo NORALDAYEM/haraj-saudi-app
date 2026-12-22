@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import 'auctions_page.dart';
 import 'chats_page.dart';
+import 'jobs_page.dart' show JobDetailPage;
 import 'kyc_page.dart';
 import 'support_page.dart';
 import 'user_profile_page.dart';
@@ -55,6 +56,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'poke' => Icons.waving_hand_rounded,
         'support' => Icons.support_agent_rounded,
         'badge' => Icons.military_tech_rounded,
+        'job' || 'jobInvite' => Icons.work_rounded,
         _ => Icons.campaign_rounded,
       };
 
@@ -67,9 +69,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
         Navigator.push(context, stateRoute(st, () => KycPage(st)));
       case 'support':
         Navigator.push(context, stateRoute(st, () => SupportChatPage(st)));
+      case 'job':
+        final jobId = n.ref;
+        if (jobId != null) {
+          Navigator.push(context, stateRoute(st, () => JobDetailPage(st, jobId: jobId)));
+        }
       case 'follow':
       case 'friend':
       case 'poke':
+      case 'jobInvite':
         final id = n.ref;
         if (id != null) {
           Navigator.push(context, stateRoute(st, () => UserProfilePage(st, userId: id)));

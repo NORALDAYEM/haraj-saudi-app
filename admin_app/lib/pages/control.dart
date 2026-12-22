@@ -50,6 +50,7 @@ const _groups = <String, List<_Flag>>{
     _Flag('enableRides', 'توصيل مشوار (أسلوب أوبر)', 'اقتصادي ومريح وعائلي', Icons.local_taxi_rounded),
     _Flag('enableParcels', 'توصيل الطرود', 'بالصور والإفصاح وكودي الاستلام والتسليم', Icons.inventory_2_rounded),
     _Flag('enableLiveTracking', 'مشاركة الموقع المباشر', 'خيار للمستخدمين في حسابهم', Icons.my_location_rounded),
+    _Flag('mapsUseGoogle', 'خرائط Google', 'خرائط عادية وفضائية وبحث الأماكن (يحتاج مفتاح Google في «المفاتيح»)، وإلا OpenStreetMap', Icons.map_rounded),
   ],
   'التواصل الاجتماعي': [
     _Flag('enableFriendRequests', 'طلبات الصداقة', 'الإضافة والقبول', Icons.person_add_alt_1_rounded),
@@ -61,6 +62,7 @@ const _groups = <String, List<_Flag>>{
     _Flag('enableCosmeticStore', 'متجر زينة البروفايل', 'الإطارات والأسماء والعلامات والغلاف', Icons.auto_awesome_rounded),
     _Flag('enableIdStore', 'متجر الأرقام المميزة (ID)', 'شراء الأرقام المميزة', Icons.tag_rounded),
     _Flag('enableJobs', 'قسم الوظائف', 'نشر الوظائف والتقديم عليها', Icons.work_rounded),
+    _Flag('enableCandidates', 'ابحث عن موظف (المرشحون)', 'السير الذاتية العامة ودعوة المرشحين', Icons.person_search_rounded),
     _Flag('enablePayPal', 'شحن العملات عبر PayPal', 'شراء الباقات', Icons.account_balance_wallet_rounded),
     _Flag('paypalCardFirst', 'الدفع بالبطاقة مباشرة', 'صفحة PayPal تفتح على إدخال الفيزا بدل تسجيل الدخول', Icons.credit_card_rounded),
   ],
@@ -76,6 +78,7 @@ const _numbers = <_Num>[
   _Num('jobPostCostCoins', 'سعر نشر وظيفة (عملة، 0 = مجاني)', 0, 100000),
   _Num('jobExpiryDays', 'مدة ظهور الوظيفة (يوم)', 1, 365),
   _Num('maxJobsPerUser', 'أقصى عدد وظائف نشطة للمستخدم', 1, 500),
+  _Num('maxCvsPerUser', 'أقصى عدد سير ذاتية محفوظة للمستخدم', 1, 20),
   _Num('rideSearchTimeoutSec', 'مهلة البحث عن كابتن قبل التنبيه (ثانية)', 30, 1800),
 ];
 
@@ -501,6 +504,19 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
 
   @override
   Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Column(children: [
+        const TabBar(tabs: [
+          Tab(icon: Icon(Icons.work_rounded, size: 20), text: 'الوظائف'),
+          Tab(icon: Icon(Icons.description_rounded, size: 20), text: 'السير الذاتية'),
+        ]),
+        Expanded(child: TabBarView(children: [_jobsTab(context), _CvsAdminTab(session: widget.session)])),
+      ]),
+    );
+  }
+
+  Widget _jobsTab(BuildContext context) {
     return Column(
       children: [
         Padding(
@@ -614,6 +630,220 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// السير الذاتية: العامة (الظاهرة لأصحاب العمل) والكل، مع إخفاء المخالفة.
+class _CvsAdminTab extends StatefulWidget {
+  final AdminSession session;
+  const _CvsAdminTab({required this.session});
+
+  @override
+  State<_CvsAdminTab> createState() => _CvsAdminTabState();
+}
+
+class _CvsAdminTabState extends State<_CvsAdminTab> {
+  final _key = GlobalKey<LoaderState>();
+  bool _onlyPublic = true;
+  String _q = '';
+
+  String get _path {
+    final qs = <String, String>{if (_onlyPublic) 'public': '1', if (_q.isNotEmpty) 'q': _q};
+    return Uri(path: '/api/admin/cvs', queryParameters: qs.isEmpty ? null : qs).toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+        child: TextField(
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث بالاسم أو المهارة أو المدينة'),
+          onSubmitted: (v) {
+            setState(() => _q = v.trim());
+            _key.currentState?.reload();
+          },
+        ),
+      ),
+      SwitchListTile(
+        dense: true,
+        title: const Text('الظاهرة لأصحاب العمل فقط'),
+        value: _onlyPublic,
+        onChanged: (v) {
+          setState(() => _onlyPublic = v);
+          _key.currentState?.reload();
+        },
+      ),
+      Expanded(
+        child: Loader(
+          key: _key,
+          session: widget.session,
+          load: () => widget.session.api.get(_path),
+          builder: (context, d, reload) {
+            final cvs = asMapList(d['cvs']);
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 30),
+              children: [
+                Row(children: [
+                  Expanded(child: StatTile(label: 'كل السير', value: fmtNum(d['total']), icon: Icons.description_rounded)),
+                  const SizedBox(width: 8),
+                  Expanded(child: StatTile(label: 'المعروضة', value: fmtNum(cvs.length), icon: Icons.filter_list_rounded, color: AdminColors.info)),
+                ]),
+                const SizedBox(height: 10),
+                if (cvs.isEmpty)
+                  const Padding(padding: EdgeInsets.all(30), child: Center(child: Text('لا توجد سير ذاتية')))
+                else
+                  for (final c in cvs)
+                    Card(
+                      child: ListTile(
+                        title: Text('${c['fullName']} — ${c['headline']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: Text(
+                          '${c['categoryLabel']} • ${c['experienceLabel']} • ${c['city']}\nالحساب: ${c['userName']} • ${fmtDate(c['updatedAt'])}',
+                          style: const TextStyle(color: AdminColors.muted, fontSize: 12),
+                        ),
+                        isThreeLine: true,
+                        trailing: c['public'] == true
+                            ? IconButton(
+                                tooltip: 'إخفاء عن أصحاب العمل',
+                                icon: const Icon(Icons.visibility_off_rounded, color: AdminColors.danger),
+                                onPressed: () async {
+                                  if (!await confirm(context, 'إخفاء السيرة؟', 'لن تظهر لأصحاب العمل، وسيُشعر صاحبها.', danger: true)) return;
+                                  if (!context.mounted) return;
+                                  final ok = await runAction(context, widget.session,
+                                      () => widget.session.api.patch('/api/admin/cvs/${Uri.encodeComponent('${c['id']}')}', {'public': false}),
+                                      success: 'أُخفيت السيرة');
+                                  if (ok) reload();
+                                },
+                              )
+                            : const Pill('خاصة', color: AdminColors.muted),
+                      ),
+                    ),
+              ],
+            );
+          },
+        ),
+      ),
+    ]);
+  }
+}
+
+// ─────────────────────────── الخرائط والمواقع ───────────────────────────
+
+/// حالة خرائط Google والتبديل بينها وبين OpenStreetMap المجانية.
+class MapsAdminPage extends StatelessWidget {
+  final AdminSession session;
+  const MapsAdminPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Loader(
+      session: session,
+      load: () => session.api.get('/api/admin/maps'),
+      builder: (context, d, reload) {
+        final hasKey = d['hasKey'] == true;
+        final useGoogle = d['useGoogle'] != false;
+        final google = d['provider'] == 'google';
+        final ok = d['googleOk'] == true;
+        final error = (d['error'] ?? '').toString();
+        Widget step(String n, String t) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                CircleAvatar(radius: 10, backgroundColor: AdminColors.primary.withValues(alpha: 0.2), child: Text(n, style: const TextStyle(fontSize: 11, color: AdminColors.primary))),
+                const SizedBox(width: 8),
+                Expanded(child: Text(t, style: const TextStyle(height: 1.45))),
+              ]),
+            );
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(children: [
+              Expanded(
+                child: StatTile(
+                  label: 'المزوّد الحالي',
+                  value: google ? 'Google' : 'OpenStreetMap',
+                  icon: Icons.map_rounded,
+                  color: google ? AdminColors.primary : AdminColors.info,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: StatTile(
+                  label: 'مفتاح Google',
+                  value: hasKey ? 'مضاف' : 'غير مضاف',
+                  icon: Icons.key_rounded,
+                  color: hasKey ? AdminColors.primary : AdminColors.gold,
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: StatTile(
+                  label: 'القمر الصناعي',
+                  value: d['satellite'] == true ? 'يعمل' : '—',
+                  icon: Icons.satellite_alt_rounded,
+                  color: d['satellite'] == true ? AdminColors.primary : AdminColors.muted,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: StatTile(label: 'نتائج بحث مخزنة', value: '${d['cached'] ?? 0}', icon: Icons.storage_rounded, color: AdminColors.info),
+              ),
+            ]),
+            if (google && !ok && error.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: AdminColors.danger.withValues(alpha: 0.12),
+                child: ListTile(leading: const Icon(Icons.error_outline_rounded, color: AdminColors.danger), title: Text(error)),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Card(
+              child: SwitchListTile(
+                secondary: const Icon(Icons.public_rounded),
+                title: const Text('استخدام خرائط Google'),
+                subtitle: Text(hasKey
+                    ? 'الخرائط العادية والفضائية وبحث الأماكن والعناوين الدقيقة'
+                    : 'أضف المفتاح أولاً من «المفاتيح والربط» ← «خرائط Google»'),
+                value: useGoogle,
+                onChanged: (v) async {
+                  final done = await runAction(context, session, () => session.api.put('/api/admin/maps', {'useGoogle': v}),
+                      success: v ? 'تم تفعيل خرائط Google' : 'تم التحويل إلى OpenStreetMap');
+                  if (done) reload();
+                },
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.cleaning_services_rounded),
+                title: const Text('مسح نتائج البحث المخزنة'),
+                subtitle: const Text('بعد تغيير المفتاح أو عند ظهور عناوين قديمة'),
+                onTap: () async {
+                  final done = await runAction(context, session, () => session.api.put('/api/admin/maps', {'useGoogle': useGoogle, 'clearCache': true}),
+                      success: 'تم مسح النتائج المخزنة');
+                  if (done) reload();
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('تفعيل خرائط Google', style: TextStyle(fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 8),
+                  step('1', 'في Google Cloud Console أنشئ مشروعاً وفعّل الفوترة.'),
+                  step('2', 'فعّل: Map Tiles API و Places API (New) و Geocoding API.'),
+                  step('3', 'أنشئ مفتاح API (يبدأ بـ AIza) وقيّده بهذه الواجهات الثلاث.'),
+                  step('4', 'أدخله في «المفاتيح والربط» ← «خرائط Google» ثم احفظ (سيُطلب تأكيد كلمة المرور).'),
+                  step('5', 'افتح هذه الصفحة وتأكد أن المزوّد أصبح Google.'),
+                ]),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

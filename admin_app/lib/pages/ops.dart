@@ -101,6 +101,7 @@ class _KeysPageState extends State<KeysPage> {
     'sms': Icons.sms_rounded,
     'server': Icons.dns_rounded,
     'storage': Icons.cloud_rounded,
+    'maps': Icons.map_rounded,
   };
 
   bool _testing = false;

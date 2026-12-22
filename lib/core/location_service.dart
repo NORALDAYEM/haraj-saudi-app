@@ -73,12 +73,44 @@ class DeviceLocationService implements LocationService {
     return _withPlaceNames(point);
   }
 
+  /// قراءة دقيقة: يستمع لتحديثات GPS حتى 12 ثانية ويأخذ أدقها،
+  /// ويتوقف مبكراً عند دقة 12 متراً أو أفضل.
+  Future<Position?> _bestFix() async {
+    Position? best;
+    final done = Completer<Position?>();
+    StreamSubscription<Position>? sub;
+    Timer? timer;
+    void finish() {
+      if (done.isCompleted) return;
+      timer?.cancel();
+      sub?.cancel();
+      done.complete(best);
+    }
+
+    try {
+      sub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: 0),
+      ).listen((p) {
+        if (best == null || p.accuracy < best!.accuracy) best = p;
+        if (p.accuracy <= 12) finish();
+      }, onError: (_) => finish());
+      timer = Timer(const Duration(seconds: 12), finish);
+    } catch (_) {
+      finish();
+    }
+    return done.future;
+  }
+
   Future<Position> _readPosition() async {
+    try {
+      final best = await _bestFix();
+      if (best != null && best.accuracy <= 60) return best;
+    } catch (_) {}
     try {
       return await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
+          accuracy: LocationAccuracy.best,
+          timeLimit: Duration(seconds: 15),
         ),
       );
     } on TimeoutException {
