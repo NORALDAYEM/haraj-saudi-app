@@ -54,7 +54,7 @@ final List<AdminNode> adminTree = [
   const AdminNode('rides', 'النقل والمشاوير', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), hint: 'المشاوير والطلبات التوصيل', children: [
     AdminNode('requests', 'الطلبات والشحن', Icons.local_shipping_rounded, permission: 'requests.view', page: _requests),
     AdminNode('live', 'المواقع المباشرة', Icons.my_location_rounded, permission: 'users.location', page: _live),
-    AdminNode('trips', 'المشاوير والعمولات', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
+    AdminNode('trips', 'أسعار المشاوير والعمولة', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
   ]),
   const AdminNode('support', 'الدعم والمراقبة', Icons.support_agent_rounded, color: Color(0xFF06B6D4), children: [
     AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, permission: 'support.chat', page: _support),
@@ -67,6 +67,7 @@ final List<AdminNode> adminTree = [
       AdminNode('priceRules', 'الأسعار والرسوم', Icons.sell_rounded, permission: 'pricing.edit', page: _prices),
       AdminNode('packages', 'باقات الشحن', Icons.toll_rounded, permission: 'pricing.edit', page: _packages),
     ]),
+    AdminNode('dues', 'مستحقات السائقين', Icons.request_quote_rounded, anyOf: ['dues.settle', 'partners.manage', 'payments.view'], page: _dues),
     AdminNode('cosmetics', 'متجر زينة البروفايل', Icons.auto_awesome_rounded, permission: 'store.manage', page: _cosmetics),
     AdminNode('ids', 'الأرقام المميزة (ID)', Icons.tag_rounded, anyOf: ['ids.manage', 'ids.grant'], page: _ids),
   ]),
@@ -145,6 +146,7 @@ Widget _listings(AdminSession s) => ListingsPage(session: s);
 Widget _comments(AdminSession s) => CommentsPage(session: s);
 Widget _jobs(AdminSession s) => JobsAdminPage(session: s);
 Widget _requests(AdminSession s) => RequestsPage(session: s);
+Widget _dues(AdminSession s) => DuesPage(session: s);
 Widget _rides(AdminSession s) => RidesPage(session: s);
 Widget _prices(AdminSession s) => PricesPage(session: s);
 Widget _packages(AdminSession s) => PackagesPage(session: s);
