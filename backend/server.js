@@ -31,6 +31,7 @@ const { registerJobRoutes } = require('./jobs');
 const { registerMessageRoutes, publicMessages } = require('./messages');
 const { registerBlockRoutes } = require('./blocks');
 const { registerSharePages } = require('./share_pages');
+const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
 
 const PORT = Number(process.env.PORT) || 3000;
 // مفاتيح PayPal تُقرأ عند كل طلب: من Render أو من صفحة المفاتيح في تطبيق الإدارة.
@@ -238,6 +239,10 @@ registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: 
 registerMessageRoutes(app, { store, saveStore, adminApi });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerSharePages(app, { store });
+const cloudOps = createCloudOps({ store, storage });
+registerCloudRoutes(app, { storage, adminApi, ops: cloudOps });
+// بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.
+events.on('storage.ready', () => cloudOps.startMigration());
 registerSocialRoutes(app, {
   badges,
   extras,
@@ -1581,10 +1586,31 @@ function startKeepAlive() {
   console.log(`keep-alive: pinging ${base}/health every 10 minutes`);
 }
 
+/**
+ * إذا بدأ السيرفر بلا أي مستخدمين (قاعدة جديدة بعد انتهاء القاعدة المجانية مثلاً) والتخزين السحابي
+ * مضبوط من متغيرات Render: تُستعاد آخر نسخة احتياطية تلقائياً.
+ */
+async function restoreFromCloud() {
+  if (Object.keys(store.users || {}).length > 0 || !storage.objectStore()) return false;
+  try {
+    const backup = await storage.readLatestBackup();
+    if (!backup || !backup.users || Object.keys(backup.users).length === 0) return false;
+    applyLoadedStore(backup);
+    if (storage.usingDatabase()) storage.scheduleSave(store);
+    else saveStore(store);
+    console.log(`cloud: restored ${Object.keys(store.users).length} users from the latest cloud backup`);
+    return true;
+  } catch (e) {
+    console.warn('cloud restore skipped:', e && (e.name || e.message));
+    return false;
+  }
+}
+
 /** يحمّل البيانات من القاعدة المجانية (إن وُجدت) ويستبدل محتوى الذاكرة بها. */
 async function initStorage() {
   const loaded = await storage.init({ databaseUrl: process.env.DATABASE_URL, dataFilePath: DATA_FILE_PATH });
-  if (loaded) applyLoadedStore(loaded); else if (storage.usingDatabase()) {
+  if (loaded) applyLoadedStore(loaded);
+  else if (!(await restoreFromCloud()) && storage.usingDatabase()) {
     // قاعدة جديدة فارغة: انقل البيانات الحالية إليها.
     storage.scheduleSave(store);
   }
@@ -1598,6 +1624,7 @@ if (require.main === module) {
         console.log(`Haraj backend listening on port ${PORT} (storage: ${db ? 'postgres' : 'file'}, paypal: ${paypalModeNow()})`);
       });
       startKeepAlive();
+      cloudOps.startSchedule();
       const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
       process.on('SIGTERM', shutdown);
       process.on('SIGINT', shutdown);

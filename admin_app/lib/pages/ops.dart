@@ -105,11 +105,14 @@ class _KeysPageState extends State<KeysPage> {
 
   bool _testing = false;
 
+  final _cloudKey = GlobalKey<_CloudPanelState>();
+
   Future<void> _testStorage() async {
     setState(() => _testing = true);
-    await runAction(context, widget.session, () => widget.session.api.post('/api/admin/keys/test-storage'),
-        success: 'التخزين السحابي يعمل ✅ الصور والفيديو الجديدة تُحفظ فيه الآن');
+    final ok = await runAction(context, widget.session, () => widget.session.api.post('/api/admin/keys/test-storage'),
+        success: 'التخزين السحابي يعمل ✅ الملفات الجديدة تُحفظ فيه، وبدأ نقل الصور القديمة');
     if (mounted) setState(() => _testing = false);
+    if (ok) _cloudKey.currentState?.refresh();
   }
 
   @override
@@ -168,9 +171,11 @@ class _KeysPageState extends State<KeysPage> {
                               ),
                               const SizedBox(height: 4),
                               const Text(
-                                'بعد التفعيل تُحفظ كل الصور والفيديو والرسائل الصوتية الجديدة في السحابة، والملفات القديمة تبقى تعمل كما هي.',
+                                'بعد التفعيل تُحفظ كل الصور والفيديو والرسائل الصوتية الجديدة في السحابة، وتُنقل الملفات القديمة إليها تلقائياً دون تغيير روابطها.',
                                 style: TextStyle(color: AdminColors.muted, fontSize: 12),
                               ),
+                              const SizedBox(height: 10),
+                              _CloudPanel(key: _cloudKey, session: widget.session),
                             ],
                           ],
                         ),
@@ -1150,6 +1155,159 @@ class _UiTextsPageState extends State<UiTextsPage> {
           ],
         );
       },
+    );
+  }
+}
+
+
+/// حالة التخزين السحابي: عدد الملفات محلياً وفي السحابة، نقل القديمة، والنسخ الاحتياطي.
+class _CloudPanel extends StatefulWidget {
+  final AdminSession session;
+  const _CloudPanel({super.key, required this.session});
+
+  @override
+  State<_CloudPanel> createState() => _CloudPanelState();
+}
+
+class _CloudPanelState extends State<_CloudPanel> {
+  Map<String, dynamic>? _d;
+  String? _error;
+  Timer? _poll;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    try {
+      final d = await widget.session.api.get('/api/admin/storage');
+      if (!mounted) return;
+      setState(() {
+        _d = d;
+        _error = null;
+      });
+      final migrating = asMap(d['migration'])['migrating'] == true;
+      _poll?.cancel();
+      if (migrating) _poll = Timer(const Duration(seconds: 2), refresh);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _act(String path, String ok) async {
+    setState(() => _busy = true);
+    await runAction(context, widget.session, () => widget.session.api.post(path), success: ok);
+    if (mounted) setState(() => _busy = false);
+    await refresh();
+  }
+
+  String _size(num bytes) {
+    if (bytes >= 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+    if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d;
+    if (d == null) {
+      return _error == null
+          ? const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+          : Text(_error!, style: const TextStyle(color: AdminColors.danger, fontSize: 12));
+    }
+    final configured = d['configured'] == true;
+    final c = asMap(d['counts']);
+    final m = asMap(d['migration']);
+    final backups = asMapList(d['backups']);
+    final migrating = m['migrating'] == true;
+    final total = (m['total'] as num?)?.toInt() ?? 0;
+    final moved = (m['moved'] as num?)?.toInt() ?? 0;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: configured ? AdminColors.primary.withValues(alpha: 0.5) : AdminColors.gold.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Icon(configured ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                color: configured ? AdminColors.primary : AdminColors.gold),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                configured ? 'متصل بالـ Bucket: ${d['bucket']}${d['autoBucket'] == true ? ' (أُنشئ تلقائياً)' : ''}' : 'التخزين السحابي غير مفعّل بعد',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(onPressed: refresh, icon: const Icon(Icons.refresh_rounded)),
+          ]),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(child: StatTile(label: 'في السحابة', value: fmtNum(c['cloud']), icon: Icons.cloud_rounded)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: StatTile(
+                label: 'محلياً (${_size((c['localBytes'] as num?) ?? 0)})',
+                value: fmtNum(c['local']),
+                icon: Icons.storage_rounded,
+                color: (c['local'] ?? 0) == 0 ? AdminColors.primary : AdminColors.gold,
+              ),
+            ),
+          ]),
+          if (migrating) ...[
+            const SizedBox(height: 10),
+            Text('جاري نقل الملفات للسحابة: $moved من $total', style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(value: total == 0 ? null : moved / total),
+          ] else if ((m['finishedAt'] ?? '').toString().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('آخر نقل: $moved ملف${(m['failed'] ?? 0) != 0 ? ' • تعذّر ${m['failed']}' : ''} • ${fmtDate(m['finishedAt'])}',
+                style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+          ],
+          if ((m['lastError'] ?? '').toString().isNotEmpty)
+            Text('آخر خطأ: ${m['lastError']}', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
+          if ((d['error'] ?? '').toString().isNotEmpty)
+            Text('خطأ في الاتصال: ${d['error']}', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.icon(
+              onPressed: !configured || _busy || migrating || (c['local'] ?? 0) == 0
+                  ? null
+                  : () => _act('/api/admin/storage/migrate', 'بدأ نقل الصور والملفات القديمة للسحابة'),
+              icon: const Icon(Icons.drive_folder_upload_rounded),
+              label: const Text('نقل الملفات القديمة'),
+            ),
+            OutlinedButton.icon(
+              onPressed: !configured || _busy ? null : () => _act('/api/admin/storage/backup', 'تم رفع نسخة احتياطية من كل البيانات ✅'),
+              icon: const Icon(Icons.backup_rounded),
+              label: const Text('نسخة احتياطية الآن'),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            backups.isEmpty
+                ? 'النسخ الاحتياطي اليومي يبدأ تلقائياً بعد تفعيل التخزين (يُحتفظ بآخر 30 نسخة).'
+                : 'آخر نسخة احتياطية: ${fmtDate(backups.first['at'])} • ${_size((backups.first['size'] as num?) ?? 0)} • عدد النسخ ${backups.length}',
+            style: const TextStyle(color: AdminColors.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'إذا انتهت قاعدة البيانات المجانية وبدأ السيرفر بقاعدة فارغة، تُستعاد آخر نسخة تلقائياً بشرط ضبط مفاتيح التخزين في متغيرات Render (E2_ENDPOINT و E2_ACCESS_KEY_ID و E2_SECRET_ACCESS_KEY).',
+            style: TextStyle(color: AdminColors.muted, fontSize: 11.5),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -745,7 +745,8 @@ function registerAdminAndRequestRoutes(app, deps) {
       const got = await os.get(key);
       await os.del(key);
       if (!got) throw new Error('Object not found after upload');
-      res.json({ ok: true, storage: os.name });
+      events.emit('storage.ready');
+      res.json({ ok: true, storage: os.name, bucket: os.bucket || os.name });
     } catch (e) {
       res.status(502).json({ error: `Storage test failed: ${String((e && e.name) || e).slice(0, 120)}`, code: 'STORAGE_TEST_FAILED' });
     }

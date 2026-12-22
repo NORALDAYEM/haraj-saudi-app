@@ -187,7 +187,140 @@ async function getImage(id) {
   return { mime: meta.mime, data: fs.readFileSync(bin), owner: meta.owner };
 }
 
+// ─────────────────────────── النقل إلى السحابة ───────────────────────────
+
+/** عدد الملفات المحفوظة محلياً (في القاعدة أو القرص) وعدد ما في السحابة. */
+async function mediaCounts() {
+  if (pool) {
+    const r = await pool.query(
+      `SELECT COUNT(*) FILTER (WHERE remote IS NULL AND octet_length(data) > 0)::int AS local,
+              COALESCE(SUM(octet_length(data)) FILTER (WHERE remote IS NULL), 0)::bigint AS "localBytes",
+              COUNT(*) FILTER (WHERE remote IS NOT NULL)::int AS cloud
+         FROM app_images`,
+    );
+    const row = r.rows[0] || {};
+    return { local: row.local || 0, localBytes: Number(row.localBytes || 0), cloud: row.cloud || 0 };
+  }
+  const dir = imagesPath();
+  if (!fs.existsSync(dir)) return { local: 0, localBytes: 0, cloud: 0 };
+  let local = 0;
+  let localBytes = 0;
+  let cloud = 0;
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      if (meta.remote) cloud += 1;
+      else {
+        const bin = path.join(dir, f.replace(/\.json$/, '.bin'));
+        if (fs.existsSync(bin)) {
+          local += 1;
+          localBytes += fs.statSync(bin).size;
+        }
+      }
+    } catch (_) {}
+  }
+  return { local, localBytes, cloud };
+}
+
+/**
+ * ينقل كل الصور والفيديو والصوت المحفوظة محلياً إلى التخزين السحابي، ملفاً ملفاً
+ * (لتوفير الذاكرة)، ولا يحذف النسخة المحلية إلا بعد نجاح الرفع. الروابط لا تتغير.
+ */
+async function migrateToCloud(onProgress = () => {}) {
+  const os = objectStore();
+  if (!os) throw new Error('Cloud storage is not configured');
+  const out = { moved: 0, failed: 0, lastError: '' };
+  if (pool) {
+    const ids = (
+      await pool.query('SELECT id FROM app_images WHERE remote IS NULL AND octet_length(data) > 0 ORDER BY created_at')
+    ).rows.map((r) => r.id);
+    for (const id of ids) {
+      try {
+        const r = await pool.query('SELECT mime, data FROM app_images WHERE id = $1 AND remote IS NULL', [id]);
+        if (!r.rows.length) continue;
+        await os.put(mediaKey(id), r.rows[0].data, r.rows[0].mime);
+        await pool.query(`UPDATE app_images SET remote = $2, data = ''::bytea WHERE id = $1`, [id, os.name]);
+        out.moved += 1;
+      } catch (e) {
+        out.failed += 1;
+        out.lastError = String((e && (e.name || e.message)) || e).slice(0, 160);
+      }
+      onProgress({ ...out, total: ids.length });
+    }
+    return { ...out, total: ids.length };
+  }
+  const dir = imagesPath();
+  const metas = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+  for (const f of metas) {
+    const id = f.replace(/\.json$/, '');
+    const metaPath = path.join(dir, f);
+    const bin = path.join(dir, `${id}.bin`);
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      if (meta.remote || !fs.existsSync(bin)) continue;
+      await os.put(mediaKey(id), fs.readFileSync(bin), meta.mime);
+      fs.writeFileSync(metaPath, JSON.stringify({ ...meta, remote: os.name }));
+      fs.unlinkSync(bin);
+      out.moved += 1;
+    } catch (e) {
+      out.failed += 1;
+      out.lastError = String((e && (e.name || e.message)) || e).slice(0, 160);
+    }
+    onProgress({ ...out, total: metas.length });
+  }
+  return { ...out, total: metas.length };
+}
+
+// ─────────────────────────── النسخ الاحتياطي ───────────────────────────
+
+const zlib = require('zlib');
+const BACKUP_PREFIX = 'backups/';
+
+/** يرفع نسخة مضغوطة من كل بيانات التطبيق إلى السحابة (مع الاحتفاظ بآخر نسخة باسم ثابت). */
+async function backupToCloud(data) {
+  const os = objectStore();
+  if (!os) throw new Error('Cloud storage is not configured');
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(data)), { level: 9 });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const key = `${BACKUP_PREFIX}store-${stamp}.json.gz`;
+  await os.put(key, gz, 'application/gzip');
+  await os.put(`${BACKUP_PREFIX}latest.json.gz`, gz, 'application/gzip');
+  return { key, size: gz.length, at: new Date().toISOString() };
+}
+
+/** تحديث «آخر نسخة» فقط (للمزامنة المتكررة بدون قاعدة بيانات). */
+async function syncLatest(data) {
+  const os = objectStore();
+  if (!os) throw new Error('Cloud storage is not configured');
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(data)), { level: 6 });
+  await os.put(`${BACKUP_PREFIX}latest.json.gz`, gz, 'application/gzip');
+  return { size: gz.length, at: new Date().toISOString() };
+}
+
+async function listBackups(max = 30) {
+  const os = objectStore();
+  if (!os || typeof os.list !== 'function') return [];
+  const list = await os.list(`${BACKUP_PREFIX}store-`, 1000);
+  return list.sort((a, b) => String(b.key).localeCompare(String(a.key))).slice(0, max);
+}
+
+/** آخر نسخة احتياطية (لاستعادة البيانات تلقائياً إذا بدأ السيرفر بقاعدة فارغة). */
+async function readLatestBackup() {
+  const os = objectStore();
+  if (!os || typeof os.getBuffer !== 'function') return null;
+  const buf = await os.getBuffer(`${BACKUP_PREFIX}latest.json.gz`);
+  if (!buf) return null;
+  return JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
+}
+
 module.exports = {
+  mediaCounts,
+  migrateToCloud,
+  backupToCloud,
+  syncLatest,
+  listBackups,
+  readLatestBackup,
   init,
   usingDatabase,
   scheduleSave,
