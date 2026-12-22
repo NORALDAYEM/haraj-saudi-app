@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
 import '../features/guest_support_page.dart';

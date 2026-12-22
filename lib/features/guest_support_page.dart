@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../main.dart';
@@ -271,7 +271,7 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
               Card(
                 child: ListTile(
                   leading: Icon(Icons.confirmation_number_rounded, color: p.gold),
-                  title: Text(e['subject']?.toString() ?? 'تذكرة دعم'),
+                  title: RawText(e['subject']?.toString() ?? uiText('تذكرة دعم')!),
                   subtitle: Text('رقم التذكرة: ${e['number'] ?? e['id']}'),
                   trailing: const Icon(Icons.chevron_left_rounded),
                   onTap: () => Navigator.push(context, stateRoute(widget.st, () => GuestTicketPage(widget.st, entry: e))),
@@ -427,7 +427,7 @@ class _GuestTicketPageState extends State<GuestTicketPage> {
     final status = t?['status']?.toString() ?? '';
     final statusText = {'waiting': 'بانتظار مشرف الدعم', 'open': 'مشرف الدعم يتابع تذكرتك', 'closed': 'أُغلقت التذكرة'}[status] ?? '';
     return Scaffold(
-      appBar: AppBar(title: Text(widget.entry['subject']?.toString() ?? 'تذكرة دعم')),
+      appBar: AppBar(title: RawText(widget.entry['subject']?.toString() ?? uiText('تذكرة دعم')!)),
       body: t == null
           ? Center(
               child: _error == null
@@ -454,7 +454,7 @@ class _GuestTicketPageState extends State<GuestTicketPage> {
                       if (from == 'system') {
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Text(m['text']?.toString() ?? '',
+                          child: RawText(m['text']?.toString() ?? '',
                               textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
                         );
                       }
@@ -473,9 +473,9 @@ class _GuestTicketPageState extends State<GuestTicketPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (!mine)
-                                Text(m['agentName']?.toString() ?? 'الدعم الفني',
+                                RawText(m['agentName']?.toString() ?? uiText('الدعم الفني')!,
                                     style: TextStyle(fontSize: 11, color: p.gold, fontWeight: FontWeight.w800)),
-                              Text(m['text']?.toString() ?? '', style: TextStyle(color: mine ? Colors.white : p.ink)),
+                              RawText(m['text']?.toString() ?? '', style: TextStyle(color: mine ? Colors.white : p.ink)),
                             ],
                           ),
                         ),

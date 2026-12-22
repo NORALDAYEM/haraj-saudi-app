@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -246,14 +246,14 @@ class CvCard extends StatelessWidget {
                   children: [
                     Row(children: [
                       Flexible(
-                        child: Text(candidate ? '${cv['fullName']}' : '${cv['title']}',
+                        child: RawText(candidate ? '${cv['fullName']}' : '${cv['title']}',
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 15)),
                       ),
                       if (cv['verified'] == true) ...[const SizedBox(width: 4), Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue)],
                     ]),
                     if ('${cv['headline'] ?? ''}'.isNotEmpty)
-                      Text('${cv['headline']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12.5)),
-                    if (!candidate) Text('${cv['fullName']}', style: TextStyle(color: p.muted, fontSize: 12)),
+                      RawText('${cv['headline']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12.5)),
+                    if (!candidate) RawText('${cv['fullName']}', style: TextStyle(color: p.muted, fontSize: 12)),
                     const SizedBox(height: 6),
                     Wrap(spacing: 5, runSpacing: 5, children: [
                       if (!candidate && cv['isDefault'] == true) tag('الافتراضية', c: p.success, icon: Icons.check_circle_rounded),
@@ -266,7 +266,7 @@ class CvCard extends StatelessWidget {
                     ]),
                     if (candidate && skills.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Text(skills.take(6).join(' • '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: 12)),
+                      RawText(skills.take(6).join(' • '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: 12)),
                     ],
                   ],
                 ),
@@ -484,7 +484,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
             if (list.isNotEmpty) ...[
               const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final s in list) InputChip(label: Text(s), onDeleted: () => setState(() => list.remove(s))),
+                for (final s in list) InputChip(label: RawText(s), onDeleted: () => setState(() => list.remove(s))),
               ]),
             ],
           ],
@@ -498,8 +498,8 @@ class _CvEditorPageState extends State<CvEditorPage> {
                 child: ListTile(
                   dense: true,
                   leading: Icon(education ? Icons.school_rounded : Icons.work_history_rounded, color: p.primary),
-                  title: Text(education ? '${it['degree']}' : '${it['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text(education
+                  title: RawText(education ? '${it['degree']}' : '${it['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: RawText(education
                       ? [it['school'], it['year']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')
                       : [it['company'], [it['from'], it['to']].where((x) => '${x ?? ''}'.isNotEmpty).join(' – ')].where((x) => '$x'.isNotEmpty).join(' • ')),
                   onTap: () => _editItem(list, item: it, education: education),
@@ -669,8 +669,8 @@ Future<String?> pickCvForApply(BuildContext context, HarajState st) async {
                 contentPadding: EdgeInsets.zero,
                 onTap: () => set(() => chosen = '${c['id']}'),
                 leading: Icon(chosen == '${c['id']}' ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: ctx.palette.primary),
-                title: Text('${c['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text([c['headline'], if ('${c['fileUrl'] ?? ''}'.isNotEmpty) 'مع ملف PDF'].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
+                title: RawText('${c['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: RawText([c['headline'], if ('${c['fileUrl'] ?? ''}'.isNotEmpty) 'مع ملف PDF'].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
               ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -927,9 +927,9 @@ class CvDetailsView extends StatelessWidget {
               ),
           ]),
         if ('${cv['summary'] ?? ''}'.isNotEmpty)
-          section('نبذة', Icons.notes_rounded, Text('${cv['summary']}', style: TextStyle(color: p.ink, height: 1.5))),
+          section('نبذة', Icons.notes_rounded, RawText('${cv['summary']}', style: TextStyle(color: p.ink, height: 1.5))),
         if (skills.isNotEmpty)
-          section('المهارات', Icons.bolt_rounded, Wrap(spacing: 6, runSpacing: 6, children: [for (final s in skills) Chip(label: Text(s), visualDensity: VisualDensity.compact)])),
+          section('المهارات', Icons.bolt_rounded, Wrap(spacing: 6, runSpacing: 6, children: [for (final s in skills) Chip(label: RawText(s), visualDensity: VisualDensity.compact)])),
         if (work.isNotEmpty)
           section(
             'الخبرات العملية',
@@ -941,7 +941,7 @@ class CvDetailsView extends StatelessWidget {
                   dense: true,
                   leading: Icon(Icons.circle, size: 10, color: p.primary),
                   title: Text('${w['title']}${'${w['company'] ?? ''}'.isNotEmpty ? ' — ${w['company']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text([
+                  subtitle: RawText([
                     [w['from'], w['to']].where((x) => '${x ?? ''}'.isNotEmpty).join(' – '),
                     w['description'],
                   ].where((x) => '${x ?? ''}'.isNotEmpty).join('\n')),
@@ -958,8 +958,8 @@ class CvDetailsView extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   leading: Icon(Icons.circle, size: 10, color: p.primary),
-                  title: Text('${e['degree']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text([e['school'], e['year']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
+                  title: RawText('${e['degree']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: RawText([e['school'], e['year']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
                 ),
             ]),
           ),
@@ -1034,7 +1034,7 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
               decoration: const InputDecoration(labelText: 'للتقديم على'),
               items: [
                 const DropdownMenuItem(value: '', child: Text('تواصل عام (بدون وظيفة محددة)')),
-                for (final j in jobs) DropdownMenuItem(value: '${j['id']}', child: Text('${j['title']}', overflow: TextOverflow.ellipsis)),
+                for (final j in jobs) DropdownMenuItem(value: '${j['id']}', child: RawText('${j['title']}', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => set(() => jobId = v ?? ''),
             ),
@@ -1110,10 +1110,10 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Flexible(child: Text('${c['fullName']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink))),
+                        Flexible(child: RawText('${c['fullName']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink))),
                         if (c['verified'] == true) ...[const SizedBox(width: 4), Icon(Icons.verified_rounded, size: 18, color: p.verifiedBlue)],
                       ]),
-                      if ('${c['headline'] ?? ''}'.isNotEmpty) Text('${c['headline']}', style: TextStyle(color: p.muted)),
+                      if ('${c['headline'] ?? ''}'.isNotEmpty) RawText('${c['headline']}', style: TextStyle(color: p.muted)),
                     ]),
                   ),
                 ]),

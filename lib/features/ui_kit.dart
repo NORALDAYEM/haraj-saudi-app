@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';

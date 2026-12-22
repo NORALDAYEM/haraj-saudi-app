@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
@@ -135,7 +135,7 @@ class _ChatsPageState extends State<ChatsPage> {
             title: Row(
               children: [
                 Expanded(
-                  child: Text(c.otherName,
+                  child: RawText(c.otherName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: c.unread > 0 ? FontWeight.w900 : FontWeight.w700)),
@@ -146,7 +146,7 @@ class _ChatsPageState extends State<ChatsPage> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                RawText(
                   status == null ? c.listingTitle : '${c.listingTitle} • $status',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -466,14 +466,14 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     final p = context.palette;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
+        title: RawText(widget.title),
         bottom: widget.listing == null
             ? null
             : PreferredSize(
                 preferredSize: const Size.fromHeight(28),
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(widget.listing!.title, style: TextStyle(color: p.muted, fontSize: 12)),
+                  child: RawText(widget.listing!.title, style: TextStyle(color: p.muted, fontSize: 12)),
                 ),
               ),
       ),
@@ -516,7 +516,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                                 children: [
                                   if (m.attachment != null) AttachmentView(a: m.attachment!, mine: m.mine),
                                   if (m.text.isNotEmpty)
-                                    Text(m.text, style: TextStyle(color: m.mine ? Colors.white : p.ink)),
+                                    RawText(m.text, style: TextStyle(color: m.mine ? Colors.white : p.ink)),
                                   if (m.location != null)
                                     TextButton.icon(
                                       style: TextButton.styleFrom(
@@ -813,7 +813,7 @@ class _FriendsTabState extends State<FriendsTab> {
       return ListTile(
         onTap: () => _open(u),
         leading: AppAvatar(source: u['avatarUrl']?.toString() ?? '', name: u['name']?.toString() ?? '?', radius: 22),
-        title: Text(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: RawText(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(incoming ? 'يريد إضافتك صديقاً' : 'بانتظار قبوله', style: TextStyle(color: p.muted, fontSize: 12)),
         trailing: incoming
             ? Row(mainAxisSize: MainAxisSize.min, children: [
@@ -912,7 +912,7 @@ class _FriendsTabState extends State<FriendsTab> {
                                   ],
                                 ),
                                 const SizedBox(height: 4),
-                                Text(u['name']?.toString() ?? '',
+                                RawText(u['name']?.toString() ?? '',
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
                               ],
                             ),
@@ -932,7 +932,7 @@ class _FriendsTabState extends State<FriendsTab> {
                         if (u['online'] == true) const PositionedDirectional(bottom: 0, end: 0, child: OnlineDot(size: 13)),
                       ],
                     ),
-                    title: Text(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    title: RawText(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
                       u['online'] == true
                           ? 'متصل الآن'

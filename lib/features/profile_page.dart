@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../auth/phone_auth_pages.dart';
@@ -284,7 +284,7 @@ class _BlockedUsersPageState extends State<BlockedUsersPage> {
                     final u = users[i];
                     return ListTile(
                       leading: AppAvatar(source: (u['avatarUrl'] ?? '').toString(), name: (u['name'] ?? '').toString()),
-                      title: Text('${u['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      title: RawText('${u['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
                       trailing: OutlinedButton(onPressed: () => _unblock(u), child: const Text('إلغاء الحظر')),
                     );
                   },
@@ -388,7 +388,7 @@ class ProfilePage extends StatelessWidget {
               bought: st.purchaseRequests.where((r) => r.status == PurchaseStatus.accepted).length,
               onSold: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
               onBought: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
-              name: st.isGuest ? 'زائر' : st.userName,
+              name: st.isGuest ? uiText('زائر')! : st.userName,
               avatar: st.avatarSource,
               cover: st.coverSource,
               bio: st.bio,

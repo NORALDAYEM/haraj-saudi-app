@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'core/ui_text.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -3749,7 +3749,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       animation: state,
       builder: (context, _) {
         final preset = state.themePreset;
-        return MaterialApp(
+        return UiTextScope(texts: state.control.texts, child: MaterialApp(
           navigatorKey: appNavigatorKey,
           scrollBehavior: const AppScrollBehavior(),
           debugShowCheckedModeBanner: false,
@@ -3794,7 +3794,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
               : state.mustSetPassword
                   ? SetPasswordPage(state)
                   : MainShell(state),
-        );
+        ));
       },
     );
   }
@@ -4721,7 +4721,7 @@ class HomePage extends StatelessWidget {
                       AppLogo(st: st, size: 30),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(st.appName,
+                        child: RawText(st.appName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
@@ -4812,7 +4812,7 @@ class HomePage extends StatelessWidget {
                     Icon(Icons.campaign_rounded, color: context.palette.gold),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(st.announcement,
+                      child: RawText(st.announcement,
                           style: TextStyle(
                               color: context.palette.ink,
                               fontWeight: FontWeight.w600)),
@@ -5317,7 +5317,7 @@ class ListingCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    RawText(
                       item.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -5352,7 +5352,7 @@ class ListingCard extends StatelessWidget {
                             AppAvatar(source: item.sellerAvatar, name: item.seller, radius: 12),
                             const SizedBox(width: 6),
                             Flexible(
-                              child: Text(item.seller,
+                              child: RawText(item.seller,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w700)),
@@ -5613,7 +5613,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                RawText(
                   item.title,
                   style: TextStyle(
                     fontSize: 21,
@@ -5686,7 +5686,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                               Row(
                                 children: [
                                   Flexible(
-                                    child: Text(item.seller,
+                                    child: RawText(item.seller,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold,
@@ -5737,7 +5737,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     style:
                         TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                Text(
+                RawText(
                   item.description,
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
@@ -6131,7 +6131,7 @@ class _AddListingPageState extends State<AddListingPage> {
             DropdownButtonFormField<String>(
               initialValue: widget.sections.contains(_section) ? _section : null,
               decoration: const InputDecoration(labelText: 'قسم المتجر', prefixIcon: Icon(Icons.storefront_rounded)),
-              items: [for (final x in widget.sections) DropdownMenuItem(value: x, child: Text(x))],
+              items: [for (final x in widget.sections) DropdownMenuItem(value: x, child: RawText(x))],
               onChanged: (v) => setState(() => _section = v ?? ''),
             ),
             const SizedBox(height: 12),
@@ -6568,7 +6568,7 @@ class _HomeTopPill extends StatelessWidget {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: RawText(
                           st.isGuest ? 'زائر' : st.userName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

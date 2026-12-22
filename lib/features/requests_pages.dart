@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'rides/ride_request_page.dart';
@@ -182,12 +182,12 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(listing.title,
+                      RawText(listing.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontWeight: FontWeight.w700, color: p.ink)),
-                      Text('${listing.seller} • ${formatSar(listing.priceSar)}',
+                      RawText('${listing.seller} • ${formatSar(listing.priceSar)}',
                           style: TextStyle(color: p.muted, fontSize: 12)),
                     ],
                   ),
@@ -446,7 +446,7 @@ class PurchaseRequestsPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(r.listingTitle,
+                                  RawText(r.listingTitle,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -561,7 +561,7 @@ class ShippingRequestsPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('${r.vehicle.info.name} • ${r.itemTitle}',
+                                  RawText('${r.vehicle.info.name} • ${r.itemTitle}',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

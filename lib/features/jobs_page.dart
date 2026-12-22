@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
@@ -509,7 +509,7 @@ class JobCard extends StatelessWidget {
                       children: [
                         Row(children: [
                           Expanded(
-                            child: Text('${job['title']}',
+                            child: RawText('${job['title']}',
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink, height: 1.25)),
@@ -529,7 +529,7 @@ class JobCard extends StatelessWidget {
                             const SizedBox(width: 3),
                           ],
                           Flexible(
-                            child: Text(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${job['company']}',
+                            child: RawText(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${job['company']}',
                                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontWeight: FontWeight.w700, fontSize: 12.5)),
                           ),
                           if (emp['verified'] == true) ...[
@@ -859,8 +859,8 @@ class _JobDetailPageState extends State<JobDetailPage> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${j['title']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: p.ink, height: 1.25)),
-                  Text(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${j['company']}', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
+                  RawText('${j['title']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: p.ink, height: 1.25)),
+                  RawText(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${j['company']}', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
                   Text(seeker ? '${_ago(j['createdAt'])} • ${j['views'] ?? 0} مشاهدة' : '${_ago(j['createdAt'])} • ${j['views'] ?? 0} مشاهدة • ${j['applicants'] ?? 0} متقدم',
                       style: TextStyle(color: p.muted, fontSize: 12)),
@@ -885,7 +885,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                       decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-                      child: Text(t.toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                      child: RawText(t.toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
                     ),
               ]),
             ]),
@@ -914,7 +914,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
                 ),
               ]),
             ),
-          section(seeker ? 'نبذة عني وخبراتي' : 'وصف الوظيفة', Text('${j['description']}', style: TextStyle(color: p.ink, height: 1.55))),
+          section(seeker ? 'نبذة عني وخبراتي' : 'وصف الوظيفة', RawText('${j['description']}', style: TextStyle(color: p.ink, height: 1.55))),
           if (seeker && cv != null)
             section(
               'السيرة الذاتية',
@@ -943,7 +943,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
               contentPadding: EdgeInsets.zero,
               leading: AppAvatar(source: (emp['avatarUrl'] ?? '').toString(), name: (emp['name'] ?? '').toString()),
               title: Row(children: [
-                Flexible(child: Text('${emp['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800))),
+                Flexible(child: RawText('${emp['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800))),
                 if (emp['verified'] == true) ...[
                   const SizedBox(width: 4),
                   Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue),
@@ -1187,7 +1187,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
               decoration: const InputDecoration(labelText: 'إرفاق سيرة ذاتية (اختياري)', prefixIcon: Icon(Icons.description_rounded)),
               items: [
                 const DropdownMenuItem(value: '', child: Text('بدون سيرة')),
-                for (final c in _cvs) DropdownMenuItem(value: c['id'].toString(), child: Text('${c['title'] ?? 'سيرتي'}', overflow: TextOverflow.ellipsis)),
+                for (final c in _cvs) DropdownMenuItem(value: c['id'].toString(), child: RawText('${c['title'] ?? 'سيرتي'}', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() => _cvId = v ?? ''),
             ),
@@ -1425,8 +1425,8 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${cv['fullName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-                  if ('${cv['headline'] ?? ''}'.isNotEmpty) Text('${cv['headline']}', style: TextStyle(color: ctx.palette.muted)),
+                  RawText('${cv['fullName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                  if ('${cv['headline'] ?? ''}'.isNotEmpty) RawText('${cv['headline']}', style: TextStyle(color: ctx.palette.muted)),
                 ]),
               ),
             ]),
@@ -1487,7 +1487,7 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                        Text('${u['name'] ?? ''}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                                        RawText('${u['name'] ?? ''}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
                                         Text('${a['experienceLabel'] ?? ''} • ${_ago(a['createdAt'])}',
                                             style: TextStyle(color: p.muted, fontSize: 12)),
                                       ]),
@@ -1500,7 +1500,7 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
                                     ),
                                   ]),
                                   const SizedBox(height: 8),
-                                  Text('${a['message']}', style: TextStyle(color: p.ink, height: 1.45)),
+                                  RawText('${a['message']}', style: TextStyle(color: p.ink, height: 1.45)),
                                   const SizedBox(height: 8),
                                   Wrap(spacing: 6, runSpacing: 6, children: [
                                     if (cv != null)

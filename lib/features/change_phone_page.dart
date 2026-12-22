@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../auth/phone_auth_pages.dart' show showCountryPicker;
 import '../main.dart';

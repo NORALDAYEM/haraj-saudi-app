@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'requests_pages.dart';
@@ -160,7 +160,7 @@ class _SupportChatPageState extends State<SupportChatPage> {
                               if (from == 'system') {
                                 return Padding(
                                   padding: const EdgeInsets.symmetric(vertical: 8),
-                                  child: Text('${m['text']}',
+                                  child: RawText('${m['text']}',
                                       textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
                                 );
                               }
@@ -180,9 +180,9 @@ class _SupportChatPageState extends State<SupportChatPage> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       if (!mine)
-                                        Text('${m['agentName'] ?? 'الدعم الفني'}',
+                                        RawText('${m['agentName'] ?? uiText('الدعم الفني')}',
                                             style: TextStyle(fontSize: 11, color: p.primary, fontWeight: FontWeight.w700)),
-                                      Text('${m['text']}', style: TextStyle(color: mine ? Colors.white : p.ink)),
+                                      RawText('${m['text']}', style: TextStyle(color: mine ? Colors.white : p.ink)),
                                     ],
                                   ),
                                 ),

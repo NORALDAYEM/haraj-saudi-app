@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -472,7 +472,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
             Row(children: [
               _pin(false),
               const SizedBox(width: 10),
-              Expanded(child: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontWeight: FontWeight.w700))),
+              Expanded(child: RawText(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontWeight: FontWeight.w700))),
             ]),
             if (_route != null) ...[
               const SizedBox(height: 6),
@@ -605,7 +605,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${o['driverName']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                    RawText('${o['driverName']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
                     Text('يعرض ${o['price']} ر.س • كاش', style: TextStyle(color: p.muted, fontSize: 12.5)),
                   ]),
                 ),
@@ -691,8 +691,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${d['driverName'] ?? 'الكابتن'}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5, color: p.ink)),
-              if (carLine.isNotEmpty) Text(carLine, style: TextStyle(color: p.muted, fontSize: 12.5)),
+              RawText('${d['driverName'] ?? uiText('الكابتن')}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5, color: p.ink)),
+              if (carLine.isNotEmpty) RawText(carLine, style: TextStyle(color: p.muted, fontSize: 12.5)),
               if ((rating['count'] ?? 0) is num && (rating['count'] as num) > 0)
                 Text('${rating['count']} تقييم', style: TextStyle(color: p.muted, fontSize: 11.5)),
               if (d['remainingKm'] != null && status != 'delivered')
@@ -713,7 +713,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Colors.black87, width: 1.6),
                 ),
-                child: Text(plate, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                child: RawText(plate, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
               ),
             const SizedBox(height: 8),
             if (phone.isNotEmpty && status != 'delivered')

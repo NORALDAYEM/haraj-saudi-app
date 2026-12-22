@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -194,7 +194,7 @@ class _SelectedCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    RawText(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
                     const SizedBox(height: 4),
                     Text(formatSar(item.displayPrice), style: TextStyle(color: p.primary, fontWeight: FontWeight.w900)),

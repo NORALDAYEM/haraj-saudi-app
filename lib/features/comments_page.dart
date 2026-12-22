@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
 import '../main.dart';
@@ -504,7 +504,7 @@ class CommentTile extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Flexible(
-                                      child: Text(
+                                      child: RawText(
                                         a['name']?.toString() ?? '',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -532,7 +532,7 @@ class CommentTile extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text.rich(
+                              RawText.rich(
                                 TextSpan(children: [
                                   if (replyTo != null && !hidden)
                                     TextSpan(

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';

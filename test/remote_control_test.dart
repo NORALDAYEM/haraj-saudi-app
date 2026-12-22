@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart' as m;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/core/control_layouts.dart';
+import 'package:haraj_saudi_app/core/local_store.dart';
+import 'package:haraj_saudi_app/core/ui_text.dart';
+import 'package:haraj_saudi_app/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  tearDown(() => RemoteControl.current = const RemoteControl());
+
+  test('الإعداد الغائب يعود للافتراضي والقيمة خارج الحدود تُقص', () {
+    final c = RemoteControl.fromJson({
+      'values': {'client.chatPollSec': 1, 'client.homePollSec': 9999, 'listings.titleMax': 'نص', 'x.flag': false, 'x.name': 'اسم'},
+    });
+    expect(c.setting('client.trackPollSec', 5), 5);
+    expect(c.setting('client.chatPollSec', 5), 3);
+    expect(c.setting('client.homePollSec', 45), 300);
+    expect(c.setting('listings.titleMax', 100), 100);
+    expect(c.setting('x.flag', true), isFalse);
+    expect(c.setting('x.name', ''), 'اسم');
+    expect(RemoteControl.fromJson('خطأ').values, isEmpty);
+  });
+
+  test('مدد المزاد تتبع أقصى مدة من الإدارة', () {
+    expect(auctionDurations().keys, [6, 24, 72, 168]);
+    RemoteControl.current = RemoteControl.fromJson({
+      'values': {'auction.maxHours': 48},
+    });
+    expect(auctionDurations().keys, [6, 24, 48]);
+  });
+
+  group('الترتيب', () {
+    test('بلا تعديل يطابق الشكل الحالي', () {
+      expect(resolveLayout('nav.tabs', null), ['home', 'auctions', 'add', 'chats', 'profile']);
+      expect(resolveLayout('home.sections', null), ['search', 'announcement', 'banner', 'categories']);
+      expect(resolveLayout('listing.ownerActions', null), ['bump', 'feature', 'cover', 'sold', 'delete']);
+    });
+
+    test('المجهول يُتجاهل والناقص يوضع في موضعه والمقفل لا يُخفى', () {
+      final out = resolveLayout('nav.tabs', const [
+        ControlSlot('chats', true),
+        ControlSlot('ghost', true),
+        ControlSlot('home', false),
+        ControlSlot('auctions', false),
+        ControlSlot('chats', true),
+        ControlSlot('profile', false),
+      ]);
+      expect(out, ['chats', 'home', 'add', 'profile']);
+    });
+
+    test('المعرّفات لا تتكرر داخل القائمة الواحدة', () {
+      final keys = [for (final i in controlItems) '${i.layout}/${i.id}'];
+      expect(keys.toSet().length, keys.length);
+    });
+  });
+
+  test('الخيار المعطّل لا يُعرض للاختيار ويبقى اسمه للبيانات القديمة', () {
+    final c = RemoteControl.fromJson({
+      'options': {
+        'listing.conditions': [
+          {'id': 'مستعمل', 'label': 'سبق استعماله', 'active': false},
+          {'id': 'مجدد', 'label': 'مجدد من المصنع', 'active': true},
+        ],
+      },
+    });
+    final ids = c.activeOptions('listing.conditions').map((o) => o.id);
+    expect(ids, containsAll(['مجدد', 'جديد']));
+    expect(ids, isNot(contains('مستعمل')));
+    expect(c.optionLabel('listing.conditions', 'مستعمل'), 'سبق استعماله');
+    expect(c.activeOptions('listing.conditions', keep: 'مستعمل').last.id, 'مستعمل');
+    expect(c.optionLabel('listing.conditions', 'قديم جداً'), 'قديم جداً');
+  });
+
+  testWidgets('وصول نص جديد يغيّر const Text والحقول والتلميحات، ولا يمس RawText', (t) async {
+    final key = GlobalKey<_HostState>();
+    await t.pumpWidget(_Host(key: key));
+    expect(find.text('حفظ'), findsNWidgets(2));
+    expect(find.text('الاسم'), findsOneWidget);
+    expect(find.byTooltip('إغلاق'), findsOneWidget);
+
+    key.currentState!.push({'حفظ': 'تأكيد الحفظ', 'الاسم': 'اسمك الكامل', 'إغلاق': 'خروج'});
+    await t.pumpAndSettle();
+    expect(find.text('تأكيد الحفظ'), findsOneWidget);
+    expect(find.text('حفظ'), findsOneWidget, reason: 'RawText يبقى كما كتبه المستخدم');
+    expect(find.text('اسمك الكامل'), findsOneWidget);
+    expect(find.byTooltip('خروج'), findsOneWidget);
+
+    key.currentState!.push(const {});
+    await t.pumpAndSettle();
+    expect(find.text('حفظ'), findsNWidgets(2));
+    expect(find.text('الاسم'), findsOneWidget);
+  });
+
+  test('التحكم والخلفيات تُحفظ وتُستعاد دون اتصال', () async {
+    SharedPreferences.setMockInitialValues({
+      'remote_config':
+          '{"control":{"v":1,"rev":7,"values":{"client.chatPollSec":9},"texts":{"حفظ":"تأكيد"},'
+              '"layouts":{"nav.tabs":[{"id":"home","visible":true},{"id":"auctions","visible":false}]}},'
+              '"ambience":{"music":{"on":true}},"appPermissions":{"items":[]}}',
+    });
+    final store = LocalStore();
+    await store.init();
+    final st = HarajState();
+    await st.attachStore(store);
+    expect(st.control.rev, 7);
+    expect(setting('client.chatPollSec', 5), 9);
+    expect(st.control.visibleIds('nav.tabs'), ['home', 'add', 'chats', 'profile']);
+    expect(st.ambienceCfg['music'], isNotNull);
+    await st.saveNow();
+    final again = HarajState();
+    await again.attachStore(store);
+    expect(again.control.texts['حفظ'], 'تأكيد');
+    st.dispose();
+    again.dispose();
+  });
+}
+
+class _Host extends StatefulWidget {
+  const _Host({super.key});
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  Map<String, String> texts = const {};
+  void push(Map<String, String> v) => setState(() {
+        texts = v;
+        RemoteControl.current = RemoteControl(texts: v);
+      });
+
+  @override
+  Widget build(BuildContext context) => UiTextScope(
+        texts: texts,
+        child: const m.MaterialApp(
+          home: Scaffold(
+            body: Column(children: [
+              Text('حفظ'),
+              RawText('حفظ'),
+              TextField(decoration: InputDecoration(labelText: 'الاسم')),
+              IconButton(tooltip: 'إغلاق', onPressed: null, icon: Icon(Icons.close)),
+            ]),
+          ),
+        ),
+      );
+}

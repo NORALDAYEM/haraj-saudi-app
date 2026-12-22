@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/live_tracker.dart';
@@ -266,7 +266,7 @@ class _ApplyPageState extends State<ApplyPage> {
               child: ListTile(
                 leading: Icon(Icons.error_outline_rounded, color: p.danger),
                 title: const Text('لم يُعتمد طلبك السابق'),
-                subtitle: Text(widget.ps.partner?['note']?.toString() ?? 'أعد إرسال المستندات بوضوح'),
+                subtitle: RawText(widget.ps.partner?['note']?.toString() ?? uiText('أعد إرسال المستندات بوضوح')!),
               ),
             ),
           Text('اختر نوع نشاطك', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
@@ -521,7 +521,7 @@ class _DriverHomeState extends State<DriverHome> {
         ];
         return Scaffold(
           appBar: AppBar(
-            title: Text(ps.partner?['businessName']?.toString() ?? 'حساب الأعمال'),
+            title: RawText(ps.partner?['businessName']?.toString() ?? uiText('حساب الأعمال')!),
             actions: [
               NotificationBell(st, color: const Color(0xFFF5B942)),
               Padding(
@@ -686,7 +686,7 @@ class _JobCard extends StatelessWidget {
               children: [
                 Icon(serviceIcon(job['service']?.toString() ?? ''), color: p.primary),
                 const SizedBox(width: 8),
-                Expanded(child: Text('${job['itemTitle']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 16))),
+                Expanded(child: RawText('${job['itemTitle']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 16))),
                 if (job['fromMeKm'] != null) Text('يبعد ${job['fromMeKm']} كم', style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
               ],
             ),
@@ -980,7 +980,7 @@ class _AccountTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text('${partner['businessName'] ?? ''}',
+        RawText('${partner['businessName'] ?? ''}',
             textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: p.ink)),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -994,7 +994,7 @@ class _AccountTab extends StatelessWidget {
           Card(
             child: ListTile(
               leading: const Icon(Icons.local_shipping_rounded),
-              title: Text('${vehicle['plate']}'),
+              title: RawText('${vehicle['plate']}'),
               subtitle: Text('${vehicle['kind']} ${vehicle['model'] ?? ''}'),
             ),
           ),
@@ -1079,7 +1079,7 @@ class _BusinessHomeState extends State<BusinessHome> {
           appBar: _tab == 1 || _tab == 2
               ? null
               : AppBar(
-                  title: Text(ps.partner?['businessName']?.toString() ?? 'حساب الأعمال'),
+                  title: RawText(ps.partner?['businessName']?.toString() ?? uiText('حساب الأعمال')!),
                   actions: [
                     NotificationBell(st, color: const Color(0xFFF5B942)),
                     Padding(
@@ -1160,7 +1160,7 @@ class _StoreTab extends StatelessWidget {
                 Wrap(
                   spacing: 6,
                   children: [
-                    for (final s in sections) InputChip(label: Text(s), onDeleted: () => set(() => sections.remove(s))),
+                    for (final s in sections) InputChip(label: RawText(s), onDeleted: () => set(() => sections.remove(s))),
                   ],
                 ),
                 Row(
@@ -1226,7 +1226,7 @@ class _StoreTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${partner['businessName'] ?? ''}',
+                      RawText('${partner['businessName'] ?? ''}',
                           style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
                       Text('${partner['typeLabel'] ?? ''} • ${partner['city'] ?? ''}', style: const TextStyle(color: Colors.white70)),
                       Text('${ps.storeListings.length} منتج نشط', style: const TextStyle(color: Colors.white70, fontSize: 12)),
@@ -1239,7 +1239,7 @@ class _StoreTab extends StatelessWidget {
           ),
           if (ps.sections.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Wrap(spacing: 6, children: [for (final s in ps.sections) Chip(label: Text(s))]),
+            Wrap(spacing: 6, children: [for (final s in ps.sections) Chip(label: RawText(s))]),
           ],
           const SizedBox(height: 10),
           if (ps.storeListings.isEmpty)
@@ -1271,9 +1271,9 @@ class _StoreTab extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('${l['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                            RawText('${l['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
                             Text('${l['priceSar']} ر.س', style: TextStyle(color: p.primary, fontWeight: FontWeight.w900)),
-                            if ((l['section']?.toString() ?? '').isNotEmpty) Text('${l['section']}', style: TextStyle(color: p.muted, fontSize: 11)),
+                            if ((l['section']?.toString() ?? '').isNotEmpty) RawText('${l['section']}', style: TextStyle(color: p.muted, fontSize: 11)),
                           ],
                         ),
                       ),
@@ -1397,7 +1397,7 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('${j['itemTitle'] ?? 'مشوار'}',
+          RawText('${j['itemTitle'] ?? 'مشوار'}',
               textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
           const SizedBox(height: 8),
           Text('${j['estimatedCost'] ?? ''} ر.س',
@@ -1409,7 +1409,7 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
             Icon(Icons.trip_origin_rounded, color: p.success, size: 18),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(j['pickupLabel']?.toString().isNotEmpty == true
+              child: RawText(j['pickupLabel']?.toString().isNotEmpty == true
                   ? '${j['pickupLabel']}'
                   : '${pickup['district'] ?? pickup['city'] ?? 'الاستلام'}'),
             ),
@@ -1419,7 +1419,7 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
             Icon(Icons.location_on_rounded, color: p.danger, size: 18),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(j['dropoffLabel']?.toString().isNotEmpty == true
+              child: RawText(j['dropoffLabel']?.toString().isNotEmpty == true
                   ? '${j['dropoffLabel']}'
                   : '${dropoff['district'] ?? dropoff['city'] ?? 'التسليم'}'),
             ),

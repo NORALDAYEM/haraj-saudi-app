@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -142,7 +142,7 @@ class AppMapAttribution extends StatelessWidget {
     return ValueListenableBuilder<MapConfig>(
       valueListenable: MapConfig.current,
       builder: (context, c, _) => SimpleAttributionWidget(
-        source: Text(c.attributionText, style: const TextStyle(fontSize: 11)),
+        source: RawText(c.attributionText, style: const TextStyle(fontSize: 11)),
         backgroundColor: Colors.white.withValues(alpha: 0.8),
       ),
     );

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
 
 import '../main.dart';

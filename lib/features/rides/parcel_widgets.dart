@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -403,7 +403,7 @@ class ParcelSummary extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text('${parcel['contents'] ?? ''}', style: TextStyle(color: p.ink, fontSize: 14.5, height: 1.45)),
+          RawText('${parcel['contents'] ?? ''}', style: TextStyle(color: p.ink, fontSize: 14.5, height: 1.45)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,

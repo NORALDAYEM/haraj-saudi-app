@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
@@ -163,7 +163,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             if (list.isNotEmpty) ...[
               const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final s in list) InputChip(label: Text(s), onDeleted: () => setState(() => list.remove(s))),
+                for (final s in list) InputChip(label: RawText(s), onDeleted: () => setState(() => list.remove(s))),
               ]),
             ],
           ],
@@ -376,7 +376,7 @@ class ProfileAboutCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     decoration: BoxDecoration(color: p.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(20)),
-                    child: Text(x, style: TextStyle(color: p.primary, fontSize: 12, fontWeight: FontWeight.w700)),
+                    child: RawText(x, style: TextStyle(color: p.primary, fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
               ]),
             ],
