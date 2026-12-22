@@ -440,9 +440,10 @@ class _EffectsPainter extends CustomPainter {
           final g = switch (type) { 'hearts' => '❤️', 'leaves' => '🍂', 'balloons' => '🎈', 'lanterns' => '🏮', _ => '✨' };
           canvas.rotate(type == 'leaves' ? p.rot : math.sin(p.phase) * 0.15);
           final tp = _glyph(g, p.size);
-          canvas.saveLayer(null, Paint()..color = Colors.white.withValues(alpha: opacity));
+          final faded = opacity < 0.99;
+          if (faded) canvas.saveLayer(Rect.fromCircle(center: Offset.zero, radius: p.size * 1.5), Paint()..color = Colors.white.withValues(alpha: opacity));
           tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
-          canvas.restore();
+          if (faded) canvas.restore();
       }
       canvas.restore();
     }

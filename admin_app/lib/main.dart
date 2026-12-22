@@ -87,7 +87,7 @@ class HarajAdminApp extends StatelessWidget {
         theme: buildAdminTheme(),
         builder: (context, child) {
           // تطبيق الثيم فوراً عند تغيير لونه المميّز من «ثيم الإدارة».
-          child = ValueListenableBuilder<int>(
+          final themed = ValueListenableBuilder<int>(
             valueListenable: AdminTheme.version,
             builder: (context, _, c) => Theme(data: buildAdminTheme(), child: c ?? const SizedBox.shrink()),
             child: child,
@@ -101,7 +101,7 @@ class HarajAdminApp extends StatelessWidget {
             data: mq.copyWith(textScaler: TextScaler.linear(scale)),
             child: Directionality(
               textDirection: TextDirection.rtl,
-              child: child ?? const SizedBox.shrink(),
+              child: themed,
             ),
           );
         },
