@@ -195,11 +195,15 @@ class AdminApi {
     'Title is required.': 'العنوان مطلوب.',
     'At least one #RRGGBB color.': 'اختر لوناً واحداً على الأقل.',
     'Invalid vehicle type.': 'نوع السيارة غير صحيح.',
+    'Invalid amount.': 'المبلغ غير صحيح أو أكبر من المستحق.',
+    'Invalid featuredDays.': 'مدة التمييز غير صحيحة.',
+    'Keep at least one vehicle type active.': 'أبقِ نوع سيارة واحداً على الأقل مفعّلاً.',
   };
 
   static String _detail(Map<String, dynamic> data) {
     final e = data['error']?.toString() ?? '';
-    return _en[e] ?? e;
+    // نص إنجليزي غير معروف لا يُعرض لصاحب التطبيق.
+    return _en[e] ?? _arabic(data) ?? 'راجع الحقول ثم أعد المحاولة.';
   }
 
   /// رسالة السيرفر إن كانت بالعربية.
@@ -219,6 +223,8 @@ class AdminApi {
               ? 'تم قفل الحساب مؤقتاً بسبب محاولات كثيرة.'
               : 'تم قفل الحساب مؤقتاً. حاول بعد ${(wait / 60).ceil()} دقيقة.';
         }
+      case 'ADMIN_ACCESS_EXPIRED':
+        return 'انتهت المدة المحددة لصلاحيتك. تواصل مع المالك لتمديدها.';
       case 'ADMIN_DISABLED':
         return 'هذا الحساب الإداري معطّل.';
       case 'ADMIN_NOT_CONFIGURED':
@@ -246,9 +252,9 @@ class AdminApi {
       case 'LAST_OWNER':
         return 'يجب أن يبقى مالك واحد على الأقل.';
       case 'CONFLICT':
-        return 'العملية غير ممكنة: ${data['error'] ?? 'تعارض في البيانات'}';
+        return _arabic(data) ?? 'العملية غير ممكنة الآن. حدّث الصفحة ثم أعد المحاولة.';
       case 'NOT_FOUND':
-        return 'العنصر غير موجود.';
+        return _arabic(data) ?? 'العنصر غير موجود.';
       case 'RATE_LIMITED':
         return 'طلبات كثيرة، انتظر قليلاً.';
       case 'INVALID_CONFIG':

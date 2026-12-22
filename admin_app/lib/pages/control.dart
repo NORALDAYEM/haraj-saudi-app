@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../control_kit.dart' show matchesArabic;
 import '../session.dart';
 import '../ui.dart';
 import 'control_center.dart';
@@ -135,7 +136,7 @@ class _MessagesViewState extends State<_MessagesView> {
     final q = _q.text.trim();
     final list = _all.where((m) {
       if (_group.isNotEmpty && m['group'] != _group) return false;
-      if (q.isNotEmpty && !'${m['text']} ${m['override']}'.contains(q)) return false;
+      if (q.isNotEmpty && !matchesArabic('${m['text']} ${m['override']}', q)) return false;
       return switch (_filter) {
         'edited' => (m['override'] ?? '').toString().isNotEmpty,
         'muted' => m['muted'] == true,
@@ -320,6 +321,10 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
 
   @override
   Widget build(BuildContext context) {
+    final jobs = widget.session.can('jobs.manage');
+    final cvs = widget.session.can('cvs.view');
+    if (!jobs) return _CvsAdminTab(session: widget.session);
+    if (!cvs) return _jobsTab(context);
     return DefaultTabController(
       length: 2,
       child: Column(children: [
@@ -424,7 +429,7 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
                               Text('${j['company']} • ${j['categoryLabel']} • ${j['typeLabel']} • ${j['city']}',
                                   style: const TextStyle(color: AdminColors.muted, fontSize: 12.5)),
                               Text(
-                                  'صاحب العمل: ${asMap(j['employer'])['name']} (${j['employerPhone']}) • ${j['applicants']} متقدم • ${j['views']} مشاهدة • ${fmtDate(j['createdAt'])}',
+                                  'صاحب العمل: ${asMap(j['employer'])['name']} (${ltr(j['employerPhone'])}) • ${j['applicants']} متقدم • ${j['views']} مشاهدة • ${fmtDate(j['createdAt'])}',
                                   style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
                               const SizedBox(height: 6),
                               Text('${j['description']}', maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -536,7 +541,7 @@ class _CvsAdminTabState extends State<_CvsAdminTab> {
                           style: const TextStyle(color: AdminColors.muted, fontSize: 12),
                         ),
                         isThreeLine: true,
-                        trailing: c['public'] == true
+                        trailing: c['public'] == true && widget.session.can('jobs.manage')
                             ? IconButton(
                                 tooltip: 'إخفاء عن أصحاب العمل',
                                 icon: const Icon(Icons.visibility_off_rounded, color: AdminColors.danger),
@@ -549,7 +554,7 @@ class _CvsAdminTabState extends State<_CvsAdminTab> {
                                   if (ok) reload();
                                 },
                               )
-                            : const Pill('خاصة', color: AdminColors.muted),
+                            : Pill(c['public'] == true ? 'ظاهرة' : 'خاصة', color: c['public'] == true ? AdminColors.primary : AdminColors.muted),
                       ),
                     ),
               ],
