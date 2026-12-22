@@ -69,9 +69,47 @@ class AdminApi {
     if (uri == null || uri.host.isEmpty) {
       throw const AdminApiException('رابط السيرفر غير صالح.');
     }
-    HttpClientRequest? req;
+    // الرفع يحتاج وقتاً أطول من الطلبات العادية.
+    final wait = bytes != null && bytes.length > 512 * 1024 ? timeout * 4 : timeout;
+    final tt = testTransport;
+    final (status, text) = tt != null
+        ? await tt(method, path, body)
+        : await _exchange(method, uri, body: body, bytes: bytes, bytesType: bytesType, wait: wait, retry: method == 'GET');
+    final data = await _decode(text);
+    if (status < 200 || status >= 300) {
+      final code = data['code']?.toString();
+      throw AdminApiException(_message(status, code, data), status: status, code: code);
+    }
+    return data;
+  }
+
+  /// للاختبارات فقط: ردود جاهزة بدل الشبكة.
+  static Future<(int, String)> Function(String method, String path, Map<String, dynamic>? body)? testTransport;
+
+  /// طلب واحد بمهلة صارمة: أي طلب يتأخر يُلغى ويُحرَّر اتصاله فوراً،
+  /// فلا تتراكم اتصالات معلقة توقف بقية الطلبات (سبب التوقف التام سابقاً).
+  Future<(int, String)> _exchange(
+    String method,
+    Uri uri, {
+    Map<String, dynamic>? body,
+    List<int>? bytes,
+    String? bytesType,
+    required Duration wait,
+    bool retry = false,
+  }) async {
+    final sw = Stopwatch()..start();
+    Timer? guard;
     try {
-      req = await _client.openUrl(method, uri).timeout(timeout);
+      final opening = _client.openUrl(method, uri);
+      final HttpClientRequest req;
+      try {
+        req = await opening.timeout(wait);
+      } on TimeoutException {
+        // اتصال وصل متأخراً بعد انتهاء المهلة: نلغيه حتى لا يبقى محجوزاً.
+        unawaited(opening.then((r) => r.abort(), onError: (Object _) {}));
+        rethrow;
+      }
+      guard = Timer(wait, () => req.abort(TimeoutException('request timeout')));
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
       req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       final t = token;
@@ -91,39 +129,29 @@ class AdminApi {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
       }
-      // الرفع يحتاج وقتاً أطول من الطلبات العادية.
-      final wait = bytes != null && bytes.length > 512 * 1024 ? timeout * 4 : timeout;
-      final res = await req.close().timeout(wait);
-      final text = await res.transform(utf8.decoder).join().timeout(wait);
-      final data = await _decode(text);
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        final code = data['code']?.toString();
-        throw AdminApiException(
-          _message(res.statusCode, code, data),
-          status: res.statusCode,
-          code: code,
-        );
-      }
-      return data;
-    } on AdminApiException {
-      rethrow;
+      final res = await req.close();
+      final text = await res.transform(utf8.decoder).join();
+      return (res.statusCode, text);
     } on TimeoutException {
-      req?.abort();
       throw const AdminApiException('السيرفر بطيء أو يستيقظ الآن (الخطة المجانية تنام عند عدم الاستخدام). أعد المحاولة بعد ثوانٍ.');
-    } on SocketException {
-      throw const AdminApiException('لا يوجد اتصال بالإنترنت أو أن السيرفر متوقف.');
     } on HandshakeException {
       throw const AdminApiException('تعذر إنشاء اتصال آمن مع السيرفر.');
-    } on HttpException {
-      throw const AdminApiException('انقطع الاتصال بالسيرفر.');
+    } on IOException {
+      // اتصال قديم أغلقه السيرفر: نعيد طلب القراءة مرة واحدة باتصال جديد.
+      if (retry && sw.elapsed < const Duration(seconds: 5)) {
+        guard?.cancel();
+        return _exchange(method, uri, body: body, bytes: bytes, bytesType: bytesType, wait: wait);
+      }
+      throw const AdminApiException('لا يوجد اتصال بالإنترنت أو أن السيرفر متوقف. أعد المحاولة.');
+    } finally {
+      guard?.cancel();
     }
   }
 
-  /// اتصال واحد يُعاد استخدامه لكل الطلبات: بدون مصافحة TLS جديدة لكل طلب (أسرع بكثير على الجوال).
+  /// اتصال واحد يُعاد استخدامه: بدون مصافحة TLS جديدة لكل طلب (أسرع على الجوال).
   static final HttpClient _client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 15)
-    ..idleTimeout = const Duration(seconds: 30)
-    ..maxConnectionsPerHost = 6
+    ..idleTimeout = const Duration(seconds: 15)
     ..autoUncompress = true;
 
   /// فك JSON الكبير في الخلفية حتى لا تتجمد الواجهة.
@@ -137,20 +165,18 @@ class AdminApi {
     }
   }
 
-  /// يوقظ السيرفر المجاني مبكراً (أثناء كتابة كلمة المرور مثلاً). لا يرمي أخطاء.
+  /// يوقظ السيرفر المجاني مبكراً (أثناء كتابة كلمة المرور مثلاً). لا يرمي أخطاء. يعيد زمن الاستجابة.
   Future<int?> warmUp() async {
-    if (baseUrl.isEmpty) return null;
+    if (baseUrl.isEmpty || testTransport != null) return null;
     final sw = Stopwatch()..start();
     try {
-      final uri = Uri.parse('$baseUrl/health');
-      final req = await _client.getUrl(uri).timeout(const Duration(seconds: 60));
-      final res = await req.close().timeout(const Duration(seconds: 60));
-      await res.drain<void>();
-      return res.statusCode < 500 ? sw.elapsedMilliseconds : null;
+      final (status, _) = await _exchange('GET', Uri.parse('$baseUrl/health'), wait: const Duration(seconds: 60), retry: true);
+      return status < 500 ? sw.elapsedMilliseconds : null;
     } catch (_) {
       return null;
     }
   }
+
 
   /// ترجمة رسائل التحقق الإنجليزية الشائعة من السيرفر.
   static const Map<String, String> _en = {

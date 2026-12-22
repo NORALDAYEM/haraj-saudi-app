@@ -1,0 +1,100 @@
+// يولّد ردوداً حقيقية من السيرفر (ببيانات تجريبية) لاختبار فتح كل صفحات تطبيق الإدارة.
+// التشغيل: node scripts/admin_fixtures.js ../admin_app/test/fixtures/admin_fixtures.json
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const out = path.resolve(process.argv[2] || path.join(__dirname, '../../admin_app/test/fixtures/admin_fixtures.json'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraj-fixtures-'));
+process.env.DATA_FILE_PATH = path.join(tmp, 'store.json');
+process.env.APP_API_KEY = 'fixture-key';
+process.env.SESSION_SECRET = 'fixture-secret';
+process.env.OTP_DEV_MODE = 'true';
+process.env.ADMIN_USERNAME = 'owner';
+process.env.ADMIN_PASSWORD = 'Fixture!pass1';
+for (const k of ['DATABASE_URL', 'TWILIO_ACCOUNT_SID', 'TEXTBEE_API_KEY', 'E2_ENDPOINT', 'GITHUB_TOKEN', 'KEEP_ALIVE_URL', 'RENDER_EXTERNAL_URL']) delete process.env[k];
+
+const { app } = require('../server');
+
+(async () => {
+  const server = await new Promise((r) => {
+    const s = app.listen(0, () => r(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, p, body, token) => {
+    const res = await fetch(base + p, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'x-app-key': 'fixture-key', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch (_) {}
+    return { status: res.status, data };
+  };
+  const login = async (phone, name) => {
+    const sent = await call('POST', '/api/auth/otp/send', { phone });
+    return (await call('POST', '/api/auth/otp/verify', { phone, code: sent.data.devCode, name })).data;
+  };
+  const owner = (await call('POST', '/api/admin/login', { username: 'owner', password: 'Fixture!pass1' })).data.token;
+  if (!owner) throw new Error('owner login failed');
+
+  // بيانات تجريبية: مستخدمون، إعلانات، وظائف، دعم، بلاغات، تعليقات، ملفات، إشعارات منبثقة.
+  const users = [];
+  for (let i = 1; i <= 4; i++) users.push(await login(`+96655810000${i}`, `مستخدم تجريبي ${i}`));
+  const MEDIA = { images: ['https://cdn.example.com/1.jpg', 'https://cdn.example.com/2.jpg', 'https://cdn.example.com/3.jpg', 'https://cdn.example.com/4.jpg'], videoUrl: 'https://cdn.example.com/v.mp4' };
+  const loc = { lat: 24.7136, lng: 46.6753, district: 'العليا', city: 'الرياض', region: 'منطقة الرياض' };
+  const listingIds = [];
+  for (let i = 0; i < 6; i++) {
+    const r = await call('POST', '/api/listings', { ...MEDIA, title: `إعلان تجريبي رقم ${i + 1}`, description: 'وصف الإعلان التجريبي', priceSar: 100 * (i + 1), categoryId: i % 2 ? 'phones' : 'furniture', location: loc }, users[i % 3].token);
+    if (r.data.listing) listingIds.push(r.data.listing.id);
+  }
+  await call('POST', '/api/jobs', { title: 'مندوب مبيعات', company: 'مؤسسة النور', description: 'نبحث عن مندوب مبيعات نشيط في الرياض براتب ثابت وعمولة.', category: 'sales', type: 'full', experience: 'junior', city: 'الرياض', salaryMin: 4000, salaryMax: 6000, requirements: ['رخصة قيادة'] }, users[0].token);
+  await call('POST', '/api/support/ticket', { text: 'الشحنة ما وصلت حتى الآن' }, users[1].token);
+  if (listingIds[0]) {
+    await call('POST', `/api/listings/${listingIds[0]}/comments`, { text: 'كم آخر سعر؟' }, users[2].token);
+    await call('POST', '/api/reports', { targetType: 'listing', targetId: listingIds[0], reason: 'spam', details: 'إعلان مكرر' }, users[2].token);
+  }
+  await call('POST', '/api/admin/popups', { title: 'عرض اليوم', body: 'خصم على التمييز', status: 'active' }, owner);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+  await fetch(`${base}/api/admin/library?name=${encodeURIComponent('شعار')}&folder=brand`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${owner}` }, body: png });
+
+  const paths = [
+    '/api/admin/me', '/api/admin/overview', '/api/admin/stats', '/api/admin/users', '/api/admin/name-requests', '/api/admin/kyc',
+    '/api/admin/partners', '/api/admin/badges', '/api/admin/listings', '/api/admin/comments', '/api/admin/jobs', '/api/admin/cvs',
+    '/api/admin/requests', '/api/admin/ride-pricing', '/api/admin/driver-dues', '/api/admin/live-locations', '/api/admin/support',
+    '/api/admin/reports', '/api/admin/chats', '/api/admin/orders', '/api/admin/grants', '/api/admin/cosmetics', '/api/admin/ids',
+    '/api/admin/popups', '/api/admin/notifications', '/api/admin/messages', '/api/admin/app-config', '/api/admin/content',
+    '/api/admin/appearance', '/api/admin/appearance/schema', '/api/admin/ui', '/api/admin/geo/SA', '/api/admin/maps',
+    '/api/admin/ambience', '/api/admin/app-permissions', '/api/admin/branding', '/api/admin/versions', '/api/admin/versions/builds',
+    '/api/admin/library', '/api/admin/storage', '/api/admin/storage/files', '/api/admin/admins', '/api/admin/moderators',
+    '/api/admin/keys', '/api/admin/integrations', '/api/admin/audit', '/api/admin/promotions', '/api/admin/setup-status',
+  ];
+  const fixtures = {};
+  for (const p of paths) {
+    const r = await call('GET', p, undefined, owner);
+    if (r.status >= 200 && r.status < 300) fixtures[p] = r.data;
+    else console.warn(`skip ${p}: ${r.status}`);
+  }
+  const ticket = (fixtures['/api/admin/support'] && (fixtures['/api/admin/support'].tickets || [])[0]) || null;
+  if (ticket) {
+    const r = await call('GET', `/api/admin/support/${ticket.id}`, undefined, owner);
+    if (r.status === 200) fixtures['/api/admin/support/:id'] = r.data;
+  }
+  const u = users[0] && users[0].user;
+  if (u) {
+    const r = await call('GET', `/api/admin/users/${u.id}/profile`, undefined, owner);
+    if (r.status === 200) fixtures['/api/admin/users/:id/profile'] = r.data;
+  }
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify(fixtures, null, 1));
+  console.log(`fixtures: ${Object.keys(fixtures).length} endpoints → ${out}`);
+  server.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
