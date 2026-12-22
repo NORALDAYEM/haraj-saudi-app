@@ -61,6 +61,14 @@ const { app } = require('../server');
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
   await fetch(`${base}/api/admin/library?name=${encodeURIComponent('شعار')}&folder=brand`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${owner}` }, body: png });
 
+  // التحكم الموحد والأدوار: تغيير مسجل، ونص وقائمة معدّلان، وتغيير مجدول، ودور مخصص.
+  await call('PUT', '/api/admin/control', { changes: { 'listings.maxActive': 40 }, note: 'تجربة' }, owner);
+  const texts = (await call('GET', '/api/admin/control/texts?limit=1', undefined, owner)).data.items || [];
+  if (texts[0]) await call('PUT', '/api/admin/control/texts', { changes: { [texts[0].id]: 'نص بديل' } }, owner);
+  await call('PUT', '/api/admin/control/options/listing.rentalPeriods', { items: [{ id: 'شهري', label: 'شهري', active: true }, { label: 'أسبوعي', active: true }] }, owner);
+  await call('POST', '/api/admin/control/schedule', { at: new Date(Date.now() + 86400000).toISOString(), revertAt: new Date(Date.now() + 2 * 86400000).toISOString(), changes: { 'comments.perMinute': 10 }, note: 'حملة' }, owner);
+  await call('POST', '/api/admin/roles', { name: 'مراقب محتوى', permissions: ['listings.manage', 'reports.manage'] }, owner);
+
   const paths = [
     '/api/admin/me', '/api/admin/overview', '/api/admin/stats', '/api/admin/users', '/api/admin/name-requests', '/api/admin/kyc',
     '/api/admin/partners', '/api/admin/badges', '/api/admin/listings', '/api/admin/comments', '/api/admin/jobs', '/api/admin/cvs',
@@ -71,6 +79,9 @@ const { app } = require('../server');
     '/api/admin/ambience', '/api/admin/app-permissions', '/api/admin/branding', '/api/admin/versions', '/api/admin/versions/builds',
     '/api/admin/library', '/api/admin/storage', '/api/admin/storage/files', '/api/admin/admins', '/api/admin/moderators',
     '/api/admin/keys', '/api/admin/integrations', '/api/admin/audit', '/api/admin/promotions', '/api/admin/setup-status',
+    '/api/admin/control', '/api/admin/control/history', '/api/admin/control/schedule', '/api/admin/control/export',
+    '/api/admin/control/texts', '/api/admin/control/layouts', '/api/admin/control/options', '/api/admin/roles',
+    '/api/admin/users/lookup?q=055',
   ];
   const fixtures = {};
   for (const p of paths) {

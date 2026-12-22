@@ -74,18 +74,23 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   }
 
   // ─────────────────────── الترتيب والقوائم ───────────────────────
-  /** يدمج الترتيب المحفوظ مع الكتالوج: الجديد في نسخة أحدث يُضاف آخراً، والمقفل ظاهر دائماً. */
+  /** يدمج الترتيب المحفوظ مع الكتالوج كما يفعل التطبيق: الناقص يوضع بعد سابقه الافتراضي، والمقفل ظاهر دائماً. */
   function mergeLayout(id, saved) {
     const items = catalog.layouts[id].items;
     const byId = new Map(items.map((x) => [x.id, x]));
+    const row = (x, visible) => ({ id: x.id, label: x.label, locked: Boolean(x.locked), visible: Boolean(x.locked) || visible });
     const out = [];
     for (const s of Array.isArray(saved) ? saved : []) {
       const x = isObj(s) && byId.get(s.id);
       if (!x) continue;
       byId.delete(s.id);
-      out.push({ id: x.id, label: x.label, locked: Boolean(x.locked), visible: x.locked ? true : s.visible !== false });
+      out.push(row(x, s.visible !== false));
     }
-    for (const x of byId.values()) out.push({ id: x.id, label: x.label, locked: Boolean(x.locked), visible: x.locked ? true : x.visible !== false });
+    items.forEach((x, i) => {
+      if (!byId.has(x.id)) return;
+      const at = i === 0 ? 0 : out.findIndex((s) => s.id === items[i - 1].id) + 1;
+      out.splice(at, 0, row(x, x.visible !== false));
+    });
     return out;
   }
   const slots = (list) => list.map(({ id, visible }) => ({ id, visible }));
