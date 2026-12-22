@@ -50,7 +50,7 @@ const _groups = <String, List<_Flag>>{
     _Flag('enableRides', 'توصيل مشوار (أسلوب أوبر)', 'اقتصادي ومريح وعائلي', Icons.local_taxi_rounded),
     _Flag('enableParcels', 'توصيل الطرود', 'بالصور والإفصاح وكودي الاستلام والتسليم', Icons.inventory_2_rounded),
     _Flag('enableLiveTracking', 'مشاركة الموقع المباشر', 'خيار للمستخدمين في حسابهم', Icons.my_location_rounded),
-    _Flag('mapsUseGoogle', 'خرائط Google', 'خرائط عادية وفضائية وبحث الأماكن (يحتاج مفتاح Google في «المفاتيح»)، وإلا OpenStreetMap', Icons.map_rounded),
+    _Flag('mapsUseGoogle', 'السماح بخرائط Google', 'عند وجود مفتاحها (اختيار المزوّد من «الخرائط والمواقع»)', Icons.map_rounded),
   ],
   'التواصل الاجتماعي': [
     _Flag('enableFriendRequests', 'طلبات الصداقة', 'الإضافة والقبول', Icons.person_add_alt_1_rounded),
@@ -730,10 +730,12 @@ class _CvsAdminTabState extends State<_CvsAdminTab> {
 
 // ─────────────────────────── الخرائط والمواقع ───────────────────────────
 
-/// حالة خرائط Google والتبديل بينها وبين OpenStreetMap المجانية.
+/// مزوّد الخرائط: Google أو TomTom أو OpenStreetMap المجانية، مع حالة المفاتيح.
 class MapsAdminPage extends StatelessWidget {
   final AdminSession session;
   const MapsAdminPage({super.key, required this.session});
+
+  static const _names = {'google': 'Google', 'tomtom': 'TomTom', 'osm': 'OpenStreetMap (مجانية)'};
 
   @override
   Widget build(BuildContext context) {
@@ -742,10 +744,24 @@ class MapsAdminPage extends StatelessWidget {
       load: () => session.api.get('/api/admin/maps'),
       builder: (context, d, reload) {
         final hasKey = d['hasKey'] == true;
-        final useGoogle = d['useGoogle'] != false;
-        final google = d['provider'] == 'google';
-        final ok = d['googleOk'] == true;
+        final hasTomTom = d['hasTomTom'] == true;
+        final provider = (d['provider'] ?? 'osm').toString();
+        final choice = (d['choice'] ?? 'auto').toString();
         final error = (d['error'] ?? '').toString();
+        Future<void> setProvider(String v) async {
+          final done = await runAction(context, session, () => session.api.put('/api/admin/maps', {'provider': v}),
+              success: 'تم حفظ مزوّد الخرائط');
+          if (done) reload();
+        }
+
+        Widget option(String value, String title, String sub, IconData icon, {bool enabled = true}) => RadioListTile<String>(
+              value: value,
+              groupValue: choice,
+              onChanged: enabled ? (v) => setProvider(v ?? 'auto') : null,
+              secondary: Icon(icon),
+              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(sub, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+            );
         Widget step(String n, String t) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -760,24 +776,13 @@ class MapsAdminPage extends StatelessWidget {
             Row(children: [
               Expanded(
                 child: StatTile(
-                  label: 'المزوّد الحالي',
-                  value: google ? 'Google' : 'OpenStreetMap',
+                  label: 'المزوّد الذي يعمل الآن',
+                  value: _names[provider] ?? provider,
                   icon: Icons.map_rounded,
-                  color: google ? AdminColors.primary : AdminColors.info,
+                  color: provider == 'osm' ? AdminColors.info : AdminColors.primary,
                 ),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: StatTile(
-                  label: 'مفتاح Google',
-                  value: hasKey ? 'مضاف' : 'غير مضاف',
-                  icon: Icons.key_rounded,
-                  color: hasKey ? AdminColors.primary : AdminColors.gold,
-                ),
-              ),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
               Expanded(
                 child: StatTile(
                   label: 'القمر الصناعي',
@@ -786,12 +791,20 @@ class MapsAdminPage extends StatelessWidget {
                   color: d['satellite'] == true ? AdminColors.primary : AdminColors.muted,
                 ),
               ),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: StatTile(label: 'مفتاح TomTom', value: hasTomTom ? 'مضاف' : 'غير مضاف', icon: Icons.key_rounded,
+                    color: hasTomTom ? AdminColors.primary : AdminColors.gold),
+              ),
               const SizedBox(width: 10),
               Expanded(
-                child: StatTile(label: 'نتائج بحث مخزنة', value: '${d['cached'] ?? 0}', icon: Icons.storage_rounded, color: AdminColors.info),
+                child: StatTile(label: 'مفتاح Google', value: hasKey ? 'مضاف' : 'غير مضاف', icon: Icons.key_rounded,
+                    color: hasKey ? AdminColors.primary : AdminColors.muted),
               ),
             ]),
-            if (google && !ok && error.isNotEmpty) ...[
+            if (error.isNotEmpty) ...[
               const SizedBox(height: 12),
               Card(
                 color: AdminColors.danger.withValues(alpha: 0.12),
@@ -799,28 +812,29 @@ class MapsAdminPage extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 0, 4, 6),
+              child: Text('مزوّد الخرائط', style: TextStyle(fontWeight: FontWeight.w900)),
+            ),
             Card(
-              child: SwitchListTile(
-                secondary: const Icon(Icons.public_rounded),
-                title: const Text('استخدام خرائط Google'),
-                subtitle: Text(hasKey
-                    ? 'الخرائط العادية والفضائية وبحث الأماكن والعناوين الدقيقة'
-                    : 'أضف المفتاح أولاً من «المفاتيح والربط» ← «خرائط Google»'),
-                value: useGoogle,
-                onChanged: (v) async {
-                  final done = await runAction(context, session, () => session.api.put('/api/admin/maps', {'useGoogle': v}),
-                      success: v ? 'تم تفعيل خرائط Google' : 'تم التحويل إلى OpenStreetMap');
-                  if (done) reload();
-                },
-              ),
+              child: Column(children: [
+                option('auto', 'تلقائي', 'Google إن وُجد مفتاحها، ثم TomTom، ثم المجانية', Icons.auto_mode_rounded),
+                option('tomtom', 'TomTom', hasTomTom ? 'خرائط وقمر صناعي وبحث — مناسب للأفراد' : 'أضف مفتاح TomTom أولاً من «المفاتيح والربط»',
+                    Icons.public_rounded,
+                    enabled: hasTomTom),
+                option('google', 'Google', hasKey ? 'خرائط وقمر صناعي وبحث Google' : 'يحتاج مفتاح Google (حساب فوترة عبر CNTXT في السعودية)',
+                    Icons.travel_explore_rounded,
+                    enabled: hasKey),
+                option('osm', 'OpenStreetMap (مجانية)', 'بدون مفتاح وبدون قمر صناعي', Icons.layers_rounded),
+              ]),
             ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.cleaning_services_rounded),
-                title: const Text('مسح نتائج البحث المخزنة'),
-                subtitle: const Text('بعد تغيير المفتاح أو عند ظهور عناوين قديمة'),
+                title: const Text('مسح نتائج البحث والعناوين المخزنة'),
+                subtitle: Text('مخزن الآن: ${d['cached'] ?? 0} نتيجة'),
                 onTap: () async {
-                  final done = await runAction(context, session, () => session.api.put('/api/admin/maps', {'useGoogle': useGoogle, 'clearCache': true}),
+                  final done = await runAction(context, session, () => session.api.put('/api/admin/maps', {'clearCache': true}),
                       success: 'تم مسح النتائج المخزنة');
                   if (done) reload();
                 },
@@ -831,13 +845,12 @@ class MapsAdminPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('تفعيل خرائط Google', style: TextStyle(fontWeight: FontWeight.w900)),
+                  const Text('مفتاح TomTom (للأفراد، بدون بطاقة)', style: TextStyle(fontWeight: FontWeight.w900)),
                   const SizedBox(height: 8),
-                  step('1', 'في Google Cloud Console أنشئ مشروعاً وفعّل الفوترة.'),
-                  step('2', 'فعّل: Map Tiles API و Places API (New) و Geocoding API.'),
-                  step('3', 'أنشئ مفتاح API (يبدأ بـ AIza) وقيّده بهذه الواجهات الثلاث.'),
-                  step('4', 'أدخله في «المفاتيح والربط» ← «خرائط Google» ثم احفظ (سيُطلب تأكيد كلمة المرور).'),
-                  step('5', 'افتح هذه الصفحة وتأكد أن المزوّد أصبح Google.'),
+                  step('1', 'افتح developer.tomtom.com واضغط Register وسجّل ببريدك ثم فعّل الحساب من رسالة البريد.'),
+                  step('2', 'من Dashboard افتح Keys — ستجد مفتاحاً جاهزاً، أو أنشئ مفتاحاً جديداً.'),
+                  step('3', 'انسخ المفتاح وأدخله في «المفاتيح والربط» ← «مفتاح TomTom» ثم احفظ (سيُطلب تأكيد كلمة المرور).'),
+                  step('4', 'ارجع هنا واختر TomTom أو «تلقائي»، وتأكد أن المزوّد الذي يعمل الآن أصبح TomTom.'),
                 ]),
               ),
             ),

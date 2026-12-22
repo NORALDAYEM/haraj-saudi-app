@@ -5,9 +5,101 @@
 const DAY = 24 * 60 * 60 * 1000;
 const UA = 'HarajSaudi/1.0 (support@haraj-saudi.app)';
 
+const PROVIDERS = ['auto', 'google', 'tomtom', 'osm'];
+const TT = 'https://api.tomtom.com';
+
 function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi }) {
   const key = () => (keys().get('google.mapsKey') || '').trim();
-  const googleOn = () => Boolean(key()) && (store.appConfig || {}).mapsUseGoogle !== false;
+  const ttKey = () => (keys().get('tomtom.apiKey') || '').trim();
+  const cfg = () => store.appConfig || {};
+  /** المزوّد الفعلي: اختيار الإدارة إن توفر مفتاحه، وإلا البديل المتاح، وأخيراً OpenStreetMap المجانية. */
+  function provider() {
+    const want = PROVIDERS.includes(cfg().mapsProvider) ? cfg().mapsProvider : 'auto';
+    if (want === 'osm') return 'osm';
+    const g = Boolean(key()) && (want === 'google' || cfg().mapsUseGoogle !== false);
+    const t = Boolean(ttKey());
+    if (want === 'tomtom') return t ? 'tomtom' : g ? 'google' : 'osm';
+    return g ? 'google' : t ? 'tomtom' : 'osm';
+  }
+  const googleOn = () => provider() === 'google';
+  const tomtomOn = () => provider() === 'tomtom';
+  const tomtomTiles = () => {
+    const k = encodeURIComponent(ttKey());
+    return {
+      roadmap: `${TT}/map/1/tile/basic/main/{z}/{x}/{y}.png?key=${k}&language=ar`,
+      satellite: `${TT}/map/1/tile/sat/main/{z}/{x}/{y}.jpg?key=${k}`,
+      // أسماء الشوارع والأحياء فوق صور القمر الصناعي.
+      satelliteOverlay: `${TT}/map/1/tile/hybrid/main/{z}/{x}/{y}.png?key=${k}&language=ar`,
+    };
+  };
+  async function nominatimSearch(q) {
+    const u = new URL('https://nominatim.openstreetmap.org/search');
+    u.search = new URLSearchParams({ format: 'jsonv2', q, 'accept-language': 'ar', limit: '8', addressdetails: '0' }).toString();
+    const r = await timed(u, { headers: { 'User-Agent': UA } });
+    const d = await r.json().catch(() => []);
+    return (Array.isArray(d) ? d : []).map((p) => ({
+      name: String(p.name || p.display_name || '').split('،')[0].split(',')[0],
+      address: p.display_name || '',
+      lat: Number(p.lat),
+      lng: Number(p.lon),
+    }));
+  }
+  async function nominatimReverse(lat, lng) {
+    const u = new URL('https://nominatim.openstreetmap.org/reverse');
+    u.search = new URLSearchParams({ format: 'jsonv2', lat: String(lat), lon: String(lng), 'accept-language': 'ar', zoom: '18' }).toString();
+    const r = await timed(u, { headers: { 'User-Agent': UA } });
+    const d = await r.json().catch(() => ({}));
+    const ad = d.address || {};
+    if (!d || !d.display_name) return null;
+    return {
+      district: ad.suburb || ad.neighbourhood || ad.quarter || ad.city_district || '',
+      city: ad.city || ad.town || ad.village || ad.county || '',
+      region: ad.state || ad.region || '',
+      country: String(ad.country_code || '').toUpperCase(),
+      street: ad.road || '',
+      formatted: d.display_name,
+    };
+  }
+  async function tomtomSearch(q, near, lat, lng) {
+    const u = new URL(`${TT}/search/2/search/${encodeURIComponent(q)}.json`);
+    u.search = new URLSearchParams({
+      key: ttKey(),
+      language: 'ar',
+      limit: '8',
+      ...(near ? { lat: String(lat), lon: String(lng) } : {}),
+    }).toString();
+    const r = await timed(u);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`tomtom search ${r.status}`);
+    return (d.results || [])
+      .filter((p) => p.position)
+      .map((p) => {
+        const ad = p.address || {};
+        return {
+          name: (p.poi && p.poi.name) || ad.streetName || ad.municipalitySubdivision || ad.municipality || '',
+          address: ad.freeformAddress || '',
+          lat: Number(p.position.lat),
+          lng: Number(p.position.lon),
+        };
+      });
+  }
+  async function tomtomReverse(lat, lng) {
+    const u = new URL(`${TT}/search/2/reverseGeocode/${lat},${lng}.json`);
+    u.search = new URLSearchParams({ key: ttKey(), language: 'ar' }).toString();
+    const r = await timed(u);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`tomtom reverse ${r.status}`);
+    const ad = ((d.addresses || [])[0] || {}).address;
+    if (!ad) return null;
+    return {
+      district: ad.municipalitySubdivision || ad.neighbourhood || '',
+      city: ad.municipality || ad.countrySecondarySubdivision || '',
+      region: ad.countrySubdivision || '',
+      country: String(ad.countryCode || '').toUpperCase(),
+      street: ad.streetName || '',
+      formatted: ad.freeformAddress || '',
+    };
+  }
   const sessions = { roadmap: null, satellite: null, forKey: '' };
   const cache = new Map();
   const remember = (k, v) => {
@@ -49,8 +141,17 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
     const { requirePerm, audit } = adminApi;
     app.get('/api/admin/maps', requirePerm('maps.manage', 'settings.edit'), async (req, res) => {
       const hasKey = Boolean(key());
-      const out = { ok: true, hasKey, useGoogle: (store.appConfig || {}).mapsUseGoogle !== false, provider: googleOn() ? 'google' : 'osm' };
-      if (googleOn()) {
+      const hasTomTom = Boolean(ttKey());
+      const p = provider();
+      const out = {
+        ok: true,
+        hasKey,
+        hasTomTom,
+        useGoogle: cfg().mapsUseGoogle !== false,
+        choice: PROVIDERS.includes(cfg().mapsProvider) ? cfg().mapsProvider : 'auto',
+        provider: p,
+      };
+      if (p === 'google') {
         try {
           await tileSession('roadmap');
           out.googleOk = true;
@@ -60,17 +161,41 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
           out.error = 'تعذّر تشغيل خرائط Google: فعّل Map Tiles API والفوترة في Google Cloud وتأكد من المفتاح.';
         }
       }
+      if (p === 'tomtom') {
+        try {
+          const r = await timed(`${TT}/map/1/tile/basic/main/0/0/0.png?key=${encodeURIComponent(ttKey())}`);
+          out.tomtomOk = r.ok;
+          out.satellite = r.ok;
+          if (!r.ok) out.error = `مفتاح TomTom لا يعمل (${r.status}). تأكد من نسخه كاملاً من developer.tomtom.com ← Keys.`;
+        } catch (e) {
+          out.tomtomOk = false;
+          out.error = 'تعذّر الاتصال بـ TomTom الآن.';
+        }
+      }
       out.cached = cache.size;
       res.json(out);
     });
     app.put('/api/admin/maps', requirePerm('maps.manage', 'settings.edit'), (req, res) => {
       const b = req.body || {};
-      if (typeof b.useGoogle !== 'boolean') return res.status(400).json({ error: 'useGoogle must be boolean.', code: 'INVALID_INPUT' });
-      store.appConfig = { ...(store.appConfig || {}), mapsUseGoogle: b.useGoogle };
+      const next = { ...(store.appConfig || {}) };
+      if (b.provider !== undefined) {
+        if (!PROVIDERS.includes(b.provider)) return res.status(400).json({ error: 'Invalid provider.', code: 'INVALID_INPUT' });
+        next.mapsProvider = b.provider;
+        if (b.provider === 'google') next.mapsUseGoogle = true;
+      }
+      if (b.useGoogle !== undefined) {
+        if (typeof b.useGoogle !== 'boolean') return res.status(400).json({ error: 'useGoogle must be boolean.', code: 'INVALID_INPUT' });
+        next.mapsUseGoogle = b.useGoogle;
+        if (!b.useGoogle && next.mapsProvider === 'google') next.mapsProvider = 'auto';
+      }
+      if (b.provider === undefined && b.useGoogle === undefined && b.clearCache !== true) {
+        return res.status(400).json({ error: 'Nothing to update.', code: 'INVALID_INPUT' });
+      }
+      store.appConfig = next;
       if (b.clearCache === true) cache.clear();
-      audit(req, 'maps.update', { useGoogle: b.useGoogle });
+      audit(req, 'maps.update', { provider: next.mapsProvider, useGoogle: next.mapsUseGoogle });
       saveStore(store);
-      res.json({ ok: true, useGoogle: b.useGoogle });
+      res.json({ ok: true, choice: next.mapsProvider || 'auto', useGoogle: next.mapsUseGoogle !== false, provider: provider() });
     });
   }
 
@@ -82,6 +207,10 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
       attribution: 'OpenStreetMap',
       search: true,
     };
+    if (tomtomOn()) {
+      res.set('Cache-Control', 'private, max-age=3600');
+      return res.json({ ok: true, provider: 'tomtom', tiles: tomtomTiles(), maxZoom: { roadmap: 22, satellite: 19 }, attribution: 'TomTom', search: true });
+    }
     if (!googleOn()) return res.json(osm);
     try {
       const [road, sat] = await Promise.all([tileSession('roadmap'), tileSession('satellite').catch(() => null)]);
@@ -103,48 +232,48 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
     const lat = Number(req.query.lat);
     const lng = Number(req.query.lng);
     const near = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-    const ck = `s|${googleOn()}|${q}|${near ? `${lat.toFixed(1)},${lng.toFixed(1)}` : ''}`;
+    const ck = `s|${provider()}|${q}|${near ? `${lat.toFixed(1)},${lng.toFixed(1)}` : ''}`;
     const hit = recall(ck, DAY);
     if (hit) return res.json({ ok: true, results: hit });
     try {
       let results = [];
-      if (googleOn()) {
-        const r = await timed('https://places.googleapis.com/v1/places:searchText', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Goog-Api-Key': key(),
-            'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location',
-          },
-          body: JSON.stringify({
-            textQuery: q,
-            languageCode: 'ar',
-            regionCode: 'SA',
-            maxResultCount: 8,
-            ...(near ? { locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 50000 } } } : {}),
-          }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(`places ${r.status}`);
-        results = (d.places || [])
-          .filter((p) => p.location)
-          .map((p) => ({
-            name: (p.displayName && p.displayName.text) || '',
-            address: p.formattedAddress || '',
-            lat: p.location.latitude,
-            lng: p.location.longitude,
-          }));
-      } else {
-        const u = new URL('https://nominatim.openstreetmap.org/search');
-        u.search = new URLSearchParams({ format: 'jsonv2', q, 'accept-language': 'ar', limit: '8', addressdetails: '0' }).toString();
-        const r = await timed(u, { headers: { 'User-Agent': UA } });
-        const d = await r.json().catch(() => []);
-        results = (Array.isArray(d) ? d : []).map((p) => ({
-          name: String(p.name || p.display_name || '').split('،')[0].split(',')[0],
-          address: p.display_name || '',
-          lat: Number(p.lat),
-          lng: Number(p.lon),
-        }));
+      try {
+        if (googleOn()) {
+          const r = await timed('https://places.googleapis.com/v1/places:searchText', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': key(),
+              'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location',
+            },
+            body: JSON.stringify({
+              textQuery: q,
+              languageCode: 'ar',
+              regionCode: 'SA',
+              maxResultCount: 8,
+              ...(near ? { locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 50000 } } } : {}),
+            }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(`places ${r.status}`);
+          results = (d.places || [])
+            .filter((p) => p.location)
+            .map((p) => ({
+              name: (p.displayName && p.displayName.text) || '',
+              address: p.formattedAddress || '',
+              lat: p.location.latitude,
+              lng: p.location.longitude,
+            }));
+        } else if (tomtomOn()) {
+          results = await tomtomSearch(q, near, lat, lng);
+        } else {
+          results = await nominatimSearch(q);
+        }
+      } catch (e) {
+        // تعذّر المزوّد المدفوع (حصة أو مفتاح): نكمل بالبحث المجاني بدل الخطأ.
+        if (provider() === 'osm') throw e;
+        console.warn('maps search fallback to OSM:', e && e.message);
+        results = await nominatimSearch(q);
       }
       return res.json({ ok: true, results: remember(ck, results.filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng))) });
     } catch (e) {
@@ -159,47 +288,42 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
     if (!(Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) {
       return res.status(400).json({ error: 'Invalid point.', code: 'INVALID_INPUT' });
     }
-    const ck = `r|${googleOn()}|${lat.toFixed(4)},${lng.toFixed(4)}`;
+    const ck = `r|${provider()}|${lat.toFixed(4)},${lng.toFixed(4)}`;
     const hit = recall(ck, 7 * DAY);
     if (hit) return res.json({ ok: true, address: hit });
     try {
       let a = null;
-      if (googleOn()) {
-        const u = new URL('https://maps.googleapis.com/maps/api/geocode/json');
-        u.search = new URLSearchParams({ latlng: `${lat},${lng}`, language: 'ar', key: key() }).toString();
-        const r = await timed(u);
-        const d = await r.json().catch(() => ({}));
-        const top = (d.results || [])[0];
-        if (top) {
-          const comp = (type, short = false) => {
-            const c = (top.address_components || []).find((x) => (x.types || []).includes(type));
-            return c ? (short ? c.short_name : c.long_name) : '';
-          };
-          a = {
-            district: comp('sublocality') || comp('neighborhood') || comp('sublocality_level_1'),
-            city: comp('locality') || comp('administrative_area_level_2'),
-            region: comp('administrative_area_level_1'),
-            country: comp('country', true),
-            street: comp('route'),
-            formatted: top.formatted_address || '',
-          };
+      try {
+        if (googleOn()) {
+          const u = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+          u.search = new URLSearchParams({ latlng: `${lat},${lng}`, language: 'ar', key: key() }).toString();
+          const r = await timed(u);
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || (d.status && !['OK', 'ZERO_RESULTS'].includes(d.status))) throw new Error(`geocode ${r.status} ${d.status || ''}`);
+          const top = (d.results || [])[0];
+          if (top) {
+            const comp = (type, short = false) => {
+              const c = (top.address_components || []).find((x) => (x.types || []).includes(type));
+              return c ? (short ? c.short_name : c.long_name) : '';
+            };
+            a = {
+              district: comp('sublocality') || comp('neighborhood') || comp('sublocality_level_1'),
+              city: comp('locality') || comp('administrative_area_level_2'),
+              region: comp('administrative_area_level_1'),
+              country: comp('country', true),
+              street: comp('route'),
+              formatted: top.formatted_address || '',
+            };
+          }
+        } else if (tomtomOn()) {
+          a = await tomtomReverse(lat, lng);
+        } else {
+          a = await nominatimReverse(lat, lng);
         }
-      } else {
-        const u = new URL('https://nominatim.openstreetmap.org/reverse');
-        u.search = new URLSearchParams({ format: 'jsonv2', lat: String(lat), lon: String(lng), 'accept-language': 'ar', zoom: '18' }).toString();
-        const r = await timed(u, { headers: { 'User-Agent': UA } });
-        const d = await r.json().catch(() => ({}));
-        const ad = d.address || {};
-        if (d && d.display_name) {
-          a = {
-            district: ad.suburb || ad.neighbourhood || ad.quarter || ad.city_district || '',
-            city: ad.city || ad.town || ad.village || ad.county || '',
-            region: ad.state || ad.region || '',
-            country: String(ad.country_code || '').toUpperCase(),
-            street: ad.road || '',
-            formatted: d.display_name,
-          };
-        }
+      } catch (e) {
+        if (provider() === 'osm') throw e;
+        console.warn('maps reverse fallback to OSM:', e && e.message);
+        a = await nominatimReverse(lat, lng);
       }
       if (!a) return res.json({ ok: true, address: null });
       return res.json({ ok: true, address: remember(ck, a) });

@@ -18,9 +18,17 @@ const realFetch = global.fetch;
 const googleCalls = [];
 global.fetch = async (url, opts) => {
   const u = String(url);
-  if (!/googleapis\.com|nominatim/.test(u)) return realFetch(url, opts);
+  if (!/googleapis\.com|nominatim|api\.tomtom\.com/.test(u)) return realFetch(url, opts);
   googleCalls.push(u);
   const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  if (u.includes('api.tomtom.com/map/1/tile')) return new Response('png', { status: u.includes('key=BADKEY') ? 403 : 200 });
+  if (u.includes('api.tomtom.com/search/2/search/')) {
+    if (u.includes(encodeURIComponent('عطل'))) return new Response('{}', { status: 429 });
+    return json({ results: [{ poi: { name: 'حديقة الملك عبدالله' }, address: { freeformAddress: 'الملز، الرياض' }, position: { lat: 24.66, lon: 46.74 } }] });
+  }
+  if (u.includes('api.tomtom.com/search/2/reverseGeocode/')) {
+    return json({ addresses: [{ address: { municipalitySubdivision: 'الملز', municipality: 'الرياض', countrySubdivision: 'منطقة الرياض', countryCode: 'SA', streetName: 'شارع الجامعة', freeformAddress: 'شارع الجامعة، الملز، الرياض' } }] });
+  }
   if (u.includes('createSession')) return json({ session: `S-${JSON.parse(opts.body).mapType}`, expiry: String(Math.floor(Date.now() / 1000) + 14 * 86400) });
   if (u.includes('places:searchText')) {
     return json({ places: [{ displayName: { text: 'برج المملكة' }, formattedAddress: 'العليا، الرياض', location: { latitude: 24.711, longitude: 46.674 } }] });
@@ -103,6 +111,43 @@ test('maps: OpenStreetMap without a key, Google tiles, search and addresses with
   await call('PUT', '/api/admin/app-config', { mapsUseGoogle: true }, owner);
   assert.equal((await call('GET', '/api/maps/config')).data.provider, 'google');
   await call('PUT', '/api/admin/app-config', { mapsUseGoogle: false }, owner);
+  assert.equal((await call('GET', '/api/maps/config')).data.provider, 'osm');
+});
+
+test('maps: TomTom provider for individuals (tiles, satellite, search, addresses) and free fallback', async () => {
+  const owner = (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data.token;
+  const saved = await call('PUT', '/api/admin/keys', { values: { 'tomtom.apiKey': 'TTkeyTEST0000000000000000000000AB' } }, owner);
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  assert.equal((await call('PUT', '/api/admin/maps', { provider: 'mapbox' }, owner)).status, 400);
+  await call('PUT', '/api/admin/maps', { provider: 'tomtom' }, owner);
+  const c = (await call('GET', '/api/maps/config')).data;
+  assert.equal(c.provider, 'tomtom');
+  assert.match(c.tiles.roadmap, /^https:\/\/api\.tomtom\.com\/map\/1\/tile\/basic\/main\/\{z\}\/\{x\}\/\{y\}\.png\?key=TTkey/);
+  assert.match(c.tiles.satellite, /tile\/sat\/main/);
+  assert.match(c.tiles.satelliteOverlay, /tile\/hybrid\/main/);
+  assert.equal(c.maxZoom.satellite, 19);
+
+  const s = (await call('GET', '/api/maps/search?q=' + encodeURIComponent('حديقة') + '&lat=24.7&lng=46.7')).data;
+  assert.equal(s.results[0].name, 'حديقة الملك عبدالله');
+  assert.equal(s.results[0].lng, 46.74);
+  const r = (await call('GET', '/api/maps/reverse?lat=24.66&lng=46.74')).data;
+  assert.equal(r.address.district, 'الملز');
+  assert.equal(r.address.city, 'الرياض');
+  // تعطل TomTom (حصة منتهية): البحث يكمل بالمجاني بدل الخطأ.
+  const f = await call('GET', '/api/maps/search?q=' + encodeURIComponent('عطل'));
+  assert.equal(f.status, 200);
+
+  const st = (await call('GET', '/api/admin/maps', undefined, owner)).data;
+  assert.equal(st.choice, 'tomtom');
+  assert.equal(st.provider, 'tomtom');
+  assert.equal(st.tomtomOk, true);
+  assert.equal(st.hasTomTom, true);
+  // تلقائي: Google أولاً إذا مفعّلة، وإلا TomTom.
+  await call('PUT', '/api/admin/maps', { provider: 'auto' }, owner);
+  assert.equal((await call('GET', '/api/maps/config')).data.provider, 'tomtom');
+  await call('PUT', '/api/admin/maps', { provider: 'google' }, owner);
+  assert.equal((await call('GET', '/api/maps/config')).data.provider, 'google');
+  await call('PUT', '/api/admin/maps', { provider: 'osm' }, owner);
   assert.equal((await call('GET', '/api/maps/config')).data.provider, 'osm');
 });
 
