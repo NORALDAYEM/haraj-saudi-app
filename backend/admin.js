@@ -201,6 +201,8 @@ const DEFAULT_APP_CONFIG = {
   enableCosmeticStore: true,
   enableComments: true,
   enableReactions: true,
+  // صفحة الدفع تفتح مباشرة على إدخال البطاقة بدل تسجيل الدخول لـ PayPal.
+  paypalCardFirst: true,
   jobPostCostCoins: 0,
   jobExpiryDays: 30,
   maxJobsPerUser: 20,
@@ -1302,6 +1304,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       'enableAuctions', 'enableRentals', 'enablePayPal', 'enableShipping', 'requireKycToBid', 'maintenanceMode', 'passwordLogin',
       'kycEnabled', 'enableLiveTracking', 'notificationSound', 'listingsPaid', 'enableJobs', 'enableRides', 'enableParcels',
       'enablePokes', 'enableDirectChats', 'enableFriendRequests', 'enableIdStore', 'enableCosmeticStore', 'enableComments', 'enableReactions',
+      'paypalCardFirst',
     ]) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== 'boolean') {

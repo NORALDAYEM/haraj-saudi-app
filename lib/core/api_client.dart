@@ -36,6 +36,8 @@ class ApiErrorCodes {
   static const badResponse = 'BAD_RESPONSE';
   static const unauthorized = 'UNAUTHORIZED';
   static const alreadyCaptured = 'ALREADY_CAPTURED';
+  static const orderNotFound = 'ORDER_NOT_FOUND';
+  static const paymentDeclined = 'PAYMENT_DECLINED';
   static const orderNotApproved = 'ORDER_NOT_APPROVED';
   static const paypalNotConfigured = 'PAYPAL_NOT_CONFIGURED';
   static const invalidPackage = 'INVALID_PACKAGE';

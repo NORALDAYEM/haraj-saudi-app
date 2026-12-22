@@ -1283,6 +1283,7 @@ class HarajState extends ChangeNotifier {
       }
       pendingOrderId = orderId;
       pendingOrderCoins = (data['coins'] as num?)?.toInt() ?? coins;
+      startPaymentWatch();
       return data;
     } finally {
       paymentInProgress = false;
@@ -1333,7 +1334,105 @@ class HarajState extends ChangeNotifier {
   void clearPendingOrder({bool notify = true}) {
     pendingOrderId = null;
     pendingOrderCoins = null;
+    _payWatch?.cancel();
+    _payWatch = null;
     if (notify) notifyListeners();
+  }
+
+  // ───── متابعة الدفع تلقائياً: تظهر العملات فور نجاح الدفع دون الضغط على أي زر ─────
+  Timer? _payWatch;
+  DateTime? _payWatchStarted;
+  bool _checkingPayment = false;
+
+  void startPaymentWatch() {
+    _payWatch?.cancel();
+    _payWatchStarted = DateTime.now();
+    _payWatch = Timer.periodic(const Duration(seconds: 4), (_) => checkPendingPayment());
+  }
+
+  /// يتحقق من طلب الدفع المعلّق: عند النجاح تُضاف العملات وتظهر رسالة، وعند الفشل يظهر السبب.
+  /// [tryCapture] عند الرجوع للتطبيق: يطلب تأكيد الدفع إن لم يكن قد تأكد بعد.
+  Future<void> checkPendingPayment({bool tryCapture = false}) async {
+    final id = pendingOrderId;
+    if (id == null || paypalBackendUrl.isEmpty) {
+      _payWatch?.cancel();
+      return;
+    }
+    if (_payWatchStarted != null && DateTime.now().difference(_payWatchStarted!) > const Duration(minutes: 30)) {
+      _payWatch?.cancel();
+    }
+    if (_checkingPayment) return;
+    _checkingPayment = true;
+    try {
+      final d = await api.get('/api/paypal/order-status/${Uri.encodeComponent(id)}');
+      var status = d['status']?.toString() ?? '';
+      var coins = (d['coins'] as num?)?.toInt() ?? pendingOrderCoins ?? 0;
+      var reason = d['reason']?.toString() ?? '';
+      if (tryCapture && (status == 'CREATED' || status == 'APPROVED')) {
+        try {
+          final c = await api.post('/api/paypal/capture-order', {'orderId': id, 'userId': currentUserId});
+          if (c['status'] == 'COMPLETED') {
+            status = 'COMPLETED';
+            coins = (c['coins'] as num?)?.toInt() ?? coins;
+          }
+        } on ApiException catch (e) {
+          if (e.code == ApiErrorCodes.alreadyCaptured) {
+            status = 'COMPLETED';
+          } else if (e.code == ApiErrorCodes.paymentDeclined) {
+            status = 'DECLINED';
+            reason = e.message;
+          }
+          // لم يدفع المشتري بعد: نستمر في الانتظار بهدوء.
+        }
+      }
+      if (pendingOrderId != id) return;
+      if (status == 'COMPLETED') {
+        clearPendingOrder(notify: false);
+        totalPaypalOps++;
+        if (liveMode && canSyncWithServer) {
+          await refreshWallet();
+        } else {
+          goldCoins += coins;
+          final rec = usersDb[currentUserId];
+          if (rec != null) rec.walletCoins = goldCoins;
+        }
+        notifyListeners();
+        _showPaymentResult(true, 'أُضيفت $coins عملة إلى رصيدك.');
+      } else if (status == 'DECLINED' || status == 'CANCELLED') {
+        clearPendingOrder();
+        _showPaymentResult(false, reason.isNotEmpty ? reason : 'لم تتم عملية الدفع ولم يُخصم أي مبلغ.',
+            cancelled: status == 'CANCELLED');
+      }
+    } on ApiException catch (e) {
+      if (e.code == ApiErrorCodes.orderNotFound) clearPendingOrder();
+    } catch (_) {
+      // انقطاع مؤقت: المحاولة التالية بعد ثوانٍ.
+    } finally {
+      _checkingPayment = false;
+    }
+  }
+
+  void _showPaymentResult(bool ok, String message, {bool cancelled = false}) {
+    final ctx = appNavigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    showDialog<void>(
+      context: ctx,
+      builder: (d) {
+        final p = d.palette;
+        return AlertDialog(
+          icon: Icon(
+            ok ? Icons.check_circle_rounded : (cancelled ? Icons.info_rounded : Icons.error_rounded),
+            color: ok ? p.success : (cancelled ? p.gold : p.danger),
+            size: 54,
+          ),
+          title: Text(ok ? 'تم الدفع بنجاح' : (cancelled ? 'أُلغيت عملية الدفع' : 'لم تتم عملية الدفع'), textAlign: TextAlign.center),
+          content: Text(message, textAlign: TextAlign.center, style: const TextStyle(height: 1.6)),
+          actions: [
+            FilledButton(onPressed: () => Navigator.pop(d), child: Text(ok ? 'تم' : 'حسناً')),
+          ],
+        );
+      },
+    );
   }
 
   // ─────────────────── مزامنة الإعدادات ───────────────────
@@ -3461,6 +3560,10 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
     if (lifecycle == AppLifecycleState.paused ||
         lifecycle == AppLifecycleState.detached) {
       unawaited(state.saveNow());
+    }
+    // الرجوع من صفحة الدفع: تأكيد الطلب وإضافة العملات تلقائياً.
+    if (lifecycle == AppLifecycleState.resumed && state.pendingOrderId != null) {
+      unawaited(state.checkPendingPayment(tryCapture: true));
     }
   }
 
@@ -5873,36 +5976,28 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
     try {
       final res = await st.createPayPalOrder(coins, custom: custom);
       final uri = Uri.parse(res['approveUrl'].toString());
-      final launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      // صفحة PayPal تُفتح داخل التطبيق على إدخال البطاقة، وبعد الدفع يرجع المستخدم تلقائياً.
+      var launched = false;
+      try {
+        launched = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      } catch (_) {
+        launched = false;
+      }
+      if (!launched) launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!mounted) return;
       if (!launched) {
+        st.clearPendingOrder();
         showAppSnack(context, 'تعذر فتح صفحة PayPal. تأكد من وجود متصفح على الجهاز.',
             error: true);
         return;
       }
-      showAppSnack(
-          context, 'أكمل الدفع في PayPal ثم عد واضغط «تأكيد واستلام العملات»');
     } catch (e) {
       if (!mounted) return;
       showAppSnack(context, friendlyError(e), error: true);
     }
   }
 
-  Future<void> _confirmPayPalOrder() async {
-    final orderId = st.pendingOrderId;
-    if (orderId == null) return;
-    final expected = st.pendingOrderCoins ?? 0;
-    try {
-      final res = await st.capturePayPalOrder(orderId);
-      final coins = (res['coins'] as num?)?.toInt() ?? expected;
-      if (!mounted) return;
-      showAppSnack(context, 'تم تأكيد الدفع وإضافة $coins عملة إلى رصيدك');
-    } catch (e) {
-      if (!mounted) return;
-      showAppSnack(context, friendlyError(e), error: true);
-    }
-  }
+  Future<void> _confirmPayPalOrder() => st.checkPendingPayment(tryCapture: true);
 
   Future<void> _cancelPending() async {
     final ok = await showDialog<bool>(
@@ -5910,7 +6005,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
       builder: (ctx) => AlertDialog(
         title: const Text('إلغاء طلب الدفع'),
         content: const Text(
-            'إذا كنت قد دفعت فعلاً في PayPal فاضغط «تأكيد واستلام العملات» بدلاً من الإلغاء. هل تريد إلغاء الطلب المعلّق؟'),
+            'إذا كنت قد دفعت فعلاً فستُضاف العملات تلقائياً خلال لحظات، فلا تلغِ الطلب. هل تريد إلغاء طلب الدفع؟'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -5990,32 +6085,32 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.hourglass_top_rounded, color: p.gold),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: p.gold)),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'طلب دفع بانتظار التأكيد (${st.pendingOrderCoins ?? '—'} عملة)',
+                          'بانتظار إتمام الدفع (${st.pendingOrderCoins ?? '—'} عملة)',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  FilledButton.icon(
-                    onPressed: busy ? null : _confirmPayPalOrder,
-                    icon: busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.verified_rounded),
-                    label: Text(busy ? 'جاري التحقق...' : 'تأكيد واستلام العملات'),
-                  ),
-                  TextButton(
-                    onPressed: busy ? null : _cancelPending,
-                    child: const Text('إلغاء الطلب المعلّق'),
+                  const SizedBox(height: 6),
+                  Text('أكمل الدفع في صفحة PayPal، وستُضاف العملات تلقائياً فور نجاح العملية.',
+                      style: TextStyle(color: p.ink, fontSize: 12.5, height: 1.4)),
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: busy ? null : _confirmPayPalOrder,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('تحقق الآن'),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: busy ? null : _cancelPending,
+                        child: const Text('إلغاء الطلب'),
+                      ),
+                    ],
                   ),
                 ],
               ),

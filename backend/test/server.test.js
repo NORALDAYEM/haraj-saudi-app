@@ -16,6 +16,9 @@ process.env.PUBLIC_BASE_URL = 'https://example.test';
 
 const realFetch = global.fetch;
 let paypalCaptureResponse = null;
+let nextOrderId = 'ORDER123';
+let nextOrderLinks = null;
+let lastCreateBody = null;
 
 // محاكاة PayPal: أي طلب لـ api-m.sandbox.paypal.com يرجع ردوداً ثابتة
 global.fetch = async (url, options) => {
@@ -30,9 +33,10 @@ global.fetch = async (url, options) => {
     return json(200, { access_token: 'tok', expires_in: 3600 });
   }
   if (u.endsWith('/v2/checkout/orders')) {
+    lastCreateBody = JSON.parse(options.body);
     return json(201, {
-      id: 'ORDER123',
-      links: [{ rel: 'approve', href: 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER123' }],
+      id: nextOrderId,
+      links: nextOrderLinks || [{ rel: 'approve', href: `https://www.sandbox.paypal.com/checkoutnow?token=${nextOrderId}` }],
     });
   }
   if (u.includes('/capture')) {
@@ -187,6 +191,92 @@ test('full order flow: create, not approved, capture, duplicate', async () => {
   const again = await call('POST', '/api/paypal/capture-order', { orderId: 'ORDER123' }, APP);
   assert.equal(again.status, 409);
   assert.equal((await again.json()).code, 'ALREADY_CAPTURED');
+});
+
+test('card-first checkout and automatic crediting on return without pressing confirm', async () => {
+  nextOrderId = 'ORDER456';
+  nextOrderLinks = [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER456' }];
+  const created = await call('POST', '/api/paypal/create-order', { coins: 50, userId: 'u77' }, APP);
+  const order = await created.json();
+  assert.equal(created.status, 200, JSON.stringify(order));
+  assert.equal(order.approveUrl, 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER456');
+  // صفحة PayPal تفتح على إدخال البطاقة مباشرة.
+  assert.equal(lastCreateBody.payment_source.paypal.experience_context.landing_page, 'GUEST_CHECKOUT');
+  assert.equal(lastCreateBody.payment_source.paypal.experience_context.return_url, 'https://example.test/paypal/return');
+
+  let st = await (await call('GET', '/api/paypal/order-status/ORDER456', undefined, APP)).json();
+  assert.equal(st.status, 'CREATED');
+
+  paypalCaptureResponse = () =>
+    new Response(
+      JSON.stringify({
+        status: 'COMPLETED',
+        purchase_units: [
+          { payments: { captures: [{ id: 'CAP2', status: 'COMPLETED', custom_id: 'coins_50|user_u77', amount: { value: '5.00', currency_code: 'USD' } }] } },
+        ],
+      }),
+      { status: 201, headers: { 'Content-Type': 'application/json' } },
+    );
+  // بعد الدفع يعيد PayPal المشتري لصفحة العودة، فيُؤكَّد الطلب وتُضاف العملات فوراً.
+  const ret = await call('GET', '/paypal/return?token=ORDER456&PayerID=X');
+  const html = await ret.text();
+  assert.equal(ret.status, 200);
+  assert.ok(html.includes('تم الدفع بنجاح'), html);
+  st = await (await call('GET', '/api/paypal/order-status/ORDER456', undefined, APP)).json();
+  assert.equal(st.status, 'COMPLETED');
+  assert.equal(st.coins, 50);
+  // التطبيق إن طلب التأكيد لاحقاً لا تُضاف العملات مرتين.
+  const again = await call('POST', '/api/paypal/capture-order', { orderId: 'ORDER456' }, APP);
+  assert.equal(again.status, 409);
+  assert.equal((await call('GET', '/api/paypal/order-status/NOPE1', undefined, APP)).status, 404);
+  // على أندرويد: تحويل مباشر يفتح التطبيق.
+  const android = await realFetch(`${base}/paypal/result?token=ORDER456`, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14)' } });
+  assert.equal(android.status, 200);
+  const back = await realFetch(`${base}/paypal/return?token=ORDER456`, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14)' } });
+  assert.equal(back.status, 302);
+  assert.match(back.headers.get('location'), /^intent:\/\/paypal\/return\?status=success&token=ORDER456#Intent;scheme=harajsaudi;package=sa\.haraj\.haraj_saudi_app;/);
+  nextOrderId = 'ORDER123';
+  nextOrderLinks = null;
+});
+
+test('declined card shows the reason in Arabic; cancelled payments are reported', async () => {
+  nextOrderId = 'ORDER789';
+  await call('POST', '/api/paypal/create-order', { coins: 50, userId: 'u78' }, APP);
+  paypalCaptureResponse = () =>
+    new Response(
+      JSON.stringify({
+        status: 'COMPLETED',
+        purchase_units: [
+          {
+            payments: {
+              captures: [
+                { id: 'CAP3', status: 'DECLINED', processor_response: { response_code: '5120' }, amount: { value: '5.00', currency_code: 'USD' } },
+              ],
+            },
+          },
+        ],
+      }),
+      { status: 201, headers: { 'Content-Type': 'application/json' } },
+    );
+  const r = await call('POST', '/api/paypal/capture-order', { orderId: 'ORDER789' }, APP);
+  const d = await r.json();
+  assert.equal(r.status, 402);
+  assert.equal(d.code, 'PAYMENT_DECLINED');
+  assert.match(d.reason, /رصيد البطاقة غير كافٍ/);
+  const st = await (await call('GET', '/api/paypal/order-status/ORDER789', undefined, APP)).json();
+  assert.equal(st.status, 'DECLINED');
+  assert.match(st.reason, /غير كافٍ/);
+  const page = await (await call('GET', '/paypal/result?token=ORDER789&reason=<script>')).text();
+  assert.ok(page.includes('رصيد البطاقة غير كافٍ'));
+  assert.ok(!page.includes('<script>'));
+
+  nextOrderId = 'ORDER790';
+  await call('POST', '/api/paypal/create-order', { coins: 50, userId: 'u79' }, APP);
+  const cancel = await call('GET', '/paypal/cancel?token=ORDER790');
+  assert.ok((await cancel.text()).includes('أُلغيت عملية الدفع'));
+  const cs = await (await call('GET', '/api/paypal/order-status/ORDER790', undefined, APP)).json();
+  assert.equal(cs.status, 'CANCELLED');
+  nextOrderId = 'ORDER123';
 });
 
 test('malformed order id is rejected', async () => {
