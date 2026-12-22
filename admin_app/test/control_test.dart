@@ -10,7 +10,10 @@ import 'package:haraj_admin/main.dart';
 import 'package:haraj_admin/nav.dart';
 import 'package:haraj_admin/pages/control_center.dart';
 import 'package:haraj_admin/pages/control_content.dart';
+import 'package:haraj_admin/pages/admins.dart';
 import 'package:haraj_admin/pages/control_history.dart';
+import 'package:haraj_admin/pages/prices.dart';
+import 'package:haraj_admin/pages/settings.dart';
 import 'package:haraj_admin/sections.dart';
 import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
@@ -277,5 +280,101 @@ void main() {
     await _tapText(t, 'استعادة على أي حال');
     expect(calls.map((c) => c.body!['force']), [false, true]);
     expect(calls.last.path, '/api/admin/control/history/${((_fx['/api/admin/control/history'] as Map)['items'] as List).first['id']}/rollback');
+  });
+
+  test('every permission used by the tree is a known permission', () {
+    final all = <String>{};
+    void walk(AdminNode n) {
+      all.addAll(n.permissions);
+      n.children.forEach(walk);
+    }
+
+    adminTree.forEach(walk);
+    final me = _fx['/api/admin/me'] as Map<String, dynamic>;
+    final known = (me['permissionCatalog'] as Map).keys.toSet();
+    expect(all.where((p) => !p.startsWith('#')).toSet().difference(known), isEmpty);
+    final titles = adminSections.map((s) => s.title).toList();
+    expect(titles.toSet().length, titles.length, reason: 'لوحة الإشراف تقارن بالعنوان');
+  });
+
+  testWidgets('prices: only price options appear and only the changed one is sent', (t) async {
+    _server();
+    await _pump(t, PricesPage(session: _session()));
+    expect(find.text('الإعلانات والمزادات'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, 'هدية الترحيب');
+    await _settle(t);
+    await t.enterText(find.byType(TextFormField), '75');
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(calls.single.body!['changes'], {'appConfig.welcomeBonusCoins': 75});
+  });
+
+  testWidgets('packages: an empty price is an error and is never sent as zero', (t) async {
+    _server();
+    await _pump(t, PackagesPage(session: _session()));
+    await t.enterText(find.widgetWithText(TextField, 'السعر').first, '');
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    expect(calls, isEmpty);
+    expect(find.textContaining('اكتب سعراً صحيحاً'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('categories: a rename sends categories only', (t) async {
+    _server();
+    await _pump(t, CategoriesPage(session: _session()));
+    await t.enterText(find.widgetWithText(TextField, 'اسم القسم').first, 'أثاث منزلي');
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    expect(calls.single.path, '/api/admin/content');
+    expect(calls.single.body!.keys, ['categories']);
+    expect(((calls.single.body!['categories'] as List).first as Map)['name'], 'أثاث منزلي');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('geo: a failed load shows an error with retry, not an endless spinner', (t) async {
+    var fail = true;
+    _server();
+    final inner = AdminApi.testTransport!;
+    AdminApi.testTransport = (m, p, b) async => fail && p.startsWith('/api/admin/geo') ? (500, '{}') : inner(m, p, b);
+    await _pump(t, GeoPage(session: _session()));
+    expect(find.byType(ErrorView), findsOneWidget);
+    fail = false;
+    await _tapText(t, 'إعادة المحاولة');
+    expect(find.byType(ErrorView), findsNothing);
+    expect(find.byType(ExpansionTile), findsWidgets);
+  });
+
+  testWidgets('action button: a double tap runs the operation once', (t) async {
+    var runs = 0;
+    await _pump(t, ActionButton(label: 'منح', onPressed: () async {
+      runs++;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }));
+    await t.tap(find.text('منح'));
+    await t.tap(find.text('منح'));
+    await t.pump();
+    await t.tap(find.text('منح'), warnIfMissed: false);
+    await t.pump(const Duration(seconds: 2));
+    expect(runs, 1);
+  });
+
+  testWidgets('admins: editing sends only what changed', (t) async {
+    final admin = {
+      'username': 'fixture2', 'role': 'custom', 'active': true,
+      'permissions': ['listings.manage', 'reports.manage'], 'accessExpiresAt': null, 'limits': null, 'roleId': null,
+    };
+    _server(onRead: (p) => p == '/api/admin/admins' ? {..._fx[p] as Map<String, dynamic>, 'admins': [admin]} : null);
+    await _pump(t, AdminsPage(session: _session()));
+    await _tapText(t, 'fixture2');
+    await t.ensureVisible(find.text('الحساب مفعّل'));
+    await _tapText(t, 'الحساب مفعّل');
+    await t.ensureVisible(find.text('حفظ'));
+    await t.tap(find.text('حفظ'));
+    await _settle(t);
+    expect(calls.single.method, 'PATCH');
+    expect(calls.single.body, {'active': false});
+    await t.pump(const Duration(seconds: 6));
   });
 }
