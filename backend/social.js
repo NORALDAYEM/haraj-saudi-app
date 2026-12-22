@@ -681,9 +681,28 @@ function registerSocialRoutes(app, deps) {
         res.set('Cache-Control', 'private, no-store');
       }
       if (img.remote) {
-        // الملف في التخزين السحابي: نمرره للمستخدم مع دعم المقاطع (Range) للفيديو والصوت.
         const os = storage.objectStore();
         if (!os) return res.status(503).json({ error: 'Cloud storage is not configured.', code: 'STORAGE_UNAVAILABLE' });
+        // الاستدعاء المباشر: التطبيق يُحوَّل لرابط موقّع مؤقت فيحمّل الصورة أو الفيديو من التخزين
+        // السحابي مباشرة (أسرع، ويدعم المقاطع للفيديو). ?proxy=1 يعيد البث عبر السيرفر لمن لا يتبع التحويل.
+        // الملفات الخاصة (الهوية والمستندات) والطلبات التي تحمل مفتاح دخول تُبث عبر السيرفر دائماً،
+        // حتى لا يُرسل مفتاح الدخول للتخزين السحابي ولا يُكشف رابط ملف خاص.
+        const isPrivate = String(img.owner || '').startsWith('kyc:');
+        if (typeof os.presign === 'function' && req.query.proxy !== '1' && !isPrivate && !req.headers.authorization) {
+          try {
+            const url = await os.presign(img.key, {
+              expiresIn: 6 * 3600,
+              mime: img.mime,
+              cacheControl: 'public, max-age=31536000, immutable',
+            });
+            res.set('Cache-Control', 'public, max-age=3600');
+            res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+            return res.redirect(302, url);
+          } catch (e) {
+            console.warn('presign failed, streaming instead:', e && (e.name || e.message));
+          }
+        }
+        // البث عبر السيرفر مع دعم المقاطع (Range) للفيديو والصوت.
         const obj = await os.get(img.key, req.headers.range ? String(req.headers.range) : undefined);
         if (!obj) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
         res.set('Content-Type', img.mime);

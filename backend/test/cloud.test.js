@@ -93,3 +93,111 @@ test('cloud storage: new media go to the bucket and stream back with ranges', as
   assert.equal(health.mediaStorage, 'cloud');
   storage.setObjectStore(null);
 });
+
+function fakeBucket() {
+  const bucket = new Map();
+  return {
+    bucket,
+    provider: () => ({
+      name: 'e2:test2',
+      bucket: 'haraj-media-test',
+      autoBucket: true,
+      async put(key, body) {
+        bucket.set(key, Buffer.from(body));
+      },
+      async get(key) {
+        const b = bucket.get(key);
+        return b ? { body: b, contentLength: b.length } : null;
+      },
+      async getBuffer(key) {
+        return bucket.get(key) || null;
+      },
+      async del(key) {
+        bucket.delete(key);
+      },
+      async list(prefix) {
+        return [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((k) => ({ key: k, size: bucket.get(k).length, at: null }));
+      },
+      async presign(key, opts) {
+        return `https://cloud.example/${key}?exp=${opts.expiresIn}`;
+      },
+    }),
+  };
+}
+
+test('cloud storage: old local media move to the cloud, links keep working; backups and restore', async () => {
+  const owner = (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data.token;
+  // ملف قديم محفوظ محلياً قبل ربط السحابة.
+  storage.setObjectStore(null);
+  const sent = await call('POST', '/api/auth/otp/send', { phone: '+966554000002' });
+  const user = (await call('POST', '/api/auth/otp/verify', { phone: '+966554000002', code: sent.data.devCode, name: 'قديم' })).data;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(400, 9)]);
+  const up = await (
+    await fetch(`${base}/api/uploads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png', 'x-app-key': 'app-key', Authorization: `Bearer ${user.token}` },
+      body: png,
+    })
+  ).json();
+  assert.ok(fs.existsSync(path.join(tmpDir, 'images', `${up.id}.bin`)), 'stored locally first');
+  // بدون مفاتيح: النقل يُرفض بوضوح.
+  assert.equal((await call('POST', '/api/admin/storage/migrate', {}, owner)).data.code, 'STORAGE_NOT_CONFIGURED');
+
+  const fake = fakeBucket();
+  storage.setObjectStore(fake.provider);
+  let st = (await call('GET', '/api/admin/storage', undefined, owner)).data;
+  assert.equal(st.configured, true);
+  assert.equal(st.bucket, 'haraj-media-test');
+  assert.ok(st.counts.local >= 1);
+
+  assert.equal((await call('POST', '/api/admin/storage/migrate', {}, owner)).data.ok, true);
+  for (let i = 0; i < 50; i++) {
+    st = (await call('GET', '/api/admin/storage', undefined, owner)).data;
+    if (!st.migration.migrating) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.equal(st.counts.local, 0);
+  assert.ok(st.migration.moved >= 1);
+  assert.ok(fake.bucket.has(`media/${up.id}`), 'moved to the bucket');
+  assert.ok(!fs.existsSync(path.join(tmpDir, 'images', `${up.id}.bin`)), 'local copy removed after upload');
+  // الاستدعاء المباشر: تحويل لرابط موقّع من التخزين السحابي، والبث عبر السيرفر عند الطلب.
+  const direct = await fetch(`${base}/api/media/${up.id}`, { redirect: 'manual' });
+  assert.equal(direct.status, 302);
+  assert.equal(direct.headers.get('location'), `https://cloud.example/media/${up.id}?exp=21600`);
+  // طلب يحمل مفتاح دخول لا يُحوَّل (حتى لا يُرسل المفتاح للتخزين السحابي).
+  const withAuth = await fetch(`${base}/api/media/${up.id}`, { redirect: 'manual', headers: { Authorization: `Bearer ${user.token}` } });
+  assert.equal(withAuth.status, 200);
+  const img = await fetch(`${base}/api/media/${up.id}?proxy=1`);
+  assert.equal(img.status, 200);
+  assert.equal(Buffer.from(await img.arrayBuffer()).length, png.length);
+
+  // النسخ الاحتياطي.
+  const b = await call('POST', '/api/admin/storage/backup', {}, owner);
+  assert.equal(b.data.ok, true);
+  assert.ok(fake.bucket.has('backups/latest.json.gz'));
+  st = (await call('GET', '/api/admin/storage', undefined, owner)).data;
+  assert.equal(st.backups.length, 1);
+  const restored = await storage.readLatestBackup();
+  assert.ok(restored.users[user.userId], 'backup holds the users');
+
+  // مستخدم عادي لا يصل لإدارة التخزين.
+  assert.equal((await call('GET', '/api/admin/storage', undefined, user.token)).status, 401);
+  storage.setObjectStore(null);
+});
+
+test('cloud config: bucket is optional and the region comes from the endpoint', () => {
+  const { cloudConfig } = require('../cloud');
+  const keys = (m) => ({ get: (k) => m[k] || '' });
+  const base = { 'e2.endpoint': 's3.us-west-4.idrivee2.com', 'e2.accessKeyId': 'EXAMPLEKEY123456', 'e2.secretAccessKey': 'x'.repeat(30) };
+  const c = cloudConfig(keys(base));
+  assert.equal(c.endpoint, 'https://s3.us-west-4.idrivee2.com');
+  assert.equal(c.region, 'us-west-4');
+  assert.equal(c.autoBucket, true);
+  assert.match(c.bucket, /^haraj-media-[a-f0-9]{10}$/);
+  assert.equal(cloudConfig(keys(base)).bucket, c.bucket, 'stable name across restarts');
+  const named = cloudConfig(keys({ ...base, 'e2.bucket': 'my-bucket', 'e2.region': 'eu-central-1' }));
+  assert.equal(named.bucket, 'my-bucket');
+  assert.equal(named.autoBucket, false);
+  assert.equal(named.region, 'eu-central-1');
+  assert.equal(cloudConfig(keys({ 'e2.endpoint': 's3.us-west-4.idrivee2.com' })), null);
+});

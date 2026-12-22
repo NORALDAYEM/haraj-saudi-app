@@ -25,8 +25,8 @@ const KEY_DEFS = [
   { id: 'infobip.sender', group: 'sms', env: 'INFOBIP_SENDER', label: 'Infobip اسم المرسل', help: 'الاسم الظاهر للمستلم (حتى 11 حرفاً).', pattern: /^[A-Za-z0-9 ]{2,11}$/ },
 
   { id: 'e2.endpoint', group: 'storage', env: 'E2_ENDPOINT', label: 'Endpoint', help: 'من لوحة iDrive e2 ← Buckets ← اختر المنطقة، انسخ عنوان Endpoint مثل xxxx.idrivee2-12.com', pattern: /^(https:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(:\d+)?\/?$/i },
-  { id: 'e2.region', group: 'storage', env: 'E2_REGION', label: 'المنطقة (Region)', help: 'اختياري. اتركه فارغاً أو اكتب us-east-1 إن لم تعرفه، iDrive e2 يقبله.', pattern: /^[a-z0-9-]{2,40}$/i },
-  { id: 'e2.bucket', group: 'storage', env: 'E2_BUCKET', label: 'اسم الـ Bucket', help: 'أنشئ Bucket خاصاً (Private) باسم مثل haraj-media، واكتب الاسم هنا. الملفات تُعرض عبر السيرفر فلا يلزم جعله عاماً.', pattern: /^[a-z0-9][a-z0-9.-]{2,62}$/ },
+  { id: 'e2.region', group: 'storage', env: 'E2_REGION', label: 'المنطقة (Region)', help: 'مثل us-west-4. اختياري: يُستنتج من الـ Endpoint إذا كان مثل s3.us-west-4.idrivee2.com.', pattern: /^[a-z0-9-]{2,40}$/i },
+  { id: 'e2.bucket', group: 'storage', env: 'E2_BUCKET', label: 'اسم الـ Bucket (اختياري)', help: 'اتركه فارغاً وسيُنشئ السيرفر Bucket خاصاً تلقائياً، أو اكتب اسم Bucket خاص أنشأته في iDrive e2. الملفات تُعرض عبر السيرفر فلا يلزم جعله عاماً.', pattern: /^[a-z0-9][a-z0-9.-]{2,62}$/ },
   { id: 'e2.accessKeyId', group: 'storage', env: 'E2_ACCESS_KEY_ID', label: 'Access Key ID', help: 'من iDrive e2 ← Access Keys ← Create Access Key (صلاحية قراءة وكتابة على الـ Bucket).', pattern: /^[A-Za-z0-9]{10,128}$/ },
   { id: 'e2.secretAccessKey', group: 'storage', env: 'E2_SECRET_ACCESS_KEY', label: 'Secret Access Key', secret: true, help: 'يظهر مرة واحدة عند إنشاء المفتاح في iDrive e2. لا تشاركه مع أحد.', pattern: /^\S{20,128}$/ },
 
