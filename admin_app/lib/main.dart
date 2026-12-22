@@ -741,7 +741,7 @@ class _DeepSearchState extends State<_DeepSearch> {
 
   @override
   Widget build(BuildContext context) {
-    final list = widget.paths.where((p) => matchesArabic(p.map((n) => n.title).join(' '), _q)).toList();
+    final list = widget.paths.where((p) => matchesArabic(p.map((n) => '${n.title} ${n.hint ?? ''}').join(' '), _q)).toList();
     final options = [
       if (_q.isNotEmpty && widget.paths.any((p) => p.last.id == 'controlCenter'))
         for (final g in ControlCatalog.groups)

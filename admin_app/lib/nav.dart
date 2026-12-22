@@ -15,6 +15,7 @@ class AdminNode {
   /// «أيّ منها»: تظهر العقدة لمن يملك صلاحية واحدة على الأقل من القائمة (بديل عن permission).
   final List<String> anyOf;
   final Color? color;
+  /// كلمات إضافية للبحث الشامل (الأسماء القديمة والمرادفات).
   final String? hint;
   final Widget Function(AdminSession s)? page;
   final List<AdminNode> children;

@@ -16,12 +16,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _read(String name) => jsonDecode(File('test/fixtures/$name').readAsStringSync()) as Map<String, dynamic>;
 
-// بيانات مسارات التحكم الجديدة (بشكل العقد) تُدمج فوق البيانات المولّدة من السيرفر.
-final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('control_fixtures.json')};
+// ردود حقيقية مولّدة من السيرفر. ترتيب الشاشات وحده يدوي لأن كتالوجه يُبنى من كود تطبيق المستخدم.
+final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('layouts_fixtures.json')};
 
 Object? _fixtureFor(String path) {
   final p = path.split('?').first;
   if (_fx.containsKey(p)) return _fx[p];
+  if (p == '/api/admin/users/lookup') return _fx['/api/admin/users/lookup?q=055'];
   if (RegExp(r'^/api/admin/support/[^/]+$').hasMatch(p)) return _fx['/api/admin/support/:id'];
   if (RegExp(r'^/api/admin/users/[^/]+/profile$').hasMatch(p)) return _fx['/api/admin/users/:id/profile'];
   if (p.startsWith('/api/admin/geo/')) return _fx['/api/admin/geo/SA'];
