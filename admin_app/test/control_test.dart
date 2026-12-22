@@ -16,7 +16,8 @@ import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-final Map<String, dynamic> _fx = jsonDecode(File('test/fixtures/control_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
+Map<String, dynamic> _read(String name) => jsonDecode(File('test/fixtures/$name').readAsStringSync()) as Map<String, dynamic>;
+final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('layouts_fixtures.json')};
 
 class Call {
   final String method;
@@ -122,7 +123,7 @@ void main() {
     await _tapText(t, 'حفظ');
     expect(calls.single.method, 'PUT');
     expect(calls.single.path, '/api/admin/control');
-    expect(calls.single.body, {'baseRev': 7, 'changes': {'client.homePollSec': 90}, 'note': 'سبب'});
+    expect(calls.single.body, {'baseRev': (_fx['/api/admin/control'] as Map)['rev'], 'changes': {'client.homePollSec': 90}, 'note': 'سبب'});
     expect(find.text('تغيير واحد غير محفوظ'), findsNothing);
   });
 
@@ -263,7 +264,7 @@ void main() {
     await _settle(t);
     await _tapText(t, 'حفظ');
     await _tapText(t, 'حفظ');
-    expect(calls.single.body, {'changes': {'t1': null}});
+    expect(calls.single.body, {'changes': {((_fx['/api/admin/control/texts'] as Map)['items'] as List).firstWhere((x) => x['modified'] == true)['id']: null}});
   });
 
   testWidgets('history: rollback confirms, and a conflict offers forcing it', (t) async {
@@ -275,6 +276,6 @@ void main() {
     expect(find.text('تغيّرت القيم بعد هذا التعديل'), findsOneWidget);
     await _tapText(t, 'استعادة على أي حال');
     expect(calls.map((c) => c.body!['force']), [false, true]);
-    expect(calls.last.path, '/api/admin/control/history/h3/rollback');
+    expect(calls.last.path, '/api/admin/control/history/${((_fx['/api/admin/control/history'] as Map)['items'] as List).first['id']}/rollback');
   });
 }

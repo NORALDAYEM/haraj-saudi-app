@@ -6,10 +6,35 @@ import '../session.dart';
 import '../ui.dart';
 import 'control_schedule.dart' show scheduleDraft;
 
+/// قسم من صفحة إعدادات: مفاتيح مختارة من مركز التحكم مع شرح إضافي لكل منها.
+class ControlSection {
+  final String title;
+  final IconData icon;
+  final Map<String, String> keys;
+  const ControlSection(this.title, this.icon, this.keys);
+}
+
+/// يجمع الخيارات المختارة بترتيب الصفحة. ما لا تسمح به الصلاحية لا يعيده السيرفر فيختفي.
+List<ControlGroup> pickSections(List<ControlGroup> all, List<ControlSection> sections) {
+  final byKey = {for (final g in all) for (final f in g.fields) f.key: f};
+  return [
+    for (final s in sections)
+      if (s.keys.keys.any(byKey.containsKey))
+        ControlGroup(id: s.title, title: s.title, icon: s.icon, fields: [
+          for (final e in s.keys.entries)
+            if (byKey[e.key] != null) byKey[e.key]!.withHelp(e.value),
+        ]),
+  ];
+}
+
 /// مركز التحكم: كل خيارات التطبيق في صفحة واحدة، مولّدة من السيرفر.
 class ControlCenterPage extends StatefulWidget {
   final AdminSession session;
-  const ControlCenterPage({super.key, required this.session});
+
+  /// صفحة إعدادات متخصصة (الخصائص، الأسعار...): جزء من الخيارات بنفس السلوك. فارغة = كل الخيارات.
+  final List<ControlSection> sections;
+  final String intro;
+  const ControlCenterPage({super.key, required this.session, this.sections = const [], this.intro = ''});
 
   /// بحث مطلوب من «بحث في كل الأقسام» لفتح الخيار مباشرة.
   static final ValueNotifier<String> openQuery = ValueNotifier('');
@@ -32,8 +57,10 @@ class _ControlCenterPageState extends State<ControlCenterPage> {
   void initState() {
     super.initState();
     _draft.addListener(_refresh);
-    ControlCenterPage.openQuery.addListener(_applyQuery);
-    _applyQuery();
+    if (widget.sections.isEmpty) {
+      ControlCenterPage.openQuery.addListener(_applyQuery);
+      _applyQuery();
+    }
     _load();
   }
 
@@ -68,8 +95,9 @@ class _ControlCenterPageState extends State<ControlCenterPage> {
     try {
       final d = await widget.session.guard(() => widget.session.api.get('/api/admin/control'));
       if (!mounted) return false;
-      final groups = ControlGroup.listFrom(d);
-      ControlCatalog.groups = groups;
+      final all = ControlGroup.listFrom(d);
+      ControlCatalog.groups = all;
+      final groups = widget.sections.isEmpty ? all : pickSections(all, widget.sections);
       _draft.load(groups.expand((g) => g.fields));
       setState(() {
         _groups = groups;
@@ -88,6 +116,11 @@ class _ControlCenterPageState extends State<ControlCenterPage> {
     if (_busy) return;
     final note = await showChangeSummary(context, _draft.rows);
     if (note == null || !mounted) return;
+    if (_draft.changes['appConfig.maintenanceMode'] == true &&
+        !await confirm(context, 'تفعيل وضع الصيانة؟', 'سيتوقف التطبيق عن كل المستخدمين حتى تُطفئه.', ok: 'تفعيل الصيانة', danger: true)) {
+      return;
+    }
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       await widget.session.guard(() => widget.session.api.put('/api/admin/control', {'baseRev': _rev, 'changes': Map.of(_draft.changes), 'note': note}));
@@ -157,7 +190,16 @@ class _ControlCenterPageState extends State<ControlCenterPage> {
           ]),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text(_error!, style: const TextStyle(color: AdminColors.danger))),
-        Expanded(child: ControlGroupsView(draft: _draft, groups: groups, query: _search.text, modifiedOnly: _modifiedOnly)),
+        Expanded(
+          child: ControlGroupsView(
+            draft: _draft,
+            groups: groups,
+            query: _search.text,
+            modifiedOnly: _modifiedOnly,
+            expanded: widget.sections.isNotEmpty,
+            header: [if (widget.intro.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 8), child: Text(widget.intro, style: const TextStyle(color: AdminColors.muted, height: 1.6)))],
+          ),
+        ),
         SaveBar(
           count: _draft.count,
           errors: _draft.errors.length,

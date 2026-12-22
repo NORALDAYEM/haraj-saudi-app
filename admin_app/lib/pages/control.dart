@@ -2,244 +2,58 @@ import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'control_center.dart';
 
 // ─────────────────────────── تشغيل وإيقاف الخصائص ───────────────────────────
 
-/// تشغيل وإيقاف كل خاصية في تطبيق المستخدمين، مجمّعة حسب القسم، مع حدودها الرقمية.
+/// تشغيل وإيقاف كل خاصية في تطبيق المستخدمين، مجمّعة حسب القسم. هذا مكانها الوحيد خارج مركز التحكم.
 class FeaturesPage extends StatelessWidget {
   final AdminSession session;
   const FeaturesPage({super.key, required this.session});
 
   @override
-  Widget build(BuildContext context) {
-    return Loader(
-      session: session,
-      load: () => session.api.get('/api/admin/overview'),
-      builder: (context, d, reload) =>
-          _FeaturesView(key: ValueKey(d.hashCode), session: session, config: asMap(d['appConfig']), onSaved: reload),
-    );
-  }
+  Widget build(BuildContext context) => ControlCenterPage(
+        session: session,
+        sections: _features,
+        intro: 'شغّل أو أوقف أي خاصية في تطبيق المستخدمين. الخيار المتوقف يختفي من التطبيق ويرفضه السيرفر.',
+      );
 }
 
-class _Flag {
-  final String key;
-  final String label;
-  final String hint;
-  final IconData icon;
-  const _Flag(this.key, this.label, this.hint, this.icon);
-}
-
-class _Num {
-  final String key;
-  final String label;
-  final int min;
-  final int max;
-  const _Num(this.key, this.label, this.min, this.max);
-}
-
-const _groups = <String, List<_Flag>>{
-  'السوق والإعلانات': [
-    _Flag('enableAuctions', 'المزادات', 'إظهار المزادات والمزايدة', Icons.gavel_rounded),
-    _Flag('enableRentals', 'الإيجار والحجز', 'إعلانات الإيجار اليومي والشهري', Icons.key_rounded),
-    _Flag('listingsPaid', 'نشر الإعلانات بالعملات', 'إيقافه يجعل النشر مجانياً', Icons.paid_rounded),
-    _Flag('enableComments', 'التعليقات على الإعلانات', 'إيقافه يمنع إضافة تعليقات جديدة', Icons.mode_comment_rounded),
-    _Flag('enableReactions', 'التفاعلات (الوجوه التعبيرية)', 'على الإعلانات والتعليقات', Icons.emoji_emotions_rounded),
-  ],
-  'المشاوير والتوصيل': [
-    _Flag('enableShipping', 'طلب السيارات عموماً', 'المفتاح الرئيسي لكل خدمات النقل', Icons.local_shipping_rounded),
-    _Flag('enableRides', 'توصيل مشوار (أسلوب أوبر)', 'اقتصادي ومريح وعائلي', Icons.local_taxi_rounded),
-    _Flag('enableParcels', 'توصيل الطرود', 'بالصور والإفصاح وكودي الاستلام والتسليم', Icons.inventory_2_rounded),
-    _Flag('enableLiveTracking', 'مشاركة الموقع المباشر', 'خيار للمستخدمين في حسابهم', Icons.my_location_rounded),
-    _Flag('mapsUseGoogle', 'السماح بخرائط Google', 'عند وجود مفتاحها (اختيار المزوّد من «الخرائط والمواقع»)', Icons.map_rounded),
-  ],
-  'التواصل الاجتماعي': [
-    _Flag('enableFriendRequests', 'طلبات الصداقة', 'الإضافة والقبول', Icons.person_add_alt_1_rounded),
-    _Flag('enableDirectChats', 'المراسلة الخاصة بين الأصدقاء', 'بدون إعلان', Icons.chat_rounded),
-    _Flag('enablePokes', 'النكز', 'تنبيه لطيف بين المستخدمين', Icons.waving_hand_rounded),
-    _Flag('notificationSound', 'نغمة حراج للإشعارات', 'بدلاً من نغمة الجوال الافتراضية', Icons.music_note_rounded),
-  ],
-  'المتاجر والوظائف': [
-    _Flag('enableCosmeticStore', 'متجر زينة البروفايل', 'الإطارات والأسماء والعلامات والغلاف', Icons.auto_awesome_rounded),
-    _Flag('enableIdStore', 'متجر الأرقام المميزة (ID)', 'شراء الأرقام المميزة', Icons.tag_rounded),
-    _Flag('enableJobs', 'قسم الوظائف', 'نشر الوظائف والتقديم عليها', Icons.work_rounded),
-    _Flag('enableCandidates', 'ابحث عن موظف (المرشحون)', 'السير الذاتية العامة ودعوة المرشحين', Icons.person_search_rounded),
-    _Flag('enablePayPal', 'شحن العملات عبر PayPal', 'شراء الباقات', Icons.account_balance_wallet_rounded),
-    _Flag('paypalCardFirst', 'الدفع بالبطاقة مباشرة', 'صفحة PayPal تفتح على إدخال الفيزا بدل تسجيل الدخول', Icons.credit_card_rounded),
-  ],
-  'الحساب والأمان': [
-    _Flag('passwordLogin', 'الدخول بكلمة المرور', 'بعد أول تحقق برسالة SMS', Icons.password_rounded),
-    _Flag('kycEnabled', 'توثيق الهوية', 'العلامة الزرقاء', Icons.verified_user_rounded),
-    _Flag('requireKycToBid', 'اشتراط التوثيق للمزايدة', 'المزايدة للموثقين فقط', Icons.shield_rounded),
-    _Flag('maintenanceMode', 'وضع الصيانة', 'يوقف التطبيق مؤقتاً للمستخدمين', Icons.construction_rounded),
-  ],
-};
-
-const _numbers = <_Num>[
-  _Num('jobPostCostCoins', 'سعر نشر وظيفة (عملة، 0 = مجاني)', 0, 100000),
-  _Num('jobExpiryDays', 'مدة ظهور الوظيفة (يوم)', 1, 365),
-  _Num('maxJobsPerUser', 'أقصى عدد وظائف نشطة للمستخدم', 1, 500),
-  _Num('maxCvsPerUser', 'أقصى عدد سير ذاتية محفوظة للمستخدم', 1, 20),
-  _Num('rideSearchTimeoutSec', 'مهلة البحث عن كابتن قبل التنبيه (ثانية)', 30, 1800),
+const _features = [
+  ControlSection('السوق والإعلانات', Icons.storefront_rounded, {
+    'appConfig.enableAuctions': 'إظهار المزادات والمزايدة',
+    'appConfig.enableRentals': 'إعلانات الإيجار اليومي والشهري',
+    'appConfig.enableComments': 'إيقافه يمنع إضافة تعليقات جديدة',
+    'appConfig.enableReactions': 'على الإعلانات والتعليقات',
+  }),
+  ControlSection('المشاوير والتوصيل', Icons.local_taxi_rounded, {
+    'appConfig.enableShipping': 'المفتاح الرئيسي لكل خدمات النقل',
+    'appConfig.enableRides': 'اقتصادي ومريح وعائلي',
+    'appConfig.enableParcels': 'بالصور والإفصاح وكودي الاستلام والتسليم',
+    'appConfig.enableLiveTracking': 'خيار للمستخدمين في حسابهم',
+    'appConfig.mapsUseGoogle': 'عند وجود مفتاحها (اختيار المزوّد من «الخرائط والمواقع»)',
+  }),
+  ControlSection('التواصل الاجتماعي', Icons.forum_rounded, {
+    'appConfig.enableFriendRequests': 'الإضافة والقبول',
+    'appConfig.enableDirectChats': 'بدون إعلان',
+    'appConfig.enablePokes': 'تنبيه لطيف بين المستخدمين',
+    'appConfig.notificationSound': 'بدلاً من نغمة الجوال الافتراضية',
+  }),
+  ControlSection('المتاجر والوظائف', Icons.shopping_bag_rounded, {
+    'appConfig.enableCosmeticStore': 'الإطارات والأسماء والعلامات والغلاف',
+    'appConfig.enableIdStore': 'شراء الأرقام المميزة',
+    'appConfig.enableJobs': 'نشر الوظائف والتقديم عليها',
+    'appConfig.enableCandidates': 'السير الذاتية العامة ودعوة المرشحين',
+    'appConfig.enablePayPal': 'شراء الباقات',
+    'appConfig.paypalCardFirst': 'صفحة PayPal تفتح على إدخال الفيزا بدل تسجيل الدخول',
+  }),
+  ControlSection('الحساب والأمان', Icons.lock_rounded, {
+    'appConfig.passwordLogin': 'بعد أول تحقق برسالة SMS',
+    'appConfig.kycEnabled': 'العلامة الزرقاء',
+    'appConfig.requireKycToBid': 'المزايدة للموثقين فقط',
+  }),
+  ControlSection('إيقاف التطبيق مؤقتاً', Icons.construction_rounded, {'appConfig.maintenanceMode': 'يوقف التطبيق عن المستخدمين حتى تُطفئه.'}),
 ];
-
-class _FeaturesView extends StatefulWidget {
-  final AdminSession session;
-  final Map<String, dynamic> config;
-  final VoidCallback onSaved;
-  const _FeaturesView({super.key, required this.session, required this.config, required this.onSaved});
-
-  @override
-  State<_FeaturesView> createState() => _FeaturesViewState();
-}
-
-class _FeaturesViewState extends State<_FeaturesView> {
-  late final Map<String, bool> _flags = {
-    for (final g in _groups.values)
-      for (final f in g) f.key: widget.config[f.key] is bool ? widget.config[f.key] as bool : f.key != 'maintenanceMode' && f.key != 'requireKycToBid',
-  };
-  late final Map<String, TextEditingController> _nums = {
-    for (final n in _numbers) n.key: TextEditingController(text: '${widget.config[n.key] ?? ''}'),
-  };
-  final _q = TextEditingController();
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    for (final c in _nums.values) {
-      c.dispose();
-    }
-    _q.dispose();
-    super.dispose();
-  }
-
-  Map<String, dynamic> get _changes {
-    final out = <String, dynamic>{};
-    for (final e in _flags.entries) {
-      final before = widget.config[e.key];
-      if (before != e.value) out[e.key] = e.value;
-    }
-    for (final n in _numbers) {
-      final v = int.tryParse(_nums[n.key]!.text.trim());
-      if (v != null && v != widget.config[n.key]) out[n.key] = v;
-    }
-    return out;
-  }
-
-  Future<void> _save() async {
-    for (final n in _numbers) {
-      final v = int.tryParse(_nums[n.key]!.text.trim());
-      if (v == null || v < n.min || v > n.max) {
-        showMsg(context, '${n.label}: من ${n.min} إلى ${n.max}', error: true);
-        return;
-      }
-    }
-    final body = _changes;
-    if (body.isEmpty) {
-      showMsg(context, 'لا توجد تغييرات');
-      return;
-    }
-    if (body['maintenanceMode'] == true &&
-        !await confirm(context, 'تفعيل وضع الصيانة؟', 'سيتوقف التطبيق عن المستخدمين حتى تُطفئه.', danger: true)) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _saving = true);
-    final ok = await runAction(context, widget.session, () => widget.session.api.put('/api/admin/app-config', body),
-        success: 'تم الحفظ وتطبيق التغييرات على تطبيق المستخدمين');
-    if (mounted) setState(() => _saving = false);
-    if (ok) widget.onSaved();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final q = _q.text.trim();
-    final pending = _changes.length;
-    return Stack(
-      children: [
-        ListView(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 100),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: const LinearGradient(colors: [Color(0xFF065F46), Color(0xFF10B981)]),
-              ),
-              child: const Row(children: [
-                Icon(Icons.toggle_on_rounded, color: Colors.white, size: 34),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text('شغّل أو أوقف أي خاصية في تطبيق المستخدمين. الخيار المتوقف يختفي من التطبيق ويرفضه السيرفر.',
-                      style: TextStyle(color: Colors.white, height: 1.5, fontWeight: FontWeight.w700)),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _q,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث عن خاصية'),
-            ),
-            for (final g in _groups.entries) ...[
-              if (g.value.any((f) => q.isEmpty || f.label.contains(q) || f.hint.contains(q))) ...[
-                SectionHeader(g.key),
-                Card(
-                  child: Column(children: [
-                    for (final f in g.value)
-                      if (q.isEmpty || f.label.contains(q) || f.hint.contains(q))
-                        SwitchListTile(
-                          secondary: Icon(f.icon, color: _flags[f.key]! ? AdminColors.primary : AdminColors.muted),
-                          title: Text(f.label, style: const TextStyle(fontWeight: FontWeight.w800)),
-                          subtitle: Text(f.hint),
-                          value: _flags[f.key]!,
-                          onChanged: (v) => setState(() => _flags[f.key] = v),
-                        ),
-                  ]),
-                ),
-              ],
-            ],
-            if (q.isEmpty || _numbers.any((n) => n.label.contains(q))) ...[
-              const SectionHeader('الحدود والأسعار'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(children: [
-                    for (final n in _numbers)
-                      if (q.isEmpty || n.label.contains(q))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: TextField(
-                            controller: _nums[n.key],
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(labelText: n.label, helperText: 'من ${n.min} إلى ${n.max}'),
-                          ),
-                        ),
-                  ]),
-                ),
-              ),
-            ],
-          ],
-        ),
-        Positioned(
-          left: 14,
-          right: 14,
-          bottom: 14,
-          child: SafeArea(
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-              onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.save_rounded),
-              label: Text(pending == 0 ? 'حفظ' : 'حفظ $pending تغيير'),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 // ─────────────────────────── الرسائل المنبثقة ───────────────────────────
 

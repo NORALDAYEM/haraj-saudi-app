@@ -119,6 +119,15 @@ class ControlField {
         hasDefault: j.containsKey('default'),
       );
 
+  /// نفس الخيار بشرح أوضح إن لم يرسل السيرفر شرحاً.
+  ControlField withHelp(String text) => help.isNotEmpty || text.isEmpty ? this : copy(help: text);
+
+  ControlField copy({String? help, Object? value, bool setValue = false}) => ControlField(
+        key: key, label: label, help: help ?? this.help, type: type, defaultValue: defaultValue, value: setValue ? value : this.value,
+        min: min, max: max, unit: unit, options: options, sensitive: sensitive, hasDefault: hasDefault, //
+        modified: setValue ? hasDefault && !sameValue(value, defaultValue) : modified,
+      );
+
   bool get isNumber => type == 'int' || type == 'number';
 
   /// القيمة كما يفهمها المستخدم.
@@ -764,77 +773,75 @@ class _UnsavedScopeState extends State<UnsavedScope> {
   Widget build(BuildContext context) => PopScope(canPop: widget.count == 0, onPopInvokedWithResult: _onPop, child: widget.child);
 }
 
-/// صفحة نموذج كاملة: مسودة + مجموعات + شريط حفظ + حارس خروج. [onSave] يرسل المتغير فقط.
-class DraftForm extends StatefulWidget {
-  final List<ControlGroup> groups;
-  final Future<bool> Function(Map<String, Object?> changes) onSave;
-  final List<Widget> header;
-  final List<Widget> footer;
-  const DraftForm({super.key, required this.groups, required this.onSave, this.header = const [], this.footer = const []});
+// ─────────────────────────── نماذج بمسودة ───────────────────────────
+
+/// نموذج يعود لقيمه المحفوظة عند «تجاهل»: يُعاد بناؤه بمفتاح جديد.
+class Resettable extends StatefulWidget {
+  final Widget Function(Key key, VoidCallback reset) builder;
+  const Resettable({super.key, required this.builder});
 
   @override
-  State<DraftForm> createState() => _DraftFormState();
+  State<Resettable> createState() => _ResettableState();
 }
 
-class _DraftFormState extends State<DraftForm> {
-  final draft = ControlDraft();
-  bool _busy = false;
+class _ResettableState extends State<Resettable> {
+  int _epoch = 0;
+
+  @override
+  Widget build(BuildContext context) => widget.builder(ValueKey(_epoch), () => setState(() => _epoch++));
+}
+
+/// سلوك مشترك للنماذج: مقارنة القيم الحالية بالمحفوظة وإرسال الأجزاء المتغيرة فقط.
+mixin DraftState<T extends StatefulWidget> on State<T> {
+  /// القيم الحالية كما تُرسل للسيرفر.
+  Map<String, dynamic> body();
+  Map<String, String> _saved = const {};
+  bool busy = false;
 
   @override
   void initState() {
     super.initState();
-    draft
-      ..load(widget.groups.expand((g) => g.fields))
-      ..addListener(_changed);
+    _saved = _encoded();
   }
 
-  @override
-  void didUpdateWidget(DraftForm old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.groups, widget.groups)) {
-      final before = [for (final f in draft.fields.values) (f.key, f.value)];
-      final now = [for (final f in widget.groups.expand((g) => g.fields)) (f.key, f.value)];
-      if ('$before' != '$now') draft.load(widget.groups.expand((g) => g.fields));
-    }
+  Map<String, String> _encoded() => {for (final e in body().entries) e.key: jsonEncode(e.value)};
+
+  Map<String, dynamic> get changed => {
+        for (final e in body().entries)
+          if (_saved[e.key] != jsonEncode(e.value)) e.key: e.value,
+      };
+
+  void touch() {
+    if (mounted) setState(() {});
   }
 
-  @override
-  void dispose() {
-    draft.dispose();
-    super.dispose();
+  Future<bool> sendDraft(AdminSession session, Future<void> Function(Map<String, dynamic> changed) send, {String success = 'تم الحفظ'}) async {
+    if (busy) return false;
+    setState(() => busy = true);
+    final now = _encoded();
+    final ok = await runAction(context, session, () => send(changed), success: success);
+    if (!mounted) return ok;
+    setState(() {
+      busy = false;
+      if (ok) _saved = now;
+    });
+    return ok;
   }
+}
 
-  void _changed() => setState(() {});
-
-  Future<void> _save() async {
-    if (_busy) return;
-    if (await showChangeSummary(context, draft.rows, withNote: false) == null || !mounted) return;
-    setState(() => _busy = true);
-    final sent = Map.of(draft.changes);
-    final ok = await widget.onSave(sent);
-    if (!mounted) return;
-    if (ok) {
-      // القيم المرسلة صارت محفوظة حتى قبل وصول التحديث.
-      draft.load([for (final f in draft.fields.values) sent.containsKey(f.key) ? _withValue(f, sent[f.key]) : f]);
-    }
-    setState(() => _busy = false);
+/// مفاتيح مركبة «أ.ب» ← كائنات متداخلة، لإرسال الحقول المتغيرة فقط داخل كل عنصر.
+Map<String, dynamic> nestKeys(Map<String, dynamic> flat) {
+  final out = <String, dynamic>{};
+  for (final e in flat.entries) {
+    final i = e.key.indexOf('.');
+    (out.putIfAbsent(e.key.substring(0, i), () => <String, dynamic>{}) as Map)[e.key.substring(i + 1)] = e.value;
   }
+  return out;
+}
 
-  ControlField _withValue(ControlField f, Object? v) => ControlField(
-        key: f.key, label: f.label, help: f.help, type: f.type, defaultValue: f.defaultValue, value: v, min: f.min, max: f.max,
-        unit: f.unit, options: f.options, sensitive: f.sensitive, hasDefault: f.hasDefault, //
-        modified: f.hasDefault && !sameValue(v, f.defaultValue),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    return UnsavedScope(
-      count: draft.count,
-      onDiscard: draft.discard,
-      child: Column(children: [
-        Expanded(child: ControlGroupsView(draft: draft, groups: widget.groups, header: widget.header, footer: widget.footer, expanded: true)),
-        SaveBar(count: draft.count, errors: draft.errors.length, busy: _busy, onDiscard: draft.discard, onSave: _save),
-      ]),
-    );
-  }
+/// رقم من حقل نصي: يعيد null إن كان فارغاً أو غير صالح أو خارج المدى (لا يتحول إلى صفر أبداً).
+num? readNum(String text, {num min = 0, num max = double.infinity, bool whole = false}) {
+  final v = num.tryParse(toLatinDigits(text.trim()));
+  if (v == null || !v.isFinite || v < min || v > max || (whole && v != v.roundToDouble())) return null;
+  return whole ? v.toInt() : v;
 }
