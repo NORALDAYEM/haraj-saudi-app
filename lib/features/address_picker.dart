@@ -2,6 +2,7 @@ import '../core/ui_text.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
 
 import '../main.dart';
+import 'shared/uia_widgets.dart';
 
 /// عنوان مختار من القوائم: الدولة، المنطقة، المدينة، الحي.
 class PickedAddress {
@@ -44,11 +45,8 @@ class PickedAddress {
 /// نافذة اختيار العنوان بقوائم منسدلة متدرجة حسب الدولة.
 Future<PickedAddress?> showAddressPicker(BuildContext context, HarajState st,
     {String title = 'اختيار العنوان', String region = '', String city = '', String district = ''}) {
-  return showModalBottomSheet<PickedAddress>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
+  return showUiaSheet<PickedAddress>(
+    context,
     builder: (_) => _AddressSheet(st: st, title: title, region: region, city: city, district: district),
   );
 }
@@ -84,7 +82,7 @@ class AddressField extends StatelessWidget {
       child: InputDecorator(
         decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon), suffixIcon: const Icon(Icons.arrow_drop_down_rounded)),
         child: Text(text.isEmpty ? 'اختر من القائمة' : text,
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text.isEmpty ? p.muted : p.ink, fontWeight: FontWeight.w600)),
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong.copyWith(color: text.isEmpty ? p.muted : null)),
       ),
     );
   }
@@ -104,6 +102,7 @@ class _AddressSheetState extends State<_AddressSheet> {
   late Country _country = widget.st.country;
   Map<String, Map<String, List<String>>> _geo = const {};
   bool _loading = false;
+  String? _error;
   String _region = '';
   String _city = '';
   String _district = '';
@@ -126,7 +125,10 @@ class _AddressSheetState extends State<_AddressSheet> {
       _fixSelection();
       return;
     }
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final data = await widget.st.api.get('/api/geo?country=$cc');
       final raw = data['regions'];
@@ -141,12 +143,17 @@ class _AddressSheetState extends State<_AddressSheet> {
       };
       if (!mounted || cc != _country.iso) return;
       setState(() => _geo = next);
-    } catch (_) {
-      if (mounted) setState(() => _geo = const {});
+    } catch (e) {
+      if (!mounted || cc != _country.iso) return;
+      setState(() {
+        _geo = const {};
+        _error = friendlyError(e);
+      });
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && cc == _country.iso) setState(() => _loading = false);
     }
-    _fixSelection();
+    // بعد خطأ الاتصال يبقى ما اختاره المستخدم حتى تنجح إعادة المحاولة.
+    if (_error == null) _fixSelection();
   }
 
   void _fixSelection() {
@@ -164,11 +171,8 @@ class _AddressSheetState extends State<_AddressSheet> {
   }
 
   Future<void> _pickCountry() async {
-    final c = await showModalBottomSheet<Country>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
+    final c = await showUiaSheet<Country>(
+      context,
       builder: (ctx) => _CountryList(selected: _country),
     );
     if (c == null || c.iso == _country.iso) return;
@@ -200,15 +204,9 @@ class _AddressSheetState extends State<_AddressSheet> {
     final cities = _region.isEmpty ? <String>[] : (_geo[_region]?.keys.toList() ?? <String>[]);
     final districts = _region.isEmpty || _city.isEmpty ? <String>[] : (_geo[_region]?[_city] ?? <String>[]);
     final picked = PickedAddress(country: _country, region: _region, city: _city, district: _district);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.title, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
-            const SizedBox(height: 12),
+    return SheetBody(
+      title: widget.title,
+      children: [
             InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: _pickCountry,
@@ -216,23 +214,21 @@ class _AddressSheetState extends State<_AddressSheet> {
                 decoration: const InputDecoration(labelText: 'الدولة', prefixIcon: Icon(Icons.public_rounded)),
                 child: Row(
                   children: [
-                    Text(_country.flag, style: const TextStyle(fontSize: 20)),
+                    Text(_country.flag, style: context.txTitle),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(_country.nameAr, style: const TextStyle(fontWeight: FontWeight.w700))),
+                    Expanded(child: Text(_country.nameAr, style: context.txStrong)),
                     const Icon(Icons.arrow_drop_down_rounded),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             if (_loading)
               const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+            else if (_error != null)
+              InfoNote(Icons.cloud_off_rounded, _error!, color: p.danger, trailing: TextButton(onPressed: _loadGeo, child: const Text('إعادة المحاولة')))
             else if (regions.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text('لا توجد مناطق مسجلة لهذه الدولة بعد، حدد المكان على الخريطة.',
-                    style: TextStyle(color: p.muted)),
-              )
+              const InfoNote(Icons.map_rounded, 'لا توجد مناطق مسجلة لهذه الدولة بعد، حدد المكان على الخريطة.')
             else ...[
               _dropdown('المنطقة', Icons.map_rounded, _region, regions, (v) {
                 setState(() {
@@ -241,42 +237,21 @@ class _AddressSheetState extends State<_AddressSheet> {
                   _district = '';
                 });
               }),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               _dropdown('المدينة', Icons.location_city_rounded, _city, cities, (v) {
                 setState(() {
                   _city = v;
                   _district = '';
                 });
               }),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               _dropdown('الحي', Icons.holiday_village_rounded, _district, districts, (v) => setState(() => _district = v)),
             ],
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: p.primary.withValues(alpha: 0.06),
-                border: Border.all(color: p.primary.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.place_rounded, color: p.primary),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(picked.label, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink))),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-              onPressed: () => Navigator.pop(context, picked),
-              icon: const Icon(Icons.check_rounded),
-              label: const Text('اعتماد العنوان'),
-            ),
-          ],
-        ),
-      ),
+            InfoNote(Icons.place_rounded, picked.label),
+            const SizedBox(height: 16),
+            BusyButton(onPressed: () => Navigator.pop(context, picked), icon: Icons.check_rounded, label: 'اعتماد العنوان'),
+      ],
     );
   }
 }
@@ -297,8 +272,8 @@ class _CountryListState extends State<_CountryList> {
     final popular = [for (final iso in Countries.popularIsos) Countries.byIso(iso)];
     final rest = Countries.all.where((c) => !Countries.popularIsos.contains(c.iso)).toList();
     final list = [...popular, ...rest].where((c) => c.matches(_q)).toList();
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.75,
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         children: [
           Padding(
@@ -310,12 +285,14 @@ class _CountryListState extends State<_CountryList> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
+            child: list.isEmpty
+                ? const StateView.empty(Icons.search_off_rounded, 'لا توجد دولة بهذا الاسم')
+                : ListView.builder(
               itemCount: list.length,
               itemBuilder: (_, i) {
                 final c = list[i];
                 return ListTile(
-                  leading: Text(c.flag, style: const TextStyle(fontSize: 22)),
+                  leading: Text(c.flag, style: context.txTitle),
                   title: Text(c.nameAr),
                   trailing: c.iso == widget.selected.iso ? const Icon(Icons.check_rounded) : null,
                   onTap: () => Navigator.pop(context, c),
