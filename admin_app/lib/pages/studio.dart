@@ -355,14 +355,17 @@ class _StudioState extends State<_Studio> {
     final key = f['key'].toString();
     final dirty = _draft.containsKey(key);
     final changed = _changedFromDefault(f);
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+    // Material بدل لون الحاوية: مفاتيح التشغيل والقوائم داخل البطاقة تظهر لمستها بشكل صحيح.
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Material(
+      color: AdminColors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        color: AdminColors.surface,
-        border: Border.all(color: _focusKey == key ? AdminColors.gold : (dirty ? AdminColors.info : AdminColors.border)),
+        side: BorderSide(color: _focusKey == key ? AdminColors.gold : (dirty ? AdminColors.info : AdminColors.border)),
       ),
+      child: Padding(
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -396,6 +399,8 @@ class _StudioState extends State<_Studio> {
             ),
           _editor(f),
         ],
+      ),
+      ),
       ),
     );
   }
