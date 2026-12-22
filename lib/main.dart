@@ -15,6 +15,7 @@ import 'core/device_info.dart';
 import 'core/live_tracker.dart';
 import 'core/local_notify.dart';
 import 'core/startup_permissions.dart';
+import 'features/experience/experience.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -39,6 +40,7 @@ import 'features/ui_kit.dart';
 import 'features/user_profile_page.dart';
 import 'features/coin_store_page.dart';
 import 'features/profile_page.dart';
+import 'features/support_hub_page.dart' show SupportHubPage;
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
 
@@ -76,7 +78,8 @@ Future<void> main() async {
   await store.init();
   final state = HarajState();
   await state.attachStore(store);
-  await LocalNotify.instance.init();
+  // إذن الإشعارات يُطلب من شاشة الأذونات المخصصة (أو بالطريقة الافتراضية إن لم تُضبط).
+  await LocalNotify.instance.init(requestPermission: false);
   LocalNotify.instance.onTap = (_) {
     final nav = appNavigatorKey.currentState;
     if (nav != null && state.isLoggedIn) {
@@ -1528,6 +1531,12 @@ class HarajState extends ChangeNotifier {
   int minBuild = 0;
   String updateUrl = '';
   String updateMessage = '';
+  String updateTitle = '';
+  String releaseNotes = '';
+  String latestVersionName = '';
+  /// الخلفيات الحية (موسيقى/فيديو/تأثيرات) وأذونات الجهاز من الإدارة.
+  Map<String, dynamic> ambienceCfg = const {};
+  Map<String, dynamic> appPermissionsCfg = const {};
   /// نسخة قديمة أقل من المسموح: يجب التحديث للمتابعة.
   bool get updateRequired => appBuild > 0 && minBuild > 0 && appBuild < minBuild;
   /// يوجد تحديث أحدث (اختياري).
@@ -1706,6 +1715,8 @@ class HarajState extends ChangeNotifier {
   void applyRemoteConfig(Map<String, dynamic> data, {bool notify = true, bool preview = false}) {
     if (!preview) lastRemoteConfig = data;
     if (data.containsKey('messages')) AppMessages.apply(data['messages']);
+    if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
+    if (data['appPermissions'] is Map) appPermissionsCfg = Map<String, dynamic>.from(data['appPermissions'] as Map);
     final cfg = data['appConfig'];
     if (cfg is Map) {
       bool flag(String key, bool current) {
@@ -1757,6 +1768,9 @@ class HarajState extends ChangeNotifier {
       minBuild = intOf('minBuild', minBuild);
       updateUrl = _httpsOrEmpty(cfg['updateUrl']);
       updateMessage = cfg['updateMessage']?.toString() ?? '';
+      updateTitle = cfg['updateTitle']?.toString() ?? '';
+      releaseNotes = cfg['releaseNotes']?.toString() ?? '';
+      latestVersionName = cfg['latestVersionName']?.toString() ?? '';
       announcement = cfg['announcement']?.toString() ?? '';
     }
 
@@ -3621,6 +3635,36 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // الإشعارات المنبثقة (للمسجلين والزوار) بعد تحميل الإعدادات.
+    PopupCenter.openScreen = _openScreen;
+    Future.delayed(const Duration(seconds: 4), () => PopupCenter.instance.check(state, force: true));
+  }
+
+  /// فتح شاشة من زر في إشعار منبثق.
+  void _openScreen(String screen) {
+    final nav = appNavigatorKey.currentState;
+    if (nav == null) return;
+    final st = state;
+    Widget? page;
+    switch (screen) {
+      case 'jobs':
+        page = JobsPage(st);
+      case 'coins':
+        page = CoinStorePage(st);
+      case 'store':
+        page = CosmeticStorePage(st);
+      case 'notifications':
+        if (!st.isGuest) page = NotificationsPage(st);
+      case 'support':
+        page = SupportHubPage(st);
+      default:
+        page = null;
+    }
+    if (page != null) {
+      nav.push(stateRoute(st, () => page!));
+    } else {
+      nav.popUntil((r) => r.isFirst);
+    }
   }
 
   @override
@@ -3640,6 +3684,9 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
     if (lifecycle == AppLifecycleState.resumed && state.pendingOrderId != null) {
       unawaited(state.checkPendingPayment(tryCapture: true));
     }
+    // الإشعارات المنبثقة الجديدة عند الرجوع للتطبيق، والموسيقى تتوقف في الخلفية.
+    if (lifecycle == AppLifecycleState.resumed) unawaited(PopupCenter.instance.check(state));
+    AmbienceMusic.instance.lifecycle(lifecycle);
   }
 
   @override
@@ -3879,7 +3926,8 @@ class _MainShellState extends State<MainShell> {
         await Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
         if (!mounted) return;
       }
-      requestStartupPermissions(context);
+      // أذونات الجهاز بالأسلوب المحدد من الإدارة (أو الطلب الافتراضي إن لم تُضبط).
+      await PermissionsFlow.run(context, st, fallback: () => requestStartupPermissions(context));
     });
     // تحديث اختياري متاح: تنبيه مرة واحدة لكل إصدار جديد.
     widget.st.addListener(_maybeOfferUpdate);
@@ -3905,8 +3953,22 @@ class _MainShellState extends State<MainShell> {
         context: context,
         builder: (ctx) => AlertDialog(
           icon: Icon(Icons.system_update_rounded, color: ctx.palette.primary, size: 40),
-          title: const Text('تحديث جديد متاح'),
-          content: Text(st.updateMessage.isNotEmpty ? st.updateMessage : 'نسخة أحدث من التطبيق متاحة بتحسينات وإصلاحات.'),
+          title: Text(st.updateTitle.isNotEmpty ? st.updateTitle : 'تحديث جديد متاح${st.latestVersionName.isNotEmpty ? ' (${st.latestVersionName})' : ''}'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(st.updateMessage.isNotEmpty ? st.updateMessage : 'نسخة أحدث من التطبيق متاحة بتحسينات وإصلاحات.'),
+              if (st.releaseNotes.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                const Text('الجديد في هذا الإصدار:', style: TextStyle(fontWeight: FontWeight.w800)),
+                for (final line in st.releaseNotes.split('\n'))
+                  if (line.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('• ${line.trim().replaceFirst(RegExp(r'^[•\-\*]\s*'), '')}'),
+                    ),
+              ],
+            ]),
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لاحقاً')),
             FilledButton.icon(
@@ -4482,7 +4544,9 @@ class HomePage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AmbienceStage(st: st, screen: 'home', videoTarget: 'home', child: _buildHome(context));
+
+  Widget _buildHome(BuildContext context) {
     final items = st.filtered;
     Future<void> refresh() async {
       if (st.liveMode) {

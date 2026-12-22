@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'storage.dart' show pickMedia;
 
 // ─────────────────────────── إعدادات التطبيق ───────────────────────────
 
@@ -1482,28 +1482,10 @@ class _SmsIntegrationCardState extends State<_SmsIntegrationCard> {
 }
 
 
-/// يختار صورة من الجوال ويرفعها للسيرفر ويعيد رابطها الداخلي (صورة فعلية محفوظة).
-Future<String?> pickAndUploadAdminImage(BuildContext context, AdminSession session, {bool square = false}) async {
-  try {
-    final f = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: square ? 512 : 1600,
-      maxHeight: square ? 512 : 1600,
-      imageQuality: 88,
-    );
-    if (f == null) return null;
-    final bytes = await f.readAsBytes();
-    final type = bytes.length > 3 && bytes[0] == 0x89
-        ? 'image/png'
-        : bytes.length > 11 && bytes[8] == 0x57
-            ? 'image/webp'
-            : 'image/jpeg';
-    final data = await session.guard(() => session.api.postBytes('/api/admin/uploads', bytes, type));
-    return data['url']?.toString();
-  } catch (e) {
-    if (context.mounted) showMsg(context, adminError(e), error: true);
-    return null;
-  }
+/// يفتح المخازن: اختيار صورة محفوظة أو رفع جديدة من الجوال، ويعيد رابطها الداخلي.
+/// (كل مكان في تطبيق الإدارة يحتاج صورة يمر من هنا، فتظهر المخازن دائماً.)
+Future<String?> pickAndUploadAdminImage(BuildContext context, AdminSession session, {bool square = false}) {
+  return pickMedia(context, session, kind: 'image', square: square);
 }
 
 /// حقل صورة: رفع من الجوال فقط (بدون روابط)، مع معاينة.

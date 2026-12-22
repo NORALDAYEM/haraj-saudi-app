@@ -313,10 +313,28 @@ function resetKeys(current, defaults, keys) {
 }
 
 /** المخطط مع القيم الأساسية لكل خانة (لزر «إعادة الضبط» والمعاينة). */
+// أقسام فرعية داخل كل مجموعة (المستوى الثالث في استوديو التصميم).
+const SECTIONS = {
+  brand: [['الاسم والشعار', ['appName', 'tagline', 'logoUrl']], ['الألوان الأساسية', ['defaultPreset', 'primaryColor', 'accentColor']], ['الوضع والثيم', ['defaultMode', 'allowUserThemeChange']]],
+  colors: [['النصوص', ['colorOverrides.ink', 'colorOverrides.muted']], ['الخلفيات والبطاقات', ['colorOverrides.surface', 'colorOverrides.card', 'colorOverrides.inputFill', 'colorOverrides.border']], ['ألوان الحالات', ['colorOverrides.gold', 'colorOverrides.danger', 'colorOverrides.success', 'colorOverrides.verifiedBlue']]],
+  surfaces: [['التطبيق', ['surfaces.appBackground', 'surfaces.topBar', 'surfaces.bottomNav']], ['الرئيسية', ['surfaces.homeHeader', 'surfaces.homeCategories']], ['الملف والدخول', ['surfaces.profileHeader', 'surfaces.loginBackground']]],
+  shape: [['الأزرار', ['buttonStyle', 'buttonRadius']], ['البطاقات والخط', ['cardRadius', 'fontScale']], ['الزجاج والتمويه', ['glassOpacity', 'blurSigma']]],
+  nav: [['الأبعاد', ['navBarHeight', 'navIconSize', 'addButtonSize']], ['الألوان', ['navColorful']]],
+  home: [['التخطيط', ['homePinnedTop', 'homeGap', 'homeSideMargin', 'topBarHeight']], ['البحث', ['homeSearchPadding', 'homeSearchRadius']], ['البنر', ['bannerHeight', 'bannerRadius', 'bannerOpacity']], ['الأقسام', ['categoryIconSize', 'categorySpacing', 'categoryPanelPadding', 'categoryPanelRadius']]],
+  listingCards: [['الشكل والأبعاد', ['listingImageHeight', 'listingCardRadius', 'listingCardSpacing', 'listingTitleSize']], ['المعلومات الظاهرة', ['listingShowSeller', 'listingShowStats', 'listingShowDistance']]],
+  profile: [['الغلاف والصورة', ['profileCoverHeight', 'profileAvatarRadius', 'profileStatsScale']], ['مربعات الخيارات', ['profileTileStyle', 'profileTileAspect', 'profileTileColumns', 'profileTileImages']]],
+  login: [['الخلفية', ['loginImageUrl', 'backgroundStyle', 'backgroundImageUrl']], ['الخطوط والألوان', ['loginFieldFontSize', 'loginLabelFontSize', 'loginFontWeight', 'loginFieldTextColor', 'loginLabelColor']], ['الخانات والأزرار', ['loginFieldRadius', 'loginFieldHeight', 'loginButtonHeight', 'loginButtonColor', 'loginTabsWidth']], ['البطاقة', ['loginCardOpacity', 'loginCardBorderColor']]],
+};
+function sectionOf(groupId, key) {
+  const hit = (SECTIONS[groupId] || []).find(([, keys]) => keys.includes(key));
+  return hit ? hit[0] : 'أخرى';
+}
+
 function schemaWithDefaults(defaults) {
   return SCHEMA.map((g) => ({
     ...g,
-    fields: g.fields.map((x) => ({ ...x, default: getPath(defaults, x.key) ?? null })),
+    sections: (SECTIONS[g.id] || []).map(([title]) => title),
+    fields: g.fields.map((x) => ({ ...x, section: sectionOf(g.id, x.key), default: getPath(defaults, x.key) ?? null })),
   }));
 }
 

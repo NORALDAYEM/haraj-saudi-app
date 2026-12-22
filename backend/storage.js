@@ -187,6 +187,84 @@ async function getImage(id) {
   return { mime: meta.mime, data: fs.readFileSync(bin), owner: meta.owner };
 }
 
+/** قائمة الملفات (للمخازن في الإدارة): الأحدث أولاً، مع تصفية بالمالك. */
+async function listMedia({ limit = 60, offset = 0, ownerPrefix = '', excludePrefixes = [] } = {}) {
+  limit = Math.max(1, Math.min(200, Number(limit) || 60));
+  offset = Math.max(0, Number(offset) || 0);
+  const okOwner = (o) => (!ownerPrefix || String(o).startsWith(ownerPrefix)) && !excludePrefixes.some((p) => String(o).startsWith(p));
+  if (pool) {
+    const params = [];
+    const where = [];
+    if (ownerPrefix) {
+      params.push(`${ownerPrefix}%`);
+      where.push(`owner LIKE $${params.length}`);
+    }
+    for (const p of excludePrefixes) {
+      params.push(`${p}%`);
+      where.push(`owner NOT LIKE $${params.length}`);
+    }
+    const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const total = (await pool.query(`SELECT COUNT(*)::int AS n FROM app_images ${w}`, params)).rows[0].n;
+    params.push(limit, offset);
+    const r = await pool.query(
+      `SELECT id, owner, mime, remote, octet_length(data)::int AS bytes, created_at FROM app_images ${w}
+        ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+    return {
+      total,
+      items: r.rows.map((x) => ({ id: x.id, owner: x.owner, mime: x.mime, cloud: Boolean(x.remote), bytes: x.bytes || null, createdAt: x.created_at })),
+    };
+  }
+  const dir = imagesPath();
+  if (!fs.existsSync(dir)) return { total: 0, items: [] };
+  const all = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const full = path.join(dir, f);
+      const meta = JSON.parse(fs.readFileSync(full, 'utf8'));
+      if (!okOwner(meta.owner)) continue;
+      const bin = full.replace(/\.json$/, '.bin');
+      all.push({
+        id: f.replace(/\.json$/, ''),
+        owner: meta.owner,
+        mime: meta.mime,
+        cloud: Boolean(meta.remote),
+        bytes: fs.existsSync(bin) ? fs.statSync(bin).size : null,
+        createdAt: fs.statSync(full).mtime.toISOString(),
+      });
+    } catch (_) {}
+  }
+  all.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return { total: all.length, items: all.slice(offset, offset + limit) };
+}
+
+/** حذف ملف نهائياً من القاعدة/القرص ومن التخزين السحابي. */
+async function deleteMedia(id) {
+  if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return false;
+  const os = objectStore();
+  let found = false;
+  if (pool) {
+    const r = await pool.query('DELETE FROM app_images WHERE id = $1 RETURNING remote', [id]);
+    found = r.rows.length > 0;
+    if (found && r.rows[0].remote && os) await os.del(mediaKey(id)).catch(() => {});
+    return found;
+  }
+  const dir = imagesPath();
+  const meta = path.join(dir, `${id}.json`);
+  if (fs.existsSync(meta)) {
+    found = true;
+    try {
+      const m = JSON.parse(fs.readFileSync(meta, 'utf8'));
+      if (m.remote && os) await os.del(mediaKey(id)).catch(() => {});
+    } catch (_) {}
+    fs.rmSync(meta, { force: true });
+    fs.rmSync(path.join(dir, `${id}.bin`), { force: true });
+  }
+  return found;
+}
+
 // ─────────────────────────── النقل إلى السحابة ───────────────────────────
 
 /** عدد الملفات المحفوظة محلياً (في القاعدة أو القرص) وعدد ما في السحابة. */
@@ -315,6 +393,8 @@ async function readLatestBackup() {
 }
 
 module.exports = {
+  listMedia,
+  deleteMedia,
   mediaCounts,
   migrateToCloud,
   backupToCloud,

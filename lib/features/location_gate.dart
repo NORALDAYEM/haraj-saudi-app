@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import 'experience/experience.dart' show PermissionsFlow;
 
 /// يفرض تحديد موقع المستخدم قبل إكمال عملية (نشر إعلان، طلب شراء، طلب شحن).
 /// يعيد الموقع المؤكد، أو null إذا ألغى المستخدم.
@@ -9,7 +10,10 @@ Future<GeoPoint?> requireLocation(
   BuildContext context,
   HarajState st, {
   required String reason,
-}) {
+}) async {
+  // شرح إذن الموقع قبل الطلب إن ضبطته الإدارة «قبل الاستخدام».
+  if (!await PermissionsFlow.rationale(context, st, 'location')) return null;
+  if (!context.mounted) return null;
   return showModalBottomSheet<GeoPoint>(
     context: context,
     isScrollControlled: true,

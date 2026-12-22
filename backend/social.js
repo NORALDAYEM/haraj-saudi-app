@@ -12,7 +12,7 @@ const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras, ids } = deps;
-  const { requireUser, optionalUser, notify, adminWithPerm, spend, ledgerFor, requirePerm, audit } = adminApi;
+  const { requireUser, optionalUser, notify, adminWithPerm, resolveAdmin, spend, ledgerFor, requirePerm, audit } = adminApi;
 
   function refund(userId, coins, reason) {
     store.grants.push({
@@ -103,7 +103,7 @@ function registerSocialRoutes(app, deps) {
 
   // قائمة المستخدمين الذين يشاركون مواقعهم الآن (للإدارة).
   app.get('/api/admin/live-locations', (req, res) => {
-    const viewer = adminWithPerm(req, 'users.view');
+    const viewer = adminWithPerm(req, 'users.location');
     if (!viewer) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
     const now = Date.now();
     const list = Object.values(store.users)
@@ -628,7 +628,10 @@ function registerSocialRoutes(app, deps) {
   app.post(
     '/api/admin/uploads',
     (req, res, next) => {
-      const a = adminWithPerm(req, 'appearance.edit') || adminWithPerm(req, 'content.edit');
+      // صور المظهر تحتاج صلاحية؛ صورة بروفايل المسؤول (purpose=avatar) متاحة لأي مسؤول.
+      const a = req.query.purpose === 'avatar'
+        ? resolveAdmin(req)
+        : adminWithPerm(req, 'appearance.edit') || adminWithPerm(req, 'content.edit');
       if (!a) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
       req.adminUser = a;
       next();

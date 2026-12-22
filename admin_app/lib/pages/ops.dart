@@ -102,11 +102,12 @@ class _KeysPageState extends State<KeysPage> {
     'server': Icons.dns_rounded,
     'storage': Icons.cloud_rounded,
     'maps': Icons.map_rounded,
+    'build': Icons.rocket_launch_rounded,
   };
 
   bool _testing = false;
 
-  final _cloudKey = GlobalKey<_CloudPanelState>();
+  final _cloudKey = GlobalKey<CloudPanelState>();
 
   Future<void> _testStorage() async {
     setState(() => _testing = true);
@@ -118,9 +119,10 @@ class _KeysPageState extends State<KeysPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (!(widget.session.profile?.isOwner ?? false)) {
-      return const EmptyView('صفحة المفاتيح للمالك فقط', icon: Icons.lock_rounded);
+    if (!widget.session.can('keys.view') && !widget.session.can('keys.manage')) {
+      return const EmptyView('لا تملك صلاحية عرض المفاتيح', icon: Icons.lock_rounded);
     }
+    final canManage = widget.session.can('keys.manage');
     return Loader(
       key: _key,
       session: widget.session,
@@ -176,7 +178,7 @@ class _KeysPageState extends State<KeysPage> {
                                 style: TextStyle(color: AdminColors.muted, fontSize: 12),
                               ),
                               const SizedBox(height: 10),
-                              _CloudPanel(key: _cloudKey, session: widget.session),
+                              CloudPanel(key: _cloudKey, session: widget.session),
                             ],
                           ],
                         ),
@@ -193,9 +195,9 @@ class _KeysPageState extends State<KeysPage> {
                 child: SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _saving ? null : () => _save(all),
-                    icon: const Icon(Icons.save_rounded),
-                    label: Text(_saving ? 'جاري الحفظ...' : 'حفظ المفاتيح'),
+                    onPressed: _saving || !canManage ? null : () => _save(all),
+                    icon: Icon(canManage ? Icons.save_rounded : Icons.lock_rounded),
+                    label: Text(!canManage ? 'عرض فقط — لا تملك صلاحية تعديل المفاتيح' : _saving ? 'جاري الحفظ...' : 'حفظ المفاتيح'),
                   ),
                 ),
               ),
@@ -1162,15 +1164,15 @@ class _UiTextsPageState extends State<UiTextsPage> {
 
 
 /// حالة التخزين السحابي: عدد الملفات محلياً وفي السحابة، نقل القديمة، والنسخ الاحتياطي.
-class _CloudPanel extends StatefulWidget {
+class CloudPanel extends StatefulWidget {
   final AdminSession session;
-  const _CloudPanel({super.key, required this.session});
+  const CloudPanel({super.key, required this.session});
 
   @override
-  State<_CloudPanel> createState() => _CloudPanelState();
+  State<CloudPanel> createState() => CloudPanelState();
 }
 
-class _CloudPanelState extends State<_CloudPanel> {
+class CloudPanelState extends State<CloudPanel> {
   Map<String, dynamic>? _d;
   String? _error;
   Timer? _poll;

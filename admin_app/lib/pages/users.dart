@@ -7,6 +7,7 @@ import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'admins.dart' show PermissionGroupsEditor;
+import 'storage.dart' show MediaField;
 
 class UsersPage extends StatefulWidget {
   final AdminSession session;
@@ -275,6 +276,17 @@ class _UserSheetState extends State<UserSheet> {
                 if (banned) Pill('محظور: ${u['bannedReason'] ?? ''}', color: AdminColors.danger),
               ],
             ),
+            if (s.can('users.edit') || s.can('users.phoneEdit')) ...[
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: () async {
+                  final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => UserEditPage(session: s, userId: '$_id')));
+                  if (changed == true && context.mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Icons.manage_accounts_rounded),
+                label: const Text('تعديل كل بيانات المستخدم'),
+              ),
+            ],
             const SectionHeader('الجهاز والموقع'),
             _DeviceCard(user: u),
             if (s.can('admins.manage')) ...[
@@ -707,6 +719,189 @@ class NameRequestsPage extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+
+/// تعديل كل بيانات المستخدم: الاسم، الجنس، الدولة، المدينة، النبذة، الصور، العمل، الخصوصية، ورقم الجوال.
+class UserEditPage extends StatefulWidget {
+  final AdminSession session;
+  final String userId;
+  const UserEditPage({super.key, required this.session, required this.userId});
+
+  @override
+  State<UserEditPage> createState() => _UserEditPageState();
+}
+
+class _UserEditPageState extends State<UserEditPage> {
+  Map<String, dynamic>? _u;
+  bool _canEdit = false;
+  bool _canPhone = false;
+  bool _busy = false;
+  String? _error;
+  final _c = <String, TextEditingController>{};
+  String _gender = '';
+  String _country = 'SA';
+  String _avatar = '';
+  String _cover = '';
+  bool _hideOnline = false;
+  final _phone = TextEditingController();
+
+  TextEditingController _t(String k) => _c.putIfAbsent(k, () => TextEditingController());
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/users/${widget.userId}/profile'));
+      final u = asMap(d['user']);
+      final det = asMap(u['details']);
+      setState(() {
+        _u = u;
+        _canEdit = d['canEdit'] == true;
+        _canPhone = d['canEditPhone'] == true;
+        _t('name').text = '${u['name'] ?? ''}';
+        _t('bio').text = '${u['bio'] ?? ''}';
+        _t('city').text = '${u['city'] ?? ''}';
+        for (final k in const ['occupation', 'workplace', 'specialty', 'region', 'district']) {
+          _t(k).text = '${det[k] ?? ''}';
+        }
+        _gender = '${u['gender'] ?? ''}';
+        _country = '${u['country'] ?? 'SA'}';
+        _avatar = '${u['avatarUrl'] ?? ''}';
+        _cover = '${u['coverUrl'] ?? ''}';
+        _hideOnline = u['hideOnline'] == true;
+        _phone.text = '${u['phone'] ?? ''}';
+      });
+    } catch (e) {
+      setState(() => _error = adminError(e));
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final ok = await runAction(
+      context,
+      widget.session,
+      () => widget.session.api.patch('/api/admin/users/${widget.userId}/profile', {
+        'name': _t('name').text.trim(),
+        'gender': _gender,
+        'country': _country,
+        'bio': _t('bio').text.trim(),
+        'city': _t('city').text.trim(),
+        'avatarUrl': _avatar,
+        'coverUrl': _cover,
+        'hideOnline': _hideOnline,
+        'details': {for (final k in const ['occupation', 'workplace', 'specialty', 'region', 'district']) k: _t(k).text.trim(), 'city': _t('city').text.trim()},
+      }),
+      success: 'تم حفظ بيانات المستخدم',
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) Navigator.pop(context, true);
+  }
+
+  Future<void> _savePhone() async {
+    final p = _phone.text.trim();
+    if (p.isEmpty) return;
+    if (!await confirm(context, 'تغيير رقم الجوال؟', 'سيدخل المستخدم بالرقم الجديد $p ويبقى حسابه وبياناته كما هي. يُطلب تأكيد كلمة مرورك.')) return;
+    if (!mounted) return;
+    await runAction(context, widget.session, () => widget.session.api.patch('/api/admin/users/${widget.userId}/phone', {'phone': p, 'country': _country}), success: 'تم تغيير رقم الجوال');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = _u;
+    return Scaffold(
+      appBar: AppBar(title: Text(u == null ? 'تعديل المستخدم' : 'تعديل: ${u['name'] ?? ''}')),
+      bottomNavigationBar: u == null || !_canEdit
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                child: FilledButton.icon(onPressed: _busy ? null : _save, icon: const Icon(Icons.save_rounded), label: const Text('حفظ كل التعديلات')),
+              ),
+            ),
+      body: u == null
+          ? Center(child: _error != null ? Text(_error!, style: const TextStyle(color: AdminColors.danger)) : const CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
+              children: [
+                if (_canEdit) ...[
+                  SectionCard(title: 'البيانات الأساسية', icon: Icons.person_rounded, children: [
+                    TextField(controller: _t('name'), maxLength: 40, decoration: const InputDecoration(labelText: 'الاسم (يُعتمد مباشرة)')),
+                    const Text('الجنس', style: TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'male', label: Text('ذكر'), icon: Icon(Icons.male_rounded)),
+                        ButtonSegment(value: 'female', label: Text('أنثى'), icon: Icon(Icons.female_rounded)),
+                        ButtonSegment(value: '', label: Text('غير محدد')),
+                      ],
+                      selected: {_gender},
+                      onSelectionChanged: (v) => setState(() => _gender = v.first),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _countryNames.containsKey(_country) ? _country : 'SA',
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'الدولة'),
+                      items: [for (final e in _countryNames.entries) DropdownMenuItem(value: e.key, child: Text('${flagOf(e.key)} ${e.value}'))],
+                      onChanged: (v) => setState(() => _country = v ?? 'SA'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(controller: _t('bio'), maxLength: 300, maxLines: 3, decoration: const InputDecoration(labelText: 'النبذة')),
+                  ]),
+                  SectionCard(title: 'العنوان', icon: Icons.location_on_rounded, children: [
+                    TextField(controller: _t('region'), decoration: const InputDecoration(labelText: 'المنطقة')),
+                    const SizedBox(height: 8),
+                    TextField(controller: _t('city'), decoration: const InputDecoration(labelText: 'المدينة')),
+                    const SizedBox(height: 8),
+                    TextField(controller: _t('district'), decoration: const InputDecoration(labelText: 'الحي')),
+                  ]),
+                  SectionCard(title: 'العمل والتعليم', icon: Icons.work_rounded, children: [
+                    TextField(controller: _t('occupation'), decoration: const InputDecoration(labelText: 'المهنة')),
+                    const SizedBox(height: 8),
+                    TextField(controller: _t('workplace'), decoration: const InputDecoration(labelText: 'جهة العمل')),
+                    const SizedBox(height: 8),
+                    TextField(controller: _t('specialty'), decoration: const InputDecoration(labelText: 'التخصص')),
+                  ]),
+                  SectionCard(title: 'الصور', icon: Icons.image_rounded, children: [
+                    MediaField(session: widget.session, label: 'الصورة الشخصية', square: true, value: _avatar, onChanged: (v) => setState(() => _avatar = v)),
+                    MediaField(session: widget.session, label: 'صورة الغلاف', value: _cover, onChanged: (v) => setState(() => _cover = v)),
+                  ]),
+                  SectionCard(title: 'الخصوصية', icon: Icons.lock_rounded, children: [
+                    SwitchListTile(contentPadding: EdgeInsets.zero, value: _hideOnline, onChanged: (v) => setState(() => _hideOnline = v), title: const Text('إخفاء حالة «متصل الآن»')),
+                  ]),
+                ],
+                if (_canPhone)
+                  SectionCard(
+                    title: 'رقم الجوال (حساس)',
+                    icon: Icons.phone_iphone_rounded,
+                    color: AdminColors.danger,
+                    children: [
+                      TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'الرقم الجديد', hintText: '05xxxxxxxx أو +9665...')),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(onPressed: _savePhone, icon: const Icon(Icons.swap_horiz_rounded), label: const Text('تغيير الرقم')),
+                    ],
+                  ),
+                if (!_canEdit && !_canPhone) const EmptyView('لا تملك صلاحية تعديل بيانات المستخدمين', icon: Icons.lock_outline_rounded),
+              ],
+            ),
     );
   }
 }

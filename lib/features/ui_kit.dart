@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
+import 'experience/experience.dart' show AmbienceStage;
 
 /// يطبق مظهر الزجاج على الثيم: خلفية الصفحات شفافة لتظهر الخلفية الفاخرة،
 /// والبطاقات والشريط السفلي شبه شفافة حسب إعداد الإدارة.
@@ -80,6 +81,8 @@ class AppBackground extends StatelessWidget {
     final p = context.palette;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final image = st.backgroundStyle == 'image' && st.backgroundImageUrl.isNotEmpty;
+    // الخلفيات الحية من الإدارة: فيديو خلف كل الشاشات وتأثيرات «كل التطبيق».
+    final child = AmbienceStage(st: st, screen: 'all', videoTarget: 'appBackground', child: this.child);
     // خلفية من استوديو التصميم تتقدم على النمط الافتراضي.
     final custom = context.surface('appBackground');
     if (custom != null) {

@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../main.dart';
 import 'ui_kit.dart';
+import 'experience/experience.dart' show PermissionsFlow;
 
 class _Photo {
   final Uint8List bytes;
@@ -70,6 +71,8 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
       showAppSnack(context, 'وصلت للحد الأقصى ${st.maxPhotos} صور', error: true);
       return;
     }
+    if (!await PermissionsFlow.rationale(context, st, source == ImageSource.camera ? 'camera' : 'photos')) return;
+    if (!mounted) return;
     try {
       final picker = ImagePicker();
       final List<XFile> files;
@@ -91,6 +94,7 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
 
   Future<void> _addVideo(ImageSource source) async {
     final st = widget.st;
+    if (!await PermissionsFlow.rationale(context, st, source == ImageSource.camera ? 'camera' : 'photos')) return;
     try {
       final f = await ImagePicker().pickVideo(source: source, maxDuration: Duration(seconds: st.maxVideoSeconds));
       if (f == null) return;

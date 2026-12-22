@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../features/guest_support_page.dart';
 import '../features/ui_kit.dart';
 import '../main.dart';
+import '../features/experience/experience.dart' show AmbienceStage, AmbienceVideo;
 
 /// شاشة الدخول: اختيار الدولة، رقم الجوال، ثم إرسال رمز تحقق SMS.
 class LoginPage extends StatefulWidget {
@@ -126,7 +127,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final country = widget.st.country;
-    return Scaffold(
+    return AmbienceStage(st: widget.st, screen: 'login', child: Scaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -138,6 +139,8 @@ class _LoginPageState extends State<LoginPage> {
           ),
           // خلفية مخصصة من استوديو التصميم (لون أو تدرج أو صورة) فوق الصورة الافتراضية.
           if (context.surface('loginBackground') != null) SurfaceFill(context.surface('loginBackground')!),
+          // فيديو خلفية شاشة الدخول من الإدارة (الخلفيات الحية).
+          AmbienceVideo(st: widget.st, target: 'login'),
           // طبقة خفيفة: الخلفية تبقى ظاهرة خلف البطاقة الزجاجية.
           DecoratedBox(
             decoration: BoxDecoration(
@@ -489,7 +492,7 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

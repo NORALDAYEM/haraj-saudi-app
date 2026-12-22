@@ -33,6 +33,7 @@ const { registerBlockRoutes } = require('./blocks');
 const { registerSharePages } = require('./share_pages');
 const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
 const { registerMapRoutes } = require('./maps');
+const { registerAdminV3Routes } = require('./admin_v3');
 
 const PORT = Number(process.env.PORT) || 3000;
 // مفاتيح PayPal تُقرأ عند كل طلب: من Render أو من صفحة المفاتيح في تطبيق الإدارة.
@@ -241,6 +242,30 @@ registerMessageRoutes(app, { store, saveStore, adminApi });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerSharePages(app, { store });
 registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi });
+const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys });
+// تغيير رقم جوال مستخدم من الإدارة (حساس: صلاحية خاصة وتأكيد كلمة المرور). المعرّف لا يتغير.
+app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdit'), adminApi.requireReauth, (req, res) => {
+  const user = store.users[String(req.params.userId || '').slice(0, 64)];
+  if (!user) return res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });
+  const normalized = normalizePhone(req.body && req.body.phone, req.body && req.body.country);
+  if (!normalized) return res.status(400).json({ error: 'رقم الجوال غير صحيح.', code: 'INVALID_PHONE' });
+  const { e164, country } = normalized;
+  if (user.phone === e164) return res.status(400).json({ error: 'هذا هو رقمه الحالي.', code: 'SAME_PHONE' });
+  const other = store.users[userIdForPhone(e164)];
+  if (other && other.userId !== user.userId && other.verifiedAt) {
+    return res.status(409).json({ error: 'الرقم مستخدم في حساب آخر.', code: 'PHONE_IN_USE' });
+  }
+  store.phoneIndex = store.phoneIndex && typeof store.phoneIndex === 'object' ? store.phoneIndex : {};
+  if (user.phone) delete store.phoneIndex[user.phone];
+  store.phoneIndex[e164] = user.userId;
+  const old = user.phone;
+  user.phone = e164;
+  user.country = country;
+  user.phoneChangedAt = new Date().toISOString();
+  adminApi.audit(req, 'user.phone', { userId: user.userId, from: old ? `…${String(old).slice(-4)}` : '', to: `…${e164.slice(-4)}` });
+  saveStore(store);
+  res.json({ ok: true, phone: e164, country });
+});
 const cloudOps = createCloudOps({ store, storage });
 registerCloudRoutes(app, { storage, adminApi, ops: cloudOps });
 // بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.
@@ -468,6 +493,7 @@ app.get('/api/config', requireAppKey, (req, res) => {
     appearance: store.appearance,
     content: store.content,
     messages: publicMessages(store),
+    ...adminV3.publicConfig(),
   });
 });
 

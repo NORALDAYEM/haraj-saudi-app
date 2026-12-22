@@ -126,7 +126,7 @@ function registerOpsRoutes(app, deps) {
     };
   }
 
-  app.get('/api/admin/versions', requirePerm('stats.view', 'settings.edit'), async (req, res) => {
+  app.get('/api/admin/versions', requirePerm('stats.view', 'versions.manage'), async (req, res) => {
     if (req.query.refresh === '1') {
       try {
         await fetchLatestRelease();
@@ -138,7 +138,7 @@ function registerOpsRoutes(app, deps) {
   });
 
   // اعتماد آخر إصدار منشور كأحدث نسخة (اختياري: وجعله إلزامياً).
-  app.post('/api/admin/versions/use-latest', requirePerm('settings.edit'), async (req, res) => {
+  app.post('/api/admin/versions/use-latest', requirePerm('versions.manage'), async (req, res) => {
     let rel = latestRelease;
     try {
       rel = await fetchLatestRelease();

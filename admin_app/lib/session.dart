@@ -5,79 +5,137 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 
-/// كل الصلاحيات المعروفة مع أسمائها العربية (احتياطية إن لم يرسلها السيرفر).
+/// كل الصلاحيات المعروفة مع أسمائها العربية (احتياطية؛ تُحدَّث من السيرفر عند الدخول).
 const Map<String, String> kPermissionLabels = {
   'dashboard.view': 'عرض لوحة الإحصائيات',
+  'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
   'users.view': 'عرض المستخدمين',
+  'users.edit': 'تعديل بيانات المستخدمين: الاسم والدولة والجنس والنبذة والصور',
+  'users.phone': 'رؤية أرقام جوالات المستخدمين كاملة',
+  'users.phoneEdit': 'تغيير رقم جوال المستخدم (حساس)',
   'users.ban': 'حظر وفك حظر المستخدمين',
-  'coins.grant': 'منح وخصم العملات',
-  'payments.view': 'عرض المدفوعات',
+  'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
+  'kyc.review': 'مراجعة توثيق الهوية',
+  'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
+  'badges.manage': 'الشارات والمستويات والأوسمة',
+  'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
+  'listings.feature': 'تمييز الإعلانات مجاناً',
+  'listings.edit': 'تعديل أي إعلان وتحويله لمزاد أو إلغاء مزاده',
+  'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
+  'jobs.manage': 'إدارة قسم الوظائف (إخفاء وتمييز وحذف)',
   'requests.view': 'عرض طلبات الشراء والشحن',
   'requests.manage': 'إدارة حالات الطلبات والسائقين',
-  'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
-  'content.edit': 'المحتوى: الأقسام والبنرات ومعلومات الدعم',
-  'appearance.edit': 'المظهر: الثيم والخلفية والشفافية',
-  'notifications.send': 'إرسال الإشعارات',
-  'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
-  'audit.view': 'عرض سجل العمليات',
-  'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
-  'kyc.review': 'مراجعة توثيق الهوية',
-  'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
+  'users.location': 'المواقع المباشرة للمستخدمين والسائقين',
   'support.chat': 'الرد على دردشات الدعم الفني',
-  'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
-  'badges.manage': 'الشارات والمستويات والأوسمة',
   'reports.manage': 'مراجعة البلاغات والشكاوى',
-  'store.manage': 'متجر تزيين البروفايل وأسعاره',
-  'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
-  'users.phone': 'رؤية أرقام جوالات المستخدمين كاملة',
-  'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
+  'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
+  'payments.view': 'عرض المدفوعات',
+  'coins.grant': 'منح العملات',
   'coins.deduct': 'خصم العملات من المستخدمين',
-  'listings.feature': 'تمييز الإعلانات مجاناً',
-  'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
+  'store.manage': 'متجر تزيين البروفايل وأسعاره',
+  'ids.manage': 'الأرقام المميزة (ID) وأسعارها',
+  'notifications.send': 'إرسال الإشعارات',
+  'popups.manage': 'الإشعارات المنبثقة: إنشاؤها وشكلها ونغمتها وجمهورها',
+  'messages.edit': 'رسائل التطبيق القصيرة: نصوصها وإيقافها وطريقة ظهورها',
+  'features.toggle': 'تشغيل وإيقاف خصائص التطبيق',
+  'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
+  'maps.manage': 'إعدادات الخرائط ومزوّدها',
+  'appPermissions.manage': 'أذونات الجهاز: متى وكيف يطلبها التطبيق',
+  'ambience.manage': 'الخلفيات الحية: الموسيقى والفيديو والتأثيرات',
+  'branding.manage': 'هوية التطبيق: الاسم والأيقونة',
+  'versions.manage': 'التثبيت والإصدارات وبيانات التحديث (حساس)',
+  'appearance.edit': 'المظهر: الثيم والخلفية والشفافية',
+  'content.edit': 'المحتوى: الأقسام والبنرات ومعلومات الدعم',
+  'texts.edit': 'النصوص وإظهار وإخفاء عناصر التطبيق',
   'geo.edit': 'تعديل المناطق والمدن والأحياء',
+  'storage.view': 'المخازن: عرض الصور والملفات',
+  'storage.manage': 'المخازن: رفع وتعديل وحذف الملفات',
+  'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
+  'keys.view': 'المفاتيح والربط: عرض الحالة فقط (بدون القيم)',
+  'keys.manage': 'المفاتيح والربط: إضافة وتعديل وحذف المفاتيح (حساس)',
+  'audit.view': 'عرض سجل العمليات',
 };
 
-/// مجموعات الصلاحيات للعرض المرتب (تُحدَّث من السيرفر إن توفرت).
+/// مجموعات الصلاحيات بنفس ترتيب أقسام الإدارة، وكل صلاحية في مجموعة واحدة.
 const Map<String, List<String>> kPermissionGroups = {
-  'لوحة التحكم والإحصائيات': ['dashboard.view', 'stats.view', 'audit.view'],
-  'المستخدمون': ['users.view', 'users.phone', 'users.ban', 'users.names', 'kyc.review'],
-  'العملات والمدفوعات': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage'],
-  'الإعلانات والتعليقات': ['listings.manage', 'listings.feature', 'comments.moderate', 'reports.manage'],
-  'الطلبات وحسابات الأعمال': ['requests.view', 'requests.manage', 'partners.manage'],
-  'الدعم والمراقبة': ['support.chat', 'chats.monitor', 'notifications.send'],
-  'التحكم بالتطبيق': ['settings.edit', 'content.edit', 'appearance.edit', 'geo.edit', 'badges.manage'],
-  'الإدارة العليا': ['admins.manage'],
+  'نظرة عامة': ['dashboard.view', 'stats.view'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.names', 'kyc.review', 'partners.manage', 'badges.manage'],
+  'السوق والإعلانات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'jobs.manage'],
+  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'users.location'],
+  'الدعم والمراقبة': ['support.chat', 'reports.manage', 'chats.monitor'],
+  'المال والمتاجر': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage'],
+  'الإشعارات والرسائل': ['notifications.send', 'popups.manage', 'messages.edit'],
+  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage'],
+  'المحتوى والتصميم': ['appearance.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المخازن': ['storage.view', 'storage.manage'],
+  'الأمان والصلاحيات': ['admins.manage', 'keys.view', 'keys.manage', 'audit.view'],
 };
+
+const Set<String> kSensitivePermissions = {
+  'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
+};
+
+/// الكتالوج الحالي من السيرفر (أو الاحتياطي أعلاه).
+class PermissionCatalog {
+  static Map<String, String> labels = Map.of(kPermissionLabels);
+  static Map<String, List<String>> groups = {for (final e in kPermissionGroups.entries) e.key: List.of(e.value)};
+  static Set<String> sensitive = Set.of(kSensitivePermissions);
+
+  static void apply(Map<String, dynamic> data) {
+    final cat = data['permissionCatalog'];
+    if (cat is Map && cat.isNotEmpty) labels = {for (final e in cat.entries) '${e.key}': '${e.value}'};
+    final gr = data['permissionGroups'];
+    if (gr is Map && gr.isNotEmpty) {
+      groups = {for (final e in gr.entries) '${e.key}': [for (final x in (e.value as List? ?? const [])) '$x']};
+    }
+    final sen = data['sensitivePermissions'];
+    if (sen is List) sensitive = {for (final x in sen) '$x'};
+  }
+}
 
 class AdminProfile {
   final String username;
+  final String name;
+  final String avatarUrl;
   final String role;
   final String roleLabel;
   final List<String> permissions;
+  /// مشرف من تطبيق المستخدمين (يعدّل صورته فقط، واسمه من ملفه الشخصي).
+  final bool staffUserProfile;
 
   const AdminProfile({
     required this.username,
+    this.name = '',
+    this.avatarUrl = '',
     required this.role,
     required this.roleLabel,
     required this.permissions,
+    this.staffUserProfile = false,
   });
 
   bool get isOwner => role == 'owner';
+  String get displayName => name.isNotEmpty ? name : username;
 
   factory AdminProfile.fromJson(Map<String, dynamic> j) => AdminProfile(
         username: j['username']?.toString() ?? '',
+        name: j['name']?.toString() ?? '',
+        avatarUrl: j['avatarUrl']?.toString() ?? '',
         role: j['role']?.toString() ?? 'custom',
         roleLabel: j['roleLabel']?.toString() ?? '',
         permissions: (j['permissions'] as List? ?? const [])
             .map((e) => e.toString())
             .toList(),
+        staffUserProfile: j['staffUserProfile'] == true,
       );
 
   Map<String, dynamic> toJson() => {
         'username': username,
+        'name': name,
+        'avatarUrl': avatarUrl,
         'role': role,
         'roleLabel': roleLabel,
         'permissions': permissions,
+        'staffUserProfile': staffUserProfile,
       };
 }
 
@@ -187,9 +245,34 @@ class AdminSession extends ChangeNotifier {
   /// تحديث الصلاحيات من السيرفر (إن غيّرها مالك آخر).
   Future<void> refreshProfile() async {
     final data = await guard(() => api.get('/api/admin/me'));
+    PermissionCatalog.apply(data);
     final admin = data['admin'];
     if (admin is Map<String, dynamic>) {
       profile = AdminProfile.fromJson(admin);
+      await _save();
+      notifyListeners();
+    }
+  }
+
+  /// تحديث الاسم الظاهر وصورة البروفايل للمسؤول.
+  Future<void> updateMyProfile({String? name, String? avatarUrl}) async {
+    final data = await guard(() => api.patch('/api/admin/me/profile', {
+          if (name != null) 'name': name,
+          if (avatarUrl != null) 'avatarUrl': avatarUrl,
+        }));
+    final admin = data['admin'];
+    if (admin is Map<String, dynamic>) {
+      final cur = profile;
+      // يحافظ على الدور والصلاحيات الحالية ويحدّث الاسم والصورة فقط.
+      profile = AdminProfile(
+        username: admin['username']?.toString() ?? cur?.username ?? '',
+        name: admin['name']?.toString() ?? cur?.name ?? '',
+        avatarUrl: admin['avatarUrl']?.toString() ?? cur?.avatarUrl ?? '',
+        role: cur?.role ?? 'custom',
+        roleLabel: cur?.roleLabel ?? '',
+        permissions: cur?.permissions ?? const [],
+        staffUserProfile: admin['staffUserProfile'] == true || (cur?.staffUserProfile ?? false),
+      );
       await _save();
       notifyListeners();
     }

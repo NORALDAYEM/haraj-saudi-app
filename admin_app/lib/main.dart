@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
+import 'nav.dart';
+import 'pages/storage.dart' show pickMedia;
 import 'sections.dart';
 import 'session.dart';
 import 'ui.dart';
@@ -11,6 +13,7 @@ const String kDefaultBackendUrl = String.fromEnvironment('BACKEND_URL');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AdminTheme.load();
   final session = AdminSession(defaultBaseUrl: kDefaultBackendUrl);
   await session.restore();
   runApp(HarajAdminApp(session: session));
@@ -83,16 +86,22 @@ class HarajAdminApp extends StatelessWidget {
         ],
         theme: buildAdminTheme(),
         builder: (context, child) {
+          // تطبيق الثيم فوراً عند تغيير لونه المميّز من «ثيم الإدارة».
+          final themed = ValueListenableBuilder<int>(
+            valueListenable: AdminTheme.version,
+            builder: (context, _, c) => Theme(data: buildAdminTheme(), child: c ?? const SizedBox.shrink()),
+            child: child,
+          );
           // التكيف مع حجم الشاشة: خط متوازن على الجوال الصغير والتابلت.
           final mq = MediaQuery.of(context);
           final w = mq.size.shortestSide;
           final screen = w < 330 ? 0.88 : (w < 370 ? 0.94 : (w >= 600 ? 1.06 : 1.0));
-          final scale = (mq.textScaler.scale(1).clamp(0.85, 1.25) * screen).toDouble();
+          final scale = (mq.textScaler.scale(1).clamp(0.85, 1.25) * screen * AdminTheme.fontScale).toDouble();
           return MediaQuery(
             data: mq.copyWith(textScaler: TextScaler.linear(scale)),
             child: Directionality(
               textDirection: TextDirection.rtl,
-              child: child ?? const SizedBox.shrink(),
+              child: themed,
             ),
           );
         },
@@ -404,187 +413,270 @@ class AdminShell extends StatefulWidget {
 }
 
 class _AdminShellState extends State<AdminShell> {
-  int _index = 0;
+  String _groupId = '';
 
   @override
   void initState() {
     super.initState();
-    // تحديث الصلاحيات عند الفتح (قد يكون المالك عدّلها).
+    // تحديث الصلاحيات والكتالوج عند الفتح (قد يكون المالك عدّلها).
     widget.session.refreshProfile().catchError((Object _) {});
+  }
+
+  void _open(List<AdminNode> path) {
+    NavMemory.select(path);
+    setState(() => _groupId = path.first.id);
+  }
+
+  Future<void> _search(List<AdminNode> groups) async {
+    final leaves = [for (final g in groups) ...g.leaves(widget.session)];
+    final picked = await showModalBottomSheet<List<AdminNode>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _DeepSearch(paths: leaves),
+    );
+    if (picked != null && mounted) _open(picked);
+  }
+
+  void _profileSheet() {
+    final s = widget.session;
+    final p = s.profile;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AdminAvatar(url: p?.avatarUrl ?? '', name: p?.displayName ?? '', radius: 36),
+          const SizedBox(height: 8),
+          Text(p?.displayName ?? '', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          Text(p?.roleLabel ?? '', style: const TextStyle(color: AdminColors.muted)),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.photo_camera_rounded),
+            title: const Text('تغيير الصورة الشخصية'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final url = await pickMedia(context, s, kind: 'image', square: true, title: 'صورتك الشخصية');
+              if (url != null && mounted) await runAction(context, s, () => s.updateMyProfile(avatarUrl: url), success: 'تم تحديث الصورة');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.manage_accounts_rounded),
+            title: const Text('ملفي: الاسم وكلمة المرور والصلاحيات'),
+            onTap: () {
+              Navigator.pop(ctx);
+              final me = adminTree.firstWhere((g) => g.id == 'me');
+              _open([me, me.children.first]);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.format_paint_rounded),
+            title: const Text('ثيم الإدارة'),
+            onTap: () {
+              Navigator.pop(ctx);
+              final me = adminTree.firstWhere((g) => g.id == 'me');
+              _open([me, me.children.last]);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.logout_rounded, color: AdminColors.danger),
+            title: const Text('تسجيل الخروج', style: TextStyle(color: AdminColors.danger)),
+            onTap: () async {
+              Navigator.pop(ctx);
+              if (await confirm(context, 'تسجيل الخروج', 'الخروج من تطبيق الإدارة؟', ok: 'خروج')) await s.logout();
+            },
+          ),
+        ]),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final allowed = adminSections
-        .where((x) => x.permission == null ||
-            (x.permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(x.permission!)))
-        .toList();
-    // ترتيب الأقسام بالمجموعة (حسب adminGroups ثم بترتيب الظهور) حتى لا يتكرر عنوان المجموعة.
-    final groupOrder = <String>[for (final g in adminGroups.keys) if (allowed.any((x) => x.group == g)) g];
-    for (final x in allowed) {
-      if (!groupOrder.contains(x.group)) groupOrder.add(x.group);
-    }
-    final visible = [
-      for (final g in groupOrder) ...allowed.where((x) => x.group == g),
-    ];
-    if (_index >= visible.length) _index = 0;
-    final current = visible[_index];
-    final wide = MediaQuery.of(context).size.width >= 900;
+    return ListenableBuilder(
+      listenable: Listenable.merge([s, NavMemory.changes]),
+      builder: (context, _) {
+        final groups = adminTree.where((g) => g.visibleFor(s)).toList();
+        if (groups.isEmpty) return const Scaffold(body: EmptyView('لا توجد صلاحيات', icon: Icons.lock_outline_rounded));
+        final group = groups.firstWhere((g) => g.id == _groupId, orElse: () => groups.first);
+        final path = NavMemory.pathFrom(group, s);
+        final wide = MediaQuery.of(context).size.width >= 900;
+        final p = s.profile;
+        final accent = Theme.of(context).colorScheme.primary;
 
-    final nav = NavigationDrawer(
-      selectedIndex: _index,
-      onDestinationSelected: (i) {
-        setState(() => _index = i);
-        if (!wide) Navigator.of(context).maybePop();
-      },
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Row(
-            children: [
-              const CircleAvatar(
-                backgroundColor: AdminColors.primary,
-                child: Icon(Icons.shield_rounded, color: Colors.white),
+        final drawer = Drawer(
+          width: wide ? 300 : null,
+          shape: wide ? const RoundedRectangleBorder() : null,
+          child: SafeArea(
+            child: Column(children: [
+              // رأس الحساب: الصورة والاسم والدور؛ الضغط يفتح الملف.
+              InkWell(
+                onTap: _profileSheet,
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AdminTheme.radius),
+                    gradient: LinearGradient(colors: [accent.withValues(alpha: 0.35), accent.withValues(alpha: 0.08)], begin: Alignment.topRight, end: Alignment.bottomLeft),
+                    border: Border.all(color: accent.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(children: [
+                    AdminAvatar(url: p?.avatarUrl ?? '', name: p?.displayName ?? '', radius: 26),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(p?.displayName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                        Text(p?.roleLabel ?? '', style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                      ]),
+                    ),
+                    const Icon(Icons.expand_more_rounded, color: AdminColors.muted),
+                  ]),
+                ),
               ),
-              const SizedBox(width: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(40)),
+                  onPressed: () => _search(groups),
+                  icon: const Icon(Icons.search_rounded, size: 18),
+                  label: const Text('بحث في كل الأقسام'),
+                ),
+              ),
+              const LuxDivider(label: 'الأقسام الرئيسية', icon: Icons.dashboard_rounded, padding: EdgeInsets.fromLTRB(12, 10, 12, 4)),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
                   children: [
-                    Text(s.profile?.username ?? '',
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text(s.profile?.roleLabel ?? '',
-                        style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                    for (final g in groups) _drawerGroup(g, g.id == group.id, wide),
                   ],
                 ),
               ),
-            ],
+            ]),
           ),
-        ),
-        const Divider(),
-        for (var i = 0; i < visible.length; i++) ...[
-          if (i == 0 || visible[i].group != visible[i - 1].group)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 16, 22, 6),
-              child: Row(children: [
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: (adminGroups[visible[i].group]?.$2 ?? AdminColors.muted).withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Icon(adminGroups[visible[i].group]?.$1 ?? Icons.folder_rounded,
-                      size: 15, color: adminGroups[visible[i].group]?.$2 ?? AdminColors.muted),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(visible[i].group,
-                      style: TextStyle(
-                          color: adminGroups[visible[i].group]?.$2 ?? AdminColors.muted, fontSize: 12.5, fontWeight: FontWeight.w900)),
-                ),
-                Text('${visible.where((x) => x.group == visible[i].group).length}',
-                    style: const TextStyle(color: AdminColors.muted, fontSize: 11)),
-              ]),
-            ),
-          NavigationDrawerDestination(icon: Icon(visible[i].icon), label: Text(visible[i].title)),
-        ],
-      ],
-    );
+        );
 
-    final body = KeyedSubtree(key: ValueKey(current.title), child: current.page(s));
-    final actions = [
-      IconButton(
-        tooltip: 'بحث سريع في الأقسام',
-        icon: const Icon(Icons.search_rounded),
-        onPressed: () async {
-          final picked = await showModalBottomSheet<int>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            showDragHandle: true,
-            builder: (_) => _SectionSearch(sections: visible),
-          );
-          if (picked != null && mounted) setState(() => _index = picked);
-        },
-      ),
-    ];
-    final title = Row(
-      children: [
-        Icon(current.icon, size: 22, color: AdminColors.primary),
-        const SizedBox(width: 8),
-        Flexible(child: Text(current.title, overflow: TextOverflow.fade, softWrap: false)),
-      ],
-    );
-    if (wide) {
-      return Scaffold(
-        body: Row(
-          children: [
-            SizedBox(width: 290, child: nav),
-            const VerticalDivider(width: 1),
-            Expanded(
-              child: Scaffold(appBar: AppBar(title: title, actions: actions), body: body),
+        final appBar = AppBar(
+          centerTitle: false,
+          title: Breadcrumb(path: path),
+          actions: [
+            IconButton(tooltip: 'بحث في كل الأقسام', icon: const Icon(Icons.search_rounded), onPressed: () => _search(groups)),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 10),
+              child: InkWell(onTap: _profileSheet, borderRadius: BorderRadius.circular(40), child: AdminAvatar(url: p?.avatarUrl ?? '', name: p?.displayName ?? '', radius: 17)),
             ),
           ],
+        );
+        final body = NodeView(key: ValueKey('group-${group.id}'), node: group, session: s);
+        if (wide) {
+          return Scaffold(
+            body: Row(children: [
+              drawer,
+              const VerticalDivider(width: 1),
+              Expanded(child: Scaffold(appBar: appBar, body: body)),
+            ]),
+          );
+        }
+        return Scaffold(appBar: appBar, drawer: drawer, body: body);
+      },
+    );
+  }
+
+  /// قسم رئيسي في القائمة: أيقونة ملونة وعدد الأقسام الفرعية، ويتوسع ليعرض فروعه.
+  Widget _drawerGroup(AdminNode g, bool selected, bool wide) {
+    final s = widget.session;
+    final col = g.color ?? Theme.of(context).colorScheme.primary;
+    final kids = g.visibleChildren(s);
+    final current = NavMemory.pathFrom(g, s);
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      decoration: BoxDecoration(
+        color: selected ? col.withValues(alpha: 0.12) : Colors.transparent,
+        borderRadius: BorderRadius.circular(AdminTheme.radius * 0.8),
+        border: Border.all(color: selected ? col.withValues(alpha: 0.45) : Colors.transparent),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: PageStorageKey('dg-${g.id}-$selected'),
+          initiallyExpanded: selected,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+          childrenPadding: const EdgeInsetsDirectional.only(start: 18, end: 6, bottom: 6),
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [col, Color.lerp(col, Colors.black, 0.3)!]),
+              borderRadius: BorderRadius.circular(AdminTheme.radius * 0.55),
+            ),
+            child: Icon(g.icon, color: Colors.white, size: 19),
+          ),
+          title: Text(g.title, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: selected ? col : AdminColors.ink)),
+          subtitle: Text('${kids.length} أقسام', style: const TextStyle(color: AdminColors.muted, fontSize: 11)),
+          onExpansionChanged: (open) {
+            if (open && !selected) setState(() => _groupId = g.id);
+          },
+          children: [
+            for (final k in kids)
+              ListTile(
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                leading: Icon(k.icon, size: 18, color: current.contains(k) ? col : AdminColors.muted),
+                title: Text(k.title, style: TextStyle(fontWeight: current.contains(k) ? FontWeight.w900 : FontWeight.w600, color: current.contains(k) ? col : AdminColors.ink)),
+                trailing: k.isLeaf ? null : Text('${k.visibleChildren(s).length}', style: const TextStyle(color: AdminColors.muted, fontSize: 11)),
+                onTap: () {
+                  _open([g, k]);
+                  if (!wide) Navigator.of(context).maybePop();
+                },
+              ),
+          ],
         ),
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(title: title, actions: actions),
-      drawer: nav,
-      body: body,
+      ),
     );
   }
 }
 
-/// بحث سريع: اكتب جزءاً من اسم القسم أو مجموعته وانتقل إليه مباشرة.
-class _SectionSearch extends StatefulWidget {
-  final List<AdminSection> sections;
-  const _SectionSearch({required this.sections});
+/// بحث شامل: أي قسم بأي عمق، يظهر مع مساره الكامل.
+class _DeepSearch extends StatefulWidget {
+  final List<List<AdminNode>> paths;
+  const _DeepSearch({required this.paths});
 
   @override
-  State<_SectionSearch> createState() => _SectionSearchState();
+  State<_DeepSearch> createState() => _DeepSearchState();
 }
 
-class _SectionSearchState extends State<_SectionSearch> {
+class _DeepSearchState extends State<_DeepSearch> {
   String _q = '';
 
   @override
   Widget build(BuildContext context) {
-    final list = [
-      for (var i = 0; i < widget.sections.length; i++)
-        if (_q.isEmpty || widget.sections[i].title.contains(_q) || widget.sections[i].group.contains(_q)) i,
-    ];
+    final list = widget.paths.where((p) => _q.isEmpty || p.any((n) => n.title.contains(_q))).toList();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.7,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                autofocus: true,
-                onChanged: (v) => setState(() => _q = v.trim()),
-                decoration: const InputDecoration(hintText: 'ابحث عن قسم...', prefixIcon: Icon(Icons.search_rounded)),
-              ),
+        height: MediaQuery.of(context).size.height * 0.75,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              autofocus: true,
+              onChanged: (v) => setState(() => _q = v.trim()),
+              decoration: const InputDecoration(hintText: 'ابحث عن أي قسم أو خيار...', prefixIcon: Icon(Icons.search_rounded)),
             ),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final i in list)
-                    ListTile(
-                      leading: Icon(widget.sections[i].icon, color: AdminColors.primary),
-                      title: Text(widget.sections[i].title),
-                      subtitle: Text(widget.sections[i].group, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
-                      onTap: () => Navigator.pop(context, i),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: ListView(children: [
+              for (final p in list)
+                ListTile(
+                  leading: Icon(p.last.icon, color: p.first.color ?? Theme.of(context).colorScheme.primary),
+                  title: Text(p.last.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text(p.take(p.length - 1).map((n) => n.title).join('  ›  '), style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+                  onTap: () => Navigator.pop(context, p),
+                ),
+            ]),
+          ),
+        ]),
       ),
     );
   }
@@ -597,11 +689,14 @@ class AdminPortal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: buildAdminTheme(),
-      child: ListenableBuilder(
-        listenable: session,
-        builder: (context, _) => session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
+    return ValueListenableBuilder<int>(
+      valueListenable: AdminTheme.version,
+      builder: (context, _, __) => Theme(
+        data: buildAdminTheme(),
+        child: ListenableBuilder(
+          listenable: session,
+          builder: (context, _) => session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
+        ),
       ),
     );
   }
