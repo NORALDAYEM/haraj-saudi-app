@@ -232,7 +232,7 @@ class _CosmeticsPageState extends State<CosmeticsPage> {
     if (it['type'] == 'nameBadge') {
       return CircleAvatar(
         backgroundColor: AdminColors.card,
-        child: img.startsWith('https://') ? Image.network(img, width: 26) : Text('${it['emoji']}', style: const TextStyle(fontSize: 22)),
+        child: img.startsWith('https://') ? NetImage(img, width: 26, height: 26, fit: BoxFit.contain) : Text('${it['emoji']}', style: const TextStyle(fontSize: 22)),
       );
     }
     return Container(
@@ -399,7 +399,7 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
             Row(
               children: [
                 if (_imageUrl.isNotEmpty)
-                  ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(_imageUrl, width: 48, height: 48, fit: BoxFit.cover)),
+                  ClipRRect(borderRadius: BorderRadius.circular(8), child: NetImage(_imageUrl, width: 48, height: 48)),
                 TextButton.icon(
                   onPressed: _busy
                       ? null
@@ -661,10 +661,7 @@ class _PartnerDetail extends StatelessWidget {
                   children: [
                     AspectRatio(
                       aspectRatio: 1.7,
-                      child: Image.network('${e.value}',
-                          headers: headers,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stack) => const Center(child: Icon(Icons.broken_image_outlined))),
+                      child: NetImage('${e.value}', headers: headers, error: const Center(child: Icon(Icons.broken_image_outlined))),
                     ),
                     Padding(padding: const EdgeInsets.all(8), child: Text('${labels[e.key] ?? e.key}', style: const TextStyle(fontWeight: FontWeight.w700))),
                   ],

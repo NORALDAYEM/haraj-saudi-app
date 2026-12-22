@@ -213,3 +213,39 @@ test('audit log: categories, actors, filters, paging; versions build needs a Git
   const page2 = (await call('GET', '/api/admin/audit?limit=10&offset=10', undefined, t)).data;
   assert.notEqual(page2.entries[0].at + page2.entries[0].action, all.entries[0].at + all.entries[0].action);
 });
+
+test('speed: large JSON is gzipped and authenticated sessions are not limited per shared IP', async () => {
+  const http = require('http');
+  const zlib = require('zlib');
+  const token = await owner();
+  const raw = await new Promise((resolve, reject) => {
+    http
+      .get(base + '/api/admin/appearance/schema', { headers: { Authorization: `Bearer ${token}`, 'Accept-Encoding': 'gzip' } }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ headers: res.headers, status: res.statusCode, body: Buffer.concat(chunks) }));
+      })
+      .on('error', reject);
+  });
+  assert.equal(raw.status, 200);
+  assert.equal(raw.headers['content-encoding'], 'gzip');
+  const parsed = JSON.parse(zlib.gunzipSync(raw.body).toString('utf8'));
+  assert.equal(parsed.ok, true);
+  // بدون gzip في الطلب: JSON عادي.
+  const plain = await new Promise((resolve, reject) => {
+    http
+      .get(base + '/api/admin/appearance/schema', { headers: { Authorization: `Bearer ${token}` } }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      })
+      .on('error', reject);
+  });
+  assert.equal(plain.headers['content-encoding'], undefined);
+  assert.equal(JSON.parse(plain.body).ok, true);
+  // أكثر من 120 طلباً من نفس العنوان بجلسة موثّقة: لا توقف (الحد القديم كان يجمّد التطبيق).
+  for (let i = 0; i < 130; i++) {
+    const r = await call('GET', '/api/admin/me', undefined, token);
+    assert.equal(r.status, 200, `request ${i} was limited`);
+  }
+});

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 /// خطأ بالعربية من سيرفر الإدارة.
 class AdminApiException implements Exception {
@@ -26,7 +27,7 @@ class AdminApi {
   String? reauthToken;
   DateTime? reauthUntil;
 
-  AdminApi({required this.baseUrl, this.token, this.timeout = const Duration(seconds: 25)});
+  AdminApi({required this.baseUrl, this.token, this.timeout = const Duration(seconds: 40)});
 
   static String normalizeBaseUrl(String input) {
     final raw = input.trim().replaceAll(RegExp(r'/+$'), '');
@@ -68,10 +69,11 @@ class AdminApi {
     if (uri == null || uri.host.isEmpty) {
       throw const AdminApiException('رابط السيرفر غير صالح.');
     }
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    HttpClientRequest? req;
     try {
-      final req = await client.openUrl(method, uri).timeout(timeout);
+      req = await _client.openUrl(method, uri).timeout(timeout);
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       final t = token;
       if (t != null && t.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $t');
@@ -89,17 +91,11 @@ class AdminApi {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
       }
-      final res = await req.close().timeout(timeout);
-      final text = await res.transform(utf8.decoder).join().timeout(timeout);
-      Map<String, dynamic> data = const {};
-      if (text.trim().isNotEmpty) {
-        try {
-          final decoded = jsonDecode(text);
-          if (decoded is Map<String, dynamic>) data = decoded;
-        } on FormatException {
-          data = const {};
-        }
-      }
+      // الرفع يحتاج وقتاً أطول من الطلبات العادية.
+      final wait = bytes != null && bytes.length > 512 * 1024 ? timeout * 4 : timeout;
+      final res = await req.close().timeout(wait);
+      final text = await res.transform(utf8.decoder).join().timeout(wait);
+      final data = await _decode(text);
       if (res.statusCode < 200 || res.statusCode >= 300) {
         final code = data['code']?.toString();
         throw AdminApiException(
@@ -112,15 +108,47 @@ class AdminApi {
     } on AdminApiException {
       rethrow;
     } on TimeoutException {
-      throw const AdminApiException('انتهت مهلة الاتصال بالسيرفر.');
+      req?.abort();
+      throw const AdminApiException('السيرفر بطيء أو يستيقظ الآن (الخطة المجانية تنام عند عدم الاستخدام). أعد المحاولة بعد ثوانٍ.');
     } on SocketException {
       throw const AdminApiException('لا يوجد اتصال بالإنترنت أو أن السيرفر متوقف.');
     } on HandshakeException {
       throw const AdminApiException('تعذر إنشاء اتصال آمن مع السيرفر.');
     } on HttpException {
       throw const AdminApiException('انقطع الاتصال بالسيرفر.');
-    } finally {
-      client.close(force: true);
+    }
+  }
+
+  /// اتصال واحد يُعاد استخدامه لكل الطلبات: بدون مصافحة TLS جديدة لكل طلب (أسرع بكثير على الجوال).
+  static final HttpClient _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..idleTimeout = const Duration(seconds: 30)
+    ..maxConnectionsPerHost = 6
+    ..autoUncompress = true;
+
+  /// فك JSON الكبير في الخلفية حتى لا تتجمد الواجهة.
+  static Future<Map<String, dynamic>> _decode(String text) async {
+    if (text.trim().isEmpty) return const {};
+    try {
+      final decoded = text.length > 60000 ? await Isolate.run(() => jsonDecode(text)) : jsonDecode(text);
+      return decoded is Map<String, dynamic> ? decoded : const {};
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// يوقظ السيرفر المجاني مبكراً (أثناء كتابة كلمة المرور مثلاً). لا يرمي أخطاء.
+  Future<int?> warmUp() async {
+    if (baseUrl.isEmpty) return null;
+    final sw = Stopwatch()..start();
+    try {
+      final uri = Uri.parse('$baseUrl/health');
+      final req = await _client.getUrl(uri).timeout(const Duration(seconds: 60));
+      final res = await req.close().timeout(const Duration(seconds: 60));
+      await res.drain<void>();
+      return res.statusCode < 500 ? sw.elapsedMilliseconds : null;
+    } catch (_) {
+      return null;
     }
   }
 

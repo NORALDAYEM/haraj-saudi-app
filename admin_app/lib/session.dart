@@ -155,7 +155,10 @@ class AdminSession extends ChangeNotifier {
   DateTime? expiresAt;
   SharedPreferences? _prefs;
 
-  AdminSession({String defaultBaseUrl = '', this.staffPortal = false})
+  /// الرابط المضمّن وقت البناء (للاستعادة من صفحة «الاتصال بالسيرفر»).
+  final String defaultBaseUrl;
+
+  AdminSession({this.defaultBaseUrl = '', this.staffPortal = false})
       : api = AdminApi(baseUrl: defaultBaseUrl);
 
   bool get isLoggedIn =>
@@ -284,6 +287,12 @@ class AdminSession extends ChangeNotifier {
           'newPassword': next,
         }));
     await _applyLogin(data);
+  }
+
+  /// تغيير رابط السيرفر من داخل التطبيق: الجلسة الحالية تخص السيرفر القديم، فيُطلب الدخول من جديد.
+  Future<void> changeServer(String url) async {
+    api.baseUrl = AdminApi.normalizeBaseUrl(url);
+    await logout();
   }
 
   Future<void> logout() async {

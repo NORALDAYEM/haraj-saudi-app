@@ -99,7 +99,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         if (_imageUrl.isNotEmpty)
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.network(_imageUrl, width: 72, height: 48, fit: BoxFit.cover),
+                            child: NetImage(_imageUrl, width: 72, height: 48),
                           ),
                         TextButton.icon(
                           onPressed: _uploading

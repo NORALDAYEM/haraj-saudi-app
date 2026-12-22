@@ -665,7 +665,7 @@ class _ImageRow extends StatelessWidget {
             height: 44,
             color: AdminColors.card,
             child: url.startsWith('https://')
-                ? Image.network(url, fit: BoxFit.cover, errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_rounded))
+                ? NetImage(url, error: const Icon(Icons.broken_image_rounded))
                 : const Icon(Icons.image_outlined, color: AdminColors.muted),
           ),
         ),
@@ -837,9 +837,9 @@ class _PhonePreviewState extends State<PhonePreview> with SingleTickerProviderSt
       case 'image':
         final url = '${s['imageUrl'] ?? ''}';
         layer = url.startsWith('https://')
-            ? Image.network(url,
+            ? NetImage(url,
                 fit: s['fit'] == 'contain' ? BoxFit.contain : (s['fit'] == 'fill' ? BoxFit.fill : BoxFit.cover),
-                errorBuilder: (context, error, stack) => const SizedBox())
+                error: const SizedBox())
             : const ColoredBox(color: Colors.black12);
       default:
         return fallback;

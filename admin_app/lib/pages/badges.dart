@@ -151,8 +151,7 @@ class _Medal extends StatelessWidget {
         child: iconUrl.startsWith('https://')
             ? Padding(
                 padding: EdgeInsets.all(size * 0.16),
-                child: Image.network(iconUrl, fit: BoxFit.contain,
-                    errorBuilder: (context, error, stack) => Icon(_icons[icon] ?? Icons.military_tech_rounded, color: Colors.white)),
+                child: NetImage(iconUrl, fit: BoxFit.contain, error: Icon(_icons[icon] ?? Icons.military_tech_rounded, color: Colors.white)),
               )
             : Icon(_icons[icon] ?? Icons.military_tech_rounded, color: Colors.white, size: size * 0.5),
       ),

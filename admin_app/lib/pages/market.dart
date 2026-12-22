@@ -427,11 +427,10 @@ class _KycAttachments extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   child: AspectRatio(
                     aspectRatio: 1.6,
-                    child: Image.network(
+                    child: NetImage(
                       _abs(doc),
                       headers: headers,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stack) => const ColoredBox(
+                      error: const ColoredBox(
                         color: AdminColors.card,
                         child: Center(child: Icon(Icons.broken_image_outlined)),
                       ),

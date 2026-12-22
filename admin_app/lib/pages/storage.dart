@@ -193,7 +193,7 @@ class MediaTile extends StatelessWidget {
             Expanded(
               child: Stack(fit: StackFit.expand, children: [
                 if (kind == 'image')
-                  Image.network('${item['url']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded, color: AdminColors.muted))
+                  NetImage('${item['url']}')
                 else
                   Container(
                     color: c.withValues(alpha: 0.08),
@@ -251,7 +251,7 @@ class MediaField extends StatelessWidget {
             height: 64,
             color: c.withValues(alpha: 0.08),
             child: has && kind == 'image'
-                ? Image.network(value, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded))
+                ? NetImage(value, width: 64, height: 64)
                 : Icon(has ? (_kindIcons[kind] ?? Icons.insert_drive_file_rounded) : Icons.add_photo_alternate_outlined, color: has ? c : AdminColors.muted),
           ),
         ),
@@ -317,7 +317,7 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
             if (x['kind'] == 'image')
               ClipRRect(
                 borderRadius: BorderRadius.circular(AdminTheme.radius),
-                child: AspectRatio(aspectRatio: 16 / 10, child: Image.network('${x['url']}', fit: BoxFit.contain)),
+                child: AspectRatio(aspectRatio: 16 / 10, child: NetImage('${x['url']}', fit: BoxFit.contain)),
               )
             else
               ListTile(leading: Icon(_kindIcons[x['kind']] ?? Icons.insert_drive_file_rounded, size: 36), title: Text('${x['name']}'), subtitle: Text('${x['mime']}')),
@@ -399,9 +399,12 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
         final folders = asMap(d['folders']);
         final counts = asMap(d['counts']);
         final canManage = d['canManage'] == true;
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-          children: [
+        // الشبكة كسولة: تُبنى المربعات الظاهرة فقط (المكتبة قد تحوي مئات الصور).
+        return CustomScrollView(slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
             Row(children: [
               Expanded(child: StatTile(label: 'كل الملفات', value: fmtNum(d['total']), icon: Icons.inventory_2_rounded)),
               const SizedBox(width: 8),
@@ -475,18 +478,21 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
               ),
             ],
             const SizedBox(height: 12),
-            if (items.isEmpty)
-              const EmptyView('لا توجد ملفات مطابقة', icon: Icons.inventory_2_outlined)
-            else
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+              ]),
+            ),
+          ),
+          if (items.isEmpty)
+            const SliverToBoxAdapter(child: EmptyView('لا توجد ملفات مطابقة', icon: Icons.inventory_2_outlined))
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 30),
+              sliver: SliverGrid.builder(
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.82),
                 itemCount: items.length,
                 itemBuilder: (_, i) => MediaTile(item: items[i], onTap: () => _details(items[i], canManage)),
               ),
-          ],
-        );
+            ),
+        ]);
       },
     );
   }
@@ -559,7 +565,7 @@ class _StorageFilesPageState extends State<StorageFilesPage> {
                       width: 48,
                       height: 48,
                       child: x['kind'] == 'image' && x['type'] != 'kyc'
-                          ? Image.network('${x['url']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded))
+                          ? NetImage('${x['url']}')
                           : Icon(_kindIcons[x['kind']] ?? Icons.insert_drive_file_rounded),
                     ),
                   ),

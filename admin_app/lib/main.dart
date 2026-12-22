@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -16,6 +18,8 @@ Future<void> main() async {
   await AdminTheme.load();
   final session = AdminSession(defaultBaseUrl: kDefaultBackendUrl);
   await session.restore();
+  // إيقاظ السيرفر المجاني مبكراً بالخلفية: يكون جاهزاً عند أول طلب.
+  unawaited(session.api.warmUp());
   runApp(HarajAdminApp(session: session));
 }
 
@@ -71,9 +75,8 @@ class HarajAdminApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     AdminSession.reauthPrompt = _askAdminPassword;
-    return ListenableBuilder(
-      listenable: session,
-      builder: (context, _) => MaterialApp(
+    // التطبيق يُبنى مرة واحدة؛ تغيّر الجلسة يبدّل الصفحة الرئيسية فقط، وتغيّر الثيم يعيد التلوين فقط.
+    return MaterialApp(
         navigatorKey: adminNavigatorKey,
         debugShowCheckedModeBanner: false,
         title: 'حراج — الإدارة',
@@ -85,28 +88,28 @@ class HarajAdminApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         theme: buildAdminTheme(),
-        builder: (context, child) {
-          // تطبيق الثيم فوراً عند تغيير لونه المميّز من «ثيم الإدارة».
-          final themed = ValueListenableBuilder<int>(
-            valueListenable: AdminTheme.version,
-            builder: (context, _, c) => Theme(data: buildAdminTheme(), child: c ?? const SizedBox.shrink()),
-            child: child,
-          );
-          // التكيف مع حجم الشاشة: خط متوازن على الجوال الصغير والتابلت.
-          final mq = MediaQuery.of(context);
-          final w = mq.size.shortestSide;
-          final screen = w < 330 ? 0.88 : (w < 370 ? 0.94 : (w >= 600 ? 1.06 : 1.0));
-          final scale = (mq.textScaler.scale(1).clamp(0.85, 1.25) * screen * AdminTheme.fontScale).toDouble();
-          return MediaQuery(
-            data: mq.copyWith(textScaler: TextScaler.linear(scale)),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: themed,
-            ),
-          );
-        },
-        home: session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
-      ),
+        builder: (context, child) => ValueListenableBuilder<int>(
+          valueListenable: AdminTheme.version,
+          child: child,
+          builder: (context, _, c) {
+            // التكيف مع حجم الشاشة: خط متوازن على الجوال الصغير والتابلت.
+            final mq = MediaQuery.of(context);
+            final w = mq.size.shortestSide;
+            final screen = w < 330 ? 0.88 : (w < 370 ? 0.94 : (w >= 600 ? 1.06 : 1.0));
+            final scale = (mq.textScaler.scale(1).clamp(0.85, 1.25) * screen * AdminTheme.fontScale).toDouble();
+            return MediaQuery(
+              data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Theme(data: buildAdminTheme(), child: c ?? const SizedBox.shrink()),
+              ),
+            );
+          },
+        ),
+        home: ListenableBuilder(
+          listenable: session,
+          builder: (context, _) => session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
+        ),
     );
   }
 }
@@ -135,7 +138,43 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   @override
   void initState() {
     super.initState();
+    if (urlCtrl.text.isNotEmpty) unawaited(widget.session.api.warmUp());
     if (urlCtrl.text.isNotEmpty && !widget.session.staffPortal) _detectSetup();
+  }
+
+  /// منفذ طوارئ مخفي: ضغطة مطولة على الشعار لتغيير رابط السيرفر قبل الدخول.
+  Future<void> _editServer() async {
+    final ctrl = TextEditingController(text: urlCtrl.text);
+    final url = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        icon: const Icon(Icons.dns_rounded),
+        title: const Text('رابط السيرفر'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.url,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(hintText: 'https://your-service.onrender.com'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctrl.text), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (url == null || !mounted) return;
+    try {
+      final norm = AdminApi.normalizeBaseUrl(url);
+      setState(() {
+        urlCtrl.text = norm;
+        _error = null;
+      });
+      widget.session.api.baseUrl = norm;
+      unawaited(widget.session.api.warmUp());
+    } on AdminApiException catch (e) {
+      setState(() => _error = e.message);
+    }
   }
 
   @override
@@ -251,7 +290,9 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: Container(
+                      child: GestureDetector(
+                        onLongPress: widget.session.staffPortal ? null : _editServer,
+                        child: Container(
                         width: 84,
                         height: 84,
                         decoration: BoxDecoration(
@@ -279,6 +320,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                           ),
                         ),
                       ),
+                      ),
                     ),
                     const SizedBox(height: 18),
                     Text(widget.session.staffPortal ? 'دخول المشرفين' : 'حراج — الإدارة',
@@ -300,7 +342,9 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (!widget.session.staffPortal || urlCtrl.text.isEmpty)
+                              // رابط السيرفر مخفي (يُضبط من داخل التطبيق: حسابي ← الاتصال بالسيرفر)،
+                              // ويظهر فقط إن لم يكن هناك رابط محفوظ أو افتراضي.
+                              if (urlCtrl.text.isEmpty) ...[
                               TextField(
                                 controller: urlCtrl,
                                 keyboardType: TextInputType.url,
@@ -312,6 +356,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                                 ),
                               ),
                               const SizedBox(height: 12),
+                              ],
                               TextField(
                                 controller: userCtrl,
                                 textDirection: TextDirection.ltr,
@@ -476,7 +521,7 @@ class _AdminShellState extends State<AdminShell> {
             onTap: () {
               Navigator.pop(ctx);
               final me = adminTree.firstWhere((g) => g.id == 'me');
-              _open([me, me.children.last]);
+              _open([me, me.children.firstWhere((c) => c.id == 'theme')]);
             },
           ),
           ListTile(
@@ -495,13 +540,13 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
+    // الهيكل يُعاد بناؤه عند تغيّر الجلسة فقط؛ التنقل الفرعي يحدّث المسار والقائمة وحدهما.
     return ListenableBuilder(
-      listenable: Listenable.merge([s, NavMemory.changes]),
+      listenable: s,
       builder: (context, _) {
         final groups = adminTree.where((g) => g.visibleFor(s)).toList();
         if (groups.isEmpty) return const Scaffold(body: EmptyView('لا توجد صلاحيات', icon: Icons.lock_outline_rounded));
         final group = groups.firstWhere((g) => g.id == _groupId, orElse: () => groups.first);
-        final path = NavMemory.pathFrom(group, s);
         final wide = MediaQuery.of(context).size.width >= 900;
         final p = s.profile;
         final accent = Theme.of(context).colorScheme.primary;
@@ -546,11 +591,14 @@ class _AdminShellState extends State<AdminShell> {
               ),
               const LuxDivider(label: 'الأقسام الرئيسية', icon: Icons.dashboard_rounded, padding: EdgeInsets.fromLTRB(12, 10, 12, 4)),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
-                  children: [
-                    for (final g in groups) _drawerGroup(g, g.id == group.id, wide),
-                  ],
+                child: ValueListenableBuilder<int>(
+                  valueListenable: NavMemory.changes,
+                  builder: (context, _, __) => ListView(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
+                    children: [
+                      for (final g in groups) _drawerGroup(g, g.id == group.id, wide),
+                    ],
+                  ),
                 ),
               ),
             ]),
@@ -559,7 +607,10 @@ class _AdminShellState extends State<AdminShell> {
 
         final appBar = AppBar(
           centerTitle: false,
-          title: Breadcrumb(path: path),
+          title: ValueListenableBuilder<int>(
+            valueListenable: NavMemory.changes,
+            builder: (context, _, __) => Breadcrumb(path: NavMemory.pathFrom(group, s)),
+          ),
           actions: [
             IconButton(tooltip: 'بحث في كل الأقسام', icon: const Icon(Icons.search_rounded), onPressed: () => _search(groups)),
             Padding(

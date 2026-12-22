@@ -9,7 +9,7 @@ class AdminNode {
   final String id;
   final String title;
   final IconData icon;
-  /// الصلاحية المطلوبة: null للجميع، '#owner' للمالك فقط.
+  /// الصلاحية المطلوبة: null للجميع، '#owner' للمالك فقط، '#app' في تطبيق الإدارة فقط (لا في بوابة المشرفين).
   final String? permission;
   final Color? color;
   final String? hint;
@@ -20,8 +20,12 @@ class AdminNode {
 
   bool get isLeaf => children.isEmpty;
 
-  bool _allowed(AdminSession s) =>
-      permission == null || (permission == '#owner' ? (s.profile?.isOwner ?? false) : s.can(permission!));
+  bool _allowed(AdminSession s) => switch (permission) {
+        null => true,
+        '#owner' => s.profile?.isOwner ?? false,
+        '#app' => !s.staffPortal,
+        final String p => s.can(p),
+      };
 
   /// العقدة ظاهرة إذا كانت صفحة مسموحة، أو فيها فرع واحد مسموح على الأقل.
   bool visibleFor(AdminSession s) => _allowed(s) && (isLeaf || children.any((c) => c.visibleFor(s)));

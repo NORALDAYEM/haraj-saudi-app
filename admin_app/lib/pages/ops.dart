@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -294,7 +295,7 @@ class _StatsPageState extends State<StatsPage> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _key.currentState?.reload());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _key.currentState?.reload(silent: true));
   }
 
   @override
@@ -445,7 +446,7 @@ class _SupportPageState extends State<SupportPage> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _key.currentState?.reload());
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _key.currentState?.reload(silent: true));
   }
 
   @override
@@ -560,7 +561,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 6), (_) => _load(silent: true));
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _load(silent: true));
   }
 
   @override
@@ -570,10 +571,19 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     super.dispose();
   }
 
+  bool _loadingNow = false;
+  String _sig = '';
+
   Future<void> _load({bool silent = false}) async {
+    // تحديث دوري: لا طلب جديد قبل انتهاء السابق، ولا إعادة رسم إن لم يتغير شيء.
+    if (silent && _loadingNow) return;
+    _loadingNow = true;
     try {
       final d = await widget.session.guard(() => widget.session.api.get('/api/admin/support/${widget.id}'));
       if (!mounted) return;
+      final sig = jsonEncode(d);
+      if (silent && sig == _sig) return;
+      _sig = sig;
       setState(() {
         _ticket = Map<String, dynamic>.from(d['ticket'] as Map);
         _dossier = d['dossier'] is Map ? Map<String, dynamic>.from(d['dossier'] as Map) : null;
@@ -581,6 +591,8 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
       });
     } catch (e) {
       if (mounted && !silent) setState(() => _error = adminError(e));
+    } finally {
+      _loadingNow = false;
     }
   }
 
@@ -973,7 +985,7 @@ class _LiveLocationsPageState extends State<LiveLocationsPage> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _key.currentState?.reload());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _key.currentState?.reload(silent: true));
   }
 
   @override
