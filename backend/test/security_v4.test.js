@@ -313,7 +313,15 @@ test('app-config: field permissions, strict types, and unchanged fields never bl
 
 test('pricing: own permission, reauth, audit, all-or-nothing and min<=max', async () => {
   const o = await owner();
-  forbidden(await call('PUT', '/api/admin/config', { pricingRules: { bumpCostCoins: 6 } }, await makeAdmin('nopricing', ['settings.edit'])));
+  const settings = await makeAdmin('nopricing', ['settings.edit']);
+  forbidden(await call('PUT', '/api/admin/config', { pricingRules: { bumpCostCoins: 6 } }, settings));
+  forbidden(await call('PUT', '/api/admin/config', { packages: { 10: { coins: 10, amount: '1.00' } } }, settings));
+  // النسخ المثبتة ترسل كل الحقول دون تغيير، ولو بصيغة أخرى للسعر وبعد دقائق من الدخول.
+  const asIs = { pricingRules: store.pricingRules, packages: Object.fromEntries(Object.entries(store.packages).map(([k, p]) => [k, { ...p, amount: Number(p.amount) }])) };
+  const logged = store.auditLog.length;
+  assert.equal((await call('PUT', '/api/admin/config', asIs, aged(settings))).status, 200);
+  assert.equal(store.auditLog.length, logged);
+  forbidden(await call('PUT', '/api/admin/config', asIs, await makeAdmin('noconfig', ['users.view'])));
   assert.equal((await call('PUT', '/api/admin/config', { pricingRules: { bumpCostCoins: 6 } }, aged(o))).status, 428);
   const before = JSON.stringify([store.packages, store.pricingRules]);
   const mixed = await call('PUT', '/api/admin/config', { packages: { 10: { coins: 10, amount: '1.00' } }, pricingRules: { adDurationDays: 0 } }, o);
@@ -477,6 +485,34 @@ test('assigning an approved driver links the request and records the commission 
   assert.equal(dues(), 3 * pct, 'only once');
   store.shippingRequests.DRV2 = { ...store.shippingRequests.DRV1, id: 'DRV2', status: 'pending', driverId: undefined, commissionRecorded: undefined };
   assert.equal((await call('PATCH', '/api/admin/requests/shipping/DRV2', { status: 'assigned', driverName: 'سائق خارجي', driverPhone: '0551' }, o)).status, 200);
+});
+
+test('removing a driver: assigned goes back to pending, on the way is refused; linked name wins; completed once', async () => {
+  const o = await owner();
+  const [c, d] = [await user(27), await user(28)];
+  store.partners[d.userId] = { userId: d.userId, type: 'driver', status: 'approved', businessName: 'أبو سعد' };
+  const r = (store.shippingRequests.DRV3 = { id: 'DRV3', userId: c.userId, status: 'pending', estimatedCost: 100, itemTitle: 'كنب', createdAt: new Date().toISOString() });
+  const patch = (body) => call('PATCH', '/api/admin/requests/shipping/DRV3', body, o);
+  await patch({ driverId: d.userId, driverName: 'اسم آخر', driverPhone: '000' });
+  assert.deepEqual([r.status, r.driverName, r.driverPhone], ['assigned', 'أبو سعد', '+966557000028']);
+  await patch({ driverId: d.userId, driverName: 'اسم آخر' });
+  assert.equal(r.driverName, 'أبو سعد', 'same driver sent again');
+  assert.equal((await patch({ driverId: null })).status, 200);
+  assert.deepEqual([r.status, r.driverId, r.driverName], ['pending', null, '']);
+  await patch({ driverId: d.userId });
+  assert.equal((await patch({ status: 'assigned', driverId: null, driverName: 'سائق خارجي' })).status, 200);
+  assert.deepEqual([r.status, r.driverId, r.driverName], ['assigned', null, 'سائق خارجي']);
+  await patch({ driverId: d.userId });
+  await patch({ status: 'onTheWay' });
+  assert.deepEqual([(await patch({ driverId: null })).status, r.driverId, r.status], [409, d.userId, 'onTheWay']);
+
+  const deliver = () => call('POST', '/api/partner/jobs/DRV3/status', { status: 'delivered' }, d.token);
+  const first = await deliver();
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.equal(store.partners[d.userId].completedJobs, 1);
+  await patch({ status: 'onTheWay' });
+  assert.equal((await deliver()).status, 200);
+  assert.equal(store.partners[d.userId].completedJobs, 1, 'the same ride is not counted twice');
 });
 
 test('featuring a listing is not blocked by an unchanged or empty note', async () => {

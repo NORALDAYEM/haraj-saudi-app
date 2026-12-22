@@ -581,7 +581,8 @@ app.get('/api/config', requireAppKey, (req, res) => {
   });
 });
 
-app.put('/api/admin/config', adminApi.requirePerm('pricing.edit'), (req, res) => {
+// نسخ الإدارة المثبتة ترسل الأسعار والباقات مع كل حفظ للإعدادات، فتُفحص صلاحيتها عند تغيّرها فقط.
+app.put('/api/admin/config', adminApi.requirePerm('pricing.edit', 'settings.edit'), (req, res) => {
   try {
     const body = req.body || {};
     // يُفحص كل شيء قبل أي كتابة: إما يُحفظ الطلب كاملاً أو لا يُحفظ منه شيء.
@@ -619,7 +620,7 @@ app.put('/api/admin/config', adminApi.requirePerm('pricing.edit'), (req, res) =>
         if (!def.key.startsWith('pricingRules.')) continue;
         const field = def.key.slice('pricingRules.'.length);
         const raw = body.pricingRules[field];
-        if (raw === undefined) continue;
+        if (raw === undefined || raw === store.pricingRules[field]) continue;
         // الإدارة القديمة قد ترسل الرقم نصاً؛ الفارغ وnull يُرفضان ولا يصيران صفراً.
         const v = validate(def, typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw);
         if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_CONFIG', key: field });
@@ -631,9 +632,13 @@ app.put('/api/admin/config', adminApi.requirePerm('pricing.edit'), (req, res) =>
       }
     }
 
-    const packagesChanged = JSON.stringify(nextPackages) !== JSON.stringify(store.packages);
-    const rules = Object.keys(nextRules).filter((k) => nextRules[k] !== store.pricingRules[k]);
+    // بالقيمة لا بالشكل: 5 و5.00 سعر واحد، والحقل غير المخزن يساوي افتراضيه.
+    const priceList = (all) => JSON.stringify(Object.values(all).map((p) => [Number(p.coins), Number(p.amount)]).sort((a, b) => a[0] - b[0]));
+    const packagesChanged = priceList(nextPackages) !== priceList(store.packages);
+    const current = { ...DEFAULT_PRICING_RULES, ...store.pricingRules };
+    const rules = Object.keys(nextRules).filter((k) => nextRules[k] !== current[k]);
     if (packagesChanged || rules.length) {
+      if (!adminApi.hasPerm(req.admin, 'pricing.edit')) return adminApi.forbidden(res, 'لا تملك صلاحية تعديل الأسعار والباقات.');
       if (!adminApi.reauthOk(req)) return adminApi.requireReauth(req, res);
       const before = control.snapshot();
       store.packages = nextPackages;

@@ -1843,7 +1843,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     for (const def of DEFS) {
       if (!def.key.startsWith('appConfig.')) continue;
       const k = def.key.slice('appConfig.'.length);
-      if (body[k] === undefined) continue;
+      if (body[k] === undefined || body[k] === store.appConfig[k]) continue;
       // النصوص الأطول تُقص كما كانت، وما عداها يُرفض.
       const raw = def.type === 'text' && typeof body[k] === 'string' ? body[k].trim().slice(0, def.max) : body[k];
       const v = validate(def, raw);
@@ -2279,8 +2279,12 @@ function registerAdminAndRequestRoutes(app, deps) {
       if (['delivered', 'cancelled'].includes(before)) {
         return res.status(409).json({ error: 'انتهى هذا الطلب ولا يمكن تغيير سائقه.', code: 'CONFLICT' });
       }
-      if (body.driverId === null || body.driverId === '') driver = null;
-      else {
+      if (body.driverId === null || body.driverId === '') {
+        if (before === 'onTheWay') {
+          return res.status(409).json({ error: 'السائق استلم الشحنة وهو في الطريق، فلا يمكن إزالته. عيّن سائقاً آخر أو ألغِ الطلب.', code: 'CONFLICT' });
+        }
+        driver = null;
+      } else {
         driver = (store.partners || {})[str(body.driverId, 64)];
         const u = driver && store.users[driver.userId];
         if (!driver || driver.type !== 'driver' || driver.status !== 'approved' || !u || u.banned) {
@@ -2300,11 +2304,17 @@ function registerAdminAndRequestRoutes(app, deps) {
         item.assignedAt = new Date().toISOString();
         if (item.status === 'pending') item.status = 'assigned';
         notify({ title: 'عُيّن لك طلب من الإدارة 🚚', body: item.itemTitle || 'طلب شحن', audience: driver.userId, kind: 'job', ref: item.id });
+      } else if (before === 'assigned' && body.status === undefined) {
+        // بلا سائق ولا حالة مرسلة: يعود الطلب متاحاً للسائقين.
+        item.status = 'pending';
+        item.assignedAt = null;
       }
     }
     if (kind === 'shipping') {
-      if (body.driverName !== undefined) item.driverName = str(body.driverName, 80);
-      if (body.driverPhone !== undefined) item.driverPhone = str(body.driverPhone, 32);
+      // السائق المعيّن بحسابه اسمه ورقمه من حسابه، لا من نص الطلب.
+      const linked = Boolean(body.driverId && item.driverId === body.driverId);
+      if (body.driverName !== undefined && !linked) item.driverName = str(body.driverName, 80);
+      if (body.driverPhone !== undefined && !linked) item.driverPhone = str(body.driverPhone, 32);
       if (body.finalCost !== undefined) {
         item.finalCost = body.finalCost === null ? null : num(body.finalCost, 0, 1e7);
       }

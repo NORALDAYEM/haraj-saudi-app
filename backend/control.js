@@ -66,6 +66,11 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     const r = validate(def, holder[field]);
     return r.error ? def.default : r.value;
   }
+  /** القيمة المخزنة كما هي ولو كانت خارج الحدود، لنكتشف أنها تحتاج تصحيحاً. */
+  function readRaw(def) {
+    const [holder, field] = holderOf(def);
+    return isObj(holder) && has(holder, field) ? holder[field] : def.default;
+  }
   /** القيمة الحالية لمفتاح (حيّة في كل استدعاء، ومضمونة النوع والحدود). */
   function get(key) {
     const def = DEF_BY_KEY.get(key);
@@ -131,7 +136,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   // العنوان في السجل: مفتاح إعداد، أو text:ID، أو layout:ID، أو options:ID. القيمة null في الثلاثة الأخيرة تعني «الأصلي».
   function refOf(key) {
     const def = DEF_BY_KEY.get(key);
-    if (def) return { key, label: def.label, perms: def.perms, sensitive: def.sensitive, read: () => read(def), check: (v) => {
+    if (def) return { key, label: def.label, perms: def.perms, sensitive: def.sensitive, read: () => read(def), raw: () => readRaw(def), check: (v) => {
       const r = validate(def, v);
       if (r.error) throw invalid(key, r.error);
       return r.value;
@@ -229,7 +234,8 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       if (!ref) throw invalid(key, 'إعداد غير معروف.');
       if (allowed && !allowed(ref)) throw new ControlError(403, 'FORBIDDEN', `لا تملك صلاحية تعديل «${ref.label}».`, { key });
       const to = ref.check(changes[key]);
-      const from = ref.read();
+      // المقارنة بالمخزن الخام: قيمة خارج الحدود تُقرأ كالافتراضي لكنها تبقى خاطئة حتى تُكتب من جديد.
+      const from = ref.raw ? ref.raw() : ref.read();
       if (!same(from, to)) out.push({ ref, from, to });
     }
     const next = (k) => {
@@ -286,38 +292,46 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   function finish(task, status, error = '') {
     Object.assign(task, { status, error, finishedAt: iso() });
   }
-  /** ينفذ ما حان وقته، ولا يحفظ إلا إذا نُفذ شيء. */
+  function execute(task, now) {
+    // انتهت نافذتها كلها والخادم متوقف: لا أثر لتنفيذها ثم إرجاعها.
+    if (task.revertAt && Date.parse(task.revertAt) <= now) return finish(task, 'missed', 'انتهت مدة التغيير قبل تنفيذه.');
+    const list = plan(valuesOf(task.changes), { allowed: (ref) => actorCan(task.by, 'control.schedule') && actorCan(task.by, ref.perms) });
+    commit(list, { by: task.by, source: 'schedule', note: task.note });
+    task.applied = view(list);
+    if (task.revertAt) task.status = 'active';
+    else finish(task, 'done');
+  }
+  function revert(task) {
+    // نعيد فقط ما بقي كما وضعته المهمة؛ ما عدّله مسؤول بعدها يبقى.
+    const back = (task.applied || []).filter((x) => {
+      const ref = refOf(x.key);
+      return ref && same(ref.read(), x.to);
+    });
+    if (back.length) commit(plan(Object.fromEntries(back.map((x) => [x.key, x.from]))), { by: task.by, source: 'schedule', note: task.note });
+    finish(task, 'reverted');
+  }
+  /** الحدث المستحق الأقدم: تنفيذ أو إرجاع. عند تساوي الوقت الإرجاع أولاً، ثم الأقدم إنشاءً. */
+  function nextDue(now) {
+    let best = null;
+    for (const task of store.control.scheduled) {
+      if (task.status !== 'pending' && task.status !== 'active') continue;
+      const undo = task.status === 'active';
+      const t = Date.parse(undo ? task.revertAt : task.at);
+      if (t <= now && (!best || t < best.t || (t === best.t && undo && !best.undo))) best = { task, t, undo };
+    }
+    return best;
+  }
+  /** ينفذ كل ما حان وقته بترتيب مواعيده، ويحفظ مرة واحدة وفقط إذا نُفذ شيء. */
   function runSchedule(now = Date.now()) {
     let worked = false;
-    for (const task of store.control.scheduled) {
-      if (task.status === 'pending' && Date.parse(task.at) <= now) {
-        worked = true;
-        if (task.revertAt && Date.parse(task.revertAt) <= now) {
-          finish(task, 'missed', 'انتهت مدة التغيير قبل تنفيذه.');
-          continue;
-        }
-        try {
-          const list = plan(valuesOf(task.changes), { allowed: (ref) => actorCan(task.by, 'control.schedule') && actorCan(task.by, ref.perms) });
-          commit(list, { by: task.by, source: 'schedule', note: task.note });
-          task.applied = view(list);
-          if (task.revertAt) task.status = 'active';
-          else finish(task, 'done');
-        } catch (e) {
-          finish(task, 'failed', e.message);
-        }
-      } else if (task.status === 'active' && Date.parse(task.revertAt) <= now) {
-        worked = true;
-        try {
-          // نعيد فقط ما بقي كما وضعته المهمة؛ ما عدّله مسؤول بعدها يبقى.
-          const back = (task.applied || []).filter((x) => {
-            const ref = refOf(x.key);
-            return ref && same(ref.read(), x.to);
-          });
-          if (back.length) commit(plan(Object.fromEntries(back.map((x) => [x.key, x.from]))), { by: task.by, source: 'schedule', note: task.note });
-          finish(task, 'reverted');
-        } catch (e) {
-          finish(task, 'failed', e.message);
-        }
+    // كل حدث ينقل المهمة إلى حالة تالية، فالحلقة منتهية حتماً.
+    for (let e = nextDue(now); e; e = nextDue(now)) {
+      worked = true;
+      try {
+        if (e.undo) revert(e.task);
+        else execute(e.task, now);
+      } catch (err) {
+        finish(e.task, 'failed', err.message);
       }
     }
     if (worked) {
@@ -325,6 +339,21 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       saveStore(store);
     }
     return worked;
+  }
+
+  /** مهمة قائمة تمس أحد المفاتيح في نافذة متقاطعة [at, revertAt)، أو في اللحظة نفسها. */
+  function scheduleClash(keys, at, revertAt) {
+    for (const task of store.control.scheduled) {
+      if (task.status !== 'pending' && task.status !== 'active') continue;
+      const hit = task.changes.find((c) => keys.includes(c.key));
+      if (!hit) continue;
+      const start = Date.parse(task.at);
+      const end = task.revertAt ? Date.parse(task.revertAt) : null;
+      // المهمة الدائمة نقطة واحدة، والنافذة تشمل بدايتها دون نهايتها.
+      const overlap = start === at || (start < at ? end !== null && at < end : revertAt !== null && start < revertAt);
+      if (overlap) return { task, key: hit.key, label: hit.label };
+    }
+    return null;
   }
 
   // ─────────────────────────── المسارات ───────────────────────────
@@ -376,7 +405,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
             ...(d.min !== undefined ? { min: d.min } : {}),
             ...(d.max !== undefined ? { max: d.max } : {}),
             unit: d.unit, ...(d.options ? { options: d.options } : {}), ...(d.multiline ? { multiline: true } : {}),
-            sensitive: d.sensitive, modified: !same(value, d.default),
+            sensitive: d.sensitive, modified: !same(readRaw(d), d.default),
           };
         });
         if (fields.length) groups.push({ ...g, fields });
@@ -405,7 +434,8 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         if (!def) throw invalid(String(k).slice(0, 80), 'إعداد غير معروف.');
         changes[k] = def.default;
       }
-      const list = apply(req, changes, { source: 'reset', note: b.note });
+      // «استرجاع الكل» يرسل كل المفاتيح دفعة واحدة.
+      const list = apply(req, changes, { source: 'reset', note: b.note }, { max: 500 });
       res.json({ ok: true, rev: store.control.rev, changed: list.length });
     }));
 
@@ -453,6 +483,11 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         throw new ControlError(429, 'LIMIT', `الحد الأقصى ${MAX_PENDING} تغيير مجدول.`);
       }
       const changes = onlyKeys(b.changes);
+      const clash = scheduleClash(Object.keys(isObj(changes) ? changes : {}), at, revertAt);
+      if (clash) {
+        const t = clash.task;
+        throw new ControlError(409, 'SCHEDULE_CONFLICT', `«${clash.label}» له تغيير مجدول آخر في الفترة نفسها. ألغه أو اختر وقتاً آخر.`, { key: clash.key, id: t.id, at: t.at, revertAt: t.revertAt || null });
+      }
       const effective = plan(changes, { allowed: (ref) => can(req.admin, ref) });
       // المقارنة بالحالي لا تكفي: القيمة قد تتغير قبل الموعد، فنحفظ كل ما طُلب ونطلب التأكيد لأي حساس.
       const list = Object.keys(changes).map((k) => {

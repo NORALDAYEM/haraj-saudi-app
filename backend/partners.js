@@ -652,7 +652,8 @@ function registerPartnerRoutes(app, deps) {
     r.status = next;
     r.updatedAt = new Date().toISOString();
     if (next === 'delivered') {
-      p.completedJobs = (p.completedJobs || 0) + 1;
+      // العمولة تُسجَّل مرة لكل طلب، فوجودها يعني أن اكتماله احتُسب (مثلاً أعادته الإدارة ثم سلّمه السائق).
+      if (!r.commissionRecorded) p.completedJobs = (p.completedJobs || 0) + 1;
       // الدفع كاش من العميل للسائق، وعمولة التطبيق تُسجَّل مستحقات على السائق.
       recordCommission(store, r);
     }

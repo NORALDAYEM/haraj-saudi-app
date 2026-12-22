@@ -188,6 +188,60 @@ test('schedule: runs on time, reverts what it set, fails safely, can be cancelle
   assert.equal(control.get('listings.maxActive'), 50);
 });
 
+test('schedule: due events run in time order, revert first on a tie; overlapping windows are refused', async () => {
+  const o = await owner();
+  const H = 3600000;
+  const base = Date.now() + 20 * H;
+  const at = (h) => new Date(base + h * H).toISOString();
+  const key = 'listings.maxActive';
+  const add = (from, to, v, k = key) => call('POST', '/api/admin/control/schedule', { at: at(from), ...(to === null ? {} : { revertAt: at(to) }), changes: { [k]: v } }, o);
+  assert.equal((await add(10, 20, 11)).status, 201);
+  for (const [from, to] of [[5, 11], [19, 30], [12, 13], [5, 30], [10, 20], [10, null], [15, null]]) code(await add(from, to, 12), 409, 'SCHEDULE_CONFLICT', key);
+  assert.equal((await add(12, 13, 9, 'comments.perMinute')).status, 201, 'another key is free');
+  // المتلاصقة مقبولة. الدائمة عند 20 أُنشئت قبل نافذة 5 إلى 10 عمداً.
+  assert.equal((await add(20, null, 22)).status, 201);
+  code(await add(18, 21, 12), 409, 'SCHEDULE_CONFLICT');
+  code(await add(20, 25, 12), 409, 'SCHEDULE_CONFLICT');
+  assert.equal((await add(5, 10, 33)).status, 201);
+
+  control.runSchedule(base + 6 * H);
+  assert.equal(control.get(key), 33);
+  // عند 10: يُرجع الأول إلى 50 ثم يُنفذ الثاني، فيكون أصله 50 لا 33.
+  control.runSchedule(base + 10 * H);
+  assert.equal(control.get(key), 11);
+  code(await add(15, 16, 12), 409, 'SCHEDULE_CONFLICT');
+  // توقف الخادم ثم عاد: الإرجاع والتغيير الدائم معاً عند 20.
+  control.runSchedule(base + 40 * H);
+  assert.equal(control.get(key), 22);
+  const changes = (await get(`/history?key=${key}&limit=5`)).items.map((h) => h.changes[0]).map((c) => [c.from, c.to]);
+  assert.deepEqual(changes, [[50, 22], [11, 50], [50, 11], [33, 50], [50, 33]]);
+  await call('POST', '/api/admin/control/reset', { keys: [key] }, o);
+
+  // دائمتان متأخرتان أُنشئتا بعكس ترتيبهما.
+  await add(60, null, 60);
+  await add(50, null, 51);
+  control.runSchedule(base + 70 * H);
+  assert.equal(control.get(key), 60);
+  await call('POST', '/api/admin/control/reset', { keys: [key] }, o);
+});
+
+test('reset accepts every key at once and repairs a stored value outside its bounds', async () => {
+  const o = await owner();
+  store.pricingRules.bumpCostCoins = -5;
+  store.appConfig.jobExpiryDays = 9999;
+  const field = (await get()).groups.flatMap((g) => g.fields).find((f) => f.key === 'appConfig.jobExpiryDays');
+  assert.deepEqual([field.value, field.modified], [30, true]);
+  // حفظ صفحة الإعدادات القديمة لا يتعطل بسبب قيمة قديمة لم تتغير.
+  assert.equal((await call('PUT', '/api/admin/app-config', { ...store.appConfig, maxCvsPerUser: 6 }, o)).status, 200);
+  const r = await call('POST', '/api/admin/control/reset', { keys: DEFS.map((d) => d.key) }, o);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual([store.pricingRules.bumpCostCoins, store.appConfig.jobExpiryDays, store.appConfig.maxCvsPerUser], [5, 30, 5]);
+  assert.ok((await get()).groups.flatMap((g) => g.fields).every((f) => !f.modified));
+  store.appConfig.jobExpiryDays = 9999;
+  assert.equal((await put({ 'appConfig.jobExpiryDays': 30 })).data.changed, 1, 'writing the default repairs it too');
+  assert.equal(store.appConfig.jobExpiryDays, 30);
+});
+
 test('export leaves sensitive settings out; import validates first and applies all or nothing', async () => {
   const o = await owner();
   const file = await get('/export');
