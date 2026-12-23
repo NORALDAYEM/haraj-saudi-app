@@ -1,0 +1,352 @@
+// صفحات العمليات: جسم الطلبات، رفض السعر الفارغ، إخفاء الأزرار حسب الصلاحية، ومنع الضغط المزدوج.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_admin/api.dart';
+import 'package:haraj_admin/nav.dart';
+import 'package:haraj_admin/pages/badges.dart';
+import 'package:haraj_admin/pages/dashboard.dart';
+import 'package:haraj_admin/pages/ids.dart';
+import 'package:haraj_admin/pages/market.dart';
+import 'package:haraj_admin/pages/notifications.dart';
+import 'package:haraj_admin/pages/payments.dart';
+import 'package:haraj_admin/pages/requests.dart';
+import 'package:haraj_admin/pages/rides.dart';
+import 'package:haraj_admin/pages/storage.dart';
+import 'package:haraj_admin/pages/studio.dart';
+import 'package:haraj_admin/sections.dart';
+import 'package:haraj_admin/session.dart';
+import 'package:haraj_admin/ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final Map<String, dynamic> _fx = jsonDecode(File('test/fixtures/admin_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
+
+typedef Call = ({String method, String path, Map<String, dynamic> body});
+final List<Call> calls = [];
+
+void _server({Map<String, Object> reads = const {}, Future<void>? hold}) {
+  calls.clear();
+  AdminApi.testTransport = (method, path, body) async {
+    final p = path.split('?').first;
+    if (method == 'GET') {
+      final d = reads[p] ?? _fx[p];
+      return d == null ? (404, '{"error":"غير موجود","code":"NOT_FOUND"}') : (200, jsonEncode(d));
+    }
+    calls.add((method: method, path: path, body: body == null ? const {} : jsonDecode(jsonEncode(body)) as Map<String, dynamic>));
+    if (hold != null) await hold;
+    return (200, '{"ok":true}');
+  };
+}
+
+AdminSession _session([List<String>? perms]) => AdminSession(defaultBaseUrl: 'https://fixture.test')
+  ..api.token = 'fixture-token'
+  ..profile = AdminProfile(username: 'fixture', role: perms == null ? 'owner' : 'custom', roleLabel: '', permissions: perms ?? const []);
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 12; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _pump(WidgetTester t, Widget page, {Size size = const Size(420, 2400), double scale = 1}) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(MaterialApp(
+    theme: buildAdminTheme(),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+      child: Directionality(textDirection: TextDirection.rtl, child: child!),
+    ),
+    home: Scaffold(body: page),
+  ));
+  await _settle(t);
+}
+
+Future<void> _tap(WidgetTester t, String text) async {
+  await t.ensureVisible(find.text(text).last);
+  await t.tap(find.text(text).last);
+  await _settle(t);
+}
+
+Finder _field(String label) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == label);
+
+const _user = {'userId': 'u-1', 'name': 'سالم التجريبي', 'avatarUrl': '', 'phone': '+966500000001'};
+const _lookup = {'/api/admin/users/lookup': {'ok': true, 'users': [_user]}};
+
+Future<void> _pickUser(WidgetTester t) async {
+  await t.enterText(find.descendant(of: find.byType(UserPickerField), matching: find.byType(TextField)).first, 'سالم');
+  await t.pump(const Duration(milliseconds: 400));
+  await _settle(t);
+  await _tap(t, 'سالم التجريبي');
+}
+
+const _dues = {
+  '/api/admin/driver-dues': {
+    'ok': true,
+    'totals': {'due': 50, 'total': 80, 'settled': 30},
+    'drivers': [
+      {'driverId': 'd-1', 'name': 'سائق تجريبي', 'phone': '+966500000002', 'due': 50, 'total': 80, 'settled': 30, 'blocked': false}
+    ],
+  },
+};
+
+Map<String, Object> _listing({int bids = 0}) => {
+      '/api/admin/listings': {
+        'ok': true,
+        'total': 1,
+        'listings': [
+          {
+            'id': 'l-1', 'title': 'إعلان تجريبي', 'seller': 'بائع', 'phone': '+966500000003', 'priceSar': 900, 'status': 'active', 'rawStatus': 'active', //
+            'isFeatured': false, 'isAuction': true, 'auction': {'open': true, 'bidCount': bids}, 'adminNote': 'ملاحظة سابقة', 'description': 'وصف',
+          }
+        ],
+      },
+    };
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    NavMemory.selected.clear();
+  });
+
+  group('driver dues', () {
+    testWidgets('settle sends the typed amount once; empty amount is refused', (t) async {
+      final gate = Completer<void>();
+      _server(reads: _dues, hold: gate.future);
+      await _pump(t, DuesPage(session: _session(['dues.settle'])));
+      await _tap(t, 'تسجيل سداد');
+      await t.enterText(_field('المبلغ المستلم'), '');
+      await _tap(t, 'تسجيل');
+      expect(calls, isEmpty);
+      await t.enterText(_field('المبلغ المستلم'), '٢٠');
+      await _tap(t, 'تسجيل');
+      // الطلب ما زال معلقاً: الزر مقفل.
+      await t.tap(find.byType(ActionButton).first, warnIfMissed: false);
+      await _settle(t);
+      expect(find.byType(AlertDialog), findsNothing);
+      gate.complete();
+      await _settle(t);
+      expect(calls.single.path, '/api/admin/driver-dues/d-1/settle');
+      expect(calls.single.body, {'amount': 20});
+    });
+
+    testWidgets('no settle button without dues.settle', (t) async {
+      _server(reads: _dues);
+      await _pump(t, DuesPage(session: _session(['payments.view'])));
+      expect(find.text('سائق تجريبي'), findsOneWidget);
+      expect(find.text('تسجيل سداد'), findsNothing);
+    });
+  });
+
+  group('ride pricing', () {
+    testWidgets('empty price is refused and only the change is sent', (t) async {
+      _server();
+      await _pump(t, RidesPage(session: _session(['ridePricing.edit'])), size: const Size(420, 6000));
+      final price = find.byWidgetPredicate((w) => w is TextField && w.decoration?.suffixText == 'ر.س').first;
+      await t.enterText(price, '');
+      await _settle(t);
+      await t.tap(find.byWidgetPredicate((w) => w is FilledButton).last);
+      await _settle(t);
+      expect(calls, isEmpty);
+      await t.enterText(price, '77');
+      await _settle(t);
+      await t.tap(find.byWidgetPredicate((w) => w is FilledButton).last);
+      await _settle(t);
+      expect(calls.single.method, 'PUT');
+      expect(calls.single.body.keys, ['vehicles']);
+      final v = calls.single.body['vehicles'] as Map;
+      expect(v.length, 1);
+      expect(v.values.single, {'base': 77});
+    });
+
+    testWidgets('read only without ridePricing.edit', (t) async {
+      _server();
+      await _pump(t, RidesPage(session: _session(['settings.edit'])), size: const Size(420, 6000));
+      expect(find.text('للعرض فقط'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+    });
+  });
+
+  testWidgets('premium id: empty tier price is refused', (t) async {
+    _server();
+    await _pump(t, IdsAdminPage(session: _session(['ids.manage'])), size: const Size(420, 6000));
+    await t.enterText(_field('السعر بالعملات').first, '');
+    await _settle(t);
+    await t.tap(find.byType(FilledButton).last);
+    await _settle(t);
+    expect(calls, isEmpty);
+    expect(find.text('منح الرقم'), findsNothing);
+  });
+
+  group('listing sheet', () {
+    Future<void> open(WidgetTester t, List<String> perms, {int bids = 0}) async {
+      _server(reads: _listing(bids: bids));
+      await _pump(t, ListingsPage(session: _session(perms)));
+      await _tap(t, 'إعلان تجريبي');
+    }
+
+    testWidgets('feature permission shows only the feature button', (t) async {
+      await open(t, ['listings.feature']);
+      expect(find.text('تمييز 7 أيام'), findsOneWidget);
+      for (final x in ['إخفاء الإعلان', 'تعديل الإعلان', 'حذف الإعلان', 'إلغاء المزاد']) {
+        expect(find.text(x), findsNothing, reason: x);
+      }
+      await _tap(t, 'تمييز 7 أيام');
+      expect(calls.single.body, {'featuredDays': 7});
+    });
+
+    testWidgets('hiding does not resend an unchanged note', (t) async {
+      await open(t, ['listings.manage']);
+      await _tap(t, 'إخفاء الإعلان');
+      expect(calls.single.method, 'PATCH');
+      expect(calls.single.body, {'status': 'hidden'});
+    });
+
+    testWidgets('edit refuses an empty price and sends the change only', (t) async {
+      await open(t, ['listings.manage', 'listings.edit']);
+      await _tap(t, 'تعديل الإعلان');
+      await t.enterText(_field('السعر'), '');
+      await _tap(t, 'حفظ');
+      expect(calls, isEmpty);
+      await t.enterText(_field('السعر'), '850');
+      await _tap(t, 'حفظ');
+      expect(calls.single.body, {'priceSar': 850});
+    });
+
+    testWidgets('cancel auction names the listing; locked with bids', (t) async {
+      await open(t, ['listings.manage', 'listings.edit']);
+      await _tap(t, 'إلغاء المزاد');
+      expect(find.textContaining('«إعلان تجريبي»'), findsWidgets);
+      expect(calls, isEmpty);
+      await _tap(t, 'إلغاء المزاد');
+      expect((calls.single.method, calls.single.path), ('DELETE', '/api/admin/listings/l-1/auction'));
+      await t.pumpWidget(const SizedBox());
+      await open(t, ['listings.manage', 'listings.edit'], bids: 3);
+      expect(find.text('إلغاء المزاد'), findsNothing);
+      expect(find.text('حذف الإعلان'), findsNothing);
+    });
+  });
+
+  group('notifications', () {
+    testWidgets('broadcast is confirmed with its title', (t) async {
+      _server();
+      await _pump(t, NotificationsPage(session: _session(['notifications.send', 'notifications.broadcast'])));
+      await t.enterText(_field('العنوان'), 'عرض تجريبي');
+      await _tap(t, 'إرسال');
+      expect(calls, isEmpty);
+      expect(find.textContaining('«عرض تجريبي»'), findsOneWidget);
+      await _tap(t, 'إرسال للجميع');
+      expect(calls.single.body, {'title': 'عرض تجريبي', 'body': '', 'audience': 'all'});
+    });
+
+    testWidgets('without broadcast only a chosen user', (t) async {
+      _server(reads: _lookup);
+      await _pump(t, NotificationsPage(session: _session(['notifications.send'])));
+      expect(find.text('للجميع'), findsNothing);
+      await t.enterText(_field('العنوان'), 'تنبيه');
+      await _tap(t, 'إرسال');
+      expect(calls, isEmpty);
+      await t.pump(const Duration(seconds: 5));
+      await _pickUser(t);
+      await _tap(t, 'إرسال');
+      expect(calls.single.body['audience'], 'u-1');
+    });
+  });
+
+  testWidgets('badge grant sends user and level after a named confirm', (t) async {
+    _server(reads: {
+      ..._lookup,
+      '/api/admin/badges': {
+        'ok': true,
+        'metrics': <String, dynamic>{},
+        'badges': [
+          {'id': 'vip_test', 'name': 'شارة تجريبية', 'kind': 'manual', 'icon': 'star', 'active': true, 'holders': 0, 'levels': [{'name': 'ذهبي', 'threshold': 0, 'color': '#F5B942'}]}
+        ],
+      },
+    });
+    await _pump(t, BadgesPage(session: _session(['badges.grant'])));
+    expect(find.text('شارة جديدة'), findsNothing);
+    await _tap(t, 'شارة تجريبية');
+    expect(find.text('حفظ الشارة'), findsNothing);
+    await _pickUser(t);
+    await _tap(t, 'منح الشارة');
+    expect(find.textContaining('«سالم التجريبي»'), findsOneWidget);
+    await _tap(t, 'منح');
+    expect(calls.single.path, '/api/admin/badges/vip_test/grant');
+    expect(calls.single.body, {'userId': 'u-1', 'level': 0, 'hidden': false});
+  });
+
+  testWidgets('cloud actions need storage.manage', (t) async {
+    _server();
+    await _pump(t, CloudStoragePage(session: _session(['storage.view'])));
+    expect(find.text('نسخة احتياطية الآن'), findsNothing);
+    await _pump(t, const SizedBox());
+    await _pump(t, CloudStoragePage(session: _session(['storage.view', 'storage.manage'])));
+    expect(find.text('نسخة احتياطية الآن'), findsOneWidget);
+  });
+
+  testWidgets('studio default goes to the draft and keeps other edits', (t) async {
+    _server(reads: {
+      '/api/admin/appearance/schema': {
+        'ok': true,
+        'groups': [
+          {
+            'id': 'g', 'title': 'مجموعة', 'icon': 'home', 'sections': ['أول', 'ثاني'], //
+            'fields': [
+              {'key': 'a.one', 'label': 'نص أول', 'type': 'text', 'section': 'أول', 'default': 'أساسي'},
+              {'key': 'a.two', 'label': 'نص ثاني', 'type': 'text', 'section': 'ثاني', 'default': 'ب'},
+            ],
+          }
+        ],
+        'appearance': {'a': {'one': 'مخصص', 'two': 'ب'}},
+      },
+    });
+    await _pump(t, DesignStudioPage(session: _session(['appearance.edit'])), size: const Size(1200, 2000));
+    await t.enterText(find.byType(TextFormField).last, 'جديد');
+    await _settle(t);
+    await t.tap(find.text('افتراضي القسم').first);
+    await _settle(t);
+    expect(calls, isEmpty);
+    expect(find.text('جديد'), findsOneWidget);
+    await _tap(t, 'حفظ');
+    expect(calls.single.body, {'a': {'one': 'أساسي', 'two': 'جديد'}});
+  });
+
+  testWidgets('dashboard cards open their page only with permission', (t) async {
+    _server();
+    await _pump(t, DashboardPage(session: _session(['dashboard.view', 'listings.manage'])), size: const Size(420, 4000));
+    expect(t.widget<StatTile>(find.widgetWithText(StatTile, 'محظورون')).onTap, isNull);
+    await _tap(t, 'إعلانات نشطة');
+    expect(find.byType(ListingsPage), findsOneWidget);
+  });
+
+  testWidgets('a network failure shows an error with retry, not an empty list', (t) async {
+    AdminApi.testTransport = (m, p, b) async => (500, '{"error":"تعذر التحميل","code":"SERVER"}');
+    await _pump(t, RequestsPage(session: _session()));
+    expect(find.text('إعادة المحاولة'), findsWidgets);
+    AdminApi.testTransport = (m, p, b) async => (500, '{"error":"تعذر التحميل","code":"SERVER"}');
+    await _pump(t, PaymentsPage(session: _session(['payments.view'])));
+    expect(find.text('إعادة المحاولة'), findsWidgets);
+  });
+
+  // لا تجاوز مساحة على أضيق شاشة وبخط مكبر.
+  const mine = ['dashboard', 'stats', 'users', 'names', 'kyc', 'partners', 'badges', 'listings', 'comments', 'requests', 'trips', 'dues', 'live', 'tickets', 'reports', 'chats', 'payments', 'cosmetics', 'ids', 'popups', 'push', 'studio', 'library', 'files', 'cloud', 'keys'];
+  final owner = _session();
+  for (final path in [for (final g in adminTree) ...g.leaves(owner)].where((p) => mine.contains(p.last.id))) {
+    testWidgets('fits 320 wide at 1.3 text: ${path.last.id}', (t) async {
+      _server();
+      await _pump(t, NodeView(node: path.last, session: owner), size: const Size(320, 640), scale: 1.3);
+      final s = find.byType(Scrollable);
+      if (s.evaluate().isNotEmpty) await t.drag(s.first, const Offset(0, -900), warnIfMissed: false);
+      await _settle(t);
+      final e = t.takeException();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 70));
+      expect(e, isNull);
+    });
+  }
+}
