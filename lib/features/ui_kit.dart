@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
+import '../core/app_icons.dart';
 
 import '../main.dart';
 import 'experience/experience.dart' show AmbienceStage;
@@ -541,7 +542,7 @@ class SettingIcon extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(color: c.withValues(alpha: 0.11), borderRadius: BorderRadius.circular(10)),
-      child: Icon(icon, size: 20, color: c),
+      child: Center(child: AppIcon(icon, size: AppIcon.has(icon) ? 27 : 20, color: c)),
     );
   }
 }

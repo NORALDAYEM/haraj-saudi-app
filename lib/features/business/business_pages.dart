@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/app_icons.dart';
 
 import '../../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -950,7 +951,7 @@ class _AccountTab extends StatelessWidget {
         if (vehicle != null)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.local_shipping_rounded),
+              leading: AppIcon(Icons.local_shipping_rounded),
               title: RawText('${vehicle['plate']}'),
               subtitle: Text([_driverVehicles[vehicle['kind']], vehicle['model'], vehicle['color']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
             ),
@@ -961,12 +962,12 @@ class _AccountTab extends StatelessWidget {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.support_agent_rounded),
+                leading: AppIcon(Icons.support_agent_rounded),
                 title: const Text('الدعم الفني'),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupportChatPage(st))),
               ),
               ListTile(
-                leading: const Icon(Icons.shopping_bag_rounded),
+                leading: AppIcon(Icons.shopping_bag_rounded),
                 title: const Text('العودة لوضع التسوق'),
                 onTap: () => Navigator.of(context).pop(),
               ),

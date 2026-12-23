@@ -1,4 +1,5 @@
 import '../core/ui_text.dart';
+import '../core/app_icons.dart';
 
 import '../main.dart';
 import 'address_picker.dart' show AddressField;
@@ -878,7 +879,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
               [Card(
                 margin: EdgeInsets.zero,
                 child: ListTile(
-                  leading: Icon(Icons.description_rounded, color: p.primary),
+                  leading: AppIcon(Icons.description_rounded, color: p.primary),
                   title: RawText('${cv['headline'] ?? cv['title'] ?? ''}'.trim().isEmpty ? 'السيرة الذاتية' : '${cv['headline'] ?? cv['title']}',
                       style: context.txStrong),
                   subtitle: Text([

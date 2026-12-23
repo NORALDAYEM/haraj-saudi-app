@@ -1,4 +1,5 @@
 import '../core/ui_text.dart';
+import '../core/app_icons.dart';
 
 import '../main.dart';
 import 'business/business_pages.dart' show BusinessModePage;
@@ -26,7 +27,7 @@ class NotificationBell extends StatelessWidget {
       icon: Badge(
         isLabelVisible: unread > 0,
         label: Text(unread > 9 ? '9+' : '$unread'),
-        child: Icon(Icons.notifications_none_rounded, color: color),
+        child: AppIcon(Icons.notifications_rounded, color: color),
       ),
     );
   }

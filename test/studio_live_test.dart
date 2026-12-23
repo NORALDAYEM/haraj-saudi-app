@@ -1,0 +1,118 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
+import 'package:haraj_saudi_app/core/app_icons.dart';
+import 'package:haraj_saudi_app/core/ui_text.dart';
+import 'package:haraj_saudi_app/features/live_preview.dart';
+import 'package:haraj_saudi_app/features/profile_page.dart';
+import 'package:haraj_saudi_app/main.dart';
+
+import 'user_harness.dart';
+
+Map<String, dynamic> config({Map<String, dynamic> look = const {}, Map<String, dynamic> control = const {}}) => {
+      'ok': true,
+      'appearance': look,
+      'control': control,
+      'content': {
+        'categories': [
+          {'id': 'cars', 'name': 'سيارات المعاينة', 'icon': 'car', 'active': true, 'order': 1},
+        ],
+      },
+      'listings': [
+        {
+          'id': 'l1',
+          'title': 'تويوتا لاندكروزر ٢٠٢٢ فل كامل نظيف جداً',
+          'categoryId': 'cars',
+          'priceSar': 285000,
+          'gov': 'الرياض',
+          'district': 'حي النرجس',
+          'seller': 'أحمد',
+          'condition': 'used',
+          'bumpedAt': DateTime.now().toIso8601String(),
+          'views': 1240,
+          'commentsCount': 7,
+        },
+      ],
+    };
+
+void main() {
+  setUpAll(() async {
+    mockPlugins();
+    await loadUiFonts();
+    HttpOverrides.global = FakeServer();
+  });
+  tearDown(() {
+    AppIcon.custom = const {};
+    AppIcon.colorful = false;
+  });
+
+  test('every app icon has its picture inside the app', () {
+    for (final icon in AppIcon.known) {
+      expect(File(AppIcon.classicAsset(icon)).existsSync(), isTrue, reason: '$icon');
+    }
+    for (final f in [AppImages.riyadhHero, AppImages.homeBanner, AppImages.sofa, AppImages.iphoneSide]) {
+      expect(File(AppImages.assetFor(f)!).existsSync(), isTrue);
+    }
+    expect(AppImages.assetFor('https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=1200&q=80'), AppImages.sofa);
+    expect(AppImages.assetFor('https://server.test/api/media/x'), isNull);
+  });
+
+  testWidgets('app icon: usual picture tinted, colored set, then the admin picture', (t) async {
+    Future<Image> show() async {
+      await t.pumpWidget(Directionality(textDirection: TextDirection.rtl, child: AppIcon(Icons.gavel_rounded, key: UniqueKey(), color: const Color(0xFF112233))));
+      return t.widget<Image>(find.byType(Image));
+    }
+
+    expect((await show()).color, const Color(0xFF112233));
+    expect(AppIcon.has(Icons.gavel_rounded), isFalse);
+    AppIcon.colorful = true;
+    expect((await show()).color, isNull);
+    AppIcon.colorful = false;
+    AppIcon.custom = {'gavel': 'https://server.test/api/media/a'};
+    expect((await show()).image, isA<NetworkImage>());
+    expect(AppIcon.has(Icons.gavel_rounded), isTrue);
+  });
+
+  Future<void> pump(WidgetTester t, Map<String, dynamic> c, String focus, {HarajState? owner}) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(500, 900);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: Center(child: LiveAppPreview(config: c, focus: focus, owner: owner))));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  testWidgets('live preview shows the real screens with the draft and sends nothing', (t) async {
+    FakeServer.calls.clear();
+    await pump(t, config(), 'app');
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.text('سيارات المعاينة'), findsWidgets);
+    await pump(t, config(look: {'appIcons': {'nav': {'nav_home': 'https://server.test/api/media/${'a' * 32}'}}}), 'bottomNav');
+    expect(AppIcon.custom.keys, ['nav_home']);
+    await pump(t, config(), 'profileTiles');
+    expect(find.byType(ProfilePage), findsOneWidget);
+    await pump(t, config(), 'login');
+    expect(find.byType(LoginPage), findsOneWidget);
+    await pump(t, config(), 'app');
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    expect(FakeServer.calls.where((c) => c != 'GET /api/media/${'a' * 32}'), isEmpty);
+  });
+
+  testWidgets('closing the preview gives the app its own settings back', (t) async {
+    final owner = HarajState();
+    addTearDown(owner.dispose);
+    owner.applyRemoteConfig(jsonDecode(jsonEncode(config(look: {'iconStyle': 'color'}))) as Map<String, dynamic>);
+    expect(AppIcon.colorful, isTrue);
+    await pump(t, config(look: {'iconStyle': 'classic'}), 'app', owner: owner);
+    expect(AppIcon.colorful, isFalse);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    expect(AppIcon.colorful, isTrue);
+  });
+}

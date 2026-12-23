@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../control_kit.dart';
+import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'color_picker.dart';
@@ -185,23 +186,18 @@ double contrastOf(Color a, Color b) {
 class ThemeMiniPreview extends StatelessWidget {
   final ThemeColors colors;
   final Map<String, dynamic> style;
-  /// نصوص حقيقية بدل الخطوط الرمزية في معاينة المحرر.
-  final bool large;
-  const ThemeMiniPreview({super.key, required this.colors, required this.style, this.large = false});
+  const ThemeMiniPreview({super.key, required this.colors, required this.style});
 
   @override
   Widget build(BuildContext context) {
     final c = colors;
-    final k = large ? 1.0 : 0.45;
-    double radius(String key, double def) => ((style[key] as num?)?.toDouble() ?? def) * (large ? 1 : 0.4);
+    const k = 0.45;
+    double radius(String key, double def) => ((style[key] as num?)?.toDouble() ?? def) * 0.4;
     final button = '${style['buttonStyle'] ?? 'filled'}';
-    // خطوط تطبيق المستخدمين غير مضمّنة في تطبيق الإدارة، فيُذكر اسم الخط في المحرر دون رسمه.
-    Widget text(String s, Color color, double size, double bar) => large
-        ? Text(s, style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w700))
-        : Container(width: bar, height: 5, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)));
-    final buttonText = button == 'filled' || button.isEmpty ? Colors.white : c['primary'];
+    Widget line(Color color, double width) =>
+        Container(width: width, height: 5, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)));
     return ClipRRect(
-      borderRadius: BorderRadius.circular(large ? 18 : 10),
+      borderRadius: BorderRadius.circular(10),
       child: ColoredBox(
         color: c['surface'],
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -211,7 +207,7 @@ class ThemeMiniPreview extends StatelessWidget {
             child: Row(children: [
               CircleAvatar(radius: 11 * k, backgroundColor: c['accent']),
               SizedBox(width: 8 * k),
-              text('حراج السعودية', Colors.white, 15, 26),
+              line(Colors.white, 26),
               const Spacer(),
               CircleAvatar(radius: 8 * k, backgroundColor: c['gold']),
             ]),
@@ -221,20 +217,19 @@ class ThemeMiniPreview extends StatelessWidget {
             padding: EdgeInsets.all(14 * k),
             decoration: BoxDecoration(color: c['card'], border: Border.all(color: c['border']), borderRadius: BorderRadius.circular(radius('cardRadius', 18))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              text('عنوان الإعلان', c['ink'], 15, 42),
+              line(c['ink'], 42),
               SizedBox(height: 6 * k),
-              text('الرياض • قبل ساعة', c['muted'], 12, 28),
+              line(c['muted'], 28),
               SizedBox(height: 12 * k),
               Container(
                 width: double.infinity,
                 alignment: Alignment.center,
-                padding: EdgeInsets.symmetric(vertical: large ? 10 : 5),
+                padding: EdgeInsets.symmetric(vertical: 5),
                 decoration: BoxDecoration(
                   color: switch (button) { 'soft' => c['primary'].withValues(alpha: 0.14), 'outlined' => Colors.transparent, _ => c['primary'] },
                   border: button == 'outlined' ? Border.all(color: c['primary']) : null,
                   borderRadius: BorderRadius.circular(radius('buttonRadius', 14)),
                 ),
-                child: large ? Text('مراسلة', style: TextStyle(color: buttonText, fontWeight: FontWeight.w700)) : null,
               ),
             ]),
           ),
@@ -355,7 +350,24 @@ class _ThemeEditorPageState extends State<ThemeEditorPage> {
                 onSelectionChanged: (v) => setState(() => _darkMode = v.first),
               ),
               const SizedBox(height: 10),
-              ThemeMiniPreview(colors: colors, style: _style, large: true),
+              PreviewCard(
+                preview: LivePreview(
+                  session: widget.session,
+                  focus: 'app',
+                  patch: (config) {
+                    config['themes'] = {'items': [{..._body, 'id': 'preview'}], 'defaultId': 'preview'};
+                    config['appearance'] = {
+                      ...asMap(config['appearance']),
+                      'defaultPreset': 'preview',
+                      'defaultMode': _darkMode ? 'dark' : 'light',
+                      // الثيم الافتراضي تتقدم عليه ألوان الاستوديو؛ هنا نعرض ألوان هذا الثيم نفسه.
+                      'primaryColor': '',
+                      'accentColor': '',
+                      'colorOverrides': <String, dynamic>{},
+                    };
+                  },
+                ),
+              ),
               if (warnings.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text('قد تصعب القراءة: ${warnings.join('، ')}. اختر لوناً أغمق أو أفتح.', style: const TextStyle(color: AdminColors.danger)),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart' show adminError;
 import '../control_kit.dart';
+import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'control_center.dart';
@@ -169,6 +170,8 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
             buildDefaultDragHandles: false,
             padding: const EdgeInsets.all(14),
             header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              PreviewCard(preview: _preview(), open: false),
+              const SizedBox(height: 8),
               const Text('اسحب لترتيب الأقسام، وأوقف القسم لإخفائه من التطبيق.', style: TextStyle(color: AdminColors.muted)),
               const SizedBox(height: 10),
               const Text('شكل أيقونات الأقسام', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -195,6 +198,21 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
     );
   }
 
+  /// صورة الأيقونة كما تظهر في التطبيق.
+  Widget _iconImage(String icon, double size) => NetImage(
+        '${widget.session.api.baseUrl}/app-icons/$icon.webp',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        error: Icon(_icons[icon]!.$1, color: AdminColors.primary),
+      );
+
+  Widget _preview() => LivePreview(
+        session: widget.session,
+        focus: 'categories',
+        patch: (config) => config['content'] = {...asMap(config['content']), ...body()},
+      );
+
   Widget _row(_Cat c, int i) {
     return Card(
       key: ValueKey('cat-${c.id}'),
@@ -212,13 +230,13 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
                     borderRadius: BorderRadius.circular(_shape == 'circle' ? 20 : _shape == 'square' ? 3 : 8),
                     child: NetImage(c.iconUrl, width: 30, height: 30, error: const Icon(Icons.broken_image_outlined)),
                   )
-                : Icon(_icons[c.icon]!.$1, color: AdminColors.primary),
+                : _iconImage(c.icon, 32),
             onSelected: (v) => _icon(c, v),
             itemBuilder: (_) => [
-              const PopupMenuItem(value: '#upload', child: Row(children: [Icon(Icons.upload_rounded), SizedBox(width: 8), Text('رفع صورة للقسم')])),
+              const PopupMenuItem(value: '#upload', child: Row(children: [Icon(Icons.upload_rounded), SizedBox(width: 8), Text('صورة من المخزن أو الجوال')])),
               if (c.iconUrl.isNotEmpty) const PopupMenuItem(value: '#remove', child: Row(children: [Icon(Icons.hide_image_outlined), SizedBox(width: 8), Text('إزالة الصورة')])),
               const PopupMenuDivider(),
-              for (final e in _icons.entries) PopupMenuItem(value: e.key, child: Row(children: [Icon(e.value.$1), const SizedBox(width: 8), Text(e.value.$2)])),
+              for (final e in _icons.entries) PopupMenuItem(value: e.key, child: Row(children: [_iconImage(e.key, 28), const SizedBox(width: 8), Text(e.value.$2)])),
             ],
           ),
           Expanded(child: TextField(controller: c.name, maxLength: 40, decoration: const InputDecoration(labelText: 'اسم القسم', isDense: true, counterText: ''))),

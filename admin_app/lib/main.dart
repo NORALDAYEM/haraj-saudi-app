@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -13,7 +14,8 @@ import 'session.dart';
 import 'ui.dart';
 
 /// رابط السيرفر الافتراضي يُمرَّر وقت البناء: --dart-define=BACKEND_URL=https://...
-const String kDefaultBackendUrl = String.fromEnvironment('BACKEND_URL');
+/// في المتصفح السيرفر هو الموقع نفسه الذي فُتحت منه الصفحة.
+final String kDefaultBackendUrl = kIsWeb ? Uri.base.origin : const String.fromEnvironment('BACKEND_URL');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -294,7 +296,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                   children: [
                     Center(
                       child: GestureDetector(
-                        onLongPress: widget.session.staffPortal ? null : _editServer,
+                        onLongPress: kIsWeb || widget.session.staffPortal ? null : _editServer,
                         child: Container(
                         width: 84,
                         height: 84,
@@ -314,7 +316,8 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(26),
                           child: Image.asset(
-                            'assets/icon/admin_icon.png',
+                            // التطبيق المنشور يُبنى من جذر المستودع، وهذه الحزمة جزء منه.
+                            'packages/haraj_admin/assets/icon/admin_icon.png',
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stack) => const Icon(
                                 Icons.admin_panel_settings_rounded,

@@ -1110,7 +1110,13 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true });
   });
 
-  return { isVerified, auctionAlerts };
+  /** أحدث الإعلانات المنشورة كما يراها الزائر (لمعاينة الواجهات في الإدارة). */
+  const guestListings = (limit) => Object.values(store.listings)
+    .filter((l) => isLive(l) && !(store.users[l.userId] && store.users[l.userId].banned))
+    .sort((a, b) => Number(featured(b)) - Number(featured(a)) || Date.parse(b.bumpedAt) - Date.parse(a.bumpedAt))
+    .slice(0, limit)
+    .map((l) => publicListing(l, null));
+  return { isVerified, auctionAlerts, guestListings };
 }
 
 module.exports = { registerMarketplaceRoutes };

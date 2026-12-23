@@ -25,6 +25,8 @@
 - `core/ui_text.dart`: **استورده بدل `material.dart`**؛ نصوصه الثابتة تُعدّل من الإدارة. محتوى المستخدمين يُعرض بـ`RawText`.
 - `core/remote_control.dart` و`core/control_layouts.dart`: قراءة القيم والقوائم والترتيب من الإدارة. كل `ControlItem` في سطر واحد لأن المولّد يقرؤه نصيًا.
 - `features/shared/`: العناصر المشتركة، ابحث فيها قبل إنشاء عنصر جديد.
+- `core/app_icons.dart`: ‏`AppIcon` بدل `Icon` للأيقونات الظاهرة (الأقسام والشريط السفلي والمربعات)، فتُستبدل صورتها من الاستوديو. أيقونة جديدة: أضفها إلى `_keys` وإلى `backend/app_icons/icons.json` مع ملفيها.
+- `admin_main.dart` و`features/live_preview.dart`: مدخل تطبيق الإدارة، ومعاينته التي تعرض شاشات هذا التطبيق نفسها. ما يحدث عند فتح الشاشات (أذونات، طلبات) يجب أن يتوقف إن كان `previewFocus` غير فارغ.
 - `core/push.dart`: تسجيل الجوال وقنوات الصوت (قناة لكل نوع). ضغط الإشعار يمر بـ`notificationTarget` في `features/notifications_page.dart`، فأضف وجهة أي `kind` جديد هناك.
 - `core/`: عميل الخادم `api_client.dart` (يحوّل أكواد الخطأ إلى رسائل عربية)، والنماذج والموقع والحفظ المحلي.
 - `features/`: صفحات الميزات، ومنها `rides/` و`jobs/` و`business/` و`moderation/`.
@@ -36,6 +38,8 @@
 - `control_kit.dart`: المسودة وشريط الحفظ وحارس الخروج لكل صفحة إعدادات.
 - `nav.dart`: التنقل، و`session.dart`: الجلسة و`can()` و`guard()` وتأكيد كلمة المرور.
 - `api.dart`: عميل الخادم، و`ui.dart`: العناصر المشتركة مثل `runAction` و`confirm` و`Loader` و`showMsg`.
+- `live_preview.dart`: ‏`LivePreview` للمعاينة قبل الحفظ؛ لا ترسم نسخة من واجهات التطبيق هنا.
+- `transport_io.dart` و`transport_web.dart`: الاتصال بالخادم على الجوال وفي المتصفح. لا تستورد `dart:io` في غير الأول.
 - `pages/`: صفحات الأقسام.
 
 ### الخادم `backend/`
@@ -43,6 +47,8 @@
 - `admin.js`: قائمة الصلاحيات `PERMISSIONS` والأدوار، و`requirePerm` و`requireReauth` و`requireUser`، والمحفظة (`ledgerFor` و`spend`)، وسجل العمليات `audit`.
 - `control.js` و`control_schema.js`: التحكم الموحد (قيم ونصوص وترتيب شاشات وقوائم اختيار) مع سجل وتراجع وجدولة ونقل. `control_catalog.json` **ملف مولّد**.
 - `push.js`: إشعارات الجوال عبر Firebase. كل `notify()` يمر بها تلقائيًا، ومرّر `category` عند الحاجة لنوع غير الافتراضي. `themes.js`: مكتبة الثيمات والثيم الموسمي.
+- `app_icons.js`: أيقونات التطبيق (`app_icons/`) والمكتبة الجاهزة (`design_library/`، والمصادر والرخص في `NOTICE.md`)؛ اختيار صورة منها ينسخها إلى المخزن.
+- `admin_web.js`: لوحة الإدارة في المتصفح على `/admin`، ينزّل نسختها من إصدار `admin-app` ويتحقق من بصمتها.
 - `signing.js`: يرسل مفتاح توقيع التطبيقين من الإدارة إلى GitHub Secrets مشفرًا، ولا يُحفظ في الخادم.
 - `safe.js`: ‏`own(map, id)` لكل بحث بمعرّف قادم من الطلب، بدل `map[id]` المباشر.
 - `admin_v3.js`: المكتبة والنوافذ المنبثقة والهوية والإصدارات. `ops.js`: الإحصاءات والدعم ومراقبة الدردشات.
@@ -91,7 +97,11 @@ cd admin_app
 flutter pub get
 flutter analyze --no-fatal-infos
 flutter test
-flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL"
+```
+البناء من جذر المستودع بالمدخل `lib/admin_main.dart` (وبدونه لا تظهر المعاينة الحقيقية)، وإعداد المشروع ومعرّفه `sa.haraj.haraj_admin` في وظيفة `build-admin-app`:
+```bash
+flutter build apk --release -t lib/admin_main.dart --dart-define=BACKEND_URL="$BACKEND_URL"
+flutter build web --release -t lib/admin_main.dart --base-href /admin/ --pwa-strategy=none --no-web-resources-cdn
 ```
 
 مجلدا `android/` و`ios/` غير محفوظين في المستودع، ويولّدهما CI. قبل أول تشغيل أو بناء محلي:

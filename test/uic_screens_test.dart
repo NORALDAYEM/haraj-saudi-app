@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/core/app_icons.dart';
 import 'package:haraj_saudi_app/features/experience/experience.dart';
 import 'package:haraj_saudi_app/features/home_banners.dart';
 import 'package:haraj_saudi_app/features/guest_support_page.dart';
@@ -265,7 +266,7 @@ void main() {
 
   testWidgets('الدعم: التذاكر في زر واحد يفتح البلاغ والمتابعة', (t) async {
     await show(t, SupportHubPage(state()));
-    expect(find.byIcon(Icons.confirmation_number_rounded), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is AppIcon && w.icon == Icons.confirmation_number_rounded), findsOneWidget);
     await tapText(t, 'تذاكر الدعم');
     await settle(t);
     expect(find.text('بلاغ جديد'), findsOneWidget);

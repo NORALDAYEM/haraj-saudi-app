@@ -2,6 +2,8 @@
 // مخطط استوديو التصميم: كل خانة يتحكم بها تطبيق الإدارة (النوع، الحدود، الوصف، مكان المعاينة).
 // تطبيق الإدارة يبني الواجهة من هذا المخطط، والسيرفر يتحقق منه، فلا حاجة لتعديل أكواد.
 
+const { schemaFields: iconFields, GROUPS: ICON_GROUPS } = require('./app_icons');
+
 const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -176,17 +178,27 @@ const SCHEMA = [
     ],
   },
   {
+    id: 'icons',
+    title: 'أيقونات التطبيق',
+    icon: 'apps',
+    fields: [
+      f('iconStyle', 'select', 'شكل الأيقونات', { options: { classic: 'الشكل الحالي', color: 'مجسّمة ملوّنة' }, preview: 'home', help: 'الشكل الحالي يتبع ألوان الثيم. والصورة التي تختارها لأيقونة بعينها تظهر بألوانها في الحالتين.' }),
+      ...iconFields().map(({ key, label, ...x }) => f(key, 'imageMap', label, x)),
+    ],
+  },
+  {
     id: 'listingCards',
     title: 'بطاقات الإعلانات',
     icon: 'view_agenda',
     fields: [
-      f('listingImageHeight', 'number', 'ارتفاع صورة الإعلان', { min: 120, max: 320, step: 1, unit: 'px', preview: 'home' }),
-      f('listingCardRadius', 'number', 'استدارة البطاقة', { min: 0, max: 36, step: 1, unit: 'px', preview: 'home' }),
-      f('listingCardSpacing', 'number', 'المسافة بين البطاقات', { min: 4, max: 30, step: 1, unit: 'px', preview: 'home' }),
-      f('listingTitleSize', 'number', 'حجم عنوان الإعلان', { min: 12, max: 22, step: 0.5, unit: 'px', preview: 'home' }),
-      f('listingShowSeller', 'bool', 'إظهار البائع وصورته', { preview: 'home' }),
-      f('listingShowStats', 'bool', 'إظهار المشاهدات والتعليقات والتفاعلات', { preview: 'home' }),
-      f('listingShowDistance', 'bool', 'إظهار المسافة عن المستخدم', { preview: 'home' }),
+      f('listingCardStyle', 'select', 'شكل البطاقة', { options: { compact: 'شريحة مختصرة', large: 'صورة كبيرة' }, preview: 'cards' }),
+      f('listingImageHeight', 'number', 'ارتفاع صورة الإعلان (للصورة الكبيرة)', { min: 120, max: 320, step: 1, unit: 'px', preview: 'cards' }),
+      f('listingCardRadius', 'number', 'استدارة البطاقة', { min: 0, max: 36, step: 1, unit: 'px', preview: 'cards' }),
+      f('listingCardSpacing', 'number', 'المسافة بين البطاقات', { min: 4, max: 30, step: 1, unit: 'px', preview: 'cards' }),
+      f('listingTitleSize', 'number', 'حجم عنوان الإعلان', { min: 12, max: 22, step: 0.5, unit: 'px', preview: 'cards' }),
+      f('listingShowSeller', 'bool', 'إظهار البائع وصورته', { preview: 'cards' }),
+      f('listingShowStats', 'bool', 'إظهار المشاهدات والتعليقات والتفاعلات', { preview: 'cards' }),
+      f('listingShowDistance', 'bool', 'إظهار المسافة عن المستخدم', { preview: 'cards' }),
     ],
   },
   {
@@ -394,7 +406,8 @@ const SECTIONS = {
   ],
   nav: [['الأبعاد', ['navBarHeight', 'navIconSize', 'addButtonSize']], ['الألوان', ['navColorful']]],
   home: [['التخطيط', ['homePinnedTop', 'homeGap', 'homeSideMargin', 'topBarHeight']], ['البحث', ['homeSearchPadding', 'homeSearchRadius']], ['البنر', ['bannerHeight', 'bannerRadius', 'bannerOpacity']], ['الأقسام', ['categoryIconSize', 'categorySpacing', 'categoryPanelPadding', 'categoryPanelRadius']]],
-  listingCards: [['الشكل والأبعاد', ['listingImageHeight', 'listingCardRadius', 'listingCardSpacing', 'listingTitleSize']], ['المعلومات الظاهرة', ['listingShowSeller', 'listingShowStats', 'listingShowDistance']]],
+  icons: [['الشكل', ['iconStyle']], ...Object.entries(ICON_GROUPS).map(([id, title]) => [title, [`appIcons.${id}`]])],
+  listingCards: [['الشكل والأبعاد', ['listingCardStyle', 'listingImageHeight', 'listingCardRadius', 'listingCardSpacing', 'listingTitleSize']], ['المعلومات الظاهرة', ['listingShowSeller', 'listingShowStats', 'listingShowDistance']]],
   profile: [['الغلاف والصورة', ['profileCoverHeight', 'profileAvatarRadius', 'profileStatsScale']], ['مربعات الخيارات', ['profileTileStyle', 'profileTileAspect', 'profileTileColumns', 'profileTileImages']]],
   login: [['الخلفية', ['loginImageUrl', 'backgroundStyle', 'backgroundImageUrl']], ['الخطوط والألوان', ['loginFieldFontSize', 'loginLabelFontSize', 'loginFontWeight', 'loginFieldTextColor', 'loginLabelColor']], ['الخانات والأزرار', ['loginFieldRadius', 'loginFieldHeight', 'loginButtonHeight', 'loginButtonColor', 'loginTabsWidth']], ['البطاقة', ['loginCardOpacity', 'loginCardBorderColor']]],
 };

@@ -38,6 +38,7 @@ const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
 const { createControl } = require('./control');
 const { registerThemeRoutes } = require('./themes');
+const { registerAdminWeb } = require('./admin_web');
 const appearanceSchema = require('./appearance_schema');
 const { DEFS, ORDERED, validate } = require('./control_schema');
 
@@ -328,6 +329,7 @@ registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control })
 registerSharePages(app, { store });
 registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
 const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys });
+const adminWeb = registerAdminWeb(app, { repo: adminV3.repo });
 // تغيير رقم جوال مستخدم من الإدارة (حساس: صلاحية خاصة وتأكيد كلمة المرور). المعرّف لا يتغير.
 app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdit'), adminApi.requireReauth, (req, res) => {
   const user = own(store.users, String(req.params.userId || '').slice(0, 64));
@@ -575,8 +577,7 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.get('/api/config', requireAppKey, (req, res) => {
-  res.json({
+const publicConfig = () => ({
     ok: true,
     packages: store.packages,
     pricingRules: store.pricingRules,
@@ -588,8 +589,15 @@ app.get('/api/config', requireAppKey, (req, res) => {
     messages: publicMessages(store),
     ...adminV3.publicConfig(),
     control: control.publicControl(),
-  });
 });
+app.get('/api/config', requireAppKey, (req, res) => res.json(publicConfig()));
+
+// المعاينة الحقيقية في الإدارة: الإعدادات نفسها التي تصل للتطبيق، وإعلانات منشورة كما يراها الزائر.
+app.get(
+  '/api/admin/preview',
+  adminApi.requirePerm('appearance.edit', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit'),
+  (req, res) => res.json({ ...publicConfig(), listings: marketplace.guestListings(12) }),
+);
 
 // نسخ الإدارة المثبتة ترسل الأسعار والباقات مع كل حفظ للإعدادات، فتُفحص صلاحيتها عند تغيّرها فقط.
 app.put('/api/admin/config', adminApi.requirePerm('pricing.edit', 'packages.edit', 'settings.edit'), (req, res) => {
@@ -2017,4 +2025,4 @@ if (require.main === module) {
 }
 
 module.exports = {
-  marketplace, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+  marketplace, adminWeb, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

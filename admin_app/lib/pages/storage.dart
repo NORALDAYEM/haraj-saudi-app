@@ -115,6 +115,8 @@ class _MediaPickerState extends State<_MediaPicker> {
   bool _uploading = false;
   String? _error;
   String _q = '';
+  /// المكتبة الجاهزة بدل ملفات المخزن.
+  bool _ready = false;
 
   @override
   void initState() {
@@ -131,7 +133,13 @@ class _MediaPickerState extends State<_MediaPicker> {
     }
     try {
       final d = await widget.session.guard(() => widget.session.api.get('/api/admin/library?kind=${widget.kind}'));
-      if (mounted) setState(() => _items = asMapList(d['items']));
+      if (mounted) {
+        setState(() {
+          _items = asMapList(d['items']);
+          // مخزن بلا صور: نفتح المكتبة الجاهزة مباشرة.
+          _ready = _items.isEmpty && widget.kind == 'image' && widget.session.canAny(_uploadPerms);
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = adminError(e));
     } finally {
@@ -171,6 +179,21 @@ class _MediaPickerState extends State<_MediaPicker> {
           ),
         ]),
       ),
+      if (widget.kind == 'image' && canUpload)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.inventory_2_rounded), label: Text('ملفات المخزن')),
+              ButtonSegment(value: true, icon: Icon(Icons.auto_awesome_mosaic_rounded), label: Text('المكتبة الجاهزة')),
+            ],
+            selected: {_ready},
+            onSelectionChanged: (v) => setState(() => _ready = v.first),
+          ),
+        ),
+      if (_ready)
+        Expanded(child: DesignLibraryView(session: widget.session, onUsed: (item) => Navigator.pop(context, '${item['url']}')))
+      else ...[
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: TextField(
@@ -193,8 +216,201 @@ class _MediaPickerState extends State<_MediaPicker> {
                     itemBuilder: (_, i) => MediaTile(item: list[i], onTap: () => Navigator.pop(context, list[i]['url'].toString())),
                   ),
       ),
+      ],
     ]);
   }
+}
+
+/// المكتبة الجاهزة: آلاف الصور والرموز والأشكال المدمجة في السيرفر.
+/// اختيار صورة ينسخها إلى المخزن ثم يعيد ملفها في [onUsed].
+class DesignLibraryView extends StatefulWidget {
+  final AdminSession session;
+  final ValueChanged<Map<String, dynamic>> onUsed;
+  const DesignLibraryView({super.key, required this.session, required this.onUsed});
+
+  @override
+  State<DesignLibraryView> createState() => _DesignLibraryViewState();
+}
+
+class _DesignLibraryViewState extends State<DesignLibraryView> {
+  final _scroll = ScrollController();
+  final List<Map<String, dynamic>> _items = [];
+  List<Map<String, dynamic>> _groups = const [];
+  int _total = 0;
+  String _group = '';
+  String _q = '';
+  String? _error;
+  String? _using;
+  bool _loading = false;
+  Timer? _typing;
+  /// يتجاهل رد بحث قديم وصل بعد بحث أحدث.
+  int _run = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 600 && !_loading && _error == null && _items.length < _total) _load();
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _restart() {
+    setState(() {
+      _items.clear();
+      _total = 0;
+    });
+    _load();
+  }
+
+  Future<void> _load() async {
+    final run = ++_run;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final path = Uri(path: '/api/admin/design-library', queryParameters: {
+        if (_group.isNotEmpty) 'group': _group,
+        if (_q.isNotEmpty) 'q': _q,
+        'offset': '${_items.length}',
+      });
+      final d = await widget.session.guard(() => widget.session.api.get('$path'));
+      if (!mounted || run != _run) return;
+      setState(() {
+        _groups = asMapList(d['groups']);
+        _total = (d['total'] as num?)?.toInt() ?? 0;
+        _items.addAll(asMapList(d['items']));
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || run != _run) return;
+      setState(() {
+        _error = adminError(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _use(Map<String, dynamic> x) async {
+    if (_using != null) return;
+    setState(() => _using = '${x['id']}');
+    try {
+      final d = await widget.session.guard(() => widget.session.api.post('/api/admin/design-library/${x['id']}/use', {}));
+      if (mounted) widget.onUsed(asMap(d['item']));
+    } catch (e) {
+      if (mounted) showMsg(context, adminError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _using = null);
+    }
+  }
+
+  Widget _tile(Map<String, dynamic> x) {
+    final group = '${x['group']}';
+    final wide = group == 'banners' || group == 'backgrounds' || group == 'patterns' || group == 'photos';
+    return Tooltip(
+      message: '${x['name']}',
+      child: Material(
+        // الصور البيضاء لا تظهر على أرضية فاتحة، والداكنة لا تظهر على أرضية داكنة.
+        color: group == 'sym_white' || '${x['id']}'.endsWith('-white') ? const Color(0xFF334155) : const Color(0xFFE8EDF3),
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _use(x),
+          child: Stack(fit: StackFit.expand, children: [
+            Padding(
+              padding: EdgeInsets.all(wide ? 0 : 10),
+              child: NetImage('${widget.session.api.baseUrl}${x['path']}',
+                  fit: wide ? BoxFit.cover : BoxFit.contain, error: const Icon(Icons.broken_image_outlined, color: Colors.black38)),
+            ),
+            if (_using == x['id']) const ColoredBox(color: Colors.black45, child: Center(child: CircularProgressIndicator())),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _groups.fold<int>(0, (s, g) => s + ((g['count'] as num?)?.toInt() ?? 0));
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: TextField(
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث: سيارة، نجمة، خصم، واتساب…', isDense: true),
+          onChanged: (v) {
+            _typing?.cancel();
+            _typing = Timer(const Duration(milliseconds: 350), () {
+              _q = v.trim();
+              _restart();
+            });
+          },
+        ),
+      ),
+      SizedBox(
+        height: 54,
+        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), children: [
+          for (final (id, label, count) in [('', 'الكل', all), for (final g in _groups) ('${g['id']}', '${g['label']}', g['count'])])
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: ChoiceChip(
+                label: Text('$label ($count)'),
+                selected: _group == id,
+                onSelected: (_) {
+                  _group = id;
+                  _restart();
+                },
+              ),
+            ),
+        ]),
+      ),
+      Expanded(
+        child: _error != null && _items.isEmpty
+            ? Center(child: SingleChildScrollView(child: ErrorView(_error!, onRetry: _load)))
+            : _items.isEmpty
+                ? (_loading ? const Center(child: CircularProgressIndicator()) : const EmptyView('لا توجد صور مطابقة', icon: Icons.image_search_rounded))
+                : GridView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: const {'banners', 'backgrounds', 'patterns', 'photos'}.contains(_group) ? 220 : 104,
+                      childAspectRatio: const {'banners', 'backgrounds', 'patterns', 'photos'}.contains(_group) ? 2 : 1,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                    ),
+                    itemCount: _items.length,
+                    itemBuilder: (_, i) => _tile(_items[i]),
+                  ),
+      ),
+      if (_error != null && _items.isNotEmpty) TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(_error!)),
+    ]);
+  }
+}
+
+/// المكتبة الجاهزة صفحةً كاملة من المخازن: الضغط يضيف الصورة إلى ملفات المخزن.
+class DesignLibraryPage extends StatelessWidget {
+  final AdminSession session;
+  const DesignLibraryPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('المكتبة الجاهزة')),
+        body: Column(children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 10),
+            child: Text('اضغط الصورة لإضافتها إلى ملفات المخزن. وتجد هذه المكتبة أيضاً عند اختيار أي صورة في صفحات التصميم.',
+                style: TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5)),
+          ),
+          Expanded(child: DesignLibraryView(session: session, onUsed: (item) => showMsg(context, 'أُضيفت «${item['name']}» إلى المخزن'))),
+        ]),
+      );
 }
 
 /// مربع ملف: معاينة الصورة أو أيقونة النوع، والاسم والحجم.
@@ -448,6 +664,14 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
             if (widget.session.canAny(_uploadPerms)) Wrap(spacing: 8, runSpacing: 8, children: [
               for (final k in const ['image', 'video', 'audio', 'pdf'])
                 ActionButton(outlined: true, onPressed: () => _upload(k), icon: _kindIcons[k], label: 'رفع ${_kindLabels[k]}'),
+              ActionButton(
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DesignLibraryPage(session: widget.session)));
+                  if (mounted) reload();
+                },
+                icon: Icons.auto_awesome_mosaic_rounded,
+                label: 'المكتبة الجاهزة',
+              ),
             ]),
             const LuxDivider(label: 'التصفية', icon: Icons.filter_alt_rounded),
             TextField(

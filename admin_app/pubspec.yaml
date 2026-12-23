@@ -13,6 +13,8 @@ dependencies:
     sdk: flutter
   shared_preferences: ^2.3.2
   url_launcher: ^6.3.1
+  # عميل الخادم في نسخة المتصفح.
+  http: ^1.2.0
   video_player: ^2.9.2
   image_picker: ^1.1.2
   file_picker: '>=8.1.0 <11.0.0'

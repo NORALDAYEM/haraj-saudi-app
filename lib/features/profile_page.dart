@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../core/ui_text.dart';
 import 'package:path_provider/path_provider.dart';
+import '../core/app_icons.dart';
 
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
@@ -703,10 +704,10 @@ class _ProfileTile extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: EdgeInsets.all(AppIcon.has(icon) ? 5 : 8),
                           decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(12)),
-                          child: Icon(icon, color: accent, size: 20),
+                              color: Colors.white.withValues(alpha: AppIcon.has(icon) ? 0.92 : 0.18), borderRadius: BorderRadius.circular(12)),
+                          child: AppIcon(icon, color: accent, size: AppIcon.has(icon) ? 26 : 20),
                         ),
                         if (count != null)
                           Flexible(

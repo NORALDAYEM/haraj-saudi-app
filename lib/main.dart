@@ -17,6 +17,7 @@ import 'core/live_tracker.dart';
 import 'core/local_notify.dart';
 import 'core/startup_permissions.dart';
 import 'features/experience/experience.dart';
+import 'core/app_icons.dart';
 import 'core/geo.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -32,6 +33,7 @@ import 'features/business/business_pages.dart' show BusinessModePage;
 import 'features/home_banners.dart';
 import 'features/listings_map_page.dart';
 import 'features/live_edit.dart';
+import 'features/live_preview.dart' show installLivePreview;
 import 'features/comments_page.dart';
 import 'features/rides/ride_request_page.dart';
 import 'features/auctions_page.dart';
@@ -171,62 +173,51 @@ class OtpRequest {
   });
 }
 
+/// صور التطبيق المدمجة: ملفات داخله، فلا تحتاج إلى إنترنت.
 class AppImages {
-  static const String riyadhHero =
-      'https://images.unsplash.com/photo-1586724237569-f3d0c1dee8c6?auto=format&fit=crop&w=1400&q=85';
-  static const String homeBanner =
-      'https://images.unsplash.com/photo-1578895101408-1a36b834405b?auto=format&fit=crop&w=1400&q=85';
-
-  static const String landCruiser =
-      'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=1200&q=80';
-  static const String landCruiserInterior =
-      'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=1200&q=80';
-  static const String landCruiserRoad =
-      'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80';
-
-  static const String apartment =
-      'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1200&q=80';
-  static const String apartmentLiving =
-      'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1200&q=80';
-  static const String apartmentKitchen =
-      'https://images.unsplash.com/photo-1556911220-bff31c812dba?auto=format&fit=crop&w=1200&q=80';
-
-  static const String room =
-      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1200&q=80';
-  static const String roomDesk =
-      'https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=1200&q=80';
-
-  static const String sofa =
-      'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=1200&q=80';
-  static const String sofaDetail =
-      'https://images.unsplash.com/photo-1493663284031-b7e3aefcae8e?auto=format&fit=crop&w=1200&q=80';
-
-  static const String iphone =
-      'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=1200&q=80';
-  static const String iphoneSide =
-      'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1200&q=80';
+  static const String riyadhHero = 'assets/design/riyadhHero.jpg';
+  static const String homeBanner = 'assets/design/homeBanner.jpg';
+  static const String landCruiser = 'assets/design/landCruiser.jpg';
+  static const String landCruiserInterior = 'assets/design/landCruiserInterior.jpg';
+  static const String landCruiserRoad = 'assets/design/landCruiserRoad.jpg';
+  static const String apartment = 'assets/design/apartment.jpg';
+  static const String apartmentLiving = 'assets/design/apartmentLiving.jpg';
+  static const String apartmentKitchen = 'assets/design/apartmentKitchen.jpg';
+  static const String room = 'assets/design/room.jpg';
+  static const String roomDesk = 'assets/design/roomDesk.jpg';
+  static const String sofa = 'assets/design/sofa.jpg';
+  static const String sofaDetail = 'assets/design/sofaDetail.jpg';
+  static const String iphone = 'assets/design/iphone.jpg';
+  static const String iphoneSide = 'assets/design/iphoneSide.jpg';
 
   /// عند استخدام الواجهات من تطبيق آخر (حراج أعمال) تُقرأ الصور من هذه الحزمة.
   static String? assetPackage;
 
+  /// ملف الصورة المدمجة، أو null إن كان [url] صورة مرفوعة.
   static String? assetFor(String url) {
-    const assets = <String, String>{
-      riyadhHero: 'assets/design/riyadhHero.jpg',
-      homeBanner: 'assets/design/homeBanner.jpg',
-      landCruiser: 'assets/design/landCruiser.jpg',
-      landCruiserInterior: 'assets/design/landCruiserInterior.jpg',
-      landCruiserRoad: 'assets/design/landCruiserRoad.jpg',
-      apartment: 'assets/design/apartment.jpg',
-      apartmentLiving: 'assets/design/apartmentLiving.jpg',
-      apartmentKitchen: 'assets/design/apartmentKitchen.jpg',
-      room: 'assets/design/room.jpg',
-      roomDesk: 'assets/design/roomDesk.jpg',
-      sofa: 'assets/design/sofa.jpg',
-      sofaDetail: 'assets/design/sofaDetail.jpg',
-      iphone: 'assets/design/iphone.jpg',
-      iphoneSide: 'assets/design/iphoneSide.jpg',
+    if (url.startsWith('assets/')) return url;
+    if (!url.startsWith('https://images.unsplash.com/')) return null;
+    // بيانات قديمة حفظت رابط الصورة قبل إضافتها إلى التطبيق.
+    const old = <String, String>{
+      'photo-1586724237569-f3d0c1dee8c6': riyadhHero,
+      'photo-1578895101408-1a36b834405b': homeBanner,
+      'photo-1533473359331-0135ef1b58bf': landCruiser,
+      'photo-1549399542-7e3f8b79c341': landCruiserInterior,
+      'photo-1503376780353-7e6692767b70': landCruiserRoad,
+      'photo-1522708323590-d24dbb6b0267': apartment,
+      'photo-1502672260266-1c1ef2d93688': apartmentLiving,
+      'photo-1556911220-bff31c812dba': apartmentKitchen,
+      'photo-1505693416388-ac5ce068fe85': room,
+      'photo-1540518614846-7eded433c457': roomDesk,
+      'photo-1555041469-a586c61ea9bc': sofa,
+      'photo-1493663284031-b7e3aefcae8e': sofaDetail,
+      'photo-1695048133142-1a20484d2569': iphone,
+      'photo-1511707171634-5f897ff02aa9': iphoneSide,
     };
-    return assets[url];
+    for (final e in old.entries) {
+      if (url.contains(e.key)) return e.value;
+    }
+    return null;
   }
 
   static String fallbackForCategory(String categoryId) {
@@ -1699,6 +1690,8 @@ class HarajState extends ChangeNotifier {
   double categoryPanelPadding = 8;
   double categoryPanelRadius = 22;
   // بطاقات الإعلانات.
+  /// شريحة مختصرة (الافتراضي) أو صورة كبيرة.
+  bool listingCardLarge = false;
   double listingImageHeight = 200;
   double listingCardRadius = 20;
   double listingCardSpacing = 14;
@@ -1773,6 +1766,9 @@ class HarajState extends ChangeNotifier {
     return v.startsWith('https://') ? v : '';
   }
 
+  /// هذه حالة معاينة داخل الإدارة وليست التطبيق نفسه، وقيمتها العنصر الذي يُعدَّل الآن.
+  String? previewFocus;
+
   /// آخر إعدادات وصلت من السيرفر (أساس المعاينة في وضع التحرير المباشر).
   Map<String, dynamic> lastRemoteConfig = const {};
 
@@ -1800,7 +1796,7 @@ class HarajState extends ChangeNotifier {
     if (data.containsKey('messages')) AppMessages.apply(data['messages']);
     // خادم أقدم بلا هذا الحقل، أو تحكم أُعيد للافتراضي: نعود لقيم التطبيق.
     if (!preview) RemoteControl.current = control = RemoteControl.fromJson(data['control']);
-    if (!preview && PushService.instance.applyConfig(data['push'])) unawaited(syncPush());
+    if (!preview && previewFocus == null && PushService.instance.applyConfig(data['push'])) unawaited(syncPush());
     if (!preview) ThemeLibrary.apply(data['themes']);
     if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
     if (data['appPermissions'] is Map) appPermissionsCfg = Map<String, dynamic>.from(data['appPermissions'] as Map);
@@ -1921,6 +1917,16 @@ class HarajState extends ChangeNotifier {
       categoryPanelPadding = dim('categoryPanelPadding', categoryPanelPadding, 0, 24);
       categoryPanelRadius = dim('categoryPanelRadius', categoryPanelRadius, 0, 40);
       if (look['homePinnedTop'] is bool) homePinnedTop = look['homePinnedTop'] as bool;
+      listingCardLarge = look['listingCardStyle'] == 'large';
+      AppIcon.colorful = look['iconStyle'] == 'color';
+      final icons = look['appIcons'];
+      AppIcon.custom = {
+        if (icons is Map)
+          for (final group in icons.values)
+            if (group is Map)
+              for (final e in group.entries)
+                if (_httpsOrEmpty(e.value).isNotEmpty) e.key.toString(): _httpsOrEmpty(e.value),
+      };
       listingImageHeight = dim('listingImageHeight', listingImageHeight, 120, 320);
       listingCardRadius = dim('listingCardRadius', listingCardRadius, 0, 36);
       listingCardSpacing = dim('listingCardSpacing', listingCardSpacing, 4, 30);
@@ -3743,6 +3749,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    installLivePreview(owner: state);
     // الإشعارات المنبثقة (للمسجلين والزوار) بعد تحميل الإعدادات.
     PopupCenter.openScreen = (s) => openAppScreen(state, s);
     // إعدادات الإدارة: كل 5 دقائق، وكل دقيقة أثناء الصيانة حتى يعود التطبيق وحده.
@@ -4049,13 +4056,14 @@ String formatSar(double price) {
 
 class MainShell extends StatefulWidget {
   final HarajState st;
-  const MainShell(this.st, {super.key});
+  final String initialTab;
+  const MainShell(this.st, {super.key, this.initialTab = 'home'});
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
-  String tab = 'home';
+  late String tab = widget.initialTab;
 
   void _select(String id) => setState(() => tab = id);
 
@@ -4071,7 +4079,7 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     // أذونات الخرائط والمايك والملفات والإشعارات مرة واحدة بعد التثبيت.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
+      if (!mounted || widget.st.previewFocus != null) return;
       final st = widget.st;
       if (st.openBusinessAfterLogin && !st.isGuest) {
         st.openBusinessAfterLogin = false;
@@ -4159,15 +4167,15 @@ class _MainShellState extends State<MainShell> {
           _ => HomePage(widget.st, onOpenProfile: () => _select('profile')),
         };
     _NavItem item(String id) => switch (id) {
-          'auctions' => _NavItem(Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
+          'auctions' => _NavItem('nav_auctions', Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
               color: const Color(0xFFF59E0B)),
-          'add' => _NavItem(Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'),
+          'add' => _NavItem('nav_add', Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'),
               center: true, color: const Color(0xFF2563EB)),
-          'chats' => _NavItem(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
+          'chats' => _NavItem('nav_chats', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
               badge: widget.st.unreadChats, color: const Color(0xFF3B82F6)),
-          'profile' => _NavItem(Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
+          'profile' => _NavItem('nav_profile', Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
               color: const Color(0xFF8B5CF6)),
-          _ => _NavItem(Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية'),
+          _ => _NavItem('nav_home', Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية'),
               color: const Color(0xFF10B981)),
         };
     // نسخة أقدم من المسموح: شاشة تحديث إلزامي بدل التطبيق.
@@ -4241,7 +4249,9 @@ class _NavItem {
   final bool center;
   final int badge;
   final Color color;
-  const _NavItem(this.icon, this.selectedIcon, this.label,
+  /// معرّف صورة الأيقونة في «أيقونات التطبيق».
+  final String slot;
+  const _NavItem(this.slot, this.icon, this.selectedIcon, this.label,
       {this.center = false, this.badge = 0, required this.color});
 }
 
@@ -4354,6 +4364,8 @@ class _LuxNavTile extends StatelessWidget {
     final p = context.palette;
     final c = colorful ? item.color : p.primary;
     final box = iconSize + 14;
+    // الصورة بألوانها على أرضية خفيفة، والرمز البسيط على لونه.
+    final image = AppIcon.has(item.selectedIcon, item.slot);
     final icon = AnimatedContainer(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutBack,
@@ -4362,7 +4374,10 @@ class _LuxNavTile extends StatelessWidget {
       transform: Matrix4.translationValues(0, selected ? -2 : 0, 0),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(box * 0.38),
-        gradient: selected
+        color: image && selected ? c.withValues(alpha: 0.16) : null,
+        gradient: image
+            ? null
+            : selected
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -4371,13 +4386,15 @@ class _LuxNavTile extends StatelessWidget {
             : (colorful
                 ? LinearGradient(colors: [c.withValues(alpha: 0.10), c.withValues(alpha: 0.18)])
                 : null),
-        boxShadow: selected
+        boxShadow: selected && !image
             ? [BoxShadow(color: c.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 5))]
             : null,
-        border: selected ? Border.all(color: Colors.white.withValues(alpha: 0.7), width: 1) : null,
+        border: selected ? Border.all(color: image ? c.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.7), width: 1) : null,
       ),
-      child: Icon(selected ? item.selectedIcon : item.icon,
-          size: iconSize, color: selected ? Colors.white : (colorful ? c : p.muted)),
+      child: image
+          ? Center(child: AppIcon(item.selectedIcon, slot: item.slot, size: selected ? iconSize + 9 : iconSize + 5))
+          : Icon(selected ? item.selectedIcon : item.icon,
+              size: iconSize, color: selected ? Colors.white : (colorful ? c : p.muted)),
     );
     return InkWell(
       onTap: onTap,
@@ -4472,7 +4489,7 @@ class _AddNavButton extends StatelessWidget {
               colors: [Color(0xFF7DB8FF), Color(0xFF2563EB), Color(0xFF1E3A8A)],
             ),
           ),
-          child: Icon(Icons.add_rounded, color: Colors.white, size: size * 0.52),
+          child: Center(child: AppIcon(Icons.add_rounded, slot: 'nav_add', color: Colors.white, size: size * 0.5)),
         ),
       ),
     );
@@ -5184,7 +5201,7 @@ class _PartnersCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           minTileHeight: 56,
-          leading: Icon(Icons.handshake_rounded, color: p.gold),
+          leading: AppIcon(Icons.handshake_rounded, color: p.gold, size: 32),
           title: Text(
             st.tx('home.partnersCta', 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق'),
             style: TextStyle(color: p.ink, fontWeight: FontWeight.w800, height: 1.4),
@@ -5305,6 +5322,9 @@ class ListingCard extends StatelessWidget {
           ]),
         );
     final place = [item.district, item.gov].where((x) => x.trim().isNotEmpty).join('، ');
+    if (!(s?.listingCardLarge ?? false)) {
+      return _CompactListingCard(item: item, st: s, onTap: onTap, place: place, distanceKm: distanceKm, radius: radius);
+    }
     return MotionBox(
       radius: radius,
       child: Material(
@@ -5378,7 +5398,9 @@ class ListingCard extends StatelessWidget {
                     PositionedDirectional(
                       bottom: 10,
                       start: 10,
-                      child: Container(
+                      end: 10,
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Flexible(child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
@@ -5393,13 +5415,17 @@ class ListingCard extends StatelessWidget {
                             if (auction != null)
                               Text(auction.bidCount > 0 ? 'أعلى مزايدة' : 'يبدأ من',
                                   style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-                            Text(price, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                            FittedBox(fit: BoxFit.scaleDown, child: Text(price, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900))),
                           ],
                         ),
-                      ),
+                      )),
+                      if (item.condition.isNotEmpty) ...[
+                        const Spacer(),
+                        const SizedBox(width: 8),
+                        glass(Text(item.conditionLabel)),
+                      ],
+                      ]),
                     ),
-                    if (item.condition.isNotEmpty)
-                      PositionedDirectional(bottom: 12, end: 10, child: glass(Text(item.conditionLabel))),
                   ],
                 ),
               ),
@@ -5470,6 +5496,169 @@ class ListingCard extends StatelessWidget {
         ),
       ),
     ),
+    );
+  }
+}
+
+/// شريحة إعلان مختصرة: الصورة، ثم العنوان فالسعر فالموقع، وسطر أخير للوقت والحالة والتفاعل.
+class _CompactListingCard extends StatelessWidget {
+  final ListingItem item;
+  final HarajState? st;
+  final VoidCallback onTap;
+  final String place;
+  final double? distanceKm;
+  final double radius;
+  const _CompactListingCard(
+      {required this.item, required this.st, required this.onTap, required this.place, required this.distanceKm, required this.radius});
+
+  static String _left(Duration d) => d.inDays > 0
+      ? 'باقي ${d.inDays} يوم'
+      : d.inHours > 0
+          ? 'باقي ${d.inHours} س'
+          : 'باقي ${max(1, d.inMinutes)} د';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = st;
+    final auction = item.auction;
+    final photos = item.allImages.length;
+    final imageW = min(136.0, MediaQuery.sizeOf(context).width * 0.33);
+    final menu = s != null && s.liveMode && s.shows('listing.menu');
+    final small = TextStyle(color: p.muted, fontSize: 11.5, height: 1.3, fontWeight: FontWeight.w600);
+    final (String, Color, IconData)? badge = item.status == 'paused'
+        ? ('مخفي', p.muted, Icons.visibility_off_rounded)
+        : item.status == 'hidden'
+            ? ('أخفاه المشرف', p.danger, Icons.block_rounded)
+            : item.isAuction
+                ? ('مزاد', p.danger, Icons.gavel_rounded)
+                : item.isRental
+                    ? ('إيجار', p.primary, Icons.key_rounded)
+                    : item.isFeatured
+                        ? ('مميز', p.gold, Icons.workspace_premium_rounded)
+                        : null;
+    Widget fact(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 13, color: p.muted),
+          const SizedBox(width: 3),
+          Text(text, style: small),
+        ]);
+    final km = distanceKm;
+    final location = [
+      if (place.isNotEmpty) place,
+      if (km != null) km < 1 ? 'قريب منك' : '${km.toStringAsFixed(km < 10 ? 1 : 0)} كم',
+    ].join(' • ');
+    return MotionBox(
+      radius: radius,
+      child: Material(
+        color: p.card,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: BorderSide(color: item.isFeatured ? p.gold : p.border, width: item.isFeatured ? 1.6 : 1),
+        ),
+        elevation: item.isFeatured ? 3 : 1,
+        shadowColor: item.isFeatured ? p.gold.withValues(alpha: 0.5) : Colors.black26,
+        surfaceTintColor: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(children: [
+            // الصورة بارتفاع البيانات مهما كبر الخط.
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: imageW,
+              child: Stack(fit: StackFit.expand, children: [
+                NetworkPhoto(url: item.primaryImage, width: imageW),
+                if (badge != null)
+                  PositionedDirectional(top: 7, start: 7, end: 7, child: Align(alignment: AlignmentDirectional.topStart, child: _Badge(label: badge.$1, color: badge.$2, icon: badge.$3))),
+                if (photos > 1 || item.videoUrl.isNotEmpty)
+                  PositionedDirectional(
+                    bottom: 7,
+                    start: 7,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(9)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (item.videoUrl.isNotEmpty) const Icon(Icons.play_circle_fill_rounded, size: 14, color: Colors.white),
+                        if (photos > 1) ...[
+                          if (item.videoUrl.isNotEmpty) const SizedBox(width: 4),
+                          const Icon(Icons.photo_library_rounded, size: 12, color: Colors.white),
+                          const SizedBox(width: 3),
+                          Text('$photos', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                        ],
+                      ]),
+                    ),
+                  ),
+              ]),
+            ),
+            Container(
+              constraints: const BoxConstraints(minHeight: 136),
+              padding: EdgeInsetsDirectional.fromSTEB(imageW + 12, 10, menu ? 4 : 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: RawText(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: s?.listingTitleSize ?? 15.5, fontWeight: FontWeight.w800, color: p.ink, height: 1.3),
+                      ),
+                    ),
+                    if (menu) SizedBox(width: 34, height: 30, child: ListingActionsButton(st: s, item: item, color: p.muted)),
+                  ]),
+                  const SizedBox(height: 5),
+                  if (auction != null)
+                    Text(auction.bidCount > 0 ? 'أعلى مزايدة' : 'يبدأ من', style: small),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(item.priceLabel(item.displayPrice),
+                        maxLines: 1, style: TextStyle(color: p.primary, fontSize: 18, height: 1.3, fontWeight: FontWeight.w900)),
+                  ),
+                  if (location.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      Icon(Icons.place_rounded, size: 15, color: p.danger),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: RawText(location,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(color: p.ink, fontSize: 12.5)),
+                      ),
+                    ]),
+                  ],
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 10, runSpacing: 4, children: [
+                    if (auction != null && auction.isRunning)
+                      fact(Icons.timer_outlined, _left(auction.remaining))
+                    else
+                      fact(Icons.schedule_rounded, ListingCard._ago(item.bumpedAt)),
+                    if (item.condition.isNotEmpty) fact(Icons.sell_outlined, item.conditionLabel),
+                    if (s?.listingShowStats ?? true) ...[
+                      if (item.views > 0) fact(Icons.visibility_outlined, ListingCard._compact(item.views)),
+                      if (item.commentsCount > 0) fact(Icons.mode_comment_outlined, ListingCard._compact(item.commentsCount)),
+                    ],
+                  ]),
+                  if (s?.listingShowSeller ?? true) ...[
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      AppAvatar(source: item.sellerAvatar, name: item.seller, radius: 9),
+                      const SizedBox(width: 5),
+                      Flexible(child: RawText(item.seller, maxLines: 1, overflow: TextOverflow.ellipsis, style: small)),
+                      if (item.sellerVerified) ...[
+                        const SizedBox(width: 3),
+                        Icon(Icons.verified_rounded, size: 14, color: p.verifiedBlue),
+                      ],
+                    ]),
+                  ],
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -6531,7 +6720,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
         if (st.packages.isEmpty)
           const Card(
             child: ListTile(
-              leading: Icon(Icons.inventory_2_outlined),
+              leading: AppIcon(Icons.inventory_2_outlined),
               title: Text('لا توجد باقات متاحة حالياً'),
             ),
           ),
