@@ -239,14 +239,16 @@ void main() {
       await _tap(t, 'إرسال');
       expect(calls, isEmpty);
       expect(find.textContaining('«عرض تجريبي»'), findsOneWidget);
-      await _tap(t, 'إرسال للجميع');
-      expect(calls.single.body, {'title': 'عرض تجريبي', 'body': '', 'audience': 'all'});
+      expect(find.text('إرسال إلى: كل المستخدمين'), findsOneWidget);
+      await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('إرسال')));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(calls.single.body, {'title': 'عرض تجريبي', 'body': '', 'audience': 'all', 'scope': 'all', 'layout': 'normal'});
     });
 
     testWidgets('without broadcast only a chosen user', (t) async {
       _server(reads: _lookup);
       await _pump(t, NotificationsPage(session: _session(['notifications.send'])));
-      expect(find.text('للجميع'), findsNothing);
+      expect(find.text('كل المستخدمين'), findsNothing);
       await t.enterText(_field('العنوان'), 'تنبيه');
       await _tap(t, 'إرسال');
       expect(calls, isEmpty);

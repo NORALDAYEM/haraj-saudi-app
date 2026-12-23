@@ -8,6 +8,7 @@ import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'access_fields.dart';
+import 'account_forms.dart';
 import 'admins.dart' show PermissionGroupsEditor, grantablePermissions, loadRoles;
 import 'ops.dart' show UserDossierPage;
 import 'storage.dart' show MediaField;
@@ -25,6 +26,9 @@ class _UsersPageState extends State<UsersPage> {
   final _search = TextEditingController();
   String _q = '';
   bool _bannedOnly = false;
+  String _type = '';
+  static const _types = {'': 'الكل', 'customer': 'عملاء', 'driver': 'سائقون', 'business': 'حسابات أعمال', 'moderator': 'مشرفون', 'pending': 'طلبات أعمال'};
+  Map<String, dynamic> _counts = const {};
 
   @override
   void dispose() {
@@ -80,13 +84,37 @@ class _UsersPageState extends State<UsersPage> {
             ],
           ),
         ),
+        SizedBox(
+          height: 50,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (final t in _types.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: Text([t.value, if (_counts[t.key.isEmpty ? 'all' : t.key] != null) '(${fmtNum(_counts[t.key.isEmpty ? 'all' : t.key])})'].join(' ')),
+                    selected: _type == t.key,
+                    onSelected: (_) {
+                      setState(() => _type = t.key);
+                      _loaderKey.currentState?.reload();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
         Expanded(
           child: Loader(
             key: _loaderKey,
             session: s,
-            cacheKey: () => 'users|$_q|$_bannedOnly',
-            load: () => s.api.get(
-                '/api/admin/users?limit=200&q=${Uri.encodeQueryComponent(_q)}${_bannedOnly ? '&filter=banned' : ''}'),
+            cacheKey: () => 'users|$_q|$_bannedOnly|$_type',
+            load: () async {
+              final d = await s.api.get('/api/admin/users?limit=200&q=${Uri.encodeQueryComponent(_q)}${_bannedOnly ? '&filter=banned' : ''}${_type.isEmpty ? '' : '&type=$_type'}');
+              if (mounted && d['counts'] is Map) setState(() => _counts = asMap(d['counts']));
+              return d;
+            },
             builder: (context, d, reload) {
               final users = asMapList(d['users']);
               if (users.isEmpty) return const EmptyView('لا يوجد مستخدمون مطابقون', icon: Icons.person_search_rounded);
@@ -109,10 +137,13 @@ class _UsersPageState extends State<UsersPage> {
                       leading: CircleAvatar(
                         backgroundColor: (banned ? AdminColors.danger : AdminColors.primary)
                             .withValues(alpha: 0.2),
-                        child: Icon(banned ? Icons.block_rounded : Icons.person_rounded,
+                        child: Icon(banned ? Icons.block_rounded : AccountPill.icon(asMap(u['account'])['kind']),
                             color: banned ? AdminColors.danger : AdminColors.primary),
                       ),
-                      title: Text(name),
+                      title: Text.rich(TextSpan(children: [
+                        TextSpan(text: '$name  '),
+                        if (u['account'] is Map) WidgetSpan(alignment: PlaceholderAlignment.middle, child: AccountPill(asMap(u['account']))),
+                      ])),
                       subtitle: Text(
                           [
                             ltr(u['phone']),
@@ -244,6 +275,7 @@ class _UserSheetState extends State<UserSheet> {
     final u = widget.user;
     final s = widget.session;
     final banned = u['banned'] == true;
+    final account = asMap(u['account']);
     return Padding(
       padding: EdgeInsets.fromLTRB(18, 16, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
@@ -260,6 +292,9 @@ class _UserSheetState extends State<UserSheet> {
               spacing: 6,
               runSpacing: 6,
               children: [
+                if (account.isNotEmpty) AccountPill(account),
+                if ('${account['businessName'] ?? ''}'.isNotEmpty) Pill('النشاط: ${account['businessName']}', color: AdminColors.muted),
+                if (account['partnerStatus'] == 'pending') Pill('طلب ${account['partnerLabel']} بانتظار المراجعة', color: AdminColors.gold),
                 Pill('الرصيد: ${fmtNum(u['balance'])}', color: AdminColors.gold),
                 Pill('طلبات شراء: ${fmtNum(u['purchaseRequests'])}', color: AdminColors.info),
                 Pill('طلبات شحن: ${fmtNum(u['shippingRequests'])}'),
@@ -316,6 +351,10 @@ class _UserSheetState extends State<UserSheet> {
                 danger: !banned,
                 onPressed: _toggleBan,
               ),
+            ],
+            if (s.can('users.password')) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'كلمة مرور جديدة', icon: Icons.password_rounded, outlined: true, onPressed: () => resetUserPassword(context, s, u, userName(u))),
             ],
             if (s.can('users.sessions')) ...[
               const SizedBox(height: 8),

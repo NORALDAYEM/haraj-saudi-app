@@ -27,6 +27,7 @@ class RemoteControl {
   /// خانات الإعلان والمربعات التي أضافتها الإدارة.
   final List<ListingField> listingFields;
   final List<CustomTile> tiles;
+  final List<CountryInfo> countries;
 
   const RemoteControl({
     this.rev = 0,
@@ -37,6 +38,7 @@ class RemoteControl {
     this.options = const {},
     this.listingFields = const [],
     this.tiles = const [],
+    this.countries = const [],
   });
 
   /// النسخة المطبقة الآن (يقرؤها ما لا يملك سياق واجهة، مثل المؤقتات).
@@ -64,6 +66,7 @@ class RemoteControl {
     'client.supportPollSec': (5, 60),
     'client.configMinutes': (1, 60),
     'client.listingsCount': (20, 120),
+    'update.remindHours': (1, 720),
   };
 
   factory RemoteControl.fromJson(Object? raw) {
@@ -92,6 +95,7 @@ class RemoteControl {
       looks: mapOf<String, TextLook>(raw['styles'], (_, v) => TextLook.from(v)),
       listingFields: ListingField.listFrom(raw['listingFields']),
       tiles: CustomTile.listFrom(raw['tiles']),
+      countries: CountryInfo.listFrom(raw['countries']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {
         if (v is! List) return null;
         return [

@@ -29,6 +29,9 @@
 - `core/app_icons.dart`: ‏`AppIcon` بدل `Icon` للأيقونات الظاهرة (الأقسام والشريط السفلي والمربعات)، فتُستبدل صورتها من الاستوديو. بقية الرموز `Icon` من `ui_text.dart` تُستبدل أيضاً، وأسماؤها في `backend/app_icons/glyphs.json` مع صورها في `glyphs/`؛ أضف إليهما أي رمز جديد. أيقونة جديدة: أضفها إلى `_keys` وإلى `backend/app_icons/icons.json` مع ملفيها.
 - `admin_main.dart` و`features/live_preview.dart`: مدخل تطبيق الإدارة، ومعاينته التي تعرض شاشات هذا التطبيق نفسها. ما يحدث عند فتح الشاشات (أذونات، طلبات) يجب أن يتوقف إن كان `previewFocus` غير فارغ.
 - `core/push.dart`: تسجيل الجوال وقنوات الصوت (قناة لكل نوع). ضغط الإشعار يمر بـ`notificationTarget` في `features/notifications_page.dart`، فأضف وجهة أي `kind` جديد هناك. إذن الإشعارات في `core/notify_access.dart`: من لم يسمح يظهر له تنبيه في الجرس وتذكير دوري، ويعرف الخادم ذلك عبر `allowed`.
+- `core/app_sounds.dart`: أصوات الأحداث داخل التطبيق (`AppSounds.play('chatIn')`)، وحدث جديد يُضاف إلى `EVENTS` في `backend/sounds.js`. النغمات المرفوعة تُدمج وقت البناء عبر `.github/scripts/push_tones.py` و`PUSH_TONES`.
+- الأقسام الموقوفة تُخفى بـ`screenOn` و`linkOn` و`categoryOn` في `HarajState`، فاستخدمها لكل مدخل جديد. الدول من `core/market_countries.dart` لا من `Countries` مباشرة.
+- الأذونات: `PermissionsFlow` في `features/experience/experience.dart`؛ الإجباري المرفوض يعرض `PermissionBlockPage`، ولا تضف رسالة قبل إذن دون فحص وضع `system`.
 - `core/`: عميل الخادم `api_client.dart` (يحوّل أكواد الخطأ إلى رسائل عربية)، والنماذج والموقع والحفظ المحلي.
 - `features/`: صفحات الميزات، ومنها `rides/` و`jobs/` و`business/` و`moderation/`.
 - `theme/`: الثيمات والألوان.
@@ -54,6 +57,7 @@
 - `admin_web.js`: لوحة الإدارة في المتصفح على `/admin`، ينزّل نسختها من إصدار `admin-app` ويتحقق من بصمتها.
 - `signing.js`: يرسل مفتاح توقيع التطبيقين من الإدارة إلى GitHub Secrets مشفرًا، ولا يُحفظ في الخادم.
 - `safe.js`: ‏`own(map, id)` لكل بحث بمعرّف قادم من الطلب، بدل `map[id]` المباشر.
+- `releases.js`: الإصدارات والتحديث التلقائي و`/download`. `accounts.js`: نوع الحساب وحسابات الأعمال وكلمات المرور المولّدة (تظهر في الرد مرة واحدة ولا تُحفظ ولا تُسجَّل). `sounds.js` و`notice_extras.js`: الصوتيات وإضافات إشعار الإدارة. `share_page_html.js`: صفحة رابط المشاركة.
 - `admin_v3.js`: المكتبة والنوافذ المنبثقة والهوية والإصدارات. `ops.js`: الإحصاءات والدعم ومراقبة الدردشات.
 - `marketplace.js`: الإعلانات والمزادات والمحادثات وتوثيق الهوية. `partners.js` و`ride_pricing.js`: السائقون والمشاوير والأسعار.
 - `social.js`: الملفات الشخصية والمتابعة ورفع الملفات وعرضها. ثم `comments.js` و`jobs.js` و`badges.js` و`extras.js` و`ids.js` و`blocks.js` و`maps.js` و`share_pages.js`.

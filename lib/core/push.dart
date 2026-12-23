@@ -26,7 +26,7 @@ class PushCategory {
       id: '${raw['id']}',
       label: '${raw['label'] ?? 'تنبيهات حراج'}',
       enabled: raw['enabled'] != false,
-      tone: '${raw['tone'] ?? 'haraj'}',
+      tone: playable('${raw['tone'] ?? 'haraj'}'),
       color: Color(hex == null ? 0xFF059669 : int.parse('FF${hex.group(1)}', radix: 16)),
       popup: raw['popup'] != false,
     );
@@ -34,6 +34,14 @@ class PushCategory {
 
   static List<PushCategory> listFrom(Object? raw) =>
       raw is List ? raw.map(fromJson).whereType<PushCategory>().toList() : const [];
+
+  /// نغمات رفعتها الإدارة ودُمجت في هذه النسخة وقت البناء. ما ليس فيها يُعزف بنغمة حراج حتى التحديث.
+  static final Set<String> bundledTones = {
+    for (final t in const String.fromEnvironment('PUSH_TONES').split(','))
+      if (RegExp(r'^c[0-9a-f]{8}$').hasMatch(t)) t,
+  };
+  static bool toneReady(String t) => LocalNotify.tones.containsKey(t) || t == 'default' || t == 'none' || bundledTones.contains(t);
+  static String playable(String t) => toneReady(t) ? t : 'haraj';
 
   /// أندرويد يثبّت الصوت والأهمية عند إنشاء القناة، فتغييرهما من الإدارة يعني قناة جديدة.
   String get channelId => 'push_${id}_${tone}_${popup ? 'h' : 'd'}';
@@ -128,6 +136,8 @@ class PushService {
       imageUrl: n.android?.imageUrl ?? '',
       payload: '$kind|$ref',
       category: category('${m.data['category']}'),
+      ownTone: '${m.data['tone'] ?? ''}',
+      ownColor: '${m.data['color'] ?? ''}',
     );
   }
 
@@ -148,7 +158,7 @@ class PushService {
       final at = _registeredAt;
       if (key == _registered && at != null && DateTime.now().difference(at) < const Duration(hours: 6)) return;
       await LocalNotify.instance.createChannels(categories);
-      apply(await api.post('/api/me/push/device', {'token': token, 'channels': channels, 'allowed': allowed}));
+      apply(await api.post('/api/me/push/device', {'token': token, 'channels': channels, 'tones': ['none', ...PushCategory.bundledTones], 'allowed': allowed}));
       _registered = key;
       _registeredAt = DateTime.now();
       problem = '';

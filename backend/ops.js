@@ -1,6 +1,7 @@
 'use strict';
 // التشغيل: إحصائيات التثبيت والفتح، الدعم الفني، ومراقبة الدردشات للمشرفين.
 const { own } = require('./safe');
+const { createAccounts } = require('./accounts');
 const crypto = require('crypto');
 const { str, adminUserRecord, phoneFor } = require('./admin');
 
@@ -11,7 +12,7 @@ const rid = (p) => p + crypto.randomBytes(8).toString('hex');
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
 function registerOpsRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, control } = deps;
+  const { store, saveStore, requireAppKey, adminApi, control, releases } = deps;
   const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm, requireReauth, adminRequestView, phoneMatches, digitsOf } = adminApi;
   const onlineMs = () => control.get('presence.onlineSec') * 1000;
   const categoryLabel = (id) => control.optionLabel('support.categories', id) || '';
@@ -69,30 +70,6 @@ function registerOpsRoutes(app, deps) {
   });
 
   // ── الإصدارات والتحديثات ──
-  const RELEASES_REPO = process.env.GITHUB_RELEASES_REPO || 'NORALDAYEM/haraj-saudi-app';
-  let latestRelease = null;
-  let latestCheckedAt = 0;
-  /** آخر إصدار منشور لتطبيق المستخدمين على GitHub (للاستخدام بضغطة زر). */
-  async function fetchLatestRelease() {
-    const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=15`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'haraj-backend' },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) throw new Error(`GitHub ${res.status}`);
-    const list = await res.json();
-    const builds = (Array.isArray(list) ? list : [])
-      .map((r) => {
-        const m = String(r.tag_name || '').match(/demo\.(\d+)$/);
-        const apk = (r.assets || []).find((a) => a.name === 'app-release.apk');
-        return m && apk ? { build: Number(m[1]), tag: r.tag_name, apkUrl: apk.browser_download_url, publishedAt: r.published_at } : null;
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.build - a.build);
-    latestRelease = builds[0] || null;
-    latestCheckedAt = Date.now();
-    return latestRelease;
-  }
-
   function versionsReport() {
     const now = Date.now();
     const recent = Object.values(store.devices).filter((d) => d.lastSeen && now - Date.parse(d.lastSeen) <= 30 * DAY);
@@ -102,8 +79,11 @@ function registerOpsRoutes(app, deps) {
       byBuild[key] = (byBuild[key] || 0) + 1;
     }
     const c = store.appConfig || {};
-    const latest = Number(c.latestBuild) || 0;
-    const min = Number(c.minBuild) || 0;
+    // ما يصل للتطبيق فعلاً: رقم الإدارة أو ما اعتمده التحديث التلقائي.
+    const shown = releases.applyTo(c, '');
+    const latest = shown.latestBuild;
+    const min = shown.minBuild;
+    const auto = releases.auto();
     return {
       activeDevices: recent.length,
       totalDevices: Object.keys(store.devices).length,
@@ -112,15 +92,17 @@ function registerOpsRoutes(app, deps) {
         .sort((a, b) => (Number(b.build) || 0) - (Number(a.build) || 0)),
       upToDate: latest > 0 ? recent.filter((d) => (d.build || 0) >= latest).length : null,
       config: { latestBuild: latest, minBuild: min, updateUrl: c.updateUrl || '', updateMessage: c.updateMessage || '' },
-      latestRelease,
-      latestCheckedAt: latestCheckedAt ? new Date(latestCheckedAt).toISOString() : null,
+      latestRelease: releases.latest(),
+      releases: releases.list(),
+      auto: { enabled: control.get('update.auto'), mode: control.get('update.mode'), build: auto.latest, minBuild: auto.min },
+      latestCheckedAt: releases.checkedAt() ? new Date(releases.checkedAt()).toISOString() : null,
     };
   }
 
   app.get('/api/admin/versions', requirePerm('stats.view', 'versions.manage'), async (req, res) => {
     if (req.query.refresh === '1') {
       try {
-        await fetchLatestRelease();
+        await releases.refresh();
       } catch (e) {
         return res.json({ ok: true, ...versionsReport(), releaseError: 'تعذر الوصول إلى صفحة الإصدارات الآن.' });
       }
@@ -130,16 +112,17 @@ function registerOpsRoutes(app, deps) {
 
   // اعتماد آخر إصدار منشور كأحدث نسخة (اختياري: وجعله إلزامياً).
   app.post('/api/admin/versions/use-latest', requirePerm('versions.manage'), requireReauth, async (req, res) => {
-    let rel = latestRelease;
+    let rel = releases.latest();
     try {
-      rel = await fetchLatestRelease();
+      rel = await releases.refresh();
     } catch (e) {
       if (!rel) return res.status(502).json({ error: 'تعذر جلب آخر إصدار من GitHub.', code: 'UPSTREAM' });
     }
     if (!rel) return res.status(404).json({ error: 'لا يوجد إصدار منشور.', code: 'NOT_FOUND' });
     const before = control.snapshot();
     store.appConfig.latestBuild = rel.build;
-    store.appConfig.updateUrl = rel.apkUrl;
+    // الرابط الثابت يعطي آخر ملف دائماً، ورابط إصدار بعينه يصير قديماً مع الإصدار التالي.
+    if (/^https:\/\/github\.com\//.test(store.appConfig.updateUrl || '')) store.appConfig.updateUrl = '';
     if (req.body && req.body.force === true) store.appConfig.minBuild = rel.build;
     control.recordDiff(req, before);
     audit(req, 'versions.useLatest', { build: rel.build, force: req.body && req.body.force === true });
@@ -442,7 +425,9 @@ function registerOpsRoutes(app, deps) {
     return {
       user: {
         ...adminUserRecord(admin, u),
+        account: createAccounts({ store, control }).of(u),
         balance: ledger.balance,
+        coinsCredited: ledger.credited,
       },
       kyc: k ? { status: k.status, ...(hasPerm(admin, 'kyc.review') || hasPerm(admin, 'kyc.view') ? { docType: k.docType, maskedId: k.maskedId } : {}) } : { status: 'unverified' },
       pendingPurchases: seeRequests ? pending(store.purchaseRequests, ['pending', 'accepted']).map(request) : [],

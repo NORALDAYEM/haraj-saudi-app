@@ -24,6 +24,7 @@ const GROUPS = [
   { id: 'client', title: 'سرعة تحديث التطبيق', icon: 'speed' },
   { id: 'messages', title: 'الإعلانات العامة للمستخدمين', icon: 'campaign' },
   { id: 'versions', title: 'الإصدارات والتحديث', icon: 'system_update' },
+  { id: 'share', title: 'المشاركة والتحميل', icon: 'share' },
   { id: 'security', title: 'الأمان والدخول', icon: 'lock' },
 ];
 
@@ -162,6 +163,9 @@ add('rides', 'ridePricing.edit', { sensitive: true }, [
 add('social', 'limits.manage', {}, [
   ['chat.maxMessages', 'int', 500, 'الرسائل المحفوظة لكل محادثة', r(200, 1000, 'رسالة', 'تحذير: خفضه يحذف الرسائل الأقدم نهائياً، والتراجع لا يعيدها.', { sensitive: true })],
   ['presence.onlineSec', 'int', 180, 'مدة اعتبار المستخدم متصلاً', r(60, 900, 'ثانية')],
+  ['listing.summaryCard', 'bool', true, 'بيانات الإعلان في بطاقة واحدة', { public: true, help: 'السعر والموقع وصاحب الإعلان في بطاقة واحدة. إيقافه يفصلها كما كانت.' }],
+  ['listing.videoFirst', 'bool', false, 'الفيديو قبل الصور في صفحة الإعلان', { public: true, help: 'إيقافه يضع الفيديو بعد الصورة الأولى.' }],
+  ['chat.listingCard', 'bool', true, 'إظهار الإعلان داخل المحادثة', { public: true, help: 'بطاقة بصورة الإعلان وسعره أعلى المحادثة وفي أول رسالة.' }],
   ['chat.textMax', 'int', 1000, 'أقصى طول للرسالة', r(200, 3000, 'حرف', 'ما زاد يُقص من النسخ القديمة.', { public: true })],
   ['chat.videoSec', 'int', 60, 'أقصى مدة لتصوير فيديو في المحادثة', r(10, 120, 'ثانية', 'ويبقى حد حجم الملف سارياً.', { public: true })],
   ['comments.textMax', 'int', 1000, 'أقصى طول للتعليق', r(100, 2000, 'حرف', '', { public: true })],
@@ -205,6 +209,41 @@ add('versions', 'versions.manage', { sensitive: true }, [
   ['appConfig.updateTitle', 'text', '', 'عنوان التحديث', { max: 60 }],
   ['appConfig.updateMessage', 'text', '', 'رسالة التحديث', { max: 300 }],
   ['appConfig.releaseNotes', 'text', '', 'ملاحظات الإصدار', { max: 2000, multiline: true }],
+]);
+add('versions', 'versions.manage', { sensitive: true }, [
+  ['update.auto', 'bool', false, 'التحديث التلقائي', { help: 'كل إصدار جديد يُعتمد وحده وتظهر رسالته لمن نسخته أقدم، بلا تدخل منك.' }],
+  ['update.mode', 'enum', 'optional', 'طريقة التحديث التلقائي', {
+    help: 'الإلزامي يوقف النسخة القديمة حتى يحدّثها صاحبها.',
+    options: [{ id: 'optional', label: 'اختياري' }, { id: 'grace', label: 'اختياري ثم إلزامي بعد مهلة' }, { id: 'required', label: 'إلزامي فوراً' }],
+  }],
+  ['update.graceHours', 'int', 72, 'المهلة قبل أن يصبح إلزامياً', r(1, 720, 'ساعة')],
+  ['update.delayMin', 'int', 15, 'الانتظار بعد صدور الإصدار', r(0, 10080, 'دقيقة', 'وقت تجرّب فيه النسخة قبل أن تصل للمستخدمين.')],
+  ['update.push', 'bool', true, 'إشعار الجوال عند صدور إصدار', { help: 'إشعار واحد لكل إصدار، يصل والتطبيق مغلق.' }],
+]);
+add('versions', 'versions.manage', { sensitive: true, public: true }, [
+  ['update.style', 'enum', 'sheet', 'شكل رسالة التحديث', { options: [{ id: 'dialog', label: 'نافذة وسط الشاشة' }, { id: 'sheet', label: 'بطاقة من الأسفل' }, { id: 'full', label: 'شاشة كاملة' }] }],
+  ['update.remindHours', 'int', 24, 'التذكير بعد «لاحقاً»', r(1, 720, 'ساعة')],
+]);
+add('share', 'settings.edit', { public: true }, [
+  ['share.listingText', 'text', '✨ {العنوان}\n💰 السعر: {السعر}\n📍 {الموقع}\n\nشاهد الصور والتفاصيل وراسل البائع مباشرة في {التطبيق} 👇\n{الرابط}', 'رسالة مشاركة الإعلان', {
+    max: 600, multiline: true, help: 'الكلمات بين القوسين تُستبدل تلقائياً: {العنوان} {السعر} {الموقع} {البائع} {التطبيق} {الرابط}. السطر الذي لا قيمة له يُحذف.',
+  }],
+  ['share.profileText', 'text', '🌟 {الاسم} على {التطبيق}\n🆔 {المعرف}\n\nتابع إعلاناته وراسله مباشرة 👇\n{الرابط}', 'رسالة مشاركة الملف الشخصي', {
+    max: 600, multiline: true, help: 'المتاح: {الاسم} {المعرف} {التطبيق} {الرابط}.',
+  }],
+]);
+add('share', 'settings.edit', {}, [
+  ['share.pageTitle', 'text', 'حمّل التطبيق مجاناً وأكمل من داخله', 'عنوان دعوة التحميل في صفحة الرابط', { max: 80 }],
+  ['share.pagePoints', 'text', 'راسل البائع مباشرة وبلا وسيط\nمزادات وعروض تصلك أولاً بأول\nبيع واشترِ في مدينتك خلال دقائق', 'مزايا التطبيق في صفحة الرابط', { max: 400, multiline: true, help: 'كل سطر ميزة، حتى 6 أسطر.' }],
+  ['share.pageButton', 'text', '⬇️ تحميل التطبيق الآن', 'نص زر التحميل', { max: 40 }],
+  ['share.pageNote', 'text', 'بعد التحميل افتح الملف وثبّته، ثم اضغط الرابط من داخل التطبيق.', 'ملاحظة تحت الزر', { max: 160 }],
+  ['share.autoDownload', 'bool', true, 'بدء التحميل تلقائياً', { help: 'يبدأ تنزيل التطبيق فور فتح الرابط من جوال أندرويد، مرة كل أسبوع لكل جوال.' }],
+  ['share.imageUrl', 'url', '', 'صورة المعاينة الاحتياطية', { max: 500, help: 'تظهر في واتساب لما ليست له صورة.' }],
+  ['share.androidUrl', 'url', '', 'رابط متجر أندرويد', { max: 500, help: 'اتركه فارغاً ليُحمَّل آخر إصدار مباشرة. ضع رابط Google Play بعد نشر التطبيق فيه.' }],
+  ['share.iosUrl', 'url', '', 'رابط App Store للآيفون', { max: 500 }],
+]);
+add('features', 'geo.edit', { public: true }, [
+  ['countries.onlyListed', 'bool', false, 'التسجيل من الدول المضافة فقط', { help: 'تظهر الدول التي أضفتها في «الدول والمناطق» فقط، ولا يُنشأ حساب جديد من غيرها. الحسابات الموجودة لا تتأثر.' }],
 ]);
 add('security', 'security.tune', { sensitive: true }, [
   ['otp.resendSec', 'int', 60, 'المدة قبل إعادة إرسال الرمز', r(60, 300, 'ثانية')],

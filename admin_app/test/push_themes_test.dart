@@ -90,7 +90,7 @@ void main() {
 
   testWidgets('حفظ صوت نوع واحد يرسل ما تغيّر فقط', (t) async {
     await _pump(t, PushSettingsPage(session: _session()));
-    await t.tap(find.byType(Switch).at(2));
+    await t.tap(find.text('داخلي').first);
     await _settle(t);
     await t.tap(find.text('حفظ'));
     await _settle(t);

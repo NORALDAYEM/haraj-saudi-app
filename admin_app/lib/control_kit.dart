@@ -471,7 +471,13 @@ class ControlGroupsView extends StatelessWidget {
                   style: TextStyle(color: pending > 0 ? AdminColors.gold : AdminColors.muted, fontSize: 12),
                 ),
                 childrenPadding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-                children: [for (final f in fields) ControlFieldEditor(key: ValueKey('cf-${f.key}'), draft: draft, fieldKey: f.key)],
+                children: [
+                  // مخزن مستقل: خانات الكتابة تحفظ موضعها بالمفتاح نفسه الذي تحفظ به المجموعة حالة فتحها، فتتعطل.
+                  PageStorage(
+                    bucket: PageStorageBucket(),
+                    child: Column(children: [for (final f in fields) ControlFieldEditor(key: ValueKey('cf-${f.key}'), draft: draft, fieldKey: f.key)]),
+                  ),
+                ],
               ),
             ),
           ));

@@ -4,6 +4,7 @@ import 'nav.dart';
 import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/connection.dart';
+import 'pages/countries.dart';
 import 'pages/commerce.dart';
 import 'control_kit.dart' show kControlPermissions;
 import 'pages/control.dart';
@@ -28,6 +29,7 @@ import 'pages/requests.dart';
 import 'pages/rides.dart';
 import 'pages/roles.dart';
 import 'pages/settings.dart';
+import 'pages/sounds.dart';
 import 'pages/storage.dart';
 import 'pages/studio.dart';
 import 'pages/themes.dart';
@@ -46,7 +48,7 @@ final List<AdminNode> adminTree = [
     AdminNode('users', 'المستخدمون', Icons.groups_rounded, permission: 'users.view', page: _users),
     AdminNode('names', 'طلبات تغيير الأسماء', Icons.badge_rounded, permission: 'users.names', page: _names),
     AdminNode('kyc', 'توثيق الهوية', Icons.verified_user_rounded, anyOf: ['kyc.review', 'kyc.view'], page: _kyc),
-    AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, anyOf: ['partners.manage', 'partners.view', 'partners.suspend'], page: _partners),
+    AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, anyOf: ['partners.manage', 'partners.view', 'partners.suspend', 'partners.create'], page: _partners),
     AdminNode('badges', 'الشارات والمستويات', Icons.military_tech_rounded, anyOf: ['badges.manage', 'badges.grant'], page: _badges),
   ]),
   const AdminNode('market', 'السوق', Icons.storefront_rounded, color: Color(0xFFF59E0B), hint: 'السوق والإعلانات', children: [
@@ -80,7 +82,8 @@ final List<AdminNode> adminTree = [
   ]),
   const AdminNode('notify', 'التواصل', Icons.notifications_active_rounded, color: Color(0xFFEC4899), hint: 'الإشعارات والرسائل', children: [
     AdminNode('popups', 'الإشعارات المنبثقة', Icons.campaign_rounded, permission: 'popups.manage', page: _popups),
-    AdminNode('push', 'إرسال إشعار', Icons.notification_add_rounded, permission: 'notifications.send', page: _push),
+    AdminNode('push', 'إرسال إشعار', Icons.notification_add_rounded, hint: 'داخلي الجرس عام أزرار صورة إعلان', permission: 'notifications.send', page: _push),
+    AdminNode('sounds', 'الصوتيات والنغمات', Icons.library_music_rounded, hint: 'نغمة صوت رفع تشغيل', permission: 'sounds.manage', page: _sounds),
     AdminNode('pushSettings', 'تنبيهات شاشة الجوال', Icons.phonelink_ring_rounded, hint: 'صوت الإشعار Firebase والتطبيق مغلق', permission: 'push.manage', page: _pushSettings),
     AdminNode('pushTexts', 'نصوص الإشعارات', Icons.edit_notifications_rounded, hint: 'صياغة التنبيهات التلقائية', permission: 'texts.edit', page: _pushTexts),
     AdminNode('messages', 'رسائل التطبيق القصيرة', Icons.chat_bubble_outline_rounded, permission: 'messages.edit', page: _messages),
@@ -91,10 +94,10 @@ final List<AdminNode> adminTree = [
     AdminNode('settings', 'إعدادات التطبيق', Icons.settings_rounded, anyOf: ['settings.edit', 'limits.manage', 'app.critical'], page: _settings),
     AdminNode('permissions', 'أذونات الجهاز', Icons.admin_panel_settings_outlined, permission: 'appPermissions.manage', page: _appPerms),
     AdminNode('maps', 'الخرائط والمواقع', Icons.map_rounded, anyOf: ['maps.manage', 'settings.edit'], page: _maps),
-    AdminNode('geo', 'المناطق والمدن والأحياء', Icons.location_city_rounded, permission: 'geo.edit', page: _geo),
+    AdminNode('geo', 'الدول والمدن والأحياء', Icons.public_rounded, hint: 'إضافة دولة علم مناطق', permission: 'geo.edit', page: _geo),
     AdminNode('versions', 'التثبيت والإصدارات', Icons.system_update_rounded, children: [
       AdminNode('devices', 'الأجهزة والإصدارات', Icons.devices_rounded, anyOf: ['versions.manage', 'stats.view'], page: _versions),
-      AdminNode('release', 'بيانات التحديث', Icons.edit_note_rounded, permission: 'versions.manage', page: _release),
+      AdminNode('release', 'التحديث التلقائي ورسالته', Icons.system_update_alt_rounded, hint: 'بيانات التحديث إلزامي اختياري', permission: 'versions.manage', page: _release),
       AdminNode('build', 'البناء والنشر', Icons.rocket_launch_rounded, anyOf: ['versions.build', 'versions.manage'], page: _build),
     ]),
     AdminNode('schedule', 'جدولة التغييرات', Icons.schedule_rounded, permission: 'control.schedule', page: _schedule),
@@ -192,7 +195,8 @@ Widget _build(AdminSession s) => BuildsPage(session: s);
 Widget _studio(AdminSession s) => DesignStudioPage(session: s);
 Widget _content(AdminSession s) => ContentPage(session: s);
 Widget _texts(AdminSession s) => UiTextsPage(session: s);
-Widget _geo(AdminSession s) => GeoPage(session: s);
+Widget _geo(AdminSession s) => CountriesPage(session: s);
+Widget _sounds(AdminSession s) => SoundsPage(session: s);
 Widget _library(AdminSession s) => StorageLibraryPage(session: s);
 Widget _files(AdminSession s) => StorageFilesPage(session: s);
 Widget _cloud(AdminSession s) => CloudStoragePage(session: s);

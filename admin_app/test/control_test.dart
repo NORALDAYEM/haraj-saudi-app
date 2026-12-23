@@ -132,6 +132,22 @@ void main() {
     expect(find.text('تغيير واحد غير محفوظ'), findsNothing);
   });
 
+  testWidgets('control center: every group shows its options when opened by hand', (t) async {
+    _server();
+    await _pump(t, ControlCenterPage(session: _session()));
+    final groups = ControlGroup.listFrom(_fx['/api/admin/control'] as Map<String, dynamic>);
+    for (final g in groups) {
+      final title = find.widgetWithText(ExpansionTile, g.title);
+      await t.scrollUntilVisible(title, 200, scrollable: find.byType(Scrollable).last);
+      await t.tap(find.descendant(of: title, matching: find.text(g.title)));
+      await _settle(t);
+      expect(t.takeException(), isNull, reason: g.title);
+      expect(find.byKey(ValueKey('cf-${g.fields.first.key}')), findsOneWidget, reason: g.title);
+      await t.tap(find.descendant(of: title, matching: find.text(g.title)));
+      await _settle(t);
+    }
+  });
+
   testWidgets('control center: out of range value blocks saving', (t) async {
     _server();
     await _pump(t, ControlCenterPage(session: _session()));
@@ -387,7 +403,7 @@ void main() {
     _server();
     final inner = AdminApi.testTransport!;
     AdminApi.testTransport = (m, p, b) async => fail && p.startsWith('/api/admin/geo') ? (500, '{}') : inner(m, p, b);
-    await _pump(t, GeoPage(session: _session()));
+    await _pump(t, GeoPage(session: _session(), country: 'SA', name: 'السعودية'));
     expect(find.byType(ErrorView), findsOneWidget);
     fail = false;
     await _tapText(t, 'إعادة المحاولة');

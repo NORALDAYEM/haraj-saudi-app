@@ -5,6 +5,8 @@ import 'coin_store_page.dart';
 import 'shared/uib_widgets.dart';
 
 /// متجر شحن العملات.
+///
+/// يفتح للرصيد وسجل العمليات حتى مع إيقاف الشحن، وعندها تختفي باقات الشراء كلياً.
 void openCoinStore(BuildContext context, HarajState st) =>
     Navigator.push(context, stateRoute(st, () => CoinStorePage(st)));
 
@@ -72,16 +74,18 @@ Future<bool> confirmCoinPurchase(
           else ...[
             Text('رصيدك لا يكفي — تحتاج ${cost - balance} عملة إضافية.',
                 textAlign: TextAlign.center, style: ctx.txStrong.copyWith(color: p.danger)),
-            const SizedBox(height: 8),
-            BusyButton(
-              color: p.gold,
-              onPressed: () {
-                Navigator.pop(ctx, false);
-                openCoinStore(context, st);
-              },
-              icon: Icons.add_card_rounded,
-              label: 'اشحن العملات',
-            ),
+            if (st.enablePayPal) ...[
+              const SizedBox(height: 8),
+              BusyButton(
+                color: p.gold,
+                onPressed: () {
+                  Navigator.pop(ctx, false);
+                  openCoinStore(context, st);
+                },
+                icon: Icons.add_card_rounded,
+                label: 'اشحن العملات',
+              ),
+            ],
           ],
           const SizedBox(height: 4),
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ليس الآن')),
@@ -105,7 +109,7 @@ void showCoinError(BuildContext context, HarajState st, Object e) {
         content: Text(needed == null ? 'اشحن عملات ذهبية لإتمام العملية.' : 'تحتاج $needed عملة ذهبية لإتمام العملية.', textAlign: TextAlign.center),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لاحقاً')),
-          FilledButton.icon(
+          if (st.enablePayPal) FilledButton.icon(
             onPressed: () {
               Navigator.pop(ctx);
               openCoinStore(context, st);

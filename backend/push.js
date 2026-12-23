@@ -28,7 +28,7 @@ const CAT = new Map(CATEGORIES.map((c) => [c.id, c]));
 const KIND_CATEGORY = {
   chat: 'chat', auction: 'auction', friend: 'friends', follow: 'friends', poke: 'friends', support: 'support',
   jobs: 'jobs', jobInvite: 'jobs', listing: 'listings', comment: 'listings', reaction: 'listings',
-  request: 'rides', shipping: 'rides', purchase: 'orders', popup: 'general',
+  request: 'rides', shipping: 'rides', purchase: 'orders', popup: 'general', update: 'general',
 };
 
 const parseJson = (raw) => {
@@ -80,7 +80,21 @@ function checkAndroidConfig(raw) {
 const transport = { fetch: (...a) => fetch(...a) };
 const testDelay = { ms: 10000 };
 
-function createPush({ store, saveStore, keys, events }) {
+// قناة كل نغمة في الجوال، لإشعار اختارت الإدارة نغمته بنفسها.
+const toneChannel = (tone) => (tone === 'haraj' ? FALLBACK_CHANNEL : tone === 'default' ? 'haraj_default_v1' : `haraj_tone_${tone}_v1`);
+
+function createPush({ store, saveStore, keys, events, sounds, accountOf = () => ({ kind: 'customer' }) }) {
+  const toneOk = (t) => own(TONES, t) !== undefined || sounds.has(t);
+  const toneLabels = () => ({ ...TONE_LABELS, ...Object.fromEntries(sounds.tones().map((t) => [t.id, t.label])) });
+  /** all، أو معرّف مستخدم، أو مجموعة: ‏group:driver أو country:SA. */
+  const inAudience = (audience, u) => {
+    if (audience === 'all') return true;
+    if (!u) return false;
+    const [kind, value] = String(audience).split(':');
+    if (kind === 'group' && value) return accountOf(u).kind === value;
+    if (kind === 'country' && value) return String(u.country || 'SA').toUpperCase() === value;
+    return audience === u.userId;
+  };
   const iso = () => new Date().toISOString();
   const map = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   function ensure() {
@@ -102,7 +116,7 @@ function createPush({ store, saveStore, keys, events }) {
       hideText: saved.hideText === true,
       categories: CATEGORIES.map((c) => {
         const s = map(saved.categories[c.id]);
-        return { id: c.id, label: c.label, enabled: s.enabled !== false, tone: s.tone || c.tone, color: s.color || c.color, image: s.image !== false, popup: s.popup !== false };
+        return { id: c.id, label: c.label, enabled: s.enabled !== false, tone: s.tone && toneOk(s.tone) ? s.tone : c.tone, color: s.color || c.color, image: s.image !== false, popup: s.popup !== false };
       }),
     };
   }
@@ -119,7 +133,7 @@ function createPush({ store, saveStore, keys, events }) {
       if (!CAT.has(id)) return 'نوع الإشعار غير معروف.';
       const s = { ...map(next.categories[id]) };
       for (const [k, x] of Object.entries(map(v))) {
-        if (['enabled', 'image', 'popup'].includes(k) ? typeof x !== 'boolean' : k === 'tone' ? !own(TONES, x) && x !== 'default' && x !== 'none' : k === 'color' ? !HEX.test(String(x)) : true) {
+        if (['enabled', 'image', 'popup'].includes(k) ? typeof x !== 'boolean' : k === 'tone' ? typeof x !== 'string' || !toneOk(x) : k === 'color' ? !HEX.test(String(x)) : true) {
           return `${CAT.get(id).label}: قيمة غير صالحة.`;
         }
         s[k] = x;
@@ -135,7 +149,7 @@ function createPush({ store, saveStore, keys, events }) {
     // «job» يستعمل للوظائف (معرّفها يبدأ بـ J) ولطلبات السائق.
     if (n.kind === 'job') return String(n.ref || '').startsWith('J') ? 'jobs' : 'rides';
     if (n.kind === 'request' && n.ref && own(store.purchaseRequests, n.ref)) return 'orders';
-    if (n.kind === 'admin') return n.audience === 'all' ? 'general' : 'account';
+    if (n.kind === 'admin') return n.audience === 'all' || /^(group|country):/.test(String(n.audience)) ? 'general' : 'account';
     return KIND_CATEGORY[n.kind] || 'account';
   }
 
@@ -176,25 +190,28 @@ function createPush({ store, saveStore, keys, events }) {
     // صورة المحتوى أولاً (الإعلان أو المرفق)، وإلا صورة المرسل.
     const picture = n.imageUrl || n.iconUrl || '';
     const image = cat.image && !hideText && /^https:\/\//.test(picture) ? picture : '';
-    const sound = TONES[cat.tone];
+    // نغمة اختارها المرسل لهذا الإشعار، إن كانت قناتها موجودة على هذا الجوال.
+    const own = n.tone && toneOk(n.tone) && (['haraj', 'chime', 'bell', 'pop', 'default'].includes(n.tone) || (device.tones || []).includes(n.tone)) ? n.tone : '';
+    const tone = own || cat.tone;
+    const sound = TONES[tone];
     // إشعارات العنصر نفسه (المحادثة أو المزاد) يحل الأحدث منها محل الأقدم بدل التكدس.
     const tag = n.ref ? `${n.kind}:${n.ref}`.slice(0, 60) : n.id;
     return {
       message: {
         token,
         notification: { title: hideText ? cat.label : n.title, body: hideText ? 'لديك تنبيه جديد. افتح التطبيق لعرضه.' : n.body, ...(image ? { image } : {}) },
-        data: { id: String(n.id || ''), kind: String(n.kind || ''), ref: String(n.ref || ''), category: catId },
+        data: { id: String(n.id || ''), kind: String(n.kind || ''), ref: String(n.ref || ''), category: catId, ...(own ? { tone: own } : {}), ...(n.color ? { color: n.color } : {}) },
         android: {
           priority: 'HIGH',
           ttl: `${CAT.get(catId).ttl}s`,
           notification: {
             // القناة التي أنشأها هذا الجهاز فعلاً: أندرويد يربط الصوت بالقناة ولا يعرض إشعاراً لقناة غير موجودة كما ضُبطت.
-            channel_id: map(device.channels)[catId] || FALLBACK_CHANNEL,
-            color: cat.color,
+            channel_id: own ? toneChannel(own) : map(device.channels)[catId] || FALLBACK_CHANNEL,
+            color: n.color || cat.color,
             tag,
             visibility: 'PRIVATE',
             notification_priority: cat.popup ? 'PRIORITY_HIGH' : 'PRIORITY_DEFAULT',
-            ...(cat.tone === 'none' ? {} : sound ? { sound } : { default_sound: true }),
+            ...(tone === 'none' ? {} : sound ? { sound } : { default_sound: true }),
             ...(image ? { image } : {}),
           },
         },
@@ -230,7 +247,7 @@ function createPush({ store, saveStore, keys, events }) {
     return Object.entries(devices).filter(([, d]) => {
       const u = own(store.users, d.userId);
       if (!u || u.banned) return false;
-      if (typeof audience === 'function' ? !audience(u) : audience !== 'all' && audience !== d.userId) return false;
+      if (typeof audience === 'function' ? !audience(u) : !inAudience(audience, u)) return false;
       return ignoreMuted || !(map(own(prefs, d.userId)).muted || []).includes(catId);
     });
   }
@@ -313,13 +330,14 @@ function createPush({ store, saveStore, keys, events }) {
         const v = String(map(b.channels)[c.id] || '');
         if (/^[a-z0-9_]{3,60}$/.test(v)) channels[c.id] = v;
       }
+      const tones = (Array.isArray(b.tones) ? b.tones : []).filter((t) => t === 'none' || sounds.has(String(t))).map(String).slice(0, 40);
       const { devices } = ensure();
       const old = own(devices, token);
       // allowed: هل سمح صاحب الجوال بالإشعارات (النسخ الأقدم لا ترسله).
       const allowed = typeof b.allowed === 'boolean' ? b.allowed : undefined;
-      const same = old && old.userId === req.user.userId && old.allowed === allowed && JSON.stringify(old.channels) === JSON.stringify(channels);
+      const same = old && old.userId === req.user.userId && old.allowed === allowed && JSON.stringify([old.channels, old.tones || []]) === JSON.stringify([channels, tones]);
       if (!same || Date.now() - Date.parse(old.at) > DAY * 1000) {
-        devices[token] = { userId: req.user.userId, channels, at: iso(), ...(allowed === undefined ? {} : { allowed }) };
+        devices[token] = { userId: req.user.userId, channels, at: iso(), ...(tones.length ? { tones } : {}), ...(allowed === undefined ? {} : { allowed }) };
         // أحدث 5 أجهزة لكل حساب.
         const all = Object.entries(devices).filter(([, d]) => d.userId === req.user.userId).sort((x, y) => String(y[1].at).localeCompare(String(x[1].at)));
         for (const [t] of all.slice(5)) delete devices[t];
@@ -393,7 +411,7 @@ function createPush({ store, saveStore, keys, events }) {
         lastErrorAt: p.stats.lastErrorAt || null,
       };
     };
-    const adminView = () => ({ ok: true, config: config(), defaults: CATEGORIES.map(({ id, tone, color }) => ({ id, tone, color })), tones: TONE_LABELS, status: status() });
+    const adminView = () => ({ ok: true, config: config(), defaults: CATEGORIES.map(({ id, tone, color }) => ({ id, tone, color })), tones: toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), status: status() });
 
     app.get('/api/admin/push', requirePerm('push.manage'), (req, res) => res.json(adminView()));
     app.put('/api/admin/push', requirePerm('push.manage'), (req, res) => {
@@ -421,7 +439,9 @@ function createPush({ store, saveStore, keys, events }) {
     });
   }
 
-  return { register, send, deliver, dropUser, publicConfig, categoryOf };
+  const toneUsers = (id) => config().categories.filter((c) => c.tone === id).map((c) => c.label);
+  const toneSummary = () => config().categories.map(({ id, label, tone, enabled }) => ({ id, label, tone, enabled }));
+  return { register, send, deliver, dropUser, publicConfig, categoryOf, inAudience, toneOk, toneLabels, toneUsers, toneSummary };
 }
 
 module.exports = { createPush, checkServiceAccount, checkAndroidConfig, androidConfig, transport, testDelay, CATEGORIES, ANDROID_PACKAGE };

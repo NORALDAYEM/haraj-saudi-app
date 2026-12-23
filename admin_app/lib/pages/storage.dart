@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'sound_player.dart';
 
 const _kindLabels = {'': 'الكل', 'image': 'صور', 'video': 'فيديو', 'audio': 'صوت', 'pdf': 'ملفات PDF'};
 const _kindIcons = {
@@ -509,6 +510,7 @@ class MediaField extends StatelessWidget {
             Text(has ? 'مختار من المخازن' : (help ?? 'لم يتم الاختيار'), style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
           ]),
         ),
+        if (has && kind == 'audio') SoundPlayButton(value),
         TextButton(
           onPressed: () async {
             final u = await pickMedia(context, session, kind: kind, square: square, title: label);
@@ -566,7 +568,7 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
                 child: AspectRatio(aspectRatio: 16 / 10, child: NetImage('${x['url']}', fit: BoxFit.contain)),
               )
             else
-              ListTile(leading: Icon(_kindIcons[x['kind']] ?? Icons.insert_drive_file_rounded, size: 36), title: Text('${x['name']}'), subtitle: Text('${x['mime']}')),
+              ListTile(leading: Icon(_kindIcons[x['kind']] ?? Icons.insert_drive_file_rounded, size: 36), title: Text('${x['name']}'), subtitle: Text('${x['mime']}'), trailing: x['kind'] == 'audio' ? SoundPlayButton('${x['url']}') : null),
             const SizedBox(height: 10),
             Wrap(spacing: 6, runSpacing: 6, children: [
               Pill('${_kindLabels[x['kind']] ?? x['kind']}'),

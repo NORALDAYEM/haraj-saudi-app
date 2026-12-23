@@ -33,6 +33,9 @@ const { registerJobRoutes } = require('./jobs');
 const { registerMessageRoutes, publicMessages } = require('./messages');
 const { registerBlockRoutes } = require('./blocks');
 const { registerSharePages } = require('./share_pages');
+const { registerAccountRoutes } = require('./accounts');
+const { registerSoundRoutes } = require('./sounds');
+const { createReleases } = require('./releases');
 const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
 const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
@@ -280,6 +283,16 @@ app.use('/api/', (req, res, next) => {
   });
 });
 
+// نسخ الإدارة المثبتة تعيد إرسال ما قرأته من ‎/api/config‎ كاملاً: القيم المحسوبة للتحديث ليست تعديلاً من المشرف.
+app.put('/api/admin/app-config', (req, res, next) => {
+  const b = req.body;
+  if (b && typeof b === 'object') {
+    const shown = releases.applyTo(store.appConfig, getBaseUrl(req));
+    for (const k of ['latestBuild', 'minBuild', 'updateUrl']) if (b[k] !== undefined && b[k] === shown[k]) delete b[k];
+  }
+  next();
+});
+
 // واجهات الإدارة وطلبات المستخدمين (admin.js). الدوال المستخدمة معرّفة لاحقاً في هذا الملف.
 const adminApi = registerAdminAndRequestRoutes(app, {
   store,
@@ -295,6 +308,7 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   control,
 });
 control.register(app, adminApi);
+registerSoundRoutes(app, { store, saveStore, adminApi, sounds: adminApi.sounds });
 adminApi.push.register(app, { requireAppKey, requireUser: adminApi.requireUser, requirePerm: adminApi.requirePerm, audit: adminApi.audit });
 const themes = registerThemeRoutes(app, { store, saveStore, adminApi, events });
 appearanceSchema.setPresets(themes.options);
@@ -306,7 +320,9 @@ const marketplace = registerMarketplaceRoutes(app, {
   control,
   kycSecret: () => SESSION_SECRET,
 });
-registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
+const releases = createReleases({ store, saveStore, control, keys, notify: adminApi.notify, events });
+releases.register(app);
+registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control, releases });
 // الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
 storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
@@ -334,7 +350,7 @@ const mediaLinks = {
 registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, control, mediaLinks, storage });
 registerMessageRoutes(app, { store, saveStore, adminApi });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
-registerSharePages(app, { store });
+registerSharePages(app, { store, control });
 registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
 const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys });
 const adminWeb = registerAdminWeb(app, { repo: adminV3.repo });
@@ -365,6 +381,7 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
   saveStore(store);
   res.json({ ok: true, phone: e164, country });
 });
+registerAccountRoutes(app, { store, saveStore, adminApi, control, hashPassword, normalizePhone, userIdForPhone, validNewPassword });
 const cloudOps = createCloudOps({ store, storage });
 registerCloudRoutes(app, { storage, adminApi, ops: cloudOps });
 // بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.
@@ -593,12 +610,16 @@ const publicConfig = () => ({
     appearance: store.appearance,
     themes: themes.publicConfig(),
     push: adminApi.push.publicConfig(),
+    sounds: adminApi.sounds.publicConfig(),
     content: store.content,
     messages: publicMessages(store),
     ...adminV3.publicConfig(),
     control: control.publicControl(),
 });
-app.get('/api/config', requireAppKey, (req, res) => res.json(publicConfig()));
+app.get('/api/config', requireAppKey, (req, res) => {
+  const c = publicConfig();
+  res.json({ ...c, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)) });
+});
 
 // المعاينة الحقيقية في الإدارة: الإعدادات نفسها التي تصل للتطبيق، وإعلانات منشورة كما يراها الزائر.
 app.get(
@@ -1422,6 +1443,10 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
         code: 'ACCOUNT_EXISTS',
       });
     }
+    // رقم جديد من دولة لم تُضِفها الإدارة، متى حُصر التسجيل بالدول المضافة.
+    if (!registered && purpose !== 'reset' && control.get('countries.onlyListed') && !control.content('countries').some((c) => c.active && c.id === country)) {
+      return res.status(403).json({ error: 'التسجيل غير متاح من هذه الدولة حالياً.', code: 'COUNTRY_CLOSED' });
+    }
     if (purpose === 'reset' && !registered) {
       return res.status(404).json({ error: 'No account for this number.', code: 'ACCOUNT_NOT_FOUND' });
     }
@@ -2021,6 +2046,7 @@ if (require.main === module) {
         console.log(`Haraj backend listening on port ${PORT} (storage: ${db ? 'postgres' : 'file'}, paypal: ${paypalModeNow()})`);
       });
       startKeepAlive();
+      setInterval(() => releases.touch(), 10 * 60 * 1000).unref();
       cloudOps.startSchedule();
       const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
       process.on('SIGTERM', shutdown);
@@ -2033,4 +2059,4 @@ if (require.main === module) {
 }
 
 module.exports = {
-  marketplace, adminWeb, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+  marketplace, adminWeb, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

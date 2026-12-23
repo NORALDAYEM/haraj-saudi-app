@@ -462,3 +462,9 @@ class ApiClient {
     }
   }
 }
+
+/// عنوان الخادم العام للروابط التي تُفتح خارج التطبيق (المشاركة والتحميل).
+String publicBase(String baseUrl) {
+  final b = baseUrl.trim();
+  return (b.startsWith('https://') ? b : 'https://haraj-saudi-backend.onrender.com').replaceAll(RegExp(r'/+$'), '');
+}

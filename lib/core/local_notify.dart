@@ -21,7 +21,14 @@ class LocalNotify {
 
   /// قنوات النغمات: لكل نغمة قناة (أندرويد يربط الصوت بالقناة).
   static const tones = {'haraj': 'haraj_notify', 'chime': 'chime', 'bell': 'bell', 'pop': 'pop'};
-  static String _channelFor(String tone) => tone == 'default' ? 'haraj_default_v1' : tones.containsKey(tone) ? 'haraj_tone_${tone}_v1' : _channelId;
+  static String _channelFor(String tone) => tone == 'default'
+      ? 'haraj_default_v1'
+      : tone != 'haraj' && PushCategory.toneReady(tone)
+          ? 'haraj_tone_${tone}_v1'
+          : _channelId;
+
+  /// اسم ملف النغمة في موارد أندرويد: المرفوعة تُدمج باسم tone_المعرّف.
+  static String? rawOf(String tone) => tones[tone] ?? (PushCategory.bundledTones.contains(tone) ? 'tone_$tone' : null);
 
   /// [requestPermission]: طلب إذن الإشعارات فوراً (يُترك لشاشة الأذونات المخصصة إن كانت مفعّلة).
   Future<void> requestPermission() async {
@@ -65,6 +72,24 @@ class LocalNotify {
           playSound: true,
         ));
       }
+      for (final t in PushCategory.bundledTones) {
+        await android?.createNotificationChannel(AndroidNotificationChannel(
+          'haraj_tone_${t}_v1',
+          'إشعارات بنغمة خاصة',
+          description: 'الإشعارات المنبثقة من الإدارة',
+          importance: Importance.high,
+          sound: RawResourceAndroidNotificationSound('tone_$t'),
+          playSound: true,
+        ));
+      }
+      await android?.createNotificationChannel(const AndroidNotificationChannel(
+        'haraj_tone_none_v1',
+        'إشعارات صامتة',
+        description: 'الإشعارات المنبثقة من الإدارة',
+        importance: Importance.high,
+        playSound: false,
+        enableVibration: false,
+      ));
       await android?.createNotificationChannel(const AndroidNotificationChannel(
         'haraj_default_v1',
         'إشعارات بنغمة الجهاز',
@@ -99,7 +124,7 @@ class LocalNotify {
         c.label,
         importance: c.popup ? Importance.high : Importance.defaultImportance,
         playSound: c.tone != 'none',
-        sound: tones.containsKey(c.tone) ? RawResourceAndroidNotificationSound(tones[c.tone]) : null,
+        sound: rawOf(c.tone) == null ? null : RawResourceAndroidNotificationSound(rawOf(c.tone)),
         enableVibration: c.tone != 'none',
       ));
     }
@@ -153,12 +178,19 @@ class LocalNotify {
     String tone = 'haraj',
     Color color = const Color(0xFF059669),
     PushCategory? category,
+    String ownTone = '',
+    String ownColor = '',
   }) async {
     if (!_ready) return;
     if (category != null) {
       tone = category.tone;
       color = category.color;
     }
+    // نغمة ولون اختارتهما الإدارة لهذا الإشعار وحده.
+    final special = ownTone.isNotEmpty && PushCategory.toneReady(ownTone);
+    if (special) tone = ownTone;
+    final hex = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch(ownColor);
+    if (hex != null) color = Color(int.parse('FF${hex.group(1)}', radix: 16));
     try {
       final image = await _download(imageUrl);
       final icon = await _download(largeIconUrl);
@@ -178,13 +210,13 @@ class LocalNotify {
         body,
         NotificationDetails(
           android: AndroidNotificationDetails(
-            category?.channelId ?? (tone == 'haraj' ? _channelId : _channelFor(tone)),
+            special ? _channelFor(tone) : category?.channelId ?? _channelFor(tone),
             category?.label ?? (tone == 'haraj' ? 'تنبيهات حراج' : 'إشعارات بنغمة $tone'),
             channelDescription: 'الرسائل والمزادات والطلبات والدعم',
             importance: category?.popup == false ? Importance.defaultImportance : Importance.high,
             priority: category?.popup == false ? Priority.defaultPriority : Priority.high,
             playSound: sound && tone != 'none',
-            sound: tone == 'default' || tone == 'none' ? null : RawResourceAndroidNotificationSound(tones[tone] ?? 'haraj_notify'),
+            sound: tone == 'default' || tone == 'none' ? null : RawResourceAndroidNotificationSound(rawOf(tone) ?? 'haraj_notify'),
             color: color,
             colorized: false,
             largeIcon: icon != null ? ByteArrayAndroidBitmap(icon) : null,

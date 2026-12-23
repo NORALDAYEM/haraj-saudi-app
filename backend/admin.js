@@ -5,7 +5,7 @@
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
 const { own } = require('./safe');
-const { TILE_SCREENS } = require('./control_content');
+const { createAccounts } = require('./accounts');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
@@ -77,12 +77,15 @@ const PERMISSIONS = {
   'badges.grant': 'منح وسحب الشارات للمستخدمين',
   'notifications.broadcast': 'إرسال إشعار لكل المستخدمين (حساس)',
   'push.manage': 'تنبيهات شاشة الجوال: صوت كل نوع ولونه وصورته وتجربته',
+  'sounds.manage': 'الصوتيات: رفع النغمات وأصوات التطبيق',
   'themes.manage': 'مكتبة الثيمات: إنشاؤها وتعديلها وجدولتها واختيار الافتراضي',
   'cvs.view': 'عرض السير الذاتية وملفاتها',
   'users.sessions': 'إنهاء جلسات المستخدمين',
   // الإصدار 5: صلاحيات «عرض فقط»، وفصل الحذف والعمليات المؤثرة عن الإدارة اليومية.
   'users.dossier': 'الملف الكامل للمستخدم: طلباته ومدفوعاته ودردشاته حسب صلاحياتها',
   'kyc.view': 'عرض طلبات توثيق الهوية فقط (بدون صور الهوية)',
+  'users.password': 'توليد كلمة مرور جديدة لأي مستخدم (حساس)',
+  'partners.create': 'إنشاء حسابات أعمال جاهزة بكلمة مرور (حساس)',
   'partners.view': 'عرض حسابات الأعمال فقط (بدون المستندات)',
   'partners.suspend': 'إيقاف حسابات الأعمال وإعادة تفعيلها',
   'listings.view': 'عرض الإعلانات والمزادات فقط',
@@ -107,12 +110,12 @@ const PERMISSIONS = {
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.suspend', 'badges.manage', 'badges.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.feature', 'listings.edit', 'listings.delete', 'comments.moderate', 'comments.delete', 'jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.view', 'support.chat', 'reports.view', 'reports.manage', 'chats.monitor'],
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
-  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'popups.manage', 'messages.edit'],
+  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'sounds.manage', 'popups.manage', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
@@ -121,7 +124,7 @@ const PERMISSION_GROUPS = {
 // صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
-  'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage'];
+  'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
 const PERMS_VERSION = 5;
 
@@ -278,6 +281,9 @@ const {
 } = require('./ride_pricing');
 const appearanceSchema = require('./appearance_schema');
 const { createPush } = require('./push');
+const { createSounds } = require('./sounds');
+const { readExtras, EFFECT_LABELS } = require('./notice_extras');
+const { TILE_SCREENS } = require('./control_content');
 const { DEFS, validate } = require('./control_schema');
 const VEHICLES = RIDE_VEHICLES;
 const SCHEDULES = ['now', 'today', 'tomorrow'];
@@ -726,7 +732,9 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   const startedAt = Date.now();
   const loginFailures = new Map();
-  const push = createPush({ store, saveStore, keys, events });
+  const sounds = createSounds({ store });
+  const accounts = createAccounts({ store, control });
+  const push = createPush({ store, saveStore, keys, events, sounds, accountOf: accounts.of });
 
   function audit(req, action, details) {
     store.auditLog.push({
@@ -739,7 +747,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
   }
 
-  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '', iconUrl = '', category = '', raw = '' }) {
+  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '', iconUrl = '', category = '', raw = '', extras = null }) {
     // بلا مستلم محدد لا يُرسل شيء: الإرسال للجميع يُطلب صراحة بقيمة all.
     if (typeof audience !== 'string' || !audience) return;
     const link = (v) => (/^https:\/\//.test(String(v || '')) ? String(v).slice(0, 300) : '');
@@ -756,9 +764,11 @@ function registerAdminAndRequestRoutes(app, deps) {
       iconUrl: link(iconUrl),
       createdAt: new Date().toISOString(),
     };
+    // extras: ما أضافته الإدارة للإشعار (أزرار، تأثير، نغمة، لون، بطاقة إعلان). ref يفتح تفاصيله من شاشة الجوال.
+    if (extras) Object.assign(n, extras, { ref: n.id });
     n.category = push.categoryOf({ ...n, category });
     store.notifications.push(n);
-    push.send(n);
+    if (n.scope !== 'bell') push.send(n);
     if (store.notifications.length > 5000) store.notifications.splice(0, store.notifications.length - 5000);
   }
 
@@ -1747,6 +1757,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     const offset = num(req.query.offset, 0, 1e9) || 0;
     const filter = str(req.query.filter, 16);
     let list = Object.values(store.users);
+    const type = str(req.query.type, 30);
+    if (type) list = list.filter((u) => accounts.matches(u, type));
     if (q) {
       // البحث بجزء من الرقم بأي صيغة (05.. أو 9665.. أو +9665..) أو بالاسم أو المعرّف.
       const digits = q.replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
@@ -1773,13 +1785,14 @@ function registerAdminAndRequestRoutes(app, deps) {
       const ledger = ledgerFor(u.userId);
       return {
         ...adminUserRecord(req.admin, u),
+        account: accounts.of(u),
         balance: ledger.balance,
         coinsCredited: ledger.credited,
         purchaseRequests: Object.values(store.purchaseRequests).filter((r) => r.userId === u.userId).length,
         shippingRequests: Object.values(store.shippingRequests).filter((r) => r.userId === u.userId).length,
       };
     });
-    res.json({ ok: true, total: list.length, users: page });
+    res.json({ ok: true, total: list.length, users: page, counts: accounts.counts() });
   });
 
   app.post('/api/admin/users/:userId/ban', requirePerm('users.ban'), (req, res) => {
@@ -1804,7 +1817,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.get('/api/admin/geo/:country', requirePerm('geo.edit'), (req, res) => {
     const cc = str(req.params.country, 2).toUpperCase();
-    res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo[cc]), countries: Object.keys(GEO) });
+    res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo[cc]), countries: [...new Set([...Object.keys(GEO), ...Object.keys(store.geo), ...control.content('countries').map((c) => c.id)])] });
   });
 
   app.put('/api/admin/geo/:country', requirePerm('geo.edit'), (req, res) => {
@@ -2208,25 +2221,41 @@ function registerAdminAndRequestRoutes(app, deps) {
   // ─────────────────────────── الإشعارات ───────────────────────────
 
   app.post('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {
-    const title = str(req.body && req.body.title, 120);
-    const body = str(req.body && req.body.body, 500);
-    const audience = str(req.body && req.body.audience, 64) || 'all';
+    const b = req.body || {};
+    const title = str(b.title, 120);
+    const body = str(b.body, 500);
+    const audience = str(b.audience, 64) || 'all';
     if (!title) return res.status(400).json({ error: 'Title is required.', code: 'INVALID_INPUT' });
-    if (audience !== 'all' && !own(store.users, audience)) {
+    const wide = audience === 'all' || /^group:(customer|driver|business)$/.test(audience) || /^country:[A-Z]{2}$/.test(audience);
+    if (!wide && !own(store.users, audience)) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
-    if (audience === 'all') {
+    if (wide) {
       if (!hasPerm(req.admin, 'notifications.broadcast')) return forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
       if (!reauthOk(req)) return requireReauth(req, res);
     }
-    const imageUrl = String((req.body && req.body.imageUrl) || '').trim();
+    const imageUrl = String(b.imageUrl || '').trim();
     if (imageUrl && !MEDIA_URL.test(imageUrl)) {
       return res.status(400).json({ error: 'Upload the notification image first.', code: 'MEDIA_REQUIRED' });
     }
-    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl, raw: 'all' });
-    audit(req, 'notifications.send', { title, audience });
+    const x = readExtras(b, { toneOk: push.toneOk, categoryIds: new Set((((store.content || {}).categories) || []).map((c) => c.id)) });
+    if (x.error) return res.status(400).json({ error: x.error, code: 'INVALID_INPUT' });
+    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl, raw: 'all', extras: x.value });
+    audit(req, 'notifications.send', { title, audience, scope: x.value.scope });
     saveStore(store);
-    res.json({ ok: true, notification: store.notifications[store.notifications.length - 1] });
+    const sent = store.notifications[store.notifications.length - 1];
+    res.json({ ok: true, notification: sent });
+  });
+
+  const audienceCountries = () => {
+    const names = Object.fromEntries(require('./countries.json').map((c) => [c.iso, c.name]));
+    for (const c of control.content('countries')) names[c.id] = c.label;
+    const used = new Set(Object.values(store.users).map((u) => String(u.country || 'SA').toUpperCase()));
+    return [...used].filter((c) => own(names, c)).sort().map((id) => ({ id, label: names[id] }));
+  };
+  // خيارات صفحة الإرسال: النغمات والتأثيرات والوجهات كما يقبلها الخادم.
+  app.get('/api/admin/notifications/options', requirePerm('notifications.send'), (req, res) => {
+    res.json({ ok: true, tones: push.toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), effects: EFFECT_LABELS, screens: TILE_SCREENS, categories: Object.fromEntries((((store.content || {}).categories) || []).map((c) => [c.id, c.name || c.label || c.id])), countries: audienceCountries() });
   });
 
   app.get('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {
@@ -2237,7 +2266,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const user = optionalUser(req);
     const since = Date.parse(String(req.query.since || '')) || 0;
     const list = store.notifications
-      .filter((n) => n.audience === 'all' || (user && n.audience === user.userId))
+      .filter((n) => push.inAudience(n.audience, user))
       .filter((n) => Date.parse(n.createdAt) > since)
       .slice(-100)
       .reverse();
@@ -2626,7 +2655,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView, push };
+  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView, push, sounds };
 }
 
 module.exports = {

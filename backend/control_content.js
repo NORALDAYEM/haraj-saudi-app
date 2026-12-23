@@ -107,7 +107,27 @@ function checkTiles(v, { current, categories, fail }) {
   });
 }
 
+const COUNTRIES = require('./countries.json');
+const COUNTRY = new Map(COUNTRIES.map((c) => [c.iso, c]));
+/** الدول التي أضافتها الإدارة بترتيب ظهورها: اسم وعلم من اختيارها، والبقية من القائمة العالمية. */
+function checkCountries(v, { fail }) {
+  if (!Array.isArray(v) || v.length > COUNTRIES.length) throw fail('قائمة الدول غير صحيحة.');
+  const seen = new Set();
+  return v.map((x) => {
+    const id = String((isObj(x) && x.id) || '').toUpperCase();
+    if (!COUNTRY.has(id)) throw fail('اختر الدولة من القائمة.');
+    if (seen.has(id)) throw fail(`الدولة «${COUNTRY.get(id).name}» مكررة.`);
+    seen.add(id);
+    const label = clean(x.label, 41) || COUNTRY.get(id).name;
+    if (label.length > 40) throw fail('اسم الدولة حتى 40 حرفاً.');
+    const imageUrl = clean(x.imageUrl, 300);
+    if (imageUrl && !/^https:\/\/[^\s]+$/.test(imageUrl)) throw fail(`صورة علم «${label}» غير صحيحة.`);
+    return { id, label, imageUrl, active: x.active !== false };
+  });
+}
+
 const CONTENT = {
+  countries: { title: 'الدول', perm: 'geo.edit', max: COUNTRIES.length, check: checkCountries },
   listingFields: { title: 'خانات إضافة الإعلان', perm: 'options.edit', max: FIELDS_MAX, check: checkFields },
   tiles: { title: 'المربعات المضافة', perm: 'layout.edit', max: TILES_MAX, check: checkTiles },
 };
@@ -161,4 +181,4 @@ function attributesView(fields, listing) {
     .map((f) => ({ id: f.id, label: f.label, type: f.type, unit: f.unit, value: values[f.id] }));
 }
 
-module.exports = { CONTENT, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };
+module.exports = { CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };

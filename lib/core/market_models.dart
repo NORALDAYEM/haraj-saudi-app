@@ -97,6 +97,29 @@ class BidView {
   }
 }
 
+/// بطاقة الإعلان في المحادثة كما كانت وقت إرسال الرسالة.
+class ChatListing {
+  final String id;
+  final String title;
+  final String imageUrl;
+  final num price;
+  final String place;
+  final bool isAuction;
+  const ChatListing({required this.id, required this.title, this.imageUrl = '', this.price = 0, this.place = '', this.isAuction = false});
+
+  static ChatListing? fromJson(Object? raw) {
+    if (raw is! Map || '${raw['id'] ?? ''}'.isEmpty) return null;
+    return ChatListing(
+      id: '${raw['id']}',
+      title: '${raw['title'] ?? ''}',
+      imageUrl: '${raw['imageUrl'] ?? ''}',
+      price: raw['price'] is num ? raw['price'] as num : 0,
+      place: '${raw['place'] ?? ''}',
+      isAuction: raw['isAuction'] == true,
+    );
+  }
+}
+
 class ChatThread {
   final String id;
   final String listingId;
@@ -115,6 +138,7 @@ class ChatThread {
   final bool otherOnline;
   /// محادثة خاصة مع صديق (بدون إعلان).
   final bool direct;
+  final ChatListing? listing;
 
   /// جارية: الإعلان ما زال معروضاً (أو محادثة خاصة) ونشاط خلال آخر 30 يوماً.
   bool get isOngoing =>
@@ -137,6 +161,7 @@ class ChatThread {
     this.otherAvatar = '',
     this.otherOnline = false,
     this.direct = false,
+    this.listing,
   });
 
   static ChatThread? fromJson(Object? raw) {
@@ -161,6 +186,7 @@ class ChatThread {
       otherAvatar: raw['otherAvatar']?.toString() ?? '',
       otherOnline: raw['otherOnline'] == true,
       direct: raw['direct'] == true,
+      listing: ChatListing.fromJson(raw['listing']),
     );
   }
 }
@@ -190,6 +216,7 @@ class ChatMessage {
   final bool mine;
   final GeoPoint? location;
   final ChatAttachment? attachment;
+  final ChatListing? listing;
 
   const ChatMessage({
     required this.id,
@@ -198,6 +225,7 @@ class ChatMessage {
     required this.mine,
     this.location,
     this.attachment,
+    this.listing,
   });
 
   static ChatMessage? fromJson(Object? raw) {
@@ -211,8 +239,17 @@ class ChatMessage {
       mine: raw['mine'] == true,
       location: GeoPoint.fromJson(raw['location']),
       attachment: ChatAttachment.fromJson(raw['attachment']),
+      listing: ChatListing.fromJson(raw['listing']),
     );
   }
+}
+
+/// زر في إشعار الإدارة ووجهته.
+class NoticeButton {
+  final String text;
+  final String action;
+  final String value;
+  const NoticeButton(this.text, this.action, this.value);
 }
 
 class AppNotification {
@@ -228,6 +265,16 @@ class AppNotification {
   /// نوع التنبيه الذي يحدد صوته ولونه في الإدارة.
   final String category;
 
+  /// bell: للجرس فقط، فلا يظهر على شاشة الجوال.
+  final String scope;
+  /// ad: بطاقة إعلان بصورة كبيرة.
+  final String layout;
+  final String tone;
+  final String color;
+  final String effect;
+  final List<NoticeButton> buttons;
+  bool get isAd => layout == 'ad';
+
   const AppNotification({
     required this.id,
     required this.title,
@@ -238,6 +285,12 @@ class AppNotification {
     this.imageUrl = '',
     this.iconUrl = '',
     this.category = '',
+    this.scope = '',
+    this.layout = '',
+    this.tone = '',
+    this.color = '',
+    this.effect = '',
+    this.buttons = const [],
   });
 
   static AppNotification? fromJson(Object? raw) {
@@ -254,6 +307,12 @@ class AppNotification {
       imageUrl: raw['imageUrl']?.toString() ?? '',
       iconUrl: raw['iconUrl']?.toString() ?? '',
       category: raw['category']?.toString() ?? '',
+      scope: raw['scope']?.toString() ?? '',
+      layout: raw['layout']?.toString() ?? '',
+      tone: raw['tone']?.toString() ?? '',
+      color: raw['color']?.toString() ?? '',
+      effect: raw['effect']?.toString() ?? '',
+      buttons: [if (raw['buttons'] is List) for (final b in raw['buttons'] as List) if (b is Map && '${b['text'] ?? ''}'.isNotEmpty) NoticeButton('${b['text']}', '${b['action']}', '${b['value']}')],
     );
   }
 }

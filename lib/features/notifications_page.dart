@@ -8,10 +8,13 @@ import 'jobs/cv_pages.dart' show CvLibraryPage;
 import 'jobs_page.dart' show JobDetailPage;
 import 'kyc_page.dart';
 import 'notification_settings_page.dart';
+import 'notice_view.dart';
 import 'notify_access_widgets.dart';
+import 'promote.dart';
 import 'requests_pages.dart' show PurchaseRequestsPage, ShippingRequestsPage;
 import 'shared/uib_widgets.dart';
 import 'support_page.dart';
+import 'update_prompt.dart';
 
 /// جرس الإشعارات مع عدّاد غير المقروء.
 class NotificationBell extends StatelessWidget {
@@ -111,6 +114,7 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard, N
           final n = st.notifications[i];
           final open = notificationTarget(context, st, n.kind, n.ref ?? '');
           final target = open == null ? null : () => guarded(open);
+          if (n.isAd && target != null) return NoticeAdCard(st: st, n: n, onTap: target);
           return InkWell(
             onTap: target,
             child: Padding(
@@ -119,8 +123,8 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard, N
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   CircleAvatar(
-                    backgroundColor: p.primary.withValues(alpha: 0.12),
-                    child: Icon(_icon(n.kind), color: p.primary, size: 20),
+                    backgroundColor: (noticeColor(n) ?? p.primary).withValues(alpha: 0.12),
+                    child: Icon(_icon(n.kind), color: noticeColor(n) ?? p.primary, size: 20),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -171,12 +175,18 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
       if (id.isEmpty) return go(() => ChatsPage(st));
       final known = st.chats.where((t) => t.id == id);
       return go(() => ChatThreadPage(st, threadId: id, title: known.isEmpty ? 'محادثة' : known.first.otherName));
+    // إشعار من الإدارة: تفاصيله وصورته وأزراره.
+    case 'admin':
+      return id.isEmpty ? null : () => openNotice(context, st, id);
     case 'kyc':
       return go(() => KycPage(st));
     case 'support':
       return go(() => SupportChatPage(st));
     case 'wallet':
-      return () async => openAppScreen(st, 'coins');
+      return () async => openCoinStore(context, st);
+    // إشعار إصدار جديد: من حدّث فعلاً لا وجهة له.
+    case 'update':
+      return st.updateAvailable || st.updateRequired ? () => openUpdateDownload(context, st) : null;
     case 'badge' || 'profile':
       return () async => openAppScreen(st, 'profile');
     case 'jobs':

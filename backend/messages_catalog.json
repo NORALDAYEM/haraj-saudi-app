@@ -994,6 +994,13 @@
   "file": "lib/features/experience/experience.dart"
  },
  {
+  "id": "efbf7b90c0b9",
+  "text": "تعذر فتح رابط التحديث على هذا الجهاز",
+  "kind": "error",
+  "group": "عام",
+  "file": "lib/features/update_prompt.dart"
+ },
+ {
   "id": "c6dea8f7257f",
   "text": "تم نسخ الرابط للمشاركة",
   "kind": "success",

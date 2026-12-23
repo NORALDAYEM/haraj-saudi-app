@@ -1,0 +1,145 @@
+'use strict';
+// إصدارات تطبيق المستخدمين: رابط تحميل مباشر ثابت (/download) يعطي آخر ملف دائماً،
+// والتحديث التلقائي الذي يعتمد كل إصدار جديد ويُظهر رسالته للمستخدمين دون تدخل.
+const { page } = require('./share_page_html');
+
+const CHECK_MS = 10 * 60 * 1000;
+const HOUR = 3600000;
+const APK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/[\w.-]+\/[\w.-]+\.apk$/;
+
+function createReleases({ store, saveStore, control, keys, notify, events }) {
+  // يُستبدل في الاختبارات.
+  const net = { fetch: (...a) => fetch(...a) };
+  const repo = () => process.env.GITHUB_RELEASES_REPO || 'NORALDAYEM/haraj-saudi-app';
+  let checkedAt = 0;
+  let running = null;
+
+  function ensure() {
+    const r = store.releases && typeof store.releases === 'object' ? store.releases : (store.releases = {});
+    if (!Array.isArray(r.list)) r.list = [];
+    r.announced = Number(r.announced) || 0;
+    return r;
+  }
+  ensure();
+  events.on('store.loaded', ensure);
+  const latest = () => ensure().list[0] || null;
+
+  async function load() {
+    const token = keys().get('github.token');
+    const ask = (auth) => net.fetch(`https://api.github.com/repos/${repo()}/releases?per_page=15`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'haraj-backend', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+      signal: AbortSignal.timeout(8000),
+    });
+    let res = await ask(token);
+    // المفتاح منتهٍ أو بلا صلاحية: الإصدارات عامة فتُقرأ بدونه.
+    if (token && (res.status === 401 || res.status === 403)) res = await ask('');
+    if (!res.ok) throw new Error(`GitHub ${res.status}`);
+    const body = await res.json();
+    const list = (Array.isArray(body) ? body : [])
+      .map((r) => {
+        const m = /demo\.(\d+)$/.exec(String(r.tag_name || ''));
+        const apk = (r.assets || []).find((a) => a.name === 'app-release.apk' && APK.test(String(a.browser_download_url)));
+        return m && apk && !r.draft
+          ? { build: Number(m[1]), tag: String(r.tag_name), apkUrl: apk.browser_download_url, size: Number(apk.size) || 0, publishedAt: String(r.published_at || '') }
+          : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.build - a.build)
+      .slice(0, 10);
+    checkedAt = Date.now();
+    const r = ensure();
+    if (list.length && JSON.stringify(list) !== JSON.stringify(r.list)) {
+      r.list = list;
+      saveStore(store);
+    }
+    announce();
+    return latest();
+  }
+
+  /** يفحص الجديد الآن (طلب واحد مشترك مهما كثر المنتظرون). */
+  function refresh() {
+    if (!running) running = load().finally(() => { running = null; });
+    return running;
+  }
+  /** فحص في الخلفية إن مرّت المدة، بلا تأخير لمن طلب. */
+  function touch(always = false) {
+    if (always !== true && !control.get('update.auto')) return;
+    if (Date.now() - checkedAt < CHECK_MS) return announce();
+    checkedAt = Date.now();
+    refresh().catch((e) => console.warn('releases:', e && e.message));
+  }
+
+  /** أحدث إصدار مضت مهلته، وأقل بناء مسموح حسب طريقة التحديث. */
+  function auto(now = Date.now()) {
+    if (!control.get('update.auto')) return { latest: 0, min: 0, release: null };
+    const age = (r) => now - Date.parse(r.publishedAt);
+    const delay = control.get('update.delayMin') * 60000;
+    const release = ensure().list.find((r) => age(r) >= delay) || null;
+    if (!release) return { latest: 0, min: 0, release: null };
+    const mode = control.get('update.mode');
+    let min = 0;
+    if (mode === 'required') min = release.build;
+    if (mode === 'grace') {
+      const old = ensure().list.find((r) => age(r) >= delay + control.get('update.graceHours') * HOUR);
+      min = old ? old.build : 0;
+    }
+    return { latest: release.build, min, release };
+  }
+
+  /** إشعار واحد لكل إصدار يصل شاشة الجوال والجرس. */
+  function announce() {
+    if (!control.get('update.auto') || !control.get('update.push')) return;
+    const { release } = auto();
+    const r = ensure();
+    if (!release || release.build <= r.announced) return;
+    r.announced = release.build;
+    const cfg = store.appConfig || {};
+    notify({
+      title: cfg.updateTitle || 'تحديث جديد متاح 🎉',
+      body: cfg.updateMessage || 'حمّل النسخة الجديدة الآن وثبّتها فوق الحالية دون حذفها.',
+      raw: cfg.updateTitle || cfg.updateMessage ? 'all' : '',
+      audience: 'all',
+      kind: 'update',
+      ref: String(release.build),
+    });
+    saveStore(store);
+  }
+
+  /** إعدادات التطبيق كما تُنشر: الأكبر من رقم الإدارة والتلقائي، ورابط تحميل مباشر دائماً. */
+  function applyTo(appConfig, base) {
+    touch();
+    const a = auto();
+    const min = Math.max(Number(appConfig.minBuild) || 0, a.min);
+    return {
+      ...appConfig,
+      latestBuild: Math.max(Number(appConfig.latestBuild) || 0, a.latest, min),
+      minBuild: min,
+      updateUrl: appConfig.updateUrl || (base ? `${base}/download` : ''),
+    };
+  }
+
+  function register(app) {
+    // رابط ثابت يبدأ تنزيل آخر ملف مباشرة، بلا صفحة وسيطة.
+    app.get('/download', async (req, res) => {
+      const custom = String((store.appConfig || {}).updateUrl || '');
+      const ios = /iPhone|iPad|iPod/.test(String(req.headers['user-agent'] || ''));
+      const store_ = ios ? control.get('share.iosUrl') : control.get('share.androidUrl');
+      res.set({ 'Cache-Control': 'no-store', Vary: 'User-Agent', 'X-Robots-Tag': 'noindex' });
+      if (store_) return res.redirect(302, store_);
+      if (!latest()) await refresh().catch(() => {});
+      else touch(true);
+      const to = (latest() || {}).apkUrl || (/^https:\/\//.test(custom) ? custom : '');
+      if (to && !ios) return res.redirect(302, to);
+      const appName = (store.appearance || {}).appName || 'حراج السعودية';
+      page(res, ios ? 200 : 503, {
+        title: ios ? `${appName} على الآيفون قريباً` : 'التحميل غير متاح الآن',
+        appName,
+        body: ios ? '<h1>نسخة الآيفون قريباً</h1><p>التطبيق متاح الآن لجوالات أندرويد. افتح الرابط من جوال أندرويد لتحميله.</p>' : '<h1>التحميل غير متاح الآن</h1><p>أعد المحاولة بعد دقائق.</p>',
+      });
+    });
+  }
+
+  return { net, latest, refresh, touch, auto, applyTo, register, checkedAt: () => checkedAt, list: () => ensure().list };
+}
+
+module.exports = { createReleases };

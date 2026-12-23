@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
-const { CONTENT, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
+const { CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
 const HISTORY_BYTES = 256 * 1024;
@@ -171,6 +171,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       templates,
       styles: Object.fromEntries(Object.entries(c.styles).filter(([id]) => textById.has(id)).map(([id, v]) => [textById.get(id).text, v])),
       listingFields: content('listingFields').filter((x) => x.active),
+      countries: content('countries'),
       tiles: content('tiles').filter((x) => x.active),
       layouts: Object.fromEntries(Object.keys(c.layouts).filter((id) => has(catalog.layouts, id)).map((id) => [id, slots(mergeLayout(id, c.layouts[id]))])),
       options: Object.fromEntries(Object.keys(c.options).filter((id) => has(OPTION_LISTS, id)).map((id) => [id, options(id).map(({ id: x, label, active }) => ({ id: x, label, active }))])),
@@ -725,7 +726,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     };
     const contentView = (id) => ({ ok: true, rev: store.control.rev, id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
     app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {

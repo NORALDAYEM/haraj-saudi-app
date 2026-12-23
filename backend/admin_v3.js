@@ -76,6 +76,11 @@ const PERMISSION_DEFAULTS = {
 };
 const DEFAULT_APP_PERMISSIONS = {
   enabled: true,
+  // custom: شرح من التطبيق ثم رسالة النظام. system: رسالة النظام مباشرة.
+  mode: 'custom',
+  // كم يوماً ينتظر قبل إعادة طلب إذن اختياري مرفوض (0: لا يعاد).
+  repeatDays: 0,
+  block: { title: 'لا يمكن المتابعة بدون الأذونات', message: 'فعّل الأذونات التالية لتستخدم التطبيق.', buttonText: 'منح الأذونات', exitText: 'خروج من التطبيق' },
   timing: 'first-launch',
   style: { layout: 'fullscreen', accent: '', imageUrl: '', showSkip: true, stepIndicator: true },
   intro: { title: 'مرحباً بك في حراج', message: 'لنجهّز التطبيق لك. نحتاج بعض الأذونات لتعمل الخدمات بأفضل شكل.' },
@@ -215,6 +220,7 @@ function sanitizeAmbience(b, cur) {
 function sanitizeAppPermissions(b, cur) {
   const style = { ...cur.style, ...(b.style && typeof b.style === 'object' ? b.style : {}) };
   const intro = { ...cur.intro, ...(b.intro && typeof b.intro === 'object' ? b.intro : {}) };
+  const block = { ...DEFAULT_APP_PERMISSIONS.block, ...(cur.block || {}), ...(b.block && typeof b.block === 'object' ? b.block : {}) };
   const byId = Object.fromEntries((Array.isArray(b.items) ? b.items : cur.items).filter((x) => x && PERMISSION_IDS.includes(x.id)).map((x) => [x.id, x]));
   const items = PERMISSION_IDS.map((id, i) => {
     const c = cur.items.find((x) => x.id === id) || {};
@@ -235,6 +241,9 @@ function sanitizeAppPermissions(b, cur) {
   return {
     value: {
       enabled: b.enabled === undefined ? cur.enabled : b.enabled === true,
+      mode: pick(b.mode === undefined ? cur.mode : b.mode, ['custom', 'system'], 'custom'),
+      repeatDays: Math.round(clamp(b.repeatDays === undefined ? cur.repeatDays : b.repeatDays, 0, 90, 0)),
+      block: Object.fromEntries(Object.entries({ title: 60, message: 300, buttonText: 30, exitText: 30 }).map(([k, max]) => [k, str(block[k], max) || DEFAULT_APP_PERMISSIONS.block[k]])),
       timing: pick(b.timing === undefined ? cur.timing : b.timing, ['first-launch', 'after-login'], 'first-launch'),
       style: {
         layout: pick(style.layout, ['fullscreen', 'sheet', 'dialog'], 'fullscreen'),
@@ -272,7 +281,7 @@ function registerAdminV3Routes(app, deps) {
 
   const host = (req) => `https://${req.get('host')}`;
   const mediaUrl = (req, id) => `${host(req)}/api/media/${id}`;
-  const PICKER_PERMS = ['storage.view', 'storage.manage', 'storage.delete', 'categories.edit', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
+  const PICKER_PERMS = ['storage.view', 'storage.manage', 'storage.delete', 'categories.edit', 'appearance.edit', 'content.edit', 'popups.manage', 'sounds.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
 
   /** أماكن استخدام الملف (المظهر، المحتوى، الإشعارات المنبثقة، الخلفيات...). */
   function usageOf(id) {
@@ -280,6 +289,7 @@ function registerAdminV3Routes(app, deps) {
       appearance: 'المظهر',
       content: 'المحتوى والأقسام',
       popups: 'الإشعارات المنبثقة',
+      sounds: 'الصوتيات',
       ambience: 'الخلفيات الحية',
       branding: 'هوية التطبيق',
       appPermissions: 'أذونات الجهاز',

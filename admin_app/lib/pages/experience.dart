@@ -233,6 +233,7 @@ class _PermsEditorState extends State<_PermsEditor> with DraftState {
     ...widget.data,
     'style': Map<String, dynamic>.from(asMap(widget.data['style'])),
     'intro': Map<String, dynamic>.from(asMap(widget.data['intro'])),
+    'block': Map<String, dynamic>.from(asMap(widget.data['block'])),
     'items': [for (final x in asMapList(widget.data['items'])) Map<String, dynamic>.from(x)],
   };
 
@@ -244,6 +245,9 @@ class _PermsEditorState extends State<_PermsEditor> with DraftState {
 
   Map<String, dynamic> get _style => _v['style'] as Map<String, dynamic>;
   Map<String, dynamic> get _intro => _v['intro'] as Map<String, dynamic>;
+  Map<String, dynamic> get _block => _v['block'] as Map<String, dynamic>;
+  int get _repeat => (_v['repeatDays'] as num?)?.toInt() ?? 0;
+  bool get _direct => _v['mode'] == 'system';
   List<Map<String, dynamic>> get _items => (_v['items'] as List).cast<Map<String, dynamic>>();
 
   Future<void> _save() async {
@@ -320,8 +324,21 @@ class _PermsEditorState extends State<_PermsEditor> with DraftState {
           contentPadding: EdgeInsets.zero,
           value: _v['enabled'] == true,
           onChanged: (x) => setState(() => _v['enabled'] = x),
-          title: const Text('شاشة طلب الأذونات المخصصة', style: TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: const Text('يشرح التطبيق سبب كل إذن بأسلوبك قبل طلبه من النظام'),
+          title: const Text('طلب الأذونات عند فتح التطبيق', style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('إيقافه يترك كل إذن حتى تُستخدم ميزته، ويوقف الإجبار'),
+        ),
+        const LuxDivider(label: 'طريقة الطلب', icon: Icons.touch_app_rounded),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'system', label: Text('مباشرة من النظام'), icon: Icon(Icons.bolt_rounded)),
+            ButtonSegment(value: 'custom', label: Text('شرح ثم طلب'), icon: Icon(Icons.chat_bubble_outline_rounded)),
+          ],
+          selected: {_direct ? 'system' : 'custom'},
+          onSelectionChanged: (x) => setState(() => _v['mode'] = x.first),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(_direct ? 'تظهر رسالة أندرويد وحدها، بلا أي رسالة من التطبيق.' : 'يشرح التطبيق سبب كل إذن بأسلوبك قبل طلبه من النظام.', style: const TextStyle(color: AdminColors.muted, fontSize: 12.5)),
         ),
         const LuxDivider(label: 'متى تُطلب', icon: Icons.schedule_rounded),
         SegmentedButton<String>(
@@ -332,6 +349,7 @@ class _PermsEditorState extends State<_PermsEditor> with DraftState {
           selected: {'${_v['timing']}'},
           onSelectionChanged: (x) => setState(() => _v['timing'] = x.first),
         ),
+        if (!_direct) ...[
         const LuxDivider(label: 'شكل الرسالة', icon: Icons.dashboard_customize_rounded),
         SegmentedButton<String>(
           segments: const [
@@ -348,6 +366,7 @@ class _PermsEditorState extends State<_PermsEditor> with DraftState {
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _style['stepIndicator'] != false, onChanged: (x) => setState(() => _style['stepIndicator'] = x), title: const Text('مؤشر الخطوات (1 من 3)')),
         TextFormField(initialValue: '${_intro['title'] ?? ''}', maxLength: 60, decoration: const InputDecoration(labelText: 'عنوان الترحيب'), onChanged: (x) => setState(() => _intro['title'] = x)),
         TextFormField(initialValue: '${_intro['message'] ?? ''}', maxLength: 300, maxLines: 2, decoration: const InputDecoration(labelText: 'نص الترحيب'), onChanged: (x) => setState(() => _intro['message'] = x)),
+        ],
         const LuxDivider(label: 'الأذونات (اسحب للترتيب)', icon: Icons.verified_user_rounded),
         ReorderableListView(
           shrinkWrap: true,
@@ -376,9 +395,17 @@ class _PermsEditorState extends State<_PermsEditor> with DraftState {
                       Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                         for (final w in const {'launch': 'مع شاشة الترحيب', 'before': 'قبل استخدام الميزة', 'off': 'يتركه للنظام'}.entries)
                           ChoiceChip(label: Text(w.value), selected: it['when'] == w.key, onSelected: (_) => setState(() => it['when'] = w.key)),
-                        FilterChip(label: const Text('إلزامي'), selected: it['required'] == true, onSelected: (x) => setState(() => it['required'] = x)),
-                        TextButton.icon(onPressed: () => _editItem(it), icon: const Icon(Icons.edit_rounded, size: 16), label: const Text('تعديل الرسالة')),
+                        FilterChip(label: const Text('إجباري'), selected: it['required'] == true, onSelected: (x) => setState(() => it['required'] = x)),
+                        if (!_direct || it['required'] == true) TextButton.icon(onPressed: () => _editItem(it), icon: const Icon(Icons.edit_rounded, size: 16), label: const Text('تعديل الرسالة')),
                       ]),
+                      if (it['required'] == true)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            it['when'] == 'launch' ? 'إذا رُفض يتوقف التطبيق حتى يُمنح.' : it['when'] == 'before' ? 'إذا رُفض لا تُفتح الميزة التي تحتاجه، ويبقى باقي التطبيق يعمل.' : 'الإجبار لا يعمل مع «يتركه للنظام».',
+                            style: const TextStyle(color: AdminColors.gold, fontSize: 12),
+                          ),
+                        ),
                     ],
                   ]),
                 ),
@@ -386,6 +413,12 @@ class _PermsEditorState extends State<_PermsEditor> with DraftState {
           ],
         ),
         const LuxDivider(label: 'عند الرفض', icon: Icons.block_rounded),
+        Text('إعادة طلب الإذن المرفوض: ${_repeat == 0 ? 'لا يُعاد' : 'كل $_repeat يوم'}'),
+        Slider(value: _repeat.toDouble().clamp(0, 90), max: 90, divisions: 90, label: '$_repeat', onChanged: (x) => setState(() => _v['repeatDays'] = x.round())),
+        const Text('شاشة توقف التطبيق عند رفض إذن إجباري', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        for (final (key, label, max) in const [('title', 'العنوان', 60), ('message', 'الشرح', 300), ('buttonText', 'زر المنح', 30), ('exitText', 'زر الخروج', 30)])
+          TextFormField(initialValue: '${_block[key] ?? ''}', maxLength: max, decoration: InputDecoration(labelText: label), onChanged: (x) => setState(() => _block[key] = x)),
         TextFormField(initialValue: '${_v['deniedMessage'] ?? ''}', maxLength: 200, decoration: const InputDecoration(labelText: 'رسالة عند رفض إذن إلزامي'), onChanged: (x) => setState(() => _v['deniedMessage'] = x)),
         TextFormField(initialValue: '${_v['settingsButtonText'] ?? ''}', maxLength: 30, decoration: const InputDecoration(labelText: 'زر فتح إعدادات الجهاز'), onChanged: (x) => setState(() => _v['settingsButtonText'] = x)),
         const SizedBox(height: 14),
@@ -516,6 +549,14 @@ class ReleaseDataPage extends StatelessWidget {
 }
 
 const _release = [
+  ControlSection('التحديث التلقائي', Icons.autorenew_rounded, {
+    'update.auto': '',
+    'update.mode': '',
+    'update.graceHours': 'تُستخدم مع «اختياري ثم إلزامي بعد مهلة».',
+    'update.delayMin': '',
+    'update.push': '',
+  }),
+  ControlSection('ظهور الرسالة', Icons.web_asset_rounded, {'update.style': '', 'update.remindHours': ''}),
   ControlSection('أرقام البناء', Icons.numbers_rounded, {
     'appConfig.latestBuild': 'من لديه نسخة أقدم يرى «تحديث متاح».',
     'appConfig.minBuild': 'النسخ الأقدم منه تُجبر على التحديث (0 = بلا إجبار).',
@@ -525,7 +566,7 @@ const _release = [
     'appConfig.updateTitle': '',
     'appConfig.updateMessage': '',
     'appConfig.releaseNotes': 'ما الجديد: كل سطر نقطة.',
-    'appConfig.updateUrl': 'اتركه فارغاً لصفحة آخر إصدار.',
+    'appConfig.updateUrl': 'اتركه فارغاً لتحميل آخر إصدار مباشرة.',
   }),
 ];
 

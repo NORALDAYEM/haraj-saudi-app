@@ -6,6 +6,7 @@ import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'control_center.dart';
+import 'users.dart' show flagOf;
 import 'storage.dart' show pickMedia;
 
 // ─────────────────────────── إعدادات التطبيق ───────────────────────────
@@ -652,18 +653,16 @@ class _ImageFieldState extends State<_ImageField> {
 /// تعديل مناطق ومدن وأحياء كل دولة: تظهر في تطبيق المستخدمين حسب مفتاح رقم الجوال.
 class GeoPage extends StatefulWidget {
   final AdminSession session;
-  const GeoPage({super.key, required this.session});
+  final String country;
+  final String name;
+  const GeoPage({super.key, required this.session, required this.country, required this.name});
 
   @override
   State<GeoPage> createState() => _GeoPageState();
 }
 
 class _GeoPageState extends State<GeoPage> {
-  static const _names = {
-    'SA': '🇸🇦 السعودية', 'SD': '🇸🇩 السودان', 'EG': '🇪🇬 مصر', 'AE': '🇦🇪 الإمارات', 'KW': '🇰🇼 الكويت',
-    'QA': '🇶🇦 قطر', 'BH': '🇧🇭 البحرين', 'OM': '🇴🇲 عُمان', 'JO': '🇯🇴 الأردن', 'YE': '🇾🇪 اليمن',
-  };
-  String _cc = 'SA';
+  late final String _cc = widget.country;
   Map<String, Map<String, List<String>>>? _regions;
   bool _custom = false;
   bool _saving = false;
@@ -717,7 +716,7 @@ class _GeoPageState extends State<GeoPage> {
   }
 
   Future<void> _save({bool reset = false}) async {
-    if (reset && !await confirm(context, 'استعادة القائمة الأصلية', 'تُحذف كل تعديلات مناطق ${_names[_cc]} وتعود القائمة الأصلية. متابعة؟', ok: 'استعادة', danger: true)) return;
+    if (reset && !await confirm(context, 'استعادة القائمة الأصلية', 'تُحذف كل تعديلات مناطق ${widget.name} وتعود القائمة الأصلية. متابعة؟', ok: 'استعادة', danger: true)) return;
     if (!mounted) return;
     setState(() => _saving = true);
     final ok = await runAction(
@@ -731,13 +730,6 @@ class _GeoPageState extends State<GeoPage> {
     if (ok) await _load();
   }
 
-  Future<void> _country(String v) async {
-    if (!await UnsavedGuard.canLeave()) return setState(() {});
-    if (!mounted) return;
-    _cc = v;
-    await _load();
-  }
-
   @override
   Widget build(BuildContext context) => UnsavedScope(count: _edits, onDiscard: _load, child: _body());
 
@@ -749,18 +741,7 @@ class _GeoPageState extends State<GeoPage> {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
           child: Row(
             children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('cc-$_cc-$_edits'),
-                  initialValue: _cc,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'الدولة', isDense: true),
-                  items: [for (final e in _names.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                  onChanged: (v) {
-                    if (v != null && v != _cc) _country(v);
-                  },
-                ),
-              ),
+              Expanded(child: Text('${flagOf(_cc)} ${widget.name}', style: const TextStyle(fontWeight: FontWeight.w800))),
               const SizedBox(width: 8),
               IconButton.filledTonal(
                 tooltip: 'إضافة منطقة',
