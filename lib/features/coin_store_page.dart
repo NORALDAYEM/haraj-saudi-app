@@ -17,7 +17,15 @@ class _CoinStorePageState extends State<CoinStorePage> {
   @override
   void initState() {
     super.initState();
-    widget.st.refreshWallet();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshWallet());
+  }
+
+  Future<void> _refreshWallet() async {
+    try {
+      await widget.st.refreshWallet(silent: false);
+    } catch (e) {
+      if (mounted) showAppSnack(context, 'تعذر تحديث الرصيد: ${friendlyError(e)}', error: true);
+    }
   }
 
   @override
@@ -90,7 +98,7 @@ class _CoinStorePageState extends State<CoinStorePage> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
-                await st.refreshWallet();
+                await _refreshWallet();
                 await st.refreshBackend();
               },
               child: ListView(

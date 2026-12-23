@@ -59,14 +59,31 @@ class ChatsPage extends StatefulWidget {
 class _ChatsPageState extends State<ChatsPage> with BusyGuard {
   RemotePoller? _poll;
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    widget.st.fetchChats().whenComplete(() {
-      if (mounted) setState(() => _loading = false);
-    });
+    _load();
     _poll = RemotePoller('client.chatListPollSec', 20, () => widget.st.fetchChats());
+  }
+
+  Future<void> _load() async {
+    try {
+      await widget.st.fetchChats(silent: false);
+      _error = null;
+    } catch (e) {
+      if (!mounted) return;
+      _error = friendlyError(e);
+      // القائمة المعروضة تبقى، والخطأ يظهر رسالةً فوقها.
+      if (widget.st.chats.isNotEmpty) showAppSnack(context, _error!, error: true);
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _retry() {
+    setState(() => _loading = true);
+    _load();
   }
 
   @override
@@ -78,11 +95,13 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
   Widget _list(BuildContext context, List<ChatThread> items, String emptyText) {
     final st = widget.st;
     return RefreshIndicator(
-      onRefresh: st.fetchChats,
+      onRefresh: _load,
       child: items.isEmpty
           ? _loading
               ? const StateView.loading()
-              : StateView.empty(Icons.chat_bubble_outline_rounded, emptyText, scrollable: true)
+              : _error != null
+                  ? StateView.error(_error!, _retry, scrollable: true)
+                  : StateView.empty(Icons.chat_bubble_outline_rounded, emptyText, scrollable: true)
           : ListView.separated(
               padding: const EdgeInsets.symmetric(vertical: 4),
               itemCount: items.length,
