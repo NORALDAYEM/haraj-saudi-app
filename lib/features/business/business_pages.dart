@@ -545,7 +545,7 @@ class _JobsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: () => _reload(context, ps.loadJobs),
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -840,7 +840,7 @@ class _MyTripsTab extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => AppRefresh(
         onRefresh: () => _reload(context, ps.loadJobs),
         child: ps.mine.isEmpty
             ? const StateView.empty(Icons.route_rounded, 'لا توجد رحلات بعد', scrollable: true)
@@ -1077,7 +1077,7 @@ class _StoreTab extends StatelessWidget {
     final p = context.palette;
     final partner = ps.partner ?? const {};
     final white = context.txSub.copyWith(color: Colors.white);
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: ps.loadStore,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),

@@ -96,7 +96,7 @@ class _CoinStorePageState extends State<CoinStorePage> {
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: AppRefresh(
               onRefresh: () async {
                 await _refreshWallet();
                 await st.refreshBackend();

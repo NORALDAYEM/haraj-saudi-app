@@ -3,6 +3,7 @@ import 'dart:async';
 import '../core/ui_text.dart';
 
 import '../main.dart';
+import 'auction_live.dart';
 import 'chats_page.dart' show openChatWithSeller;
 import 'kyc_page.dart';
 import 'promote.dart';
@@ -66,18 +67,19 @@ class _AuctionsPageState extends State<AuctionsPage> {
           ? const StateView.loading()
           : st.marketError != null
               ? StateView.error(st.marketError!, st.fetchListings)
-              : RefreshIndicator(
+              : AppRefresh(
                   onRefresh: st.fetchListings,
                   child: const StateView.empty(Icons.gavel_rounded, 'لا توجد مزادات جارية الآن', scrollable: true),
                 );
     } else {
-      body = RefreshIndicator(
+      body = AppRefresh(
         onRefresh: st.fetchListings,
         child: ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: items.length,
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (_, i) => _AuctionCard(
+            st,
             items[i],
             onTap: () => Navigator.push(context, stateRoute(st, () => AuctionDetailPage(st, items[i]))),
           ),
@@ -89,9 +91,10 @@ class _AuctionsPageState extends State<AuctionsPage> {
 }
 
 class _AuctionCard extends StatelessWidget {
+  final HarajState st;
   final ListingItem l;
   final VoidCallback onTap;
-  const _AuctionCard(this.l, {required this.onTap});
+  const _AuctionCard(this.st, this.l, {required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -128,9 +131,10 @@ class _AuctionCard extends StatelessWidget {
                       runSpacing: 4,
                       children: [
                         TagChip(formatCountdown(left), icon: Icons.timer_outlined, color: tone),
-                        TagChip('${a?.bidCount ?? 0} مزايدة', icon: Icons.gavel_rounded, color: p.primary),
+                        HammerSwing(active: a?.isRunning ?? false, child: TagChip('${a?.bidCount ?? 0} مزايدة', icon: Icons.gavel_rounded, color: p.primary)),
                       ],
                     ),
+                    if (TopBidderChip.shows(l)) ...[const SizedBox(height: 8), TopBidderChip(st: st, item: l)],
                   ],
                 ),
               ),
@@ -156,6 +160,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
   List<BidView> bids = const [];
   bool _loading = true;
   bool _bidding = false;
+  bool _hiding = false;
   String? _error;
   Timer? _tick;
   RemotePoller? _poll;
@@ -197,6 +202,19 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
       if (mounted && !silent) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted && !silent) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _setHidden(bool hide) async {
+    setState(() => _hiding = true);
+    try {
+      await widget.st.setBiddersHidden(item, hide);
+      await _load(silent: true);
+      if (mounted) showAppSnack(context, hide ? 'أُخفيت أسماء المزايدين' : 'أسماء المزايدين ظاهرة الآن');
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _hiding = false);
     }
   }
 
@@ -274,7 +292,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
     final tone = running ? p.danger : p.muted;
     return Scaffold(
       appBar: AppBar(title: const Text('تفاصيل المزاد')),
-      body: RefreshIndicator(
+      body: AppRefresh(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -328,7 +346,10 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
             ],
             const SizedBox(height: 16),
             if (own)
-              InfoNote(Icons.storefront_rounded, 'هذا مزادك • عدد المزايدات: ${a?.bidCount ?? 0}')
+              Column(children: [
+                InfoNote(Icons.storefront_rounded, 'هذا مزادك • عدد المزايدات: ${a?.bidCount ?? 0}'),
+                if (sellerControlsBidders && a != null) HideBiddersSwitch(value: a.hideBidders, onChanged: _hiding ? null : _setHidden),
+              ])
             else if (running) ...[
               Text('الحد الأدنى للمزايدة التالية: ${formatSar(a!.minimumNextBid)} '
                   '(الزيادة ${formatSar(a.minIncrement)})', style: context.txBody),
@@ -393,7 +414,9 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                 ),
               ],
             ],
-            const SectionTitle('سجل المزايدات'),
+            SectionTitle(bids.isEmpty
+                ? 'سجل المزايدات'
+                : 'سجل المزايدات • ${{for (final b in bids) b.userId.isEmpty ? b.name : b.userId}.length} مزايد'),
             if (_loading && bids.isEmpty)
               const StateView.loading()
             else if (bids.isEmpty)
@@ -405,7 +428,10 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                   children: [
                     for (final b in bids)
                       PersonRow(
-                        avatar: AppAvatar(source: '', name: b.name, radius: 20),
+                        onTap: b.userId.isEmpty
+                            ? null
+                            : () => openUserProfile(context, widget.st, b.userId, name: b.name, avatar: b.avatarUrl),
+                        avatar: AppAvatar(source: b.avatarUrl, name: b.name, radius: 20),
                         name: b.name,
                         verified: b.verified,
                         subtitle: formatAgo(b.at),

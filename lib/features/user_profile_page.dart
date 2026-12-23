@@ -263,7 +263,8 @@ class ProfileHero extends StatelessWidget {
                 IconButton(
                   tooltip: 'تعديل الاسم والنبذة',
                   onPressed: onEditProfile,
-                  icon: Icon(Icons.edit_rounded, size: 18, color: p.primary),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.edit_rounded, size: 15, color: p.primary),
                 ),
             ],
           ),
@@ -310,7 +311,7 @@ class ProfileHero extends StatelessWidget {
                   children: [
                     _Count(value: followers, label: 'متابِع', icon: Icons.people_alt_rounded, onTap: onFollowers),
                     _Count(value: following, label: 'يتابع', icon: Icons.person_add_alt_1_rounded, onTap: onFollowing),
-                    _Count(value: sold, label: 'مباع', icon: Icons.sell_rounded, onTap: onSold),
+                    if (sold >= 0) _Count(value: sold, label: 'مباع', icon: Icons.sell_rounded, onTap: onSold),
                     if (bought != null)
                       _Count(value: bought!, label: 'مشترى', icon: Icons.shopping_bag_rounded, onTap: onBought)
                     else
@@ -336,9 +337,9 @@ class _EditDot extends StatelessWidget {
         tooltip: tooltip,
         onPressed: onTap,
         icon: Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(shape: BoxShape.circle, color: color, border: Border.all(color: Colors.white, width: 1.4)),
-          child: const Icon(Icons.edit_rounded, color: Colors.white, size: 16),
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color, border: Border.all(color: Colors.white, width: 1.2)),
+          child: const Icon(Icons.edit_rounded, color: Colors.white, size: 12),
         ),
       );
 }
@@ -644,7 +645,7 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
       tooltip: 'المزيد',
       position: PopupMenuPosition.under,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      icon: const Icon(Icons.more_vert_rounded),
+      icon: const Icon(Icons.more_vert_rounded, size: 20),
       onSelected: (v) {
         switch (v) {
           case 'share':
@@ -688,9 +689,12 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
       'incoming' => ('قبول', Icons.how_to_reg_rounded),
       _ => ('إضافة', Icons.person_add_alt_1_rounded),
     };
-    final canMessage = st.enableDirectChats && (status == 'friends' || pr.isFollowing);
+    final canMessage = st.enableDirectChats && (status == 'friends' || pr.isFollowing) && pr.allows('message');
+    final canFollow = pr.isFollowing || pr.allows('follow');
+    final canPoke = st.enablePokes && pr.allows('poke');
     // خيار الصداقة يظهر إذا كانت الطلبات مفعّلة، أو كانت هناك صداقة/طلب قائم يحتاج إدارة.
-    final showFriend = st.enableFriendRequests || status != 'none';
+    final showFriend = status != 'none' || (st.enableFriendRequests && pr.allows('friend'));
+    if (!canMessage && !canFollow && !canPoke && !showFriend) return const SizedBox.shrink();
     Widget action(String label, IconData icon, Color color, VoidCallback onTap, {bool active = true}) => Expanded(
           child: MotionBox(
             radius: 16,
@@ -732,13 +736,13 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                action(pr.isFollowing ? 'تتابعه' : 'متابعة',
+                if (canFollow) action(pr.isFollowing ? 'تتابعه' : 'متابعة',
                     pr.isFollowing ? Icons.how_to_reg_rounded : Icons.person_add_rounded, p.primary, _toggleFollow,
                     active: !pr.isFollowing),
                 if (showFriend)
                   action(friendLabel, friendIcon, p.verifiedBlue, _friend,
                       active: status == 'none' || status == 'incoming'),
-                if (st.enablePokes) action('نكز', Icons.waving_hand_rounded, p.gold, () => _poke(pr)),
+                if (canPoke) action('نكز', Icons.waving_hand_rounded, p.gold, () => _poke(pr)),
                 if (canMessage) action('رسالة', Icons.forum_rounded, p.primaryDark, () => _message(pr)),
               ],
             ),
@@ -828,7 +832,7 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
                 _menuButton(pr),
               ]),
       ),
-      body: RefreshIndicator(
+      body: AppRefresh(
         onRefresh: _load,
         child: CustomScrollView(
           slivers: [
@@ -847,7 +851,7 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
                 followers: pr?.followers ?? 0,
                 following: pr?.following ?? 0,
                 listings: pr?.listings ?? listings.length,
-                sold: pr?.sold ?? 0,
+                sold: pr?.allows('stats') ?? true ? pr?.sold ?? 0 : -1,
                 tier: pr?.tier ?? 0,
                 staff: pr?.staff ?? false,
                 cosmetics: pr?.cosmetics ?? const {},
@@ -856,12 +860,16 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
                 gender: pr?.gender ?? '',
                 onFollowers: pr == null
                     ? null
-                    : () => Navigator.push(context,
-                        stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: true))),
+                    : () => !pr.allows('followers')
+                        ? showAppSnack(context, 'أخفى صاحب الحساب هذه القائمة')
+                        : Navigator.push(context,
+                            stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: true))),
                 onFollowing: pr == null
                     ? null
-                    : () => Navigator.push(context,
-                        stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: false))),
+                    : () => !pr.allows('following')
+                        ? showAppSnack(context, 'أخفى صاحب الحساب هذه القائمة')
+                        : Navigator.push(context,
+                            stateRoute(widget.st, () => FollowListPage(widget.st, userId: pr.id, followers: false))),
               ),
             ),
             // أزرار المتابعة والصداقة والتواصل تحت الإحصاءات.

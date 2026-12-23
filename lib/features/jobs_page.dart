@@ -4,6 +4,7 @@ import '../core/app_icons.dart';
 import '../main.dart';
 import 'address_picker.dart' show AddressField;
 import 'chats_page.dart' show ChatThreadPage;
+import 'feature_days.dart';
 import 'jobs/cv_pages.dart';
 import 'promote.dart';
 import 'requests_pages.dart' show ensureSignedIn;
@@ -305,7 +306,7 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
     super.build(context);
     final p = context.palette;
     final city = st.userLocation?.city ?? '';
-    return RefreshIndicator(
+    return AppRefresh(
         onRefresh: _load,
         child: CustomScrollView(
           slivers: [
@@ -722,21 +723,29 @@ class _JobDetailPageState extends State<JobDetailPage> {
     if (!mounted) return;
     final feature = what == 'feature';
     final seeker = _job?['kind'] == 'seeker';
-    final ok = await confirmCoinPurchase(
+    Map<String, dynamic>? body = const {};
+    if (feature) {
+      body = await confirmFeature(context, st,
+          extend: _job?['featured'] == true,
+          base: meta.featureCost,
+          span: meta.featureDays,
+          job: true,
+          benefit: uiText(seeker ? 'يظهر إعلانك أول القائمة بإطار ذهبي، فيراه أصحاب العمل قبل غيره.' : 'يظهر إعلانك أول القائمة بإطار ذهبي، فيصلك متقدمون أكثر.')!);
+    } else if (!await confirmCoinPurchase(
       context,
       st,
-      title: feature ? (_job?['featured'] == true ? 'تمديد التمييز' : 'تمييز الإعلان') : 'رفع الإعلان لأعلى',
-      description: feature
-          ? 'يظهر إعلانك أول القائمة بإطار ذهبي لمدة ${meta.featureDays} أيام${seeker ? '، فيراه أصحاب العمل قبل غيره' : '، فيصلك متقدمون أكثر'}.'
-          : 'يعود إعلانك لأول القائمة كأنه نُشر الآن.',
-      cost: feature ? meta.featureCost : meta.bumpCost,
-      icon: feature ? Icons.workspace_premium_rounded : Icons.keyboard_double_arrow_up_rounded,
-      confirmLabel: feature ? 'ميّز إعلاني' : 'ارفع إعلاني',
-    );
-    if (!ok || !mounted) return;
+      title: 'رفع الإعلان لأعلى',
+      description: 'يعود إعلانك لأول القائمة كأنه نُشر الآن.',
+      cost: meta.bumpCost,
+      icon: Icons.keyboard_double_arrow_up_rounded,
+      confirmLabel: 'ارفع إعلاني',
+    )) {
+      return;
+    }
+    if (body == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final d = await st.api.post('/api/jobs/${Uri.encodeComponent(widget.jobId)}/$what', {});
+      final d = await st.api.post('/api/jobs/${Uri.encodeComponent(widget.jobId)}/$what', body);
       st.applyCoinBalance(d);
       if (!mounted) return;
       _changed = true;
@@ -1263,7 +1272,7 @@ class _MyJobsPageState extends State<MyJobsPage> {
   Widget build(BuildContext context) {
     final st = widget.st;
     final withCvs = st.shows('jobs.cvs');
-    Widget list(int count, IconData icon, String empty, Widget Function(int) item) => RefreshIndicator(
+    Widget list(int count, IconData icon, String empty, Widget Function(int) item) => AppRefresh(
           onRefresh: _load,
           child: _loading
               ? const StateView.loading(scrollable: true)
@@ -1408,7 +1417,7 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('المتقدمون')),
-        body: RefreshIndicator(
+        body: AppRefresh(
           onRefresh: _load,
           child: _loading
               ? const StateView.loading(scrollable: true)

@@ -316,6 +316,14 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
     super.dispose();
   }
 
+  Future<void> _withdraw() async {
+    if (!await confirm(context, 'سحب «${nameCtrl.text}» من المتجر', 'لا تُباع بعد الآن، وتبقى عند من اشتراها.', ok: 'سحب', danger: true) || !mounted) return;
+    setState(() => _busy = true);
+    final ok = await runAction(context, widget.session, () => widget.session.api.delete('/api/admin/cosmetics/${idCtrl.text.trim()}'), success: 'سُحبت القطعة من المتجر');
+    if (mounted) setState(() => _busy = false);
+    if (ok && mounted) Navigator.pop(context, true);
+  }
+
   Future<void> _save() async {
     final id = idCtrl.text.trim().toLowerCase();
     if (!RegExp(r'^[a-z][a-z0-9_]{2,39}$').hasMatch(id)) {
@@ -463,11 +471,16 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
               value: _active,
               onChanged: (v) => setState(() => _active = v),
             ),
-            FilledButton.icon(
-              onPressed: _busy ? null : _save,
-              icon: const Icon(Icons.save_rounded),
-              label: Text(_busy ? 'جاري الحفظ...' : 'حفظ'),
-            ),
+            if (widget.session.can('store.manage'))
+              FilledButton.icon(
+                onPressed: _busy ? null : _save,
+                icon: const Icon(Icons.save_rounded),
+                label: Text(_busy ? 'جاري الحفظ...' : 'حفظ'),
+              ),
+            if (!_isNew && widget.item?['active'] != false && widget.session.can('store.delete')) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'سحب من المتجر', icon: Icons.remove_shopping_cart_rounded, outlined: true, danger: true, onPressed: _busy ? null : _withdraw),
+            ],
           ],
         ),
       ),
@@ -697,7 +710,7 @@ class _PartnerDetail extends StatelessWidget {
               ),
             ),
           ),
-          if (canReview) const SectionHeader('المستندات'),
+          if (session.can('partners.documents')) const SectionHeader('المستندات'),
           for (final e in docs.entries)
             Card(
               clipBehavior: Clip.antiAlias,
@@ -833,7 +846,7 @@ class _CommentsPageState extends State<CommentsPage> {
                           Wrap(
                             spacing: 6,
                             children: [
-                              ActionButton(
+                              if (widget.session.can(hidden ? 'comments.restore' : 'comments.moderate')) ActionButton(
                                 label: hidden ? 'إظهار' : 'إخفاء',
                                 outlined: true,
                                 onPressed: () => _act(c, {'hidden': !hidden}, hidden ? 'تم إظهار التعليق' : 'تم إخفاء التعليق'),

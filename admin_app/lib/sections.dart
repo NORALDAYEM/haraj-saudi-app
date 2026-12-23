@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'nav.dart';
+import 'pages/admin_app.dart';
 import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/connection.dart';
@@ -47,16 +48,16 @@ final List<AdminNode> adminTree = [
   const AdminNode('people', 'المستخدمون والحسابات', Icons.people_alt_rounded, color: Color(0xFF3B82F6), children: [
     AdminNode('users', 'المستخدمون', Icons.groups_rounded, permission: 'users.view', page: _users),
     AdminNode('names', 'طلبات تغيير الأسماء', Icons.badge_rounded, permission: 'users.names', page: _names),
-    AdminNode('kyc', 'توثيق الهوية', Icons.verified_user_rounded, anyOf: ['kyc.review', 'kyc.view'], page: _kyc),
-    AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, anyOf: ['partners.manage', 'partners.view', 'partners.suspend', 'partners.create'], page: _partners),
-    AdminNode('badges', 'الشارات والمستويات', Icons.military_tech_rounded, anyOf: ['badges.manage', 'badges.grant'], page: _badges),
+    AdminNode('kyc', 'توثيق الهوية', Icons.verified_user_rounded, anyOf: ['kyc.review', 'kyc.view', 'kyc.documents', 'kyc.revoke'], page: _kyc),
+    AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, anyOf: ['partners.manage', 'partners.view', 'partners.suspend', 'partners.create', 'partners.documents'], page: _partners),
+    AdminNode('badges', 'الشارات والمستويات', Icons.military_tech_rounded, anyOf: ['badges.manage', 'badges.grant', 'badges.delete'], page: _badges),
   ]),
   const AdminNode('market', 'السوق', Icons.storefront_rounded, color: Color(0xFFF59E0B), hint: 'السوق والإعلانات', children: [
-    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.view', 'listings.feature', 'listings.edit', 'listings.delete'], page: _listings),
-    AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, permission: 'comments.moderate', page: _comments),
-    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view'], page: _jobs),
+    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.view', 'listings.feature', 'listings.edit', 'listings.delete', 'listings.restore', 'listings.notes', 'listings.price', 'auctions.bidders', 'auctions.cancel'], page: _listings),
+    AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, anyOf: ['comments.moderate', 'comments.restore', 'comments.delete'], page: _comments),
+    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore', 'cvs.view'], page: _jobs),
     AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'categories.edit', page: _categories),
-    AdminNode('listingFields', 'خانات الإعلان', Icons.dynamic_form_rounded, hint: 'إضافة خانة الموديل عدد الغرف نموذج', permission: 'options.edit', page: _listingFields),
+    AdminNode('listingFields', 'خانات الإعلان', Icons.dynamic_form_rounded, hint: 'إضافة خانة الموديل عدد الغرف نموذج', permission: 'fields.edit', page: _listingFields),
   ]),
   const AdminNode('rides', 'النقل والمشاوير', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), hint: 'المشاوير والطلبات التوصيل', children: [
     AdminNode('requests', 'الطلبات والشحن', Icons.local_shipping_rounded, permission: 'requests.view', page: _requests),
@@ -64,7 +65,7 @@ final List<AdminNode> adminTree = [
     AdminNode('trips', 'أسعار المشاوير والعمولة', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
   ]),
   const AdminNode('support', 'الدعم والمراقبة', Icons.support_agent_rounded, color: Color(0xFF06B6D4), children: [
-    AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, anyOf: ['support.chat', 'support.view'], page: _support),
+    AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, anyOf: ['support.chat', 'support.view', 'support.close'], page: _support),
     AdminNode('reports', 'البلاغات والشكاوى', Icons.flag_rounded, anyOf: ['reports.manage', 'reports.view'], page: _reports),
     AdminNode('chats', 'مراقبة الدردشات', Icons.forum_rounded, permission: 'chats.monitor', page: _chats),
   ]),
@@ -77,14 +78,14 @@ final List<AdminNode> adminTree = [
       AdminNode('packages', 'باقات الشحن', Icons.toll_rounded, permission: 'packages.edit', page: _packages),
     ]),
     AdminNode('dues', 'مستحقات السائقين', Icons.request_quote_rounded, anyOf: ['dues.settle', 'partners.manage', 'payments.view'], page: _dues),
-    AdminNode('cosmetics', 'متجر زينة البروفايل', Icons.auto_awesome_rounded, permission: 'store.manage', page: _cosmetics),
+    AdminNode('cosmetics', 'متجر زينة البروفايل', Icons.auto_awesome_rounded, anyOf: ['store.manage', 'store.delete'], page: _cosmetics),
     AdminNode('ids', 'الأرقام المميزة (ID)', Icons.tag_rounded, anyOf: ['ids.manage', 'ids.grant'], page: _ids),
   ]),
   const AdminNode('notify', 'التواصل', Icons.notifications_active_rounded, color: Color(0xFFEC4899), hint: 'الإشعارات والرسائل', children: [
-    AdminNode('popups', 'الإشعارات المنبثقة', Icons.campaign_rounded, permission: 'popups.manage', page: _popups),
+    AdminNode('popups', 'الإشعارات المنبثقة', Icons.campaign_rounded, anyOf: ['popups.manage', 'popups.delete'], page: _popups),
     AdminNode('push', 'إرسال إشعار', Icons.notification_add_rounded, hint: 'داخلي الجرس عام أزرار صورة إعلان', permission: 'notifications.send', page: _push),
-    AdminNode('sounds', 'الصوتيات والنغمات', Icons.library_music_rounded, hint: 'نغمة صوت رفع تشغيل', permission: 'sounds.manage', page: _sounds),
-    AdminNode('pushSettings', 'تنبيهات شاشة الجوال', Icons.phonelink_ring_rounded, hint: 'صوت الإشعار Firebase والتطبيق مغلق', permission: 'push.manage', page: _pushSettings),
+    AdminNode('sounds', 'الصوتيات والنغمات', Icons.library_music_rounded, hint: 'نغمة صوت رفع تشغيل', anyOf: ['sounds.manage', 'sounds.tones'], page: _sounds),
+    AdminNode('pushSettings', 'تنبيهات شاشة الجوال', Icons.phonelink_ring_rounded, hint: 'صوت الإشعار Firebase والتطبيق مغلق', anyOf: ['push.manage', 'push.test'], page: _pushSettings),
     AdminNode('pushTexts', 'نصوص الإشعارات', Icons.edit_notifications_rounded, hint: 'صياغة التنبيهات التلقائية', permission: 'texts.edit', page: _pushTexts),
     AdminNode('messages', 'رسائل التطبيق القصيرة', Icons.chat_bubble_outline_rounded, permission: 'messages.edit', page: _messages),
   ]),
@@ -97,15 +98,15 @@ final List<AdminNode> adminTree = [
     AdminNode('geo', 'الدول والمدن والأحياء', Icons.public_rounded, hint: 'إضافة دولة علم مناطق', permission: 'geo.edit', page: _geo),
     AdminNode('versions', 'التثبيت والإصدارات', Icons.system_update_rounded, children: [
       AdminNode('devices', 'الأجهزة والإصدارات', Icons.devices_rounded, anyOf: ['versions.manage', 'stats.view'], page: _versions),
-      AdminNode('release', 'التحديث التلقائي ورسالته', Icons.system_update_alt_rounded, hint: 'بيانات التحديث إلزامي اختياري', permission: 'versions.manage', page: _release),
+      AdminNode('release', 'التحديث التلقائي ورسالته', Icons.system_update_alt_rounded, hint: 'بيانات التحديث إلزامي اختياري', anyOf: ['updates.auto', 'versions.manage'], page: _release),
       AdminNode('build', 'البناء والنشر', Icons.rocket_launch_rounded, anyOf: ['versions.build', 'versions.manage'], page: _build),
     ]),
     AdminNode('schedule', 'جدولة التغييرات', Icons.schedule_rounded, permission: 'control.schedule', page: _schedule),
-    AdminNode('backup', 'نسخ الإعدادات', Icons.save_alt_rounded, permission: 'control.transfer', page: _backup),
+    AdminNode('backup', 'نسخ الإعدادات', Icons.save_alt_rounded, anyOf: ['control.export', 'control.transfer'], page: _backup),
   ]),
   const AdminNode('design', 'المظهر والمحتوى', Icons.palette_rounded, color: Color(0xFFA855F7), hint: 'المحتوى والتصميم الألوان الثيم', children: [
     AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, permission: 'appearance.edit', page: _studio),
-    AdminNode('themes', 'مكتبة الثيمات', Icons.color_lens_rounded, hint: 'الألوان ثيم موسمي اليوم الوطني رمضان', permission: 'themes.manage', page: _themes),
+    AdminNode('themes', 'مكتبة الثيمات', Icons.color_lens_rounded, hint: 'الألوان ثيم موسمي اليوم الوطني رمضان', anyOf: ['themes.manage', 'themes.default', 'themes.delete'], page: _themes),
     AdminNode('branding', 'هوية التطبيق (الاسم والأيقونة)', Icons.app_shortcut_rounded, permission: 'branding.manage', page: _branding),
     AdminNode('content', 'البنرات وبيانات التواصل', Icons.view_carousel_rounded, hint: 'المحتوى والأقسام رقم الدعم واتساب الشروط', permission: 'content.edit', page: _content),
     AdminNode('textsGroup', 'النصوص', Icons.text_fields_rounded, children: [
@@ -113,7 +114,7 @@ final List<AdminNode> adminTree = [
       AdminNode('texts', 'النصوص وإظهار العناصر', Icons.toggle_on_rounded, permission: 'texts.edit', page: _texts),
     ]),
     AdminNode('layouts', 'ترتيب الشاشات', Icons.reorder_rounded, permission: 'layout.edit', page: _layouts),
-    AdminNode('tiles', 'المربعات المضافة', Icons.add_box_rounded, hint: 'زر مربع جديد وجهة رابط', permission: 'layout.edit', page: _tiles),
+    AdminNode('tiles', 'المربعات المضافة', Icons.add_box_rounded, hint: 'زر مربع جديد وجهة رابط', permission: 'tiles.edit', page: _tiles),
     AdminNode('options', 'قوائم الاختيار', Icons.checklist_rounded, hint: 'تصنيفات الوظائف الطرود حسابات الأعمال', permission: 'options.edit', page: _options),
     AdminNode('ambience', 'الخلفيات الحية', Icons.music_video_rounded, children: [
       AdminNode('music', 'الموسيقى', Icons.music_note_rounded, permission: 'ambience.manage', page: _music),
@@ -133,6 +134,11 @@ final List<AdminNode> adminTree = [
     AdminNode('audit', 'سجل العمليات', Icons.history_rounded, permission: 'audit.view', page: _audit),
     AdminNode('history', 'سجل التغييرات', Icons.manage_history_rounded, anyOf: ['control.history', 'control.rollback'], page: _history),
   ]),
+  const AdminNode('adminApp', 'تطبيق الإدارة', Icons.phonelink_lock_rounded, color: Color(0xFF0EA5E9), hint: 'أمان الإدارة أجهزة اسم شعار', children: [
+    AdminNode('adminDevices', 'أجهزة الإدارة', Icons.devices_other_rounded, hint: 'اعتماد حظر جهاز جديد', permission: 'adminApp.devices', page: _adminDevices),
+    AdminNode('adminSecurity', 'قيود الدخول', Icons.security_rounded, hint: 'شبكة IP ساعات متصفح جلسة خروج تلقائي', permission: 'adminApp.security', page: _adminSecurity),
+    AdminNode('adminIdentity', 'الاسم والشكل', Icons.style_rounded, hint: 'هوية تطبيق الإدارة شعار لون', permission: 'adminApp.identity', page: _adminIdentity),
+  ]),
   const AdminNode('me', 'حسابي', Icons.account_circle_rounded, color: Color(0xFF94A3B8), children: [
     AdminNode('account', 'ملفي الشخصي', Icons.person_rounded, page: _account),
     AdminNode('theme', 'ثيم الإدارة', Icons.format_paint_rounded, page: _theme),
@@ -140,6 +146,9 @@ final List<AdminNode> adminTree = [
   ]),
 ];
 
+Widget _adminDevices(AdminSession s) => AdminDevicesPage(session: s);
+Widget _adminSecurity(AdminSession s) => AdminSecurityPage(session: s);
+Widget _adminIdentity(AdminSession s) => AdminIdentityPage(session: s);
 Widget _controlCenter(AdminSession s) => ControlCenterPage(session: s);
 Widget _schedule(AdminSession s) => ControlSchedulePage(session: s);
 Widget _backup(AdminSession s) => ControlBackupPage(session: s);

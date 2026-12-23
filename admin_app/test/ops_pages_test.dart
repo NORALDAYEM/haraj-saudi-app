@@ -191,11 +191,15 @@ void main() {
 
     testWidgets('feature permission shows only the feature button', (t) async {
       await open(t, ['listings.feature']);
-      expect(find.text('تمييز 7 أيام'), findsOneWidget);
+      expect(find.text('تمييز بعدد أيام تكتبه'), findsOneWidget);
       for (final x in ['إخفاء الإعلان', 'تعديل الإعلان', 'حذف الإعلان', 'إلغاء المزاد']) {
         expect(find.text(x), findsNothing, reason: x);
       }
-      await _tap(t, 'تمييز 7 أيام');
+      await _tap(t, 'تمييز بعدد أيام تكتبه');
+      expect(calls, isEmpty);
+      await t.enterText(_field('عدد الأيام'), '7');
+      await t.pump();
+      await _tap(t, 'تمييز');
       expect(calls.single.body, {'featuredDays': 7});
     });
 
@@ -207,7 +211,11 @@ void main() {
     });
 
     testWidgets('edit refuses an empty price and sends the change only', (t) async {
-      await open(t, ['listings.manage', 'listings.edit']);
+      await open(t, ['listings.edit']);
+      await _tap(t, 'تعديل الإعلان');
+      expect(t.widget<TextField>(_field('السعر')).enabled, isFalse, reason: 'السعر بصلاحية مستقلة');
+      await t.pumpWidget(const SizedBox());
+      await open(t, ['listings.manage', 'listings.edit', 'listings.price']);
       await _tap(t, 'تعديل الإعلان');
       await t.enterText(_field('السعر'), '');
       await _tap(t, 'حفظ');
@@ -218,14 +226,14 @@ void main() {
     });
 
     testWidgets('cancel auction names the listing; locked with bids', (t) async {
-      await open(t, ['listings.manage', 'listings.edit']);
+      await open(t, ['listings.manage', 'listings.edit', 'auctions.cancel']);
       await _tap(t, 'إلغاء المزاد');
       expect(find.textContaining('«إعلان تجريبي»'), findsWidgets);
       expect(calls, isEmpty);
       await _tap(t, 'إلغاء المزاد');
       expect((calls.single.method, calls.single.path), ('DELETE', '/api/admin/listings/l-1/auction'));
       await t.pumpWidget(const SizedBox());
-      await open(t, ['listings.manage', 'listings.edit'], bids: 3);
+      await open(t, ['listings.manage', 'listings.edit', 'auctions.cancel'], bids: 3);
       expect(find.text('إلغاء المزاد'), findsNothing);
       expect(find.text('حذف الإعلان'), findsNothing);
     });

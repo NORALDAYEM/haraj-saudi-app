@@ -434,6 +434,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                 if (widget.session.can('requests.assign')) ...[_driverField(), const SizedBox(height: 10)],
                 TextField(
                   controller: costCtrl,
+                  enabled: widget.session.can('requests.price'),
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'التكلفة النهائية (ر.س)'),
                 ),

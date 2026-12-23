@@ -183,8 +183,12 @@ class _ControlCenterPageState extends State<ControlCenterPage> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(children: [
-            FilterChip(label: Text('المعدّل فقط ($modified)'), selected: _modifiedOnly, onSelected: (v) => setState(() => _modifiedOnly = v)),
-            const Spacer(),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilterChip(label: Text('المعدّل فقط ($modified)'), selected: _modifiedOnly, onSelected: (v) => setState(() => _modifiedOnly = v)),
+              ),
+            ),
             IconButton(tooltip: 'تحديث القيم', icon: const Icon(Icons.refresh_rounded), onPressed: _loading ? null : _load),
             IconButton(tooltip: 'إعادة المعدّل إلى الافتراضي', icon: const Icon(Icons.settings_backup_restore_rounded), onPressed: _allDefaults),
           ]),

@@ -339,7 +339,7 @@ class _IdStoreViewState extends State<IdStoreView> {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: st,
-      builder: (context, _) => RefreshIndicator(
+      builder: (context, _) => AppRefresh(
         onRefresh: () => _load(reset: true),
         child: CustomScrollView(
           slivers: [
@@ -688,7 +688,7 @@ class _MyPurchasesViewState extends State<MyPurchasesView> {
     final active = items.where((x) => x['active'] == true).toList();
     final expired = items.where((x) => x['active'] != true).toList();
     if (d == null) return _error == null ? const StateView.loading() : StateView.error(_error!, _load);
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 32),

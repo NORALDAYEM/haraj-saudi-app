@@ -740,7 +740,7 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
     if (_loading && items.isEmpty) return const StateView.loading();
     if (_error != null && items.isEmpty) return StateView.error(_error!, _load);
     if (items.isEmpty) return const StateView.empty(Icons.auto_awesome_rounded, 'لا توجد قطع في هذا القسم حالياً');
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: _load,
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),

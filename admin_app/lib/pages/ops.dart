@@ -653,7 +653,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
           title: Text(t == null ? 'محادثة الدعم' : '${t['userName']}'),
           bottom: const TabBar(tabs: [Tab(text: 'المحادثة'), Tab(text: 'بيانات المستخدم')]),
           actions: [
-            if (t != null && t['status'] != 'closed' && widget.session.can('support.chat'))
+            if (t != null && t['status'] != 'closed' && widget.session.can('support.close'))
               IconButton(
                 tooltip: 'إغلاق المحادثة',
                 onPressed: _acting ? null : _close,

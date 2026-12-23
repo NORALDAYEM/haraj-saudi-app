@@ -28,6 +28,7 @@
 - `core/custom_content.dart` و`features/custom_content.dart`: خانات الإعلان والمربعات التي تنشئها الإدارة. فتح وجهة بنر أو مربع يمر بـ`openContentLink`، وشاشة جديدة تُضاف إلى `openAppScreen` وإلى `TILE_SCREENS` في الخادم.
 - `core/app_icons.dart`: ‏`AppIcon` بدل `Icon` للأيقونات الظاهرة (الأقسام والشريط السفلي والمربعات)، فتُستبدل صورتها من الاستوديو. بقية الرموز `Icon` من `ui_text.dart` تُستبدل أيضاً، وأسماؤها في `backend/app_icons/glyphs.json` مع صورها في `glyphs/`؛ أضف إليهما أي رمز جديد. أيقونة جديدة: أضفها إلى `_keys` وإلى `backend/app_icons/icons.json` مع ملفيها.
 - `admin_main.dart` و`features/live_preview.dart`: مدخل تطبيق الإدارة، ومعاينته التي تعرض شاشات هذا التطبيق نفسها. ما يحدث عند فتح الشاشات (أذونات، طلبات) يجب أن يتوقف إن كان `previewFocus` غير فارغ.
+- `features/shared/app_refresh.dart`: السحب للتحديث `AppRefresh` بدل `RefreshIndicator` (يأتي من `ui_text.dart`). `features/auction_live.dart`: المطرقة وشريحة المزايد وإخفاء الأسماء. `features/feature_days.dart`: أيام التمييز المكتوبة. `features/privacy_page.dart`: الخصوصية، والأزرار تتبع `PublicProfile.allows()`.
 - `core/push.dart`: تسجيل الجوال وقنوات الصوت (قناة لكل نوع). ضغط الإشعار يمر بـ`notificationTarget` في `features/notifications_page.dart`، فأضف وجهة أي `kind` جديد هناك. إذن الإشعارات في `core/notify_access.dart`: من لم يسمح يظهر له تنبيه في الجرس وتذكير دوري، ويعرف الخادم ذلك عبر `allowed`.
 - `core/app_sounds.dart`: أصوات الأحداث داخل التطبيق (`AppSounds.play('chatIn')`)، وحدث جديد يُضاف إلى `EVENTS` في `backend/sounds.js`. النغمات المرفوعة تُدمج وقت البناء عبر `.github/scripts/push_tones.py` و`PUSH_TONES`.
 - الأقسام الموقوفة تُخفى بـ`screenOn` و`linkOn` و`categoryOn` في `HarajState`، فاستخدمها لكل مدخل جديد. الدول من `core/market_countries.dart` لا من `Countries` مباشرة.
@@ -42,6 +43,7 @@
 - `control_kit.dart`: المسودة وشريط الحفظ وحارس الخروج لكل صفحة إعدادات.
 - `nav.dart`: التنقل، و`session.dart`: الجلسة و`can()` و`guard()` وتأكيد كلمة المرور.
 - `api.dart`: عميل الخادم، و`ui.dart`: العناصر المشتركة مثل `runAction` و`confirm` و`Loader` و`showMsg`.
+- `brand.dart`: هوية تطبيق الإدارة ومهلة الخروج من `/api/public/admin-app`، وصفحات أجهزته وقيوده وشكله في `pages/admin_app.dart`.
 - `live_preview.dart`: ‏`LivePreview` للمعاينة قبل الحفظ؛ لا ترسم نسخة من واجهات التطبيق هنا.
 - `transport_io.dart` و`transport_web.dart`: الاتصال بالخادم على الجوال وفي المتصفح. لا تستورد `dart:io` في غير الأول.
 - `pages/`: صفحات الأقسام.
@@ -56,6 +58,7 @@
 - `app_icons.js`: أيقونات التطبيق (`app_icons/`) والمكتبة الجاهزة (`design_library/`، والمصادر والرخص في `NOTICE.md`)؛ اختيار صورة منها ينسخها إلى المخزن.
 - `admin_web.js`: لوحة الإدارة في المتصفح على `/admin`، ينزّل نسختها من إصدار `admin-app` ويتحقق من بصمتها.
 - `signing.js`: يرسل مفتاح توقيع التطبيقين من الإدارة إلى GitHub Secrets مشفرًا، ولا يُحفظ في الخادم.
+- `privacy.js`: خصوصية الملف وعلامات القراءة. `feature_price.js`: سعر أيام التمييز (المعادلة مكررة للعرض في `feature_days.dart`، والخصم هنا). `admin_guard.js`: قيود دخول تطبيق الإدارة (الأجهزة والشبكات والساعات)، ومخرج الطوارئ `ADMIN_SECURITY_OFF=true` في متغيرات Render.
 - `safe.js`: ‏`own(map, id)` لكل بحث بمعرّف قادم من الطلب، بدل `map[id]` المباشر.
 - `releases.js`: الإصدارات والتحديث التلقائي و`/download`. `accounts.js`: نوع الحساب وحسابات الأعمال وكلمات المرور المولّدة (تظهر في الرد مرة واحدة ولا تُحفظ ولا تُسجَّل). `sounds.js` و`notice_extras.js`: الصوتيات وإضافات إشعار الإدارة. `share_page_html.js`: صفحة رابط المشاركة.
 - `admin_v3.js`: المكتبة والنوافذ المنبثقة والهوية والإصدارات. `ops.js`: الإحصاءات والدعم ومراقبة الدردشات.

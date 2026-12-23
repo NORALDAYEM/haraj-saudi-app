@@ -322,6 +322,8 @@ jobs:
 
       # يُبنى من جذر المستودع (lib/admin_main.dart) لتعرض المعاينة واجهات تطبيق المستخدمين نفسها.
       - name: Create Android project for the admin app
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
         run: |
           if [ ! -d "android" ]; then
             flutter create --org sa.haraj --project-name haraj_saudi_app --platforms=android,web .

@@ -132,7 +132,7 @@ class _ControlBackupPageState extends State<ControlBackupPage> {
         SectionCard(title: 'تصدير نسخة', subtitle: 'احتفظ بنسخة قبل أي تعديل كبير', icon: Icons.download_rounded, children: [
           const Text('تشمل الخيارات غير الحساسة فقط، ولا تحتوي مفاتيح أو كلمات مرور أو بيانات مستخدمين.', style: TextStyle(color: AdminColors.muted, height: 1.6)),
           const SizedBox(height: 10),
-          ActionButton(label: 'إنشاء نسخة الآن', icon: Icons.file_download_rounded, onPressed: _export),
+          ActionButton(label: 'إنشاء نسخة الآن', icon: Icons.file_download_rounded, onPressed: widget.session.can('control.export') ? _export : null),
           if (_exported.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(

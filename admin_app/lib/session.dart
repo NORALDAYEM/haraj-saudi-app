@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'brand.dart';
 
 /// كل الصلاحيات المعروفة مع أسمائها العربية (احتياطية؛ تُحدَّث من السيرفر عند الدخول).
 const Map<String, String> kPermissionLabels = {
@@ -11,110 +13,143 @@ const Map<String, String> kPermissionLabels = {
   'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
   'users.view': 'عرض المستخدمين',
   'users.edit': 'تعديل بيانات المستخدمين: الاسم والدولة والجنس والنبذة والصور',
+  'users.photos': 'تغيير صور المستخدم: الشخصية والغلاف',
+  'users.bio': 'تعديل نبذة المستخدم وتفاصيل ملفه',
+  'users.privacy': 'تعديل خصوصية ملف المستخدم وظهوره متصلاً',
   'users.phone': 'رؤية أرقام جوالات المستخدمين كاملة',
   'users.phoneEdit': 'تغيير رقم جوال المستخدم (حساس)',
+  'users.password': 'توليد كلمة مرور جديدة لأي مستخدم (حساس)',
   'users.ban': 'حظر وفك حظر المستخدمين',
-  'users.sessions': 'إنهاء جلسات المستخدم وإخراجه من كل أجهزته',
+  'users.unban': 'فك حظر المستخدمين',
+  'users.sessions': 'إنهاء جلسات المستخدمين',
   'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
+  'users.dossier': 'الملف الكامل للمستخدم: طلباته ومدفوعاته ودردشاته حسب صلاحياتها',
+  'kyc.view': 'عرض طلبات توثيق الهوية فقط (بدون صور الهوية)',
+  'kyc.documents': 'رؤية صور الهوية وفيديو التحقق (حساس)',
   'kyc.review': 'مراجعة توثيق الهوية',
+  'kyc.revoke': 'سحب توثيق حساب موثق (حساس)',
+  'partners.view': 'عرض حسابات الأعمال فقط (بدون المستندات)',
+  'partners.documents': 'رؤية مستندات حسابات الأعمال (حساس)',
   'partners.manage': 'مراجعة حسابات الأعمال ومستنداتها وقبولها أو رفضها',
+  'partners.create': 'إنشاء حسابات أعمال جاهزة بكلمة مرور (حساس)',
+  'partners.suspend': 'إيقاف حسابات الأعمال وإعادة تفعيلها',
   'badges.manage': 'الشارات والمستويات والأوسمة',
-  'badges.grant': 'منح الشارات للمستخدمين وسحبها',
+  'badges.delete': 'حذف الشارات نهائياً من كل حامليها',
+  'badges.grant': 'منح وسحب الشارات للمستخدمين',
+  'listings.view': 'عرض الإعلانات والمزادات فقط',
   'listings.manage': 'إخفاء الإعلانات وإظهارها وملاحظات الإدارة',
+  'listings.restore': 'إظهار الإعلانات المخفية من جديد',
+  'listings.notes': 'ملاحظات الإدارة على الإعلانات',
   'listings.feature': 'تمييز الإعلانات مجاناً',
   'listings.edit': 'تعديل أي إعلان وتحويله لمزاد أو إلغاء مزاده',
+  'listings.price': 'تعديل أسعار إعلانات المستخدمين',
+  'listings.delete': 'حذف الإعلانات نهائياً (حساس)',
+  'auctions.bidders': 'رؤية المزايدين وأسمائهم ولو أخفاها صاحب المزاد',
+  'auctions.cancel': 'إلغاء مزاد أي مستخدم قبل المزايدة',
+  'auctions.tune': 'إعدادات المزادات: الأسماء والمطرقة والمدد',
   'comments.moderate': 'مراجعة التعليقات وإخفاؤها',
+  'comments.restore': 'إظهار التعليقات المخفية من جديد',
+  'comments.delete': 'حذف التعليقات وردودها نهائياً',
   'jobs.manage': 'إدارة قسم الوظائف (إخفاء وإظهار)',
-  'cvs.view': 'الاطلاع على السير الذاتية للمستخدمين',
+  'jobs.restore': 'إظهار الوظائف المخفية من جديد',
+  'jobs.feature': 'تمييز الوظائف مجاناً',
+  'jobs.delete': 'حذف الوظائف نهائياً (حساس)',
+  'cvs.view': 'عرض السير الذاتية وملفاتها',
+  'cvs.manage': 'إخفاء السير الذاتية المخالفة عن أصحاب العمل',
+  'categories.edit': 'أقسام السوق: إضافتها وترتيبها وإخفاؤها',
+  'fields.edit': 'خانات نموذج إضافة الإعلان',
   'requests.view': 'عرض طلبات الشراء والشحن',
   'requests.manage': 'إدارة حالات الطلبات وتكلفتها',
+  'requests.price': 'تحديد التكلفة النهائية لطلبات الشحن',
+  'requests.assign': 'تعيين السائقين للطلبات وتغييرهم',
   'users.location': 'المواقع المباشرة للمستخدمين والسائقين',
-  'ridePricing.edit': 'تسعير المشاوير وعمولة التطبيق',
+  'ridePricing.edit': 'تسعير المشاوير والعمولة (حساس)',
   'dues.settle': 'تسجيل سداد مستحقات السائقين (حساس)',
+  'support.view': 'عرض دردشات الدعم الفني فقط بدون رد',
   'support.chat': 'الرد على دردشات الدعم الفني',
+  'support.close': 'إغلاق محادثات الدعم الفني',
+  'reports.view': 'عرض البلاغات والشكاوى فقط',
   'reports.manage': 'مراجعة البلاغات والشكاوى',
   'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
   'payments.view': 'عرض المدفوعات',
-  'coins.grant': 'منح العملات',
+  'payments.resolve': 'إغلاق المدفوعات التي تحتاج مراجعة (حساس)',
+  'pricing.edit': 'أسعار الخدمات والرسوم (حساس)',
+  'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
+  'coins.grant': 'منح وخصم العملات',
   'coins.deduct': 'خصم العملات من المستخدمين',
   'store.manage': 'متجر تزيين البروفايل وأسعاره',
+  'store.delete': 'إيقاف قطع متجر الزينة',
   'ids.manage': 'الأرقام المميزة (ID) وأسعارها',
-  'ids.grant': 'منح الأرقام المميزة للمستخدمين وسحبها',
-  'pricing.edit': 'أسعار الخدمات والرسوم (حساس)',
+  'ids.grant': 'منح وسحب الأرقام المميزة (حساس)',
   'notifications.send': 'إرسال الإشعارات',
-  'notifications.broadcast': 'الإرسال لجميع المستخدمين دفعة واحدة',
-  'sounds.manage': 'الصوتيات: رفع النغمات وأصوات التطبيق',
-  'users.password': 'توليد كلمة مرور جديدة لأي مستخدم (حساس)',
-  'partners.create': 'إنشاء حسابات أعمال جاهزة بكلمة مرور (حساس)',
+  'notifications.broadcast': 'إرسال إشعار لكل المستخدمين (حساس)',
   'push.manage': 'تنبيهات شاشة الجوال: صوت كل نوع ولونه وصورته وتجربته',
-  'themes.manage': 'مكتبة الثيمات: إنشاؤها وتعديلها وجدولتها واختيار الافتراضي',
+  'push.test': 'إرسال إشعار تجريبي لجوال مستخدم',
+  'sounds.manage': 'الصوتيات: رفع النغمات وأصوات التطبيق',
+  'sounds.tones': 'رفع النغمات وتسميتها وحذفها',
   'popups.manage': 'الإشعارات المنبثقة: إنشاؤها وشكلها ونغمتها وجمهورها',
+  'popups.delete': 'حذف الإشعارات المنبثقة',
   'messages.edit': 'رسائل التطبيق القصيرة: نصوصها وإيقافها وطريقة ظهورها',
   'features.toggle': 'تشغيل وإيقاف خصائص التطبيق',
-  'settings.edit': 'إعدادات التطبيق العامة',
-  'limits.manage': 'الحدود الرقمية: الإعلانات والصور والمدد',
-  'app.critical': 'المفاتيح الحرجة: وضع الصيانة والتسجيل والشراء (حساس)',
-  'security.tune': 'ضبط إعدادات الأمان والدخول (حساس)',
+  'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
+  'app.critical': 'الإعدادات الحرجة: الصيانة والدفع والدخول والتوثيق (حساس)',
+  'limits.manage': 'حدود الاستخدام وسرعة التحديث',
+  'privacy.tune': 'افتراضات خصوصية الملفات وعلامات القراءة',
+  'options.edit': 'قوائم الاختيارات: أسباب البلاغ وحالات السلعة وغيرها',
   'control.history': 'عرض سجل تغييرات الإعدادات',
-  'control.schedule': 'جدولة التغييرات بوقت محدد',
-  'control.transfer': 'تصدير واستيراد نسخ الإعدادات (حساس)',
+  'control.rollback': 'التراجع عن تغييرات الإعدادات واستعادة القيم السابقة (حساس)',
+  'control.schedule': 'جدولة تغييرات الإعدادات',
+  'control.export': 'تصدير نسخة من الإعدادات',
+  'control.transfer': 'تصدير واستيراد الإعدادات (حساس)',
   'maps.manage': 'إعدادات الخرائط ومزوّدها',
   'appPermissions.manage': 'أذونات الجهاز: متى وكيف يطلبها التطبيق',
   'ambience.manage': 'الخلفيات الحية: الموسيقى والفيديو والتأثيرات',
   'branding.manage': 'هوية التطبيق: الاسم والأيقونة',
   'versions.manage': 'الإصدارات وبيانات التحديث (حساس)',
+  'updates.auto': 'التحديث التلقائي وطريقة إلزامه (حساس)',
+  'versions.build': 'بناء إصدار جديد من التطبيقين ونشره (حساس)',
   'appearance.edit': 'المظهر: الثيم والخلفية والشفافية',
+  'themes.manage': 'مكتبة الثيمات: إنشاؤها وتعديلها وجدولتها واختيار الافتراضي',
+  'themes.default': 'اختيار الثيم الافتراضي للتطبيق',
+  'themes.delete': 'حذف الثيمات المضافة',
+  'layout.edit': 'ترتيب وإظهار أقسام وعناصر التطبيق',
+  'tiles.edit': 'المربعات المضافة ووجهاتها',
   'content.edit': 'المحتوى: البنرات ومعلومات الدعم والروابط',
   'texts.edit': 'النصوص وإظهار وإخفاء عناصر التطبيق',
-  'layout.edit': 'ترتيب الشاشات وإظهار أقسامها',
-  'options.edit': 'قوائم الاختيار (أسباب البلاغ وفئات الدعم وغيرها)',
   'geo.edit': 'تعديل المناطق والمدن والأحياء',
   'storage.view': 'المخازن: عرض الصور والملفات',
   'storage.manage': 'المخازن: رفع الملفات وتعديل بياناتها',
+  'storage.delete': 'المخازن: حذف الملفات نهائياً (حساس)',
+  'storage.backup': 'النسخ الاحتياطي ونقل الملفات للسحابة (حساس)',
+  'adminApp.devices': 'أجهزة الإدارة: اعتمادها وحظرها (حساس)',
+  'adminApp.security': 'قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)',
+  'adminApp.identity': 'اسم تطبيق الإدارة وشعاره وألوانه',
   'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
+  'moderators.manage': 'ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)',
+  'security.tune': 'ضبط الأمان: رموز التحقق ومدة الجلسات (حساس)',
   'keys.view': 'المفاتيح والربط: عرض الحالة فقط (بدون القيم)',
   'keys.manage': 'المفاتيح والربط: إضافة وتعديل وحذف المفاتيح (حساس)',
   'audit.view': 'عرض سجل العمليات',
-  'users.dossier': 'الملف الكامل للمستخدم: طلباته ومدفوعاته ودردشاته حسب صلاحياتها',
-  'kyc.view': 'عرض طلبات توثيق الهوية فقط (بدون صور الهوية)',
-  'partners.view': 'عرض حسابات الأعمال فقط (بدون المستندات)',
-  'partners.suspend': 'إيقاف حسابات الأعمال وإعادة تفعيلها',
-  'listings.view': 'عرض الإعلانات والمزادات فقط',
-  'listings.delete': 'حذف الإعلانات نهائياً (حساس)',
-  'comments.delete': 'حذف التعليقات وردودها نهائياً',
-  'jobs.feature': 'تمييز الوظائف مجاناً',
-  'jobs.delete': 'حذف الوظائف نهائياً (حساس)',
-  'cvs.manage': 'إخفاء السير الذاتية المخالفة عن أصحاب العمل',
-  'requests.assign': 'تعيين السائقين للطلبات وتغييرهم',
-  'support.view': 'عرض دردشات الدعم الفني فقط بدون رد',
-  'reports.view': 'عرض البلاغات والشكاوى فقط',
-  'payments.resolve': 'إغلاق المدفوعات التي تحتاج مراجعة (حساس)',
-  'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
-  'categories.edit': 'أقسام السوق: إضافتها وترتيبها وإخفاؤها',
-  'control.rollback': 'التراجع عن تغييرات الإعدادات واستعادة القيم السابقة (حساس)',
-  'versions.build': 'بناء إصدار جديد من التطبيقين ونشره (حساس)',
-  'storage.delete': 'المخازن: حذف الملفات نهائياً (حساس)',
-  'storage.backup': 'النسخ الاحتياطي ونقل الملفات للسحابة (حساس)',
-  'moderators.manage': 'ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)',
 };
 
 /// مجموعات الصلاحيات بنفس ترتيب أقسام الإدارة، وكل صلاحية في مجموعة واحدة.
 const Map<String, List<String>> kPermissionGroups = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.grant'],
-  'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.feature', 'listings.edit', 'listings.delete', 'comments.moderate', 'comments.delete', 'jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit'],
-  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
-  'الدعم والمراقبة': ['support.view', 'support.chat', 'reports.view', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
-  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'sounds.manage', 'popups.manage', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'versions.build'],
-  'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
+  'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
+  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
+  'الدعم والمراقبة': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
+  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
+  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
+  'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
+  'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
 };
 
 const Set<String> kSensitivePermissions = {
-  'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
+  'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage', 'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', //
 };
 
 /// الكتالوج الحالي من السيرفر (أو الاحتياطي أعلاه).
@@ -251,7 +286,7 @@ class AdminSession extends ChangeNotifier {
     final data = await api.post('/api/admin/login', {
       'username': username.trim(),
       'password': password,
-      if (staffPortal) 'portal': 'staff',
+      if (staffPortal) 'portal': 'staff' else ...await _device(),
     });
     await _applyLogin(data);
   }
@@ -274,8 +309,32 @@ class AdminSession extends ChangeNotifier {
     final data = await api.post('/api/admin/setup', {
       'username': username.trim(),
       'password': password,
+      ...await _device(),
     });
     await _applyLogin(data);
+  }
+
+  /// معرّف عشوائي لهذا التثبيت، ليعرف المالك أجهزة الإدارة ويعتمدها أو يحظرها.
+  Future<Map<String, String>> _device() async {
+    try {
+      final p = _prefs ??= await SharedPreferences.getInstance();
+      var id = p.getString('admin_device_id') ?? '';
+      if (id.isEmpty) {
+        final r = Random.secure();
+        id = List.generate(32, (_) => r.nextInt(16).toRadixString(16)).join();
+        await p.setString('admin_device_id', id);
+      }
+      final kind = switch (defaultTargetPlatform) {
+        TargetPlatform.android => 'أندرويد',
+        TargetPlatform.iOS => 'آيفون',
+        TargetPlatform.windows => 'ويندوز',
+        TargetPlatform.macOS => 'ماك',
+        _ => 'لينكس',
+      };
+      return {'deviceId': id, 'deviceName': kIsWeb ? 'متصفح على $kind' : 'تطبيق $kind'};
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<void> _applyLogin(Map<String, dynamic> data) async {
@@ -285,6 +344,7 @@ class AdminSession extends ChangeNotifier {
       throw const AdminApiException('رد غير مكتمل من السيرفر.');
     }
     api.token = token;
+    if (!staffPortal) AdminBrand.apply(data['adminApp']);
     profile = AdminProfile.fromJson(admin);
     expiresAt = DateTime.tryParse(data['expiresAt']?.toString() ?? '');
     await _save();
@@ -295,6 +355,7 @@ class AdminSession extends ChangeNotifier {
   Future<void> refreshProfile() async {
     final data = await guard(() => api.get('/api/admin/me'));
     PermissionCatalog.apply(data);
+    if (!staffPortal) AdminBrand.apply(data['adminApp']);
     final admin = data['admin'];
     if (admin is Map<String, dynamic>) {
       final next = AdminProfile.fromJson(admin);

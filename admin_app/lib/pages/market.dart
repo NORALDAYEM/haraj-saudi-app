@@ -165,13 +165,55 @@ class _ListingSheetState extends State<_ListingSheet> {
 
   Future<void> _patch(Map<String, dynamic> body, String success) {
     final note = noteCtrl.text.trim();
-    // الملاحظة لصاحب listings.manage فقط، ولا تُرسل إن لم تتغير.
-    final changed = widget.session.can('listings.manage') && note != '${widget.listing['adminNote'] ?? ''}'.trim();
+    // الملاحظة لصاحب listings.notes، أو مع الإخفاء، ولا تُرسل إن لم تتغير.
+    final s = widget.session;
+    final hiding = body['status'] == 'hidden' && s.can('listings.manage');
+    final changed = (hiding || s.can('listings.notes')) && note != '${widget.listing['adminNote'] ?? ''}'.trim();
+    if (body.isEmpty && !changed) {
+      showMsg(context, 'لم تتغير الملاحظة');
+      return Future.value();
+    }
     return _run(() => widget.session.api.patch(_path, {...body, if (changed) 'adminNote': note}), success);
   }
 
+  Future<void> _feature() async {
+    final days = await askText(context, 'تمييز الإعلان', label: 'عدد الأيام', body: 'من 1 إلى 365 يوماً، بلا خصم من رصيد البائع.', ok: 'تمييز');
+    if (days == null || !mounted) return;
+    final n = readNumber(context, 'عدد الأيام', days, min: 1, max: 365);
+    if (n != null) await _patch({'featuredDays': n}, 'تم تمييز الإعلان $n يوماً');
+  }
+
+  Future<void> _bids() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (_) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.75,
+          child: Loader(
+            session: widget.session,
+            load: () => widget.session.api.get('$_path/bids'),
+            builder: (context, d, reload) {
+              final bids = asMapList(d['bids']);
+              if (bids.isEmpty) return const EmptyView('لا توجد مزايدات بعد', icon: Icons.gavel_rounded);
+              return ListView(padding: const EdgeInsets.all(14), children: [
+                Text('${{for (final b in bids) b['userId']}.length} مزايد • ${bids.length} مزايدة', style: const TextStyle(fontWeight: FontWeight.w800)),
+                for (final b in bids)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: AdminAvatar(url: '${b['avatarUrl'] ?? ''}', name: '${b['name'] ?? ''}', radius: 20),
+                    title: Text('${b['name'] ?? ''}'),
+                    subtitle: Text(fmtDate(b['at'])),
+                    trailing: Text('${fmtNum(b['amount'])} ر.س', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+              ]);
+            },
+          ),
+        ),
+      );
+
   Future<void> _edit() async {
-    final body = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _EditListingDialog(listing: widget.listing));
+    final body = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _EditListingDialog(listing: widget.listing, session: widget.session));
     if (body != null && mounted) await _patch(body, 'تم تعديل الإعلان');
   }
 
@@ -209,13 +251,19 @@ class _ListingSheetState extends State<_ListingSheet> {
               const SizedBox(height: 10),
               Text(l['description'].toString()),
             ],
-            if (s.can('listings.manage')) ...[
+            if (s.can('listings.notes') || (s.can('listings.manage') && !hidden)) ...[
               const SizedBox(height: 12),
               TextField(
                 controller: noteCtrl,
                 maxLines: 2,
                 decoration: const InputDecoration(labelText: 'ملاحظة للبائع (تصله عند الإخفاء)'),
               ),
+              if (s.can('listings.notes')) ...[
+                const SizedBox(height: 8),
+                ActionButton(label: 'حفظ الملاحظة فقط', icon: Icons.note_alt_rounded, outlined: true, onPressed: _busy ? null : () => _patch(const {}, 'حُفظت الملاحظة')),
+              ],
+            ],
+            if (s.can(hidden ? 'listings.restore' : 'listings.manage')) ...[
               const SizedBox(height: 12),
               ActionButton(
                 label: hidden ? 'إظهار الإعلان' : 'إخفاء الإعلان',
@@ -230,19 +278,23 @@ class _ListingSheetState extends State<_ListingSheet> {
             if (s.can('listings.feature')) ...[
               const SizedBox(height: 8),
               ActionButton(
-                label: featured ? 'إلغاء التمييز' : 'تمييز 7 أيام',
+                label: featured ? 'إلغاء التمييز' : 'تمييز بعدد أيام تكتبه',
                 icon: featured ? Icons.star_border_rounded : Icons.star_rounded,
                 outlined: true,
-                onPressed: _busy ? null : () => _patch({'featuredDays': featured ? 0 : 7}, featured ? 'تم إلغاء التمييز' : 'تم تمييز الإعلان 7 أيام'),
+                onPressed: _busy ? null : featured ? () => _patch({'featuredDays': 0}, 'تم إلغاء التمييز') : _feature,
               ),
             ],
-            if (s.can('listings.edit')) ...[
+            if (s.can('listings.edit') || s.can('listings.price')) ...[
               const SizedBox(height: 8),
               ActionButton(label: 'تعديل الإعلان', icon: Icons.edit_rounded, outlined: true, onPressed: _busy ? null : _edit),
-              if (l['isAuction'] == true && !locked) ...[
-                const SizedBox(height: 8),
-                ActionButton(label: 'إلغاء المزاد', icon: Icons.gavel_rounded, outlined: true, danger: true, onPressed: _busy ? null : _cancelAuction),
-              ],
+            ],
+            if (l['isAuction'] == true && s.can('auctions.bidders')) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'المزايدون ($bids)', icon: Icons.groups_rounded, outlined: true, onPressed: _bids),
+            ],
+            if (l['isAuction'] == true && !locked && s.can('auctions.cancel')) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'إلغاء المزاد', icon: Icons.gavel_rounded, outlined: true, danger: true, onPressed: _busy ? null : _cancelAuction),
             ],
             if (s.can('listings.delete') && !locked) ...[
               const SizedBox(height: 8),
@@ -258,7 +310,8 @@ class _ListingSheetState extends State<_ListingSheet> {
 /// تعديل عنوان الإعلان ووصفه وسعره. يعيد المتغير فقط.
 class _EditListingDialog extends StatefulWidget {
   final Map<String, dynamic> listing;
-  const _EditListingDialog({required this.listing});
+  final AdminSession session;
+  const _EditListingDialog({required this.listing, required this.session});
 
   @override
   State<_EditListingDialog> createState() => _EditListingDialogState();
@@ -268,7 +321,9 @@ class _EditListingDialogState extends State<_EditListingDialog> {
   late final _title = TextEditingController(text: '${widget.listing['title'] ?? ''}');
   late final _desc = TextEditingController(text: '${widget.listing['description'] ?? ''}');
   late final _price = TextEditingController(text: '${widget.listing['priceSar'] ?? ''}');
-  late final bool _priceLocked = ((asMap(widget.listing['auction'])['bidCount'] as num?) ?? 0) > 0;
+  late final bool _hasBids = ((asMap(widget.listing['auction'])['bidCount'] as num?) ?? 0) > 0;
+  late final bool _priceLocked = _hasBids || !widget.session.can('listings.price');
+  late final bool _textLocked = !widget.session.can('listings.edit');
 
   @override
   void dispose() {
@@ -299,15 +354,15 @@ class _EditListingDialogState extends State<_EditListingDialog> {
         title: const Text('تعديل الإعلان'),
         scrollable: true,
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(controller: _title, decoration: const InputDecoration(labelText: 'العنوان')),
+          TextField(controller: _title, enabled: !_textLocked, decoration: const InputDecoration(labelText: 'العنوان')),
           const SizedBox(height: 10),
-          TextField(controller: _desc, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'الوصف', alignLabelWithHint: true)),
+          TextField(controller: _desc, enabled: !_textLocked, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'الوصف', alignLabelWithHint: true)),
           const SizedBox(height: 10),
           TextField(
             controller: _price,
             enabled: !_priceLocked,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: 'السعر', suffixText: 'ر.س', helperText: _priceLocked ? 'لا يتغير بعد وجود مزايدات' : null),
+            decoration: InputDecoration(labelText: 'السعر', suffixText: 'ر.س', helperText: _hasBids ? 'لا يتغير بعد وجود مزايدات' : _priceLocked ? 'لا تملك صلاحية تغيير السعر' : null),
           ),
         ]),
         actions: [
@@ -424,7 +479,7 @@ class _KycReviewPageState extends State<KycReviewPage> {
                             ),
                           if ((k['note']?.toString() ?? '').isNotEmpty)
                             Text('ملاحظة: ${k['note']}', style: const TextStyle(color: AdminColors.muted)),
-                          if (widget.session.can('kyc.review')) _KycAttachments(session: widget.session, item: k),
+                          if (widget.session.can('kyc.documents')) _KycAttachments(session: widget.session, item: k),
                           if (pending && widget.session.can('kyc.review')) ...[
                             const SizedBox(height: 10),
                             Row(
@@ -438,6 +493,10 @@ class _KycReviewPageState extends State<KycReviewPage> {
                                 ),
                               ],
                             ),
+                          ],
+                          if (k['status'] == 'verified' && widget.session.can('kyc.revoke')) ...[
+                            const SizedBox(height: 10),
+                            ActionButton(label: 'سحب التوثيق', icon: Icons.gpp_bad_rounded, outlined: true, danger: true, onPressed: () => _review(k, false)),
                           ],
                         ],
                       ),

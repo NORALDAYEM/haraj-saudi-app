@@ -9,6 +9,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'auth/phone_auth_pages.dart';
+import 'features/auction_live.dart';
+import 'features/feature_days.dart';
 import 'core/api_client.dart';
 import 'core/app_messages.dart';
 import 'core/app_sounds.dart';
@@ -2372,6 +2374,8 @@ class HarajState extends ChangeNotifier {
     int auctionHours = 24,
     double minIncrement = 50,
     double? buyNowPrice,
+    bool? hideBidders,
+    int? featuredDays,
     String section = '',
     String region = '',
     String gov = '',
@@ -2415,6 +2419,9 @@ class HarajState extends ChangeNotifier {
       'isRental': rentalPeriod.isNotEmpty || categoryId == 'rentals',
       if (rentalPeriod.isNotEmpty) 'rentalPeriod': rentalPeriod,
       'featured': isFeatured,
+      if (isFeatured && featuredDays != null)
+        ...featureBody(featuredDays, featureCost(featuredDays, base: featuredAdCostCoins, span: featuredDurationDays)),
+      if (isAuction && hideBidders != null) 'hideBidders': hideBidders,
       if (isAuction) 'durationHours': auctionHours,
       if (isAuction) 'minIncrement': minIncrement,
       if (isAuction && buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
@@ -2453,14 +2460,15 @@ class HarajState extends ChangeNotifier {
     await _ownerAction(item, '/bump');
   }
 
-  Future<void> featureMyListing(ListingItem item) async {
+  /// [body] من [confirmFeature]: الأيام والسعر الذي وافق عليه، أو فارغ للمدة الثابتة.
+  Future<void> featureMyListing(ListingItem item, [Map<String, dynamic> body = const {}]) async {
     if (!liveMode) {
       if (!featureListing(item)) {
         throw AppValidationException('رصيدك لا يكفي — تحتاج $featuredAdCostCoins عملة');
       }
       return;
     }
-    await _ownerAction(item, '/feature');
+    await _ownerAction(item, '/feature', body: body);
   }
 
   /// صاحب الإعلان يختار صورة الغلاف من صور إعلانه.
@@ -2491,14 +2499,19 @@ class HarajState extends ChangeNotifier {
   }
 
   /// رفع الإعلان للمزاد أو إلغاء المزاد (قبل أي مزايدة).
-  Future<void> startListingAuction(ListingItem item, {required int hours, required int minIncrement, int? startPrice, int? buyNowPrice}) async {
+  Future<void> startListingAuction(ListingItem item, {required int hours, required int minIncrement, int? startPrice, int? buyNowPrice, bool? hideBidders}) async {
     await _ownerAction(item, '/auction', body: {
+      if (hideBidders != null) 'hideBidders': hideBidders,
       'durationHours': hours,
       'minIncrement': minIncrement,
       if (startPrice != null) 'startPrice': startPrice,
       if (buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
     });
   }
+
+  /// صاحب المزاد يخفي أسماء المزايدين أو يظهرها.
+  Future<void> setBiddersHidden(ListingItem item, bool hide) =>
+      _ownerAction(item, '', method: 'PATCH', body: {'hideBidders': hide});
 
   Future<void> cancelListingAuction(ListingItem item) async {
     _requireLiveSession();
@@ -2587,8 +2600,11 @@ class HarajState extends ChangeNotifier {
     }
   }
 
+  /// رسائل لم يؤكدها الخادم بعد، لكل محادثة. تبقى عند الخروج من صفحتها.
+  final Map<String, List<ChatMessage>> outbox = {};
+
   /// يبدأ محادثة مع البائع (أو يكمل المحادثة الموجودة) ويعيد معرّفها.
-  Future<String> startChat(ListingItem listing, String text, {GeoPoint? location}) async {
+  Future<String> startChat(ListingItem listing, String text, {GeoPoint? location, String? clientId}) async {
     _requireLiveSession();
     final clean = text.trim();
     if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك أولاً.');
@@ -2596,6 +2612,7 @@ class HarajState extends ChangeNotifier {
       'listingId': listing.id,
       'text': clean,
       if (location != null) 'location': location.toJson(),
+      if (clientId != null) 'clientId': clientId,
     });
     final t = ChatThread.fromJson(data['chat']);
     if (t == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -2620,7 +2637,7 @@ class HarajState extends ChangeNotifier {
   }
 
   Future<ChatMessage> sendChatMessage(String threadId, String text,
-      {GeoPoint? location, ChatAttachment? attachment}) async {
+      {GeoPoint? location, ChatAttachment? attachment, String? clientId}) async {
     _requireLiveSession();
     final clean = text.trim();
     if (clean.isEmpty && attachment == null) throw const AppValidationException('اكتب رسالتك أولاً.');
@@ -2628,6 +2645,7 @@ class HarajState extends ChangeNotifier {
       'text': clean,
       if (location != null) 'location': location.toJson(),
       if (attachment != null) 'attachment': attachment.toJson(),
+      if (clientId != null) 'clientId': clientId,
     });
     final m = ChatMessage.fromJson(data['message']);
     if (m == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -3037,6 +3055,14 @@ class HarajState extends ChangeNotifier {
     pendingName = v == null || v.isEmpty ? null : v;
     if (raw is Map && raw['hideOnline'] is bool) hideOnline = raw['hideOnline'] as bool;
     notifyListeners();
+  }
+
+  /// تعديل خصوصية ملفي. يعيد الإعدادات كما حفظها الخادم.
+  Future<Map<String, dynamic>?> setPrivacy(Map<String, Object> changes) async {
+    _requireLiveSession();
+    final data = await api.patch('/api/me/profile', {'privacy': changes});
+    _readPendingName(data['profile']);
+    return PublicProfile.fromJson(data['profile'])?.privacy;
   }
 
   /// إخفاء حالة الاتصال (النقطة الخضراء) عن الآخرين.
@@ -3605,6 +3631,7 @@ class HarajState extends ChangeNotifier {
   }
 
   void logout() {
+    outbox.clear();
     if (canSyncWithServer) unawaited(PushService.instance.detach(api));
     moderator = null;
     modPermissions = const {};
@@ -4227,7 +4254,7 @@ class _MainShellState extends State<MainShell> {
         };
     _NavItem item(String id) => switch (id) {
           'auctions' => _NavItem('nav_auctions', Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
-              color: const Color(0xFFF59E0B)),
+              live: hasLiveAuctions(widget.st), color: const Color(0xFFF59E0B)),
           'add' => _NavItem('nav_add', Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'),
               center: true, color: const Color(0xFF2563EB)),
           'chats' => _NavItem('nav_chats', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
@@ -4310,10 +4337,13 @@ class _NavItem {
   final bool center;
   final int badge;
   final Color color;
+
+  /// مزادات تعمل الآن: المطرقة تتحرك.
+  final bool live;
   /// معرّف صورة الأيقونة في «أيقونات التطبيق».
   final String slot;
   const _NavItem(this.slot, this.icon, this.selectedIcon, this.label,
-      {this.center = false, this.badge = 0, required this.color});
+      {this.center = false, this.badge = 0, this.live = false, required this.color});
 }
 
 /// شريط سفلي فاخر: لوح عائم بحافة ذهبية، أيقونات ملونة بارزة، وزر إضافة مرتفع.
@@ -4452,10 +4482,13 @@ class _LuxNavTile extends StatelessWidget {
             : null,
         border: selected ? Border.all(color: image ? c.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.7), width: 1) : null,
       ),
-      child: image
-          ? Center(child: AppIcon(item.selectedIcon, slot: item.slot, size: selected ? iconSize + 9 : iconSize + 5))
-          : Icon(selected ? item.selectedIcon : item.icon,
-              size: iconSize, color: selected ? Colors.white : (colorful ? c : p.muted)),
+      child: HammerSwing(
+        active: item.live,
+        child: image
+            ? Center(child: AppIcon(item.selectedIcon, slot: item.slot, size: selected ? iconSize + 9 : iconSize + 5))
+            : Icon(selected ? item.selectedIcon : item.icon,
+                size: iconSize, color: selected ? Colors.white : (colorful ? c : p.muted)),
+      ),
     );
     return InkWell(
       onTap: onTap,
@@ -5216,7 +5249,7 @@ class HomePage extends StatelessWidget {
             child: CustomScrollView(shrinkWrap: true, physics: const ClampingScrollPhysics(), slivers: topSlivers),
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: AppRefresh(
               onRefresh: refresh,
               child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: listSlivers),
             ),
@@ -5224,7 +5257,7 @@ class HomePage extends StatelessWidget {
         ],
       );
     }
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: refresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -5445,7 +5478,7 @@ class ListingCard extends StatelessWidget {
                               if (item.status == 'paused') badge('مخفي', p.muted, Icons.visibility_off_rounded),
                               if (item.status == 'hidden') badge('أخفاه المشرف', p.danger, Icons.block_rounded),
                               if (item.isFeatured) badge('مميز', p.gold, Icons.workspace_premium_rounded),
-                              if (item.isAuction) badge('مزاد', p.danger, Icons.gavel_rounded),
+                              if (item.isAuction) _AuctionBadge(st: s, item: item, child: badge('مزاد', p.danger, Icons.gavel_rounded)),
                               if (item.isRental) badge(item.rentalPeriod.isNotEmpty ? 'إيجار ${item.rentalLabel}' : 'إيجار', p.primaryLight, Icons.key_rounded),
                             ]),
                           ),
@@ -5468,6 +5501,12 @@ class ListingCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (s != null && TopBidderChip.shows(item))
+                      PositionedDirectional(
+                        top: 48,
+                        start: 10,
+                        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: TopBidderChip(st: s, item: item)),
+                      ),
                     PositionedDirectional(
                       bottom: 10,
                       start: 10,
@@ -5573,6 +5612,22 @@ class ListingCard extends StatelessWidget {
   }
 }
 
+/// شارة «مزاد»: مطرقتها تتحرك ما دام يعمل، وضغطها يفتح سجل المزايدين.
+class _AuctionBadge extends StatelessWidget {
+  final HarajState? st;
+  final ListingItem item;
+  final Widget child;
+  const _AuctionBadge({required this.st, required this.item, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = st;
+    final swing = HammerSwing(active: item.auction?.isRunning ?? false, child: child);
+    if (s == null || item.auction == null) return swing;
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => openAuction(context, s, item), child: swing);
+  }
+}
+
 /// شريحة إعلان مختصرة: الصورة، ثم العنوان فالسعر فالموقع، وسطر أخير للوقت والحالة والتفاعل.
 class _CompactListingCard extends StatelessWidget {
   final ListingItem item;
@@ -5599,17 +5654,16 @@ class _CompactListingCard extends StatelessWidget {
     final imageW = min(136.0, MediaQuery.sizeOf(context).width * 0.33);
     final menu = s != null && s.liveMode && s.shows('listing.menu');
     final small = TextStyle(color: p.muted, fontSize: 11.5, height: 1.3, fontWeight: FontWeight.w600);
-    final (String, Color, IconData)? badge = item.status == 'paused'
-        ? ('مخفي', p.muted, Icons.visibility_off_rounded)
-        : item.status == 'hidden'
-            ? ('أخفاه المشرف', p.danger, Icons.block_rounded)
-            : item.isAuction
-                ? ('مزاد', p.danger, Icons.gavel_rounded)
-                : item.isRental
-                    ? ('إيجار', p.primary, Icons.key_rounded)
-                    : item.isFeatured
-                        ? ('مميز', p.gold, Icons.workspace_premium_rounded)
-                        : null;
+    final badges = <Widget>[
+      if (item.status == 'paused') _Badge(label: 'مخفي', color: p.muted, icon: Icons.visibility_off_rounded),
+      if (item.status == 'hidden') _Badge(label: 'أخفاه المشرف', color: p.danger, icon: Icons.block_rounded),
+      if (item.isFeatured) _Badge(label: 'مميز', color: p.gold, icon: Icons.workspace_premium_rounded),
+      if (item.isAuction)
+        _AuctionBadge(st: s, item: item, child: _Badge(label: 'مزاد', color: p.danger, icon: Icons.gavel_rounded))
+      else if (item.isRental)
+        _Badge(label: 'إيجار', color: p.primary, icon: Icons.key_rounded),
+    ];
+    final bidder = s != null && TopBidderChip.shows(item);
     Widget fact(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 13, color: p.muted),
           const SizedBox(width: 3),
@@ -5643,9 +5697,10 @@ class _CompactListingCard extends StatelessWidget {
               width: imageW,
               child: Stack(fit: StackFit.expand, children: [
                 NetworkPhoto(url: item.primaryImage, width: imageW),
-                if (badge != null)
-                  PositionedDirectional(top: 7, start: 7, end: 7, child: Align(alignment: AlignmentDirectional.topStart, child: _Badge(label: badge.$1, color: badge.$2, icon: badge.$3))),
-                if (photos > 1 || item.videoUrl.isNotEmpty)
+                if (badges.isNotEmpty)
+                  PositionedDirectional(top: 7, start: 5, end: 5, child: Wrap(spacing: 4, runSpacing: 4, children: badges)),
+                if (bidder) PositionedDirectional(bottom: 6, start: 5, end: 5, child: TopBidderChip(st: s, item: item)),
+                if (!bidder && (photos > 1 || item.videoUrl.isNotEmpty))
                   PositionedDirectional(
                     bottom: 7,
                     start: 7,
@@ -5868,7 +5923,9 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               style: style,
               onPressed: off ? null : () => _listingAction(item, 'feature'),
               icon: Icon(Icons.star_outline_rounded, color: p.gold),
-              label: Text('${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${st.featuredAdCostCoins} عملة)'),
+              label: Text(featureByDays
+                  ? (item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان')
+                  : '${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${st.featuredAdCostCoins} عملة)'),
             ),
       'cover': () => !st.liveMode || item.gallery.length < 2
           ? null
@@ -5975,7 +6032,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               runSpacing: 6,
               children: [
                 if (item.isFeatured) _Badge(label: 'مميز', color: context.palette.gold, icon: Icons.star_rounded),
-                if (item.isAuction) _Badge(label: 'مزاد', color: context.palette.danger, icon: Icons.gavel_rounded),
+                if (item.isAuction)
+                  _AuctionBadge(st: widget.st, item: item, child: _Badge(label: 'مزاد', color: context.palette.danger, icon: Icons.gavel_rounded)),
+                if (TopBidderChip.shows(item))
+                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: TopBidderChip(st: widget.st, item: item)),
                 if (item.isRental)
                   _Badge(
                       label: item.rentalPeriod.isNotEmpty ? 'إيجار ${item.rentalLabel}' : 'إيجار',
@@ -6328,6 +6388,10 @@ class _AddListingPageState extends State<AddListingPage> {
   bool isAuction = false;
   bool isFeatured = false;
   int auctionHours = 24;
+  final hoursCtrl = TextEditingController();
+  final featureCtrl = TextEditingController();
+  bool _hideBidders = setting('auction.hideBiddersDefault', false);
+  int? get _featureDays => featureByDays ? FeatureDaysField.parse(featureCtrl.text) : null;
   bool _publishing = false;
   String _stage = '';
   // موقع الإعلان: المنطقة والمدينة والحي من قائمة دولة المستخدم.
@@ -6340,14 +6404,17 @@ class _AddListingPageState extends State<AddListingPage> {
 
   @override
   void dispose() {
-    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl, buyNowCtrl]) {
+    for (final c in [titleCtrl, priceCtrl, descCtrl, incrementCtrl, buyNowCtrl, hoursCtrl, featureCtrl]) {
       c.dispose();
     }
     super.dispose();
   }
 
   int get _cost =>
-      (widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? widget.st.featuredAdCostCoins : 0);
+      (widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? _featureCost : 0);
+  int get _featureCost => featureByDays
+      ? featureCost(_featureDays ?? 0, base: widget.st.featuredAdCostCoins, span: widget.st.featuredDurationDays)
+      : widget.st.featuredAdCostCoins;
 
   Future<void> _publish() async {
     final st = widget.st;
@@ -6359,6 +6426,12 @@ class _AddListingPageState extends State<AddListingPage> {
         0;
     final increment = double.tryParse(normalizeDigits(incrementCtrl.text).trim()) ?? 0;
     final buyNow = double.tryParse(normalizeDigits(buyNowCtrl.text).replaceAll(',', '').trim());
+    final (typedHours, hoursError) = AuctionHoursField.read(hoursCtrl);
+    final problem = (isAuction ? hoursError : null) ?? (isFeatured && featureByDays ? featureDaysError(_featureDays) : null);
+    if (problem != null) {
+      showAppSnack(context, problem, error: true);
+      return;
+    }
     if (isAuction && buyNow != null && buyNow > 0 && buyNow <= price) {
       showAppSnack(context, 'سعر الإغلاق الفوري يجب أن يكون أعلى من سعر البداية', error: true);
       return;
@@ -6429,7 +6502,9 @@ class _AddListingPageState extends State<AddListingPage> {
         isAuction: isAuction,
         isFeatured: isFeatured,
         rentalPeriod: cat == 'rentals' && !isAuction ? rentalPeriod : '',
-        auctionHours: auctionHours,
+        auctionHours: typedHours ?? auctionHours,
+        hideBidders: sellerControlsBidders ? _hideBidders : null,
+        featuredDays: _featureDays,
         minIncrement: increment,
         buyNowPrice: isAuction ? buyNow : null,
         section: _section,
@@ -6593,6 +6668,7 @@ class _AddListingPageState extends State<AddListingPage> {
                   .toList(),
               onChanged: (v) => setState(() => auctionHours = v ?? auctionHours),
             ),
+            if (setting('auction.freeHours', false)) ...[const SizedBox(height: 12), AuctionHoursField(hoursCtrl)],
             const SizedBox(height: 12),
             TextField(
               controller: incrementCtrl,
@@ -6609,16 +6685,23 @@ class _AddListingPageState extends State<AddListingPage> {
                 prefixIcon: Icon(Icons.flash_on_rounded),
               ),
             ),
+            if (sellerControlsBidders) HideBiddersSwitch(value: _hideBidders, onChanged: (v) => setState(() => _hideBidders = v)),
           ],
           ],
           'feature' => [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text('تمييز الإعلان (+${st.featuredAdCostCoins} عملة • ${st.featuredDurationDays} أيام)'),
+            title: featureByDays
+                ? const Text('تمييز الإعلان')
+                : Text('تمييز الإعلان (+${st.featuredAdCostCoins} عملة • ${st.featuredDurationDays} أيام)'),
             subtitle: Text('الإعلان يبقى ${st.adDurationDays} يوماً'),
             value: isFeatured,
-            onChanged: (v) => setState(() => isFeatured = v),
+            onChanged: (v) => setState(() {
+              isFeatured = v;
+              if (featureCtrl.text.isEmpty) featureCtrl.text = '${st.featuredDurationDays}';
+            }),
           ),
+          if (isFeatured && featureByDays) FeatureDaysField(controller: featureCtrl, onChanged: (_) => setState(() {})),
           ],
           _ => const <Widget>[],
             },

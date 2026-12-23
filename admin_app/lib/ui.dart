@@ -41,7 +41,19 @@ class AdminTheme {
   /// يزيد مع كل تغيير ليعاد بناء التطبيق بالثيم الجديد.
   static final ValueNotifier<int> version = ValueNotifier(0);
 
-  static (String, Color, Color, Color, Color) get palette => tones[tone] ?? tones['midnight']!;
+  /// لون وخلفية تفرضهما «هوية تطبيق الإدارة» على كل المسؤولين. null: اختيار المسؤول.
+  static Color? forcedAccent;
+  static String? forcedTone;
+  static void force({Color? accent, String? tone}) {
+    final t = tones.containsKey(tone) ? tone : null;
+    if (accent == forcedAccent && t == forcedTone) return;
+    forcedAccent = accent;
+    forcedTone = t;
+    version.value++;
+  }
+
+  static Color get color => forcedAccent ?? accent.value;
+  static (String, Color, Color, Color, Color) get palette => tones[forcedTone ?? tone] ?? tones['midnight']!;
 
   static Future<void> load() async {
     try {
@@ -126,7 +138,7 @@ ThemeData buildAdminTheme() {
 }
 
 ThemeData _buildAdminTheme() {
-  final accent = AdminTheme.accent.value;
+  final accent = AdminTheme.color;
   final (_, bg, surface, card, borderC) = AdminTheme.palette;
   final r = AdminTheme.radius;
   final compact = AdminTheme.density == 'compact';

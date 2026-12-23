@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show Random;
 
 import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
@@ -96,7 +97,7 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
 
   Widget _list(BuildContext context, List<ChatThread> items, String emptyText) {
     final st = widget.st;
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: _load,
       child: items.isEmpty
           ? _loading
@@ -273,6 +274,7 @@ class _ThreadRow extends StatelessWidget {
                   ),
                   Row(
                     children: [
+                      if (c.lastMine) ...[MessageTick(SendState.sent, read: c.lastRead, color: p.muted), const SizedBox(width: 4)],
                       Expanded(
                         child: RawText(
                           '${c.lastMine ? 'أنت: ' : ''}${c.lastText}',
@@ -372,25 +374,71 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     });
   }
 
+  /// رسائلي المنتظرة والمتعذرة لهذه المحادثة. قبل إنشائها تُحفظ باسم الإعلان.
+  String get _outKey => threadId ?? 'listing:${widget.listing?.id ?? ''}';
+  List<ChatMessage> get _outbox => widget.st.outbox[_outKey] ?? const [];
+  bool _pumping = false;
+
+  void _setOut(String id, ChatMessage? next) {
+    final list = [
+      for (final m in _outbox)
+        if (m.id != id) m else if (next != null) next,
+    ];
+    list.isEmpty ? widget.st.outbox.remove(_outKey) : widget.st.outbox[_outKey] = list;
+    if (mounted) setState(() {});
+  }
+
   Future<void> _send({GeoPoint? location}) async {
     final text = location != null ? 'موقعي: ${location.label}' : textCtrl.text.trim();
-    if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    if (text.isEmpty) return;
+    // المعرّف يبقى نفسه عند إعادة الإرسال، فلا يكرر الخادم رسالة وصلته وانقطع ردها.
+    final rnd = Random.secure();
+    final id = 'm${DateTime.now().microsecondsSinceEpoch}${rnd.nextInt(1 << 30)}';
+    final m = ChatMessage(id: id, text: text, at: DateTime.now(), mine: true, location: location, state: SendState.sending);
+    setState(() => widget.st.outbox[_outKey] = [..._outbox, m]);
+    if (location == null) textCtrl.clear();
+    _scrollToEnd();
+    await _pump();
+  }
+
+  /// يرسل المنتظر واحدة تلو الأخرى حفاظاً على الترتيب.
+  Future<void> _pump() async {
+    if (_pumping) return;
+    _pumping = true;
     try {
-      final id = threadId;
-      if (id == null) {
-        threadId = await widget.st.startChat(widget.listing!, text, location: location);
-      } else {
-        await widget.st.sendChatMessage(id, text, location: location);
+      while (true) {
+        final m = _outbox.where((x) => x.state == SendState.sending).firstOrNull;
+        if (m == null) break;
+        try {
+          final id = threadId;
+          if (id == null) {
+            final created = await widget.st.startChat(widget.listing!, m.text, location: m.location, clientId: m.id);
+            final waiting = widget.st.outbox.remove(_outKey);
+            threadId = created;
+            if (waiting != null) widget.st.outbox[_outKey] = waiting;
+          } else {
+            await widget.st.sendChatMessage(id, m.text, location: m.location, clientId: m.id);
+          }
+          AppSounds.play('chatOut');
+          if (mounted) await _load(silent: true);
+          _setOut(m.id, null);
+        } catch (e) {
+          _setOut(m.id, m.withState(SendState.failed));
+          if (mounted) showAppSnack(context, friendlyError(e), error: true);
+        }
       }
-      AppSounds.play('chatOut');
-      if (location == null) textCtrl.clear();
-      await _load(silent: true);
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
     } finally {
-      if (mounted) setState(() => _sending = false);
+      _pumping = false;
     }
+  }
+
+  Future<void> _failedTap(ChatMessage m) async {
+    final pick = await pickOption<String>(context,
+        title: 'لم تُرسل الرسالة', options: const [('retry', 'إعادة الإرسال'), ('delete', 'حذف الرسالة')]);
+    if (pick == 'delete') _setOut(m.id, null);
+    if (pick != 'retry') return;
+    _setOut(m.id, m.withState(SendState.sending));
+    await _pump();
   }
 
   /// تكلفة إرسال الوسائط (تحددها الإدارة) تظهر قبل الرفع والخصم.
@@ -526,6 +574,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     final st = widget.st;
     final info = st.chats.where((c) => c.id == threadId).firstOrNull;
     final other = info?.otherId ?? widget.listing?.sellerId ?? '';
+    final shown = [...messages, ..._outbox];
     return Scaffold(
       appBar: AppBar(
         title: InkWell(
@@ -555,7 +604,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
               ),
             ),
           Expanded(
-            child: messages.isEmpty
+            child: shown.isEmpty
                 ? _loading
                     ? const StateView.loading()
                     : _error != null
@@ -565,8 +614,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                 : ListView.builder(
                     controller: scrollCtrl,
                     padding: const EdgeInsets.all(12),
-                    itemCount: messages.length,
-                    itemBuilder: (_, i) => _MessageBubble(messages[i], onListing: (id) => openListingById(context, st, id)),
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) => _MessageBubble(
+                      shown[i],
+                      onListing: (id) => openListingById(context, st, id),
+                      onRetry: shown[i].state == SendState.failed ? () => _failedTap(shown[i]) : null,
+                    ),
                   ),
           ),
           SafeArea(
@@ -741,13 +794,16 @@ class ChatListingCard extends StatelessWidget {
 class _MessageBubble extends StatelessWidget {
   final ChatMessage m;
   final void Function(String id) onListing;
-  const _MessageBubble(this.m, {required this.onListing});
+  final VoidCallback? onRetry;
+  const _MessageBubble(this.m, {required this.onListing, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final fg = m.mine ? Colors.white : p.ink;
-    return Align(
+    return GestureDetector(
+      onTap: onRetry,
+      child: Align(
       alignment: m.mine ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
       child: Container(
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
@@ -788,13 +844,40 @@ class _MessageBubble extends StatelessWidget {
                 label: const Text('فتح الموقع في الخريطة'),
               ),
             const SizedBox(height: 4),
-            Text(_clock(m.at),
-                style: context.txTiny.copyWith(
-                    fontWeight: FontWeight.w500, color: m.mine ? Colors.white.withValues(alpha: 0.8) : p.muted)),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(_clock(m.at),
+                  style: context.txTiny.copyWith(
+                      fontWeight: FontWeight.w500, color: m.mine ? Colors.white.withValues(alpha: 0.8) : p.muted)),
+              if (m.mine) ...[const SizedBox(width: 4), MessageTick(m.state, read: m.read, color: Colors.white.withValues(alpha: 0.8))],
+              if (m.state == SendState.failed) ...[
+                const SizedBox(width: 4),
+                Flexible(child: Text('لم تُرسل، اضغط للإعادة', style: context.txTiny.copyWith(color: Colors.white))),
+              ],
+            ]),
           ],
         ),
       ),
+      ),
     );
+  }
+}
+
+/// حال رسالتي: ساعة أثناء الإرسال، صح للوصول، صحان للقراءة، وتنبيه عند التعذر.
+class MessageTick extends StatelessWidget {
+  final SendState state;
+  final bool read;
+  final Color color;
+  const MessageTick(this.state, {super.key, required this.read, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final seen = read && setting('chat.readReceipts', true);
+    final (icon, label, tint) = switch (state) {
+      SendState.sending => (Icons.schedule_rounded, 'قيد الإرسال', color),
+      SendState.failed => (Icons.error_rounded, 'لم تُرسل', context.palette.goldLight),
+      _ => seen ? (Icons.done_all_rounded, 'قُرئت', const Color(0xFF4FC3F7)) : (Icons.done_rounded, 'أُرسلت', color),
+    };
+    return Icon(icon, size: 15, color: tint, semanticLabel: uiText(label));
   }
 }
 
@@ -994,7 +1077,7 @@ class _FriendsTabState extends State<FriendsTab> with BusyGuard {
       return _error == null ? const StateView.loading() : StateView.error(_error!, _load);
     }
     final online = f.where((x) => x['online'] == true).toList();
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),

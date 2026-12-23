@@ -18,6 +18,7 @@ import '../main.dart' show NetworkPhoto;
 import 'remote_control.dart';
 
 export 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
+export '../features/shared/app_refresh.dart' show AppRefresh;
 
 /// نص لا يُستبدل أبداً (محتوى كتبه مستخدم).
 typedef RawText = m.Text;

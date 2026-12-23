@@ -29,6 +29,7 @@ import 'share_qr.dart';
 import 'ui_kit.dart';
 import 'listings_map_page.dart';
 import 'promote.dart';
+import 'privacy_page.dart';
 import 'shared/uia_widgets.dart';
 import 'shared/uic_widgets.dart';
 import 'user_profile_page.dart';
@@ -147,6 +148,9 @@ class MyProfileMenuButton extends StatelessWidget {
         tooltip: 'المزيد',
         position: PopupMenuPosition.under,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        iconSize: 19,
+        padding: EdgeInsets.zero,
+        style: const ButtonStyle(visualDensity: VisualDensity(horizontal: -3, vertical: -3)),
         icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
         onSelected: (v) => _runMyProfileAction(context, st, v),
         itemBuilder: (_) => [
@@ -156,6 +160,7 @@ class MyProfileMenuButton extends StatelessWidget {
             row(Icons.qr_code_scanner_rounded, 'مسح رمز QR', 'scan'),
             const PopupMenuDivider(),
           ],
+          row(Icons.shield_rounded, 'الخصوصية', 'privacy'),
           row(Icons.block_rounded, 'المحظورون', 'blocked'),
           if (st.shows('profile.resetEffects')) row(Icons.auto_fix_off_rounded, 'مسح التأثيرات', 'reset', color: p.danger),
         ],
@@ -172,6 +177,8 @@ Future<void> _runMyProfileAction(BuildContext context, HarajState st, String act
       showProfileQr(context, st, userId: st.verifiedUserId ?? '', name: st.userName, avatar: st.avatarSource, pid: st.myPid);
     case 'scan':
       openQrScanner(context, st);
+    case 'privacy':
+      Navigator.push(context, stateRoute(st, () => PrivacyPage(st)));
     case 'blocked':
       Navigator.push(context, stateRoute(st, () => BlockedUsersPage(st)));
     case 'reset':
@@ -254,7 +261,7 @@ class _BlockedUsersPageState extends State<BlockedUsersPage> {
                   setState(() => _error = null);
                   _load();
                 })
-          : RefreshIndicator(
+          : AppRefresh(
               onRefresh: _load,
               child: users.isEmpty
                   ? const StateView.empty(Icons.block_rounded, 'لا يوجد مستخدمون محظورون', scrollable: true)

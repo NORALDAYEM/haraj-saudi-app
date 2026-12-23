@@ -367,7 +367,7 @@ class ProfileAboutCard extends StatelessWidget {
             Row(children: [
               Expanded(child: Text('نبذة', style: context.txCard)),
               if (mine && onEdit != null)
-                IconButton(tooltip: 'تعديل', onPressed: onEdit, icon: Icon(Icons.edit_rounded, size: 18, color: p.primary)),
+                IconButton(tooltip: 'تعديل', onPressed: onEdit, icon: Icon(Icons.edit_rounded, size: 15, color: p.primary)),
             ]),
             for (final r in rows)
               Padding(

@@ -16,6 +16,10 @@ class AuctionInfo {
   final String winnerName;
   final bool closedByBuyNow;
 
+  /// صاحب أعلى مزايدة، ومعرّفه فارغ إن كانت الأسماء مخفية.
+  final UserMini? topBidder;
+  final bool hideBidders;
+
   const AuctionInfo({
     required this.startPrice,
     required this.minIncrement,
@@ -28,6 +32,8 @@ class AuctionInfo {
     this.buyNowPrice,
     this.winnerName = '',
     this.closedByBuyNow = false,
+    this.topBidder,
+    this.hideBidders = false,
   });
 
   /// أقل مبلغ مسموح للمزايدة التالية.
@@ -55,6 +61,8 @@ class AuctionInfo {
         'buyNowPrice': buyNowPrice,
         'winnerName': winnerName,
         'closedByBuyNow': closedByBuyNow,
+        'hideBidders': hideBidders,
+        if (topBidder != null) 'topBidder': {'userId': topBidder!.id, 'name': topBidder!.name, 'avatarUrl': topBidder!.avatarUrl},
       };
 
   static AuctionInfo? fromJson(Object? raw) {
@@ -69,6 +77,11 @@ class AuctionInfo {
       buyNowPrice: (raw['buyNowPrice'] as num?)?.toDouble(),
       winnerName: raw['winnerName']?.toString() ?? '',
       closedByBuyNow: raw['closedByBuyNow'] == true,
+      hideBidders: raw['hideBidders'] == true,
+      topBidder: switch (raw['topBidder']) {
+        final Map b => UserMini(b['userId']?.toString() ?? '', b['name']?.toString() ?? 'مزايد', b['avatarUrl']?.toString() ?? '', verified: b['verified'] == true),
+        _ => null,
+      },
       bidCount: (raw['bidCount'] as num?)?.toInt() ?? 0,
       open: raw['open'] != false,
       joined: raw['joined'] == true,
@@ -82,7 +95,10 @@ class BidView {
   final double amount;
   final DateTime at;
   final bool verified;
-  const BidView(this.name, this.amount, this.at, {this.verified = false});
+  /// فارغ إن أخفى صاحب المزاد الأسماء.
+  final String userId;
+  final String avatarUrl;
+  const BidView(this.name, this.amount, this.at, {this.verified = false, this.userId = '', this.avatarUrl = ''});
 
   static BidView? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -93,6 +109,8 @@ class BidView {
       amount,
       _date(raw['at']) ?? DateTime.now(),
       verified: raw['verified'] == true,
+      userId: raw['userId']?.toString() ?? '',
+      avatarUrl: raw['avatarUrl']?.toString() ?? '',
     );
   }
 }
@@ -129,6 +147,7 @@ class ChatThread {
   final bool iAmSeller;
   final String lastText;
   final bool lastMine;
+  final bool lastRead;
   final DateTime updatedAt;
   final int unread;
   final bool listingActive;
@@ -153,6 +172,7 @@ class ChatThread {
     required this.iAmSeller,
     required this.lastText,
     required this.lastMine,
+    this.lastRead = false,
     required this.updatedAt,
     required this.unread,
     this.listingActive = true,
@@ -178,6 +198,7 @@ class ChatThread {
       iAmSeller: raw['iAmSeller'] == true,
       lastText: last is Map ? last['text']?.toString() ?? '' : '',
       lastMine: last is Map && last['mine'] == true,
+      lastRead: last is Map && last['read'] == true,
       updatedAt: _date(raw['updatedAt']) ?? DateTime.now(),
       unread: (raw['unread'] as num?)?.toInt() ?? 0,
       listingActive: raw['listingActive'] != false,
@@ -209,6 +230,9 @@ class ChatAttachment {
   Map<String, dynamic> toJson() => {'type': type, 'url': url, if (durationSec != null) 'durationSec': durationSec};
 }
 
+/// حال رسالتي: تُرسل الآن، أو وصلت للخادم، أو تعذر إرسالها.
+enum SendState { sending, sent, failed }
+
 class ChatMessage {
   final String id;
   final String text;
@@ -218,6 +242,10 @@ class ChatMessage {
   final ChatAttachment? attachment;
   final ChatListing? listing;
 
+  /// قرأها الطرف الآخر (لرسائلي).
+  final bool read;
+  final SendState state;
+
   const ChatMessage({
     required this.id,
     required this.text,
@@ -226,7 +254,12 @@ class ChatMessage {
     this.location,
     this.attachment,
     this.listing,
+    this.read = false,
+    this.state = SendState.sent,
   });
+
+  ChatMessage withState(SendState s) =>
+      ChatMessage(id: id, text: text, at: at, mine: mine, location: location, attachment: attachment, listing: listing, read: read, state: s);
 
   static ChatMessage? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -237,6 +270,7 @@ class ChatMessage {
       text: raw['text']?.toString() ?? '',
       at: _date(raw['at']) ?? DateTime.now(),
       mine: raw['mine'] == true,
+      read: raw['read'] == true,
       location: GeoPoint.fromJson(raw['location']),
       attachment: ChatAttachment.fromJson(raw['attachment']),
       listing: ChatListing.fromJson(raw['listing']),
@@ -412,6 +446,15 @@ class PublicProfile {
   /// السيرة الذاتية العامة إن وُجدت.
   final String cvId;
 
+  /// ما يسمح به صاحب الملف لي (المتابعة، القوائم، المراسلة...). الغائب مسموح.
+  final Map<String, dynamic> can;
+
+  /// إعدادات خصوصيتي (لملفي فقط)، و[privacyLocked] إن كانت الإدارة تديرها.
+  final Map<String, dynamic> privacy;
+  final bool privacyLocked;
+
+  bool allows(String what) => can[what] != false;
+
   const PublicProfile({
     required this.id,
     required this.name,
@@ -443,6 +486,9 @@ class PublicProfile {
     this.blockedByMe = false,
     this.details = const {},
     this.cvId = '',
+    this.can = const {},
+    this.privacy = const {},
+    this.privacyLocked = false,
   });
 
   static PublicProfile? fromJson(Object? raw) {
@@ -481,6 +527,9 @@ class PublicProfile {
       blockedByMe: raw['blockedByMe'] == true,
       details: raw['details'] is Map ? Map<String, dynamic>.from(raw['details'] as Map) : const {},
       cvId: raw['cvId']?.toString() ?? '',
+      can: raw['can'] is Map ? Map<String, dynamic>.from(raw['can'] as Map) : const {},
+      privacy: raw['privacy'] is Map ? Map<String, dynamic>.from(raw['privacy'] as Map) : const {},
+      privacyLocked: raw['privacyLocked'] == true,
     );
   }
 }
