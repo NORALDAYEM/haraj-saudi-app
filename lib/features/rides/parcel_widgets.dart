@@ -383,6 +383,11 @@ class HandoverCodesCard extends StatelessWidget {
   final String recipientName;
   final String recipientPhone;
   final String status;
+  final bool ride;
+  /// الرمز مع طرف آخر له حساب (البائع أو المستلم): يظهر في تطبيقه هو فقط.
+  final bool pickupElsewhere;
+  final bool deliveryElsewhere;
+  final Future<void> Function()? onRemind;
   const HandoverCodesCard({
     super.key,
     required this.pickupCode,
@@ -390,11 +395,15 @@ class HandoverCodesCard extends StatelessWidget {
     this.recipientName = '',
     this.recipientPhone = '',
     this.status = 'pending',
+    this.ride = false,
+    this.pickupElsewhere = false,
+    this.deliveryElsewhere = false,
+    this.onRemind,
   });
 
   Future<void> _sendToRecipient(BuildContext context) async {
     final msg = 'مرحباً ${recipientName.isEmpty ? '' : recipientName}، ستصلك طلبية عبر تطبيق حراج السعودية. '
-        'كود التسليم: $deliveryCode — أعطه للمندوب فقط بعد استلام الطلبية والتأكد منها.';
+        'رمز التسليم: $deliveryCode — أعطه للمندوب فقط بعد استلام الطلبية والتأكد منها.';
     final uri = Uri.parse('sms:$recipientPhone?body=${Uri.encodeComponent(msg)}');
     var sent = false;
     try {
@@ -409,7 +418,7 @@ class HandoverCodesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget box(String title, String hint, String code, Color color, bool done) => Expanded(
+    Widget box(String title, String hint, String code, Color color, bool done, [bool elsewhere = false]) => Expanded(
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -426,9 +435,11 @@ class HandoverCodesCard extends StatelessWidget {
                       ? null
                       : () {
                           Clipboard.setData(ClipboardData(text: code));
-                          showAppSnack(context, 'نُسخ الكود');
+                          showAppSnack(context, 'نُسخ الرمز');
                         },
-                  child: FittedBox(
+                  child: elsewhere && !done
+                      ? Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Icon(Icons.lock_person_rounded, color: color, size: 28))
+                      : FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       done ? '✓' : (code.isEmpty ? '----' : code),
@@ -449,17 +460,29 @@ class HandoverCodesCard extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            box('كود الاستلام', 'يُعطى للمندوب عند استلامه الطلبية', pickupCode, p.success, picked),
+            if (ride)
+              box('رمز الركوب', 'أعطه للكابتن عند ركوبك', pickupCode, p.success, picked)
+            else
+              box('رمز الاستلام', pickupElsewhere ? 'عند البائع: يظهر في تطبيقه' : 'أعطه للمندوب عند استلامه الطلبية', pickupCode, p.success, picked,
+                  pickupElsewhere),
             const SizedBox(width: 8),
-            box('كود التسليم', 'عند المستلم: يعطيه للمندوب عند وصول الطلبية', deliveryCode, p.primary, status == 'delivered'),
+            if (ride)
+              box('رمز الوصول', 'أعطه للكابتن عند وصولك', deliveryCode, p.primary, status == 'delivered')
+            else
+              box('رمز التسليم', deliveryElsewhere ? 'عند المستلم: يظهر في تطبيقه' : 'أعطه للمندوب بعد استلام الطلبية', deliveryCode, p.primary,
+                  status == 'delivered', deliveryElsewhere),
           ],
         ),
-        if (deliveryCode.isNotEmpty && status != 'delivered') ...[
+        if (deliveryElsewhere && onRemind != null && (status == 'assigned' || status == 'onTheWay')) ...[
+          const SizedBox(height: 8),
+          _RemindButton(onRemind!),
+        ],
+        if (!ride && recipientPhone.isNotEmpty && deliveryCode.isNotEmpty && status != 'delivered') ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _sendToRecipient(context),
             icon: const Icon(Icons.sms_rounded),
-            label: const Text('أرسل كود التسليم للمستلم برسالة'),
+            label: const Text('أرسل رمز التسليم للمستلم برسالة'),
           ),
         ],
       ],
@@ -467,24 +490,120 @@ class HandoverCodesCard extends StatelessWidget {
   }
 }
 
-/// نتيجة التسليم أو الاستلام من السائق: الكود والصور.
+class _RemindButton extends StatefulWidget {
+  final Future<void> Function() onRemind;
+  const _RemindButton(this.onRemind);
+
+  @override
+  State<_RemindButton> createState() => _RemindButtonState();
+}
+
+class _RemindButtonState extends State<_RemindButton> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        onPressed: _busy
+            ? null
+            : () async {
+                setState(() => _busy = true);
+                try {
+                  await widget.onRemind();
+                  if (context.mounted) showAppSnack(context, 'وصل الرمز للمستلم في إشعار');
+                } catch (e) {
+                  if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+                }
+                if (mounted) setState(() => _busy = false);
+              },
+        icon: const Icon(Icons.notifications_active_rounded),
+        label: const Text('ذكّر المستلم برمزه'),
+      );
+}
+
+/// طلبيات أنا طرف فيها ولم أطلبها: بائع يسلّم للمندوب أو مستلم يستلم منه، مع رمزي فقط.
+class IncomingHandoverCard extends StatelessWidget {
+  final Map<String, dynamic> data;
+  const IncomingHandoverCard(this.data, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final pickup = data['role'] == 'pickup';
+    final code = '${data['code'] ?? ''}';
+    final phone = '${data['driverPhone'] ?? ''}';
+    final item = '${data['itemTitle'] ?? ''}';
+    final color = pickup ? p.success : p.primary;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              pickup
+                  ? 'مندوب قادم لاستلام الطلبية منك'
+                  : (data['status'] == 'onTheWay' ? 'طلبية في الطريق إليك' : 'طلبية قادمة لك، بانتظار استلام المندوب لها'),
+              style: context.txStrong,
+            ),
+            if (item.isNotEmpty) IconLine(Icons.inventory_2_rounded, item, raw: true),
+            if (!pickup && '${data['senderName'] ?? ''}'.isNotEmpty) IconLine(Icons.person_rounded, 'المرسل: ${data['senderName']}'),
+            IconLine(
+              Icons.badge_outlined,
+              [data['driverName'], data['plate']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • '),
+              raw: true,
+              trailing: phone.isEmpty
+                  ? null
+                  : IconButton.filledTonal(
+                      tooltip: 'اتصال بالمندوب',
+                      onPressed: () => contactPhone(context, phone),
+                      icon: const Icon(Icons.call_rounded, size: 20),
+                    ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                color: color.withValues(alpha: 0.08),
+                border: Border.all(color: color.withValues(alpha: 0.5)),
+              ),
+              child: Column(children: [
+                Text(pickup ? 'رمز الاستلام' : 'رمز التسليم', style: context.txStrong.copyWith(color: color)),
+                Text(code, style: context.txTitle.copyWith(fontSize: 30, letterSpacing: 6)),
+                Text(
+                  pickup ? 'أعطه للمندوب عند تسليمه الطلبية فقط' : 'أعطه للمندوب بعد استلام الطلبية والتأكد منها فقط',
+                  textAlign: TextAlign.center,
+                  style: context.txSub,
+                ),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// نتيجة التسليم أو الاستلام من السائق: الرمز والصور.
 class HandoverProof {
   final String code;
   final List<String> photos;
   const HandoverProof(this.code, this.photos);
 }
 
-/// نافذة السائق لإثبات الاستلام أو التسليم: إدخال الكود وتصوير الطرد.
+/// نافذة السائق لإثبات الاستلام أو التسليم: إدخال الرمز وتصوير الطرد (المشوار بالرمز فقط).
 /// تبقى مفتوحة بما أُدخل فيها حتى يؤكد السيرفر عبر [onSubmit]، وتعيد true عند النجاح.
 Future<bool> showHandoverSheet(BuildContext context, HarajState st,
-        {required bool pickup, required Future<void> Function(HandoverProof) onSubmit}) async =>
-    await showUiaSheet<bool>(context, builder: (_) => _HandoverSheet(st: st, pickup: pickup, onSubmit: onSubmit)) ?? false;
+        {required bool pickup, bool ride = false, required Future<void> Function(HandoverProof) onSubmit}) async =>
+    await showUiaSheet<bool>(context, builder: (_) => _HandoverSheet(st: st, pickup: pickup, ride: ride, onSubmit: onSubmit)) ?? false;
 
 class _HandoverSheet extends StatefulWidget {
   final HarajState st;
   final bool pickup;
+  final bool ride;
   final Future<void> Function(HandoverProof) onSubmit;
-  const _HandoverSheet({required this.st, required this.pickup, required this.onSubmit});
+  const _HandoverSheet({required this.st, required this.pickup, required this.ride, required this.onSubmit});
 
   @override
   State<_HandoverSheet> createState() => _HandoverSheetState();
@@ -502,7 +621,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
     super.dispose();
   }
 
-  bool get _ready => normalizeDigits(_code.text).trim().length == 4 && _photos.isNotEmpty;
+  bool get _ready => normalizeDigits(_code.text).trim().length == 4 && (widget.ride || _photos.isNotEmpty);
 
   Future<void> _submit() async {
     setState(() {
@@ -522,10 +641,14 @@ class _HandoverSheetState extends State<_HandoverSheet> {
   @override
   Widget build(BuildContext context) {
     return SheetBody(
-      title: widget.pickup ? 'استلام الطلبية' : 'تسليم الطلبية للمستلم',
-      subtitle: widget.pickup
-          ? 'اطلب كود الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.'
-          : 'اطلب من المستلم كود التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
+      title: widget.ride
+          ? (widget.pickup ? 'بدء المشوار' : 'إنهاء المشوار')
+          : (widget.pickup ? 'استلام الطلبية' : 'تسليم الطلبية للمستلم'),
+      subtitle: widget.ride
+          ? (widget.pickup ? 'اطلب من الراكب رمز الركوب قبل التحرك.' : 'اطلب من الراكب رمز الوصول بعد استلام الأجرة كاش.')
+          : widget.pickup
+          ? 'اطلب رمز الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.'
+          : 'اطلب من المستلم رمز التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
       children: [
         TextField(
           controller: _code,
@@ -535,13 +658,15 @@ class _HandoverSheetState extends State<_HandoverSheet> {
           onChanged: (_) => setState(() => _error = null),
           style: context.txTitle.copyWith(fontSize: 28, letterSpacing: 12),
           decoration: InputDecoration(
-            labelText: widget.pickup ? 'كود الاستلام' : 'كود التسليم',
+            labelText: widget.ride
+                ? (widget.pickup ? 'رمز الركوب' : 'رمز الوصول')
+                : (widget.pickup ? 'رمز الاستلام' : 'رمز التسليم'),
             counterText: '',
             prefixIcon: const Icon(Icons.pin_rounded),
           ),
         ),
-        const SizedBox(height: 12),
-        PhotoUploadStrip(
+        if (!widget.ride) const SizedBox(height: 12),
+        if (!widget.ride) PhotoUploadStrip(
           st: widget.st,
           max: 4,
           cameraOnly: true,
@@ -557,7 +682,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
           busy: _busy,
           onPressed: _ready ? _submit : null,
           icon: widget.pickup ? Icons.inventory_rounded : Icons.check_circle_rounded,
-          label: widget.pickup ? 'تأكيد الاستلام والانطلاق' : 'تأكيد التسليم',
+          label: widget.pickup ? (widget.ride ? 'بدء المشوار' : 'تأكيد الاستلام والانطلاق') : (widget.ride ? 'إنهاء المشوار' : 'تأكيد التسليم'),
         ),
       ],
     );

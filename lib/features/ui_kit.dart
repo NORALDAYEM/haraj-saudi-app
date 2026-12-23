@@ -214,7 +214,9 @@ class AppAvatar extends StatelessWidget {
 class CoinsPill extends StatelessWidget {
   final HarajState st;
   final VoidCallback onTap;
-  const CoinsPill({super.key, required this.st, required this.onTap});
+  final double textSize;
+  final double coinSize;
+  const CoinsPill({super.key, required this.st, required this.onTap, this.textSize = 13.5, this.coinSize = 24});
 
   static const gold = Color(0xFFF5B942);
 
@@ -243,11 +245,11 @@ class CoinsPill extends StatelessWidget {
                 ).createShader(r),
                 child: Text(
                   '${st.goldCoins}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13.5),
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: textSize),
                 ),
               ),
               const SizedBox(width: 6),
-              const GoldCoin3D(size: 24),
+              GoldCoin3D(size: coinSize),
             ],
           ),
         ),
@@ -301,7 +303,7 @@ class WalletChip extends StatelessWidget {
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12.5),
                 ),
                 const SizedBox(width: 4),
-                const GoldCoin3D(size: 14),
+                GoldCoin3D(size: 14 * fine('profWallet')),
               ],
             ),
           ),
@@ -537,12 +539,13 @@ class SettingIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? context.palette.primary;
+    final c = color ?? context.tint('rowIconColor') ?? context.palette.primary;
+    final box = math.max(fine('rowBox'), fine('rowIcon') * PageLook.iconScale(context) + 6);
     return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(color: c.withValues(alpha: 0.11), borderRadius: BorderRadius.circular(10)),
-      child: Center(child: AppIcon(icon, size: AppIcon.has(icon) ? 27 : 20, color: c)),
+      width: box,
+      height: box,
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.11), borderRadius: BorderRadius.circular(fine('rowRadius'))),
+      child: Center(child: AppIcon(icon, size: fine('rowIcon') * (AppIcon.has(icon) ? 1.35 : 1), color: c)),
     );
   }
 }
@@ -574,6 +577,15 @@ class _MotionBoxState extends State<MotionBox> {
   Widget build(BuildContext context) {
     final mode = TypographySpec.current.boxMotion;
     if (mode == 'none') return widget.child;
+    if (mode == '3d') {
+      return _listen(FxBox(
+        pressed: _down,
+        radius: widget.radius,
+        fx: 'raised',
+        haptic: fineOn('btnHaptic'),
+        child: widget.child,
+      ));
+    }
     final lift = mode == 'lift';
     final active = _down || (lift && _hover);
     Widget c = AnimatedScale(
@@ -593,6 +605,10 @@ class _MotionBoxState extends State<MotionBox> {
         child: c,
       );
     }
+    return _listen(c);
+  }
+
+  Widget _listen(Widget c) {
     return MouseRegion(
       onEnter: (_) => _set(hover: true),
       onExit: (_) => _set(hover: false, down: false),

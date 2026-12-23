@@ -53,6 +53,9 @@ class DashboardPage extends StatelessWidget {
           if (sys['paypalConfigured'] != true)
             (Icons.payments_outlined, AdminColors.gold, 'الدفع عبر PayPal غير مضبوط',
                 'شحن العملات معطّل للمستخدمين حتى تُضاف مفاتيح PayPal.', 'keys'),
+          if ((req['shippingLate'] as num? ?? 0) > 0)
+            (Icons.timer_off_rounded, AdminColors.danger, 'مندوبون متأخرون',
+                '${fmtNum(req['shippingLate'])} طلب تجاوز وقته ولم يتابعه أحد.', 'requests'),
           if ((market['kycPending'] as num? ?? 0) > 0)
             (Icons.verified_user_outlined, AdminColors.info, 'طلبات توثيق بانتظارك',
                 '${fmtNum(market['kycPending'])} طلب توثيق هوية بحاجة لمراجعة.', 'kyc'),
@@ -271,6 +274,8 @@ String auditLabel(String action) => switch (action) {
       'coins.grant' => 'منح عملات',
       'coins.deduct' => 'خصم عملات',
       'app-config.update' => 'تعديل إعدادات التطبيق',
+      'country.update' => 'تعديل إعدادات دولة',
+      'country.design' => 'تعديل تصميم دولة',
       'appearance.update' => 'تعديل المظهر',
       'content.update' => 'تعديل المحتوى',
       'notifications.send' => 'إرسال إشعار',

@@ -19,19 +19,23 @@ class MenuRow extends StatelessWidget {
   const MenuRow(this.icon, this.title, this.onTap,
       {super.key, this.subtitle, this.color, this.ltrSubtitle = false, this.danger = false});
 
+  static TextStyle _style(TextStyle? base, double size, String key, Color? color) => TextStyle(fontSize: base?.fontSize ?? size).fine(key, color);
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final theme = ListTileTheme.of(context);
+    final sub = _style(theme.subtitleTextStyle, 14, 'rowSub', context.tint('rowSubColor'));
     return ListTile(
-      minVerticalPadding: 12,
+      minVerticalPadding: fine('rowPad'),
       leading: SettingIcon(icon, color: danger ? p.danger : color),
-      title: Text(title, style: danger ? TextStyle(color: p.danger) : null),
+      title: Text(title, style: _style(theme.titleTextStyle, 16, 'rowTitle', danger ? p.danger : context.tint('rowTitleColor'))),
       subtitle: subtitle == null || subtitle!.isEmpty
           ? null
           : ltrSubtitle
-              ? RawText(subtitle!, textDirection: TextDirection.ltr, textAlign: TextAlign.end)
-              : Text(subtitle!),
-      trailing: danger ? null : const Icon(Icons.chevron_left_rounded),
+              ? RawText(subtitle!, style: sub, textDirection: TextDirection.ltr, textAlign: TextAlign.end)
+              : Text(subtitle!, style: sub),
+      trailing: danger || !fineOn('rowArrow') ? null : const Icon(Icons.chevron_left_rounded),
       onTap: onTap,
     );
   }

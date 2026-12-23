@@ -67,7 +67,6 @@ const List<ControlItem> controlItems = [
   ControlItem('details.sections', 'description', 'الوصف', locked: false),
   ControlItem('details.sections', 'attributes', 'المواصفات', locked: false),
   ControlItem('details.sections', 'transport', 'عروض النقل', locked: false),
-  ControlItem('details.sections', 'owner', 'إدارة إعلانك (لصاحب الإعلان)', locked: true),
   ControlItem('details.sections', 'post', 'التفاعلات والتعليقات', locked: false),
   ControlItem('details.actions', 'request', 'طلب الشراء أو الحجز أو دخول المزاد', locked: true),
   ControlItem('details.actions', 'chat', 'مراسلة البائع', locked: false),

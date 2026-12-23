@@ -379,20 +379,21 @@ class PickChip extends StatelessWidget {
 class EvenGrid extends StatelessWidget {
   final int columns;
   final List<Widget> children;
-  const EvenGrid({super.key, required this.columns, required this.children});
+  final double gap;
+  const EvenGrid({super.key, required this.columns, required this.children, this.gap = 8});
 
   @override
   Widget build(BuildContext context) => Column(
         children: [
           for (var i = 0; i < children.length; i += columns)
             Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
               child: IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var c = 0; c < columns; c++) ...[
-                      if (c > 0) const SizedBox(width: 8),
+                      if (c > 0) SizedBox(width: gap),
                       Expanded(child: i + c < children.length ? children[i + c] : const SizedBox.shrink()),
                     ],
                   ],

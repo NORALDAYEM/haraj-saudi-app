@@ -19,7 +19,7 @@ function id(prefix) {
 
 function registerMarketplaceRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, kycSecret, control } = deps;
-  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions, hasPerm } = adminApi;
+  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions, hasPerm, moderatorOf, scopeOf, inScope, countries } = adminApi;
 
   store.listings = store.listings && typeof store.listings === 'object' ? store.listings : {};
   store.bids = store.bids && typeof store.bids === 'object' ? store.bids : {};
@@ -165,19 +165,20 @@ function registerMarketplaceRoutes(app, deps) {
     // المستخدم المسجل يرى إعلانات دولته فقط مهما طلب، والمشرف يرى كل الدول (أو الدولة التي يختارها).
     const qc = str(req.query.country, 2).toUpperCase();
     const isMod = viewer && moderatorPermissions(viewer).length > 0;
-    const country = viewer && !isMod
-      ? String(viewer.country || 'SA').toUpperCase()
-      : /^[A-Z]{2}$/.test(qc) && !(isMod && req.query.allCountries === '1')
-        ? qc
-        : isMod
-          ? ''
-          : 'SA';
+    const asked = /^[A-Z]{2}$/.test(qc) && !(isMod && req.query.allCountries === '1') ? qc : '';
+    const modScope = isMod ? scopeOf(moderatorOf(viewer)) : null;
+    // null = كل الدول. وللإدارة أن توسّع ما تراه كل دولة من «التحكم حسب الدولة».
+    const visible = isMod ? (asked ? new Set([asked]) : modScope) : countries.visible(viewer ? viewer.country || 'SA' : asked || 'SA');
+    const viewerCountry = viewer ? viewer.country || 'SA' : asked || 'SA';
+    const auctionsOff = cfg.enableAuctions === false || (!isMod && countries.off(viewerCountry, 'auctions'));
+    const rentalsOff = cfg.enableRentals === false || (!isMod && countries.off(viewerCountry, 'rentals'));
     const hidden = hiddenFor(store, viewerId);
 
     let list = Object.values(store.listings).filter((l) => {
       if (mine) return viewerId && l.userId === viewerId && l.status !== 'deleted';
       if (hidden.has(l.userId)) return false;
-      if (country && listingCountry(l) !== country) return false;
+      if (!isMod && countries.blocked(listingCountry(l))) return false;
+      if (visible && !visible.has(listingCountry(l))) return false;
       if (!isLive(l)) return false;
       if (store.users[l.userId] && store.users[l.userId].banned) return false;
       if (seller && l.userId !== seller) return false;
@@ -185,8 +186,8 @@ function registerMarketplaceRoutes(app, deps) {
       if (category && category !== 'all' && l.categoryId !== category) return false;
       if (region && l.region !== region) return false;
       if (type === 'auction' && !l.isAuction) return false;
-      if (l.isAuction && cfg.enableAuctions === false) return false;
-      if (l.isRental && cfg.enableRentals === false) return false;
+      if (l.isAuction && auctionsOff) return false;
+      if (l.isRental && rentalsOff) return false;
       if (q && !`${l.title} ${l.description} ${Object.values(l.attributes || {}).filter((v) => typeof v !== 'boolean').join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -1042,7 +1043,7 @@ function registerMarketplaceRoutes(app, deps) {
     const docs = hasPerm(req.admin, 'kyc.documents');
     const status = str(req.query.status, 16) || 'pending';
     const list = Object.values(store.kyc)
-      .filter((k) => status === 'all' || k.status === status)
+      .filter((k) => (status === 'all' || k.status === status) && inScope(req.admin, k.userId))
       .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))
       .slice(0, 500)
       .map((k) => {
@@ -1095,6 +1096,7 @@ function registerMarketplaceRoutes(app, deps) {
     const q = str(req.query.q, 80).toLowerCase();
     const list = Object.values(store.listings)
       .filter((l) => (status === 'all' ? l.status !== 'deleted' : l.status === status))
+      .filter((l) => !scopeOf(req.admin) || scopeOf(req.admin).has(listingCountry(l)))
       .filter((l) => !q || `${l.title} ${l.sellerName} ${l.id}`.toLowerCase().includes(q))
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
       .slice(0, 500)

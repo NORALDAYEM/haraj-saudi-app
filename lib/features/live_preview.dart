@@ -2,8 +2,14 @@ import 'package:flutter/material.dart' hide Icon;
 import 'package:haraj_admin/live_preview.dart' show LivePreview;
 
 import '../auth/phone_auth_pages.dart' show LoginPage;
-import '../core/ui_text.dart' show Icon, UiTextScope;
+import '../core/ui_text.dart' show FineLook, Icon, UiTextScope;
 import '../main.dart';
+import 'chats_page.dart' show ChatThreadPage;
+import 'jobs_page.dart' show JobsPage;
+import 'notice_panel.dart';
+import 'notifications_page.dart' show NotificationsPage;
+import 'requests_pages.dart' show MyListingsPage;
+import 'support_hub_page.dart' show SupportHubPage;
 import 'ui_kit.dart' show AppBackground, applyGlass;
 
 /// يجعل «المعاينة» في صفحات الإدارة تعرض واجهات هذا التطبيق نفسها.
@@ -19,6 +25,7 @@ class _PreviewState extends HarajState {
     isLoggedIn = true;
     isGuest = false;
     userName = 'اسم المستخدم';
+    sessionToken = 'preview';
     goldCoins = 0;
     if (paypalBackendUrl.isEmpty) paypalBackendUrl = 'https://preview.invalid';
   }
@@ -26,9 +33,50 @@ class _PreviewState extends HarajState {
   @override
   ApiClient get api => const _PreviewApi();
 
+  // عيّنات للشكل فقط: المعاينة بلا اتصال، ولا تظهر في التطبيق نفسه.
+  static final _now = DateTime.now();
+  @override
+  Future<void> fetchNotifications({bool silent = true}) async {}
+  @override
+  Future<void> fetchChats({bool silent = true}) async {}
+  @override
+  Future<List<ChatMessage>> fetchMessages(String threadId) async => [
+        ChatMessage(id: '1', text: 'السلام عليكم، هل السلعة متوفرة؟', at: _now.subtract(const Duration(minutes: 9)), mine: false),
+        ChatMessage(id: '2', text: 'وعليكم السلام، نعم متوفرة', at: _now.subtract(const Duration(minutes: 7)), mine: true, read: true),
+        ChatMessage(id: '3', text: '👍', at: _now.subtract(const Duration(minutes: 5)), mine: false),
+        ChatMessage(id: '4', text: 'متى يناسبك المعاينة؟', at: _now.subtract(const Duration(minutes: 2)), mine: true),
+      ];
+
+  void _samples() {
+    notifications
+      ..clear()
+      ..addAll([
+        for (final (i, (kind, title, body)) in const [
+          ('chat', 'رسالة جديدة', 'هل السعر قابل للتفاوض؟'),
+          ('auction', 'مزايدة جديدة على إعلانك', 'أعلى مزايدة الآن 1,250 ر.س'),
+          ('friend', 'سالم يريد صداقتك', ''),
+          ('wallet', 'أُضيفت عملات إلى رصيدك', 'تجدها في محفظتك'),
+        ].indexed)
+          AppNotification(id: 'p$i', title: title, body: body, kind: kind, ref: '', at: _now.subtract(Duration(minutes: 4 + i * 37))),
+      ]);
+    chats
+      ..clear()
+      ..addAll([
+        for (final (i, (name, title, text)) in const [
+          ('بائع تجريبي', 'إعلان تجريبي', 'متى يناسبك المعاينة؟'),
+          ('مشترٍ تجريبي', 'إعلان آخر', 'تمام، شكراً لك'),
+          ('صديق تجريبي', '', '👍'),
+        ].indexed)
+          ChatThread(
+              id: 't$i', listingId: 'x$i', listingTitle: title, imageUrl: '', otherName: name, iAmSeller: i == 1, lastText: text,
+              lastMine: i == 0, lastRead: true, updatedAt: _now.subtract(Duration(minutes: 3 + i * 50)), unread: i == 1 ? 2 : 0, otherOnline: i == 0, direct: i == 2),
+      ]);
+  }
+
   void show(Map<String, dynamic> config, String focus) {
     previewFocus = focus;
     applyRemoteConfig(config, notify: false);
+    if (chats.isEmpty) _samples();
     listings
       ..clear()
       ..addAll([
@@ -76,7 +124,44 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
   final _nav = GlobalKey<NavigatorState>();
 
   /// الشاشة التي يظهر فيها أثر الخانة.
-  static String _screen(String focus) => focus == 'login' ? 'login' : (focus.startsWith('profile') ? 'profile' : 'home');
+  static String _screen(String focus) => switch (focus) {
+        'login' || 'auctions' || 'add' || 'chats' || 'thread' || 'details' || 'bell' || 'notices' || 'jobs' || 'support' || 'requests' => focus,
+        'chat' => 'thread',
+        _ => focus.startsWith('profile') ? 'profile' : 'home',
+      };
+  static const _tabs = {'auctions', 'add', 'chats', 'profile'};
+  static String _tab(String screen) => _tabs.contains(screen) ? screen : 'home';
+
+  /// صفحة فوق الشريط السفلي، أو null لما هو تبويب.
+  Widget Function()? _page(String screen) => switch (screen) {
+        'thread' => () => ChatThreadPage(_st, threadId: 't0', title: 'بائع تجريبي'),
+        'details' when _st.listings.isNotEmpty => () => ListingDetailPage(_st, _st.listings.first),
+        'notices' => () => NotificationsPage(_st),
+        'jobs' => () => JobsPage(_st),
+        'support' => () => SupportHubPage(_st),
+        'requests' => () => MyListingsPage(_st),
+        _ => null,
+      };
+
+  void _show(String screen) {
+    final nav = _nav.currentState;
+    if (nav == null) return;
+    nav.popUntil((r) => r.isFirst);
+    if (screen == 'login') return;
+    _st.openTab(_tab(screen));
+    if (_page(screen) case final page?) nav.push(stateRoute(_st, page));
+    if (screen == 'bell') showNoticePanel(nav.overlay!.context, _st);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final first = _screen(widget.focus);
+    if (first == 'login' || first == 'home' || _tabs.contains(first)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _show(first);
+    });
+  }
 
   @override
   void didUpdateWidget(LiveAppPreview old) {
@@ -87,9 +172,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _st.show(widget.config, widget.focus);
-      if (from == to) return;
-      _nav.currentState?.popUntil((r) => r.isFirst);
-      if (to != 'login') _st.openTab(to);
+      if (from != to) _show(to);
     });
   }
 
@@ -127,6 +210,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
                 texts: _st.control.texts,
                 looks: _st.control.looks,
                 icons: Icon.custom,
+                fine: FineLook.current,
                 child: Theme(
                   data: applyGlass(_st.buildTheme(preset, dark ? Brightness.dark : Brightness.light), _st),
                   child: Directionality(
@@ -142,7 +226,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
                                 listenable: _st,
                                 builder: (_, __) => _screen(widget.focus) == 'login'
                                     ? LoginPage(_st)
-                                    : MainShell(_st, initialTab: _screen(widget.focus)),
+                                    : MainShell(_st, initialTab: _tab(_screen(widget.focus))),
                               ),
                             ),
                           ),

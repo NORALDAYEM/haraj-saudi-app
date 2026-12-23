@@ -139,7 +139,7 @@ const SCHEMA = [
       f('dialogRadius', 'number', 'استدارة النوافذ المنبثقة', { min: 0, max: 40, step: 1, unit: 'px', preview: 'app' }),
       f('sheetRadius', 'number', 'استدارة القوائم السفلية', { min: 0, max: 40, step: 1, unit: 'px', preview: 'app' }),
       f('boxMotion', 'select', 'حركة المربعات عند اللمس أو مرور المؤشر', {
-        options: { none: 'ثابتة', press: 'تنضغط عند اللمس', lift: 'ترتفع مع ظل عند اللمس أو المرور' },
+        options: { none: 'ثابتة', press: 'تنضغط عند اللمس', lift: 'ترتفع مع ظل عند اللمس أو المرور', '3d': 'بارزة ثلاثية الأبعاد تدخل للداخل عند اللمس' },
         preview: 'cards',
         help: 'تشمل بطاقات الإعلانات والوظائف ومربعات الأقسام والملف الشخصي.',
       }),
@@ -238,6 +238,52 @@ const SCHEMA = [
     ],
   },
 ];
+
+// ── الخانات الدقيقة (fine.*): معرّفة في تطبيق المستخدمين ويولّد ملفها scripts/build_control_catalog.js ──
+const FINE = require('./fine_look.json');
+const FINE_TYPE = { n: 'number', p: 'percent', c: 'color', b: 'bool', s: 'select' };
+const FINE_GROUPS = [
+  { id: 'buttons', title: 'الأزرار والتأثيرات', icon: 'smart_button' },
+  { id: 'chats', title: 'الرسائل والمحادثة', icon: 'forum' },
+  { id: 'bell', title: 'نافذة الجرس', icon: 'notifications' },
+  { id: 'details', title: 'صفحة الإعلان', icon: 'article' },
+  { id: 'pages', title: 'كل شاشة على حدة', icon: 'devices' },
+];
+const FINE_HELP = {
+  navReturn: 'يعمل مع «إخفاء الشريط السفلي أثناء التمرير». 0 = لا يعود إلا عند التمرير لأعلى.',
+  navStay: 'تُحسب من لحظة عودته بعد رفع الإصبع. 0 = يبقى ظاهراً حتى التمرير التالي.',
+  btnHaptic: 'يعمل في الجوالات التي تدعم الاهتزاز.',
+};
+const fineField = (key, type, label, section, preview, extra) =>
+  f(`fine.${key}`, FINE_TYPE[type], label, { section, preview, ...(type === 'c' ? { allowEmpty: true, help: 'فارغ = اللون المعتاد.' } : {}), ...(type === 'n' ? { unit: key === 'btnSpeed' ? '' : key.startsWith('nav') ? 'ثانية' : 'px' } : {}), ...(FINE_HELP[key] ? { help: FINE_HELP[key] } : {}), ...extra });
+for (const g of FINE_GROUPS) SCHEMA.push({ ...g, fields: [] });
+for (const { key, type, label, group, section, preview, def, min, max, step, options } of FINE.items) {
+  const g = SCHEMA.find((x) => x.id === group);
+  g.fields.push(fineField(key, type, label, section, preview, { default: options ? Object.keys(options)[0] : def, ...(options ? { options } : {}), ...(min === undefined ? {} : { min, max, step }) }));
+}
+for (const { id, label, preview } of FINE.pages) {
+  const scale = { default: 1, min: 0.7, max: 1.6, step: 0.01 };
+  const tint = { help: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.' };
+  SCHEMA.find((x) => x.id === 'pages').fields.push(
+    fineField(`pg_${id}_text`, 'p', `${label}: حجم الكتابة`, label, preview, scale),
+    fineField(`pg_${id}_icons`, 'p', `${label}: حجم الرموز`, label, preview, scale),
+    fineField(`pg_${id}_bg`, 'c', `${label}: لون الخلفية`, label, preview, tint),
+    fineField(`pg_${id}_card`, 'c', `${label}: لون البطاقات`, label, preview, tint),
+  );
+}
+
+// صلاحية كل مجموعة في الاستوديو: من يملك واحدة لا يرى غيرها ولا يحفظه.
+const GROUP_PERMS = {
+  brand: 'appearance.edit', colors: 'appearance.edit', surfaces: 'appearance.edit', shape: 'appearance.edit', boxes: 'appearance.buttons', buttons: 'appearance.buttons',
+  typography: 'appearance.fonts', icons: 'appearance.icons', home: 'appearance.home', nav: 'appearance.home', listingCards: 'appearance.listings',
+  details: 'appearance.listings', profile: 'appearance.profile', chats: 'appearance.chats', bell: 'appearance.chats', pages: 'appearance.pages', login: 'appearance.login',
+};
+const STUDIO_PERMS = [...new Set(Object.values(GROUP_PERMS))];
+const PERM_BY_KEY = Object.fromEntries(SCHEMA.flatMap((g) => g.fields.map((x) => [x.key, GROUP_PERMS[g.id]])));
+/** ما تغيّر فعلاً بين مظهرين، ولا يملك [can] صلاحيته. */
+function deniedField(before, after, can) {
+  return FIELDS.find((x) => !can(PERM_BY_KEY[x.key]) && JSON.stringify(getPath(before, x.key) ?? null) !== JSON.stringify(getPath(after, x.key) ?? null)) || null;
+}
 
 const FIELDS = SCHEMA.flatMap((g) => g.fields);
 const FIELD_BY_KEY = Object.fromEntries(FIELDS.map((x) => [x.key, x]));
@@ -367,6 +413,8 @@ function applyPatch(current, body, mediaOk = MEDIA_URL) {
       default:
         break;
     }
+    // الدقيقة المساوية لأساسها لا تُحفظ، فيبقى ما يصل للتطبيق صغيراً.
+    if (field.key.startsWith('fine.') && getPath(next, field.key) === field.default) setPath(next, field.key, undefined);
   }
   return { value: next };
 }
@@ -378,7 +426,7 @@ function setPresets(get) {
 
 /** إعادة خانات محددة (أو الكل) إلى القيم الأساسية. */
 function resetKeys(current, defaults, keys) {
-  if (!Array.isArray(keys) || !keys.length) return JSON.parse(JSON.stringify(defaults));
+  if (!Array.isArray(keys)) return JSON.parse(JSON.stringify(defaults));
   const next = JSON.parse(JSON.stringify(current || {}));
   for (const key of keys) {
     if (!FIELD_BY_KEY[key]) continue;
@@ -419,9 +467,9 @@ function sectionOf(groupId, key) {
 function schemaWithDefaults(defaults) {
   return SCHEMA.map((g) => ({
     ...g,
-    sections: (SECTIONS[g.id] || []).map(([title]) => title),
-    fields: g.fields.map((x) => ({ ...x, section: sectionOf(g.id, x.key), default: getPath(defaults, x.key) ?? null })),
+    sections: [...new Set([...(SECTIONS[g.id] || []).map(([title]) => title), ...g.fields.map((x) => x.section).filter(Boolean)])],
+    fields: g.fields.map((x) => ({ ...x, section: x.section || sectionOf(g.id, x.key), default: x.default ?? getPath(defaults, x.key) ?? null })),
   }));
 }
 
-module.exports = { setPresets, SCHEMA, FIELDS, SURFACES, COLOR_OVERRIDES, FONTS, TEXT_ROLES, applyPatch, resetKeys, schemaWithDefaults, validSurface };
+module.exports = { STUDIO_PERMS, GROUP_PERMS, PERM_BY_KEY, deniedField, setPresets, SCHEMA, FIELDS, SURFACES, COLOR_OVERRIDES, FONTS, TEXT_ROLES, applyPatch, resetKeys, schemaWithDefaults, validSurface };

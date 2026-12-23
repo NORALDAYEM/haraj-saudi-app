@@ -17,6 +17,8 @@ import 'package:haraj_saudi_app/features/promote.dart';
 import 'package:haraj_saudi_app/features/share_qr.dart';
 import 'package:haraj_saudi_app/features/ui_kit.dart';
 import 'package:haraj_saudi_app/features/user_profile_page.dart';
+import 'package:haraj_saudi_app/core/fine_look.dart';
+import 'package:haraj_saudi_app/features/privacy_page.dart';
 import 'package:haraj_saudi_app/main.dart';
 
 import 'uib_harness.dart';
@@ -402,6 +404,28 @@ void main() {
     'chats': ((st) => ChatsPage(st), null, 760),
     'friends': ((st) => ChatsPage(st), (t) => tapText(t, 'الأصدقاء'), 1100),
     'chats_guest': ((_) => ChatsPage(HarajState()), null, 760),
+    'thread_emoji': ((st) => ChatThreadPage(st, threadId: 'c0', listing: item, title: longName), (t) => t.tap(find.byTooltip('وجوه تعبيرية')), 1000),
+    'bell_panel': ((st) => MainShell(st), (t) => t.tap(find.byTooltip('الإشعارات').first), 900),
+    'buttons_3d': (
+      (st) {
+        FineLook.current = const {'btnFx': 'raised'};
+        addTearDown(() => FineLook.current = const {});
+        return Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(spacing: 20, children: [
+              FilledButton(onPressed: () {}, child: const Text('شحن العملات')),
+              ElevatedButton(onPressed: () {}, child: const Text('متابعة')),
+              OutlinedButton(onPressed: () {}, child: const Text('إلغاء')),
+              const FilledButton(onPressed: null, child: Text('غير متاح')),
+            ]),
+          ),
+        );
+      },
+      null,
+      500
+    ),
+    'country_blocked': ((st) => MainShell(st..countryBlocked = true..countryMessage = 'نعود إليكم قريباً بإذن الله'), null, 760),
     'thread': ((st) => ChatThreadPage(st, threadId: 'c0', listing: item, title: longName), null, 1000),
     'comments_post': (post, null, 1500),
     'reaction_details': (post, (t) => t.tap(find.byType(ReactionSummary).first), 900),
@@ -541,6 +565,73 @@ void main() {
     await tapText(t, 'ليس الآن');
     await settle(t);
     expect(FakeServer.calls.where((c) => !c.startsWith('GET')), isEmpty);
+    await close(t, st);
+  });
+
+  testWidgets('المحادثة: الوجه يُدرج في الرسالة، والترس يفتح الخصوصية', (t) async {
+    final st = state();
+    await open(t, st, ChatThreadPage(st, threadId: 'c0', listing: item, title: longName));
+    await t.tap(find.byTooltip('وجوه تعبيرية'));
+    await settle(t);
+    await t.tap(find.text('😀').first);
+    await settle(t);
+    expect(t.widget<TextField>(find.byType(TextField).last).controller!.text, contains('😀'));
+    await t.tap(find.byTooltip('مسح'));
+    await settle(t);
+    expect(t.widget<TextField>(find.byType(TextField).last).controller!.text, isEmpty);
+    await close(t, st);
+
+    final other = state();
+    await open(t, other, ChatsPage(other));
+    final gear = find.byTooltip('خصوصية الرسائل والملف');
+    // أعلى اليمين في واجهة من اليمين لليسار.
+    expect(t.getCenter(gear).dx, greaterThan(206));
+    await t.tap(gear);
+    await settle(t);
+    expect(find.byType(PrivacyPage), findsOneWidget);
+    await close(t, other);
+  });
+
+  testWidgets('الشريط السفلي: يختفي عند النزول، ويعود بعد رفع الإصبع بالمدة المحددة ثم يختفي', (t) async {
+    FineLook.current = const {'navReturn': 2.0, 'navStay': 3.0};
+    addTearDown(() => FineLook.current = const {});
+    final st = state()..typography = const TypographySpec(navHideOnScroll: true);
+    await open(t, st, MainShell(st));
+    t.view.physicalSize = const Size(412, 700);
+    await settle(t);
+    final nav = find.text('الرسائل');
+    expect(nav, findsWidgets);
+    final shown = nav.evaluate().length;
+    final g = await t.startGesture(const Offset(200, 500));
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(0, -40));
+      await t.pump(const Duration(milliseconds: 40));
+    }
+    await t.pump(const Duration(milliseconds: 300));
+    expect(nav.evaluate().length, lessThan(shown));
+    await t.pump(const Duration(seconds: 5));
+    expect(nav.evaluate().length, lessThan(shown), reason: 'الإصبع ما زال على الشاشة');
+    await g.up();
+    await t.pump(const Duration(milliseconds: 1500));
+    expect(nav.evaluate().length, lessThan(shown));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(nav.evaluate().length, shown);
+    await t.pump(const Duration(seconds: 3));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(nav.evaluate().length, lessThan(shown));
+    await close(t, st);
+  });
+
+  testWidgets('إعدادات الدولة من الخادم توقف التطبيق المحظور وتعيده', (t) async {
+    final st = state();
+    st.applyRemoteConfig({'country': {'iso': 'SA', 'blocked': true, 'message': 'نعود قريباً'}});
+    await open(t, st, MainShell(st));
+    expect(find.text('نعود قريباً'), findsOneWidget);
+    expect(find.text('تسجيل الخروج'), findsOneWidget);
+    st.applyRemoteConfig({'country': {'iso': 'SA', 'blocked': false, 'message': ''}});
+    await open(t, st, MainShell(st));
+    expect(find.text('التطبيق غير متاح في دولتك'), findsNothing);
     await close(t, st);
   });
 

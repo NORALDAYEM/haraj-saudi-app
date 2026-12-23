@@ -171,7 +171,7 @@ class _StatusScreen extends StatelessWidget {
               const SizedBox(height: 20),
               OutlinedButton.icon(onPressed: onRefresh, icon: const Icon(Icons.refresh_rounded), label: const Text('تحديث الحالة')),
               TextButton(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupportChatPage(st))),
+                onPressed: () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
                 child: const Text('تواصل مع الدعم الفني'),
               ),
             ],
@@ -533,7 +533,7 @@ class _JobsTab extends StatelessWidget {
   Future<void> _accept(BuildContext context, Map<String, dynamic> j) async {
     if (st.goldCoins < ps.acceptFee) {
       showAppSnack(context, 'اشحن محفظتك أولاً: عمولة القبول ${ps.acceptFee} عملة', error: true);
-      Navigator.push(context, MaterialPageRoute(builder: (_) => CoinStorePage(st)));
+      Navigator.push(context, stateRoute(st, () => CoinStorePage(st)));
       return;
     }
     await _guarded(context, ps, '${j['id']}', () async {
@@ -748,6 +748,15 @@ class _JobCard extends StatelessWidget {
     final schedule = ShippingSchedule.values.where((s) => s.name == job['schedule']).firstOrNull?.label;
     final helpers = (job['helpers'] as num?)?.toInt() ?? 0;
     final phone = '${job['customerPhone'] ?? ''}';
+    // من يسأله السائق عن رمز الخطوة القادمة.
+    final holders = job['codeWith'];
+    final codeHint = holders is! Map
+        ? null
+        : switch (job['status']) {
+            'assigned' => holders['pickup'] == 'seller' ? 'رمز الاستلام عند البائع' : null,
+            'onTheWay' => holders['delivery'] == 'recipient' ? 'رمز التسليم عند المستلم' : null,
+            _ => null,
+          };
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -760,7 +769,7 @@ class _JobCard extends StatelessWidget {
               if (job['offeredToMe'] == true) TagChip('معروض عليك الآن لأنك الأقرب', icon: Icons.bolt_rounded, color: p.success),
               TagChip(serviceLabel(service), icon: serviceIcon(service)),
               if (job['fromMeKm'] != null) TagChip('يبعد ${job['fromMeKm']} كم', icon: Icons.near_me_rounded, color: p.gold),
-              if (job['needsCode'] == true) const TagChip('التسليم بكود وصور', icon: Icons.pin_rounded),
+              if (job['needsCode'] == true) TagChip(job['needsPhotos'] == false ? 'برمز من الراكب' : 'التسليم برمز وصور', icon: Icons.pin_rounded),
             ]),
             const SizedBox(height: 8),
             _JobRoute(job, navigate: true),
@@ -795,6 +804,7 @@ class _JobCard extends StatelessWidget {
               const SizedBox(height: 8),
               NetPhotosRow(title: 'صور الحمولة', urls: urls('photos')),
             ],
+            if (codeHint != null) IconLine(Icons.pin_rounded, codeHint, style: context.txSub),
             const SizedBox(height: 12),
             footer,
           ],
@@ -809,7 +819,7 @@ class _MyTripsTab extends StatelessWidget {
   final PartnerState ps;
   const _MyTripsTab({required this.st, required this.ps});
 
-  /// تغيير حالة الرحلة. الطرد يتطلب كود الاستلام/التسليم وصور قبل وبعد التوصيل.
+  /// تغيير حالة الرحلة. لا تتقدم إلا برمز صاحب الخطوة، ومعه صور قبل وبعد التوصيل لغير المشاوير.
   Future<void> _advance(BuildContext context, Map<String, dynamic> j, String next) async {
     final id = j['id'].toString();
     final pickedUp = next == 'onTheWay';
@@ -818,6 +828,7 @@ class _MyTripsTab extends StatelessWidget {
         context,
         st,
         pickup: pickedUp,
+        ride: j['needsPhotos'] == false,
         onSubmit: (proof) => ps.setJobStatus(id, next, code: proof.code, photos: proof.photos),
       );
       if (ok && context.mounted) showAppSnack(context, pickedUp ? 'تم تأكيد الاستلام ✅' : 'تم التوصيل ✅');
@@ -854,20 +865,21 @@ class _MyTripsTab extends StatelessWidget {
   Widget _footer(BuildContext context, Map<String, dynamic> j) {
     final p = context.palette;
     final code = j['needsCode'] == true;
+    final ride = j['needsPhotos'] == false;
     final busy = ps.busy('${j['id']}');
     return switch (j['status']) {
       'assigned' => BusyButton(
           busy: busy,
           onPressed: () => _advance(context, j, 'onTheWay'),
           icon: code ? Icons.pin_rounded : Icons.local_shipping_rounded,
-          label: code ? 'استلام الطلبية بالكود' : 'استلمت العميل — في الطريق',
+          label: code ? (ride ? 'ابدأ المشوار برمز الراكب' : 'استلام الطلبية بالرمز') : 'استلمت العميل — في الطريق',
         ),
       'onTheWay' => BusyButton(
           busy: busy,
           color: p.success,
           onPressed: () => _advance(context, j, 'delivered'),
           icon: Icons.check_circle_rounded,
-          label: code ? 'تسليم الطلبية بالكود' : 'تم التوصيل',
+          label: code ? (ride ? 'أنهِ المشوار برمز الراكب' : 'تسليم الطلبية بالرمز') : 'تم التوصيل',
         ),
       'delivered' => InfoNote(Icons.check_circle_rounded, 'تم التوصيل • ${sarText(j['finalCost'] ?? j['estimatedCost'])}', color: p.success),
       _ => InfoNote(
@@ -916,7 +928,7 @@ class _WalletTab extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         BusyButton(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoinStorePage(st))),
+          onPressed: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
           icon: Icons.add_card_rounded,
           label: 'شحن المحفظة',
         ),
@@ -964,7 +976,7 @@ class _AccountTab extends StatelessWidget {
               ListTile(
                 leading: AppIcon(Icons.support_agent_rounded),
                 title: const Text('الدعم الفني'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupportChatPage(st))),
+                onTap: () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
               ),
               ListTile(
                 leading: AppIcon(Icons.shopping_bag_rounded),

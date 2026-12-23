@@ -219,6 +219,14 @@ Map<String, Object> routes() => {
       },
       '/api/requests/shipping/p/track': track('pending', service: 'ride'),
       '/api/requests/shipping/a/track': track('assigned'),
+      '/api/requests/shipping/h/track': {...track('assigned'), 'deliveryCode': '', 'pickupWith': 'me', 'deliveryWith': 'other'},
+      '/api/requests/shipping/r/track': {...track('onTheWay', service: 'ride'), 'pickupWith': 'me', 'deliveryWith': 'me'},
+      '/api/requests/incoming': {
+        'requests': [
+          for (final r in const [('pickup', 'assigned', '4821'), ('delivery', 'onTheWay', '9037')])
+            {'id': 'i${r.$1}', 'role': r.$1, 'status': r.$2, 'code': r.$3, 'service': 'transport', 'itemTitle': longTitle, 'senderName': longName, 'driverName': longName, 'driverPhone': '+966500000000', 'plate': 'أ ب ج 1234'}
+        ]
+      },
       '/api/requests/shipping/d/track': track('delivered'),
       '/api/requests/shipping/c/track': track('cancelled', service: 'ride'),
       '/api/requests/shipping/e/track': {'_status': 500, 'error': 'تعذر تحميل حالة الطلب.', 'code': 'X'},
@@ -414,13 +422,16 @@ void main() {
     'ride_chooser': ((st) => opener((c) => showRideChooser(c, st, transport: true)), open, 760),
     'map_picker': ((st) => MapPointPickerPage(st: st, initial: here, title: 'موقع الاستلام'), null, 760),
     'handover': ((st) => opener((c) => showHandoverSheet(c, st, pickup: false, onSubmit: (_) async {})), open, 760),
+    'handover_ride': ((st) => opener((c) => showHandoverSheet(c, st, pickup: true, ride: true, onSubmit: (_) async {})), open, 760),
+    'track_shared': ((st) => TrackShipmentPage(st, requestId: 'h', title: longTitle), null, 2600),
+    'track_ride': ((st) => TrackShipmentPage(st, requestId: 'r', title: longTitle), null, 2200),
     'track_pending': ((st) => TrackShipmentPage(st, requestId: 'p', title: longTitle), null, 1500),
     'track_assigned': ((st) => TrackShipmentPage(st, requestId: 'a', title: longTitle), null, 2600),
     'track_delivered': ((st) => TrackShipmentPage(st, requestId: 'd', title: longTitle), null, 2200),
     'track_cancelled': ((st) => TrackShipmentPage(st, requestId: 'c', title: longTitle), null, 1000),
     'track_error': ((st) => TrackShipmentPage(st, requestId: 'e', title: longTitle), null, 760),
     'purchases': (PurchaseRequestsPage.new, null, 760),
-    'shipping': (ShippingRequestsPage.new, null, 1900),
+    'shipping': (ShippingRequestsPage.new, null, 3300),
     'purchase_sheet': ((st) => opener((c) => showPurchaseRequestSheet(c, st, st.listings.first)), open, 1300),
     'my_listings_empty': (MyListingsPage.new, null, 760),
     'location_gate': ((st) => opener((c) => requireLocation(c, st, reason: longText)), open, 760),
@@ -488,6 +499,28 @@ void main() {
       expect(issues, isEmpty, reason: issues.join('\n'));
     }, timeout: const Timeout(Duration(minutes: 4)));
   }
+
+  testWidgets('طلبيات أنا طرف فيها: يظهر رمزي في صفحة الطلبات، والمشوار يكتمل بالرمز بلا صور', (tester) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final st = liveState();
+    HandoverProof? sent;
+    await tester.pumpWidget(MaterialApp(theme: st.buildTheme(ThemePreset.emerald, Brightness.light), home: ShippingRequestsPage(st)));
+    await settle(tester);
+    expect(find.text('4821'), findsOneWidget);
+    await tester.pumpWidget(MaterialApp(
+        theme: st.buildTheme(ThemePreset.emerald, Brightness.light),
+        home: opener((c) => showHandoverSheet(c, st, pickup: true, ride: true, onSubmit: (p) async => sent = p))));
+    await tester.tap(find.text('فتح'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), '٤٨٢١');
+    await settle(tester);
+    await tester.tap(find.text('بدء المشوار').last);
+    await settle(tester);
+    expect(sent?.code, '4821');
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('تعديل الوظيفة: ضغطتان ترسلان طلباً واحداً، والفشل لا يغلق الصفحة', (tester) async {
     tester.view.physicalSize = const Size(412, 2600);

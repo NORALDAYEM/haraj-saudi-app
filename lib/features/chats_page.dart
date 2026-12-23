@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' show Random;
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+
 import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -9,7 +11,9 @@ import '../core/push.dart';
 import '../main.dart';
 import 'chat_media.dart';
 import 'experience/experience.dart' show PermissionsFlow;
+import 'emoji_panel.dart';
 import 'location_gate.dart';
+import 'privacy_page.dart';
 import 'promote.dart';
 import 'requests_pages.dart';
 import 'shared/uib_widgets.dart';
@@ -108,7 +112,7 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
           : ListView.separated(
               padding: const EdgeInsets.symmetric(vertical: 4),
               itemCount: items.length,
-              separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
+              separatorBuilder: (_, __) => fineOn('chatDivider') ? Divider(height: 1, indent: fine('chatPhoto') + 28) : const SizedBox.shrink(),
               itemBuilder: (_, i) => _ThreadRow(
                 items[i],
                 onTap: () => Navigator.push(
@@ -143,14 +147,28 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
         ),
       );
     }
-    final ongoing = st.chats.where((c) => c.isOngoing).toList();
-    final old = st.chats.where((c) => !c.isOngoing).toList();
     final unread = st.chats.fold<int>(0, (s, c) => s + c.unread);
     final p = context.palette;
+    // مفتوحة من إشعار: زر الرجوع يبقى بجوار الترس.
+    final canPop = Navigator.canPop(context);
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leadingWidth: canPop ? 100 : 56,
+          leading: Row(
+            children: [
+              if (canPop) const Expanded(child: BackButton()),
+              Expanded(
+                child: IconButton(
+                  tooltip: 'خصوصية الرسائل والملف',
+                  icon: const Icon(Icons.settings_rounded),
+                  onPressed: () => Navigator.push(context, stateRoute(st, () => PrivacyPage(st))),
+                ),
+              ),
+            ],
+          ),
           title: const Text('الرسائل'),
           actions: [
             // إظهار/إخفاء حالة الاتصال (النقطة الخضراء) عن الآخرين.
@@ -182,12 +200,7 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
         ),
         body: TabBarView(
           children: [
-            _MessagesTab(
-              ongoing: (empty) => _list(context, ongoing, empty),
-              old: (empty) => _list(context, old, empty),
-              ongoingCount: ongoing.length,
-              oldCount: old.length,
-            ),
+            _MessagesTab(chats: st.chats, list: (items, empty) => _list(context, items, empty)),
             FriendsTab(st),
           ],
         ),
@@ -215,7 +228,7 @@ class _ThreadRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: fine('chatRowPad')),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -224,18 +237,18 @@ class _ThreadRow extends StatelessWidget {
               children: [
                 // المحادثة الخاصة: صورة الصديق، ومحادثة الإعلان: صورة الإعلان.
                 if (c.direct)
-                  AppAvatar(source: c.otherAvatar, name: c.otherName, radius: 28)
+                  AppAvatar(source: c.otherAvatar, name: c.otherName, radius: fine('chatPhoto') / 2)
                 else
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(fine('chatPhotoRadius')),
                     child: NetworkPhoto(
                       url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
-                      width: 56,
-                      height: 56,
+                      width: fine('chatPhoto'),
+                      height: fine('chatPhoto'),
                     ),
                   ),
                 if (c.otherOnline) const PositionedDirectional(top: -2, start: -2, child: OnlineDot(size: 14)),
-                PositionedDirectional(
+                if (fineOn('chatRoleShow')) PositionedDirectional(
                   bottom: -4,
                   end: -4,
                   child: Container(
@@ -260,13 +273,13 @@ class _ThreadRow extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: RawText(c.otherName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                        child: RawText(c.otherName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong.fine('chatName', context.tint('chatNameColor'))),
                       ),
                       const SizedBox(width: 8),
-                      Text(_clock(c.updatedAt), style: context.txTiny.copyWith(color: fresh ? p.primary : p.muted)),
+                      Text(_clock(c.updatedAt), style: context.txTiny.fine('chatTime', fresh ? p.primary : p.muted)),
                     ],
                   ),
-                  RawText(
+                  if (fineOn('chatSubShow') && !c.direct) RawText(
                     status == null ? c.listingTitle : '${c.listingTitle} • $status',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -280,10 +293,10 @@ class _ThreadRow extends StatelessWidget {
                           '${c.lastMine ? 'أنت: ' : ''}${c.lastText}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: context.txBody.copyWith(color: fresh ? p.ink : p.muted),
+                          style: context.txBody.fine('chatLast', fresh ? p.ink : p.muted),
                         ),
                       ),
-                      if (fresh) ...[const SizedBox(width: 8), TagChip('${c.unread}', solid: true)],
+                      if (fresh) ...[const SizedBox(width: 8), TagChip('${c.unread}', solid: true, color: fineColor('chatUnread'))],
                     ],
                   ),
                 ],
@@ -321,6 +334,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   final VoiceRecorder _voice = VoiceRecorder();
   Timer? _recTick;
   bool _recording = false;
+  bool _emoji = false;
+  final _focus = FocusNode();
 
   @override
   void initState() {
@@ -338,6 +353,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     _recTick?.cancel();
     _voice.dispose();
     textCtrl.dispose();
+    _focus.dispose();
     scrollCtrl.dispose();
     super.dispose();
   }
@@ -615,18 +631,27 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                     controller: scrollCtrl,
                     padding: const EdgeInsets.all(12),
                     itemCount: shown.length,
-                    itemBuilder: (_, i) => _MessageBubble(
-                      shown[i],
-                      onListing: (id) => openListingById(context, st, id),
-                      onRetry: shown[i].state == SendState.failed ? () => _failedTap(shown[i]) : null,
-                    ),
+                    itemBuilder: (_, i) {
+                      final bubble = _MessageBubble(
+                        shown[i],
+                        onListing: (id) => openListingById(context, st, id),
+                        onRetry: shown[i].state == SendState.failed ? () => _failedTap(shown[i]) : null,
+                      );
+                      if (i > 0 && DateUtils.isSameDay(shown[i - 1].at, shown[i].at)) return bubble;
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_DayMark(shown[i].at), bubble]);
+                    },
                   ),
           ),
           SafeArea(
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-              child: _recording ? _recordingBar(p) : _composer(p),
+              child: _recording
+                  ? _recordingBar(p)
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      _composer(p),
+                      if (_emoji) EmojiPanel(controller: textCtrl, maxLength: setting('chat.textMax', 1000)),
+                    ]),
             ),
           ),
         ],
@@ -698,11 +723,17 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     );
   }
 
+  void _toggleEmoji() {
+    setState(() => _emoji = !_emoji);
+    _emoji ? _focus.unfocus() : _focus.requestFocus();
+  }
+
   /// حقل الكتابة: زر المرفقات يجمع الموقع والصور والفيديو، فيبقى الحقل واسعاً على الشاشات الضيقة.
   Widget _composer(HarajPalette p) {
     final st = widget.st;
     final location = st.shows('chat.location');
     final media = st.shows('chat.media');
+    final icon = fine('chatIcon');
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -715,23 +746,33 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
               PopupMenuItem(value: 'media', child: IconLine(Icons.photo_library_rounded, 'صورة أو فيديو')),
               PopupMenuItem(value: 'location', child: IconLine(Icons.my_location_rounded, 'مشاركة موقعي')),
             ],
-            icon: Icon(Icons.add_circle_outline_rounded, color: p.primary),
+            icon: Icon(Icons.add_circle_outline_rounded, size: icon, color: p.primary),
           )
         else if (media)
           IconButton(
             tooltip: 'صورة أو فيديو',
             onPressed: _sending ? null : _pickMedia,
-            icon: Icon(Icons.attach_file_rounded, color: p.primary),
+            icon: Icon(Icons.attach_file_rounded, size: icon, color: p.primary),
           )
         else if (location)
           IconButton(
             tooltip: 'مشاركة موقعي',
             onPressed: _sending ? null : _shareLocation,
-            icon: Icon(Icons.my_location_rounded, color: p.primary),
+            icon: Icon(Icons.my_location_rounded, size: icon, color: p.primary),
+          ),
+        if (setting('chat.emoji', true))
+          IconButton(
+            tooltip: _emoji ? 'لوحة المفاتيح' : 'وجوه تعبيرية',
+            onPressed: _toggleEmoji,
+            icon: Icon(_emoji ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined, size: icon, color: p.primary),
           ),
         Expanded(
           child: TextField(
             controller: textCtrl,
+            focusNode: _focus,
+            onTap: () {
+              if (_emoji) setState(() => _emoji = false);
+            },
             minLines: 1,
             maxLines: 4,
             maxLength: setting('chat.textMax', 1000),
@@ -748,12 +789,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           IconButton(
             tooltip: 'رسالة صوتية',
             onPressed: _sending ? null : _startVoice,
-            icon: Icon(Icons.mic_rounded, color: p.primary),
+            icon: Icon(Icons.mic_rounded, size: icon, color: p.primary),
           ),
         IconButton.filled(
           tooltip: 'إرسال',
           onPressed: _sending ? null : _send,
-          icon: _sending ? const BusyDot(color: Colors.white) : const Icon(Icons.send_rounded),
+          icon: _sending ? const BusyDot(color: Colors.white) : Icon(Icons.send_rounded, size: icon),
         ),
       ],
     );
@@ -800,22 +841,34 @@ class _MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final fg = m.mine ? Colors.white : p.ink;
+    final fill = m.mine ? fineColor('bubbleMine') ?? p.primary : context.tint('bubbleOther') ?? p.card;
+    final fg = m.mine ? fineColor('bubbleMineInk') ?? Colors.white : context.tint('bubbleOtherInk') ?? p.ink;
+    final soft = m.mine || context.tint('bubbleOtherInk') != null ? fg.withValues(alpha: 0.8) : p.muted;
+    final corner = Radius.circular(fine('bubbleRadius'));
+    final tail = Radius.circular(fine('bubbleRadius').clamp(0, 4));
+    final pad = fine('bubblePad');
+    final big = m.attachment == null && m.location == null && isEmojiOnly(m.text);
     return GestureDetector(
       onTap: onRetry,
+      onLongPress: m.text.isEmpty
+          ? null
+          : () {
+              Clipboard.setData(ClipboardData(text: m.text));
+              showAppSnack(context, 'نُسخت الرسالة');
+            },
       child: Align(
       alignment: m.mine ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
       child: Container(
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * fine('bubbleWidth')),
+        margin: EdgeInsets.symmetric(vertical: fine('bubbleGap')),
+        padding: EdgeInsets.symmetric(horizontal: pad, vertical: pad * 2 / 3),
         decoration: BoxDecoration(
-          color: m.mine ? p.primary : p.card,
+          color: fill,
           borderRadius: BorderRadiusDirectional.only(
-            topStart: const Radius.circular(16),
-            topEnd: const Radius.circular(16),
-            bottomStart: Radius.circular(m.mine ? 4 : 16),
-            bottomEnd: Radius.circular(m.mine ? 16 : 4),
+            topStart: corner,
+            topEnd: corner,
+            bottomStart: m.mine ? tail : corner,
+            bottomEnd: m.mine ? corner : tail,
           ),
           border: m.mine ? null : Border.all(color: p.border),
         ),
@@ -832,11 +885,11 @@ class _MessageBubble extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             if (m.attachment != null) AttachmentView(a: m.attachment!, mine: m.mine),
-            if (m.text.isNotEmpty) RawText(m.text, style: context.txBody.copyWith(color: fg)),
+            if (m.text.isNotEmpty) RawText(m.text, style: big ? TextStyle(fontSize: fine('bubbleEmoji'), height: 1.2) : context.txBody.fine('bubbleText', fg)),
             if (m.location != null)
               TextButton.icon(
                 style: TextButton.styleFrom(
-                  foregroundColor: m.mine ? Colors.white : p.primary,
+                  foregroundColor: m.mine ? fg : p.primary,
                   padding: EdgeInsets.zero,
                 ),
                 onPressed: () => openInMaps(context, m.location!),
@@ -846,12 +899,11 @@ class _MessageBubble extends StatelessWidget {
             const SizedBox(height: 4),
             Row(mainAxisSize: MainAxisSize.min, children: [
               Text(_clock(m.at),
-                  style: context.txTiny.copyWith(
-                      fontWeight: FontWeight.w500, color: m.mine ? Colors.white.withValues(alpha: 0.8) : p.muted)),
-              if (m.mine) ...[const SizedBox(width: 4), MessageTick(m.state, read: m.read, color: Colors.white.withValues(alpha: 0.8))],
+                  style: context.txTiny.copyWith(fontWeight: FontWeight.w500).fine('bubbleTime', soft)),
+              if (m.mine) ...[const SizedBox(width: 4), MessageTick(m.state, read: m.read, color: soft)],
               if (m.state == SendState.failed) ...[
                 const SizedBox(width: 4),
-                Flexible(child: Text('لم تُرسل، اضغط للإعادة', style: context.txTiny.copyWith(color: Colors.white))),
+                Flexible(child: Text('لم تُرسل، اضغط للإعادة', style: context.txTiny.copyWith(color: fg))),
               ],
             ]),
           ],
@@ -875,48 +927,99 @@ class MessageTick extends StatelessWidget {
     final (icon, label, tint) = switch (state) {
       SendState.sending => (Icons.schedule_rounded, 'قيد الإرسال', color),
       SendState.failed => (Icons.error_rounded, 'لم تُرسل', context.palette.goldLight),
-      _ => seen ? (Icons.done_all_rounded, 'قُرئت', const Color(0xFF4FC3F7)) : (Icons.done_rounded, 'أُرسلت', color),
+      _ => seen ? (Icons.done_all_rounded, 'قُرئت', fineColor('bubbleSeen') ?? const Color(0xFF4FC3F7)) : (Icons.done_rounded, 'أُرسلت', color),
     };
-    return Icon(icon, size: 15, color: tint, semanticLabel: uiText(label));
+    return Icon(icon, size: fine('bubbleTick'), color: tint, semanticLabel: uiText(label));
   }
 }
 
+/// فاصل اليوم بين الرسائل.
+class _DayMark extends StatelessWidget {
+  final DateTime at;
+  const _DayMark(this.at);
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final label = DateUtils.isSameDay(at, now)
+        ? 'اليوم'
+        : DateUtils.isSameDay(at, now.subtract(const Duration(days: 1)))
+            ? 'أمس'
+            : '${at.day}/${at.month}/${at.year}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(child: TagChip(uiText(label)!)),
+    );
+  }
+}
+
+/// بحث في المحادثات، والجارية والسابقة وغير المقروءة.
 class _MessagesTab extends StatefulWidget {
-  final Widget Function(String empty) ongoing;
-  final Widget Function(String empty) old;
-  final int ongoingCount;
-  final int oldCount;
-  const _MessagesTab({required this.ongoing, required this.old, required this.ongoingCount, required this.oldCount});
+  final List<ChatThread> chats;
+  final Widget Function(List<ChatThread> items, String empty) list;
+  const _MessagesTab({required this.chats, required this.list});
 
   @override
   State<_MessagesTab> createState() => _MessagesTabState();
 }
 
 class _MessagesTabState extends State<_MessagesTab> {
-  bool _old = false;
+  String _show = 'ongoing';
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
+    final groups = {
+      'ongoing': widget.chats.where((c) => c.isOngoing).toList(),
+      'unread': widget.chats.where((c) => c.unread > 0).toList(),
+      'old': widget.chats.where((c) => !c.isOngoing).toList(),
+    };
+    final q = _query.trim().toLowerCase();
+    final items = q.isEmpty
+        ? groups[_show]!
+        : widget.chats.where((c) => '${c.otherName} ${c.listingTitle} ${c.lastText}'.toLowerCase().contains(q)).toList();
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Wrap(
-            spacing: 8,
-            children: [
-              for (final old in const [false, true])
-                PickChip(
-                  label: old ? 'السابقة (${widget.oldCount})' : 'الجارية (${widget.ongoingCount})',
-                  selected: _old == old,
-                  onSelected: (_) => setState(() => _old = old),
-                ),
-            ],
+        if (widget.chats.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                hintText: 'ابحث بالاسم أو الإعلان أو نص الرسالة',
+                hintMaxLines: 1,
+                prefixIcon: Icon(Icons.search_rounded),
+                isDense: true,
+              ),
+            ),
           ),
-        ),
+        // البحث يشمل كل المحادثات، فلا معنى للتصفية معه.
+        if (q.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final (id, label) in [
+                  ('ongoing', 'الجارية (${groups['ongoing']!.length})'),
+                  ('unread', 'غير المقروءة (${groups['unread']!.length})'),
+                  ('old', 'السابقة (${groups['old']!.length})'),
+                ])
+                  PickChip(label: label, selected: _show == id, onSelected: (_) => setState(() => _show = id)),
+              ],
+            ),
+          ),
         Expanded(
-          child: _old
-              ? widget.old('لا توجد محادثات سابقة')
-              : widget.ongoing('لا توجد محادثات جارية\nابدأ من زر «مراسلة البائع» في أي إعلان'),
+          child: widget.list(
+              items,
+              q.isNotEmpty
+                  ? 'لا توجد محادثة مطابقة'
+                  : switch (_show) {
+                      'old' => 'لا توجد محادثات سابقة',
+                      'unread' => 'قرأت كل رسائلك',
+                      _ => 'لا توجد محادثات جارية\nابدأ من زر «مراسلة البائع» في أي إعلان',
+                    }),
         ),
       ],
     );

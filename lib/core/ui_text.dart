@@ -15,10 +15,13 @@ import 'package:flutter/material.dart' as m;
 import 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
 
 import '../main.dart' show NetworkPhoto;
+import 'fine_look.dart';
 import 'remote_control.dart';
 
 export 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
 export '../features/shared/app_refresh.dart' show AppRefresh;
+export 'button_fx.dart' show FxBox;
+export 'fine_look.dart';
 
 /// نص لا يُستبدل أبداً (محتوى كتبه مستخدم).
 typedef RawText = m.Text;
@@ -31,8 +34,9 @@ class UiTextScope extends StatefulWidget {
   final Map<String, String> texts;
   final Map<String, TextLook> looks;
   final Map<String, String> icons;
+  final Map<String, Object> fine;
   final Widget child;
-  const UiTextScope({super.key, required this.texts, this.looks = const {}, this.icons = const {}, required this.child});
+  const UiTextScope({super.key, required this.texts, this.looks = const {}, this.icons = const {}, this.fine = const {}, required this.child});
 
   @override
   State<UiTextScope> createState() => _UiTextScopeState();
@@ -42,7 +46,7 @@ class _UiTextScopeState extends State<UiTextScope> {
   @override
   void didUpdateWidget(UiTextScope old) {
     super.didUpdateWidget(old);
-    if (_same(old.texts, widget.texts) && _same(old.looks, widget.looks) && _same(old.icons, widget.icons)) return;
+    if (_same(old.texts, widget.texts) && _same(old.looks, widget.looks) && _same(old.icons, widget.icons) && _same(old.fine, widget.fine)) return;
     // [Text] يتحدث عبر InheritedWidget، أما الحقول والتلميحات فتقرأ النص داخل ودجات Flutter
     // نفسها، فنطلب إعادة بنائها مرة واحدة (يحدث هذا فقط عندما تغيّر الإدارة نصاً).
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -162,8 +166,13 @@ class Icon extends m.Icon {
   Widget build(BuildContext context) {
     final glyph = icon;
     final url = custom.isEmpty || glyph == null ? null : custom['g_${glyph.codePoint.toRadixString(16)}'];
-    if (url == null) return super.build(context);
-    final side = size ?? IconTheme.of(context).size ?? 24;
+    final scale = PageLook.iconScale(context);
+    if (url == null && scale == 1) return super.build(context);
+    final side = (size ?? IconTheme.of(context).size ?? 24) * scale;
+    if (url == null) {
+      return m.Icon(glyph,
+          size: side, fill: fill, weight: weight, color: color, shadows: shadows, semanticLabel: semanticLabel, textDirection: textDirection);
+    }
     return Semantics(label: semanticLabel, child: NetworkPhoto(url: url, width: side, height: side, fit: BoxFit.contain));
   }
 }

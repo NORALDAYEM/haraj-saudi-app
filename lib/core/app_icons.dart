@@ -30,7 +30,9 @@ class AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final symbol = Icon(icon, size: size, color: color);
+    // [Icon] يطبّق حجم الشاشة بنفسه.
+    final symbol = Icon(icon, size: this.size, color: color);
+    final size = this.size * PageLook.iconScale(context);
     final key = slot ?? _keys[icon];
     if (key == null) return symbol;
     final url = custom[key];

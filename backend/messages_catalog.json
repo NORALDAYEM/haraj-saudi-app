@@ -686,6 +686,13 @@
   "file": "lib/features/chat_media.dart"
  },
  {
+  "id": "8cb4cdecc7ce",
+  "text": "نُسخت الرسالة",
+  "kind": "success",
+  "group": "الرسائل والأصدقاء",
+  "file": "lib/features/chats_page.dart"
+ },
+ {
   "id": "4f7834741240",
   "text": "هذا إعلانك",
   "kind": "error",
@@ -798,8 +805,8 @@
   "file": "lib/features/requests_pages.dart"
  },
  {
-  "id": "c4f55037d3df",
-  "text": "نُسخ الكود",
+  "id": "25db495d34d5",
+  "text": "نُسخ الرمز",
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/rides/parcel_widgets.dart"
@@ -807,6 +814,13 @@
  {
   "id": "d56ec8b50b71",
   "text": "نسخنا الرسالة، أرسلها للمستلم",
+  "kind": "success",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/rides/parcel_widgets.dart"
+ },
+ {
+  "id": "faf2ef8c1636",
+  "text": "وصل الرمز للمستلم في إشعار",
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/rides/parcel_widgets.dart"

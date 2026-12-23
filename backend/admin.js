@@ -4,6 +4,7 @@
 // (الإعدادات، المحتوى، المظهر، الإشعارات، المستخدمين، العملات، الطلبات).
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
+const { createHandover } = require('./handover');
 const { own } = require('./safe');
 const { createAdminGuard } = require('./admin_guard');
 const { createAccounts } = require('./accounts');
@@ -139,6 +140,21 @@ const PERMISSIONS = {
   'adminApp.security': 'قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)',
   'adminApp.devices': 'أجهزة الإدارة: اعتمادها وحظرها (حساس)',
   'adminApp.identity': 'اسم تطبيق الإدارة وشعاره وألوانه',
+  // الإصدار 7: تفصيل استوديو التصميم، والتحكم حسب الدولة.
+  'appearance.fonts': 'التصميم: خطوط النصوص وأحجامها وألوانها',
+  'appearance.icons': 'التصميم: الأيقونات والرموز وصورها',
+  'appearance.buttons': 'التصميم: شكل الأزرار والمربعات وبروزها وحركتها',
+  'appearance.home': 'التصميم: الرئيسية ومربع البحث والشريط العلوي والسفلي',
+  'appearance.listings': 'التصميم: بطاقات الإعلانات وصفحة الإعلان',
+  'appearance.profile': 'التصميم: الملف الشخصي وقياساته',
+  'appearance.chats': 'التصميم: الرسائل ونافذة الجرس',
+  'appearance.pages': 'التصميم: مقاس نصوص كل شاشة ورموزها وخلفيتها',
+  'appearance.login': 'التصميم: شاشة الدخول',
+  'countries.visibility': 'الدول: من يرى إعلانات من',
+  'countries.block': 'الدول: حظر دولة أو إيقاف التسجيل منها (حساس)',
+  'countries.sections': 'الدول: إيقاف أقسام لدولة محددة',
+  'countries.messages': 'الدول: إعلان ورسالة ترحيب لكل دولة',
+  'countries.design': 'الدول: ثيم وتصميم ونغمة لكل دولة',
 };
 
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
@@ -151,7 +167,8 @@ const PERMISSION_GROUPS = {
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
-  'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
   'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
@@ -160,9 +177,9 @@ const PERMISSION_GROUPS = {
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
   'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
-  'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices'];
+  'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
-const PERMS_VERSION = 6;
+const PERMS_VERSION = 7;
 
 // صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
 // (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
@@ -247,6 +264,10 @@ const SPLIT_V6 = {
   'layout.edit': ['tiles.edit'],
   'settings.edit': ['privacy.tune'],
 };
+// تقسيم الإصدار 7: من كان يعدّل التصميم كله يحتفظ به. صلاحيات الدول جديدة فلا تُمنح ضمنياً.
+const SPLIT_V7 = {
+  'appearance.edit': ['appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login'],
+};
 function withLegacy(perms, version) {
   const list = Array.isArray(perms) ? perms : [];
   const v = Number(version) || 0;
@@ -256,6 +277,7 @@ function withLegacy(perms, version) {
   if (v < 4) for (const p of [...out]) for (const extra of SPLIT_V4[p] || []) out.add(extra);
   if (v < 5) for (const p of [...out]) for (const extra of SPLIT_V5[p] || []) out.add(extra);
   if (v < 6) for (const p of [...out]) for (const extra of SPLIT_V6[p] || []) out.add(extra);
+  if (v < 7) for (const p of [...out]) for (const extra of SPLIT_V7[p] || []) out.add(extra);
   return [...out].filter((p) => PERMISSIONS[p]);
 }
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
@@ -277,9 +299,9 @@ function effectivePermissions(a) {
   if (!a) return [];
   if (a.role === 'owner') return ALL_PERMISSIONS;
   const role = a.roleId ? customRole(a.roleId) : null;
-  if (role) return rolePermissions(role);
-  if (a.role && a.role !== 'custom' && ROLE_TEMPLATES[a.role]) return ROLE_TEMPLATES[a.role].permissions;
-  return withLegacy(a.permissions, a.permsVersion);
+  if (role) return scope.scopedPerms(a, rolePermissions(role));
+  if (a.role && a.role !== 'custom' && ROLE_TEMPLATES[a.role]) return scope.scopedPerms(a, ROLE_TEMPLATES[a.role].permissions);
+  return scope.scopedPerms(a, withLegacy(a.permissions, a.permsVersion));
 }
 const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
 
@@ -343,8 +365,12 @@ const {
   SERVICE_VEHICLES,
   sanitizeParcel,
   newHandoverCode,
+  serviceOf,
 } = require('./ride_pricing');
 const appearanceSchema = require('./appearance_schema');
+const { STUDIO_PERMS } = appearanceSchema;
+const scope = require('./admin_scope');
+const { createCountryRules, sectionOf } = require('./country_rules');
 const { createPush } = require('./push');
 const { createSounds } = require('./sounds');
 const { readExtras, EFFECT_LABELS } = require('./notice_extras');
@@ -693,8 +719,11 @@ function sanitizeConstraints(b) {
     for (const k of ['coinsPerDay', 'coinsPerGrant']) {
       const v = l[k] === undefined || l[k] === null ? 0 : l[k];
       if (!Number.isInteger(v) || v < 0 || v > 1e8) return { error: 'حد المنح رقم صحيح من 0 فأكثر.' };
-      value.limits[k] = v;
+      if (l[k] !== undefined || !['countries', 'readOnly', 'actionsPerDay', 'hours'].some((x) => l[x] !== undefined)) value.limits[k] = v;
     }
+    const extra = scope.readLimits(l);
+    if (extra.error) return extra;
+    Object.assign(value.limits, extra.value);
   }
   return { value };
 }
@@ -800,7 +829,19 @@ function registerAdminAndRequestRoutes(app, deps) {
   const guard = createAdminGuard({ store, control });
   const sounds = createSounds({ store });
   const accounts = createAccounts({ store, control });
-  const push = createPush({ store, saveStore, keys, events, sounds, accountOf: accounts.of });
+  const countries = createCountryRules({ store, events });
+  const push = createPush({ store, saveStore, keys, events, sounds, accountOf: accounts.of, toneFor: (cc) => countries.tone(cc) });
+
+  // قسم موقوف لدولة المستخدم يرفضه الخادم، لا الواجهة فقط.
+  app.use((req, res, next) => {
+    const section = sectionOf(req.method, req.path, req.body);
+    if (!section) return next();
+    const user = optionalUser(req);
+    if (user && !moderatorOf(user) && countries.off(user.country || 'SA', section)) {
+      return res.status(403).json({ error: 'هذا القسم غير متاح في دولتك.', code: 'FEATURE_DISABLED' });
+    }
+    return next();
+  });
 
   function audit(req, action, details) {
     store.auditLog.push({
@@ -926,6 +967,16 @@ function registerAdminAndRequestRoutes(app, deps) {
     return Array.isArray(admin.permissions) && admin.permissions.includes(perm);
   }
 
+  const { scopeOf } = scope;
+  const countryOfUser = (u) => String((u && u.country) || 'SA').toUpperCase();
+  /** هل المستخدم (سجله أو معرّفه) ضمن دول هذا المسؤول؟ */
+  function inScope(admin, u) {
+    const s = scopeOf(admin);
+    if (!s) return true;
+    const user = typeof u === 'string' ? own(store.users, u) : u;
+    return Boolean(user) && s.has(countryOfUser(user));
+  }
+
   function requirePerm(...perms) {
     return (req, res, next) => {
       const admin = resolveAdmin(req);
@@ -943,6 +994,13 @@ function registerAdminAndRequestRoutes(app, deps) {
       if (perms.length && !perms.some((p) => hasPerm(admin, p))) {
         return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
       }
+      const mine = scopeOf(admin);
+      if (mine) {
+        const cc = scope.targetCountry(store, req);
+        if (cc !== undefined && !mine.has(cc)) return forbidden(res, 'هذا العنصر خارج الدول المحددة لحسابك.');
+      }
+      const limited = perms.length ? scope.check(store, admin, req) : null;
+      if (limited) return res.status(403).json({ error: limited, code: 'ACCOUNT_LIMIT' });
       return next();
     };
   }
@@ -998,7 +1056,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   const limitOf = (a, k) => Number(a && a.limits && a.limits[k]) || Infinity;
   /** حدود المنح لا تُقارن إلا لمن يستطيع المنح أصلاً. */
   function widerThan(actor, target, perms) {
-    return endOf(target) > endOf(actor) || (perms.includes('coins.grant') && LIMIT_KEYS.some((k) => limitOf(target, k) > limitOf(actor, k)));
+    return scope.looser(target.limits, actor.limits) || endOf(target) > endOf(actor) || (perms.includes('coins.grant') && LIMIT_KEYS.some((k) => limitOf(target, k) > limitOf(actor, k)));
   }
   /**
    * قيود الحساب بعد التعديل. غير المالك لا يخفف قيداً قائماً، وما يمنحه لا يتجاوز قيوده هو.
@@ -1010,7 +1068,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       limits: { coinsPerDay: 0, coinsPerGrant: 0, ...((current && current.limits) || {}), ...(given.limits || {}) },
     };
     if (actor.role === 'owner') return { value: next };
-    if (current && (endOf(next) > endOf(current) || LIMIT_KEYS.some((k) => limitOf(next, k) > limitOf(current, k)))) {
+    if (current && (scope.looser(next.limits, current.limits) || endOf(next) > endOf(current) || LIMIT_KEYS.some((k) => limitOf(next, k) > limitOf(current, k)))) {
       return { error: 'تخفيف قيود الحساب للمالك فقط.' };
     }
     const end = Math.min(endOf(next), endOf(actor));
@@ -1018,6 +1076,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     for (const k of LIMIT_KEYS) {
       const v = Math.min(limitOf(next, k), limitOf(actor, k));
       next.limits[k] = Number.isFinite(v) ? v : 0;
+    }
+    // من عليه حدود (دول، ساعات، عمليات) يورثها كما هي لمن يمنحه، ما لم تكن حدوده أضيق.
+    if (scope.looser(next.limits, actor.limits)) {
+      for (const k of ['countries', 'readOnly', 'actionsPerDay', 'hours']) next.limits[k] = (actor.limits || {})[k];
     }
     return { value: next };
   }
@@ -1065,6 +1127,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (user.banned) {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
     }
+    if (countryBlocked(user)) return res.status(403).json(countries.blockError(user.country));
     // حالة الاتصال: آخر نشاط (في الذاكرة، يُحفظ مع أول عملية حفظ).
     user.lastSeenAt = new Date().toISOString();
     req.user = user;
@@ -1075,8 +1138,15 @@ function registerAdminAndRequestRoutes(app, deps) {
     const payload = verifyToken(bearer(req));
     if (!payload || payload.role === 'admin' || !payload.uid) return null;
     const user = store.users[payload.uid];
-    return user && !user.banned ? user : null;
+    return user && !user.banned && !countryBlocked(user) ? user : null;
   }
+  /** صاحب الجلسة ولو كانت دولته محظورة: لتصله شاشة الحظر برسالتها. */
+  const sessionUser = (req) => {
+    const payload = verifyToken(bearer(req));
+    return payload && payload.role !== 'admin' && payload.uid ? own(store.users, payload.uid) || null : null;
+  };
+  /** المشرف يبقى قادراً على العمل ولو حُظرت دولته. */
+  const countryBlocked = (user) => countries.blocked(user.country || 'SA') && !moderatorOf(user);
 
   // ─────────────────────── دخول المسؤول وحسابه ───────────────────────
 
@@ -1712,7 +1782,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     pricingRules: ['pricing.edit', 'settings.edit'],
     packages: ['packages.edit', 'pricing.edit', 'settings.edit'],
     content: ['content.edit', 'categories.edit', 'texts.edit', 'layout.edit'],
-    appearance: ['appearance.edit', 'content.edit', 'layout.edit', 'branding.manage'],
+    appearance: [...STUDIO_PERMS, 'content.edit', 'layout.edit', 'branding.manage'],
   };
   /** ما يحتاج تدخلاً الآن: مدفوعات لم تُضف عملاتها، وتغييرات مجدولة فشلت خلال أسبوع. */
   function alertsFor(admin) {
@@ -1808,6 +1878,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         purchaseTotal: purchases.length,
         shippingOpen: shipping.filter((r) => !['delivered', 'cancelled'].includes(r.status)).length,
         shippingTotal: shipping.length,
+        shippingLate: can('requests.view') || can('requests.manage') ? shipping.filter((r) => r.late && !r.late.ackBy && inScope(req.admin, r.userId)).length : 0,
       },
       system: {
         paypalConfigured: isConfigured(),
@@ -1871,7 +1942,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         (digits && (String(u.publicId || '') === digits || String((u.premiumId && u.premiumId.id) || '') === digits)) ||
         String(u.userId).toLowerCase() === q ||
         String(u.name || '').toLowerCase().includes(q);
-      if (!hit) continue;
+      if (!hit || !inScope(req.admin, u)) continue;
       users.push({ userId: u.userId, name: u.name || '', avatarUrl: u.avatarUrl || '', phone: phoneFor(req.admin, u.phone) });
       if (users.length >= 20) break;
     }
@@ -1883,7 +1954,9 @@ function registerAdminAndRequestRoutes(app, deps) {
     const limit = num(req.query.limit, 1, 200) || 50;
     const offset = num(req.query.offset, 0, 1e9) || 0;
     const filter = str(req.query.filter, 16);
-    let list = Object.values(store.users);
+    let list = Object.values(store.users).filter((u) => inScope(req.admin, u));
+    const cc = str(req.query.country, 2).toUpperCase();
+    if (cc) list = list.filter((u) => countryOfUser(u) === cc);
     const type = str(req.query.type, 30);
     if (type) list = list.filter((u) => accounts.matches(u, type));
     if (q) {
@@ -1919,7 +1992,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         shippingRequests: Object.values(store.shippingRequests).filter((r) => r.userId === u.userId).length,
       };
     });
-    res.json({ ok: true, total: list.length, users: page, counts: accounts.counts() });
+    res.json({ ok: true, total: list.length, users: page, counts: scopeOf(req.admin) ? { all: list.length } : accounts.counts(), countries: audienceCountries().filter((c) => !scopeOf(req.admin) || scopeOf(req.admin).has(c.id)) });
   });
 
   app.post('/api/admin/users/:userId/ban', requirePerm('users.ban', 'users.unban'), (req, res) => {
@@ -2018,7 +2091,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const bounds = constraintsFor(req.admin, user.moderator || former, constraints.value);
     if (bounds.error && b.active !== false) return forbidden(res, bounds.error);
     if (b.active === false) {
-      if (user.moderator && (user.moderator.accessExpiresAt || LIMIT_KEYS.some((k) => limitOf(user.moderator, k) < Infinity))) {
+      if (user.moderator && (scope.hasAny(user.moderator.limits) || user.moderator.accessExpiresAt || LIMIT_KEYS.some((k) => limitOf(user.moderator, k) < Infinity))) {
         user.formerModerator = { accessExpiresAt: user.moderator.accessExpiresAt || null, limits: user.moderator.limits || {} };
       }
       delete user.moderator;
@@ -2183,29 +2256,36 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   // استوديو التصميم: المخطط (الخانات وأنواعها وحدودها وقيمها الأساسية) يبني واجهة تطبيق الإدارة.
-  app.get('/api/admin/appearance/schema', requirePerm('appearance.edit'), (req, res) => {
-    res.json({ ok: true, groups: appearanceSchema.schemaWithDefaults(DEFAULT_APPEARANCE), appearance: store.appearance });
+  // كل مجموعة في الاستوديو بصلاحيتها: ما لا يملكه المسؤول لا يظهر له ولا يُقبل منه.
+  const studioCan = (admin) => (p) => hasPerm(admin, p);
+  app.get('/api/admin/appearance/schema', requirePerm(...STUDIO_PERMS), (req, res) => {
+    const groups = appearanceSchema.schemaWithDefaults(DEFAULT_APPEARANCE)
+      .map((g) => ({ ...g, fields: g.fields.filter((x) => hasPerm(req.admin, appearanceSchema.PERM_BY_KEY[x.key])) }))
+      .filter((g) => g.fields.length);
+    res.json({ ok: true, groups, appearance: store.appearance });
   });
+  function saveLook(req, res, next, action, details) {
+    const denied = appearanceSchema.deniedField(store.appearance, next, studioCan(req.admin));
+    if (denied) return forbidden(res, `لا تملك صلاحية تعديل «${denied.label}».`);
+    store.appearance = next;
+    audit(req, action, details);
+    saveStore(store);
+    return res.json({ ok: true, appearance: store.appearance });
+  }
 
-  app.put('/api/admin/appearance', requirePerm('appearance.edit'), (req, res) => {
+  app.put('/api/admin/appearance', requirePerm(...STUDIO_PERMS), (req, res) => {
     const result = appearanceSchema.applyPatch(store.appearance, req.body || {}, MEDIA_URL);
     if (result.error) {
       const media = /ارفع/.test(result.error);
       return res.status(400).json({ error: result.error, code: media ? 'MEDIA_REQUIRED' : 'INVALID_CONFIG' });
     }
-    store.appearance = result.value;
-    audit(req, 'appearance.update', Object.keys(req.body || {}));
-    saveStore(store);
-    res.json({ ok: true, appearance: store.appearance });
+    return saveLook(req, res, result.value, 'appearance.update', Object.keys(req.body || {}));
   });
 
   // إعادة الضبط الأساسي: لخانات محددة أو للمظهر كله.
-  app.post('/api/admin/appearance/reset', requirePerm('appearance.edit'), (req, res) => {
-    const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 200) : null;
-    store.appearance = appearanceSchema.resetKeys(store.appearance, DEFAULT_APPEARANCE, keys);
-    audit(req, 'appearance.reset', { keys: keys || 'all' });
-    saveStore(store);
-    res.json({ ok: true, appearance: store.appearance });
+  app.post('/api/admin/appearance/reset', requirePerm(...STUDIO_PERMS), (req, res) => {
+    const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 400) : null;
+    return saveLook(req, res, appearanceSchema.resetKeys(store.appearance, DEFAULT_APPEARANCE, keys), 'appearance.reset', { keys: keys || 'all' });
   });
 
   app.put('/api/admin/content', requirePerm('content.edit', 'categories.edit'), (req, res) => {
@@ -2357,6 +2437,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!wide && !own(store.users, audience)) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
+    const mine = scopeOf(req.admin);
+    if (mine && !(wide ? mine.has(audience.replace('country:', '')) : inScope(req.admin, audience))) return forbidden(res, 'أرسل لدولة من الدول المحددة لحسابك أو لمستخدم منها.');
     if (wide) {
       if (!hasPerm(req.admin, 'notifications.broadcast')) return forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
       if (!reauthOk(req)) return requireReauth(req, res);
@@ -2382,11 +2464,11 @@ function registerAdminAndRequestRoutes(app, deps) {
   };
   // خيارات صفحة الإرسال: النغمات والتأثيرات والوجهات كما يقبلها الخادم.
   app.get('/api/admin/notifications/options', requirePerm('notifications.send'), (req, res) => {
-    res.json({ ok: true, tones: push.toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), effects: EFFECT_LABELS, screens: TILE_SCREENS, categories: Object.fromEntries((((store.content || {}).categories) || []).map((c) => [c.id, c.name || c.label || c.id])), countries: audienceCountries() });
+    res.json({ ok: true, tones: push.toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), effects: EFFECT_LABELS, screens: TILE_SCREENS, categories: Object.fromEntries((((store.content || {}).categories) || []).map((c) => [c.id, c.name || c.label || c.id])), countries: audienceCountries().filter((c) => !scopeOf(req.admin) || scopeOf(req.admin).has(c.id)) });
   });
 
   app.get('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {
-    res.json({ ok: true, notifications: store.notifications.filter((n) => n.kind === 'admin').slice(-300).reverse() });
+    res.json({ ok: true, notifications: store.notifications.filter((n) => n.kind === 'admin' && (!scopeOf(req.admin) || scopeOf(req.admin).has(String(n.audience).replace('country:', '')) || inScope(req.admin, String(n.audience)))).slice(-300).reverse() });
   });
 
   app.get('/api/notifications', requireAppKey, (req, res) => {
@@ -2401,6 +2483,9 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   // ─────────────────────── طلبات الشراء والشحن ───────────────────────
+
+  const handover = createHandover({ store, saveStore, control, notify, moderatorOf, hasPerm, inScope, normalizePhone: deps.normalizePhone, userIdForPhone: deps.userIdForPhone, serviceOf });
+  handover.register(app, { requireAppKey, requireUser, requirePerm, audit, adminRequestView });
 
   function collection(kind) {
     if (kind === 'purchase') return store.purchaseRequests;
@@ -2470,8 +2555,9 @@ function registerAdminAndRequestRoutes(app, deps) {
         service,
         parcel,
         // الطرود ونقل العفش: كود الاستلام يُعطى للمندوب عند استلام الطلبية، وكود التسليم عند المستلم.
-        pickupCode: service === 'ride' ? null : newHandoverCode(),
-        deliveryCode: service === 'ride' ? null : newHandoverCode(),
+        // المشوار: رمز الركوب ورمز الوصول مع الراكب.
+        pickupCode: service === 'ride' && !control.get('rides.rideCodes') ? null : newHandoverCode(),
+        deliveryCode: service === 'ride' && !control.get('rides.rideCodes') ? null : newHandoverCode(),
         pickupPhotos: [],
         deliveryPhotos: [],
         vehicle,
@@ -2513,7 +2599,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       if (existing.userId !== req.user.userId) {
         return res.status(409).json({ error: 'Request id conflict.', code: 'CONFLICT' });
       }
-      return res.json({ ok: true, request: existing, duplicate: true });
+      return res.json({ ok: true, request: kind === 'shipping' ? handover.ownerView(existing) : existing, duplicate: true });
     }
     const userOpen = Object.values(coll).filter((r) => r.userId === req.user.userId && r.status === 'pending').length;
     if (userOpen >= 30) {
@@ -2522,7 +2608,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     coll[result.value.id] = result.value;
     saveStore(store);
     if (kind === 'shipping') events.emit('shipping.created', result.value);
-    return res.json({ ok: true, request: result.value });
+    return res.json({ ok: true, request: kind === 'shipping' ? handover.ownerView(result.value) : result.value });
   });
 
   app.post('/api/requests/:kind/:id/cancel', requireAppKey, requireUser, (req, res) => {
@@ -2553,12 +2639,12 @@ function registerAdminAndRequestRoutes(app, deps) {
       });
     }
     saveStore(store);
-    return res.json({ ok: true, request: item });
+    return res.json({ ok: true, request: req.params.kind === 'shipping' ? handover.ownerView(item) : item });
   });
 
   app.get('/api/requests/mine', requireAppKey, requireUser, (req, res) => {
     const mine = (coll) => Object.values(coll).filter((r) => r.userId === req.user.userId);
-    res.json({ ok: true, purchase: mine(store.purchaseRequests), shipping: mine(store.shippingRequests) });
+    res.json({ ok: true, purchase: mine(store.purchaseRequests), shipping: mine(store.shippingRequests).map(handover.ownerView) });
   });
 
   app.get('/api/wallet', requireAppKey, requireUser, (req, res) => {
@@ -2585,8 +2671,9 @@ function registerAdminAndRequestRoutes(app, deps) {
     const coll = collection(kind);
     if (!coll) return res.status(400).json({ error: 'kind must be purchase or shipping.', code: 'INVALID_INPUT' });
     const status = str(req.query.status, 16);
-    let list = Object.values(coll);
-    if (status) list = list.filter((r) => r.status === status);
+    let list = Object.values(coll).filter((r) => inScope(req.admin, r.userId));
+    if (status === 'late') list = list.filter((r) => r.late);
+    else if (status) list = list.filter((r) => r.status === status);
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const shown = list.slice(0, 500).map((r) => adminRequestView(req.admin, r));
     res.json({ ok: true, total: list.length, requests: shown });
@@ -2689,6 +2776,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         by: req.admin.username,
       });
     }
+    if (kind === 'shipping' && (item.status !== before || driver)) handover.announce(item);
     audit(req, `request.${kind}.update`, { id: item.id, status: item.status, driverId: item.driverId || undefined });
     saveStore(store);
     return res.json({ ok: true, request: adminRequestView(req.admin, item) });
@@ -2741,7 +2829,10 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   /// يمنح هدية الترحيب مرة واحدة لكل مستخدم جديد.
+  /** أول دخول: هدية الترحيب ورسالة دولته إن كتبتها الإدارة. */
   function welcomeBonus(userId) {
+    const r = countries.rule((own(store.users, userId) || {}).country || 'SA');
+    if (r.welcomeTitle) notify({ title: r.welcomeTitle, body: r.welcomeBody || '', audience: userId, kind: 'admin', raw: 'all' });
     const coins = Number(store.appConfig.welcomeBonusCoins) || 0;
     if (coins <= 0 || store.grants.some((g) => g.userId === userId && g.type === 'WELCOME')) return;
     store.grants.push({
@@ -2786,7 +2877,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView, push, sounds };
+  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds };
 }
 
 module.exports = {

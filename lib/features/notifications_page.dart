@@ -8,6 +8,8 @@ import 'jobs/cv_pages.dart' show CvLibraryPage;
 import 'jobs_page.dart' show JobDetailPage;
 import 'kyc_page.dart';
 import 'notification_settings_page.dart';
+import 'moderation/moderation_pages.dart' show ModeratorHubPage;
+import 'notice_panel.dart';
 import 'notice_view.dart';
 import 'notify_access_widgets.dart';
 import 'promote.dart';
@@ -16,22 +18,25 @@ import 'shared/uib_widgets.dart';
 import 'support_page.dart';
 import 'update_prompt.dart';
 
-/// جرس الإشعارات مع عدّاد غير المقروء.
+/// جرس الإشعارات مع عدّاد غير المقروء: يفتح نافذة منسدلة شفافة، أو الصفحة إن أوقفتها الإدارة.
 class NotificationBell extends StatelessWidget {
   final HarajState st;
   final Color color;
-  const NotificationBell(this.st, {super.key, this.color = Colors.white});
+  final double size;
+  const NotificationBell(this.st, {super.key, this.color = Colors.white, this.size = 24});
 
   @override
   Widget build(BuildContext context) {
     final unread = st.unreadNotifications;
     return IconButton(
       tooltip: 'الإشعارات',
-      onPressed: () => Navigator.push(context, stateRoute(st, () => NotificationsPage(st))),
+      onPressed: () => setting('notices.panel', true)
+          ? showNoticePanel(context, st)
+          : Navigator.push(context, stateRoute(st, () => NotificationsPage(st))),
       icon: Badge(
         isLabelVisible: unread > 0,
         label: Text(unread > 9 ? '9+' : '$unread'),
-        child: AppIcon(Icons.notifications_rounded, color: color),
+        child: AppIcon(Icons.notifications_rounded, color: color, size: size),
       ),
     );
   }
@@ -74,26 +79,6 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard, N
     _load();
   }
 
-  IconData _icon(String kind) => switch (kind) {
-        'chat' => Icons.chat_rounded,
-        'auction' => Icons.gavel_rounded,
-        'kyc' => Icons.verified_user_rounded,
-        'listing' => Icons.storefront_rounded,
-        'comment' => Icons.mode_comment_rounded,
-        'reaction' => Icons.thumb_up_alt_rounded,
-        'wallet' => Icons.monetization_on_rounded,
-        'request' || 'purchase' || 'shipping' => Icons.local_shipping_rounded,
-        'partner' => Icons.business_center_rounded,
-        'profile' => Icons.badge_rounded,
-        'follow' => Icons.person_add_alt_1_rounded,
-        'friend' => Icons.people_alt_rounded,
-        'poke' => Icons.waving_hand_rounded,
-        'support' => Icons.support_agent_rounded,
-        'badge' => Icons.military_tech_rounded,
-        'job' || 'jobs' || 'jobInvite' => Icons.work_rounded,
-        _ => Icons.campaign_rounded,
-      };
-
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
@@ -124,7 +109,7 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard, N
                 children: [
                   CircleAvatar(
                     backgroundColor: (noticeColor(n) ?? p.primary).withValues(alpha: 0.12),
-                    child: Icon(_icon(n.kind), color: noticeColor(n) ?? p.primary, size: 20),
+                    child: Icon(noticeIcon(n.kind), color: noticeColor(n) ?? p.primary, size: 20),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -166,6 +151,29 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard, N
   }
 }
 
+/// رمز نوع الإشعار.
+IconData noticeIcon(String kind) => switch (kind) {
+      'chat' => Icons.chat_rounded,
+      'handover' => Icons.pin_rounded,
+      'late' => Icons.timer_off_rounded,
+      'auction' => Icons.gavel_rounded,
+      'kyc' => Icons.verified_user_rounded,
+      'listing' => Icons.storefront_rounded,
+      'comment' => Icons.mode_comment_rounded,
+      'reaction' => Icons.thumb_up_alt_rounded,
+      'wallet' => Icons.monetization_on_rounded,
+      'request' || 'purchase' || 'shipping' => Icons.local_shipping_rounded,
+      'partner' => Icons.business_center_rounded,
+      'profile' => Icons.badge_rounded,
+      'follow' => Icons.person_add_alt_1_rounded,
+      'friend' => Icons.people_alt_rounded,
+      'poke' => Icons.waving_hand_rounded,
+      'support' => Icons.support_agent_rounded,
+      'badge' => Icons.military_tech_rounded,
+      'job' || 'jobs' || 'jobInvite' => Icons.work_rounded,
+      _ => Icons.campaign_rounded,
+    };
+
 /// وجهة الإشعار حسب نوعه في الخادم، أو null لإشعار عام بلا شاشة.
 /// يستعملها ضغط الإشعار داخل الصفحة ومن شاشة الجوال معاً.
 Future<void> Function()? notificationTarget(BuildContext context, HarajState st, String kind, String id) {
@@ -204,6 +212,12 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
       // السائق يصله إلغاء مشوار ليس من طلباته.
       if (!mine && st.partnerStatus == 'approved') return go(() => BusinessModePage(st));
       return go(() => ShippingRequestsPage(st));
+    // رمز استلام أو تسليم لطلبية لم أطلبها أنا.
+    case 'handover':
+      return go(() => ShippingRequestsPage(st));
+    // تنبيه للمشرفين بمندوب متأخر.
+    case 'late':
+      return go(() => ModeratorHubPage(st));
     case 'follow' || 'friend' || 'poke' || 'jobInvite':
       return id.isEmpty ? null : () async => openUserProfile(context, st, id);
     case 'auction' || 'listing' || 'comment' || 'reaction':

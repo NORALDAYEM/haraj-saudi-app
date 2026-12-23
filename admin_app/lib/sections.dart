@@ -6,6 +6,7 @@ import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/connection.dart';
 import 'pages/countries.dart';
+import 'pages/country_rules.dart';
 import 'pages/commerce.dart';
 import 'control_kit.dart' show kControlPermissions;
 import 'pages/control.dart';
@@ -96,6 +97,7 @@ final List<AdminNode> adminTree = [
     AdminNode('permissions', 'أذونات الجهاز', Icons.admin_panel_settings_outlined, permission: 'appPermissions.manage', page: _appPerms),
     AdminNode('maps', 'الخرائط والمواقع', Icons.map_rounded, anyOf: ['maps.manage', 'settings.edit'], page: _maps),
     AdminNode('geo', 'الدول والمدن والأحياء', Icons.public_rounded, hint: 'إضافة دولة علم مناطق', permission: 'geo.edit', page: _geo),
+    AdminNode('countryRules', 'التحكم حسب الدولة', Icons.travel_explore_rounded, hint: 'حظر دولة إعلانات الدولة ثيم نغمة رسالة', anyOf: kCountryPermissions, page: _countryRules),
     AdminNode('versions', 'التثبيت والإصدارات', Icons.system_update_rounded, children: [
       AdminNode('devices', 'الأجهزة والإصدارات', Icons.devices_rounded, anyOf: ['versions.manage', 'stats.view'], page: _versions),
       AdminNode('release', 'التحديث التلقائي ورسالته', Icons.system_update_alt_rounded, hint: 'بيانات التحديث إلزامي اختياري', anyOf: ['updates.auto', 'versions.manage'], page: _release),
@@ -105,7 +107,7 @@ final List<AdminNode> adminTree = [
     AdminNode('backup', 'نسخ الإعدادات', Icons.save_alt_rounded, anyOf: ['control.export', 'control.transfer'], page: _backup),
   ]),
   const AdminNode('design', 'المظهر والمحتوى', Icons.palette_rounded, color: Color(0xFFA855F7), hint: 'المحتوى والتصميم الألوان الثيم', children: [
-    AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, permission: 'appearance.edit', page: _studio),
+    AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, anyOf: kStudioPermissions, page: _studio),
     AdminNode('themes', 'مكتبة الثيمات', Icons.color_lens_rounded, hint: 'الألوان ثيم موسمي اليوم الوطني رمضان', anyOf: ['themes.manage', 'themes.default', 'themes.delete'], page: _themes),
     AdminNode('branding', 'هوية التطبيق (الاسم والأيقونة)', Icons.app_shortcut_rounded, permission: 'branding.manage', page: _branding),
     AdminNode('content', 'البنرات وبيانات التواصل', Icons.view_carousel_rounded, hint: 'المحتوى والأقسام رقم الدعم واتساب الشروط', permission: 'content.edit', page: _content),
@@ -204,6 +206,7 @@ Widget _build(AdminSession s) => BuildsPage(session: s);
 Widget _studio(AdminSession s) => DesignStudioPage(session: s);
 Widget _content(AdminSession s) => ContentPage(session: s);
 Widget _texts(AdminSession s) => UiTextsPage(session: s);
+Widget _countryRules(AdminSession s) => CountryRulesPage(session: s);
 Widget _geo(AdminSession s) => CountriesPage(session: s);
 Widget _sounds(AdminSession s) => SoundsPage(session: s);
 Widget _library(AdminSession s) => StorageLibraryPage(session: s);

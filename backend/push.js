@@ -28,7 +28,7 @@ const CAT = new Map(CATEGORIES.map((c) => [c.id, c]));
 const KIND_CATEGORY = {
   chat: 'chat', auction: 'auction', friend: 'friends', follow: 'friends', poke: 'friends', support: 'support',
   jobs: 'jobs', jobInvite: 'jobs', listing: 'listings', comment: 'listings', reaction: 'listings',
-  request: 'rides', shipping: 'rides', purchase: 'orders', popup: 'general', update: 'general',
+  request: 'rides', handover: 'rides', shipping: 'rides', purchase: 'orders', popup: 'general', update: 'general',
 };
 
 const parseJson = (raw) => {
@@ -83,7 +83,7 @@ const testDelay = { ms: 10000 };
 // قناة كل نغمة في الجوال، لإشعار اختارت الإدارة نغمته بنفسها.
 const toneChannel = (tone) => (tone === 'haraj' ? FALLBACK_CHANNEL : tone === 'default' ? 'haraj_default_v1' : `haraj_tone_${tone}_v1`);
 
-function createPush({ store, saveStore, keys, events, sounds, accountOf = () => ({ kind: 'customer' }) }) {
+function createPush({ store, saveStore, keys, events, sounds, accountOf = () => ({ kind: 'customer' }), toneFor = () => '' }) {
   const toneOk = (t) => own(TONES, t) !== undefined || sounds.has(t);
   const toneLabels = () => ({ ...TONE_LABELS, ...Object.fromEntries(sounds.tones().map((t) => [t.id, t.label])) });
   /** all، أو معرّف مستخدم، أو مجموعة: ‏group:driver أو country:SA. */
@@ -192,7 +192,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
     const image = cat.image && !hideText && /^https:\/\//.test(picture) ? picture : '';
     // نغمة اختارها المرسل لهذا الإشعار، إن كانت قناتها موجودة على هذا الجوال.
     const own = n.tone && toneOk(n.tone) && (['haraj', 'chime', 'bell', 'pop', 'default'].includes(n.tone) || (device.tones || []).includes(n.tone)) ? n.tone : '';
-    const tone = own || cat.tone;
+    const tone = own || toneFor((store.users[device.userId] || {}).country || 'SA') || cat.tone;
     const sound = TONES[tone];
     // إشعارات العنصر نفسه (المحادثة أو المزاد) يحل الأحدث منها محل الأقدم بدل التكدس.
     const tag = n.ref ? `${n.kind}:${n.ref}`.slice(0, 60) : n.id;
@@ -308,15 +308,17 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
     for (const [t, d] of Object.entries(devices)) if (d.userId === userId) delete devices[t];
   }
 
-  const publicConfig = () => {
+  /** cc: نغمة دولته إن خُصّصت، فتُنشأ قناتها على جواله. */
+  const publicConfig = (cc = '') => {
     const c = config();
-    return { active: c.enabled && configured(), categories: c.categories };
+    const tone = cc && toneFor(cc);
+    return { active: c.enabled && configured(), categories: tone ? c.categories.map((x) => ({ ...x, tone })) : c.categories };
   };
 
   function register(app, { requireAppKey, requireUser, requirePerm, audit }) {
     const TOKEN = /^[A-Za-z0-9_:.-]{60,400}$/;
     const prefsOf = (id) => ({ muted: [], hideText: false, ...map(own(ensure().prefs, id)) });
-    const mine = (id) => ({ ok: true, ...publicConfig(), prefs: prefsOf(id) });
+    const mine = (id) => ({ ok: true, ...publicConfig((store.users[id] || {}).country || 'SA'), prefs: prefsOf(id) });
 
     app.get('/api/me/push', requireAppKey, requireUser, (req, res) => res.json(mine(req.user.userId)));
 

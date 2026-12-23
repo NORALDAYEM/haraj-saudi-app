@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../control_kit.dart';
+import '../session.dart';
 import '../ui.dart';
+import 'users.dart' show flagOf;
+import 'country_rules.dart';
 
 /// قيود حساب إداري: انتهاء مؤقت للصلاحية وحدود منح العملات. مشترك بين المسؤولين والمشرفين.
 class AccessLimits {
@@ -12,27 +15,42 @@ class AccessLimits {
   final String _savedDay;
   final String _savedGrant;
 
-  AccessLimits._(this.expiresAt, String day, String grant)
+  /// نطاق الدول (فارغ = كل الدول)، والقراءة فقط، وحد العمليات اليومي، وساعات العمل بتوقيت الرياض.
+  List<String> countries;
+  bool readOnly;
+  final TextEditingController actions;
+  int? from;
+  int? to;
+  late final String _savedScope = _scope;
+
+  AccessLimits._(this.expiresAt, String day, String grant, this.countries, this.readOnly, String acts, this.from, this.to)
       : _savedExpiry = expiresAt?.toIso8601String() ?? '',
         _savedDay = day,
         _savedGrant = grant,
         perDay = TextEditingController(text: day),
-        perGrant = TextEditingController(text: grant);
+        perGrant = TextEditingController(text: grant),
+        actions = TextEditingController(text: acts) {
+    _savedScope;
+  }
 
   factory AccessLimits.from(Map<String, dynamic> account) {
     final l = asMap(account['limits']);
     String n(Object? v) => v is num && v > 0 ? '${v.toInt()}' : '';
-    return AccessLimits._(DateTime.tryParse('${account['accessExpiresAt'] ?? ''}')?.toUtc(), n(l['coinsPerDay']), n(l['coinsPerGrant']));
+    return AccessLimits._(DateTime.tryParse('${account['accessExpiresAt'] ?? ''}')?.toUtc(), n(l['coinsPerDay']), n(l['coinsPerGrant']),
+        [for (final c in l['countries'] as List? ?? const []) '$c'], l['readOnly'] == true, n(l['actionsPerDay']), (asMap(l['hours'])['from'] as num?)?.toInt(), (asMap(l['hours'])['to'] as num?)?.toInt());
   }
 
   void dispose() {
     perDay.dispose();
     perGrant.dispose();
+    actions.dispose();
   }
 
   bool get expiryChanged => (expiresAt?.toIso8601String() ?? '') != _savedExpiry;
   bool get limitsChanged => perDay.text.trim() != _savedDay || perGrant.text.trim() != _savedGrant;
-  int get changes => (expiryChanged ? 1 : 0) + (limitsChanged ? 1 : 0);
+  String get _scope => '${([...countries]..sort()).join(',')}|$readOnly|${actions.text.trim()}|$from|$to';
+  bool get scopeChanged => _scope != _savedScope;
+  int get changes => (expiryChanged ? 1 : 0) + (limitsChanged ? 1 : 0) + (scopeChanged ? 1 : 0);
 
   static int? _coins(TextEditingController c) => c.text.trim().isEmpty ? 0 : int.tryParse(toLatinDigits(c.text.trim()));
 
@@ -40,6 +58,9 @@ class AccessLimits {
     final d = _coins(perDay);
     final g = _coins(perGrant);
     if (d == null || g == null || d < 0 || g < 0) return 'حد العملات رقم صحيح، أو اتركه فارغاً لبلا حد';
+    if (_coins(actions) == null || _coins(actions)! < 0) return 'حد العمليات رقم صحيح، أو اتركه فارغاً لبلا حد';
+    if ((from == null) != (to == null)) return 'حدد بداية ساعات العمل ونهايتها';
+    if (from != null && from == to) return 'بداية ساعات العمل غير نهايتها';
     if (d > 0 && g > d) return 'حد المنحة الواحدة أكبر من الحد اليومي';
     if (expiryChanged && expiresAt != null && !expiresAt!.isAfter(DateTime.now().toUtc())) return 'وقت انتهاء الصلاحية يجب أن يكون في المستقبل';
     return null;
@@ -48,14 +69,25 @@ class AccessLimits {
   /// المتغير فقط ما لم تُطلب القيم كلها ([all]).
   Map<String, dynamic> body({bool all = false}) => {
         if (all || expiryChanged) 'accessExpiresAt': expiresAt?.toIso8601String(),
-        if (all || limitsChanged) 'limits': {'coinsPerDay': _coins(perDay) ?? 0, 'coinsPerGrant': _coins(perGrant) ?? 0},
+        if (all || limitsChanged || scopeChanged)
+          'limits': {
+            'coinsPerDay': _coins(perDay) ?? 0,
+            'coinsPerGrant': _coins(perGrant) ?? 0,
+            if (all || scopeChanged) ...{
+              'countries': countries,
+              'readOnly': readOnly,
+              'actionsPerDay': _coins(actions) ?? 0,
+              'hours': from == null ? null : {'from': from, 'to': to},
+            },
+          },
       };
 }
 
 class AccessLimitsFields extends StatelessWidget {
   final AccessLimits value;
   final VoidCallback onChanged;
-  const AccessLimitsFields({super.key, required this.value, required this.onChanged});
+  final AdminSession session;
+  const AccessLimitsFields({super.key, required this.session, required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +97,18 @@ class AccessLimitsFields extends StatelessWidget {
             keyboardType: TextInputType.number,
             onChanged: (_) => onChanged(),
             decoration: InputDecoration(labelText: label, hintText: 'بلا حد', suffixText: 'عملة'),
+          ),
+        );
+    Widget hour(String label, int? v, void Function(int?) set) => Expanded(
+          child: DropdownButtonFormField<int?>(
+            initialValue: v,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: label),
+            items: [const DropdownMenuItem(value: null, child: Text('كل الوقت')), for (var h = 0; h < 24; h++) DropdownMenuItem(value: h, child: Text('$h:00'))],
+            onChanged: (x) {
+              set(x);
+              onChanged();
+            },
           ),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -97,6 +141,45 @@ class AccessLimitsFields extends StatelessWidget {
         padding: EdgeInsets.only(top: 4),
         child: Text('يسري الحد على منح العملات فقط لمن يملك صلاحيتها. الفارغ يعني بلا حد.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
       ),
+      const SizedBox(height: 12),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.public_rounded),
+        title: const Text('الدول التي يعمل عليها'),
+        subtitle: Text(value.countries.isEmpty ? 'كل الدول' : value.countries.map((c) => '${flagOf(c)} $c').join('  ')),
+        trailing: const Icon(Icons.edit_location_alt_rounded),
+        onTap: () async {
+          final r = await pickCountries(context, session, value.countries);
+          if (r == null) return;
+          value.countries = r;
+          onChanged();
+        },
+      ),
+      if (value.countries.isNotEmpty)
+        const Text('يرى ويعدّل عناصر هذه الدول فقط. الصلاحيات التي تؤثر في كل الدول (الأسعار، التصميم العام، المفاتيح...) لا تعمل له.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: value.readOnly,
+        onChanged: (v) {
+          value.readOnly = v;
+          onChanged();
+        },
+        title: const Text('قراءة فقط'),
+        subtitle: const Text('يعرض ما تسمح به صلاحياته ولا يعدّل شيئاً'),
+      ),
+      TextField(
+        controller: value.actions,
+        keyboardType: TextInputType.number,
+        onChanged: (_) => onChanged(),
+        decoration: const InputDecoration(labelText: 'أقصى عدد تعديلات في اليوم', hintText: 'بلا حد', suffixText: 'عملية'),
+      ),
+      const SizedBox(height: 12),
+      Row(children: [
+        hour('يعمل من الساعة', value.from, (v) => value.from = v),
+        const SizedBox(width: 8),
+        hour('إلى الساعة', value.to, (v) => value.to = v),
+      ]),
+      const Padding(padding: EdgeInsets.only(top: 4, bottom: 8), child: Text('بتوقيت الرياض. خارج هذه الساعات يُرفض أي طلب منه.', style: TextStyle(color: AdminColors.muted, fontSize: 12))),
       if (value.error != null) Text(value.error!, style: const TextStyle(color: AdminColors.danger)),
     ]);
   }

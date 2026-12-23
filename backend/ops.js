@@ -13,7 +13,7 @@ const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
 function registerOpsRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, control, releases } = deps;
-  const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm, requireReauth, adminRequestView, phoneMatches, digitsOf } = adminApi;
+  const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm, requireReauth, adminRequestView, phoneMatches, digitsOf, scopeOf, inScope } = adminApi;
   const onlineMs = () => control.get('presence.onlineSec') * 1000;
   const categoryLabel = (id) => control.optionLabel('support.categories', id) || '';
 
@@ -386,7 +386,7 @@ function registerOpsRoutes(app, deps) {
 
   app.get('/api/admin/support', requirePerm('support.chat', 'support.view', 'support.close'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
-    let list = Object.values(store.support);
+    let list = Object.values(store.support).filter((t) => !scopeOf(req.admin) || inScope(req.admin, t.userId || ''));
     if (status === 'mine') list = list.filter((t) => t.agent === req.admin.username && t.status !== 'closed');
     else if (status === 'active') list = list.filter((t) => t.status !== 'closed');
     else if (['waiting', 'open', 'closed'].includes(status)) list = list.filter((t) => t.status === status);

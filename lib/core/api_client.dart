@@ -54,6 +54,7 @@ class ApiErrorCodes {
   static const rateLimited = 'RATE_LIMITED';
   static const sessionExpired = 'SESSION_EXPIRED';
   static const userBanned = 'USER_BANNED';
+  static const countryBlocked = 'COUNTRY_BLOCKED';
   static const maintenance = 'MAINTENANCE';
   static const insufficientCoins = 'INSUFFICIENT_COINS';
   static const bidTooLow = 'BID_TOO_LOW';

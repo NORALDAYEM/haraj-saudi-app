@@ -41,6 +41,7 @@ const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
 const { createControl } = require('./control');
 const { registerThemeRoutes } = require('./themes');
+const { registerCountryRoutes } = require('./country_rules');
 const { registerAdminWeb } = require('./admin_web');
 const appearanceSchema = require('./appearance_schema');
 const { DEFS, ORDERED, validate } = require('./control_schema');
@@ -306,8 +307,11 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   keys,
   storage,
   control,
+  normalizePhone,
+  userIdForPhone,
 });
 control.register(app, adminApi);
+registerCountryRoutes(app, { store, saveStore, adminApi, rules: adminApi.countries, control });
 registerSoundRoutes(app, { store, saveStore, adminApi, sounds: adminApi.sounds });
 adminApi.push.register(app, { requireAppKey, requireUser: adminApi.requireUser, requirePerm: adminApi.requirePerm, audit: adminApi.audit });
 const themes = registerThemeRoutes(app, { store, saveStore, adminApi, events });
@@ -617,14 +621,17 @@ const publicConfig = () => ({
     control: control.publicControl(),
 });
 app.get('/api/config', requireAppKey, (req, res) => {
-  const c = publicConfig();
+  // الدولة من رقم جوال صاحب الجلسة، وللزائر ما اختاره في التطبيق.
+  const user = adminApi.sessionUser(req);
+  const cc = user ? user.country || 'SA' : /^[A-Za-z]{2}$/.test(String(req.query.country || '')) ? req.query.country : 'SA';
+  const c = user && adminApi.moderatorOf(user) ? publicConfig() : adminApi.countries.applyTo(publicConfig(), cc);
   res.json({ ...c, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)) });
 });
 
 // المعاينة الحقيقية في الإدارة: الإعدادات نفسها التي تصل للتطبيق، وإعلانات منشورة كما يراها الزائر.
 app.get(
   '/api/admin/preview',
-  adminApi.requirePerm('appearance.edit', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit', 'tiles.edit', 'fields.edit'),
+  adminApi.requirePerm(...appearanceSchema.STUDIO_PERMS, 'countries.design', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit', 'tiles.edit', 'fields.edit'),
   (req, res) => res.json({ ...publicConfig(), listings: marketplace.guestListings(12) }),
 );
 
@@ -1447,6 +1454,10 @@ app.post('/api/auth/otp/send', otpLimiter, requireAppKey, async (req, res) => {
     if (!registered && purpose !== 'reset' && control.get('countries.onlyListed') && !control.content('countries').some((c) => c.active && c.id === country)) {
       return res.status(403).json({ error: 'التسجيل غير متاح من هذه الدولة حالياً.', code: 'COUNTRY_CLOSED' });
     }
+    if (adminApi.countries.blocked(country) && !(registered && adminApi.moderatorOf(existing))) return res.status(403).json(adminApi.countries.blockError(country));
+    if (!registered && purpose !== 'reset' && adminApi.countries.rule(country).blockSignup === true) {
+      return res.status(403).json({ error: 'التسجيل غير متاح من هذه الدولة حالياً.', code: 'COUNTRY_CLOSED' });
+    }
     if (purpose === 'reset' && !registered) {
       return res.status(404).json({ error: 'No account for this number.', code: 'ACCOUNT_NOT_FOUND' });
     }
@@ -1613,6 +1624,10 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
     const userId = userIdForPhone(e164);
     if (own(store.users, userId) && own(store.users, userId).banned) {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+    }
+    if (adminApi.countries.blocked(country) && !adminApi.moderatorOf(own(store.users, userId))) return res.status(403).json(adminApi.countries.blockError(country));
+    if (!(own(store.users, userId) || {}).verifiedAt && adminApi.countries.rule(country).blockSignup === true) {
+      return res.status(403).json({ error: 'التسجيل غير متاح من هذه الدولة حالياً.', code: 'COUNTRY_CLOSED' });
     }
     const nowIso = new Date().toISOString();
     const existing = own(store.users, userId) || {};
@@ -1833,6 +1848,7 @@ app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
     });
   }
   if (user.banned) return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+  if (adminApi.countries.blocked(country) && !adminApi.moderatorOf(user)) return res.status(403).json(adminApi.countries.blockError(country));
   passwordFailures.delete(e164);
   user.lastLoginAt = new Date().toISOString();
   saveStore(store);
@@ -2059,4 +2075,4 @@ if (require.main === module) {
 }
 
 module.exports = {
-  marketplace, adminWeb, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+  adminApi, marketplace, adminWeb, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

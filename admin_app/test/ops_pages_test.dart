@@ -343,6 +343,22 @@ void main() {
     expect(find.text('إعادة المحاولة'), findsWidgets);
   });
 
+  testWidgets('late delivery: badge, details, and taking over the follow-up', (t) async {
+    _server(reads: {
+      '/api/admin/requests': {
+        'ok': true,
+        'requests': [
+          {'id': 'R1', 'status': 'onTheWay', 'service': 'parcel', 'vehicle': 'pickup', 'itemTitle': 'ثلاجة', 'userName': 'سالم', 'late': {'stage': 'delivery', 'since': '2026-12-20T10:00:00Z', 'ackBy': null}},
+        ],
+      },
+    });
+    await _pump(t, RequestsPage(session: _session(['requests.view', 'requests.manage'])), size: const Size(420, 1600));
+    await _tap(t, 'ونيت • ثلاجة');
+    expect(find.text('لم يسلّم المندوب الطلبية في وقتها'), findsOneWidget);
+    await _tap(t, 'أتابع هذا الطلب');
+    expect(calls.single.path, '/api/admin/requests/shipping/R1/late-ack');
+  });
+
   // لا تجاوز مساحة على أضيق شاشة وبخط مكبر.
   const mine = ['dashboard', 'stats', 'users', 'names', 'kyc', 'partners', 'badges', 'listings', 'comments', 'requests', 'trips', 'dues', 'live', 'tickets', 'reports', 'chats', 'payments', 'cosmetics', 'ids', 'popups', 'push', 'studio', 'library', 'files', 'cloud', 'keys'];
   final owner = _session();

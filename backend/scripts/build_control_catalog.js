@@ -7,7 +7,8 @@ const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..', '..', 'lib');
 const OUT = path.join(__dirname, '..', 'control_catalog.json');
-const SKIP = [/^core\/(countries|geo|control_layouts)\.dart$/, /^features\/moderation(\/|\.dart$)/, /^features\/live_edit\.dart$/];
+const FINE_OUT = path.join(__dirname, '..', 'fine_look.json');
+const SKIP = [/^core\/(countries|geo|control_layouts|fine_look)\.dart$/, /^features\/moderation(\/|\.dart$)/, /^features\/live_edit\.dart$/];
 const ARABIC = /[\u0600-\u06FF]/;
 
 const LAYOUT_TITLES = {
@@ -217,6 +218,26 @@ function parseLayouts(src) {
   return layouts;
 }
 
+/** خانات المظهر الدقيقة وشاشاته من core/fine_look.dart. */
+function parseFine(src) {
+  const items = [];
+  for (const [, key, type, label, group, section, preview, rest] of src.matchAll(
+    /FineItem\('(\w+)', '([npcbs])', '([^']+)', '(\w+)', '([^']+)', '(\w+)'(?:, (.*))?\),$/gm,
+  )) {
+    if (items.some((x) => x.key === key)) throw new Error(`duplicate FineItem ${key}`);
+    const x = Object.fromEntries([...(rest || '').matchAll(/(\w+): ([\w.]+)/g)].map(([, k, v]) => [k, v]));
+    items.push({
+      key, type, label, group, section, preview,
+      ...(type === 's' ? { options: Object.fromEntries(rest.match(/options: '([^']+)'/)[1].split('|').map((o) => o.split(':'))) } : {}),
+      ...(type === 'b' ? { def: x.on !== 'false' } : {}),
+      ...(type === 'n' || type === 'p' ? { def: Number(x.def), min: Number(x.min), max: Number(x.max), step: Number(x.step) } : {}),
+    });
+  }
+  const pages = [...src.matchAll(/FinePage\('(\w+)', '([^']+)', '(\w+)'\),/g)].map(([, id, label, preview]) => ({ id, label, preview }));
+  return { items, pages };
+}
+const readFine = (root = ROOT) => parseFine(fs.readFileSync(path.join(root, 'core', 'fine_look.dart'), 'utf8'));
+
 function build(root = ROOT) {
   const layoutsFile = path.join(root, 'core', 'control_layouts.dart');
   const texts = new Map();
@@ -256,6 +277,9 @@ if (require.main === module) {
   // عنصر في كل سطر: فروقات git مقروءة والملف أصغر.
   const layouts = Object.entries(c.layouts).map(([id, l]) => `  ${JSON.stringify(id)}: ${JSON.stringify(l)}`).join(',\n');
   fs.writeFileSync(OUT, `{\n "layouts": {\n${layouts}\n },\n "texts": [\n${c.texts.map((t) => '  ' + JSON.stringify(t)).join(',\n')}\n ]\n}\n`);
-  console.log(`layouts: ${Object.keys(c.layouts).length}, texts: ${c.texts.length}`);
+  const fine = readFine();
+  const rows = (list) => list.map((x) => '  ' + JSON.stringify(x)).join(',\n');
+  fs.writeFileSync(FINE_OUT, `{\n "items": [\n${rows(fine.items)}\n ],\n "pages": [\n${rows(fine.pages)}\n ]\n}\n`);
+  console.log(`fine: ${fine.items.length}, layouts: ${Object.keys(c.layouts).length}, texts: ${c.texts.length}`);
 }
-module.exports = { build, parseLayouts, dartStrings, scanTexts, serverTexts, OUT };
+module.exports = { build, readFine, FINE_OUT, parseLayouts, dartStrings, scanTexts, serverTexts, OUT };

@@ -93,6 +93,7 @@ class _RequestListState extends State<_RequestList> {
   final _key = GlobalKey<LoaderState>();
   String _status = '';
 
+  Map<String, String> get _filters => {if (widget.kind == 'shipping') 'late': 'متأخر', ..._labels};
   Map<String, String> get _labels => widget.kind == 'shipping' ? _shippingStatus : _purchaseStatus;
 
   @override
@@ -117,7 +118,7 @@ class _RequestListState extends State<_RequestList> {
                   },
                 ),
               ),
-              for (final e in _labels.entries)
+              for (final e in _filters.entries)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: ChoiceChip(
@@ -172,7 +173,9 @@ class _RequestListState extends State<_RequestList> {
                           ? '${r['pickupLabel'] ?? '—'} ← ${_place(r['dropoff'])} • ${fmtNum(r['finalCost'] ?? r['estimatedCost'])} ر.س كاش\n${r['userName'] ?? ''} ${ltr(r['phone'])} • ${fmtDate(r['createdAt'])}'
                           : 'عرض ${fmtNum(r['offerPrice'])} ر.س من ${fmtNum(r['listedPrice'])} • البائع ${r['sellerName'] ?? ''}\n${r['userName'] ?? ''} ${ltr(r['phone'])} • ${fmtDate(r['createdAt'])}'),
                       isThreeLine: true,
-                      trailing: Pill(_labels[status] ?? status, color: _statusColor(status)),
+                      trailing: r['late'] is Map
+                          ? Pill('متأخر', color: AdminColors.danger)
+                          : Pill(_labels[status] ?? status, color: _statusColor(status)),
                       onTap: () async {
                         await showModalBottomSheet<void>(
                           context: context,
@@ -308,6 +311,44 @@ class _RequestSheetState extends State<_RequestSheet> {
     );
   }
 
+  /// تأخر المندوب: منذ متى، ومن يتابعه، وزر يوقف تذكير المشرفين.
+  Widget _lateCard(Map<String, dynamic> late) {
+    final by = '${late['ackBy'] ?? ''}';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: AdminColors.danger.withValues(alpha: 0.10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(late['stage'] == 'delivery' ? 'لم يسلّم المندوب الطلبية في وقتها' : 'لم يستلم المندوب الطلبية في وقتها',
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text('متأخر منذ ${fmtDate(late['since'])}', style: const TextStyle(color: AdminColors.muted)),
+          const SizedBox(height: 6),
+          if (by.isNotEmpty)
+            Text('يتابعه: $by')
+          else if (widget.session.can('requests.manage'))
+            FilledButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      setState(() => _saving = true);
+                      final ok = await runAction(
+                        context,
+                        widget.session,
+                        () => widget.session.api.post('/api/admin/requests/shipping/${widget.request['id']}/late-ack', {}),
+                        success: 'سُجّلت متابعتك وتوقف التذكير',
+                      );
+                      if (mounted) setState(() => _saving = false);
+                      if (ok && mounted) Navigator.pop(context);
+                    },
+              icon: const Icon(Icons.support_agent_rounded),
+              label: const Text('أتابع هذا الطلب'),
+            ),
+        ]),
+      ),
+    );
+  }
+
   Widget _photos(String title, Object? raw) {
     final urls = [for (final x in (raw is List ? raw : const [])) x.toString()];
     if (urls.isEmpty) return const SizedBox.shrink();
@@ -377,6 +418,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                     : 'طلب شراء',
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
+            if (isShip && r['late'] is Map) _lateCard(asMap(r['late'])),
             row('العميل', '${r['userName'] ?? ''}  ${ltr(r['phone'])}'),
             if (isShip) ...[
               row('الحمولة', '${r['itemTitle'] ?? ''}'),

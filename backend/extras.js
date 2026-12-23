@@ -1,6 +1,7 @@
 'use strict';
 // البلاغات ومتجر تزيين البروفايل.
 const { own } = require('./safe');
+const { reportCountry } = require('./admin_scope');
 const crypto = require('crypto');
 const { str, phoneFor, events, liveSection } = require('./admin');
 const { strictNum } = require('./control_schema');
@@ -88,7 +89,7 @@ const LEGACY_EFFECTS = {
 
 function registerExtraRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, control } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, hasPerm, setBanned, forbidden } = adminApi;
+  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, hasPerm, setBanned, forbidden, scopeOf } = adminApi;
 
   store.reports = store.reports && typeof store.reports === 'object' ? store.reports : {};
   // تهيئة متجر الزينة وترقية القطع القديمة (تُعاد بعد تحميل البيانات من قاعدة البيانات).
@@ -177,10 +178,12 @@ function registerExtraRoutes(app, deps) {
 
   app.get('/api/admin/reports', requirePerm('reports.manage', 'reports.view'), (req, res) => {
     const status = str(req.query.status, 16) || 'open';
-    let list = Object.values(store.reports);
+    const mine = scopeOf(req.admin);
+    const inMine = Object.values(store.reports).filter((r) => !mine || mine.has(reportCountry(store, r)));
+    let list = inMine;
     if (status !== 'all') list = list.filter((r) => r.status === status || (status === 'closed' && r.status !== 'open'));
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    res.json({ ok: true, reports: list.slice(0, 300).map((r) => reportView(r, req.admin)), open: Object.values(store.reports).filter((r) => r.status === 'open').length });
+    res.json({ ok: true, reports: list.slice(0, 300).map((r) => reportView(r, req.admin)), open: inMine.filter((r) => r.status === 'open').length });
   });
 
   app.patch('/api/admin/reports/:id', requirePerm('reports.manage'), (req, res) => {

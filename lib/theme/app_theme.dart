@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/button_fx.dart';
+import '../core/fine_look.dart';
+
 /// هوية لونية جاهزة يمكن للمستخدم اختيارها من صفحة المظهر.
 class ThemePreset {
   final String id;
@@ -479,7 +482,7 @@ class TypographySpec {
       cardMargin: dim('cardMargin', 4, 0, 20),
       dialogRadius: dim('dialogRadius', 24, 0, 40),
       sheetRadius: dim('sheetRadius', 24, 0, 40),
-      boxMotion: const ['none', 'press', 'lift'].contains(look['boxMotion']) ? look['boxMotion'] as String : 'press',
+      boxMotion: const ['none', 'press', 'lift', '3d'].contains(look['boxMotion']) ? look['boxMotion'] as String : 'press',
       navHideOnScroll: look['navHideOnScroll'] == true,
     );
   }
@@ -625,7 +628,7 @@ class AppTheme {
       _ => (p.primary, Colors.white, BorderSide.none),
     };
     // ارتفاع الأزرار من الإدارة (الحشو العمودي يتبعه، والحد الأدنى يضمنه).
-    final buttonPadding = EdgeInsets.symmetric(horizontal: 20, vertical: ((typo.buttonHeight - 20) / 2).clamp(4.0, 26.0));
+    final buttonPadding = EdgeInsets.symmetric(horizontal: fine('btnPadX'), vertical: ((typo.buttonHeight - 20) / 2).clamp(4.0, 26.0));
     final buttonMin = Size(64, typo.buttonHeight);
     final buttonText = roleStyle('button', weight: FontWeight.w700);
 
@@ -670,7 +673,7 @@ class AppTheme {
         focusedErrorBorder: inputBorder(p.danger, 1.6),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
+        style: withButtonFx(FilledButton.styleFrom(
           backgroundColor: btnBg,
           foregroundColor: btnFg,
           disabledBackgroundColor: p.border,
@@ -680,10 +683,10 @@ class AppTheme {
           textStyle: buttonText,
           shape: buttonShape,
           side: btnSide,
-        ),
+        )),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
+        style: withButtonFx(ElevatedButton.styleFrom(
           backgroundColor: btnBg,
           foregroundColor: btnFg,
           side: btnSide,
@@ -692,17 +695,17 @@ class AppTheme {
           minimumSize: buttonMin,
           textStyle: buttonText,
           shape: buttonShape,
-        ),
+        )),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
+        style: withButtonFx(outlineFill: p.card, OutlinedButton.styleFrom(
           foregroundColor: p.primary,
           side: BorderSide(color: p.border),
           padding: buttonPadding,
           minimumSize: buttonMin,
           textStyle: buttonText,
           shape: buttonShape,
-        ),
+        )),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
