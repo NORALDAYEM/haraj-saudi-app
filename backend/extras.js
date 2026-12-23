@@ -1,5 +1,6 @@
 'use strict';
 // البلاغات ومتجر تزيين البروفايل.
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, phoneFor, events, liveSection } = require('./admin');
 const { strictNum } = require('./control_schema');
@@ -131,7 +132,7 @@ function registerExtraRoutes(app, deps) {
     const targetId = str(b.targetId, 64);
     const reason = control.activeOption('report.reasons', b.reason) ? b.reason : null;
     if (!type || !reason) return res.status(400).json({ error: 'Choose what to report and why.', code: 'INVALID_INPUT' });
-    const exists = type === 'listing' ? store.listings[targetId] : store.users[targetId];
+    const exists = type === 'listing' ? own(store.listings, targetId) : own(store.users, targetId);
     if (!exists) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const me = req.user.userId;
     if (type === 'user' && targetId === me) return res.status(400).json({ error: 'Cannot report yourself.', code: 'INVALID_INPUT' });
@@ -161,13 +162,13 @@ function registerExtraRoutes(app, deps) {
     const reporter = store.users[r.reporterId] || {};
     let target = null;
     if (r.targetType === 'listing') {
-      const l = store.listings[r.targetId];
+      const l = own(store.listings, r.targetId);
       if (l) {
         const owner = store.users[l.userId] || {};
         target = { title: l.title, imageUrl: l.imageUrl || '', status: l.status, ownerId: l.userId, ownerName: owner.name || '', ownerPhone: phoneFor(admin, owner.phone) };
       }
     } else {
-      const u = store.users[r.targetId];
+      const u = own(store.users, r.targetId);
       if (u) target = { name: u.name || '', phone: phoneFor(admin, u.phone), banned: Boolean(u.banned) };
     }
     const sameTarget = Object.values(store.reports).filter((x) => x.targetType === r.targetType && x.targetId === r.targetId).length;
@@ -183,7 +184,7 @@ function registerExtraRoutes(app, deps) {
   });
 
   app.patch('/api/admin/reports/:id', requirePerm('reports.manage'), (req, res) => {
-    const r = store.reports[str(req.params.id, 32)];
+    const r = own(store.reports, str(req.params.id, 32));
     if (!r) return res.status(404).json({ error: 'Report not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
     const status = ['resolved', 'dismissed'].includes(b.status) ? b.status : null;
@@ -191,15 +192,15 @@ function registerExtraRoutes(app, deps) {
     const action = ['none', 'hide_listing', 'ban_user'].includes(b.action) ? b.action : 'none';
     if (action === 'hide_listing') {
       if (!hasPerm(req.admin, 'listings.manage')) return forbidden(res, 'لا تملك صلاحية إخفاء الإعلانات.');
-      const l = r.targetType === 'listing' ? store.listings[r.targetId] : null;
+      const l = r.targetType === 'listing' ? own(store.listings, r.targetId) : null;
       if (!l) return res.status(400).json({ error: 'Not a listing report.', code: 'INVALID_INPUT' });
       l.status = 'hidden';
       l.updatedAt = new Date().toISOString();
       notify({ title: 'تم إخفاء إعلانك', body: `«${l.title}» خالف شروط الاستخدام`, audience: l.userId, kind: 'listing', ref: l.id });
     }
     if (action === 'ban_user') {
-      const uid = r.targetType === 'user' ? r.targetId : (store.listings[r.targetId] || {}).userId;
-      const u = store.users[uid];
+      const uid = r.targetType === 'user' ? r.targetId : (own(store.listings, r.targetId) || {}).userId;
+      const u = own(store.users, uid);
       if (!u) return res.status(400).json({ error: 'User not found.', code: 'NOT_FOUND' });
       const deny = setBanned(req, u, true, str(b.note, 200) || 'بلاغات من المستخدمين');
       if (deny) return forbidden(res, deny);
@@ -280,7 +281,7 @@ function registerExtraRoutes(app, deps) {
     if ((store.appConfig || {}).enableCosmeticStore === false) return res.status(403).json({ error: 'متجر الزينة متوقف حالياً.', code: 'FEATURE_DISABLED' });
 
     const uid = req.user.userId;
-    const it = c.items[str(req.params.id, 40)];
+    const it = own(c.items, str(req.params.id, 40));
     if (!it || !it.active) return res.status(404).json({ error: 'Item not found.', code: 'NOT_FOUND' });
     const owned = c.owned[uid] || [];
     const days = Number(it.durationDays) || 0;
@@ -310,10 +311,10 @@ function registerExtraRoutes(app, deps) {
 
   app.post('/api/cosmetics/equip', requireAppKey, requireUser, (req, res) => {
     const uid = req.user.userId;
-    const type = COSMETIC_TYPES[req.body && req.body.type] ? req.body.type : null;
+    const type = own(COSMETIC_TYPES, req.body && req.body.type) ? req.body.type : null;
     if (!type) return res.status(400).json({ error: 'Invalid type.', code: 'INVALID_INPUT' });
     const id = req.body.id ? str(req.body.id, 40) : null;
-    if (id && (!owns(uid, id) || !c.items[id] || c.items[id].type !== type)) {
+    if (id && (!owns(uid, id) || !own(c.items, id) || own(c.items, id).type !== type)) {
       return res.status(403).json({ error: 'Buy it first.', code: 'NOT_OWNED' });
     }
     const eq = { ...(c.equipped[uid] || {}) };
@@ -351,10 +352,10 @@ function registerExtraRoutes(app, deps) {
     const id = str(req.params.id, 40).toLowerCase();
     if (!/^[a-z][a-z0-9_]{2,39}$/.test(id)) return res.status(400).json({ error: 'Invalid id.', code: 'INVALID_INPUT' });
     const b = req.body || {};
-    const cur = c.items[id] || { id, type: b.type || 'frame', name: '', price: 100, rarity: 1, colors: ['#F5B942'], effect: 'none', emoji: '', imageUrl: '', active: true };
+    const cur = own(c.items, id) || { id, type: b.type || 'frame', name: '', price: 100, rarity: 1, colors: ['#F5B942'], effect: 'none', emoji: '', imageUrl: '', active: true };
     const next = { ...cur };
     if (b.type !== undefined) {
-      if (!COSMETIC_TYPES[b.type]) return res.status(400).json({ error: 'Invalid type.', code: 'INVALID_INPUT' });
+      if (!own(COSMETIC_TYPES, b.type)) return res.status(400).json({ error: 'Invalid type.', code: 'INVALID_INPUT' });
       next.type = b.type;
     }
     if (b.name !== undefined) next.name = str(b.name, 30);
@@ -393,7 +394,7 @@ function registerExtraRoutes(app, deps) {
 
   app.delete('/api/admin/cosmetics/:id', requirePerm('store.manage'), (req, res) => {
     const id = str(req.params.id, 40);
-    if (!c.items[id]) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (!own(c.items, id)) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     // نوقفه بدل حذفه حتى لا يخسر من اشتراه.
     c.items[id].active = false;
     audit(req, 'cosmetic.disable', { id });
@@ -411,7 +412,7 @@ function registerExtraRoutes(app, deps) {
     const items = [];
     // القطع المملوكة (الحالية والمنتهية) مع آخر عملية شراء لكل منها.
     for (const id of c.owned[uid] || []) {
-      const it = c.items[id];
+      const it = own(c.items, id);
       if (!it) continue;
       const last = [...log].reverse().find((x) => x.itemId === id) || null;
       const expiresAt = exp[id] || null;
@@ -435,7 +436,7 @@ function registerExtraRoutes(app, deps) {
       });
     }
     // الرقم المميز.
-    const u = store.users[uid] || {};
+    const u = own(store.users, uid) || {};
     const p = u.premiumId;
     if (p && p.id) {
       const active = !p.expiresAt || Date.parse(p.expiresAt) > now;

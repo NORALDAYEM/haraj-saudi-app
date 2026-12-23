@@ -1,6 +1,7 @@
 'use strict';
 // قسم الوظائف: صاحب العمل ينشر وظيفة، والباحث يتصفح ويصفّي ويتقدم،
 // وصاحب الوظيفة يدير المتقدمين (قائمة مختصرة، قبول، رفض) مع إشعارات، والإدارة تشرف.
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, events, liveSection, maskPhone } = require('./admin');
 const { isBlocked, hiddenFor } = require('./blocks');
@@ -27,7 +28,7 @@ const APP_STATUS = { new: 'جديد', shortlisted: 'قائمة مختصرة', ac
 const JOB_KINDS = { offer: 'وظيفة شاغرة', seeker: 'باحث عن عمل' };
 
 function registerJobRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, isVerified, control, mediaLinks } = deps;
+  const { store, saveStore, requireAppKey, adminApi, isVerified, control, mediaLinks, storage } = deps;
   const { requireUser, optionalUser, notify, requirePerm, audit, spend, ledgerFor, moderatorPermissions } = adminApi;
   // optionalUser دالة تعيد المستخدم (أو null) وليست وسيطاً، فنغلّفها.
   const viewerOf = (req, _res, next) => {
@@ -106,7 +107,7 @@ function registerJobRoutes(app, deps) {
       featured: isFeatured(j),
       featuredUntil: j.featuredUntil || null,
       bumpedAt: j.bumpedAt || j.createdAt,
-      cv: cv && (cv.public || mine) ? (viewerId ? signed(cvView(cv, false)) : cvView(cv, false)) : null,
+      cv: cv && (cv.public || mine) ? (viewerId ? signed(cvView(cv, false), j.userId) : cvView(cv, false)) : null,
       createdAt: j.createdAt,
       expiresAt: j.expiresAt || null,
       views: j.views || 0,
@@ -136,9 +137,9 @@ function registerJobRoutes(app, deps) {
     out.title = title;
     out.company = seeker ? company || 'باحث عن عمل' : company;
     out.description = description;
-    out.category = JOB_CATEGORIES[b.category] ? b.category : 'other';
-    out.type = JOB_TYPES[b.type] ? b.type : 'full';
-    out.experience = EXPERIENCE[b.experience] ? b.experience : 'none';
+    out.category = own(JOB_CATEGORIES, b.category) ? b.category : 'other';
+    out.type = own(JOB_TYPES, b.type) ? b.type : 'full';
+    out.experience = own(EXPERIENCE, b.experience) ? b.experience : 'none';
     out.country = (current && current.country) || str(b.country, 2).toUpperCase() || 'SA';
     out.region = str(b.region, 60);
     out.city = str(b.city, 60);
@@ -193,7 +194,7 @@ function registerJobRoutes(app, deps) {
     const kind = req.query.kind === 'seeker' ? 'seeker' : 'offer';
     let list = jobsList().filter((j) => isLive(j) && !hidden.has(j.userId) && kindOf(j) === kind);
     if (country) list = list.filter((j) => (j.country || 'SA') === country);
-    if (cat && JOB_CATEGORIES[cat]) list = list.filter((j) => j.category === cat);
+    if (cat && own(JOB_CATEGORIES, cat)) list = list.filter((j) => j.category === cat);
     if (type && JOB_TYPES[type]) list = list.filter((j) => j.type === type);
     if (city) list = list.filter((j) => j.city === city || j.region === city);
     if (q) list = list.filter((j) => `${j.title} ${j.company} ${j.description} ${j.city}`.toLowerCase().includes(q));
@@ -209,7 +210,7 @@ function registerJobRoutes(app, deps) {
   });
 
   app.get('/api/jobs/:id', requireAppKey, viewerOf, (req, res) => {
-    const j = J[str(req.params.id, 40)];
+    const j = own(J, str(req.params.id, 40));
     const viewer = req.viewerId;
     if (!j || j.status === 'deleted' || (j.status === 'hidden' && j.userId !== viewer) || isBlocked(store, viewer, j.userId)) {
       return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
@@ -260,7 +261,7 @@ function registerJobRoutes(app, deps) {
   });
 
   const ownJob = (req, res) => {
-    const j = J[str(req.params.id, 40)];
+    const j = own(J, str(req.params.id, 40));
     if (!j || j.status === 'deleted' || j.userId !== req.user.userId) {
       res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
       return null;
@@ -337,10 +338,10 @@ function registerJobRoutes(app, deps) {
   });
 
   // ── التقديم ──
-  app.post('/api/jobs/:id/apply', requireAppKey, requireUser, (req, res) => {
+  app.post('/api/jobs/:id/apply', requireAppKey, requireUser, (...a) => ownFile('cvUrl')(...a), (req, res) => {
     if (!enabled()) return off(res);
     const uid = req.user.userId;
-    const j = J[str(req.params.id, 40)];
+    const j = own(J, str(req.params.id, 40));
     if (!j || !isLive(j)) return res.status(404).json({ error: 'هذه الوظيفة لم تعد متاحة.', code: 'NOT_FOUND' });
     if (kindOf(j) === 'seeker') return res.status(400).json({ error: 'هذا إعلان باحث عن عمل: تواصل معه بالمراسلة.', code: 'INVALID_INPUT' });
     if (j.userId === uid) return res.status(400).json({ error: 'لا يمكنك التقديم على وظيفتك.', code: 'INVALID_INPUT' });
@@ -360,7 +361,7 @@ function registerJobRoutes(app, deps) {
       jobId: j.id,
       userId: uid,
       message,
-      experience: EXPERIENCE[b.experience] ? b.experience : (chosen && chosen.experience) || 'none',
+      experience: own(EXPERIENCE, b.experience) ? b.experience : (chosen && chosen.experience) || 'none',
       cv: chosen ? cvView(chosen, true) : null,
       cvUrl: /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/.test(cv) ? cv : (chosen && chosen.fileUrl) || '',
       status: 'new',
@@ -406,8 +407,8 @@ function registerJobRoutes(app, deps) {
           message: a.message,
           experience: a.experience,
           experienceLabel: EXPERIENCE[a.experience],
-          cvUrl: mediaLinks.sign(a.cvUrl),
-          cv: signed(a.cv || null),
+          cvUrl: mediaLinks.sign(a.cvUrl, a.userId),
+          cv: signed(a.cv || null, a.userId),
           createdAt: a.createdAt,
           applicant: { id: a.userId, name: u.name || 'متقدم', avatarUrl: u.avatarUrl || '', phone: u.phone || '', verified: isVerified ? isVerified(a.userId) : false },
         };
@@ -416,7 +417,7 @@ function registerJobRoutes(app, deps) {
   });
 
   app.patch('/api/job-applications/:id', requireAppKey, requireUser, (req, res) => {
-    const a = A[str(req.params.id, 40)];
+    const a = own(A, str(req.params.id, 40));
     const j = a ? J[a.jobId] : null;
     if (!a || !j || j.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const status = str(req.body && req.body.status, 20);
@@ -441,7 +442,21 @@ function registerJobRoutes(app, deps) {
   const MEDIA = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
   // الروابط تُحفظ بلا توقيع وتُوقَّع عند الإرسال؛ التطبيق يعيد الرابط الموقّع كما وصله عند الحفظ.
   const bareUrl = (v) => (typeof v === 'string' ? str(v.split('?')[0], 300) : '');
-  const signed = (v) => (v && v.fileUrl ? { ...v, fileUrl: mediaLinks.sign(v.fileUrl) } : v);
+  // التوقيع مربوط بصاحب السيرة، فلا يفتح ملفاً يملكه غيره ولو كان رابطه محفوظاً في سيرته.
+  const signed = (v, ownerId = v && v.userId) => (v && v.fileUrl ? { ...v, fileUrl: mediaLinks.sign(v.fileUrl, ownerId) } : v);
+  /** ملف السيرة المرسل يجب أن يكون من رفع المستخدم نفسه. */
+  const ownFile = (field) => async (req, res, next) => {
+    try {
+      const url = bareUrl(req.body && req.body[field]);
+      if (!MEDIA.test(url)) return next();
+      const owner = await storage.mediaOwner(url.slice(-32));
+      const uid = req.user.userId;
+      if (owner === null || owner === uid || owner === `cv:${uid}`) return next();
+      return res.status(400).json({ error: 'ارفع ملف سيرتك من حسابك أولاً.', code: 'MEDIA_REQUIRED' });
+    } catch (e) {
+      return next(e);
+    }
+  };
   function sanitizeCv(b, current = {}) {
     const list = (v, n, len = 80) => (Array.isArray(v) ? v : []).map((x) => str(x, len)).filter(Boolean).slice(0, n);
     const items = (v, n, fields) =>
@@ -455,8 +470,8 @@ function registerJobRoutes(app, deps) {
       fullName: str(b.fullName, 80),
       headline: str(b.headline, 100),
       summary: str(b.summary, 1500),
-      category: JOB_CATEGORIES[b.category] ? b.category : 'other',
-      experience: EXPERIENCE[b.experience] ? b.experience : 'none',
+      category: own(JOB_CATEGORIES, b.category) ? b.category : 'other',
+      experience: own(EXPERIENCE, b.experience) ? b.experience : 'none',
       years: Math.max(0, Math.min(60, Math.round(Number(b.years) || 0))),
       city: str(b.city, 60),
       nationality: str(b.nationality, 40),
@@ -510,7 +525,7 @@ function registerJobRoutes(app, deps) {
     res.json({ ok: true, max: Number(cfg().maxCvsPerUser) || 5, cvs: cvsOf(req.user.userId).map((c) => signed(cvView(c, true))) });
   });
 
-  app.post('/api/me/cvs', requireAppKey, requireUser, (req, res) => {
+  app.post('/api/me/cvs', requireAppKey, requireUser, ownFile('fileUrl'), (req, res) => {
     const uid = req.user.userId;
     const list = cvsOf(uid);
     const max = Number(cfg().maxCvsPerUser) || 5;
@@ -526,7 +541,7 @@ function registerJobRoutes(app, deps) {
     res.status(201).json({ ok: true, cv: signed(cvView(c, true)) });
   });
 
-  app.patch('/api/me/cvs/:id', requireAppKey, requireUser, (req, res) => {
+  app.patch('/api/me/cvs/:id', requireAppKey, requireUser, ownFile('fileUrl'), (req, res) => {
     const uid = req.user.userId;
     const list = cvsOf(uid);
     const c = list.find((x) => x.id === str(req.params.id, 40));
@@ -578,8 +593,8 @@ function registerJobRoutes(app, deps) {
       const c = (Array.isArray(cvs) ? cvs : []).find((x) => x.public);
       if (c) list.push(c);
     }
-    if (cat && JOB_CATEGORIES[cat]) list = list.filter((c) => c.category === cat);
-    if (exp && EXPERIENCE[exp]) list = list.filter((c) => c.experience === exp);
+    if (cat && own(JOB_CATEGORIES, cat)) list = list.filter((c) => c.category === cat);
+    if (exp && own(EXPERIENCE, exp)) list = list.filter((c) => c.experience === exp);
     if (city) list = list.filter((c) => c.city === city);
     if (q) list = list.filter((c) => `${c.fullName} ${c.headline} ${c.summary} ${(c.skills || []).join(' ')} ${c.city}`.toLowerCase().includes(q));
     list.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -621,7 +636,7 @@ function registerJobRoutes(app, deps) {
       return res.status(409).json({ error: reinviteDays === 7 ? 'سبق أن دعوت هذا المرشح خلال الأسبوع.' : `سبق أن دعوت هذا المرشح خلال ${reinviteDays} يوم.`, code: 'ALREADY_INVITED' });
     }
     const job = str(req.body && req.body.jobId, 40);
-    const j = job ? J[job] : null;
+    const j = job ? own(J, job) : null;
     if (job && (!j || j.userId !== me || !isLive(j))) return res.status(400).json({ error: 'اختر وظيفة نشطة من وظائفك.', code: 'INVALID_INPUT' });
     const note = str(req.body && req.body.message, 300);
     const meName = ((store.users || {})[me] || {}).name || 'صاحب عمل';
@@ -696,7 +711,7 @@ function registerJobRoutes(app, deps) {
   });
 
   app.patch('/api/admin/jobs/:id', requirePerm('jobs.manage'), (req, res) => {
-    const j = J[str(req.params.id, 40)];
+    const j = own(J, str(req.params.id, 40));
     if (!j || j.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
     if (b.status !== undefined && !['active', 'hidden', 'closed', 'deleted'].includes(b.status)) {

@@ -2,6 +2,7 @@
 
 // الملفات الشخصية العامة، المتابعة، ورفع الصور (الصورة الشخصية، الغلاف، صور الإعلانات).
 
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 const express = require('express');
@@ -36,7 +37,7 @@ function registerSocialRoutes(app, deps) {
   });
 
   app.post('/api/admin/users/:userId/name-request', requirePerm('users.names'), (req, res) => {
-    const u = store.users[str(req.params.userId, 64)];
+    const u = own(store.users, str(req.params.userId, 64));
     if (!u || !u.nameRequest || u.nameRequest.status !== 'pending') {
       return res.status(404).json({ error: 'No pending name request.', code: 'NOT_FOUND' });
     }
@@ -262,7 +263,7 @@ function registerSocialRoutes(app, deps) {
   }
 
   function profileView(uid, viewerId) {
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     if (!u || u.banned) return null;
     return {
       id: uid,
@@ -309,7 +310,7 @@ function registerSocialRoutes(app, deps) {
   }
 
   function miniView(uid) {
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     if (!u || u.banned) return null;
     const t = badges ? badges.profileTier(uid) : {};
     return {
@@ -435,7 +436,7 @@ function registerSocialRoutes(app, deps) {
     const me = req.user.userId;
     const target = str(req.params.id, 64);
     if (target === me) return res.status(400).json({ error: 'Cannot add yourself.', code: 'INVALID_INPUT' });
-    if (!store.users[target] || store.users[target].banned) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, target) || own(store.users, target).banned) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
     const status = friendStatus(me, target);
@@ -484,7 +485,7 @@ function registerSocialRoutes(app, deps) {
 
   app.post('/api/friend-requests/:id/respond', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
-    const r = store.friendRequests[str(req.params.id, 40)];
+    const r = own(store.friendRequests, str(req.params.id, 40));
     if (!r || r.to !== me) return res.status(404).json({ error: 'Request not found.', code: 'NOT_FOUND' });
     if (req.body && req.body.accept === true) {
       makeFriends(me, r.from);
@@ -505,8 +506,8 @@ function registerSocialRoutes(app, deps) {
       const blockedMe = Array.isArray((store.blocks || {})[uid]) && store.blocks[uid].includes(viewerId);
       const iBlocked = Array.isArray((store.blocks || {})[viewerId]) && store.blocks[viewerId].includes(uid);
       // من حظره الطرف الآخر لا يرى ملفه أبداً. ومن حظر غيره يرى اسمه فقط مع زر إلغاء الحظر.
-      if (blockedMe || !iBlocked || !store.users[uid]) return res.status(404).json({ error: 'هذا المستخدم غير متاح.', code: 'NOT_FOUND' });
-      const u = store.users[uid];
+      if (blockedMe || !iBlocked || !own(store.users, uid)) return res.status(404).json({ error: 'هذا المستخدم غير متاح.', code: 'NOT_FOUND' });
+      const u = own(store.users, uid);
       return res.json({ ok: true, profile: { id: uid, name: u.name || 'مستخدم حراج', avatarUrl: '', blockedByMe: true } });
     }
     const p = profileView(uid, viewerId);
@@ -522,7 +523,7 @@ function registerSocialRoutes(app, deps) {
 
   app.get('/api/users/:id/followers', requireAppKey, (req, res) => {
     const uid = str(req.params.id, 64);
-    if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const ok = visibleTo(req);
     if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, users: followersOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
@@ -530,7 +531,7 @@ function registerSocialRoutes(app, deps) {
 
   app.get('/api/users/:id/following', requireAppKey, (req, res) => {
     const uid = str(req.params.id, 64);
-    if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const ok = visibleTo(req);
     if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, users: followingOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
@@ -544,7 +545,7 @@ function registerSocialRoutes(app, deps) {
 
     const me = req.user.userId;
     const target = str(req.params.id, 64);
-    if (target === me || !store.users[target] || store.users[target].banned) {
+    if (target === me || !own(store.users, target) || own(store.users, target).banned) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
@@ -568,7 +569,7 @@ function registerSocialRoutes(app, deps) {
     const me = req.user.userId;
     const target = str(req.params.id, 64);
     if (target === me) return res.status(400).json({ error: 'Cannot follow yourself.', code: 'INVALID_INPUT' });
-    if (!store.users[target] || store.users[target].banned) {
+    if (!own(store.users, target) || own(store.users, target).banned) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
@@ -679,7 +680,7 @@ function registerSocialRoutes(app, deps) {
         const id = crypto.randomBytes(16).toString('hex');
         await storage.putImage(id, `cv:${me}`, 'application/pdf', buf);
         // رابط موقّع مؤقت ليُعاين صاحبه الملف؛ ويُحفظ في السيرة بلا توقيع.
-        res.status(201).json({ ok: true, id, url: mediaLinks.sign(`https://${req.get('host')}/api/media/${id}`), mime: 'application/pdf', bytes: buf.length });
+        res.status(201).json({ ok: true, id, url: mediaLinks.sign(`https://${req.get('host')}/api/media/${id}`, me), mime: 'application/pdf', bytes: buf.length });
       } catch (err) {
         next(err);
       }
@@ -751,7 +752,7 @@ function registerSocialRoutes(app, deps) {
 
   /** من يفتح ملف سيرة: صاحبها، وصاحب عمل قُدمت له، ومسجل دخول إن كانت عامة، وصلاحية العرض، أو رابط موقّع. */
   function canSeeCv(req, mediaId, ownerId) {
-    if (mediaLinks.valid(mediaId, req.query)) return true;
+    if (mediaLinks.valid(mediaId, ownerId, req.query)) return true;
     if (adminWithPerm(req, 'cvs.view')) return true;
     const viewer = optionalUser(req);
     if (!viewer) return false;

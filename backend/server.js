@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { own, guardIds } = require('./safe');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -207,6 +208,7 @@ app.use(
 );
 
 app.use(express.json({ limit: '32kb' }));
+app.use(guardIds);
 
 // ضغط ردود JSON الكبيرة (gzip) لتسريع التطبيقين على شبكات الجوال. بدون مكتبات إضافية.
 app.use((req, res, next) => {
@@ -256,7 +258,7 @@ app.use('/api/', apiLimiter);
  * وضع الصيانة يُفرض هنا لا في التطبيق فقط. يبقى متاحاً ما يحتاجه الخروج منه: الإعدادات والدخول والإدارة
  * والصور، والدفع حتى لا تضيع عملية بدأها المستخدم قبل الصيانة.
  */
-const MAINTENANCE_OPEN = /^\/(config$|admin\/|auth\/|paypal\/|media\/|images\/|telemetry$)/;
+const MAINTENANCE_OPEN = /^\/(config$|admin\/|auth\/|paypal\/|media\/|images\/|public\/|telemetry$)/;
 app.use('/api/', (req, res, next) => {
   if (store.appConfig.maintenanceMode !== true || MAINTENANCE_OPEN.test(req.path)) return next();
   const user = adminApi.optionalUser(req);
@@ -300,21 +302,22 @@ const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi })
 registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges, control });
 // روابط السير الذاتية تُفتح في متصفح الجوال بلا ترويسة دخول، فتُوقّع لمدة قصيرة لمن يحق له رؤيتها.
 const MEDIA_LINK_MS = 2 * 60 * 60 * 1000;
-const mediaSig = (id, exp) => crypto.createHmac('sha256', SESSION_SECRET).update(`media|${id}|${exp}`).digest('base64url');
+const mediaSig = (id, ownerId, exp) => crypto.createHmac('sha256', SESSION_SECRET).update(`media|${id}|${ownerId}|${exp}`).digest('base64url');
 const mediaLinks = {
-  sign(url) {
+  sign(url, ownerId) {
     const m = /^https:\/\/[^/\s]+\/api\/media\/([a-f0-9]{32})$/.exec(String(url || ''));
-    if (!m) return url;
+    if (!m || !ownerId) return url;
     const exp = Date.now() + MEDIA_LINK_MS;
-    return `${url}?exp=${exp}&sig=${mediaSig(m[1], exp)}`;
+    return `${url}?exp=${exp}&sig=${mediaSig(m[1], ownerId, exp)}`;
   },
-  valid(id, query) {
+  /** ownerId: مالك الملف الفعلي من التخزين. */
+  valid(id, ownerId, query) {
     const exp = Number(query && query.exp);
     const sig = query && query.sig;
-    return typeof sig === 'string' && sig !== '' && exp > Date.now() && safeEqual(sig, mediaSig(id, exp));
+    return typeof sig === 'string' && sig !== '' && exp > Date.now() && safeEqual(sig, mediaSig(id, ownerId, exp));
   },
 };
-registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, control, mediaLinks });
+registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, control, mediaLinks, storage });
 registerMessageRoutes(app, { store, saveStore, adminApi });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 registerSharePages(app, { store });
@@ -322,7 +325,7 @@ registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, contro
 const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys });
 // تغيير رقم جوال مستخدم من الإدارة (حساس: صلاحية خاصة وتأكيد كلمة المرور). المعرّف لا يتغير.
 app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdit'), adminApi.requireReauth, (req, res) => {
-  const user = store.users[String(req.params.userId || '').slice(0, 64)];
+  const user = own(store.users, String(req.params.userId || '').slice(0, 64));
   if (!user) return res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });
   const deny = adminApi.canManage(req.admin, user);
   if (deny) return adminApi.forbidden(res, deny);
@@ -677,7 +680,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     }
 
     const requestedCoins = Number(req.body && req.body.coins);
-    let pkg = store.packages[requestedCoins];
+    let pkg = own(store.packages, requestedCoins);
     if (!pkg && req.body && req.body.custom === true) {
       // عدد يكتبه المستخدم بسعر موحد تحدده الإدارة.
       const r = store.pricingRules || {};
@@ -701,7 +704,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     }
 
     const userId = sanitizeUserId(req.body && req.body.userId);
-    if (store.users[userId] && store.users[userId].banned) {
+    if (own(store.users, userId) && own(store.users, userId).banned) {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
     }
     const customId = `coins_${pkg.coins}|user_${userId}`;
@@ -834,7 +837,7 @@ function declineReasonOf(captureObj) {
   return DECLINE_CODES[String(pr.response_code || '')] || 'رفض البنك عملية الدفع. تأكد من بيانات البطاقة ورصيدها أو جرّب بطاقة أخرى.';
 }
 function markOrderFailed(orderId, status, reason) {
-  if (store.orders[orderId]) {
+  if (own(store.orders, orderId)) {
     store.orders[orderId].status = status;
     store.orders[orderId].failReason = reason;
     store.orders[orderId].updatedAt = new Date().toISOString();
@@ -853,8 +856,8 @@ function captureAndCredit(orderId) {
 
 async function captureAndCreditOnce(orderId) {
   const reply = (status, body) => ({ status, body });
-  if (store.capturedOrders[orderId]) {
-    const existing = store.capturedOrders[orderId];
+  if (own(store.capturedOrders, orderId)) {
+    const existing = own(store.capturedOrders, orderId);
     return reply(409, {
       error: 'Order already captured and credited.',
       code: 'ALREADY_CAPTURED',
@@ -865,7 +868,7 @@ async function captureAndCreditOnce(orderId) {
     });
   }
 
-  const orderMeta = store.orders[orderId] || null;
+  const orderMeta = own(store.orders, orderId) || null;
 
   const token = await getAccessToken();
   const captureRes = await paypalFetch(
@@ -932,7 +935,7 @@ async function captureAndCreditOnce(orderId) {
     markOrderFailed(orderId, 'DECLINED', reason);
     return reply(402, { error: reason, code: 'PAYMENT_DECLINED', reason });
   }
-  if (captureObj && captureObj.status === 'PENDING' && store.orders[orderId]) {
+  if (captureObj && captureObj.status === 'PENDING' && own(store.orders, orderId)) {
     // قيد مراجعة PayPal: تُضاف العملات تلقائياً عند اعتمادها (إشعار PAYMENT.CAPTURE.COMPLETED).
     store.orders[orderId].status = 'PENDING';
     saveStore(store);
@@ -986,7 +989,7 @@ async function captureAndCreditOnce(orderId) {
   };
 
   store.capturedOrders[orderId] = capturedRecord;
-  if (store.orders[orderId]) {
+  if (own(store.orders, orderId)) {
     store.orders[orderId].status = 'COMPLETED';
   }
   adminApi.notify({
@@ -1063,12 +1066,12 @@ app.post('/api/paypal/webhook', async (req, res) => {
 
     if (eventType === 'CHECKOUT.ORDER.APPROVED') {
       // وافق المشتري على الدفع: نؤكده فوراً فتُضاف العملات حتى لو لم يرجع للتطبيق.
-      if (resource.id && store.orders[resource.id] && !store.capturedOrders[resource.id]) {
+      if (resource.id && own(store.orders, resource.id) && !own(store.capturedOrders, resource.id)) {
         await captureAndCredit(String(resource.id)).catch((e) => console.warn('auto capture failed:', e && e.message));
       }
     } else if (eventType === 'PAYMENT.CAPTURE.COMPLETED') {
-      if (relatedOrderId && !store.capturedOrders[relatedOrderId] && !capturesInFlight.has(relatedOrderId)) {
-        const orderMeta = store.orders[relatedOrderId] || null;
+      if (relatedOrderId && !own(store.capturedOrders, relatedOrderId) && !capturesInFlight.has(relatedOrderId)) {
+        const orderMeta = own(store.orders, relatedOrderId) || null;
         const amount = resource.amount && sanitizeAmount(resource.amount.value);
         const currency = String((resource.amount && resource.amount.currency_code) || '').toUpperCase();
         const coins = orderMeta ? orderMeta.coins : parsedCustom.coins;
@@ -1077,7 +1080,11 @@ app.post('/api/paypal/webhook', async (req, res) => {
         // المبلغ المدفوع يجب أن يطابق الطلب المسجل، أو الباقة إن لم يعد الطلب محفوظاً.
         const expected = orderMeta && orderMeta.amount ? orderMeta : store.packages[coins];
         const paidInFull = Boolean(expected) && currency === 'USD' && Number(amount) === Number(expected.amount);
-        if (coins > 0 && amount && !paidInFull) console.error('webhook amount mismatch, not credited:', relatedOrderId);
+        if (amount && !(paidInFull && coins > 0)) {
+          // دفع موقّع وصل فعلاً ولا يطابق طلباً أو باقة: يُحفظ للمراجعة بدل أن يضيع أو يُضاف بالتخمين.
+          const reason = orderMeta ? 'amount_mismatch' : 'unknown_order';
+          if (adminApi.addPaymentReview({ orderId: relatedOrderId, captureId, userId, coins: coins || 0, amount, currency, reason })) saveStore(store);
+        }
 
         if (paidInFull && amount && coins > 0) {
           store.capturedOrders[relatedOrderId] = {
@@ -1090,7 +1097,7 @@ app.post('/api/paypal/webhook', async (req, res) => {
             status: 'COMPLETED',
             capturedAt: new Date().toISOString(),
           };
-          if (store.orders[relatedOrderId]) {
+          if (own(store.orders, relatedOrderId)) {
             store.orders[relatedOrderId].status = 'COMPLETED';
           }
           recordGrant({
@@ -1109,7 +1116,7 @@ app.post('/api/paypal/webhook', async (req, res) => {
       eventType === 'PAYMENT.CAPTURE.REVERSED'
     ) {
       const targetOrder =
-        (relatedOrderId && store.capturedOrders[relatedOrderId]) ||
+        (relatedOrderId && own(store.capturedOrders, relatedOrderId)) ||
         Object.values(store.capturedOrders).find((entry) => entry.captureId === captureId);
 
       if (targetOrder && targetOrder.status !== 'REVERSED' && targetOrder.status !== 'REFUNDED') {
@@ -1297,13 +1304,16 @@ function userToken(user, extra = {}) {
   return signToken({
     uid: user.userId,
     phone: user.phone,
-    ...extra,
     sv: Number(user.sessionVersion) || 0,
     sid: crypto.randomBytes(8).toString('hex'),
+    authAt: now,
+    ...extra,
     iat: now,
     exp: now + control.get('session.userDays') * 24 * 60 * 60 * 1000,
   });
 }
+// رمز بديل لجلسة قائمة: يحمل وقت دخولها الأصلي، فلا يفتح تأكيد كلمة المرور ولا إعادة تعيينها.
+const renewedToken = (user, payload) => userToken(user, { authAt: Number(payload.authAt || payload.iat) || 0 });
 const sessionKeyOf = (payload) => `${payload.sid || ''}:${payload.iat || 0}`;
 
 /** هل ما زالت جلسة المستخدم سارية؟ الرموز القديمة بلا نسخة تُعد صفراً فلا يخرج أحد عند التحديث. */
@@ -1552,11 +1562,11 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
     const fail = await checkOtpCode(provider, e164, code);
     if (fail) return res.status(fail.status).json(fail.body);
     const userId = userIdForPhone(e164);
-    if (store.users[userId] && store.users[userId].banned) {
+    if (own(store.users, userId) && own(store.users, userId).banned) {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
     }
     const nowIso = new Date().toISOString();
-    const existing = store.users[userId] || {};
+    const existing = own(store.users, userId) || {};
     store.users[userId] = {
       ...existing,
       userId,
@@ -1574,8 +1584,8 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
     };
     if (!existing.createdAt) adminApi.welcomeBonus(userId);
     saveStore(store);
-    const token = userToken(store.users[userId], { otp: true });
-    const u = store.users[userId];
+    const token = userToken(own(store.users, userId), { otp: true });
+    const u = own(store.users, userId);
     return res.json({
       ok: true,
       verified: true,
@@ -1614,6 +1624,25 @@ app.post('/api/me/phone', otpLimiter, requireAppKey, async (req, res) => {
     if (other && other.userId !== user.userId && other.verifiedAt) {
       return res.status(409).json({ error: 'This number is used by another account.', code: 'PHONE_IN_USE' });
     }
+    const b = req.body || {};
+    const hasPw = Boolean(user.pw && user.pw.hash);
+    const staff = Boolean(user.moderator && user.moderator.active !== false);
+    // حساب الإشراف: جلسة مسروقة لا تكفي لنقله إلى رقم آخر. والمستخدم العادي يُتحقق منه إن أرسلها
+    // (النسخ المثبتة لا ترسلها).
+    if (hasPw && (staff || b.currentPassword !== undefined)) {
+      if (b.currentPassword === undefined || b.currentPassword === '') {
+        return res.status(403).json({ error: 'أدخل كلمة مرورك الحالية لتغيير رقم حساب الإشراف. حدّث التطبيق إن لم تظهر الخانة، أو اطلب التغيير من الإدارة.', code: 'PASSWORD_REQUIRED' });
+      }
+      const wrong = checkCurrentPassword(user, b.currentPassword);
+      if (wrong) return res.status(wrong.status).json(wrong.body);
+    } else if (staff) {
+      const oldCode = String(b.oldPhoneCode || '').trim();
+      if (!/^\d{4,8}$/.test(oldCode)) {
+        return res.status(403).json({ error: 'حساب الإشراف بلا كلمة مرور: أكد التغيير برمز يصل إلى رقمك الحالي، أو اطلب التغيير من الإدارة.', code: 'PASSWORD_REQUIRED' });
+      }
+      const wrong = await checkOtpCode(provider, user.phone, oldCode);
+      if (wrong) return res.status(wrong.status).json(wrong.body);
+    }
     const fail = await checkOtpCode(provider, e164, code);
     if (fail) return res.status(fail.status).json(fail.body);
     store.phoneIndex = store.phoneIndex && typeof store.phoneIndex === 'object' ? store.phoneIndex : {};
@@ -1622,8 +1651,11 @@ app.post('/api/me/phone', otpLimiter, requireAppKey, async (req, res) => {
     user.phone = e164;
     user.country = country;
     user.phoneChangedAt = new Date().toISOString();
+    // بقية الأجهزة تخرج، والجلسة الحالية تبقى.
+    adminApi.endSessions(user);
+    user.keptSessions = [sessionKeyOf(payload)];
     saveStore(store);
-    const token = userToken(user, { otp: true });
+    const token = renewedToken(user, payload);
     return res.json({ ok: true, phone: e164, country, token, user: publicUserRecord(user) });
   } catch (err) {
     return sendError(res, err, 'Unable to change phone number.');
@@ -1667,6 +1699,26 @@ const passwordLimiter = rateLimit({
   message: { error: 'Too many login attempts.', code: 'RATE_LIMITED' },
 });
 
+/** يتحقق من كلمة المرور الحالية مع قفل 15 دقيقة بعد 5 محاولات. يعيد null عند الصحة أو {status, body}. */
+const currentPwFails = new Map();
+function checkCurrentPassword(user, value) {
+  const now = Date.now();
+  const f = currentPwFails.get(user.userId);
+  const live = f && now - f.last < 15 * 60 * 1000 ? f : { count: 0, last: 0 };
+  if (live.count >= 5) {
+    return mkFail(429, { error: 'محاولات خاطئة كثيرة. حاول بعد قليل.', code: 'LOGIN_LOCKED', retryAfterSec: Math.ceil((15 * 60 * 1000 - (now - live.last)) / 1000) });
+  }
+  if (typeof value === 'string' && value && checkPassword(value, user.pw)) {
+    currentPwFails.delete(user.userId);
+    return null;
+  }
+  if (typeof value === 'string' && value) {
+    if (currentPwFails.size > 10000) for (const [k, v] of currentPwFails) if (now - v.last >= 15 * 60 * 1000) currentPwFails.delete(k);
+    currentPwFails.set(user.userId, { count: live.count + 1, last: now });
+  }
+  return mkFail(403, { error: 'Current password is incorrect.', code: 'WRONG_PASSWORD' });
+}
+
 function validNewPassword(pw) {
   return typeof pw === 'string' && pw.length >= 6 && pw.length <= 128 && /\S/.test(pw);
 }
@@ -1683,10 +1735,11 @@ app.post('/api/auth/password', requireAppKey, (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 6 characters.', code: 'WEAK_PASSWORD' });
   }
   const has = Boolean(user.pw && user.pw.hash);
-  const viaFreshOtp = payload.otp === true && Date.now() - Number(payload.iat || 0) < PASSWORD_RESET_WINDOW_MS;
+  const viaFreshOtp = payload.otp === true && Date.now() - Number(payload.authAt || payload.iat || 0) < PASSWORD_RESET_WINDOW_MS;
   const current = req.body && req.body.currentPassword;
-  if (has && !viaFreshOtp && !(typeof current === 'string' && checkPassword(current, user.pw))) {
-    return res.status(403).json({ error: 'Current password is incorrect.', code: 'WRONG_PASSWORD' });
+  if (has && !viaFreshOtp) {
+    const fail = checkCurrentPassword(user, current);
+    if (fail) return res.status(fail.status).json(fail.body);
   }
   // المشرف يدخل تطبيق الإدارة بكلمة المرور هذه، فلا تُعيَّن أول مرة من جلسة قديمة قد تكون مسروقة.
   if (!has && !viaFreshOtp && adminApi.moderatorOf(user)) {
@@ -1698,7 +1751,7 @@ app.post('/api/auth/password', requireAppKey, (req, res) => {
   adminApi.endSessions(user);
   user.keptSessions = [sessionKeyOf(payload)];
   saveStore(store);
-  return res.json({ ok: true, hasPassword: true, token: userToken(user) });
+  return res.json({ ok: true, hasPassword: true, token: renewedToken(user, payload) });
 });
 
 app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
@@ -1714,7 +1767,7 @@ app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
     return res.status(429).json({ error: 'Too many wrong attempts.', code: 'LOGIN_LOCKED', retryAfterSec });
   }
   const userId = userIdForPhone(e164);
-  const user = store.users[userId];
+  const user = own(store.users, userId);
   const password = String((req.body && req.body.password) || '');
   const ok = user && user.pw && user.pw.hash && checkPassword(password, user.pw);
   if (!ok) {
@@ -1742,9 +1795,9 @@ app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
 app.get('/api/paypal/order-status/:id', requireAppKey, (req, res) => {
   const orderId = String(req.params.id || '').trim();
   if (!/^[A-Za-z0-9-]{5,64}$/.test(orderId)) return res.status(400).json({ error: 'Invalid order.', code: 'INVALID_ORDER_ID' });
-  const done = store.capturedOrders[orderId];
+  const done = own(store.capturedOrders, orderId);
   if (done) return res.json({ ok: true, status: 'COMPLETED', coins: done.coins });
-  const o = store.orders[orderId];
+  const o = own(store.orders, orderId);
   if (!o) return res.status(404).json({ error: 'Order not found.', code: 'ORDER_NOT_FOUND' });
   return res.json({ ok: true, status: o.status || 'CREATED', coins: o.coins, reason: o.failReason || '' });
 });
@@ -1756,9 +1809,9 @@ const htmlEsc = (v) =>
 
 /** نتيجة طلب الدفع من بيانات السيرفر نفسها (لا يُقبل نص من الرابط حتى لا يُستغل لرسائل مزيفة). */
 function payPalResultFor(orderId) {
-  const done = store.capturedOrders[orderId];
+  const done = own(store.capturedOrders, orderId);
   if (done) return { orderId, status: 'success', coins: done.coins, reason: '' };
-  const o = store.orders[orderId];
+  const o = own(store.orders, orderId);
   if (o && o.status === 'DECLINED') return { orderId, status: 'failed', coins: 0, reason: o.failReason || '' };
   if (o && o.status === 'CANCELLED') return { orderId, status: 'cancelled', coins: 0, reason: '' };
   return { orderId, status: 'pending', coins: o ? o.coins : 0, reason: '' };
@@ -1826,7 +1879,7 @@ function sendPayPalResult(req, res, result) {
 /** صفحة العودة بعد الدفع: تؤكد الطلب وتضيف العملات فوراً، ثم ترجع المشتري للتطبيق. */
 app.get('/paypal/return', async (req, res) => {
   const orderId = String(req.query.token || '').trim();
-  const valid = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && store.orders[orderId];
+  const valid = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && own(store.orders, orderId);
   if (valid && isConfigured()) {
     // يؤكد الدفع ويضيف العملات؛ وإن تعذّر الآن يبقى «جاري التأكيد» ويكمل التطبيق المتابعة.
     await captureAndCredit(orderId).catch(() => {});
@@ -1837,8 +1890,8 @@ app.get('/paypal/return', async (req, res) => {
 /** ألغى المشتري الدفع من صفحة PayPal. */
 app.get('/paypal/cancel', (req, res) => {
   const orderId = String(req.query.token || '').trim();
-  const valid = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && store.orders[orderId];
-  if (valid && !store.capturedOrders[orderId]) {
+  const valid = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && own(store.orders, orderId);
+  if (valid && !own(store.capturedOrders, orderId)) {
     markOrderFailed(orderId, 'CANCELLED', 'أُلغيت عملية الدفع ولم يُخصم أي مبلغ.');
   }
   return sendPayPalResult(req, res, valid ? payPalResultFor(orderId) : { orderId: '', status: 'cancelled', coins: 0, reason: '' });
@@ -1847,7 +1900,7 @@ app.get('/paypal/cancel', (req, res) => {
 /** صفحة النتيجة (احتياطية إذا لم يفتح التطبيق تلقائياً). */
 app.get('/paypal/result', (req, res) => {
   const orderId = String(req.query.token || '').trim();
-  const result = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && store.orders[orderId]
+  const result = /^[A-Za-z0-9-]{5,64}$/.test(orderId) && own(store.orders, orderId)
     ? payPalResultFor(orderId)
     : { orderId: '', status: 'pending', coins: 0, reason: '' };
   res.setHeader('Content-Type', 'text/html; charset=utf-8');

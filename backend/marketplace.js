@@ -4,6 +4,7 @@
 // وتوثيق الهوية. كل العمليات تُحفظ على السيرفر وتُخصم العملات من المحفظة
 // المركزية، فلا يوجد في التطبيق أي رصيد أو إعلان وهمي.
 
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
 const { reactionSummary } = require('./reactions');
@@ -178,7 +179,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   app.get('/api/listings/:id', requireAppKey, (req, res) => {
-    const l = store.listings[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
     if (!l || l.status === 'deleted' || (['hidden', 'paused'].includes(l.status) && l.userId !== viewerId) || isBlocked(store, viewerId, l.userId)) {
@@ -363,7 +364,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   function ownListing(req, res) {
-    const l = store.listings[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') {
       res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
       return null;
@@ -514,7 +515,7 @@ function registerMarketplaceRoutes(app, deps) {
   // ───────────────────────────── المزايدات ─────────────────────────────
 
   app.get('/api/listings/:id/bids', requireAppKey, (req, res) => {
-    const l = store.listings[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     if (!l || !l.isAuction) return res.status(404).json({ error: 'Auction not found.', code: 'NOT_FOUND' });
     const list = (store.bids[l.id] || [])
       .slice(-100)
@@ -524,7 +525,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   app.post('/api/listings/:id/bids', requireAppKey, requireUser, (req, res) => {
-    const l = store.listings[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     const user = req.user;
     const cfg = store.appConfig || {};
     if (cfg.enableAuctions === false) {
@@ -650,12 +651,12 @@ function registerMarketplaceRoutes(app, deps) {
       direct,
       listingId: direct ? '' : t.listingId,
       listingTitle: direct ? 'محادثة خاصة' : listing ? listing.title : t.listingTitle,
-      imageUrl: direct ? (store.users[other] && store.users[other].avatarUrl) || '' : listing ? listing.imageUrl : '',
-      otherName: (store.users[other] && store.users[other].name) || 'مستخدم حراج',
+      imageUrl: direct ? (own(store.users, other) && own(store.users, other).avatarUrl) || '' : listing ? listing.imageUrl : '',
+      otherName: (own(store.users, other) && own(store.users, other).name) || 'مستخدم حراج',
       otherId: other,
-      otherAvatar: (store.users[other] && store.users[other].avatarUrl) || '',
+      otherAvatar: (own(store.users, other) && own(store.users, other).avatarUrl) || '',
       otherOnline: (() => {
-        const o = store.users[other];
+        const o = own(store.users, other);
         return Boolean(o && !o.hideOnline && o.lastSeenAt && Date.now() - Date.parse(o.lastSeenAt) <= control.get('presence.onlineSec') * 1000);
       })(),
       iAmSeller: !direct && me === t.sellerId,
@@ -670,7 +671,7 @@ function registerMarketplaceRoutes(app, deps) {
   }
 
   function myThread(req, res) {
-    const t = store.chats[str(req.params.id, 64)];
+    const t = own(store.chats, str(req.params.id, 64));
     const me = req.user.userId;
     if (!t || (t.buyerId !== me && t.sellerId !== me) || isBlocked(store, t.buyerId, t.sellerId)) {
       res.status(404).json({ error: 'Chat not found.', code: 'NOT_FOUND' });
@@ -727,7 +728,7 @@ function registerMarketplaceRoutes(app, deps) {
 
   app.post('/api/chats', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
-    const l = store.listings[str(req.body && req.body.listingId, 64)];
+    const l = own(store.listings, str(req.body && req.body.listingId, 64));
     const text = str(req.body && req.body.text, 1000);
     if (!l || l.status === 'deleted' || l.status === 'hidden') {
       return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
@@ -761,7 +762,7 @@ function registerMarketplaceRoutes(app, deps) {
 
     const me = req.user.userId;
     const other = str(req.body && req.body.userId, 64);
-    const u = store.users[other];
+    const u = own(store.users, other);
     if (!u || u.banned || other === me) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     if (isBlocked(store, me, other)) return res.status(403).json(BLOCKED_ERROR);
     const follows = store.follows || {};
@@ -935,7 +936,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   app.patch('/api/admin/kyc/:userId', requirePerm('kyc.review'), (req, res) => {
-    const k = store.kyc[str(req.params.userId, 64)];
+    const k = own(store.kyc, str(req.params.userId, 64));
     if (!k) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const status = req.body && req.body.status;
     if (!['verified', 'rejected'].includes(status)) {
@@ -976,7 +977,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   app.patch('/api/admin/listings/:id', requirePerm('listings.manage', 'listings.feature', 'listings.edit'), (req, res) => {
-    const l = store.listings[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
     const can = (perm) => req.admin.role === 'owner' || (req.admin.permissions || []).includes(perm);
@@ -1036,7 +1037,7 @@ function registerMarketplaceRoutes(app, deps) {
 
   // المشرف بصلاحية «تعديل الإعلانات»: إلغاء مزاد بلا مزايدات أو حذف إعلان.
   app.delete('/api/admin/listings/:id/auction', requirePerm('listings.edit'), (req, res) => {
-    const l = store.listings[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (!l.isAuction || !l.auction) return res.status(409).json({ error: 'الإعلان ليس في مزاد.', code: 'CONFLICT' });
     if (l.auction.bidCount > 0 && !l.auction.closed) {
@@ -1051,7 +1052,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   app.delete('/api/admin/listings/:id', requirePerm('listings.edit'), (req, res) => {
-    const l = store.listings[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (auctionOpen(l) && l.auction.bidCount > 0) {
       return res.status(409).json({ error: 'لا يمكن حذف مزاد عليه مزايدات — أخفه بدلاً من ذلك.', code: 'CONFLICT' });

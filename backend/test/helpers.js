@@ -62,7 +62,7 @@ function start(name, env = {}) {
   /** رمز بتاريخ إصدار قديم: يتجاوز نافذة تأكيد كلمة المرور. */
   const aged = (token, ms = 60 * 60 * 1000) => {
     const p = mod.verifyToken(token);
-    return mod.signToken({ ...p, iat: p.iat - ms });
+    return mod.signToken({ ...p, iat: p.iat - ms, ...(p.authAt ? { authAt: p.authAt - ms } : {}) });
   };
   return { ...mod, raw, call, loginUser, loginAdmin, owner, makeAdmin, aged, PASSWORD };
 }

@@ -68,7 +68,7 @@ test('PUT is all-or-nothing, typed, permission checked, and detects conflicts', 
   code(await put({ 'listings.maxActive': '5' }), 400, 'INVALID_CONTROL', 'listings.maxActive');
   code(await put({ 'listings.maxActive': 5.5 }), 400, 'INVALID_CONTROL');
   code(await put({ nope: 1 }), 400, 'INVALID_CONTROL', 'nope');
-  code(await put({ constructor: 1 }), 400, 'INVALID_CONTROL');
+  code(await put({ constructor: 1 }), 400, 'INVALID_INPUT');
   code(await put({ 'text:abc': 'x' }), 400, 'INVALID_CONTROL');
   code(await put({ 'appConfig.minPhotos': 11 }), 400, 'INVALID_CONTROL', 'appConfig.minPhotos');
   code(await put({}), 400, 'INVALID_INPUT');
@@ -404,7 +404,7 @@ test('options: disable, rename, add, never delete, and server validation follows
   assert.ok([200, 201].includes((await kyc('iqama')).status));
 
   for (const bad of [[], [{ id: 'iqama', label: 'إ', active: true }], [{ id: 'iqama', label: 'إقامة', active: false }], [{ id: 'iqama', label: 'إقامة', active: 'yes' }], [{ id: '__proto__', label: 'خطر', active: true }], 'x']) {
-    code(await set('kyc.documents', bad), 400, 'INVALID_CONTROL', 'options:kyc.documents');
+    code(await set('kyc.documents', bad), 400, bad[0] && bad[0].id === '__proto__' ? 'INVALID_INPUT' : 'INVALID_CONTROL', bad[0] && bad[0].id === '__proto__' ? undefined : 'options:kyc.documents');
   }
   code(await set('nothing', []), 404, 'NOT_FOUND');
   assert.equal((await call('PUT', '/api/admin/control/options/kyc.documents', { items: null }, await T.loginAdmin('limits'))).status, 403);

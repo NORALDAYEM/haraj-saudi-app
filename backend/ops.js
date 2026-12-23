@@ -1,5 +1,6 @@
 'use strict';
 // التشغيل: إحصائيات التثبيت والفتح، الدعم الفني، ومراقبة الدردشات للمشرفين.
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, adminUserRecord, phoneFor } = require('./admin');
 
@@ -11,7 +12,7 @@ const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
 function registerOpsRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, control } = deps;
-  const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm, requireReauth, adminRequestView } = adminApi;
+  const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm, requireReauth, adminRequestView, phoneMatches, digitsOf } = adminApi;
   const onlineMs = () => control.get('presence.onlineSec') * 1000;
   const categoryLabel = (id) => control.optionLabel('support.categories', id) || '';
 
@@ -314,7 +315,7 @@ function registerOpsRoutes(app, deps) {
   }
 
   function guestTicket(req, res) {
-    const t = store.support[str(req.params.id, 64)];
+    const t = own(store.support, str(req.params.id, 64));
     const token = String(req.headers['x-ticket-token'] || (req.body && req.body.token) || req.query.token || '');
     const hashes = t && t.guest ? [t.guest.tokenHash, ...(t.guest.extraTokens || [])] : [];
     if (!t || !t.guest || !token || !hashes.includes(sha(token))) {
@@ -424,7 +425,7 @@ function registerOpsRoutes(app, deps) {
 
   /** ملف المستخدم لمسؤول: كل قسم يظهر لمن يملك صلاحيته، والباقي فارغ بالشكل نفسه. */
   function userDossier(userId, admin) {
-    const u = store.users[userId];
+    const u = own(store.users, userId);
     if (!u) return null;
     const ledger = ledgerFor(userId);
     const pending = (coll, statuses) =>
@@ -453,7 +454,7 @@ function registerOpsRoutes(app, deps) {
   }
 
   function supportTicket(req, res) {
-    const t = store.support[str(req.params.id, 64)];
+    const t = own(store.support, str(req.params.id, 64));
     if (!t) {
       res.status(404).json({ error: 'Ticket not found.', code: 'NOT_FOUND' });
       return null;
@@ -548,9 +549,11 @@ function registerOpsRoutes(app, deps) {
     const q = str(req.query.q, 64).toLowerCase();
     let list = Object.values(store.chats || {}).map(chatSummary);
     if (q) {
+      const digits = digitsOf(q);
+      const phoneOf = (uid) => digitsOf((own(store.users, uid) || {}).phone);
       list = list.filter((c) =>
-        [c.buyerName, c.sellerName, c.listingTitle, (store.users[c.buyerId] || {}).phone, (store.users[c.sellerId] || {}).phone]
-          .some((v) => String(v || '').toLowerCase().includes(q)),
+        [c.buyerName, c.sellerName, c.listingTitle].some((v) => String(v || '').toLowerCase().includes(q)) ||
+        (digits && [c.buyerId, c.sellerId].some((uid) => phoneMatches(req.admin, phoneOf(uid), digits))),
       );
     }
     list.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -559,7 +562,7 @@ function registerOpsRoutes(app, deps) {
 
   // قراءة صامتة: لا تغيّر حالة القراءة ولا تُشعر الأطراف، وتُسجل في سجل التدقيق.
   app.get('/api/admin/chats/:id', requirePerm('chats.monitor'), (req, res) => {
-    const t = (store.chats || {})[str(req.params.id, 64)];
+    const t = own(store.chats, str(req.params.id, 64));
     if (!t) return res.status(404).json({ error: 'Chat not found.', code: 'NOT_FOUND' });
     audit(req, 'chat.monitor', { chat: t.id });
     const s = chatSummary(t);

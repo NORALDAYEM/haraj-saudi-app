@@ -59,6 +59,9 @@ add('critical', 'app.critical', { sensitive: true }, [
   ['appConfig.passwordLogin', 'bool', true, 'الدخول بكلمة المرور'],
   ['appConfig.kycEnabled', 'bool', true, 'توثيق الهوية'],
   ['appConfig.requireKycToBid', 'bool', false, 'اشتراط التوثيق للمزايدة'],
+]);
+// متطلبات الهوية: من يملك تشغيل الخصائص فقط لا يعدّلها (app.critical تصله بالترحيل).
+add('critical', 'settings.edit', { sensitive: true }, [
   ['appConfig.kycDocumentPhoto', 'enum', 'required', 'صورة وثيقة الهوية عند التوثيق', { options: MODES }],
   ['appConfig.kycSelfieVideo', 'enum', 'optional', 'فيديو السيلفي عند التوثيق', { options: MODES }],
 ]);

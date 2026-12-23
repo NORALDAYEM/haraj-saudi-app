@@ -1,5 +1,6 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
+const { own } = require('./safe');
 const { str, events, phoneFor } = require('./admin');
 const {
   pricingOf,
@@ -64,7 +65,7 @@ function registerPartnerRoutes(app, deps) {
   store.partners = store.partners && typeof store.partners === 'object' ? store.partners : {};
 
   const cfg = () => store.appConfig || {};
-  const partnerOf = (uid) => store.partners[uid] || null;
+  const partnerOf = (uid) => own(store.partners, uid) || null;
   const isDriver = (p) => p && p.type === 'driver' && p.status === 'approved';
   const iso = () => new Date().toISOString();
 
@@ -252,7 +253,7 @@ function registerPartnerRoutes(app, deps) {
 
   app.post('/api/partner/apply', requireAppKey, requireUser, (req, res) => {
     const b = req.body || {};
-    const type = PARTNER_TYPES[b.type] ? b.type : null;
+    const type = own(PARTNER_TYPES, b.type) ? b.type : null;
     if (!type) return res.status(400).json({ error: 'Choose your business type.', code: 'INVALID_INPUT' });
     const businessName = str(b.businessName, 60).trim();
     if (businessName.length < 2) return res.status(400).json({ error: 'Business name is required.', code: 'INVALID_INPUT' });
@@ -500,7 +501,7 @@ function registerPartnerRoutes(app, deps) {
       res.status(403).json({ error: 'Approved drivers only.', code: 'NOT_APPROVED' });
       return [];
     }
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r) {
       res.status(404).json({ error: 'Request not found.', code: 'NOT_FOUND' });
       return [];
@@ -678,7 +679,7 @@ function registerPartnerRoutes(app, deps) {
 
   // العميل يتابع حركة السيارة مباشرة.
   app.get('/api/requests/shipping/:id/track', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (tick(r)) saveStore(store);
     const p = r.driverId ? partnerOf(r.driverId) : null;
@@ -736,7 +737,7 @@ function registerPartnerRoutes(app, deps) {
 
   // تقييم السائق بعد انتهاء المشوار (مرة واحدة) مع تعليق اختياري.
   app.post('/api/requests/shipping/:id/rate', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (r.status !== 'delivered' || !r.driverId) return res.status(409).json({ error: 'قيّم بعد انتهاء المشوار.', code: 'CONFLICT' });
     if (r.rating) return res.status(409).json({ error: 'سبق أن قيّمت هذا المشوار.', code: 'ALREADY_RATED' });
@@ -761,7 +762,7 @@ function registerPartnerRoutes(app, deps) {
 
   // الزبون يقبل عرض سائق (من تطبيق المستخدمين).
   app.post('/api/requests/shipping/:id/accept-offer', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (r.status !== 'pending') return res.status(409).json({ error: 'Already assigned.', code: 'JOB_TAKEN' });
     const offer = (r.offers || []).find((o) => o.driverId === str(req.body && req.body.driverId, 64));
@@ -786,7 +787,7 @@ function registerPartnerRoutes(app, deps) {
 
   // العميل يرفض سعراً معدّلاً من السائق: ننتقل للسائق التالي.
   app.post('/api/requests/shipping/:id/decline-offer', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const driverId = str(req.body && req.body.driverId, 64);
     r.offers = (r.offers || []).filter((o) => o.driverId !== driverId);
@@ -899,7 +900,7 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, drivers: list, totals, pricing: pricingOf(store) });
   });
 
-  app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('dues.settle'), (req, res) => {
+  app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('dues.settle'), requireReauth, (req, res) => {
     const driverId = str(req.params.driverId, 64);
     const d = (store.driverDues || {})[driverId];
     if (!d) return res.status(404).json({ error: 'No dues for this driver.', code: 'NOT_FOUND' });

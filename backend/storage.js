@@ -187,6 +187,17 @@ async function getImage(id) {
   return { mime: meta.mime, data: fs.readFileSync(bin), owner: meta.owner };
 }
 
+/** مالك الملف دون تحميل محتواه، أو null إن لم يوجد. */
+async function mediaOwner(id) {
+  if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return null;
+  if (pool) {
+    const r = await pool.query('SELECT owner FROM app_images WHERE id = $1', [id]);
+    return r.rows.length ? r.rows[0].owner : null;
+  }
+  const metaPath = path.join(imagesPath(), `${id}.json`);
+  return fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')).owner : null;
+}
+
 /** قائمة الملفات (للمخازن في الإدارة): الأحدث أولاً، مع تصفية بالمالك. */
 async function listMedia({ limit = 60, offset = 0, ownerPrefix = '', excludePrefixes = [] } = {}) {
   limit = Math.max(1, Math.min(200, Number(limit) || 60));
@@ -410,6 +421,7 @@ module.exports = {
   detectVideoMime,
   putImage,
   getImage,
+  mediaOwner,
   setObjectStore,
   objectStore,
 };

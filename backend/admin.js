@@ -4,6 +4,7 @@
 // (الإعدادات، المحتوى، المظهر، الإشعارات، المستخدمين، العملات، الطلبات).
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
+const { own } = require('./safe');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
@@ -532,7 +533,7 @@ function checkPassword(password, admin) {
 /** بيانات المستخدم بدون أي أسرار (بصمة كلمة المرور). */
 function publicUserRecord(u) {
   if (!u) return u;
-  const { pw, keptSessions, sessionVersion, ...rest } = u;
+  const { pw, keptSessions, sessionVersion, formerModerator, ...rest } = u;
   return { ...rest, hasPassword: Boolean(pw && pw.hash) };
 }
 
@@ -573,6 +574,8 @@ function sanitizeConstraints(b) {
   }
   return { value };
 }
+// بداية فريدة: رمز حساب محذوف لا يصلح لحساب جديد بالاسم نفسه.
+const firstTokenVersion = () => Date.now();
 const accessExpired = (a) => Boolean(a && a.accessExpiresAt && Date.parse(a.accessExpiresAt) <= Date.now());
 
 /** يخفي منتصف رقم الجوال لمن لا يملك صلاحية رؤية الأرقام: +9665••••876 */
@@ -593,6 +596,9 @@ function liveSection(store, key) {
         return true;
       },
       has: (_, k) => k in store[key],
+      // حتى يصح فحص الملكية (hasOwnProperty) على القسم الحي.
+      getOwnPropertyDescriptor: (_, k) =>
+        Object.prototype.hasOwnProperty.call(store[key], k) ? { value: store[key][k], writable: true, enumerable: true, configurable: true } : undefined,
       deleteProperty: (_, k) => delete store[key][k],
     },
   );
@@ -657,7 +663,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       role: 'owner',
       permissions: ALL_PERMISSIONS,
       active: true,
-      tokenVersion: 1,
+      tokenVersion: firstTokenVersion(),
       createdAt: new Date().toISOString(),
       createdBy: 'system',
     };
@@ -800,9 +806,11 @@ function registerAdminAndRequestRoutes(app, deps) {
   const REAUTH_WINDOW_MS = 5 * 60 * 1000;
   const reauthTokens = new Map();
   const reauthFails = new Map();
+  // وقت إثبات الهوية فعلاً: رمز صدر بعد تغيير الرقم أو كلمة المرور يحمل وقت الدخول الأصلي.
+  const authTime = (payload) => Number(payload.authAt || payload.iat) || 0;
   function reauthOk(req) {
     const payload = verifyToken(bearer(req));
-    if (payload && payload.iat && Date.now() - payload.iat < REAUTH_WINDOW_MS) return true;
+    if (payload && Date.now() - authTime(payload) < REAUTH_WINDOW_MS) return true;
     if (req.admin && req.admin.username === 'admin-key') return true;
     const t = String(req.headers['x-admin-reauth'] || '');
     const rec = t ? reauthTokens.get(t) : null;
@@ -821,7 +829,7 @@ function registerAdminAndRequestRoutes(app, deps) {
    * target: مسؤول من store.admins أو مستخدم من store.users.
    */
   function canManage(actor, target, nextPerms = []) {
-    if (!actor || !target) return 'غير مسموح.';
+    if (!actor || !target || !(own(target, 'userId') || own(target, 'username'))) return 'غير مسموح.';
     if (actor.role === 'owner') return null;
     const isUser = Boolean(target.userId);
     const same = isUser ? actor.userId === target.userId : String(actor.username).toLowerCase() === String(target.username || '').toLowerCase();
@@ -833,7 +841,38 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (current.some((p) => !hasPerm(actor, p))) return 'هذا الحساب يملك صلاحيات لا تملكها.';
     if (nextPerms.includes('admins.manage')) return 'صلاحية إدارة المسؤولين يمنحها المالك فقط.';
     if (nextPerms.some((p) => !hasPerm(actor, p))) return 'لا يمكنك منح صلاحية لا تملكها.';
+    if (current.length && widerThan(actor, isUser ? target.moderator : target, current)) return 'هذا الحساب أوسع حدوداً أو أطول مدة من حسابك.';
     return null;
+  }
+
+  // ── قيود الحساب: غياب تاريخ الانتهاء أو الحد (0) يعني بلا قيد ──
+  const LIMIT_KEYS = ['coinsPerDay', 'coinsPerGrant'];
+  const endOf = (a) => (a && a.accessExpiresAt ? Date.parse(a.accessExpiresAt) : Infinity);
+  const limitOf = (a, k) => Number(a && a.limits && a.limits[k]) || Infinity;
+  /** حدود المنح لا تُقارن إلا لمن يستطيع المنح أصلاً. */
+  function widerThan(actor, target, perms) {
+    return endOf(target) > endOf(actor) || (perms.includes('coins.grant') && LIMIT_KEYS.some((k) => limitOf(target, k) > limitOf(actor, k)));
+  }
+  /**
+   * قيود الحساب بعد التعديل. غير المالك لا يخفف قيداً قائماً، وما يمنحه لا يتجاوز قيوده هو.
+   * current: الحساب قبل التعديل، أو null لحساب جديد. يعيد { value } أو { error }.
+   */
+  function constraintsFor(actor, current, given) {
+    const next = {
+      accessExpiresAt: given.accessExpiresAt !== undefined ? given.accessExpiresAt : (current && current.accessExpiresAt) || null,
+      limits: { coinsPerDay: 0, coinsPerGrant: 0, ...((current && current.limits) || {}), ...(given.limits || {}) },
+    };
+    if (actor.role === 'owner') return { value: next };
+    if (current && (endOf(next) > endOf(current) || LIMIT_KEYS.some((k) => limitOf(next, k) > limitOf(current, k)))) {
+      return { error: 'تخفيف قيود الحساب للمالك فقط.' };
+    }
+    const end = Math.min(endOf(next), endOf(actor));
+    next.accessExpiresAt = Number.isFinite(end) ? new Date(end).toISOString() : null;
+    for (const k of LIMIT_KEYS) {
+      const v = Math.min(limitOf(next, k), limitOf(actor, k));
+      next.limits[k] = Number.isFinite(v) ? v : 0;
+    }
+    return { value: next };
   }
 
   /** صلاحية مسؤول باسمه وقت التنفيذ (للتغييرات المجدولة). */
@@ -932,7 +971,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       role: 'owner',
       permissions: ALL_PERMISSIONS,
       active: true,
-      tokenVersion: 1,
+      tokenVersion: firstTokenVersion(),
       createdAt: new Date().toISOString(),
       createdBy: 'setup',
       lastLoginAt: new Date().toISOString(),
@@ -1028,8 +1067,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, groups: keys().view(), smsProvider: smsProvider(), paypalConfigured: isConfigured() });
   });
 
-  app.get('/api/admin/integrations', requirePerm('settings.edit'), (req, res) => {
-    res.json({ ok: true, integrations: integrationsView() });
+  app.get('/api/admin/integrations', requirePerm('settings.edit', 'keys.manage'), (req, res) => {
+    const view = integrationsView();
+    // خانات المفتاح ومعرّف الجهاز لمن يدير المفاتيح؛ غيره يرى هل الربط مضبوط فقط.
+    if (!hasPerm(req.admin, 'keys.manage')) Object.assign(view.textbee, { keyHint: '', deviceId: '' });
+    res.json({ ok: true, integrations: view });
   });
 
   app.put('/api/admin/integrations', requirePerm('settings.edit', 'keys.manage'), requireReauth, (req, res) => {
@@ -1061,7 +1103,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       const retryAfterSec = Math.ceil((LOGIN_LOCK_MS - (Date.now() - lock.last)) / 1000);
       return res.status(429).json({ error: 'Account temporarily locked.', code: 'ADMIN_LOCKED', retryAfterSec });
     }
-    const admin = store.admins[key];
+    const admin = own(store.admins, key);
     const ok = admin && admin.active !== false && checkPassword(password, admin);
     if (!ok) {
       const entry = lock && Date.now() - lock.last < LOGIN_LOCK_MS ? lock : { count: 0, last: 0 };
@@ -1184,13 +1226,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     const password = String((req.body && req.body.password) || '');
     const roleId = str(req.body && req.body.roleId, 40);
     if (roleId && !customRole(roleId)) return res.status(400).json({ error: 'الدور غير موجود.', code: 'INVALID_INPUT' });
-    const role = !roleId && ROLE_TEMPLATES[req.body && req.body.role] ? req.body.role : 'custom';
+    const role = !roleId && own(ROLE_TEMPLATES, req.body && req.body.role) ? req.body.role : 'custom';
     const limitsIn = sanitizeConstraints(req.body || {});
     if (limitsIn.error) return res.status(400).json({ error: limitsIn.error, code: 'INVALID_INPUT' });
     if (!/^[A-Za-z0-9_.\-\u0600-\u06FF]{3,32}$/.test(username)) {
       return res.status(400).json({ error: 'Username must be 3–32 letters or digits.', code: 'INVALID_INPUT' });
     }
-    if (store.admins[username.toLowerCase()]) {
+    if (own(store.admins, username.toLowerCase())) {
       return res.status(409).json({ error: 'This username already exists.', code: 'CONFLICT' });
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
@@ -1204,6 +1246,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       : role === 'custom' ? cleanPermissions(req.body.permissions) : ROLE_TEMPLATES[role].permissions;
     const deny = canManage(req.admin, { username, role: 'custom', permissions: [] }, permissions);
     if (deny) return forbidden(res, deny);
+    const bounds = constraintsFor(req.admin, null, limitsIn.value).value;
     const admin = {
       username,
       ...hashPassword(password),
@@ -1211,14 +1254,14 @@ function registerAdminAndRequestRoutes(app, deps) {
       permissions,
       permsVersion: PERMS_VERSION,
       ...(roleId ? { roleId } : {}),
-      ...(role === 'owner' ? {} : limitsIn.value),
+      ...(role === 'owner' ? {} : bounds),
       active: true,
-      tokenVersion: 1,
+      tokenVersion: firstTokenVersion(),
       createdAt: new Date().toISOString(),
       createdBy: req.admin.username,
     };
     store.admins[username.toLowerCase()] = admin;
-    audit(req, 'admins.create', { username, role, roleId: roleId || undefined, permissions, ...(role === 'owner' ? {} : limitsIn.value) });
+    audit(req, 'admins.create', { username, role, roleId: roleId || undefined, permissions, ...(role === 'owner' ? {} : bounds) });
     saveStore(store);
     res.json({ ok: true, admin: publicAdmin(admin) });
   });
@@ -1226,7 +1269,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.patch('/api/admin/admins/:username', requirePerm('admins.manage'), requireReauth, (req, res) => {
     // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
     if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
-    const admin = store.admins[str(req.params.username, 32).toLowerCase()];
+    const admin = own(store.admins, str(req.params.username, 32).toLowerCase());
     if (!admin) return res.status(404).json({ error: 'Admin not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
     const isSelf = admin.username.toLowerCase() === String(req.admin.username).toLowerCase();
@@ -1241,11 +1284,13 @@ function registerAdminAndRequestRoutes(app, deps) {
       ? effectivePermissions({ roleId })
       : body.permissions !== undefined && nextRole === 'custom'
         ? cleanPermissions(body.permissions)
-        : body.role !== undefined && ROLE_TEMPLATES[body.role] ? ROLE_TEMPLATES[body.role].permissions : [];
+        : body.role !== undefined && own(ROLE_TEMPLATES, body.role) ? own(ROLE_TEMPLATES, body.role).permissions : [];
     const deny = canManage(req.admin, admin, nextPerms);
     if (deny) return forbidden(res, deny);
     const constraints = sanitizeConstraints(body);
     if (constraints.error) return res.status(400).json({ error: constraints.error, code: 'INVALID_INPUT' });
+    const bounds = constraintsFor(req.admin, admin, constraints.value);
+    if (bounds.error) return forbidden(res, bounds.error);
     if (body.accessExpiresAt && nextRole === 'owner' && !roleId) {
       return res.status(400).json({ error: 'حساب المالك لا تنتهي صلاحيته.', code: 'INVALID_INPUT' });
     }
@@ -1265,7 +1310,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(409).json({ error: 'At least one owner must remain.', code: 'LAST_OWNER' });
     }
     if (body.role !== undefined) {
-      if (!ROLE_TEMPLATES[body.role]) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
+      if (!own(ROLE_TEMPLATES, body.role)) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
       if (body.role === 'owner' && req.admin.role !== 'owner') {
         return res.status(403).json({ error: 'Only an owner can grant ownership.', code: 'FORBIDDEN' });
       }
@@ -1279,7 +1324,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       }
       admin.role = body.role;
       if (body.role !== 'custom') {
-        admin.permissions = ROLE_TEMPLATES[body.role].permissions;
+        admin.permissions = own(ROLE_TEMPLATES, body.role).permissions;
         delete admin.roleId;
       }
     }
@@ -1302,7 +1347,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (admin.role === 'owner') {
       delete admin.accessExpiresAt;
       delete admin.limits;
-    } else Object.assign(admin, constraints.value);
+    } else Object.assign(admin, bounds.value);
     if (body.active !== undefined) {
       admin.active = body.active;
       admin.tokenVersion = (admin.tokenVersion || 1) + 1;
@@ -1319,7 +1364,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       roleId: admin.roleId,
       permissions: admin.permissions,
       active: admin.active,
-      ...constraints.value,
+      ...(admin.role === 'owner' ? {} : bounds.value),
       passwordReset: body.password !== undefined,
     });
     saveStore(store);
@@ -1330,7 +1375,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     // حسابات تطبيق الإدارة تُدار من تطبيق الإدارة نفسه فقط (وليس من حساب مشرف).
     if (req.admin.staffUser) return res.status(403).json({ error: 'Admin accounts are managed from the admin app only.', code: 'FORBIDDEN' });
     const key = str(req.params.username, 32).toLowerCase();
-    const admin = store.admins[key];
+    const admin = own(store.admins, key);
     if (!admin) return res.status(404).json({ error: 'Admin not found.', code: 'NOT_FOUND' });
     if (key === String(req.admin.username).toLowerCase()) {
       return res.status(409).json({ error: 'You cannot delete your own account.', code: 'CONFLICT' });
@@ -1350,7 +1395,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.post('/api/admin/admins/:username/sessions/revoke', requirePerm('admins.manage'), requireReauth, (req, res) => {
     if (req.admin.staffUser) return forbidden(res, 'حسابات الإدارة تُدار من تطبيق الإدارة فقط.');
-    const admin = store.admins[str(req.params.username, 32).toLowerCase()];
+    const admin = own(store.admins, str(req.params.username, 32).toLowerCase());
     if (!admin) return res.status(404).json({ error: 'المسؤول غير موجود.', code: 'NOT_FOUND' });
     const deny = canManage(req.admin, admin);
     if (deny) return forbidden(res, deny);
@@ -1361,7 +1406,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.post('/api/admin/users/:userId/sessions/revoke', requirePerm('users.sessions'), (req, res) => {
-    const user = store.users[str(req.params.userId, 64)];
+    const user = own(store.users, str(req.params.userId, 64));
     if (!user) return res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });
     const deny = canManage(req.admin, user);
     if (deny) return forbidden(res, deny);
@@ -1466,6 +1511,57 @@ function registerAdminAndRequestRoutes(app, deps) {
     content: ['content.edit', 'texts.edit', 'layout.edit'],
     appearance: ['appearance.edit', 'content.edit', 'layout.edit', 'branding.manage'],
   };
+  /** ما يحتاج تدخلاً الآن: مدفوعات لم تُضف عملاتها، وتغييرات مجدولة فشلت خلال أسبوع. */
+  function alertsFor(admin) {
+    const out = [];
+    const payments = hasPerm(admin, 'payments.view') ? store.paymentReviews.filter((x) => x.status === 'open').length : 0;
+    if (payments) out.push({ id: 'paymentReviews', count: payments, text: `${payments} عملية دفع وصلت ولم تُضف عملاتها، وتحتاج مراجعة.` });
+    const failed = hasPerm(admin, 'control.schedule')
+      ? store.control.scheduled.filter((t) => t.status === 'failed' && Date.now() - Date.parse(t.finishedAt) < 7 * 86400000).length
+      : 0;
+    if (failed) out.push({ id: 'scheduleFailed', count: failed, text: `${failed} تغيير مجدول فشل تنفيذه أو إرجاعه.` });
+    return out;
+  }
+
+  // ── مدفوعات وصلت من PayPal ولم يمكن مطابقتها بطلب: لا تُضاف تلقائياً ولا تضيع ──
+  const ensureReviews = () => {
+    if (!Array.isArray(store.paymentReviews)) store.paymentReviews = [];
+  };
+  ensureReviews();
+  events.on('store.loaded', ensureReviews);
+  function addPaymentReview(entry) {
+    const list = store.paymentReviews;
+    if (list.some((x) => x.captureId === entry.captureId)) return false;
+    // المفتوحة لا تُحذف أبداً؛ يُختصر المنتهي فقط.
+    const done = list.filter((x) => x.status !== 'open');
+    if (done.length >= 500) list.splice(list.indexOf(done[0]), 1);
+    list.push({ id: 'pr' + crypto.randomBytes(8).toString('hex'), status: 'open', at: new Date().toISOString(), ...entry });
+    audit({}, 'payment.review', { orderId: entry.orderId, amount: entry.amount, currency: entry.currency, reason: entry.reason });
+    for (const u of Object.values(store.users)) {
+      if (u.moderator && hasPerm(moderatorOf(u), 'payments.view')) {
+        notify({ title: 'عملية دفع تحتاج مراجعة', body: `وصل ${entry.amount} ${entry.currency} ولم تُضف عملاته.`, audience: u.userId, kind: 'payment', ref: entry.orderId });
+      }
+    }
+    return true;
+  }
+  app.get('/api/admin/payment-reviews', requirePerm('payments.view'), (req, res) => {
+    const all = req.query.status === 'all';
+    const list = store.paymentReviews.filter((x) => all || x.status === 'open').slice(-300).reverse();
+    res.json({ ok: true, reviews: list.map((x) => ({ ...x, userName: (own(store.users, x.userId) || {}).name || '' })) });
+  });
+  // الإغلاق بعد المعالجة (منح العملات من صفحة المنح أو إرجاع المبلغ من PayPal) مع ملاحظة تبقى في السجل.
+  app.post('/api/admin/payment-reviews/:id/resolve', requirePerm('coins.grant'), requireReauth, (req, res) => {
+    const x = store.paymentReviews.find((r) => r.id === str(req.params.id, 40));
+    if (!x) return res.status(404).json({ error: 'العملية غير موجودة.', code: 'NOT_FOUND' });
+    if (x.status !== 'open') return res.status(409).json({ error: 'سبق إغلاق هذه المراجعة.', code: 'CONFLICT' });
+    const note = str(req.body && req.body.note, 300);
+    if (note.length < 3) return res.status(400).json({ error: 'اكتب ما تم بشأن العملية.', code: 'INVALID_INPUT' });
+    Object.assign(x, { status: 'resolved', note, resolvedBy: req.admin.username, resolvedAt: new Date().toISOString() });
+    audit(req, 'payment.review.resolve', { id: x.id, orderId: x.orderId, note });
+    saveStore(store);
+    res.json({ ok: true, review: x });
+  });
+
   app.get('/api/admin/overview', requirePerm('dashboard.view', ...new Set(Object.values(CONFIG_READERS).flat())), (req, res) => {
     const full = hasPerm(req.admin, 'dashboard.view');
     const config = {};
@@ -1531,6 +1627,7 @@ function registerAdminAndRequestRoutes(app, deps) {
           kycPending: Object.values(store.kyc || {}).filter((k) => k.status === 'pending').length,
         };
       })(),
+      alerts: alertsFor(req.admin),
       ...config,
       recentAudit: can('audit.view') ? store.auditLog.slice(-10).reverse() : [],
     });
@@ -1618,7 +1715,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.post('/api/admin/users/:userId/ban', requirePerm('users.ban'), (req, res) => {
-    const user = store.users[str(req.params.userId, 64)];
+    const user = own(store.users, str(req.params.userId, 64));
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const banned = req.body && req.body.banned === true;
     const deny = setBanned(req, user, banned, req.body && req.body.reason);
@@ -1691,7 +1788,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.put('/api/admin/users/:userId/moderator', requirePerm('admins.manage'), requireReauth, (req, res) => {
-    const user = store.users[str(req.params.userId, 64)];
+    const user = own(store.users, str(req.params.userId, 64));
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     // المشرف المخوّل بإدارة المشرفين لا يعدّل نفسه، ولا يمنح صلاحية لا يملكها.
     if (req.admin.staffUser && user.userId === req.admin.userId) {
@@ -1706,7 +1803,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (deny) return forbidden(res, deny);
     const constraints = sanitizeConstraints(b);
     if (constraints.error) return res.status(400).json({ error: constraints.error, code: 'INVALID_INPUT' });
+    // القيود تبقى معروفة بعد إنهاء الإشراف حتى لا تُرفع بإزالة المشرف ثم إعادته.
+    const bounds = constraintsFor(req.admin, user.moderator || user.formerModerator || null, constraints.value);
+    if (bounds.error && b.active !== false) return forbidden(res, bounds.error);
     if (b.active === false) {
+      if (user.moderator && (user.moderator.accessExpiresAt || LIMIT_KEYS.some((k) => limitOf(user.moderator, k) < Infinity))) {
+        user.formerModerator = { accessExpiresAt: user.moderator.accessExpiresAt || null, limits: user.moderator.limits || {} };
+      }
       delete user.moderator;
       audit(req, 'moderator.remove', { userId: user.userId });
       notify({ title: 'تم إنهاء صلاحيات الإشراف', body: 'شكراً لجهودك مع فريق حراج.', audience: user.userId, kind: 'admin' });
@@ -1723,15 +1826,15 @@ function registerAdminAndRequestRoutes(app, deps) {
         title: str(b.title, 40) || 'مشرف',
         permsVersion: PERMS_VERSION,
         ...(roleId || keepRole ? { roleId: roleId || keepRole } : {}),
-        accessExpiresAt: constraints.value.accessExpiresAt !== undefined ? constraints.value.accessExpiresAt : prev.accessExpiresAt || null,
-        limits: constraints.value.limits || prev.limits || {},
+        ...bounds.value,
         // شارة «مشرف» في البروفايل: تظهر افتراضياً ويمكن للمشرف أو الإدارة إخفاؤها.
         showBadge: b.showBadge === undefined ? !(user.moderator && user.moderator.showBadge === false) : b.showBadge !== false,
         permissions,
         since: (user.moderator && user.moderator.since) || new Date().toISOString(),
         by: req.admin.username,
       };
-      audit(req, isNew ? 'moderator.add' : 'moderator.update', { userId: user.userId, permissions, ...constraints.value });
+      delete user.formerModerator;
+      audit(req, isNew ? 'moderator.add' : 'moderator.update', { userId: user.userId, permissions, ...bounds.value });
       notify({
         title: isNew ? 'تمت ترقيتك لمشرف 🎖️' : 'تم تحديث صلاحياتك',
         body: `${user.moderator.title}: افتح «لوحة الإشراف» من حسابك.`,
@@ -1773,7 +1876,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
     }
     const reason = str(req.body && req.body.reason, 200);
-    if (!store.users[userId]) {
+    if (!own(store.users, userId)) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
     if (coins === null || !Number.isInteger(coins) || coins === 0) {
@@ -2029,10 +2132,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     const body = str(req.body && req.body.body, 500);
     const audience = str(req.body && req.body.audience, 64) || 'all';
     if (!title) return res.status(400).json({ error: 'Title is required.', code: 'INVALID_INPUT' });
-    if (audience !== 'all' && !store.users[audience]) {
+    if (audience !== 'all' && !own(store.users, audience)) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
-    if (audience === 'all' && !hasPerm(req.admin, 'notifications.broadcast')) return forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
+    if (audience === 'all') {
+      if (!hasPerm(req.admin, 'notifications.broadcast')) return forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
+      if (!reauthOk(req)) return requireReauth(req, res);
+    }
     const imageUrl = String((req.body && req.body.imageUrl) || '').trim();
     if (imageUrl && !MEDIA_URL.test(imageUrl)) {
       return res.status(400).json({ error: 'Upload the notification image first.', code: 'MEDIA_REQUIRED' });
@@ -2044,7 +2150,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.get('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {
-    res.json({ ok: true, notifications: store.notifications.slice(-300).reverse() });
+    res.json({ ok: true, notifications: store.notifications.filter((n) => n.kind === 'admin').slice(-300).reverse() });
   });
 
   app.get('/api/notifications', requireAppKey, (req, res) => {
@@ -2116,7 +2222,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       parcel = pr.value;
     }
     // السعر يحسبه السيرفر بالكيلو حسب نوع السيارة (لا يُقبل سعر من التطبيق).
-    const listing = body.listingId ? (store.listings || {})[str(body.listingId, 64)] : null;
+    const listing = body.listingId ? own(store.listings, str(body.listingId, 64)) : null;
     const pickup = geo(body.pickup) || (listing && geo(listing.location)) || null;
     const helpers = num(body.helpers, 0, 4) || 0;
     const q = rideQuote(store, { pickup, dropoff, vehicle, helpers });
@@ -2185,7 +2291,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.post('/api/requests/:kind/:id/cancel', requireAppKey, requireUser, (req, res) => {
     const coll = collection(req.params.kind);
-    const item = coll && coll[str(req.params.id, 64)];
+    const item = coll && own(coll, str(req.params.id, 64));
     if (!item || item.userId !== req.user.userId) {
       return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     }
@@ -2262,7 +2368,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.patch('/api/admin/requests/:kind/:id', requirePerm('requests.manage'), (req, res) => {
     const kind = req.params.kind;
     const coll = collection(kind);
-    const item = coll && coll[str(req.params.id, 64)];
+    const item = coll && own(coll, str(req.params.id, 64));
     if (!item) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
     const allowed = kind === 'purchase' ? PURCHASE_STATUSES : SHIPPING_STATUSES;
@@ -2285,7 +2391,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
         driver = null;
       } else {
-        driver = (store.partners || {})[str(body.driverId, 64)];
+        driver = own(store.partners, str(body.driverId, 64));
         const u = driver && store.users[driver.userId];
         if (!driver || driver.type !== 'driver' || driver.status !== 'approved' || !u || u.banned) {
           return res.status(400).json({ error: 'اختر سائقاً معتمداً.', code: 'INVALID_DRIVER' });
@@ -2439,7 +2545,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView };
+  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView };
 }
 
 module.exports = {

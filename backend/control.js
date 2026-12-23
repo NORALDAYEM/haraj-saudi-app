@@ -282,6 +282,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
 
   // ─────────────────────────── الجدولة ───────────────────────────
   let actorCan = () => false;
+  let onFailure = () => {};
   const valuesOf = (list) => Object.fromEntries(list.map((x) => [x.key, x.to]));
   function trimScheduled() {
     const s = store.control.scheduled;
@@ -331,7 +332,8 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         if (e.undo) revert(e.task);
         else execute(e.task, now);
       } catch (err) {
-        finish(e.task, 'failed', err.message);
+        finish(e.task, 'failed', e.undo ? `تعذر الإرجاع وبقيت القيم المجدولة: ${err.message}` : err.message);
+        onFailure(e.task, e.undo);
       }
     }
     if (worked) {
@@ -360,6 +362,13 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   function register(app, adminApi) {
     const { requirePerm, hasPerm, reauthOk, audit } = adminApi;
     actorCan = adminApi.actorCan;
+    // يظهر أيضاً في تنبيهات النظرة العامة، ويصل صاحب المهمة إن كان مشرفاً في تطبيق المستخدمين.
+    onFailure = (task, undo) => {
+      audit({}, 'control.schedule.failed', { id: task.id, by: task.by, step: undo ? 'revert' : 'apply', error: task.error });
+      if (String(task.by).startsWith('u:')) {
+        adminApi.notify({ title: 'فشل تغيير مجدول', body: task.error, audience: task.by.slice(2), kind: 'admin', ref: task.id });
+      }
+    };
     const can = (admin, ref) => ref.perms.some((p) => hasPerm(admin, p));
     const KEY_PERMS = [...new Set(DEFS.flatMap((d) => d.perms))];
 
@@ -443,7 +452,12 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const { offset, limit } = page(req.query);
       const key = clean(req.query.key, 80);
       const all = store.control.history.filter((h) => !key || h.changes.some((c) => c.key === key)).reverse();
-      res.json({ ok: true, total: all.length, items: all.slice(offset, offset + limit) });
+      // قيم المفاتيح التي لا يملك القارئ صلاحيتها تُخفى، ويبقى أنها تغيّرت ومن غيّرها.
+      const mask = (c) => {
+        const ref = refOf(c.key);
+        return (ref ? can(req.admin, ref) : req.admin.role === 'owner') ? c : { key: c.key, label: c.label, from: null, to: null, hidden: true };
+      };
+      res.json({ ok: true, total: all.length, items: all.slice(offset, offset + limit).map((h) => ({ ...h, changes: h.changes.map(mask) })) });
     });
 
     app.post('/api/admin/control/history/:id/rollback', requirePerm('control.history'), route((req, res) => {
