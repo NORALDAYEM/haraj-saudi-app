@@ -41,14 +41,31 @@ class NotificationsPage extends StatefulWidget {
 
 class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    widget.st.fetchNotifications().whenComplete(() {
-      widget.st.markNotificationsSeen();
-      if (mounted) setState(() => _loading = false);
-    });
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      await widget.st.fetchNotifications(silent: false);
+      _error = null;
+    } catch (e) {
+      if (!mounted) return;
+      _error = friendlyError(e);
+      // القائمة المعروضة تبقى، والخطأ يظهر رسالةً فوقها.
+      if (widget.st.notifications.isNotEmpty) showAppSnack(context, _error!, error: true);
+    }
+    widget.st.markNotificationsSeen();
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _retry() {
+    setState(() => _loading = true);
+    _load();
   }
 
   IconData _icon(String kind) => switch (kind) {
@@ -117,7 +134,9 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
     final st = widget.st;
     final p = context.palette;
     final Widget body;
-    if (!st.liveMode || (st.notifications.isEmpty && !_loading)) {
+    if (st.notifications.isEmpty && !_loading && _error != null) {
+      body = StateView.error(_error!, _retry, scrollable: true);
+    } else if (!st.liveMode || (st.notifications.isEmpty && !_loading)) {
       body = const StateView.empty(Icons.notifications_off_outlined, 'لا توجد إشعارات', scrollable: true);
     } else if (st.notifications.isEmpty) {
       body = const StateView.loading();
@@ -162,7 +181,7 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
     }
     return Scaffold(
       appBar: AppBar(title: const Text('الإشعارات')),
-      body: st.liveMode ? RefreshIndicator(onRefresh: st.fetchNotifications, child: body) : body,
+      body: st.liveMode ? RefreshIndicator(onRefresh: _load, child: body) : body,
     );
   }
 }

@@ -821,10 +821,10 @@ class HarajState extends ChangeNotifier {
 
   bool isOwnListing(ListingItem l) =>
       l.createdByMe ||
-      (liveMode
-          // تشابه الأسماء لا يعني الملكية: الخادم يحددها بالمعرّف.
-          ? l.sellerId.isNotEmpty && l.sellerId == verifiedUserId
-          : !isGuest && l.seller == userName);
+      // تشابه الأسماء لا يعني الملكية: المعرّف هو الحكم، والاسم لإعلانات الوضع التجريبي بلا معرّف فقط.
+      (l.sellerId.isNotEmpty
+          ? l.sellerId == verifiedUserId
+          : !liveMode && !isGuest && l.seller == userName);
 
   /// المسافة بين المستخدم والإعلان بالمتر (null إن لم يتوفر أحد الموقعين).
   double? distanceToListing(ListingItem l) {
@@ -1064,20 +1064,6 @@ class HarajState extends ChangeNotifier {
       resendAfterSec: (data['resendAfterSec'] as num?)?.toInt() ?? 60,
       devCode: data['devCode']?.toString(),
     );
-  }
-
-  /// يؤكد الرقم الجديد بالرمز ويحدّثه فوراً (الحساب نفسه بكل بياناته).
-  Future<void> confirmPhoneChange(String phoneE164, String code, String iso) async {
-    _requireLiveSession();
-    final data = await api.post('/api/me/phone', {'phone': phoneE164, 'country': iso, 'code': normalizeDigits(code).trim()});
-    userPhone = data['phone']?.toString() ?? phoneE164;
-    final c = data['country']?.toString();
-    if (c != null && c.isNotEmpty) countryIso = Countries.byIso(c).iso;
-    final t = data['token']?.toString();
-    if (t != null && t.isNotEmpty) sessionToken = t;
-    notifyListeners();
-    unawaited(loadGeo(force: true));
-    unawaited(fetchListings());
   }
 
   /// فحص أولي على الجهاز قبل الإرسال (التحقق الكامل لكل دولة يتم في السيرفر).
@@ -2110,13 +2096,17 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshWallet() async {
+  /// [silent]: للتحديث في الخلفية. الشاشات تمرر false ليصلها الخطأ وتعرضه.
+  Future<void> refreshWallet({bool silent = true}) async {
     if (!canSyncWithServer) return;
     try {
       applyWallet(await api.get('/api/wallet'));
     } on ApiException catch (e) {
       _handleSessionError(e);
-    } catch (_) {}
+      if (!silent) rethrow;
+    } catch (_) {
+      if (!silent) rethrow;
+    }
   }
 
   /// يرفع الطلبات غير المرسلة ثم يسحب حالاتها ومنح المحفظة.
@@ -2487,7 +2477,7 @@ class HarajState extends ChangeNotifier {
   }
 
   // ─────────── المحادثات ───────────
-  Future<void> fetchChats() async {
+  Future<void> fetchChats({bool silent = true}) async {
     if (!canSyncWithServer) return;
     try {
       final data = await api.get('/api/chats');
@@ -2500,7 +2490,10 @@ class HarajState extends ChangeNotifier {
       }
     } on ApiException catch (e) {
       _handleSessionError(e);
-    } catch (_) {}
+      if (!silent) rethrow;
+    } catch (_) {
+      if (!silent) rethrow;
+    }
   }
 
   /// يبدأ محادثة مع البائع (أو يكمل المحادثة الموجودة) ويعيد معرّفها.
@@ -2595,7 +2588,7 @@ class HarajState extends ChangeNotifier {
   }
 
   // ─────────── الإشعارات ───────────
-  Future<void> fetchNotifications() async {
+  Future<void> fetchNotifications({bool silent = true}) async {
     if (!liveMode) return;
     try {
       final data = await api.get('/api/notifications');
@@ -2607,7 +2600,9 @@ class HarajState extends ChangeNotifier {
         notifyListeners();
         unawaited(_pushNewToPhone());
       }
-    } catch (_) {}
+    } catch (_) {
+      if (!silent) rethrow;
+    }
   }
 
   // ── إشعارات الجوال المنبثقة ──

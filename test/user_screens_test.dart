@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/features/chats_page.dart';
 import 'package:haraj_saudi_app/features/guest_support_page.dart';
 import 'package:haraj_saudi_app/features/kyc_page.dart';
 import 'package:haraj_saudi_app/features/moderation/moderation_pages.dart';
+import 'package:haraj_saudi_app/features/notifications_page.dart';
 import 'package:haraj_saudi_app/features/profile_page.dart';
 import 'package:haraj_saudi_app/features/report_sheet.dart';
 import 'package:haraj_saudi_app/features/support_hub_page.dart';
@@ -160,9 +162,6 @@ HarajState state({bool guest = false}) {
   return st;
 }
 
-/// مشكلات معروفة في ملفات يعمل عليها غيرنا الآن (صفوف تفيض بخط مكبّر على 320 و360).
-/// احذف كل ملف من القائمة بعد إصلاحه.
-const pendingFiles = ['lib/features/media.dart', 'lib/features/comments_page.dart'];
 
 typedef Screen = (Widget Function(HarajState st), Future<void> Function(WidgetTester t)?, double height);
 
@@ -249,6 +248,26 @@ void main() {
     'mod_notify': ((st) => NotifyModPage(st), null, 900),
   };
 
+  testWidgets('فشل تحميل المحادثات والإشعارات يظهر خطأ مع إعادة المحاولة', (tester) async {
+    for (final (path, page) in [
+      ('/api/chats', (HarajState st) => ChatsPage(st) as Widget),
+      ('/api/notifications', (HarajState st) => NotificationsPage(st) as Widget),
+    ]) {
+      FakeServer.routes[path] = {'_status': 500, 'error': 'تعذر التحميل'};
+      final st = state();
+      await expectLater(
+          tester.runAsync(() async {
+            await st.fetchChats();
+            await st.fetchNotifications();
+          }),
+          completes);
+      await checkScreen(tester, st, uiCases.first, 'error', () => page(st), act: (t) async {
+        expect(find.text('إعادة المحاولة'), findsOneWidget);
+      }).then((issues) => expect(issues, isEmpty));
+      st.dispose();
+    }
+  });
+
   final only = Platform.environment['UI_ONLY'] ?? '';
   for (final s in screens.entries) {
     if (only.isNotEmpty && !only.split(',').contains(s.key)) continue;
@@ -260,7 +279,6 @@ void main() {
         issues.addAll(await checkScreen(tester, st, c, s.key, () => page(st), act: act, height: height));
         st.dispose();
       }
-      issues.removeWhere((i) => pendingFiles.any(i.contains));
       expect(issues, isEmpty, reason: issues.toSet().join('\n'));
     });
   }
