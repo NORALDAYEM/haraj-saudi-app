@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../core/ui_text.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -17,6 +18,10 @@ extension GeoPointLatLng on GeoPoint {
 /// إعداد الخرائط من السيرفر: Google أو TomTom (عادي/قمر صناعي) حسب اختيار الإدارة،
 /// وإلا OpenStreetMap. كل خرائط التطبيق تقرأ من هنا لتبقى بنفس الشكل.
 class MapConfig {
+  /// مصدر بلاطات بديل في الاختبارات فقط، حتى لا تطلب الشبكة.
+  @visibleForTesting
+  static TileProvider Function()? testTiles;
+
   final String provider;
   final String roadUrl;
   final String? satelliteUrl;
@@ -102,6 +107,14 @@ class AppTileLayer extends StatefulWidget {
 }
 
 class _AppTileLayerState extends State<AppTileLayer> {
+  TileLayer _tiles(String url, int maxZoom) => TileLayer(
+        key: ValueKey(url),
+        urlTemplate: url,
+        maxNativeZoom: maxZoom,
+        userAgentPackageName: 'sa.haraj.haraj_saudi_app',
+        tileProvider: MapConfig.testTiles?.call(),
+      );
+
   @override
   void initState() {
     super.initState();
@@ -117,24 +130,11 @@ class _AppTileLayerState extends State<AppTileLayer> {
         final c = MapConfig.current.value;
         final sat = MapConfig.satellite.value && c.hasSatellite;
         final url = sat ? c.satelliteUrl! : c.roadUrl;
-        final base = TileLayer(
-          key: ValueKey(url),
-          urlTemplate: url,
-          maxNativeZoom: sat ? c.satelliteMaxZoom : c.roadMaxZoom,
-          userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-        );
+        final base = _tiles(url, sat ? c.satelliteMaxZoom : c.roadMaxZoom);
         final overlay = c.satelliteOverlayUrl;
         if (!sat || overlay == null) return base;
         // صور القمر الصناعي ثم أسماء الشوارع والأحياء فوقها.
-        return Stack(fit: StackFit.expand, children: [
-          base,
-          TileLayer(
-            key: ValueKey(overlay),
-            urlTemplate: overlay,
-            maxNativeZoom: c.roadMaxZoom,
-            userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-          ),
-        ]);
+        return Stack(fit: StackFit.expand, children: [base, _tiles(overlay, c.roadMaxZoom)]);
       },
     );
   }

@@ -191,7 +191,7 @@ class StateView extends StatelessWidget {
 }
 
 /// زر رئيسي بعرض كامل: يتعطل ويعرض مؤشراً أثناء الانتظار، فلا ضغط مزدوج.
-class BusyButton extends StatelessWidget {
+class BusyButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final bool busy;
   final IconData? icon;
@@ -200,20 +200,37 @@ class BusyButton extends StatelessWidget {
   const BusyButton({super.key, required this.onPressed, required this.label, this.busy = false, this.icon, this.color});
 
   @override
+  State<BusyButton> createState() => _BusyButtonState();
+}
+
+class _BusyButtonState extends State<BusyButton> {
+  // ضغطتان قبل إعادة الرسم تصلان معًا رغم busy، فنقبل الأولى فقط.
+  bool _tapped = false;
+
+  void _tap() {
+    if (_tapped) return;
+    _tapped = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _tapped = false)
+      ..scheduleFrame();
+    widget.onPressed!();
+  }
+
+  @override
   Widget build(BuildContext context) => SizedBox(
         width: double.infinity,
         child: FilledButton(
-          style: color == null ? null : FilledButton.styleFrom(backgroundColor: color, foregroundColor: Colors.white),
-          onPressed: busy ? null : onPressed,
+          style: widget.color == null ? null : FilledButton.styleFrom(backgroundColor: widget.color, foregroundColor: Colors.white),
+          onPressed: widget.busy || widget.onPressed == null ? null : _tap,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (busy)
+              if (widget.busy)
                 const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              else if (icon != null)
-                Icon(icon, size: 20),
-              if (busy || icon != null) const SizedBox(width: 8),
-              Flexible(child: Text(label, textAlign: TextAlign.center)),
+              else if (widget.icon != null)
+                Icon(widget.icon, size: 20),
+              if (widget.busy || widget.icon != null) const SizedBox(width: 8),
+              Flexible(child: Text(widget.label, textAlign: TextAlign.center)),
             ],
           ),
         ),
@@ -421,6 +438,37 @@ class IconTile extends StatelessWidget {
   }
 }
 
+/// وسم قابل للحذف يلتف نصه الطويل بدل أن يُقص (بديل InputChip ذي الارتفاع الثابت).
+class RemovableChip extends StatelessWidget {
+  final String text;
+  final VoidCallback onRemove;
+  const RemovableChip(this.text, {super.key, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.palette.surface,
+          border: Border.all(color: context.palette.border),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 0, 8),
+                child: RawText(text, style: context.txStrong),
+              ),
+            ),
+            IconButton(tooltip: 'حذف', onPressed: onRemove, icon: const Icon(Icons.close_rounded, size: 18)),
+          ],
+        ),
+      );
+}
+
+/// مبلغ بالريال بفواصل الآلاف، مهما كان نوع القيمة القادمة من الخادم.
+String sarText(Object? value) => formatSar(num.tryParse('${value ?? ''}')?.toDouble() ?? 0);
+
 /// عنوان قسم داخل صفحة، مع أيقونة اختيارية.
 class SectionTitle extends StatelessWidget {
   final String text;
@@ -429,7 +477,7 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 16, bottom: 8),
+        padding: const EdgeInsets.only(top: 16, bottom: 12),
         child: Row(
           children: [
             if (icon != null) ...[Icon(icon, size: 20, color: context.palette.primary), const SizedBox(width: 8)],

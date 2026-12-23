@@ -739,7 +739,8 @@ class _ParcelDetailsPageState extends State<ParcelDetailsPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _contents,
-            maxLines: 2,
+            minLines: 2,
+            maxLines: 5,
             maxLength: 300,
             decoration: const InputDecoration(
               labelText: 'ماذا يوجد داخل الطرد؟ (إفصاح إجباري)',

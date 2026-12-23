@@ -204,7 +204,10 @@ class CvCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 4, 12),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AppAvatar(source: '${cv['photoUrl'] ?? ''}', name: '${cv['fullName'] ?? ''}', radius: 24),
@@ -223,24 +226,26 @@ class CvCard extends StatelessWidget {
                     if ('${cv['headline'] ?? ''}'.isNotEmpty)
                       RawText('${cv['headline']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txSub),
                     if (!candidate) RawText('${cv['fullName']}', style: context.txSub),
-                    const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
-                      if (!candidate && cv['isDefault'] == true) TagChip('الافتراضية', color: p.success, icon: Icons.check_circle_rounded),
-                      if (!candidate && cv['public'] == true) TagChip('ظاهرة لأصحاب العمل', color: p.gold, icon: Icons.travel_explore_rounded),
-                      if ('${cv['categoryLabel'] ?? ''}'.isNotEmpty) TagChip('${cv['categoryLabel']}', icon: jobCategoryIcon('${cv['category']}')),
-                      if (exp.isNotEmpty) TagChip(exp, icon: Icons.timeline_rounded),
-                      if (city.isNotEmpty) TagChip(city, icon: Icons.place_rounded, raw: true),
-                      if (salary > 0) TagChip('$salary ر.س', icon: Icons.payments_rounded),
-                      if ('${cv['fileUrl'] ?? ''}'.isNotEmpty) TagChip('PDF', color: p.danger, icon: Icons.picture_as_pdf_rounded),
-                    ]),
-                    if (candidate && skills.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      RawText(skills.take(6).join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txSub),
-                    ],
                   ],
                 ),
               ),
               if (trailing != null) trailing!,
+            ],
+          ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                if (!candidate && cv['isDefault'] == true) TagChip('الافتراضية', color: p.success, icon: Icons.check_circle_rounded),
+                if (!candidate && cv['public'] == true) TagChip('ظاهرة لأصحاب العمل', color: p.gold, icon: Icons.travel_explore_rounded),
+                if ('${cv['categoryLabel'] ?? ''}'.isNotEmpty) TagChip('${cv['categoryLabel']}', icon: jobCategoryIcon('${cv['category']}')),
+                if (exp.isNotEmpty) TagChip(exp, icon: Icons.timeline_rounded),
+                if (city.isNotEmpty) TagChip(city, icon: Icons.place_rounded, raw: true),
+                if (salary > 0) TagChip(sarText(salary), icon: Icons.payments_rounded),
+                if ('${cv['fileUrl'] ?? ''}'.isNotEmpty) TagChip('PDF', color: p.danger, icon: Icons.picture_as_pdf_rounded),
+              ]),
+              if (candidate && skills.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                RawText(skills.take(6).join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txSub),
+              ],
             ],
           ),
         ),
@@ -433,7 +438,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
             if (list.isNotEmpty) ...[
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 4, children: [
-                for (final s in list) InputChip(label: RawText(s), onDeleted: () => setState(() => list.remove(s))),
+                for (final s in list) RemovableChip(s, onRemove: () => setState(() => list.remove(s))),
               ]),
             ],
           ],
@@ -470,7 +475,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         children: [
           Row(children: [
             Tooltip(
@@ -493,8 +498,9 @@ class _CvEditorPageState extends State<CvEditorPage> {
           ]),
           const SectionTitle('البيانات الأساسية', icon: Icons.person_rounded),
           TextField(controller: _name, maxLength: 80, decoration: const InputDecoration(labelText: 'الاسم الكامل *')),
+          const SizedBox(height: 12),
           TextField(controller: _headline, maxLength: 100, decoration: const InputDecoration(labelText: 'المسمى المهني', hintText: 'مثال: مندوب مبيعات ميداني')),
-          const SizedBox(height: 4),
+          const SizedBox(height: 12),
           AddressField(
             st: st,
             label: 'مدينة السكن',
@@ -860,7 +866,7 @@ class CvDetailsView extends StatelessWidget {
       if ('${cv['experienceLabel'] ?? ''}'.isNotEmpty) (Icons.timeline_rounded, '${cv['experienceLabel']}${((cv['years'] as num?) ?? 0) > 0 ? ' (${cv['years']} سنة)' : ''}'),
       if ('${cv['city'] ?? ''}'.isNotEmpty) (Icons.place_rounded, '${cv['city']}'),
       if ('${cv['nationality'] ?? ''}'.isNotEmpty) (Icons.flag_rounded, '${cv['nationality']}'),
-      if (((cv['expectedSalary'] as num?) ?? 0) > 0) (Icons.payments_rounded, 'الراتب المتوقع ${cv['expectedSalary']} ر.س'),
+      if (((cv['expectedSalary'] as num?) ?? 0) > 0) (Icons.payments_rounded, 'الراتب المتوقع ${sarText(cv['expectedSalary'])}'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

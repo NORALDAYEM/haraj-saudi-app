@@ -598,20 +598,23 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                 ],
               ),
             ),
-            if (phone.isNotEmpty && status != 'delivered') ...[
-              IconButton.filledTonal(
-                tooltip: 'رسالة نصية',
-                onPressed: () => contactPhone(context, phone, sms: true),
-                icon: const Icon(Icons.sms_rounded, size: 20),
-              ),
-              IconButton.filled(
-                tooltip: 'اتصال',
-                onPressed: () => contactPhone(context, phone),
-                icon: const Icon(Icons.call_rounded, size: 20),
-              ),
-            ],
           ],
         ),
+        if (phone.isNotEmpty && status != 'delivered') ...[
+          const SizedBox(height: 12),
+          EvenGrid(columns: 2, children: [
+            FilledButton.icon(
+              onPressed: () => contactPhone(context, phone),
+              icon: const Icon(Icons.call_rounded, size: 20),
+              label: const Text('اتصال'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => contactPhone(context, phone, sms: true),
+              icon: const Icon(Icons.sms_rounded, size: 20),
+              label: const Text('رسالة'),
+            ),
+          ]),
+        ],
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
