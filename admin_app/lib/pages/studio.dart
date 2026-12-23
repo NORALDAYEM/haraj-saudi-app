@@ -257,7 +257,7 @@ class _StudioState extends State<_Studio> {
                 if (_showPreview)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: SizedBox(height: 470, child: Center(child: PhonePreview(values: valueOf, focus: _focus))),
+                    child: SizedBox(height: 470, child: Center(child: /* معاينة مصغرة بمقياس ثابت */ MediaQuery.withNoTextScaling(child: PhonePreview(values: valueOf, focus: _focus)))),
                   ),
               ],
             ),
@@ -353,7 +353,7 @@ class _StudioState extends State<_Studio> {
               Container(
                 width: 360,
                 decoration: const BoxDecoration(border: BorderDirectional(start: BorderSide(color: AdminColors.border))),
-                child: Center(child: PhonePreview(values: valueOf, focus: _focus)),
+                child: Center(child: /* معاينة مصغرة بمقياس ثابت */ MediaQuery.withNoTextScaling(child: PhonePreview(values: valueOf, focus: _focus))),
               ),
             ],
           )
@@ -1050,7 +1050,7 @@ class _PhonePreviewState extends State<PhonePreview> with SingleTickerProviderSt
           _hl(
             'topBar',
             SizedBox(
-              height: 52,
+              height: 46,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
