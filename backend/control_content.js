@@ -1,0 +1,164 @@
+'use strict';
+// محتوى تنشئه الإدارة من الصفر: خانات إضافية في نموذج الإعلان، ومربعات بوجهات تختارها.
+// يُحفظ في store.control.content ويمر بسجل التغييرات والتراجع مثل بقية التحكم.
+const crypto = require('crypto');
+
+const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
+const FIELD_TYPES = { text: 'نص', number: 'رقم', choice: 'اختيار من قائمة', bool: 'نعم أو لا' };
+const FIELDS_MAX = 40;
+const TILES_MAX = 24;
+const TILE_PLACES = { home: 'الصفحة الرئيسية', profile: 'صفحة حسابي' };
+const TILE_TARGETS = { screen: 'شاشة في التطبيق', category: 'قسم من السوق', listing: 'إعلان محدد', url: 'رابط موقع' };
+// المعرّفات نفسها في openAppScreen بتطبيق المستخدمين.
+const TILE_SCREENS = {
+  home: 'الرئيسية',
+  auctions: 'المزادات',
+  chats: 'الرسائل',
+  add_listing: 'إضافة إعلان',
+  jobs: 'الوظائف',
+  rides: 'المشاوير',
+  coins: 'شحن العملات',
+  store: 'متجر الزينة',
+  notifications: 'الإشعارات',
+  support: 'الدعم الفني',
+  profile: 'حسابي',
+  my_listings: 'إعلاناتي',
+  purchases: 'طلبات الشراء',
+  shipping: 'طلبات السيارة',
+  business: 'حساب الأعمال',
+  kyc: 'توثيق الهوية',
+};
+
+/** المعرّف: الموجود يبقى كما هو، والجديد يولّده الخادم. مجهول يعني عنصراً حُذف أثناء التعديل. */
+function idOf(raw, known, prefix, fail) {
+  const id = clean(raw, 40);
+  if (!id) return prefix + crypto.randomBytes(5).toString('hex');
+  // النسخ المحفوظة في السجل والجدولة قد تعيد عنصراً محذوفاً، فيُقبل شكل معرّفاتنا.
+  if (!known.has(id) && !new RegExp(`^${prefix}[a-f0-9]{10}$`).test(id)) throw fail('معرّف العنصر غير صحيح.');
+  return id;
+}
+
+function checkFields(v, { current, categories, fail }) {
+  if (!Array.isArray(v) || v.length > FIELDS_MAX) throw fail(`الحد الأقصى ${FIELDS_MAX} خانة.`);
+  const known = new Map(current.map((x) => [x.id, x]));
+  const seen = new Set();
+  const labels = new Set();
+  return v.map((x) => {
+    if (!isObj(x)) throw fail('خانة غير صحيحة.');
+    const label = clean(x.label, 41);
+    if (label.length < 2 || label.length > 40) throw fail('اسم الخانة من حرفين إلى 40 حرفاً.');
+    if (labels.has(label)) throw fail(`الخانة «${label}» مكررة.`);
+    labels.add(label);
+    if (!Object.prototype.hasOwnProperty.call(FIELD_TYPES, x.type)) throw fail(`اختر نوع الخانة «${label}».`);
+    const id = idOf(x.id, known, 'f', fail);
+    if (seen.has(id)) throw fail(`الخانة «${label}» مكررة.`);
+    seen.add(id);
+    // قيم الإعلانات المحفوظة من النوع القديم.
+    if (known.has(id) && known.get(id).type !== x.type) throw fail(`لا يمكن تغيير نوع «${label}». أضف خانة جديدة بدلها.`);
+    const options = [...new Set((Array.isArray(x.options) ? x.options : []).map((o) => clean(o, 41)).filter(Boolean))];
+    if (x.type === 'choice' && (options.length < 2 || options.length > 60)) throw fail(`اكتب من خيارين إلى 60 خياراً للخانة «${label}».`);
+    if (options.some((o) => o.length > 40)) throw fail(`خيارات «${label}» حتى 40 حرفاً لكل خيار.`);
+    const cats = [...new Set((Array.isArray(x.categories) ? x.categories : []).map(String))];
+    const was = known.get(id);
+    // قسم حُذف بعد إنشاء الخانة لا يمنع حفظ غيرها.
+    const bad = cats.find((c) => !categories.has(c) && !(was && was.categories.includes(c)));
+    if (bad) throw fail(`قسم غير موجود في الخانة «${label}».`);
+    return {
+      id,
+      label,
+      type: x.type,
+      hint: clean(x.hint, 80),
+      unit: x.type === 'number' ? clean(x.unit, 12) : '',
+      options: x.type === 'choice' ? options : [],
+      required: x.required === true && x.type !== 'bool',
+      active: x.active !== false,
+      categories: cats,
+    };
+  });
+}
+
+function checkTiles(v, { current, categories, fail }) {
+  if (!Array.isArray(v) || v.length > TILES_MAX) throw fail(`الحد الأقصى ${TILES_MAX} مربعاً.`);
+  const known = new Map(current.map((x) => [x.id, x]));
+  const seen = new Set();
+  return v.map((x) => {
+    if (!isObj(x)) throw fail('مربع غير صحيح.');
+    const label = clean(x.label, 25);
+    if (label.length < 2 || label.length > 24) throw fail('اسم المربع من حرفين إلى 24 حرفاً.');
+    const id = idOf(x.id, known, 't', fail);
+    if (seen.has(id)) throw fail(`المربع «${label}» مكرر.`);
+    seen.add(id);
+    if (!Object.prototype.hasOwnProperty.call(TILE_PLACES, x.place)) throw fail(`اختر مكان المربع «${label}».`);
+    const target = String(x.target || '');
+    const value = clean(x.value, 300);
+    const was = known.get(id);
+    const ok = {
+      screen: () => Object.prototype.hasOwnProperty.call(TILE_SCREENS, value),
+      category: () => categories.has(value) || Boolean(was && was.target === 'category' && was.value === value),
+      listing: () => /^[A-Za-z0-9_-]{3,64}$/.test(value),
+      url: () => /^https:\/\/[^\s]+$/.test(value),
+    };
+    if (!Object.prototype.hasOwnProperty.call(ok, target) || !ok[target]()) throw fail(`اختر وجهة صحيحة للمربع «${label}».`);
+    const imageUrl = clean(x.imageUrl, 300);
+    if (imageUrl && !/^https:\/\/[^\s]+$/.test(imageUrl)) throw fail(`صورة المربع «${label}» غير صحيحة.`);
+    return { id, label, place: x.place, target, value, imageUrl, active: x.active !== false };
+  });
+}
+
+const CONTENT = {
+  listingFields: { title: 'خانات إضافة الإعلان', perm: 'options.edit', max: FIELDS_MAX, check: checkFields },
+  tiles: { title: 'المربعات المضافة', perm: 'layout.edit', max: TILES_MAX, check: checkTiles },
+};
+
+const digits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+
+/** خانات القسم كما يراها من يضيف إعلاناً فيه. */
+const fieldsFor = (fields, categoryId) => fields.filter((f) => f.active && (!f.categories.length || f.categories.includes(categoryId)));
+
+/**
+ * قيم الخانات المرسلة مع الإعلان. [raw] غائب يعني نسخة قديمة من التطبيق لا تعرفها، فلا تُطلب منها.
+ * القيمة الحالية [current] تبقى مقبولة ولو حذفت الإدارة خيارها.
+ */
+function readAttributes(fields, categoryId, raw, current = {}) {
+  if (raw === undefined) return { value: current };
+  if (!isObj(raw)) return { error: 'بيانات خانات الإعلان غير صحيحة.' };
+  const shown = fieldsFor(fields, categoryId);
+  // قيم خانات أُوقفت الآن تبقى محفوظة، فتعود مع إعادة تشغيلها.
+  const out = Object.fromEntries(Object.entries(current).filter(([id]) => !shown.some((f) => f.id === id)));
+  for (const f of shown) {
+    const given = Object.prototype.hasOwnProperty.call(raw, f.id) ? raw[f.id] : undefined;
+    if (f.type === 'bool') {
+      if (given === true || given === false) out[f.id] = given;
+      continue;
+    }
+    const text = clean(typeof given === 'number' ? String(given) : given, 121);
+    if (!text) {
+      if (f.required) return { error: `أكمل خانة «${f.label}».` };
+      continue;
+    }
+    if (f.type === 'number') {
+      const n = Number(digits(text).replace(/[,٬]/g, '').replace('٫', '.'));
+      if (!Number.isFinite(n) || n < 0 || n > 1e12) return { error: `اكتب رقماً صحيحاً في خانة «${f.label}».` };
+      out[f.id] = n;
+    } else if (f.type === 'choice') {
+      if (!f.options.includes(text) && text !== current[f.id]) return { error: `اختر قيمة من القائمة في خانة «${f.label}».` };
+      out[f.id] = text;
+    } else {
+      if (text.length > 120) return { error: `خانة «${f.label}» حتى 120 حرفاً.` };
+      out[f.id] = text;
+    }
+  }
+  return { value: out };
+}
+
+/** ما يظهر في صفحة الإعلان، بأسماء الخانات الحالية وترتيبها. */
+function attributesView(fields, listing) {
+  const values = isObj(listing.attributes) ? listing.attributes : {};
+  return fieldsFor(fields, listing.categoryId)
+    .filter((f) => Object.prototype.hasOwnProperty.call(values, f.id))
+    .map((f) => ({ id: f.id, label: f.label, type: f.type, unit: f.unit, value: values[f.id] }));
+}
+
+module.exports = { CONTENT, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };

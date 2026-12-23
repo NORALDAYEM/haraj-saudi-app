@@ -741,14 +741,15 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
   }
 
-  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '', iconUrl = '', category = '' }) {
+  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '', iconUrl = '', category = '', raw = '' }) {
     // بلا مستلم محدد لا يُرسل شيء: الإرسال للجميع يُطلب صراحة بقيمة all.
     if (typeof audience !== 'string' || !audience) return;
     const link = (v) => (/^https:\/\//.test(String(v || '')) ? String(v).slice(0, 300) : '');
     const n = {
       id: 'n' + crypto.randomBytes(8).toString('hex'),
-      title: str(title, 120),
-      body: str(body, 500),
+      // raw: ما كتبه شخص (body أو all) فلا يُستبدل بنص من الإدارة.
+      title: str(raw === 'all' ? title : control.translate(title), 120),
+      body: str(raw ? body : control.translate(body), 500),
       audience,
       kind,
       ref,
@@ -1634,6 +1635,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     for (const [k, perms] of Object.entries(CONFIG_READERS)) {
       if (full || perms.some((p) => hasPerm(req.admin, p))) config[k] = store[k];
     }
+    // لعرض أسعار الباقات والإيرادات بالريال.
+    if (config.packages) config.sarPerUsd = control.get('payments.sarPerUsd');
     if (!full) return res.json({ ok: true, ...config });
     const users = Object.values(store.users);
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -2218,7 +2221,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (imageUrl && !MEDIA_URL.test(imageUrl)) {
       return res.status(400).json({ error: 'Upload the notification image first.', code: 'MEDIA_REQUIRED' });
     }
-    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl });
+    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl, raw: 'all' });
     audit(req, 'notifications.send', { title, audience });
     saveStore(store);
     res.json({ ok: true, notification: store.notifications[store.notifications.length - 1] });
@@ -2292,7 +2295,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (service === 'parcel' && store.appConfig.enableParcels === false) return { error: 'خدمة توصيل الطرود متوقفة حالياً.' };
     let parcel = null;
     if (service === 'parcel') {
-      const pr = sanitizeParcel(body.parcel);
+      const pr = sanitizeParcel(body.parcel, control);
       if (pr.error) return { error: pr.error };
       parcel = pr.value;
     }
@@ -2431,6 +2434,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, total: list.length, requests: shown });
   });
 
+  // نصوص إشعارات حالة الطلب
   const STATUS_TEXT = {
     accepted: 'قُبل طلب الشراء',
     rejected: 'رُفض طلب الشراء',
@@ -2516,10 +2520,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       const title = item.listingTitle || item.itemTitle || '';
       notify({
         title: STATUS_TEXT[item.status],
-        body:
-          title +
-          (item.driverName ? ` • السائق: ${item.driverName}${item.driverPhone ? ' ' + item.driverPhone : ''}` : '') +
-          (item.adminNote ? ` • ${item.adminNote}` : ''),
+        body: [title, item.driverName && control.translate(`السائق: ${item.driverName} ${item.driverPhone || ''}`.trim()), item.adminNote].filter(Boolean).join(' • '),
         audience: item.userId,
         kind,
         ref: item.id,

@@ -91,6 +91,7 @@ add('features', ['maps.manage', 'settings.edit'], {}, [
   }],
 ]);
 add('pricing', 'pricing.edit', { sensitive: true }, [
+  ['payments.sarPerUsd', 'number', 3.75, 'سعر الدولار بالريال', r(3, 5, 'ريال', 'يحوّل سعر الشحن بالريال إلى الدولار الذي يحصّله PayPal.', { public: true })],
   ['appConfig.listingsPaid', 'bool', true, 'نشر الإعلانات بالعملات', { help: 'إيقافه يجعل النشر مجانياً.' }],
   ['pricingRules.standardAdCostCoins', 'int', 15, 'سعر الإعلان العادي', coins()],
   ['pricingRules.featuredAdCostCoins', 'int', 40, 'سعر الإعلان المميز', coins()],
@@ -288,5 +289,56 @@ function strictNum(v, min, max, { int = false } = {}) {
   const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
   return Number.isFinite(n) && (!int || Number.isInteger(n)) && n >= min && n <= max ? n : null;
 }
+
+const list = (map) => Object.entries(map).map(([id, label]) => item(id, label));
+Object.assign(OPTION_LISTS, {
+  'jobs.categories': {
+    title: 'تصنيفات الوظائف',
+    items: list({
+      sales: 'مبيعات وتسويق',
+      drivers: 'سائقون وتوصيل',
+      tech: 'تقنية وبرمجة',
+      admin: 'إدارة وسكرتارية',
+      accounting: 'محاسبة ومالية',
+      engineering: 'هندسة',
+      medical: 'صحة وتمريض',
+      education: 'تعليم وتدريب',
+      hospitality: 'مطاعم وضيافة',
+      crafts: 'حرف وصيانة',
+      security: 'حراسة وأمن',
+      design: 'تصميم وإعلام',
+      other: 'أخرى',
+    }),
+  },
+  'jobs.types': {
+    title: 'أنواع الدوام',
+    items: list({ full: 'دوام كامل', part: 'دوام جزئي', remote: 'عن بُعد', contract: 'عقد مؤقت', freelance: 'عمل حر', training: 'تدريب' }),
+  },
+  'jobs.experience': {
+    title: 'سنوات الخبرة',
+    items: list({ none: 'بدون خبرة', junior: 'سنة إلى سنتين', mid: '3 إلى 5 سنوات', senior: 'أكثر من 5 سنوات' }),
+  },
+  'parcel.categories': {
+    title: 'فئات الطرود',
+    items: list({ documents: 'مستندات وأوراق', electronics: 'أجهزة إلكترونية', clothes: 'ملابس وأقمشة', food: 'أطعمة مغلّفة', gifts: 'هدايا', parts: 'قطع غيار', other: 'أخرى' }),
+  },
+  'parcel.sizes': {
+    title: 'أحجام الطرود',
+    items: list({ small: 'صغير حتى 5 كجم', medium: 'متوسط حتى 20 كجم', large: 'كبير حتى 50 كجم' }),
+  },
+  // النوع المضاف تُطلب منه وثائق النشاط العامة (السجل التجاري وهوية المالك).
+  'partner.types': {
+    title: 'أنواع حسابات الأعمال',
+    items: list({
+      driver: 'سائق نقل',
+      car_showroom: 'معرض سيارات',
+      furniture_showroom: 'معرض أثاث',
+      real_estate: 'مكتب عقار',
+      hotel: 'فندق أو شقق فندقية',
+      merchant: 'تاجر',
+      apartment_owner: 'صاحب شقق',
+    }),
+  },
+});
 
 module.exports = { strictNum, OPTION_LISTS, LABEL_IS_ID, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate };

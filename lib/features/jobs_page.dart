@@ -48,6 +48,10 @@ class JobsMeta {
   int featureDays = 7;
   int bumpCost = 5;
 
+  /// القيمة الظاهرة في القائمة: المعطّلة من الإدارة تُترك فارغة ليختار غيرها، والافتراضية المعطّلة تصبح الأولى.
+  static String? shown(Map<String, String> list, String v, String fallback) =>
+      list.containsKey(v) ? v : (v == fallback ? list.keys.firstOrNull : null);
+
   static final JobsMeta instance = JobsMeta();
   static bool _loaded = false;
 
@@ -647,7 +651,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            initialValue: exp,
+            initialValue: JobsMeta.shown(meta.experience, exp, 'none'),
             decoration: const InputDecoration(labelText: 'سنوات الخبرة'),
             items: _items(meta.experience),
             onChanged: (v) => exp = v ?? 'none',
@@ -1100,7 +1104,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
           ],
           DropdownButtonFormField<String>(
             isExpanded: true,
-            initialValue: meta.categories.containsKey(_cat) ? _cat : 'other',
+            initialValue: JobsMeta.shown(meta.categories, _cat, 'other'),
             decoration: const InputDecoration(labelText: 'التصنيف'),
             items: _items(meta.categories),
             onChanged: (v) => setState(() => _cat = v ?? 'other'),
@@ -1115,7 +1119,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            initialValue: meta.experience.containsKey(_exp) ? _exp : 'none',
+            initialValue: JobsMeta.shown(meta.experience, _exp, 'none'),
             decoration: InputDecoration(labelText: _seeker ? 'سنوات خبرتك' : 'الخبرة المطلوبة'),
             items: _items(meta.experience),
             onChanged: (v) => setState(() => _exp = v ?? 'none'),

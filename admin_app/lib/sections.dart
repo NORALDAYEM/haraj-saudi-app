@@ -10,6 +10,7 @@ import 'pages/control.dart';
 import 'pages/control_backup.dart';
 import 'pages/control_center.dart';
 import 'pages/control_content.dart';
+import 'pages/custom_content.dart';
 import 'pages/control_history.dart';
 import 'pages/control_schedule.dart';
 import 'pages/dashboard.dart';
@@ -53,6 +54,7 @@ final List<AdminNode> adminTree = [
     AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, permission: 'comments.moderate', page: _comments),
     AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view'], page: _jobs),
     AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'categories.edit', page: _categories),
+    AdminNode('listingFields', 'خانات الإعلان', Icons.dynamic_form_rounded, hint: 'إضافة خانة الموديل عدد الغرف نموذج', permission: 'options.edit', page: _listingFields),
   ]),
   const AdminNode('rides', 'النقل والمشاوير', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), hint: 'المشاوير والطلبات التوصيل', children: [
     AdminNode('requests', 'الطلبات والشحن', Icons.local_shipping_rounded, permission: 'requests.view', page: _requests),
@@ -80,6 +82,7 @@ final List<AdminNode> adminTree = [
     AdminNode('popups', 'الإشعارات المنبثقة', Icons.campaign_rounded, permission: 'popups.manage', page: _popups),
     AdminNode('push', 'إرسال إشعار', Icons.notification_add_rounded, permission: 'notifications.send', page: _push),
     AdminNode('pushSettings', 'تنبيهات شاشة الجوال', Icons.phonelink_ring_rounded, hint: 'صوت الإشعار Firebase والتطبيق مغلق', permission: 'push.manage', page: _pushSettings),
+    AdminNode('pushTexts', 'نصوص الإشعارات', Icons.edit_notifications_rounded, hint: 'صياغة التنبيهات التلقائية', permission: 'texts.edit', page: _pushTexts),
     AdminNode('messages', 'رسائل التطبيق القصيرة', Icons.chat_bubble_outline_rounded, permission: 'messages.edit', page: _messages),
   ]),
   const AdminNode('control', 'التحكم بالتطبيق', Icons.tune_rounded, color: Color(0xFFF97316), children: [
@@ -107,7 +110,8 @@ final List<AdminNode> adminTree = [
       AdminNode('texts', 'النصوص وإظهار العناصر', Icons.toggle_on_rounded, permission: 'texts.edit', page: _texts),
     ]),
     AdminNode('layouts', 'ترتيب الشاشات', Icons.reorder_rounded, permission: 'layout.edit', page: _layouts),
-    AdminNode('options', 'قوائم الاختيار', Icons.checklist_rounded, permission: 'options.edit', page: _options),
+    AdminNode('tiles', 'المربعات المضافة', Icons.add_box_rounded, hint: 'زر مربع جديد وجهة رابط', permission: 'layout.edit', page: _tiles),
+    AdminNode('options', 'قوائم الاختيار', Icons.checklist_rounded, hint: 'تصنيفات الوظائف الطرود حسابات الأعمال', permission: 'options.edit', page: _options),
     AdminNode('ambience', 'الخلفيات الحية', Icons.music_video_rounded, children: [
       AdminNode('music', 'الموسيقى', Icons.music_note_rounded, permission: 'ambience.manage', page: _music),
       AdminNode('video', 'الفيديو', Icons.movie_rounded, permission: 'ambience.manage', page: _video),
@@ -138,6 +142,9 @@ Widget _schedule(AdminSession s) => ControlSchedulePage(session: s);
 Widget _backup(AdminSession s) => ControlBackupPage(session: s);
 Widget _appTexts(AdminSession s) => AppTextsPage(session: s);
 Widget _layouts(AdminSession s) => LayoutsPage(session: s);
+Widget _pushTexts(AdminSession s) => AppTextsPage(key: const ValueKey('pushTexts'), session: s, group: 'الإشعارات');
+Widget _listingFields(AdminSession s) => CustomContentPage(key: const ValueKey('listingFields'), session: s, id: 'listingFields');
+Widget _tiles(AdminSession s) => CustomContentPage(key: const ValueKey('tiles'), session: s, id: 'tiles');
 Widget _options(AdminSession s) => OptionsPage(session: s);
 Widget _history(AdminSession s) => ControlHistoryPage(session: s);
 Widget _roles(AdminSession s) => RolesPage(session: s);

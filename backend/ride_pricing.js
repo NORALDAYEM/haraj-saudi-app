@@ -156,16 +156,6 @@ const SERVICE_VEHICLES = {
   parcel: ['sedan', 'pickup'],
   transport: ['pickup', 'dyna', 'lorry', 'carCarrier'],
 };
-const PARCEL_CATEGORIES = {
-  documents: 'مستندات وأوراق',
-  electronics: 'أجهزة إلكترونية',
-  clothes: 'ملابس وأقمشة',
-  food: 'أطعمة مغلّفة',
-  gifts: 'هدايا',
-  parts: 'قطع غيار',
-  other: 'أخرى',
-};
-const PARCEL_SIZES = { small: 'صغير حتى 5 كجم', medium: 'متوسط حتى 20 كجم', large: 'كبير حتى 50 كجم' };
 const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 
 /** نوع الخدمة لطلب قديم أو جديد. */
@@ -183,7 +173,8 @@ const mediaList = (raw, max) =>
 const text = (v, max) => String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
 /** بيانات الطرد: صور إجبارية، إفصاح عن المحتوى، وبيانات المستلم. */
-function sanitizeParcel(raw) {
+function sanitizeParcel(raw, control) {
+  const pick = (list, v, fallback) => [v, fallback, Object.keys(control.optionMap(list))[0]].find((x) => control.activeOption(list, x));
   const p = raw && typeof raw === 'object' ? raw : {};
   const contents = text(p.contents, 300);
   if (contents.length < 3) return { error: 'اكتب ما بداخل الطرد بوضوح.', code: 'PARCEL_CONTENTS' };
@@ -198,8 +189,8 @@ function sanitizeParcel(raw) {
   return {
     value: {
       contents,
-      category: PARCEL_CATEGORIES[p.category] ? p.category : 'other',
-      size: PARCEL_SIZES[p.size] ? p.size : 'small',
+      category: pick('parcel.categories', p.category, 'other'),
+      size: pick('parcel.sizes', p.size, 'small'),
       fragile: p.fragile === true,
       declaredValue: Number.isFinite(value) && value > 0 ? Math.min(Math.round(value), 1000000) : 0,
       photos,
@@ -227,8 +218,6 @@ module.exports = {
   directKm,
   RIDE_SERVICES,
   SERVICE_VEHICLES,
-  PARCEL_CATEGORIES,
-  PARCEL_SIZES,
   serviceOf,
   sanitizeParcel,
   newHandoverCode,

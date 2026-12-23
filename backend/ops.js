@@ -505,7 +505,7 @@ function registerOpsRoutes(app, deps) {
     const text = str(req.body && req.body.text, 2000).trim();
     if (!text) return res.status(400).json({ error: 'Empty message.', code: 'INVALID_INPUT' });
     addMessage(t, 'agent', text, t.agentName);
-    if (t.userId) notify({ title: 'رد من الدعم الفني', body: text.slice(0, 120), audience: t.userId, kind: 'support', ref: t.id });
+    if (t.userId) notify({ title: 'رد من الدعم الفني', body: text.slice(0, 120), raw: 'body', audience: t.userId, kind: 'support', ref: t.id });
     saveStore(store);
     res.status(201).json({ ok: true, ticket: ticketView(t, req.admin) });
   });

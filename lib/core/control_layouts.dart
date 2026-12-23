@@ -29,6 +29,7 @@ const List<ControlItem> controlItems = [
   ControlItem('home.sections', 'announcement', 'شريط إعلان الإدارة', locked: false),
   ControlItem('home.sections', 'banner', 'البنر الرئيسي', locked: false),
   ControlItem('home.sections', 'categories', 'الأقسام', locked: false),
+  ControlItem('home.sections', 'tiles', 'مربعاتك المضافة', locked: false),
   ControlItem('home.sections', 'partners', 'بطاقة «انضم كشريك»', locked: false, visible: false),
   ControlItem('nav.tabs', 'home', 'الرئيسية', locked: true),
   ControlItem('nav.tabs', 'auctions', 'المزاد', locked: false),

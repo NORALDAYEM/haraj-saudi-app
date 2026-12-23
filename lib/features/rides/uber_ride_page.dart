@@ -671,6 +671,8 @@ class _ParcelDetailsPageState extends State<ParcelDetailsPage> {
         setState(() {
           if (c.isNotEmpty) _categories = c;
           if (s.isNotEmpty) _sizes = s;
+          if (!_categories.containsKey(_category)) _category = _categories.keys.first;
+          if (!_sizes.containsKey(_size)) _size = _sizes.keys.first;
         });
       }
     }).catchError((_) {});

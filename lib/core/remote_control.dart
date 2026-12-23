@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'control_layouts.dart';
+import 'custom_content.dart';
 
 /// خيار في قائمة اختيار تديرها الإدارة: [id] هو المخزَّن، و[label] هو المعروض.
 class ControlOption {
@@ -15,9 +16,14 @@ class ControlOption {
 class RemoteControl {
   final int rev;
   final Map<String, Object?> values;
+  /// النص الأصلي ← بديله. مفتاح فيه {اسم} قالب لجملة فيها قيمة متغيرة (انظر [applyTexts]).
   final Map<String, String> texts;
   final Map<String, List<ControlSlot>> layouts;
   final Map<String, List<ControlOption>> options;
+
+  /// خانات الإعلان والمربعات التي أضافتها الإدارة.
+  final List<ListingField> listingFields;
+  final List<CustomTile> tiles;
 
   const RemoteControl({
     this.rev = 0,
@@ -25,6 +31,8 @@ class RemoteControl {
     this.texts = const {},
     this.layouts = const {},
     this.options = const {},
+    this.listingFields = const [],
+    this.tiles = const [],
   });
 
   /// النسخة المطبقة الآن (يقرؤها ما لا يملك سياق واجهة، مثل المؤقتات).
@@ -41,6 +49,7 @@ class RemoteControl {
     'listings.titleMax': (20, 100),
     'listings.descMax': (200, 5000),
     'auction.maxHours': (1, 720),
+    'payments.sarPerUsd': (3, 5),
   };
 
   factory RemoteControl.fromJson(Object? raw) {
@@ -62,7 +71,12 @@ class RemoteControl {
         if (raw['values'] is Map)
           for (final e in (raw['values'] as Map).entries) e.key.toString(): e.value,
       },
-      texts: mapOf<String, String>(raw['texts'], (k, v) => v is String && v.isNotEmpty && v != k ? v : null),
+      texts: {
+        for (final box in const ['texts', 'templates'])
+          ...mapOf<String, String>(raw[box], (k, v) => v is String && v.isNotEmpty && v != k ? v : null),
+      },
+      listingFields: ListingField.listFrom(raw['listingFields']),
+      tiles: CustomTile.listFrom(raw['tiles']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {
         if (v is! List) return null;
         return [
@@ -194,4 +208,45 @@ class RemotePoller {
   }
 
   void cancel() => _timer?.cancel();
+}
+
+class _TextTemplate {
+  final RegExp pattern;
+  final List<String> names;
+  final String value;
+
+  /// أطول جزء ثابت: فحص سريع قبل النمط، ومعيار للأدق عند تطابق أكثر من قالب.
+  final String fixed;
+  _TextTemplate(this.pattern, this.names, this.value, this.fixed);
+}
+
+final _varPattern = RegExp(r'\{([^{}]+)\}');
+final Expando<List<_TextTemplate>> _templates = Expando();
+
+List<_TextTemplate> _templatesOf(Map<String, String> texts) => _templates[texts] ??= [
+      for (final e in texts.entries)
+        if (_varPattern.hasMatch(e.key))
+          _TextTemplate(
+            RegExp('^${e.key.split(_varPattern).map(RegExp.escape).join(r'([\s\S]*?)')}\$'),
+            [for (final m in _varPattern.allMatches(e.key)) m.group(1)!],
+            e.value,
+            e.key.split(_varPattern).reduce((a, b) => b.length > a.length ? b : a),
+          ),
+    ]..sort((a, b) => b.fixed.length.compareTo(a.fixed.length));
+
+/// بديل النص [s]: المطابق حرفياً أولاً، ثم الجملة التي فيها قيمة متغيرة مع إعادة قيمها لمواضعها الجديدة.
+String applyTexts(Map<String, String> texts, String s) {
+  if (texts.isEmpty) return s;
+  final exact = texts[s];
+  if (exact != null) return exact;
+  for (final t in _templatesOf(texts)) {
+    if (!s.contains(t.fixed)) continue;
+    final m = t.pattern.firstMatch(s);
+    if (m == null) continue;
+    return t.value.replaceAllMapped(_varPattern, (v) {
+      final i = t.names.indexOf(v.group(1)!);
+      return i < 0 ? v.group(0)! : m.group(i + 1)!;
+    });
+  }
+  return s;
 }

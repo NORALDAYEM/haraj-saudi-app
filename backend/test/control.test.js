@@ -274,7 +274,8 @@ test('texts: search, override, publish by original text, reset, history', async 
   assert.equal(page.items.length, 5);
   assert.equal(page.total, catalog.texts.length);
   assert.ok(page.groups.length > 3);
-  const t = page.items[0];
+  const sample = catalog.texts.find((x) => !x.vars && !x.server);
+  const t = (await call('GET', `/api/admin/control/texts?q=${encodeURIComponent(sample.text)}&limit=100`, undefined, editor)).data.items.find((x) => x.id === sample.id);
   assert.deepEqual([t.value, t.modified], [t.text, false]);
   const set = (changes, token = editor) => call('PUT', '/api/admin/control/texts', { changes }, token);
   assert.equal((await set({ [t.id]: 'نص جديد' })).status, 200);
@@ -457,7 +458,14 @@ test('catalog generator: joins adjacent strings, skips variables, comments and e
     /* 'تعليق ثان' */
     Text('مرحبا ' 'بك'), Text("قال \\'نعم\\'"), Text('لديك $n رسالة'), Text('أ' '\${x}'),
     Text('\${ok ? 'موافق' : 'ملغي'} الآن'), Text(r'خام \\n'), Text('سطر\\nثان'), Text('hello'),`;
-  assert.deepEqual(generator.dartStrings(src).filter((s) => /[\u0600-\u06FF]/.test(s)), ['مرحبا بك', "قال 'نعم'", 'موافق', 'ملغي', 'خام \\n', 'سطر\nثان']);
+  assert.deepEqual(generator.dartStrings(src).filter((s) => /[\u0600-\u06FF]/.test(s)), ['مرحبا بك', "قال 'نعم'", 'خام \\n', 'سطر\nثان']);
+  assert.deepEqual(generator.scanTexts(src).filter((t) => t.vars.length).map((t) => t.text), ['لديك {قيمة} رسالة', 'أ{قيمة}', '{قيمة} الآن']);
+  // نص داخل متغير يُعرض وحده فقط إن كان هو كل الجملة.
+  assert.deepEqual(generator.dartStrings("Text('${ok ? 'موافق' : 'ملغي'}')"), ['موافق', 'ملغي']);
+  const js = generator.serverTexts("notify({ title: 'عنوان', body: `«${l.title}» بسعر ${price} ريال`, audience: u }); res.json({ error: x ? 'خطأ' : `بقي ${n}`, code: 'لا' });");
+  assert.deepEqual(js.notices.map((t) => t.text), ['عنوان', '«{العنوان}» بسعر {المبلغ} ريال']);
+  assert.deepEqual(js.errors.map((t) => t.text), ['خطأ', 'بقي {قيمة}']);
+  assert.throws(() => generator.serverTexts("notify({ title: 'مرحبا ' + name })"), /قالب/);
   const built = generator.build();
   assert.ok(built.texts.length > 1000);
   assert.equal(new Set(built.texts.map((t) => t.id)).size, built.texts.length);

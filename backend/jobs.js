@@ -6,23 +6,6 @@ const crypto = require('crypto');
 const { str, events, liveSection, maskPhone } = require('./admin');
 const { isBlocked, hiddenFor } = require('./blocks');
 
-const JOB_TYPES = { full: 'دوام كامل', part: 'دوام جزئي', remote: 'عن بُعد', contract: 'عقد مؤقت', freelance: 'عمل حر', training: 'تدريب' };
-const JOB_CATEGORIES = {
-  sales: 'مبيعات وتسويق',
-  drivers: 'سائقون وتوصيل',
-  tech: 'تقنية وبرمجة',
-  admin: 'إدارة وسكرتارية',
-  accounting: 'محاسبة ومالية',
-  engineering: 'هندسة',
-  medical: 'صحة وتمريض',
-  education: 'تعليم وتدريب',
-  hospitality: 'مطاعم وضيافة',
-  crafts: 'حرف وصيانة',
-  security: 'حراسة وأمن',
-  design: 'تصميم وإعلام',
-  other: 'أخرى',
-};
-const EXPERIENCE = { none: 'بدون خبرة', junior: 'سنة إلى سنتين', mid: '3 إلى 5 سنوات', senior: 'أكثر من 5 سنوات' };
 const APP_STATUS = { new: 'جديد', shortlisted: 'قائمة مختصرة', accepted: 'مقبول', rejected: 'مرفوض' };
 // نوعا الإعلان: وظيفة شاغرة من صاحب عمل، أو إعلان شخص يبحث عن عمل.
 const JOB_KINDS = { offer: 'وظيفة شاغرة', seeker: 'باحث عن عمل' };
@@ -57,6 +40,11 @@ function registerJobRoutes(app, deps) {
   const iso = () => new Date().toISOString();
   const rid = (p) => p + crypto.randomBytes(8).toString('hex');
   const isLive = (j) => j.status === 'active' && (!j.expiresAt || Date.parse(j.expiresAt) > Date.now());
+  /** اختيار من قائمة تديرها الإدارة: القيمة الحالية تبقى ولو عُطّلت، وغير المتاح يصبح الافتراضي أو أول مفعّل. */
+  const pick = (listId, v, fallback, current) => {
+    if ((v && v === current) || control.activeOption(listId, v)) return v;
+    return control.activeOption(listId, fallback) ? fallback : Object.keys(control.optionMap(listId))[0];
+  };
   const kindOf = (j) => (j.kind === 'seeker' ? 'seeker' : 'offer');
   // التمييز المدفوع بالعملات (بمدة) أو من الإدارة.
   const isFeatured = (j) => Boolean(j.featured) || Boolean(j.featuredUntil && Date.parse(j.featuredUntil) > Date.now());
@@ -88,11 +76,11 @@ function registerJobRoutes(app, deps) {
       title: j.title,
       company: j.company,
       category: j.category,
-      categoryLabel: JOB_CATEGORIES[j.category] || '',
+      categoryLabel: control.optionLabel('jobs.categories', j.category) || '',
       type: j.type,
-      typeLabel: JOB_TYPES[j.type] || '',
+      typeLabel: control.optionLabel('jobs.types', j.type) || '',
       experience: j.experience,
-      experienceLabel: EXPERIENCE[j.experience] || '',
+      experienceLabel: control.optionLabel('jobs.experience', j.experience) || '',
       country: j.country || '',
       region: j.region || '',
       city: j.city || '',
@@ -137,9 +125,9 @@ function registerJobRoutes(app, deps) {
     out.title = title;
     out.company = seeker ? company || 'باحث عن عمل' : company;
     out.description = description;
-    out.category = own(JOB_CATEGORIES, b.category) ? b.category : 'other';
-    out.type = own(JOB_TYPES, b.type) ? b.type : 'full';
-    out.experience = own(EXPERIENCE, b.experience) ? b.experience : 'none';
+    out.category = pick('jobs.categories', b.category, 'other', current && current.category);
+    out.type = pick('jobs.types', b.type, 'full', current && current.type);
+    out.experience = pick('jobs.experience', b.experience, 'none', current && current.experience);
     out.country = (current && current.country) || str(b.country, 2).toUpperCase() || 'SA';
     out.region = str(b.region, 60);
     out.city = str(b.city, 60);
@@ -164,9 +152,9 @@ function registerJobRoutes(app, deps) {
     res.json({
       ok: true,
       enabled: enabled(),
-      types: JOB_TYPES,
-      categories: JOB_CATEGORIES,
-      experience: EXPERIENCE,
+      types: control.optionMap('jobs.types'),
+      categories: control.optionMap('jobs.categories'),
+      experience: control.optionMap('jobs.experience'),
       statuses: APP_STATUS,
       kinds: JOB_KINDS,
       postCostCoins: prices().post,
@@ -194,8 +182,8 @@ function registerJobRoutes(app, deps) {
     const kind = req.query.kind === 'seeker' ? 'seeker' : 'offer';
     let list = jobsList().filter((j) => isLive(j) && !hidden.has(j.userId) && kindOf(j) === kind);
     if (country) list = list.filter((j) => (j.country || 'SA') === country);
-    if (cat && own(JOB_CATEGORIES, cat)) list = list.filter((j) => j.category === cat);
-    if (type && JOB_TYPES[type]) list = list.filter((j) => j.type === type);
+    if (cat && control.optionLabel('jobs.categories', cat)) list = list.filter((j) => j.category === cat);
+    if (type && control.optionLabel('jobs.types', type)) list = list.filter((j) => j.type === type);
     if (city) list = list.filter((j) => j.city === city || j.region === city);
     if (q) list = list.filter((j) => `${j.title} ${j.company} ${j.description} ${j.city}`.toLowerCase().includes(q));
     // المميز أولاً، ثم الأحدث رفعاً (الرفع للأعلى بالعملات يعيد الإعلان لأول القائمة).
@@ -361,7 +349,7 @@ function registerJobRoutes(app, deps) {
       jobId: j.id,
       userId: uid,
       message,
-      experience: own(EXPERIENCE, b.experience) ? b.experience : (chosen && chosen.experience) || 'none',
+      experience: pick('jobs.experience', b.experience, (chosen && chosen.experience) || 'none', chosen && chosen.experience),
       cv: chosen ? cvView(chosen, true) : null,
       cvUrl: /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/.test(cv) ? cv : (chosen && chosen.fileUrl) || '',
       status: 'new',
@@ -406,7 +394,7 @@ function registerJobRoutes(app, deps) {
           statusLabel: APP_STATUS[a.status],
           message: a.message,
           experience: a.experience,
-          experienceLabel: EXPERIENCE[a.experience],
+          experienceLabel: control.optionLabel('jobs.experience', a.experience),
           cvUrl: mediaLinks.sign(a.cvUrl, a.userId),
           cv: signed(a.cv || null, a.userId),
           createdAt: a.createdAt,
@@ -424,6 +412,7 @@ function registerJobRoutes(app, deps) {
     if (!APP_STATUS[status]) return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
     a.status = status;
     a.updatedAt = iso();
+    // نصوص إشعارات التقديم
     const msg = {
       shortlisted: 'أنت في القائمة المختصرة 🌟',
       accepted: 'تم قبولك في الوظيفة 🎉',
@@ -470,8 +459,8 @@ function registerJobRoutes(app, deps) {
       fullName: str(b.fullName, 80),
       headline: str(b.headline, 100),
       summary: str(b.summary, 1500),
-      category: own(JOB_CATEGORIES, b.category) ? b.category : 'other',
-      experience: own(EXPERIENCE, b.experience) ? b.experience : 'none',
+      category: pick('jobs.categories', b.category, 'other', current && current.category),
+      experience: pick('jobs.experience', b.experience, 'none', current && current.experience),
       years: Math.max(0, Math.min(60, Math.round(Number(b.years) || 0))),
       city: str(b.city, 60),
       nationality: str(b.nationality, 40),
@@ -498,9 +487,9 @@ function registerJobRoutes(app, deps) {
       headline: c.headline,
       summary: full ? c.summary : String(c.summary || '').slice(0, 220),
       category: c.category,
-      categoryLabel: JOB_CATEGORIES[c.category] || '',
+      categoryLabel: control.optionLabel('jobs.categories', c.category) || '',
       experience: c.experience,
-      experienceLabel: EXPERIENCE[c.experience] || '',
+      experienceLabel: control.optionLabel('jobs.experience', c.experience) || '',
       years: c.years || 0,
       city: c.city,
       nationality: c.nationality || '',
@@ -593,8 +582,8 @@ function registerJobRoutes(app, deps) {
       const c = (Array.isArray(cvs) ? cvs : []).find((x) => x.public);
       if (c) list.push(c);
     }
-    if (cat && own(JOB_CATEGORIES, cat)) list = list.filter((c) => c.category === cat);
-    if (exp && own(EXPERIENCE, exp)) list = list.filter((c) => c.experience === exp);
+    if (cat && control.optionLabel('jobs.categories', cat)) list = list.filter((c) => c.category === cat);
+    if (exp && control.optionLabel('jobs.experience', exp)) list = list.filter((c) => c.experience === exp);
     if (city) list = list.filter((c) => c.city === city);
     if (q) list = list.filter((c) => `${c.fullName} ${c.headline} ${c.summary} ${(c.skills || []).join(' ')} ${c.city}`.toLowerCase().includes(q));
     list.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -732,4 +721,4 @@ function registerJobRoutes(app, deps) {
   });
 }
 
-module.exports = { registerJobRoutes, JOB_TYPES, JOB_CATEGORIES };
+module.exports = { registerJobRoutes };

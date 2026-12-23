@@ -1,8 +1,8 @@
 /// بديل `material.dart` لملفات تطبيق المستخدم: يستبدل النصوص الثابتة بما كتبته الإدارة.
 ///
 /// استورد هذا الملف بدل `package:flutter/material.dart`، واكتب [Text] و[InputDecoration]
-/// و[IconButton] و[PopupMenuButton] و[Tooltip] و[Tab] كالمعتاد. النص المطابق حرفياً لمفتاح في
-/// `control.texts` يظهر ببديله، والباقي كما هو.
+/// و[IconButton] و[PopupMenuButton] و[Tooltip] و[Tab] كالمعتاد. النص المطابق لمفتاح في
+/// `control.texts` (حرفياً، أو لقالب جملة فيها قيمة متغيرة) يظهر ببديله، والباقي كما هو.
 ///
 /// محتوى المستخدمين (عناوين الإعلانات، الأسماء، الرسائل، التعليقات...) يُعرض بـ [RawText]
 /// حتى لا يُستبدل إن صادف مطابقته لنص من التطبيق.
@@ -20,10 +20,7 @@ export 'package:flutter/material.dart' hide Text, InputDecoration, IconButton, P
 typedef RawText = m.Text;
 
 /// بديل النص [s] من الإدارة، أو هو نفسه.
-String? uiText(String? s) {
-  final texts = RemoteControl.current.texts;
-  return texts.isEmpty || s == null ? s : texts[s] ?? s;
-}
+String? uiText(String? s) => s == null ? s : applyTexts(RemoteControl.current.texts, s);
 
 /// يوضع فوق التطبيق: عند وصول نصوص جديدة يعيد بناء ما تحته، حتى الودجات الثابتة (`const`).
 class UiTextScope extends StatefulWidget {
@@ -112,7 +109,7 @@ class Text extends StatelessWidget {
     final texts =
         context.dependOnInheritedWidgetOfExactType<_UiTextData>()?.texts ?? RemoteControl.current.texts;
     return m.Text(
-      texts.isEmpty ? data : texts[data] ?? data,
+      applyTexts(texts, data),
       style: style,
       strutStyle: strutStyle,
       textAlign: textAlign,

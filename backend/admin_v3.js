@@ -446,7 +446,7 @@ function registerAdminV3Routes(app, deps) {
     const a = p.audience;
     const audience = a.who === 'user' ? a.userId : ['all', 'users'].includes(a.who) ? 'all' : null;
     if (!audience) return;
-    notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl });
+    notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl, raw: 'all' });
     p.inboxSentAt = iso();
     p.inboxPushed = true;
   };

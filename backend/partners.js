@@ -11,8 +11,6 @@ const {
   RIDE_VEHICLES,
   RIDE_SERVICES,
   SERVICE_VEHICLES,
-  PARCEL_CATEGORIES,
-  PARCEL_SIZES,
   serviceOf,
   mediaList,
 } = require('./ride_pricing');
@@ -207,7 +205,7 @@ function registerPartnerRoutes(app, deps) {
     const out = {
       userId: p.userId,
       type: p.type,
-      typeLabel: (PARTNER_TYPES[p.type] || {}).label || p.type,
+      typeLabel: control.optionLabel('partner.types', p.type) || p.type,
       businessName: p.businessName,
       description: p.description || '',
       logoUrl: p.logoUrl || '',
@@ -236,9 +234,15 @@ function registerPartnerRoutes(app, deps) {
     return out;
   };
 
+  /** الوثائق المطلوبة لنوع الحساب. النوع الذي أضافته الإدارة تكفيه وثائق النشاط العامة. */
+  const docsOf = (type) => (own(PARTNER_TYPES, type) || { docs: { commercial_register: 'السجل التجاري', id_photo: 'هوية المالك' } }).docs;
+  /** الأنواع بأسمائها من الإدارة: المفعّل للتقديم، والكل لعرض الحسابات القائمة. */
+  const partnerTypes = (activeOnly) =>
+    Object.fromEntries(control.options('partner.types').filter((t) => t.active || !activeOnly).map((t) => [t.id, { label: t.label, docs: docsOf(t.id) }]));
+
   // ── التسجيل ──
   app.get('/api/partner/types', requireAppKey, (req, res) => {
-    res.json({ ok: true, types: PARTNER_TYPES });
+    res.json({ ok: true, types: partnerTypes(true) });
   });
 
   app.get('/api/partner/me', requireAppKey, requireUser, (req, res) => {
@@ -253,7 +257,8 @@ function registerPartnerRoutes(app, deps) {
 
   app.post('/api/partner/apply', requireAppKey, requireUser, (req, res) => {
     const b = req.body || {};
-    const type = own(PARTNER_TYPES, b.type) ? b.type : null;
+    const types = partnerTypes(true);
+    const type = own(types, b.type) ? b.type : null;
     if (!type) return res.status(400).json({ error: 'Choose your business type.', code: 'INVALID_INPUT' });
     const businessName = str(b.businessName, 60).trim();
     if (businessName.length < 2) return res.status(400).json({ error: 'Business name is required.', code: 'INVALID_INPUT' });
@@ -263,7 +268,7 @@ function registerPartnerRoutes(app, deps) {
     }
     if (cur && cur.status === 'suspended') return res.status(403).json({ error: 'Account suspended.', code: 'SUSPENDED' });
     const docs = {};
-    const required = PARTNER_TYPES[type].docs;
+    const required = types[type].docs;
     for (const key of Object.keys(required)) {
       const url = String((b.docs && b.docs[key]) || '');
       if (!PRIVATE_MEDIA.test(url)) {
@@ -287,7 +292,7 @@ function registerPartnerRoutes(app, deps) {
     const alreadyPaid = cur && cur.status === 'pending' && cur.type === type && cur.feePaid > 0;
     let feePaid = alreadyPaid ? cur.feePaid : 0;
     if (fee > 0 && !alreadyPaid) {
-      if (!spend(req.user.userId, fee, `ترقية الحساب: ${PARTNER_TYPES[type].label || type}`, req.user.userId)) {
+      if (!spend(req.user.userId, fee, `ترقية الحساب: ${types[type].label}`, req.user.userId)) {
         return res.status(402).json({
           error: 'Not enough coins.',
           code: 'INSUFFICIENT_COINS',
@@ -403,8 +408,8 @@ function registerPartnerRoutes(app, deps) {
     const { recipientName, recipientPhone, ...rest } = r.parcel;
     return {
       ...rest,
-      categoryLabel: PARCEL_CATEGORIES[rest.category] || '',
-      sizeLabel: PARCEL_SIZES[rest.size] || '',
+      categoryLabel: control.optionLabel('parcel.categories', rest.category) || '',
+      sizeLabel: control.optionLabel('parcel.sizes', rest.size) || '',
       recipientName: mine ? recipientName : '',
       recipientPhone: mine ? recipientPhone : '',
     };
@@ -714,7 +719,7 @@ function registerPartnerRoutes(app, deps) {
       paymentMethod: r.paymentMethod || 'cash',
       service: serviceOf(r),
       parcel: r.parcel
-        ? { ...r.parcel, categoryLabel: PARCEL_CATEGORIES[r.parcel.category] || '', sizeLabel: PARCEL_SIZES[r.parcel.size] || '' }
+        ? { ...r.parcel, categoryLabel: control.optionLabel('parcel.categories', r.parcel.category) || '', sizeLabel: control.optionLabel('parcel.sizes', r.parcel.size) || '' }
         : null,
       // الأكواد تظهر لصاحب الطلب فقط حتى يعطيها للسائق (الاستلام) ويرسلها للمستلم (التسليم).
       pickupCode: r.status === 'delivered' || r.status === 'cancelled' ? null : r.pickupCode || null,
@@ -807,8 +812,8 @@ function registerPartnerRoutes(app, deps) {
       minKm: P.minKm,
       paymentMethod: 'cash',
       services: RIDE_SERVICES.map((id) => ({ id, vehicles: SERVICE_VEHICLES[id].filter((v) => P.vehicles[v].active) })),
-      parcelCategories: Object.entries(PARCEL_CATEGORIES).map(([id, label]) => ({ id, label })),
-      parcelSizes: Object.entries(PARCEL_SIZES).map(([id, label]) => ({ id, label })),
+      parcelCategories: Object.entries(control.optionMap('parcel.categories')).map(([id, label]) => ({ id, label })),
+      parcelSizes: Object.entries(control.optionMap('parcel.sizes')).map(([id, label]) => ({ id, label })),
     });
   });
 
@@ -925,10 +930,10 @@ function registerPartnerRoutes(app, deps) {
     const list = Object.values(store.partners)
       .filter((p) => (status === 'all' || p.status === status) && (!type || p.type === type))
       .sort((a, b) => String(b.submittedAt || b.createdAt).localeCompare(String(a.submittedAt || a.createdAt)))
-      .map((p) => ({ ...publicPartner(p, { full: true, admin: req.admin }), ...(docs ? {} : { docs: {} }), balance: ledgerFor(p.userId).balance, docLabels: (PARTNER_TYPES[p.type] || {}).docs || {} }));
+      .map((p) => ({ ...publicPartner(p, { full: true, admin: req.admin }), ...(docs ? {} : { docs: {} }), balance: ledgerFor(p.userId).balance, docLabels: docsOf(p.type) }));
     const counts = {};
     for (const p of Object.values(store.partners)) counts[p.status] = (counts[p.status] || 0) + 1;
-    res.json({ ok: true, partners: list, counts, types: PARTNER_TYPES });
+    res.json({ ok: true, partners: list, counts, types: partnerTypes(false) });
   });
 
   app.patch('/api/admin/partners/:userId', requirePerm('partners.manage', 'partners.suspend'), (req, res) => {
@@ -959,6 +964,7 @@ function registerPartnerRoutes(app, deps) {
     p.reviewedAt = new Date().toISOString();
     p.reviewedBy = req.admin.username;
     if (status !== 'approved') p.online = false;
+    // نصوص إشعارات مراجعة حساب الأعمال
     const msg = {
       approved: ['تم اعتماد حساب الأعمال ✅', 'يمكنك الآن البدء باستقبال الطلبات والبيع.'],
       rejected: ['تعذر اعتماد حسابك', p.note || 'راجع المستندات وأعد الإرسال.'],

@@ -152,7 +152,7 @@ class DashboardPage extends StatelessWidget {
                 StatTile(
                     label: 'الإيرادات (ر.س)',
                   onTap: _open(context, 'payments'),
-                    value: fmtNum(((payments['revenueUsd'] as num?) ?? 0) * 3.75),
+                    value: fmtNum(((payments['revenueUsd'] as num?) ?? 0) * ((d['sarPerUsd'] as num?) ?? 3.75)),
                     icon: Icons.payments_rounded,
                     color: AdminColors.gold),
                 StatTile(

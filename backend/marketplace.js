@@ -7,6 +7,7 @@
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
+const { readAttributes, attributesView } = require('./control_content');
 const { reactionSummary } = require('./reactions');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 
@@ -66,6 +67,7 @@ function registerMarketplaceRoutes(app, deps) {
       sellerVerified: isVerified(l.userId),
       title: l.title,
       description: l.description,
+      attributes: attributesView(control.content('listingFields'), l),
       categoryId: l.categoryId,
       condition: l.condition,
       priceSar: l.priceSar,
@@ -164,7 +166,7 @@ function registerMarketplaceRoutes(app, deps) {
       if (type === 'auction' && !l.isAuction) return false;
       if (l.isAuction && cfg.enableAuctions === false) return false;
       if (l.isRental && cfg.enableRentals === false) return false;
-      if (q && !`${l.title} ${l.description}`.toLowerCase().includes(q)) return false;
+      if (q && !`${l.title} ${l.description} ${Object.values(l.attributes || {}).filter((v) => typeof v !== 'boolean').join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
     });
     list.sort((a, b) => {
@@ -264,6 +266,8 @@ function registerMarketplaceRoutes(app, deps) {
     if (!categoryExists(categoryId)) {
       return res.status(400).json({ error: 'Unknown category.', code: 'INVALID_INPUT' });
     }
+    const attributes = readAttributes(control.content('listingFields'), categoryId, body.attributes);
+    if (attributes.error) return res.status(400).json({ error: attributes.error, code: 'INVALID_FIELD' });
     const location = geo(body.location);
     if (!location) return res.status(400).json({ error: 'Location is required.', code: 'LOCATION_REQUIRED' });
     const media = validateMedia(body, cfg);
@@ -336,6 +340,7 @@ function registerMarketplaceRoutes(app, deps) {
       imageUrl: media.images[0] || base.value.imageUrl || '',
       videoUrl: media.videoUrl,
       categoryId,
+      attributes: attributes.value,
       section: isBusiness ? str(body.section, 30) : '',
       businessName: isBusiness ? partner.businessName : '',
       isAuction,
@@ -382,6 +387,8 @@ function registerMarketplaceRoutes(app, deps) {
     const body = req.body || {};
     const v = validateListing(body, { partial: true, current: l });
     if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
+    const attributes = readAttributes(control.content('listingFields'), l.categoryId, body.attributes, l.attributes || {});
+    if (attributes.error) return res.status(400).json({ error: attributes.error, code: 'INVALID_FIELD' });
     if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
       return res.status(409).json({ error: 'Cannot change the start price after bids.', code: 'CONFLICT' });
     }
@@ -399,6 +406,7 @@ function registerMarketplaceRoutes(app, deps) {
       delete v.value.imageUrl;
     }
     Object.assign(l, v.value);
+    if (body.attributes !== undefined) l.attributes = attributes.value;
     if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
     if (body.status !== undefined) {
       // paused: إخفاء مؤقت من صاحب الإعلان (لا يظهر لأحد غيره) ويمكنه إظهاره متى شاء.
@@ -749,6 +757,7 @@ function registerMarketplaceRoutes(app, deps) {
     notify({
       title: `رسالة من ${fromName}`,
       body: (text || (attachment ? attachmentLabel[attachment.type] : '')).slice(0, 120),
+      raw: 'body',
       audience: to,
       kind: 'chat',
       ref: t.id,

@@ -171,6 +171,26 @@ Widget opener(void Function(BuildContext c) open) => Scaffold(
 
 Future<void> tapText(WidgetTester t, String s) => t.tap(find.text(s).hitTestable().first);
 
+/// خانات ومربعات كما تنشئها الإدارة، بأطول أسماء مسموحة.
+final custom = RemoteControl.fromJson({
+  'listingFields': [
+    {'id': 'f1', 'label': 'الموديل', 'type': 'number', 'required': true, 'unit': 'ميلادي', 'hint': 'سنة الصنع كما في الاستمارة'},
+    {'id': 'f2', 'label': 'حالة الهيكل الخارجي والدهان بعد الفحص', 'type': 'choice', 'options': ['بدون رش أو سمكرة على الإطلاق وكالة', 'رش'], 'hint': 'اختر الأقرب'},
+    {'id': 'f3', 'label': 'فل كامل', 'type': 'bool', 'hint': 'كل الإضافات'},
+    {'id': 'f4', 'label': 'ملاحظة الفحص', 'type': 'text'},
+  ],
+  'tiles': [
+    for (final place in ['home', 'profile'])
+      for (final (i, target) in [('screen', 'auctions'), ('category', 'cars'), ('url', 'https://example.com'), ('screen', 'jobs')].indexed)
+        {'id': 't$place$i', 'label': i == 1 ? 'سيارات للإيجار الشهري' : 'مربع $i', 'place': place, 'target': target.$1, 'value': target.$2, 'imageUrl': i == 2 ? 'https://server.test/x.png' : ''},
+  ],
+});
+final attributes = [
+  {'id': 'f1', 'label': 'الموديل', 'type': 'number', 'value': 2024, 'unit': 'ميلادي'},
+  {'id': 'f2', 'label': 'حالة الهيكل الخارجي والدهان بعد الفحص', 'type': 'choice', 'value': 'بدون رش أو سمكرة على الإطلاق وكالة'},
+  {'id': 'f3', 'label': 'فل كامل', 'type': 'bool', 'value': true},
+];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -221,6 +241,10 @@ void main() {
     'details_menu': ((st) => ListingDetailPage(st, mine), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).first), 900),
     'card_menu': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).at(1)), 1500),
     'add': ((st) => AddListingPage(st, onAdded: () {}), null, 2600),
+    'add_fields': ((st) => AddListingPage(st..control = custom, onAdded: () {}), null, 3200),
+    'home_tiles': ((st) => Scaffold(body: HomePage(st..control = custom)), null, 1800),
+    'profile_tiles': ((st) => ProfilePage(st..control = custom), null, 2800),
+    'details_fields': ((st) => ListingDetailPage(st, ListingItem.fromJson(listing('l9')..['attributes'] = attributes)!), null, 2200),
     'profile': ((st) => ProfilePage(st), null, 2600),
     'profile_guest': ((_) => ProfilePage(state(guest: true)), null, 1500),
     'theme': ((st) => ThemeSettingsPage(st), null, 1800),

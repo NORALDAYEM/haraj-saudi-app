@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/core/control_layouts.dart';
+import 'package:haraj_saudi_app/core/custom_content.dart';
 import 'package:haraj_saudi_app/core/local_store.dart';
 import 'package:haraj_saudi_app/core/ui_text.dart';
+import 'package:haraj_saudi_app/features/custom_content.dart';
 import 'package:haraj_saudi_app/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -48,7 +50,7 @@ void main() {
   group('الترتيب', () {
     test('بلا تعديل يطابق الشكل الحالي', () {
       expect(resolveLayout('nav.tabs', null), ['home', 'auctions', 'add', 'chats', 'profile']);
-      expect(resolveLayout('home.sections', null), ['search', 'announcement', 'banner', 'categories']);
+      expect(resolveLayout('home.sections', null), ['search', 'announcement', 'banner', 'categories', 'tiles']);
       expect(resolveLayout('listing.ownerActions', null), ['bump', 'feature', 'cover', 'sold', 'delete']);
     });
 
@@ -85,6 +87,65 @@ void main() {
     expect(c.optionLabel('listing.conditions', 'مستعمل'), 'سبق استعماله');
     expect(c.activeOptions('listing.conditions', keep: 'مستعمل').last.id, 'مستعمل');
     expect(c.optionLabel('listing.conditions', 'قديم جداً'), 'قديم جداً');
+  });
+
+  test('الجملة ذات القيمة المتغيرة تأخذ الصياغة الجديدة وتحتفظ بقيمها', () {
+    final c = RemoteControl.fromJson({
+      'texts': {'طلب صداقة': 'دعوة صداقة'},
+      'templates': {
+        '{الاسم} أرسل لك طلب صداقة': 'وصلك طلب صداقة من {الاسم}',
+        '{س} أرسل': 'عام {س}',
+        'السعر {السعر} (تقريباً)': 'بسعر {السعر}',
+      },
+    });
+    expect(applyTexts(c.texts, 'طلب صداقة'), 'دعوة صداقة');
+    expect(applyTexts(c.texts, 'سارة (أم علي) أرسل لك طلب صداقة'), 'وصلك طلب صداقة من سارة (أم علي)');
+    expect(applyTexts(c.texts, 'السعر 50\nريال (تقريباً)'), 'بسعر 50\nريال');
+    expect(applyTexts(c.texts, 'سعر 50 تقريباً'), 'سعر 50 تقريباً');
+  });
+
+  test('خانات ومربعات الإدارة: المجهول يُتجاهل ولا يعطل الباقي', () {
+    final c = RemoteControl.fromJson({
+      'values': {'payments.sarPerUsd': 3.8},
+      'listingFields': [
+        {'id': 'f1', 'label': 'الموديل', 'type': 'number', 'required': true, 'categories': ['cars']},
+        {'id': 'f2', 'label': 'لاحق', 'type': 'color'},
+        {'id': 'f3', 'label': 'فارغ', 'type': 'choice', 'options': []},
+        'خطأ',
+      ],
+      'tiles': [
+        {'id': 't1', 'label': 'سيارات', 'place': 'home', 'target': 'category', 'value': 'cars', 'imageUrl': 'http://غير-آمن'},
+        {'id': 't2', 'label': 'لاحق', 'place': 'home', 'target': 'game', 'value': 'x'},
+      ],
+    });
+    expect(c.listingFields.map((f) => f.id), ['f1']);
+    expect(c.listingFields.single.showsIn('cars'), isTrue);
+    expect(c.listingFields.single.showsIn('phones'), isFalse);
+    expect(c.tiles.single.imageUrl, isEmpty);
+    RemoteControl.current = c;
+    expect(HarajState.usdToSar, 3.8);
+  });
+
+  testWidgets('نموذج الخانات: يمنع الناقص ويرسل القيم المعبأة، ويحتفظ بخيار حذفته الإدارة', (t) async {
+    final fields = ListingField.listFrom([
+      {'id': 'f1', 'label': 'الموديل', 'type': 'number', 'required': true},
+      {'id': 'f2', 'label': 'اللون', 'type': 'choice', 'options': ['أبيض', 'أسود']},
+      {'id': 'f3', 'label': 'فل كامل', 'type': 'bool'},
+    ]);
+    final initial = ListingAttribute.listFrom([
+      {'id': 'f2', 'label': 'اللون', 'type': 'choice', 'value': 'ذهبي'},
+    ]);
+    final key = GlobalKey<ListingFieldsFormState>();
+    await t.pumpWidget(m.MaterialApp(home: Scaffold(body: SingleChildScrollView(child: ListingFieldsForm(key: key, fields: fields, initial: initial)))));
+    expect(find.text('ذهبي'), findsOneWidget);
+    expect(key.currentState!.validate(), contains('الموديل'));
+    await t.enterText(find.byType(TextField), '٢٠٢٤');
+    await t.tap(find.byType(Switch));
+    await t.pump();
+    expect(key.currentState!.validate(), isNull);
+    expect(key.currentState!.values, {'f1': '2024', 'f2': 'ذهبي', 'f3': true});
+    await t.enterText(find.byType(TextField), 'قديم');
+    expect(key.currentState!.validate(), contains('رقماً'));
   });
 
   testWidgets('وصول نص جديد يغيّر const Text والحقول والتلميحات، ولا يمس RawText', (t) async {

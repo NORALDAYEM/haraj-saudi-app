@@ -30,6 +30,8 @@ const GROUPS = [
   [/main\.dart$/i, 'الصفحات الأساسية'],
   [/api_client/i, 'أخطاء الاتصال والتحقق'],
 ];
+const NOTICE_GROUP = 'الإشعارات';
+const ERROR_GROUP = 'رسائل الخطأ من الخادم';
 const groupOf = (file) => (GROUPS.find(([re]) => re.test(file)) || [null, 'عام'])[1];
 
 function walk(dir) {
@@ -39,23 +41,70 @@ function walk(dir) {
 }
 
 const ESC = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v' };
+
+// اسم القيمة المتغيرة كما يراه المسؤول داخل النص، مثل {الاسم}. أول نمط يطابق آخر معرّف في التعبير.
+const VAR_NAMES = [
+  [/phone/i, 'الجوال'],
+  [/reason|note|comment/i, 'الملاحظة'],
+  [/company|businessName/i, 'الجهة'],
+  [/who|name|seller|sender|driver|buyer|winner|user/i, 'الاسم'],
+  [/title|subject/i, 'العنوان'],
+  [/label|text/i, 'النص'],
+  [/city|region|district|place|address/i, 'المكان'],
+  [/km|distance|meters/i, 'المسافة'],
+  [/sec|minute|hour|day|time|duration|date|ago/i, 'المدة'],
+  [/price|cost|amount|bid|sar|fee|due|total|salary/i, 'المبلغ'],
+  [/coin|balance/i, 'العملات'],
+  [/count|length|num|max|min|size|limit|left|remaining|percent/i, 'العدد'],
+];
+function varName(expr, used) {
+  const words = expr.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '').match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
+  const skip = /^(st|widget|context|this|toStringAsFixed|toString|slice|join|get|control|str|String|Number|const|null|true|false|if|for|final|in)$/;
+  const last = words.filter((w) => !skip.test(w)).reverse();
+  let base = 'قيمة';
+  for (const w of last) {
+    const hit = VAR_NAMES.find(([re]) => re.test(w));
+    if (hit) {
+      base = hit[1];
+      break;
+    }
+  }
+  let name = base;
+  for (let i = 2; used.includes(name); i++) name = `${base} ${i}`;
+  used.push(name);
+  return name;
+}
+
 /**
- * يقرأ نصوص Dart حرفاً حرفاً (يتخطى التعليقات)، ويضم النصوص المتجاورة كما يفعل المترجم.
- * النص الذي فيه متغير ($) يُترك، ومعه كل ما جاوره، لأن قيمته تُعرف وقت التشغيل فقط.
+ * يقرأ نصوص الكود حرفاً حرفاً (يتخطى التعليقات)، ويضم النصوص المتجاورة كما يفعل مترجم Dart.
+ * النص الذي فيه متغير يصبح قالباً: ‎`لديك {العدد} رسالة`‎ مع أسماء متغيراته في vars.
+ * js: يقرأ قوالب JavaScript، وstop يوقف القراءة عند نهاية التعبير الذي بدأ من start.
  */
-function dartStrings(src) {
-  const out = [];
-  let i = 0;
-  let run = null; // { text, dynamic }
+function scanTexts(src, { js = false, start = 0, stop = '' } = {}) {
+  let out = [];
+  let i = start;
+  let run = null; // { text, vars }
+  let joined = false; // نص موصول بعلامة + لا يصل كاملاً لمن يعرضه، فلا يفيد تعديله.
   const flush = () => {
-    if (run && !run.dynamic) out.push(run.text);
+    if (run) {
+      if (js && joined && ARABIC.test(run.text)) throw new Error(`اكتب النص كقالب واحد بدل الوصل بعلامة +: ${run.text}`);
+      out.push(run);
+    }
     run = null;
+    joined = false;
   };
   const literal = (raw) => {
-    const q = src.startsWith("'''", i) ? "'''" : src.startsWith('"""', i) ? '"""' : src[i];
+    const q = ["'''", '"""'].find((x) => src.startsWith(x, i)) || src[i];
+    const plain = js && q !== '`';
     i += q.length;
     let text = '';
-    let dynamic = false;
+    const vars = run ? run.vars : [];
+    let nested = [];
+    const placeholder = (expr) => {
+      // متغيران متلاصقان لا يمكن التفريق بينهما عند المطابقة، فيصبحان واحداً.
+      if (vars.length && /\{[^{}]+\}$/.test((run ? run.text : '') + text)) return;
+      text += `{${varName(expr, vars)}}`;
+    };
     while (i < src.length && !src.startsWith(q, i)) {
       const c = src[i];
       if (c === '\\' && !raw) {
@@ -67,23 +116,34 @@ function dartStrings(src) {
           text += ESC[src[i + 1]] || src[i + 1];
           i += 2;
         }
-      } else if (c === '$' && !raw) {
-        dynamic = true;
+      } else if (c === '$' && !raw && !plain && (!js || src[i + 1] === '{')) {
         i += 1;
-        if (src[i] !== '{') continue;
+        if (src[i] !== '{') {
+          const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i, i + 80));
+          i += id ? id[0].length : 0;
+          placeholder(id ? id[0] : '');
+          continue;
+        }
         // تعبير داخل النص: قد يحوي نصوصاً أخرى، فتُقرأ مستقلة ويُتخطى حتى قوس الإغلاق.
-        const outer = run;
+        const outer = [run, joined, out];
         run = null;
+        joined = false;
+        out = [];
         i += 1;
+        const from = i;
         code('}');
-        run = outer;
+        nested = nested.concat(out);
+        [run, joined, out] = outer;
+        placeholder(src.slice(from, i - 1));
       } else {
         text += c;
         i += 1;
       }
     }
     i += q.length;
-    run = run ? { text: run.text + text, dynamic: run.dynamic || dynamic } : { text, dynamic };
+    // النص الداخلي يُعرض وحده فقط إذا كان هو كل النص الخارجي؛ وإلا فهو جزء من قيمة متغيرة.
+    if (!text.replace(/\{[^{}]+\}/g, '').trim()) out.push(...nested);
+    run = run ? { text: run.text + text, vars } : { text, vars };
   };
   function code(until) {
     let depth = 0;
@@ -95,25 +155,49 @@ function dartStrings(src) {
       } else if (src.startsWith('/*', i)) {
         const e = src.indexOf('*/', i);
         i = e < 0 ? src.length : e + 2;
-      } else if (c === "'" || c === '"') {
+      } else if (c === "'" || c === '"' || (js && c === '`')) {
+        if (js) {
+          const plus = joined;
+          flush();
+          joined = plus;
+        }
         literal(false);
-      } else if (c === 'r' && (src[i + 1] === "'" || src[i + 1] === '"') && !/[A-Za-z0-9_$]/.test(src[i - 1] || '')) {
+      } else if (!js && c === 'r' && (src[i + 1] === "'" || src[i + 1] === '"') && !/[A-Za-z0-9_$]/.test(src[i - 1] || '')) {
         i += 1;
         literal(true);
       } else {
-        if (!/\s/.test(c)) flush();
-        i += 1;
-        if (until && c === '{') depth += 1;
-        if (until && c === until) {
-          if (!depth) return;
-          depth -= 1;
+        if (!/\s/.test(c)) {
+          if (js && c === '+' && run) joined = true;
+          flush();
+          joined = js && c === '+';
         }
+        if (until && !depth && until.includes(c)) {
+          i += 1;
+          return;
+        }
+        i += 1;
+        if (until && '{[('.includes(c)) depth += 1;
+        if (until && '}])'.includes(c)) depth -= 1;
       }
     }
     flush();
   }
-  code(null);
+  code(stop || null);
+  flush();
   return out;
+}
+/** النصوص الثابتة فقط. */
+const dartStrings = (src) => scanTexts(src).filter((t) => !t.vars.length).map((t) => t.text);
+
+// ملفات الخادم التي يصل نصها للمستخدم. رسائل صفحات الإدارة نفسها خارجها.
+const SERVER_FILES = ['admin', 'badges', 'blocks', 'comments', 'extras', 'ids', 'jobs', 'maps', 'marketplace', 'ops', 'partners', 'push', 'ride_pricing', 'server', 'social'];
+/** نصوص الإشعارات (عنوان ونص كل notify، وما بعد تعليق «نصوص إشعارات») ورسائل الخطأ في كود الخادم. */
+function serverTexts(src) {
+  const notices = [];
+  for (const m of src.matchAll(/notify\(\{|\/\/ نصوص إشعارات[^\n]*\n[^=\n]*=\s*\{/g)) notices.push(...scanTexts(src, { js: true, start: m.index + m[0].length, stop: '}' }));
+  const errors = [];
+  for (const m of src.matchAll(/\berror: /g)) errors.push(...scanTexts(src, { js: true, start: m.index + m[0].length, stop: ',}' }));
+  return { notices, errors };
 }
 
 function parseLayouts(src) {
@@ -131,16 +215,31 @@ function parseLayouts(src) {
 function build(root = ROOT) {
   const layoutsFile = path.join(root, 'core', 'control_layouts.dart');
   const texts = new Map();
+  /** [server]: يظهر النص من الخادم (إشعار أو خطأ). النص نفسه في الجهتين عنصر واحد يُستبدل فيهما. */
+  const add = ({ text: raw, vars }, group, file, server) => {
+    // الخادم يحد البديل بألف حرف، والمسافات الطرفية جزء من تركيب الجملة فلا يُعرض النص بدونها.
+    if (!ARABIC.test(raw) || raw !== raw.trim() || raw.length > 1000) return;
+    if (vars.length) {
+      const fixed = vars.reduce((t, v) => t.replace(`{${v}}`, ''), raw);
+      // قالب بلا كلمات كافية قد يطابق نصوصاً لا علاقة له بها، والقوس الحرفي يلتبس باسم المتغير.
+      if ((fixed.match(/[\u0621-\u064A]/g) || []).length < 3 || /[{}]/.test(fixed)) return;
+    }
+    const old = texts.get(raw);
+    if (old) {
+      if (server) old.server = true;
+      return;
+    }
+    const id = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 12);
+    texts.set(raw, { id, text: raw, group, file, ...(vars.length ? { vars } : {}), ...(server ? { server: true, app: false } : {}) });
+  };
   for (const file of walk(root).sort()) {
     const rel = path.relative(root, file).replace(/\\/g, '/');
     if (SKIP.some((re) => re.test(rel))) continue;
-    for (const raw of dartStrings(fs.readFileSync(file, 'utf8'))) {
-      // الخادم يحد البديل بألف حرف، والمسافات الطرفية جزء من تركيب الجملة فلا يُعرض النص بدونها.
-      if (!ARABIC.test(raw) || raw !== raw.trim() || raw.length > 1000 || texts.has(raw)) continue;
-      const id = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 12);
-      texts.set(raw, { id, text: raw, group: groupOf(rel), file: `lib/${rel}` });
-    }
+    for (const t of scanTexts(fs.readFileSync(file, 'utf8'))) add(t, groupOf(rel), `lib/${rel}`, false);
   }
+  const server = SERVER_FILES.map((name) => [name, serverTexts(fs.readFileSync(path.join(__dirname, '..', `${name}.js`), 'utf8'))]);
+  for (const [name, t] of server) for (const x of t.notices) add(x, NOTICE_GROUP, `backend/${name}.js`, true);
+  for (const [name, t] of server) for (const x of t.errors) add(x, ERROR_GROUP, `backend/${name}.js`, true);
   return {
     layouts: fs.existsSync(layoutsFile) ? parseLayouts(fs.readFileSync(layoutsFile, 'utf8')) : {},
     texts: [...texts.values()].sort((a, b) => (a.group === b.group ? (a.text < b.text ? -1 : 1) : a.group < b.group ? -1 : 1)),
@@ -154,4 +253,4 @@ if (require.main === module) {
   fs.writeFileSync(OUT, `{\n "layouts": {\n${layouts}\n },\n "texts": [\n${c.texts.map((t) => '  ' + JSON.stringify(t)).join(',\n')}\n ]\n}\n`);
   console.log(`layouts: ${Object.keys(c.layouts).length}, texts: ${c.texts.length}`);
 }
-module.exports = { build, parseLayouts, dartStrings, OUT };
+module.exports = { build, parseLayouts, dartStrings, scanTexts, serverTexts, OUT };

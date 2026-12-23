@@ -7,6 +7,7 @@ import '../core/app_icons.dart';
 
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
+import 'custom_content.dart';
 import 'address_picker.dart';
 import 'maps/app_map.dart' show AppTileLayer;
 import 'rides/ride_request_page.dart' show MapPointPickerPage;
@@ -610,6 +611,10 @@ class ProfilePage extends StatelessWidget {
                     children: [
                       for (final id in shownTiles)
                         if (tiles[id]?.call() case final tile?) tile,
+                      for (final t in st.control.tiles)
+                        if (t.place == 'profile')
+                          _ProfileTile(
+                              st: st, tileKey: t.id, icon: customTileIcon(t), title: t.label, image: t.imageUrl, photo: t.imageUrl.isNotEmpty, onTap: () => openContentLink(context, st, t.target, t.value)),
                     ],
                   ),
                 ),
@@ -643,6 +648,9 @@ class _ProfileTile extends StatelessWidget {
   final int? count;
   final IconData? mark;
   final bool gold;
+
+  /// صورة اختارتها الإدارة لمربع أضافته، فتظهر مهما كان نمط المربعات.
+  final bool photo;
   final VoidCallback onTap;
   const _ProfileTile({
     required this.st,
@@ -654,13 +662,14 @@ class _ProfileTile extends StatelessWidget {
     this.count,
     this.mark,
     this.gold = false,
+    this.photo = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final custom = st.profileTileImages[tileKey] ?? '';
-    final usePhoto = custom.isNotEmpty || st.profileTileStyle == 'photo';
+    final usePhoto = photo || custom.isNotEmpty || (image.isNotEmpty && st.profileTileStyle == 'photo');
     final width = (MediaQuery.sizeOf(context).width - 24) / st.profileTileColumns;
     final minHeight = (width / (st.profileTileAspect * 2 / st.profileTileColumns)).clamp(88.0, 220.0);
     final accent = gold ? p.goldLight : Colors.white;

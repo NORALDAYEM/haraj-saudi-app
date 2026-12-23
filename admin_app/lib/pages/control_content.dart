@@ -13,7 +13,10 @@ import '../ui.dart';
 /// تعديل أي نص عربي ثابت في تطبيق المستخدمين، مع استعادة الأصلي.
 class AppTextsPage extends StatefulWidget {
   final AdminSession session;
-  const AppTextsPage({super.key, required this.session});
+
+  /// مجموعة تُعرض وحدها، مثل «الإشعارات»؛ وبدونها كل النصوص مع اختيار المجموعة.
+  final String? group;
+  const AppTextsPage({super.key, required this.session, this.group});
 
   @override
   State<AppTextsPage> createState() => _AppTextsPageState();
@@ -27,7 +30,7 @@ class _AppTextsPageState extends State<AppTextsPage> {
   List<String> _groups = const [];
   int _total = 0;
   int _offset = 0;
-  String _group = '';
+  late String _group = widget.group ?? '';
   bool _modifiedOnly = false;
   bool _loading = false;
   bool _busy = false;
@@ -98,8 +101,12 @@ class _AppTextsPageState extends State<AppTextsPage> {
     });
   }
 
+  /// القيم المتغيرة في النص، مثل {الاسم}: يملؤها التطبيق وقت العرض.
+  static List<String> _vars(Map<String, dynamic> it) => [for (final v in (it['vars'] as List? ?? const [])) '$v'];
+
   Future<void> _edit(Map<String, dynamic> it) async {
     final ctrl = TextEditingController(text: _current(it));
+    final vars = _vars(it);
     final r = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -112,6 +119,23 @@ class _AppTextsPageState extends State<AppTextsPage> {
               SelectableText('${it['text']}'),
               const SizedBox(height: 12),
               TextField(controller: ctrl, autofocus: true, minLines: 1, maxLines: 6, maxLength: 1000, decoration: const InputDecoration(labelText: 'النص الجديد')),
+              if (vars.isNotEmpty) ...[
+                const Text('الكلمات بين القوسين {} قيم يضعها التطبيق، مثل الاسم والسعر. اضغط لإدراجها في موضع المؤشر:', style: TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final v in vars)
+                    ActionChip(
+                      label: Text('{$v}'),
+                      onPressed: () {
+                        final sel = ctrl.selection.isValid ? ctrl.selection : TextSelection.collapsed(offset: ctrl.text.length);
+                        ctrl.value = TextEditingValue(
+                          text: ctrl.text.replaceRange(sel.start, sel.end, '{$v}'),
+                          selection: TextSelection.collapsed(offset: sel.start + v.length + 2),
+                        );
+                      },
+                    ),
+                ]),
+              ],
             ]),
           ),
         ),
@@ -125,6 +149,8 @@ class _AppTextsPageState extends State<AppTextsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(milliseconds: 400), ctrl.dispose));
     if (r == null || !mounted) return;
     if (r.isEmpty) return showMsg(context, 'النص فارغ. لإعادة الأصلي استخدم زر الاستعادة.', error: true);
+    final unknown = RegExp(r'\{([^{}]*)\}').allMatches(r).map((m) => m.group(1)!).where((v) => !vars.contains(v)).firstOrNull;
+    if (vars.isNotEmpty && unknown != null) return showMsg(context, 'القيمة {$unknown} غير موجودة في هذا النص', error: true);
     _put(it, r);
   }
 
@@ -167,6 +193,9 @@ class _AppTextsPageState extends State<AppTextsPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
           child: Row(children: [
+            if (widget.group != null)
+              const Expanded(child: Text('نص كل تنبيه يرسله التطبيق تلقائياً. الكلمات بين القوسين {} قيم متغيرة مثل الاسم.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5)))
+            else
             Expanded(
               child: DropdownButtonFormField<String>(
                 key: ValueKey('g-${_groups.length}'),

@@ -12,6 +12,7 @@ import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
 import 'core/app_messages.dart';
 import 'core/countries.dart';
+import 'core/custom_content.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
 import 'core/local_notify.dart';
@@ -38,6 +39,8 @@ import 'features/comments_page.dart';
 import 'features/rides/ride_request_page.dart';
 import 'features/auctions_page.dart';
 import 'features/chats_page.dart';
+import 'features/custom_content.dart';
+import 'features/kyc_page.dart' show KycPage;
 import 'features/location_gate.dart';
 import 'features/media.dart';
 import 'features/notifications_page.dart';
@@ -256,6 +259,9 @@ class ListingItem {
   /// فيديو الإعلان (رابط https على السيرفر).
   final String videoUrl;
   final String description;
+
+  /// قيم الخانات التي أضافتها الإدارة لنموذج الإعلان.
+  final List<ListingAttribute> attributes;
   /// موقع الإعلان الفعلي (GPS) إن توفر.
   final GeoPoint? location;
   /// إعلان يملكه المستخدم الحالي.
@@ -311,6 +317,7 @@ class ListingItem {
     this.views = 0,
     this.status = 'active',
     this.auction,
+    this.attributes = const [],
     this.commentsCount = 0,
     this.commentsMode = 'all',
     this.reactionCounts = const {},
@@ -400,6 +407,7 @@ class ListingItem {
       views: (raw['views'] as num?)?.toInt() ?? 0,
       status: raw['status']?.toString().isNotEmpty == true ? raw['status'].toString() : 'active',
       auction: AuctionInfo.fromJson(raw['auction']),
+      attributes: ListingAttribute.listFrom(raw['attributes']),
       commentsCount: (raw['commentsCount'] as num?)?.toInt() ?? 0,
       commentsMode: raw['commentsMode']?.toString() ?? 'all',
       reactionCounts: {
@@ -1484,7 +1492,7 @@ class HarajState extends ChangeNotifier {
   }
 
   // ─────────────────── مزامنة الإعدادات ───────────────────
-  static const double usdToSar = 3.75;
+  static double get usdToSar => setting('payments.sarPerUsd', 3.75);
 
   DateTime? _lastConfigAttempt;
   bool _configSyncing = false;
@@ -2327,6 +2335,7 @@ class HarajState extends ChangeNotifier {
     String region = '',
     String gov = '',
     String district = '',
+    Map<String, Object> attributes = const {},
   }) async {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
@@ -2369,6 +2378,7 @@ class HarajState extends ChangeNotifier {
       if (isAuction) 'minIncrement': minIncrement,
       if (isAuction && buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
       if (section.isNotEmpty) 'section': section,
+      'attributes': attributes,
     });
     final l = _listingFrom(data['listing']);
     if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -3878,6 +3888,21 @@ void openAppScreen(HarajState st, String screen) {
       if (!st.isGuest) page = () => NotificationsPage(st);
     case 'support':
       page = () => SupportHubPage(st);
+    case 'my_listings':
+      page = () => MyListingsPage(st);
+    case 'purchases':
+      page = () => PurchaseRequestsPage(st);
+    case 'shipping':
+      page = () => ShippingRequestsPage(st);
+    case 'business':
+      page = () => BusinessModePage(st);
+    case 'kyc':
+      page = () => KycPage(st);
+    // تبويب أخفته الإدارة من الشريط يُفتح كصفحة مستقلة.
+    case 'auctions' when !st.control.visibleIds('nav.tabs').contains('auctions'):
+      page = () => AuctionsPage(st);
+    case 'chats' when !st.control.visibleIds('nav.tabs').contains('chats'):
+      page = () => ChatsPage(st);
   }
   if (page != null) {
     nav.push(stateRoute(st, page));
@@ -3885,7 +3910,7 @@ void openAppScreen(HarajState st, String screen) {
   }
   nav.popUntil((r) => r.isFirst);
   switch (screen) {
-    case 'home' || 'profile':
+    case 'home' || 'profile' || 'auctions' || 'chats':
       st.openTab(screen);
     case 'add_listing':
       // قد تخفي الإدارة تبويب الإضافة من الشريط، فتُفتح كصفحة مستقلة.
@@ -5017,6 +5042,18 @@ class HomePage extends StatelessWidget {
           ),
           ),
         ),
+        // مربعات أضافتها الإدارة بوجهات تختارها.
+        'tiles': () {
+          final tiles = [for (final t in st.control.tiles) if (t.place == 'home') t];
+          return tiles.isEmpty
+              ? null
+              : SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
+                    child: CustomTilesGrid(st: st, tiles: tiles),
+                  ),
+                );
+        },
         // «انضم كشريك»: يفتح صفحة تقديم حساب الأعمال. مخفية حتى تُظهرها الإدارة، ولا تظهر لمن قدّم.
         'partners': () => !st.liveMode || !st.shows('home.partners') || st.partnerStatus != 'none' ? null :
         SliverToBoxAdapter(
@@ -6120,6 +6157,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
+                if (item.attributes.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text('المواصفات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  ListingAttributesCard(item.attributes),
+                ],
                 // عند شراء عفش أو سيارة: عروض النقل تظهر مباشرة بأسعار السيرفر.
                 if (!own &&
                     !item.isRental &&
@@ -6283,6 +6326,7 @@ class _AddListingPageState extends State<AddListingPage> {
   final priceCtrl = TextEditingController();
   final descCtrl = TextEditingController();
   final mediaKey = GlobalKey<ListingMediaPickerState>();
+  final _fieldsKey = GlobalKey<ListingFieldsFormState>();
   final incrementCtrl = TextEditingController(text: '50');
   final buyNowCtrl = TextEditingController();
   String _section = '';
@@ -6336,6 +6380,11 @@ class _AddListingPageState extends State<AddListingPage> {
     }
     if (price <= 0 || price > 100000000) {
       showAppSnack(context, 'أدخل سعراً صحيحاً بالريال', error: true);
+      return;
+    }
+    final fieldProblem = _fieldsKey.currentState?.validate();
+    if (fieldProblem != null) {
+      showAppSnack(context, fieldProblem, error: true);
       return;
     }
     final media = mediaKey.currentState;
@@ -6392,12 +6441,14 @@ class _AddListingPageState extends State<AddListingPage> {
         region: _region,
         gov: _city,
         district: _district,
+        attributes: _fieldsKey.currentState?.values ?? const {},
       );
       if (!mounted) return;
       for (final c in [titleCtrl, priceCtrl, descCtrl, buyNowCtrl]) {
         c.clear();
       }
       media?.clear();
+      _fieldsKey.currentState?.clear();
       setState(() {
         isAuction = false;
         isFeatured = false;
@@ -6422,6 +6473,7 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!conditions.any((o) => o.id == cond)) cond = conditions.first.id;
     final periods = st.control.activeOptions('listing.rentalPeriods');
     if (!periods.any((o) => o.id == rentalPeriod)) rentalPeriod = periods.first.id;
+    final fields = [for (final f in st.control.listingFields) if (f.showsIn(cat)) f];
     if (!durations.containsKey(auctionHours)) auctionHours = durations.keys.last;
     return Scaffold(
       appBar: AppBar(title: Text(widget.sections.isEmpty ? 'إضافة إعلان جديد' : 'إضافة منتج لمتجرك')),
@@ -6465,6 +6517,7 @@ class _AddListingPageState extends State<AddListingPage> {
             items: [for (final o in conditions) DropdownMenuItem(value: o.id, child: Text(o.label))],
             onChanged: (v) => setState(() => cond = v ?? cond),
           ),
+          if (fields.isNotEmpty) ListingFieldsForm(key: _fieldsKey, fields: fields),
           if (st.geo.isNotEmpty) ...[
             const SizedBox(height: 12),
             _ListingGeoPicker(
