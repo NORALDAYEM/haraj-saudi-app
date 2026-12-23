@@ -499,7 +499,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
                 : 'حدد نقطتي الاستلام والتسليم لحساب المسافة الدقيقة',
             style: context.txSub,
           ),
-          Text('قد يعدّل السائق السعر بين ${q['minPrice']} و${q['maxPrice']} ر.س بموافقتك', style: context.txSub),
+          Text('قد يعدّل السائق السعر بين ${sarText(q['minPrice'])} و${sarText(q['maxPrice'])} بموافقتك', style: context.txSub),
           const SizedBox(height: 8),
           TagChip('الدفع كاش عند الاستلام', icon: Icons.payments_rounded, color: p.success),
         ],

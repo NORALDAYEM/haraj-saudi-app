@@ -820,7 +820,11 @@ class HarajState extends ChangeNotifier {
       : listings.where((l) => l.createdByMe).toList();
 
   bool isOwnListing(ListingItem l) =>
-      l.createdByMe || (!isGuest && l.seller == userName);
+      l.createdByMe ||
+      (liveMode
+          // تشابه الأسماء لا يعني الملكية: الخادم يحددها بالمعرّف.
+          ? l.sellerId.isNotEmpty && l.sellerId == verifiedUserId
+          : !isGuest && l.seller == userName);
 
   /// المسافة بين المستخدم والإعلان بالمتر (null إن لم يتوفر أحد الموقعين).
   double? distanceToListing(ListingItem l) {
@@ -4199,10 +4203,13 @@ class _LuxNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final h = st.navBarHeight;
+    // يرتفع الشريط مع تكبير خط الجهاز حتى لا تُقص أسماء التبويبات.
+    final h = st.navBarHeight + max(0.0, (MediaQuery.textScalerOf(context).scale(_navLabelSize) - 10.5) * 1.6);
     final center = items.indexWhere((e) => e.center);
+    // الدائرة فوق اسمها دائماً: لا تنزل عليه مهما كان حجمها أو حجم الخط.
+    final lift = max(h - st.addButtonSize * 0.62, 10 + MediaQuery.textScalerOf(context).scale(_navLabelSize) * 1.5);
     return SizedBox(
-      height: h + bottom + 8 + (center < 0 ? 0 : st.addButtonSize * 0.32),
+      height: bottom + 8 + (center < 0 ? h : max(h, lift + st.addButtonSize)),
       child: LayoutBuilder(builder: (context, box) => Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.bottomCenter,
@@ -4260,7 +4267,7 @@ class _LuxNavBar extends StatelessWidget {
           // زر الإضافة: دائرة مرتفعة فوق خانتها في الشريط أينما وضعتها الإدارة.
           if (center >= 0)
             PositionedDirectional(
-              bottom: bottom + 8 + h - st.addButtonSize * 0.62,
+              bottom: bottom + 8 + lift,
               start: (12 + (box.maxWidth - 24) * (center + 0.5) / items.length - st.addButtonSize / 2)
                   .clamp(0.0, max(0.0, box.maxWidth - st.addButtonSize)),
               child: _AddNavButton(
@@ -4274,6 +4281,9 @@ class _LuxNavBar extends StatelessWidget {
     );
   }
 }
+
+/// حجم اسم التبويب مع تحكم الإدارة بخط التنقل.
+double get _navLabelSize => 11 * TypographySpec.current.factor('nav');
 
 class _LuxNavTile extends StatelessWidget {
   final _NavItem item;
@@ -4329,7 +4339,7 @@ class _LuxNavTile extends StatelessWidget {
               item.label,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 10.5 * TypographySpec.current.factor('nav'),
+                fontSize: _navLabelSize,
                 fontWeight: TypographySpec.current.roles['nav']?.weight ?? (selected ? FontWeight.w900 : FontWeight.w600),
                 color: selected ? c : (TypographySpec.current.roles['nav']?.color ?? p.muted),
               ),
@@ -4361,7 +4371,7 @@ class _AddNavLabel extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(label,
                 maxLines: 1,
-                style: TextStyle(fontSize: 10.5 * TypographySpec.current.factor('nav'), fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
+                style: TextStyle(fontSize: _navLabelSize, fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
           ),
         ),
       ),
@@ -4456,23 +4466,12 @@ class HomePage extends StatelessWidget {
           }
 
           return Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 28 + MediaQuery.viewInsetsOf(ctx).bottom),
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 28 + MediaQuery.viewInsetsOf(ctx).bottom),
             child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: context.palette.border,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
                 const Text('تصفية النتائج',
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -5338,7 +5337,7 @@ class ListingCard extends StatelessWidget {
                           children: [
                             if (auction != null)
                               Text(auction.bidCount > 0 ? 'أعلى مزايدة' : 'يبدأ من',
-                                  style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w700)),
+                                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
                             Text(price, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
                           ],
                         ),
@@ -5487,7 +5486,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(color: ctx.palette.gold, borderRadius: BorderRadius.circular(8)),
-                                  child: const Text('الحالي', style: TextStyle(color: Colors.white, fontSize: 10)),
+                                  child: const Text('الحالي', style: TextStyle(color: Colors.white, fontSize: 11)),
                                 ),
                               ),
                           ],
@@ -5534,10 +5533,13 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     final st = widget.st;
     final p = context.palette;
     final off = _busy || !item.isActive;
+    // حشو أضيق: النص مع التكلفة في سطر واحد على الشاشات المعتادة.
+    final style = OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12));
     final buttons = <String, Widget? Function()>{
       'bump': () => !st.shows('listing.bumpAction')
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: off ? null : () => _listingAction(item, 'bump'),
               icon: const Icon(Icons.arrow_upward_rounded),
               label: Text('رفع (${st.bumpCostCoins} عملة)'),
@@ -5545,6 +5547,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       'feature': () => !st.shows('listing.featureAction')
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: off ? null : () => _listingAction(item, 'feature'),
               icon: Icon(Icons.star_outline_rounded, color: p.gold),
               label: Text('${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${st.featuredAdCostCoins} عملة)'),
@@ -5552,6 +5555,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       'cover': () => !st.liveMode || item.gallery.length < 2
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: _busy ? null : () => _pickCover(item),
               icon: const Icon(Icons.photo_rounded),
               label: const Text('تغيير صورة الغلاف'),
@@ -5559,11 +5563,13 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       'sold': () => item.isAuction
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: off ? null : () => _ownerAction(() => st.markSold(item), 'تم تعليم الإعلان كمباع'),
               icon: const Icon(Icons.sell_outlined),
               label: const Text('تم البيع'),
             ),
       'delete': () => OutlinedButton.icon(
+              style: style,
             onPressed: _busy
                 ? null
                 : () => _listingAction(item, 'delete', onDone: () {
@@ -5759,12 +5765,14 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       Icon(Icons.payments_outlined,
                           color: context.palette.primary),
                       const SizedBox(width: 8),
-                      Text(
-                        item.priceLabel(item.priceSar),
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.primary,
+                      Flexible(
+                        child: Text(
+                          item.priceLabel(item.priceSar),
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: context.palette.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -6495,7 +6503,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
                         pkg.badge,
                         style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -6611,7 +6619,7 @@ class _HomeTopPill extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 11, height: 1.25, fontWeight: FontWeight.w700)),
                   Row(
                     children: [
                       Flexible(
@@ -6619,7 +6627,7 @@ class _HomeTopPill extends StatelessWidget {
                           st.isGuest ? 'زائر' : st.userName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15, height: 1.3),
                         ),
                       ),
                       const SizedBox(width: 4),

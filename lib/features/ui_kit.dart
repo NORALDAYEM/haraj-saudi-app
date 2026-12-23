@@ -22,8 +22,8 @@ ThemeData applyGlass(ThemeData t, HarajState st) {
     ),
     // النوافذ المنبثقة شفافة وبارزة بإطار ذهبي خفيف.
     bottomSheetTheme: t.bottomSheetTheme.copyWith(
-      backgroundColor: p.card.withValues(alpha: 0.9),
-      modalBackgroundColor: p.card.withValues(alpha: 0.9),
+      backgroundColor: p.card.withValues(alpha: 0.97),
+      modalBackgroundColor: p.card.withValues(alpha: 0.97),
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       modalElevation: 16,
@@ -36,7 +36,7 @@ ThemeData applyGlass(ThemeData t, HarajState st) {
       ),
     ),
     dialogTheme: t.dialogTheme.copyWith(
-      backgroundColor: p.card.withValues(alpha: 0.93),
+      backgroundColor: p.card.withValues(alpha: 0.97),
       surfaceTintColor: Colors.transparent,
       elevation: 18,
       shape: RoundedRectangleBorder(
@@ -219,7 +219,6 @@ class CoinsPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -228,7 +227,8 @@ class CoinsPill extends StatelessWidget {
         child: Ink(
           padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 5, 4),
           decoration: BoxDecoration(
-            color: (dark ? Colors.black : Colors.white).withValues(alpha: dark ? 0.35 : 0.55),
+            // خلفية داكنة ثابتة: الرقم الذهبي لا يُقرأ فوق خلفية فاتحة.
+            color: Color.lerp(context.palette.primaryDark, Colors.black, 0.35),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: gold.withValues(alpha: 0.7), width: 1.2),
             boxShadow: [BoxShadow(color: gold.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 3))],
@@ -238,7 +238,7 @@ class CoinsPill extends StatelessWidget {
             children: [
               ShaderMask(
                 shaderCallback: (r) => const LinearGradient(
-                  colors: [Color(0xFFB8860B), Color(0xFFFFE08A), Color(0xFFD4A017)],
+                  colors: [Color(0xFFF5B942), Color(0xFFFFE08A), Color(0xFFF5B942)],
                 ).createShader(r),
                 child: Text(
                   '${st.goldCoins}',

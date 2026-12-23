@@ -8,6 +8,7 @@ import 'package:record/record.dart';
 
 import '../main.dart';
 import 'media.dart';
+import 'shared/uib_widgets.dart';
 
 /// تسجيل رسالة صوتية (AAC/M4A).
 class VoiceRecorder {
@@ -109,11 +110,12 @@ class _VoiceBubbleState extends State<VoiceBubble> {
   Widget build(BuildContext context) {
     final playing = _state == PlayerState.playing;
     final total = _dur.inMilliseconds == 0 ? 1 : _dur.inMilliseconds;
-    return SizedBox(
-      width: 210,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 240),
       child: Row(
         children: [
           IconButton(
+            tooltip: playing ? 'إيقاف' : 'تشغيل',
             onPressed: _toggle,
             icon: Icon(playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded, color: widget.color, size: 36),
           ),
@@ -132,7 +134,7 @@ class _VoiceBubbleState extends State<VoiceBubble> {
                 ),
                 const SizedBox(height: 4),
                 Text(_fmt(playing || _pos > Duration.zero ? _pos : _dur),
-                    style: TextStyle(fontSize: 11, color: widget.color)),
+                    style: context.txTiny.copyWith(color: widget.color)),
               ],
             ),
           ),

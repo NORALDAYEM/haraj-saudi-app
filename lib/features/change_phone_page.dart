@@ -4,6 +4,7 @@ import '../core/ui_text.dart';
 
 import '../auth/phone_auth_pages.dart' show showCountryPicker;
 import '../main.dart';
+import 'shared/uib_widgets.dart';
 
 /// تغيير رقم الجوال: رمز تأكيد يصل للرقم الجديد، ثم يتحدث الرقم فوراً مع بقاء الحساب نفسه.
 class ChangePhonePage extends StatefulWidget {
@@ -90,17 +91,24 @@ class _ChangePhonePageState extends State<ChangePhonePage> {
         padding: const EdgeInsets.all(16),
         children: [
           Card(
-            child: ListTile(
-              leading: Icon(Icons.phone_iphone_rounded, color: p.primary),
-              title: const Text('رقمك الحالي'),
-              subtitle: Text(widget.st.userPhone, textDirection: TextDirection.ltr, textAlign: TextAlign.end),
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 16,
+                children: [
+                  Text('رقمك الحالي', style: context.txBody),
+                  RawText(widget.st.userPhone, textDirection: TextDirection.ltr, style: context.txStrong),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
           Text('سيصلك رمز تأكيد على الرقم الجديد، وبعد إدخاله يتحدث رقمك فوراً مع بقاء حسابك وإعلاناتك ورصيدك كما هي. '
               'تظهر لك بعدها إعلانات ومناطق دولة الرقم الجديد.',
-              style: TextStyle(color: p.muted, height: 1.6)),
-          const SizedBox(height: 14),
+              style: context.txBody.copyWith(color: p.muted)),
+          const SizedBox(height: 16),
           Directionality(
             textDirection: TextDirection.ltr,
             child: Row(
@@ -128,26 +136,18 @@ class _ChangePhonePageState extends State<ChangePhonePage> {
           ),
           const SizedBox(height: 12),
           if (_request == null)
-            FilledButton.icon(
-              onPressed: _busy ? null : _send,
-              icon: const Icon(Icons.sms_outlined),
-              label: const Text('إرسال رمز التأكيد'),
-            )
+            BusyButton(busy: _busy, onPressed: _send, icon: Icons.sms_outlined, label: 'إرسال رمز التأكيد')
           else ...[
             TextField(
               controller: _code,
               keyboardType: TextInputType.number,
               textAlign: TextAlign.center,
               maxLength: 6,
-              style: const TextStyle(fontSize: 22, letterSpacing: 8, fontWeight: FontWeight.w900),
+              style: context.txTitle.copyWith(letterSpacing: 8),
               decoration: const InputDecoration(labelText: 'رمز التأكيد', counterText: ''),
             ),
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed: _busy ? null : _confirm,
-              icon: const Icon(Icons.verified_rounded),
-              label: const Text('تأكيد وتحديث الرقم'),
-            ),
+            const SizedBox(height: 12),
+            BusyButton(busy: _busy, onPressed: _confirm, icon: Icons.verified_rounded, label: 'تأكيد وتحديث الرقم'),
             TextButton(
               onPressed: _busy || _wait > 0 ? null : _send,
               child: Text(_wait > 0 ? 'إعادة الإرسال بعد $_wait ث' : 'إعادة إرسال الرمز'),

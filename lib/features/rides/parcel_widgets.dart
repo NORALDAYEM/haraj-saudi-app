@@ -349,7 +349,7 @@ class ParcelSummary extends StatelessWidget {
               if (cat.isNotEmpty) TagChip(cat, icon: Icons.category_rounded, color: p.primary),
               if (size.isNotEmpty) TagChip(size, icon: Icons.straighten_rounded, color: p.primary),
               if (parcel['fragile'] == true) TagChip('قابل للكسر', icon: Icons.warning_amber_rounded, color: p.danger),
-              if (value > 0) TagChip('القيمة $value ر.س', icon: Icons.payments_outlined, color: p.success),
+              if (value > 0) TagChip('القيمة ${sarText(value)}', icon: Icons.payments_outlined, color: p.success),
             ],
           ),
           if (photos.isNotEmpty) ...[
