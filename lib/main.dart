@@ -41,6 +41,7 @@ import 'features/chats_page.dart';
 import 'features/location_gate.dart';
 import 'features/media.dart';
 import 'features/notifications_page.dart';
+import 'features/notify_access_widgets.dart';
 import 'features/ui_kit.dart';
 import 'features/user_profile_page.dart';
 import 'features/coin_store_page.dart';
@@ -3782,6 +3783,8 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
     }
     // الإشعارات المنبثقة الجديدة عند الرجوع للتطبيق، والموسيقى تتوقف في الخلفية.
     if (lifecycle == AppLifecycleState.resumed) unawaited(state.refreshConfigIfStale());
+    // العودة من إعدادات الجوال: يعرف الخادم إن سُمح بالإشعارات أو أُقفلت.
+    if (lifecycle == AppLifecycleState.resumed) unawaited(state.syncPush());
     if (lifecycle == AppLifecycleState.resumed) unawaited(PopupCenter.instance.check(state));
     AmbienceMusic.instance.lifecycle(lifecycle);
   }
@@ -4088,6 +4091,8 @@ class _MainShellState extends State<MainShell> {
       }
       // أذونات الجهاز بالأسلوب المحدد من الإدارة (أو الطلب الافتراضي إن لم تُضبط).
       await PermissionsFlow.run(context, st, fallback: () => requestStartupPermissions(context));
+      if (mounted && !st.isGuest) await remindNotifyAccess(context);
+      unawaited(st.syncPush());
     });
     widget.st.tabRequest.addListener(_onTabRequest);
     // تحديث اختياري متاح: تنبيه مرة واحدة لكل إصدار جديد.

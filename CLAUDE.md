@@ -27,7 +27,7 @@
 - `features/shared/`: العناصر المشتركة، ابحث فيها قبل إنشاء عنصر جديد.
 - `core/app_icons.dart`: ‏`AppIcon` بدل `Icon` للأيقونات الظاهرة (الأقسام والشريط السفلي والمربعات)، فتُستبدل صورتها من الاستوديو. أيقونة جديدة: أضفها إلى `_keys` وإلى `backend/app_icons/icons.json` مع ملفيها.
 - `admin_main.dart` و`features/live_preview.dart`: مدخل تطبيق الإدارة، ومعاينته التي تعرض شاشات هذا التطبيق نفسها. ما يحدث عند فتح الشاشات (أذونات، طلبات) يجب أن يتوقف إن كان `previewFocus` غير فارغ.
-- `core/push.dart`: تسجيل الجوال وقنوات الصوت (قناة لكل نوع). ضغط الإشعار يمر بـ`notificationTarget` في `features/notifications_page.dart`، فأضف وجهة أي `kind` جديد هناك.
+- `core/push.dart`: تسجيل الجوال وقنوات الصوت (قناة لكل نوع). ضغط الإشعار يمر بـ`notificationTarget` في `features/notifications_page.dart`، فأضف وجهة أي `kind` جديد هناك. إذن الإشعارات في `core/notify_access.dart`: من لم يسمح يظهر له تنبيه في الجرس وتذكير دوري، ويعرف الخادم ذلك عبر `allowed`.
 - `core/`: عميل الخادم `api_client.dart` (يحوّل أكواد الخطأ إلى رسائل عربية)، والنماذج والموقع والحفظ المحلي.
 - `features/`: صفحات الميزات، ومنها `rides/` و`jobs/` و`business/` و`moderation/`.
 - `theme/`: الثيمات والألوان.

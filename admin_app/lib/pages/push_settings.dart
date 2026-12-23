@@ -151,6 +151,7 @@ class _PushFormState extends State<_PushForm> {
         Wrap(spacing: 8, runSpacing: 6, children: [
           Pill('الجوالات: ${fmtNum(s['devices'])}'),
           Pill('المستخدمون: ${fmtNum(s['users'])}'),
+          if ((s['blocked'] as num? ?? 0) > 0) Pill('إشعاراتها مقفلة من الجوال: ${fmtNum(s['blocked'])}', color: AdminColors.danger),
           Pill('أُرسل اليوم: ${fmtNum(s['sentToday'])}'),
           if ((s['failedToday'] as num? ?? 0) > 0) Pill('فشل اليوم: ${fmtNum(s['failedToday'])}', color: AdminColors.danger),
         ]),

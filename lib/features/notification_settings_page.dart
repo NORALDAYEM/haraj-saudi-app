@@ -1,9 +1,7 @@
-import 'package:permission_handler/permission_handler.dart' show openAppSettings;
-
-import '../core/local_notify.dart';
 import '../core/push.dart';
 import '../core/ui_text.dart';
 import '../main.dart';
+import 'notify_access_widgets.dart';
 import 'shared/uib_widgets.dart';
 import 'shared/uic_widgets.dart';
 import 'ui_kit.dart' show SettingIcon;
@@ -17,33 +15,14 @@ class NotificationSettingsPage extends StatefulWidget {
   State<NotificationSettingsPage> createState() => _NotificationSettingsPageState();
 }
 
-class _NotificationSettingsPageState extends State<NotificationSettingsPage> with BusyGuard, WidgetsBindingObserver {
+class _NotificationSettingsPageState extends State<NotificationSettingsPage> with BusyGuard, NotifyAccessWatcher<NotificationSettingsPage> {
   bool _loading = true;
   String? _error;
-  bool _allowed = true;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _load();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  // العودة من إعدادات الجوال بعد السماح.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _checkPermission();
-  }
-
-  Future<void> _checkPermission() async {
-    final ok = await LocalNotify.instance.allowed();
-    if (mounted) setState(() => _allowed = ok);
   }
 
   Future<void> _load() async {
@@ -56,7 +35,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> wit
     } catch (e) {
       _error = friendlyError(e);
     }
-    await _checkPermission();
+    await widget.st.syncPush();
     if (mounted) setState(() => _loading = false);
   }
 
@@ -67,6 +46,16 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> wit
           if (mounted) showAppSnack(context, friendlyError(e), error: true);
         }
         if (mounted) setState(() {});
+      });
+
+  /// إشعار حقيقي من الخادم إلى هذا الحساب بعد ثوانٍ تكفي لإغلاق التطبيق.
+  Future<void> _test() => guarded(() async {
+        try {
+          final r = await widget.st.api.post('/api/me/push/test', {});
+          if (mounted) showAppSnack(context, 'أغلق التطبيق الآن، سيصلك الإشعار خلال ${r['seconds']} ثوانٍ');
+        } catch (e) {
+          if (mounted) showAppSnack(context, friendlyError(e), error: true);
+        }
       });
 
   static IconData _icon(String id) => switch (id) {
@@ -96,15 +85,22 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> wit
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (!_allowed) ...[
+                    if (!notifyAllowed)
+                      NotifyBlockedNote(onEnable: enableNotify)
+                    else if (!push.active)
                       InfoNote(
-                        Icons.notifications_off_rounded,
-                        'إشعارات التطبيق مقفلة من إعدادات الجوال، فلن يصلك أي تنبيه.',
+                        Icons.sync_problem_rounded,
+                        push.problem.isEmpty ? 'لم يكتمل ربط هذا الجوال بخدمة الإشعارات بعد.' : push.problem,
                         color: context.palette.danger,
-                        trailing: TextButton(onPressed: openAppSettings, child: const Text('فتح إعدادات الجوال')),
+                        trailing: TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
+                      )
+                    else
+                      InfoNote(
+                        Icons.notifications_active_rounded,
+                        'هذا الجوال جاهز لاستقبال الإشعارات والتطبيق مغلق.',
+                        trailing: TextButton(onPressed: busy ? null : _test, child: const Text('إرسال إشعار تجريبي')),
                       ),
-                      const SizedBox(height: 16),
-                    ],
+                    const SizedBox(height: 16),
                     MenuCard([
                       for (final c in shown)
                         SwitchListTile(
