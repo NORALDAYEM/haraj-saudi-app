@@ -110,7 +110,7 @@ class _CvLibraryPageState extends State<CvLibraryPage> {
           value: value,
           child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Flexible(child: Text(text))]),
         );
-    final body = RefreshIndicator(
+    final body = AppRefresh(
       onRefresh: _load,
       child: _loading
           ? const StateView.loading(scrollable: true)
@@ -726,7 +726,7 @@ class _CandidatesViewState extends State<CandidatesView> {
   @override
   Widget build(BuildContext context) {
     final meta = JobsMeta.instance;
-    return RefreshIndicator(
+    return AppRefresh(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),

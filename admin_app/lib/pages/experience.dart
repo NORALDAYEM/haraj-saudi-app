@@ -657,6 +657,11 @@ class _AdminThemePageState extends State<AdminThemePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
       children: [
+        if (AdminTheme.forcedAccent != null || AdminTheme.forcedTone != null)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text('حددت الإدارة اللون أو الخلفية لكل المسؤولين من «هوية تطبيق الإدارة»، فاختيارك هنا يظهر عند إلغاء ذلك.', style: TextStyle(color: AdminColors.gold)),
+          ),
         SectionCard(
           title: 'اللون المميز',
           subtitle: 'الأزرار والمؤشرات والعناوين البارزة',

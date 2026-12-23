@@ -233,7 +233,7 @@ class _KycPageState extends State<KycPage> {
     if (!docs.any((o) => o.id == _doc)) _doc = docs.first.id;
     return Scaffold(
       appBar: AppBar(title: const Text('توثيق الهوية')),
-      body: RefreshIndicator(
+      body: AppRefresh(
         onRefresh: st.fetchKyc,
         child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),

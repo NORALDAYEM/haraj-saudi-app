@@ -5,6 +5,7 @@
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
 const { own } = require('./safe');
+const { createAdminGuard } = require('./admin_guard');
 const { createAccounts } = require('./accounts');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
@@ -105,28 +106,63 @@ const PERMISSIONS = {
   'storage.delete': 'المخازن: حذف الملفات نهائياً (حساس)',
   'storage.backup': 'النسخ الاحتياطي ونقل الملفات للسحابة (حساس)',
   'moderators.manage': 'ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)',
+  // الإصدار 6: أدق فصل: التراجع عن الإجراء والحذف والمستندات والأسعار، كل واحد بصلاحيته.
+  'users.photos': 'تغيير صور المستخدم: الشخصية والغلاف',
+  'users.bio': 'تعديل نبذة المستخدم وتفاصيل ملفه',
+  'users.unban': 'فك حظر المستخدمين',
+  'users.privacy': 'تعديل خصوصية ملف المستخدم وظهوره متصلاً',
+  'kyc.documents': 'رؤية صور الهوية وفيديو التحقق (حساس)',
+  'kyc.revoke': 'سحب توثيق حساب موثق (حساس)',
+  'partners.documents': 'رؤية مستندات حسابات الأعمال (حساس)',
+  'badges.delete': 'حذف الشارات نهائياً من كل حامليها',
+  'listings.restore': 'إظهار الإعلانات المخفية من جديد',
+  'listings.notes': 'ملاحظات الإدارة على الإعلانات',
+  'listings.price': 'تعديل أسعار إعلانات المستخدمين',
+  'auctions.cancel': 'إلغاء مزاد أي مستخدم قبل المزايدة',
+  'auctions.bidders': 'رؤية المزايدين وأسمائهم ولو أخفاها صاحب المزاد',
+  'auctions.tune': 'إعدادات المزادات: الأسماء والمطرقة والمدد',
+  'comments.restore': 'إظهار التعليقات المخفية من جديد',
+  'jobs.restore': 'إظهار الوظائف المخفية من جديد',
+  'fields.edit': 'خانات نموذج إضافة الإعلان',
+  'requests.price': 'تحديد التكلفة النهائية لطلبات الشحن',
+  'support.close': 'إغلاق محادثات الدعم الفني',
+  'store.delete': 'إيقاف قطع متجر الزينة',
+  'push.test': 'إرسال إشعار تجريبي لجوال مستخدم',
+  'sounds.tones': 'رفع النغمات وتسميتها وحذفها',
+  'popups.delete': 'حذف الإشعارات المنبثقة',
+  'privacy.tune': 'افتراضات خصوصية الملفات وعلامات القراءة',
+  'control.export': 'تصدير نسخة من الإعدادات',
+  'updates.auto': 'التحديث التلقائي وطريقة إلزامه (حساس)',
+  'themes.default': 'اختيار الثيم الافتراضي للتطبيق',
+  'themes.delete': 'حذف الثيمات المضافة',
+  'tiles.edit': 'المربعات المضافة ووجهاتها',
+  'adminApp.security': 'قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)',
+  'adminApp.devices': 'أجهزة الإدارة: اعتمادها وحظرها (حساس)',
+  'adminApp.identity': 'اسم تطبيق الإدارة وشعاره وألوانه',
 };
 
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.grant'],
-  'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.feature', 'listings.edit', 'listings.delete', 'comments.moderate', 'comments.delete', 'jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit'],
-  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
-  'الدعم والمراقبة': ['support.view', 'support.chat', 'reports.view', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
-  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'sounds.manage', 'popups.manage', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'versions.build'],
-  'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
+  'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
+  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
+  'الدعم والمراقبة': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
+  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
+  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
+  'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
+  'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
 };
 // صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
-  'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage'];
+  'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
+  'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
-const PERMS_VERSION = 5;
+const PERMS_VERSION = 6;
 
 // صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
 // (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
@@ -185,6 +221,32 @@ const SPLIT_V5 = {
   'storage.manage': ['storage.delete', 'storage.backup'],
   'admins.manage': ['moderators.manage'],
 };
+// تقسيم الإصدار 6: كل قدرة مفصولة تبقى لمن كانت عنده. الجديدة كلياً (كشف المزايدين، خصوصية المستخدم،
+// أمان تطبيق الإدارة وأجهزته) لا تُمنح ضمنياً لأحد.
+const SPLIT_V6 = {
+  'users.edit': ['users.photos', 'users.bio'],
+  'users.ban': ['users.unban'],
+  'kyc.review': ['kyc.documents', 'kyc.revoke'],
+  'partners.manage': ['partners.documents'],
+  'badges.manage': ['badges.delete'],
+  'listings.manage': ['listings.restore', 'listings.notes'],
+  'listings.edit': ['listings.price', 'auctions.cancel'],
+  'limits.manage': ['auctions.tune'],
+  'comments.moderate': ['comments.restore'],
+  'jobs.manage': ['jobs.restore'],
+  'options.edit': ['fields.edit'],
+  'requests.manage': ['requests.price'],
+  'support.chat': ['support.close'],
+  'store.manage': ['store.delete'],
+  'push.manage': ['push.test'],
+  'sounds.manage': ['sounds.tones'],
+  'popups.manage': ['popups.delete'],
+  'control.transfer': ['control.export'],
+  'versions.manage': ['updates.auto'],
+  'themes.manage': ['themes.default', 'themes.delete'],
+  'layout.edit': ['tiles.edit'],
+  'settings.edit': ['privacy.tune'],
+};
 function withLegacy(perms, version) {
   const list = Array.isArray(perms) ? perms : [];
   const v = Number(version) || 0;
@@ -193,6 +255,7 @@ function withLegacy(perms, version) {
   if (v < 3) for (const p of [...out]) for (const extra of SPLIT_V3[p] || []) out.add(extra);
   if (v < 4) for (const p of [...out]) for (const extra of SPLIT_V4[p] || []) out.add(extra);
   if (v < 5) for (const p of [...out]) for (const extra of SPLIT_V5[p] || []) out.add(extra);
+  if (v < 6) for (const p of [...out]) for (const extra of SPLIT_V6[p] || []) out.add(extra);
   return [...out].filter((p) => PERMISSIONS[p]);
 }
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
@@ -222,7 +285,7 @@ const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_POR
 
 const ROLE_TEMPLATES = {
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
-  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune'].includes(p)) },
+  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune', 'adminApp.security', 'adminApp.devices'].includes(p)) },
   support: {
     label: 'دعم فني',
     permissions: [
@@ -265,6 +328,8 @@ const ROLE_TEMPLATES = {
   },
   custom: { label: 'مخصص', permissions: [] },
 };
+// قوالب كُتبت قبل الإصدار 6: تأخذ ما انفصل عن صلاحياتها.
+for (const id of ['support', 'finance', 'content']) ROLE_TEMPLATES[id].permissions = withLegacy(ROLE_TEMPLATES[id].permissions, 5);
 // الأدوار الجاهزة مكتوبة بصلاحيات الإصدار 4، فتأخذ ما فُصل عنها.
 for (const t of Object.values(ROLE_TEMPLATES)) t.permissions = withLegacy(t.permissions, 4);
 
@@ -732,6 +797,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   const startedAt = Date.now();
   const loginFailures = new Map();
+  const guard = createAdminGuard({ store, control });
   const sounds = createSounds({ store });
   const accounts = createAccounts({ store, control });
   const push = createPush({ store, saveStore, keys, events, sounds, accountOf: accounts.of });
@@ -777,7 +843,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   }
 
-  function issueAdminToken(admin, staffPortal = false) {
+  function issueAdminToken(admin, staffPortal = false, claims = {}) {
     const expiresAt = Date.now() + control.get('admin.sessionHours') * 3600000;
     return {
       token: signToken({
@@ -785,6 +851,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         username: admin.username,
         tv: admin.tokenVersion || 1,
         ...(staffPortal ? { sp: 1 } : {}),
+        ...claims,
         iat: Date.now(),
         exp: expiresAt,
       }),
@@ -825,12 +892,15 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (payload && payload.role !== 'admin' && payload.uid) {
       const user = store.users[payload.uid];
       const mod = moderatorOf(user);
+      if (mod && (req.adminDenied = guard.check(req, mod))) return null;
       if (mod) user.moderator.lastActiveAt = new Date().toISOString();
       return mod;
     }
     if (payload && payload.role === 'admin') {
       const admin = store.admins[String(payload.username || '').toLowerCase()];
       if (admin && admin.active !== false && !accessExpired(admin) && (admin.tokenVersion || 1) === payload.tv) {
+        if ((req.adminDenied = guard.check(req, admin, payload))) return null;
+        req.adminClaims = { ...(payload.dv ? { dv: payload.dv } : {}), ...(payload.w ? { w: 1 } : {}) };
         admin.lastActiveAt = new Date().toISOString();
         if (payload.sp) {
           // جلسة من تطبيق المستخدمين: صلاحيات الإشراف فقط مهما كان الدور.
@@ -859,6 +929,10 @@ function registerAdminAndRequestRoutes(app, deps) {
   function requirePerm(...perms) {
     return (req, res, next) => {
       const admin = resolveAdmin(req);
+      if (!admin && req.adminDenied) {
+        const { status, error, code } = req.adminDenied;
+        return res.status(status).json({ error, code });
+      }
       if (!admin) {
         if (Object.keys(store.admins).length === 0 && !process.env.ADMIN_API_KEY) {
           return res.status(503).json({ error: 'Admin access is not configured.', code: 'ADMIN_NOT_CONFIGURED' });
@@ -967,7 +1041,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   /** حظر أو فك حظر مستخدم بكل فحوصه. يعيد سبب الرفض أو null. */
   function setBanned(req, user, banned, reason) {
-    if (!hasPerm(req.admin, 'users.ban')) return 'لا تملك صلاحية حظر المستخدمين.';
+    if (!hasPerm(req.admin, banned ? 'users.ban' : 'users.unban')) return banned ? 'لا تملك صلاحية حظر المستخدمين.' : 'لا تملك صلاحية فك الحظر.';
     if (req.admin.staffUser && (user.userId === req.admin.userId || moderatorOf(user))) return 'المشرف لا يحظر نفسه ولا مشرفاً آخر.';
     const deny = canManage(req.admin, user);
     if (deny) return deny;
@@ -1198,12 +1272,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (staffPortal && isTopAdmin(admin)) {
       return res.status(403).json({ error: 'Top administrators sign in from the admin app only.', code: 'TOP_ADMIN_USE_ADMIN_APP' });
     }
+    const gate = guard.login(req, admin, { staff: staffPortal });
+    if (gate.deny) {
+      req.admin = admin;
+      audit(req, 'admin.login.denied', { reason: gate.deny.code });
+      saveStore(store);
+      return res.status(gate.deny.status).json({ error: gate.deny.error, code: gate.deny.code });
+    }
+    if (!staffPortal && control.get('adminApp.singleSession')) admin.tokenVersion = (admin.tokenVersion || 1) + 1;
     admin.lastLoginAt = new Date().toISOString();
     req.admin = admin;
     audit(req, staffPortal ? 'staff.login' : 'admin.login', {});
     saveStore(store);
     const view = staffPortal ? { ...admin, permissions: staffPermissions(admin), staffPortal: true } : admin;
-    return res.json({ ok: true, ...issueAdminToken(admin, staffPortal), admin: { ...publicAdmin(view), staffPortal } });
+    return res.json({ ok: true, ...issueAdminToken(admin, staffPortal, gate.claims), admin: { ...publicAdmin(view), staffPortal }, adminApp: guard.identity() });
   });
 
   app.get('/api/admin/me', requirePerm(), (req, res) => {
@@ -1214,6 +1296,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       permissionGroups: PERMISSION_GROUPS,
       sensitivePermissions: SENSITIVE_PERMISSIONS,
       roleTemplates: ROLE_TEMPLATES,
+      adminApp: guard.identity(),
     });
   });
 
@@ -1274,7 +1357,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     admin.passwordChangedAt = new Date().toISOString();
     audit(req, 'admin.password.change', {});
     saveStore(store);
-    return res.json({ ok: true, ...issueAdminToken(admin), admin: publicAdmin(admin) });
+    return res.json({ ok: true, ...issueAdminToken(admin, false, req.adminClaims), admin: publicAdmin(admin) });
   });
 
   // ───────────────────── إدارة حسابات المسؤولين ─────────────────────
@@ -1461,7 +1544,51 @@ function registerAdminAndRequestRoutes(app, deps) {
     const deny = canManage(req.admin, admin);
     if (deny) return forbidden(res, deny);
     delete store.admins[key];
+    guard.forget(key);
     audit(req, 'admins.delete', { username: admin.username });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  // ───────────── أجهزة الإدارة وهوية تطبيقها ─────────────
+  app.get('/api/public/admin-app', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ ok: true, ...guard.identity() });
+  });
+
+  // عنوان الشبكة للمالك أو من يضبط القيود، ليعرف ما يكتبه في القائمة.
+  app.get('/api/admin/devices', requirePerm('adminApp.devices'), (req, res) => {
+    const devices = Object.values(store.admins).flatMap((a) => guard.devicesOf(a.username).map((d) => ({
+      ...d,
+      username: a.username,
+      name: a.name || a.username,
+      deviceName: d.name,
+      owner: a.role === 'owner',
+      current: req.admin.username === a.username && (req.adminClaims || {}).dv === d.id,
+      canEdit: req.admin.role === 'owner' || canManage(req.admin, a) === null,
+    })));
+    const rank = { pending: 0, approved: 1, blocked: 2 };
+    devices.sort((a, b) => rank[a.status] - rank[b.status] || String(b.lastAt).localeCompare(String(a.lastAt)));
+    res.json({ ok: true, devices, approval: control.get('adminApp.deviceApproval'), ip: guard.ip(req) });
+  });
+
+  app.patch('/api/admin/devices/:username/:id', requirePerm('adminApp.devices'), requireReauth, (req, res) => {
+    const admin = own(store.admins, str(req.params.username, 32).toLowerCase());
+    const d = admin && guard.find(admin.username, str(req.params.id, 64));
+    if (!d) return res.status(404).json({ error: 'الجهاز غير موجود.', code: 'NOT_FOUND' });
+    const status = req.body && req.body.status;
+    if (!['approved', 'blocked', 'removed'].includes(status)) return res.status(400).json({ error: 'حالة الجهاز غير صحيحة.', code: 'INVALID_INPUT' });
+    const deny = canManage(req.admin, admin);
+    if (deny) return forbidden(res, deny);
+    if ((req.adminClaims || {}).dv === d.id && req.admin.username === admin.username && status !== 'approved') {
+      return res.status(409).json({ error: 'هذا جهازك الحالي. سجّل الخروج منه بدلاً من ذلك.', code: 'CONFLICT' });
+    }
+    const max = control.get('adminApp.maxDevices');
+    if (status === 'approved' && d.status !== 'approved' && max > 0 && admin.role !== 'owner' && guard.devicesOf(admin.username).filter((x) => x.status === 'approved').length >= max) {
+      return res.status(409).json({ error: `لهذا الحساب ${max} أجهزة معتمدة، وهو الحد الأعلى. احذف جهازاً أولاً.`, code: 'LIMIT' });
+    }
+    if (status === 'removed') guard.devicesOf(admin.username).splice(guard.devicesOf(admin.username).indexOf(d), 1);
+    else d.status = status;
+    audit(req, 'admins.device', { username: admin.username, device: d.name, status });
     saveStore(store);
     res.json({ ok: true });
   });
@@ -1732,7 +1859,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   const digitsOf = (q) => String(q).replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
 
   // اختيار مستخدم في الصفحات التي تحتاجه (منح، إشعار، شارة...) دون منح قائمة المستخدمين كاملة.
-  const LOOKUP_PERMS = ['users.view', 'notifications.send', 'coins.grant', 'coins.deduct', 'ids.grant', 'badges.grant', 'popups.manage', 'requests.manage'];
+  const LOOKUP_PERMS = ['users.view', 'notifications.send', 'coins.grant', 'coins.deduct', 'ids.grant', 'badges.grant', 'popups.manage', 'requests.manage', 'push.test'];
   app.get('/api/admin/users/lookup', requirePerm(...LOOKUP_PERMS), (req, res) => {
     const q = str(req.query.q, 64).toLowerCase();
     if (!q) return res.json({ ok: true, users: [] });
@@ -1795,7 +1922,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, total: list.length, users: page, counts: accounts.counts() });
   });
 
-  app.post('/api/admin/users/:userId/ban', requirePerm('users.ban'), (req, res) => {
+  app.post('/api/admin/users/:userId/ban', requirePerm('users.ban', 'users.unban'), (req, res) => {
     const user = own(store.users, str(req.params.userId, 64));
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const banned = req.body && req.body.banned === true;
@@ -2475,7 +2602,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     cancelled: 'أُلغي الطلب',
   };
 
-  app.patch('/api/admin/requests/:kind/:id', requirePerm('requests.manage'), (req, res) => {
+  app.patch('/api/admin/requests/:kind/:id', requirePerm('requests.manage', 'requests.price', 'requests.assign'), (req, res) => {
     const kind = req.params.kind;
     const coll = collection(kind);
     const item = coll && own(coll, str(req.params.id, 64));
@@ -2489,6 +2616,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (body.finalCost !== undefined && body.finalCost !== null && (typeof body.finalCost === 'boolean' || body.finalCost === '' || num(body.finalCost, 0, 1e7) === null)) {
       return res.status(400).json({ error: 'Invalid final cost.', code: 'INVALID_INPUT' });
     }
+    const costChanged = kind === 'shipping' && body.finalCost !== undefined && (body.finalCost === null ? null : Number(body.finalCost)) !== (item.finalCost ?? null);
+    if (costChanged && !hasPerm(req.admin, 'requests.price')) return forbidden(res, 'لا تملك صلاحية تحديد التكلفة.');
+    const noteOrStatus = (body.status !== undefined && body.status !== before) || (body.adminNote !== undefined && str(body.adminNote, 300) !== (item.adminNote || ''));
+    if (noteOrStatus && !hasPerm(req.admin, 'requests.manage')) return forbidden(res, 'لا تملك صلاحية تغيير حالة الطلب أو ملاحظته.');
     // صفحة الطلب ترسل بيانات السائق كما هي، فلا يُرفض إلا تغييرها فعلاً.
     const driverKeys = ['driverId', 'driverName', 'driverPhone'].filter((k) => body[k] !== undefined && String(body[k] ?? '') !== String(item[k] ?? ''));
     if (kind === 'shipping' && driverKeys.length && !hasPerm(req.admin, 'requests.assign')) return forbidden(res, 'لا تملك صلاحية تعيين السائقين.');
@@ -2655,7 +2786,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView, push, sounds };
+  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView, push, sounds };
 }
 
 module.exports = {

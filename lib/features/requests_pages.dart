@@ -304,7 +304,7 @@ class _RequestList extends StatelessWidget {
       required this.itemBuilder});
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => AppRefresh(
         onRefresh: () async {
           try {
             await st.syncUserData();

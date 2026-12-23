@@ -622,7 +622,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     }));
 
     // ── التصدير والاستيراد ── الحساس لا يُصدَّر، والمفاتيح السرية ليست في السجل أصلاً.
-    app.get('/api/admin/control/export', requirePerm('control.transfer'), (req, res) => {
+    app.get('/api/admin/control/export', requirePerm('control.export'), (req, res) => {
       const values = Object.fromEntries(DEFS.filter((d) => !d.sensitive && can(req.admin, d)).map((d) => [d.key, read(d)]));
       audit(req, 'control.export', { keys: Object.keys(values).length });
       res.json({ ok: true, v: 1, rev: store.control.rev, exportedAt: iso(), values });

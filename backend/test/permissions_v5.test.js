@@ -25,7 +25,7 @@ test('v5 split: current holders keep every ability, newly saved ones get exactly
   for (const [old, extra] of Object.entries(SPLITS)) {
     const perms = MODERATOR_PERMS({ permissions: [old], permsVersion: 4 });
     for (const p of extra) assert.ok(perms.includes(p), `${old} → ${p}`);
-    assert.deepEqual(MODERATOR_PERMS({ permissions: [old], permsVersion: 5 }), [old]);
+    assert.deepEqual(MODERATOR_PERMS({ permissions: [old], permsVersion: 6 }), [old]);
   }
   const grouped = Object.values(PERMISSION_GROUPS).flat();
   assert.deepEqual([...grouped].sort(), Object.keys(PERMISSIONS).sort());
@@ -38,9 +38,9 @@ test('custom roles saved before v5 keep their abilities, and renaming does not c
   const o = await owner();
   store.roles.rold = { id: 'rold', name: 'قديم', permissions: ['comments.moderate'], createdAt: '2026-01-01', updatedAt: '2026-01-01' };
   const find = async () => (await call('GET', '/api/admin/roles', undefined, o)).data.roles.find((r) => r.id === 'rold').permissions;
-  assert.deepEqual((await find()).sort(), ['comments.delete', 'comments.moderate']);
+  assert.deepEqual((await find()).sort(), ['comments.delete', 'comments.moderate', 'comments.restore']);
   ok(await call('PATCH', '/api/admin/roles/rold', { name: 'قديم 2' }, o));
-  assert.equal((await find()).length, 2);
+  assert.equal((await find()).length, 3);
   ok(await call('PATCH', '/api/admin/roles/rold', { permissions: ['comments.moderate'] }, o));
   assert.deepEqual(await find(), ['comments.moderate']);
 });

@@ -9,6 +9,7 @@ import 'package:haraj_admin/ui.dart' as admin show buildAdminTheme;
 import '../../core/api_client.dart';
 import '../../main.dart';
 import '../media.dart';
+import '../shared/app_refresh.dart';
 import '../ui_kit.dart';
 
 /// لوحة الإشراف داخل تطبيق المستخدمين: للمستخدمين الذين رقّتهم الإدارة العليا لمشرفين.
@@ -258,7 +259,7 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                   ? const CircularProgressIndicator()
                   : _ModError(message: _error!, onRetry: _load),
             )
-          : RefreshIndicator(
+          : AppRefresh(
               onRefresh: _load,
               child: ListView(
                 padding: const EdgeInsets.all(16),
@@ -539,7 +540,7 @@ class _ModListState extends State<_ModList> {
             child: items == null
                 ? Center(
                     child: _error == null ? const CircularProgressIndicator() : _ModError(message: _error!, onRetry: _load))
-                : RefreshIndicator(
+                : AppRefresh(
                     onRefresh: _load,
                     child: items.isEmpty
                         ? ListView(children: [
@@ -923,7 +924,7 @@ class UsersModPage extends StatelessWidget {
             ),
             subtitle: Text('${u['phone'] ?? ''} · الرصيد ${u['balance'] ?? 0}', textDirection: TextDirection.ltr, textAlign: TextAlign.end),
             trailing: banned ? _StatusPill('محظور', p.danger) : null,
-            onTap: !canBan || isMod
+            onTap: isMod || !(banned ? st.hasModPermission('users.unban') : canBan)
                 ? null
                 : () async {
                     if (banned) {
@@ -1057,7 +1058,7 @@ class ListingsModPage extends StatelessWidget {
             title: Text(l['title']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text('${l['seller'] ?? ''} · ${l['price'] ?? ''} ر.س'),
             trailing: TextButton(
-              onPressed: () async {
+              onPressed: !st.hasModPermission(hidden ? 'listings.restore' : 'listings.manage') ? null : () async {
                 String? note;
                 if (!hidden) {
                   note = await _askText(context, 'إخفاء الإعلان؟', hint: 'سبب الإخفاء يصل للمعلن');
@@ -1483,7 +1484,7 @@ class _StatsModPageState extends State<StatsModPage> {
       appBar: AppBar(title: const Text('الإحصائيات')),
       body: s == null
           ? Center(child: _error == null ? const CircularProgressIndicator() : _ModError(message: _error!, onRetry: _load))
-          : RefreshIndicator(
+          : AppRefresh(
               onRefresh: _load,
               child: GridView.count(
                 padding: const EdgeInsets.all(16),
@@ -1616,7 +1617,7 @@ class CommentsModPage extends StatelessWidget {
                 Wrap(
                   spacing: 6,
                   children: [
-                    OutlinedButton(
+                    if (st.hasModPermission(hidden ? 'comments.restore' : 'comments.moderate')) OutlinedButton(
                       onPressed: () => act({'hidden': !hidden}, hidden ? 'تم إظهار التعليق' : 'تم إخفاء التعليق'),
                       child: Text(hidden ? 'إظهار' : 'إخفاء'),
                     ),

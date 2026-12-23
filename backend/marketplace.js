@@ -9,6 +9,8 @@ const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
 const { readAttributes, attributesView } = require('./control_content');
 const { reactionSummary } = require('./reactions');
+const { createPrivacy } = require('./privacy');
+const { featurePrice } = require('./feature_price');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 
 function id(prefix) {
@@ -25,6 +27,7 @@ function registerMarketplaceRoutes(app, deps) {
   store.kyc = store.kyc && typeof store.kyc === 'object' ? store.kyc : {};
 
   const rules = () => store.pricingRules || {};
+  const privacy = createPrivacy({ store, control });
   const now = () => Date.now();
   const iso = (t = now()) => new Date(t).toISOString();
 
@@ -47,6 +50,22 @@ function registerMarketplaceRoutes(app, deps) {
 
   function listingCountry(l) {
     return String(l.country || (store.users[l.userId] || {}).country || 'SA').toUpperCase();
+  }
+
+  /** هل أسماء المزايدين مخفية؟ الإدارة تفرض، أو تترك القرار لصاحب المزاد. */
+  function biddersHidden(a) {
+    const mode = control.get('auction.bidderNames');
+    if (mode !== 'seller') return mode === 'hide';
+    return typeof a.hideBidders === 'boolean' ? a.hideBidders : control.get('auction.hideBiddersDefault');
+  }
+  /** المزايد كما يراه هذا الزائر: اسمه وملفه، أو «مزايد 1» بلا ملف. صاحب المزاد يرى الاسم دائماً. */
+  function bidderView(l, userId, viewerId) {
+    const u = own(store.users, userId);
+    const open = viewerId === l.userId || viewerId === userId || !biddersHidden(l.auction);
+    if (open && u && !u.banned && !(viewerId && isBlocked(store, viewerId, userId))) {
+      return { userId, name: u.name || 'مزايد', avatarUrl: u.avatarUrl || '', verified: isVerified(userId), hidden: false };
+    }
+    return { userId: '', name: `مزايد ${(l.auction.entrants || []).indexOf(userId) + 1}`, avatarUrl: '', verified: false, hidden: true };
   }
 
   function publicListing(l, viewerId = null) {
@@ -94,7 +113,9 @@ function registerMarketplaceRoutes(app, deps) {
       out.auction = {
         startPrice: l.auction.startPrice,
         buyNowPrice: l.auction.buyNowPrice || null,
-        winnerName: l.auction.winnerId ? (store.users[l.auction.winnerId] || {}).name || '' : '',
+        winnerName: l.auction.winnerId ? bidderView(l, l.auction.winnerId, viewerId).name : '',
+        hideBidders: biddersHidden(l.auction),
+        topBidder: l.auction.leaderId && control.get('auction.topBidder') ? bidderView(l, l.auction.leaderId, viewerId) : null,
         closedByBuyNow: Boolean(l.auction.closedByBuyNow),
         minIncrement: l.auction.minIncrement,
         endsAt: l.auction.endsAt,
@@ -318,17 +339,20 @@ function registerMarketplaceRoutes(app, deps) {
         bidCount: 0,
         entrants: [],
         closed: false,
+        ...(typeof body.hideBidders === 'boolean' ? { hideBidders: body.hideBidders } : {}),
       };
     }
     const wantsFeatured = body.featured === true;
     const r = rules();
     // الإدارة تحدد هل النشر مدفوع بالعملات أم مجاني.
     const paid = (store.appConfig || {}).listingsPaid !== false;
+    const boost = wantsFeatured ? featurePrice({ control, rules: r }, 'listing', body) : { cost: 0, days: 0 };
+    if (boost.error) return res.status(boost.status).json({ error: boost.error, code: boost.code });
     // الجهات المعتمدة (معارض، مكاتب، فنادق) لها سعر نشر خاص من الإدارة.
     const partner = (store.partners || {})[user.userId];
     const isBusiness = Boolean(partner && partner.status === 'approved' && partner.type !== 'driver');
     const baseCost = isBusiness ? Number((store.appConfig || {}).partnerListingCostCoins) || 0 : Number(r.standardAdCostCoins) || 0;
-    const cost = (paid ? baseCost : 0) + (wantsFeatured ? Number(r.featuredAdCostCoins) || 0 : 0);
+    const cost = (paid ? baseCost : 0) + boost.cost;
     const listingId = id('L');
     const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId);
     if (!charge) return insufficient(res, cost, user.userId);
@@ -358,7 +382,7 @@ function registerMarketplaceRoutes(app, deps) {
       createdAt: iso(t),
       bumpedAt: iso(t),
       expiresAt: iso(t + (Number(r.adDurationDays) || 30) * 86400000),
-      featuredUntil: wantsFeatured ? iso(t + (Number(r.featuredDurationDays) || 7) * 86400000) : null,
+      featuredUntil: wantsFeatured ? iso(t + boost.days * 86400000) : null,
       views: 0,
       auction,
     };
@@ -395,6 +419,11 @@ function registerMarketplaceRoutes(app, deps) {
     if (attributes.error) return res.status(400).json({ error: attributes.error, code: 'INVALID_FIELD' });
     if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
       return res.status(409).json({ error: 'Cannot change the start price after bids.', code: 'CONFLICT' });
+    }
+    if (body.hideBidders !== undefined) {
+      if (typeof body.hideBidders !== 'boolean' || !l.isAuction || !l.auction) return res.status(400).json({ error: 'هذا الخيار للمزادات فقط.', code: 'INVALID_INPUT' });
+      if (control.get('auction.bidderNames') !== 'seller') return res.status(403).json({ error: 'ظهور أسماء المزايدين تحدده الإدارة.', code: 'FEATURE_DISABLED' });
+      l.auction.hideBidders = body.hideBidders;
     }
     // اختيار صورة الغلاف: يجب أن تكون من صور الإعلان نفسه.
     if (body.coverUrl !== undefined) {
@@ -464,6 +493,7 @@ function registerMarketplaceRoutes(app, deps) {
       bidCount: 0,
       entrants: [],
       closed: false,
+      ...(typeof b.hideBidders === 'boolean' ? { hideBidders: b.hideBidders } : {}),
     };
     // المزاد يبقى ظاهراً حتى نهايته.
     if (Date.parse(l.expiresAt) < Date.parse(l.auction.endsAt)) l.expiresAt = l.auction.endsAt;
@@ -514,26 +544,36 @@ function registerMarketplaceRoutes(app, deps) {
     const l = ownListing(req, res);
     if (!l) return;
     if (!isLive(l)) return res.status(409).json({ error: 'Listing is not active.', code: 'CONFLICT' });
-    const r = rules();
-    const cost = Number(r.featuredAdCostCoins) || 0;
+    const { cost, days, error, code, status } = featurePrice({ control, rules: rules() }, 'listing', req.body);
+    if (error) return res.status(status).json({ error, code });
     const charge = spend(req.user.userId, cost, 'تمييز إعلان', l.id);
     if (!charge) return insufficient(res, cost, req.user.userId);
     const from = featured(l) ? Date.parse(l.featuredUntil) : now();
-    l.featuredUntil = iso(from + (Number(r.featuredDurationDays) || 7) * 86400000);
+    l.featuredUntil = iso(from + days * 86400000);
     saveStore(store);
-    res.json({ ok: true, listing: publicListing(l, req.user.userId), balance: ledgerFor(req.user.userId).balance });
+    res.json({ ok: true, charged: cost, days, listing: publicListing(l, req.user.userId), balance: ledgerFor(req.user.userId).balance });
   });
 
   // ───────────────────────────── المزايدات ─────────────────────────────
 
+  const bidList = (l, viewerId) => (store.bids[l.id] || [])
+    .slice(-100)
+    .reverse()
+    .map((b) => ({ id: b.id, amount: b.amount, at: b.at, ...bidderView(l, b.userId, viewerId) }));
+
+  // أسماء المزايدين كاملة للإدارة، ولو أخفاها صاحب المزاد.
+  app.get('/api/admin/listings/:id/bids', requirePerm('auctions.bidders'), (req, res) => {
+    const l = own(store.listings, str(req.params.id, 64));
+    if (!l || !l.isAuction || !l.auction) return res.status(404).json({ error: 'Auction not found.', code: 'NOT_FOUND' });
+    res.json({ ok: true, title: l.title, hidden: biddersHidden(l.auction), bids: bidList(l, l.userId) });
+  });
+
   app.get('/api/listings/:id/bids', requireAppKey, (req, res) => {
     const l = own(store.listings, str(req.params.id, 64));
     if (!l || !l.isAuction) return res.status(404).json({ error: 'Auction not found.', code: 'NOT_FOUND' });
-    const list = (store.bids[l.id] || [])
-      .slice(-100)
-      .reverse()
-      .map((b) => ({ id: b.id, name: b.name, amount: b.amount, at: b.at, verified: isVerified(b.userId) }));
-    res.json({ ok: true, bids: list });
+    const viewer = optionalUser(req);
+    if (!l.auction || (l.status !== 'active' && l.status !== 'sold' && !(viewer && viewer.userId === l.userId))) return res.status(404).json({ error: 'Auction not found.', code: 'NOT_FOUND' });
+    res.json({ ok: true, hidden: biddersHidden(l.auction), bidders: new Set((store.bids[l.id] || []).map((b) => b.userId)).size, bids: bidList(l, viewer ? viewer.userId : null) });
   });
 
   app.post('/api/listings/:id/bids', requireAppKey, requireUser, (req, res) => {
@@ -698,6 +738,9 @@ function registerMarketplaceRoutes(app, deps) {
   // بطاقة الإعلان في المحادثة: ليعرف الطرفان أي إعلان يقصدان.
   const listingCard = (l) => ({ id: l.id, title: l.title, imageUrl: l.imageUrl || '', price: Number((l.isAuction && l.auction && l.auction.currentBid) || l.priceSar) || 0, isAuction: Boolean(l.isAuction), place: [l.region, l.gov].filter(Boolean).join(' • ') });
 
+  /** قرأ الطرف الآخر رسالتي؟ (ما لم تُوقف علامات القراءة عند أحدنا) */
+  const readBy = (t, m) => (m.readBy || []).some((u) => u !== m.from) && privacy.receipts(t.buyerId, t.sellerId);
+
   function threadView(t, me) {
     const other = me === t.buyerId ? t.sellerId : t.buyerId;
     const last = t.messages[t.messages.length - 1] || null;
@@ -721,7 +764,7 @@ function registerMarketplaceRoutes(app, deps) {
       listingActive: direct || Boolean(listing && isLive(listing)),
       listingStatus: direct ? 'active' : listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',
       lastMessage: last
-        ? { text: last.text || (last.attachment ? attachmentLabel[last.attachment.type] : ''), at: last.at, mine: last.from === me }
+        ? { text: last.text || (last.attachment ? attachmentLabel[last.attachment.type] : ''), at: last.at, mine: last.from === me, ...(last.from === me ? { read: readBy(t, last) } : {}) }
         : null,
       unread: t.messages.filter((m) => m.from !== me && !(m.readBy || []).includes(me)).length,
       updatedAt: t.updatedAt,
@@ -779,6 +822,10 @@ function registerMarketplaceRoutes(app, deps) {
     return msg;
   }
 
+  /** إعادة إرسال رسالة وصلت فعلاً وضاع ردّها (انقطاع الشبكة): نعيدها بدل تكرارها. */
+  const clientIdOf = (req) => (/^[A-Za-z0-9_-]{8,40}$/.test(String((req.body || {}).clientId || '')) ? String(req.body.clientId) : '');
+  const alreadySent = (t, me, cid) => (cid && t && t.messages.slice(-50).find((m) => m.cid === cid && m.from === me)) || null;
+
   app.get('/api/chats', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
     const hidden = hiddenFor(store, me);
@@ -802,6 +849,9 @@ function registerMarketplaceRoutes(app, deps) {
     if (!text) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
     const threadId = 'C' + crypto.createHash('sha256').update(`${l.id}|${me}`).digest('hex').slice(0, 20);
     let t = store.chats[threadId];
+    const cid = clientIdOf(req);
+    const sent = alreadySent(t, me, cid);
+    if (sent) return res.json({ ok: true, chat: threadView(t, me), message: { ...sent, readBy: undefined, mine: true, read: false } });
     if (!t) {
       t = {
         id: threadId,
@@ -816,11 +866,16 @@ function registerMarketplaceRoutes(app, deps) {
       store.chats[threadId] = t;
     }
     const msg = pushMessage(t, me, text, geo(req.body && req.body.location));
+    if (cid) msg.cid = cid;
     saveStore(store);
-    res.status(201).json({ ok: true, chat: threadView(t, me), message: { ...msg, mine: true } });
+    res.status(201).json({ ok: true, chat: threadView(t, me), message: { ...msg, readBy: undefined, mine: true, read: false } });
   });
 
   // محادثة خاصة مع صديق (بدون إعلان): للأصدقاء أو إذا كان أحدكما يتابع الآخر.
+  /** المراسلة المباشرة حسب خصوصية الطرف الآخر. من بدأ هو مراسلتك يمكنك الرد عليه. */
+  const directClosed = (me, other, t) => !privacy.allows(other, 'message', me) && !(t && t.messages.some((m) => m.from === other));
+  const DIRECT_CLOSED = { error: 'هذا المستخدم لا يستقبل رسائل مباشرة منك.', code: 'PRIVACY' };
+
   app.post('/api/chats/direct', requireAppKey, requireUser, (req, res) => {
     if ((store.appConfig || {}).enableDirectChats === false) return res.status(403).json({ error: 'المراسلة الخاصة متوقفة حالياً.', code: 'FEATURE_DISABLED' });
 
@@ -846,6 +901,7 @@ function registerMarketplaceRoutes(app, deps) {
     const [a, b] = [me, other].sort();
     const threadId = 'D' + crypto.createHash('sha256').update(`direct|${a}|${b}`).digest('hex').slice(0, 20);
     let t = store.chats[threadId];
+    if (!viaJob && directClosed(me, other, t)) return res.status(403).json(DIRECT_CLOSED);
     if (!t) {
       t = { id: threadId, direct: true, listingId: null, listingTitle: '', buyerId: a, sellerId: b, createdAt: iso(), updatedAt: iso(), messages: [] };
       store.chats[threadId] = t;
@@ -869,6 +925,7 @@ function registerMarketplaceRoutes(app, deps) {
       }
     }
     if (changed) saveStore(store);
+    const receipts = privacy.receipts(t.buyerId, t.sellerId);
     res.json({
       ok: true,
       chat: threadView(t, me),
@@ -877,6 +934,7 @@ function registerMarketplaceRoutes(app, deps) {
         text: m.text,
         at: m.at,
         mine: m.from === me,
+        ...(m.from === me ? { read: Boolean(m.readBy && m.readBy.length > 1 && receipts) } : {}),
         location: m.location || null,
         attachment: m.attachment || null,
         listing: m.listing || null,
@@ -889,20 +947,24 @@ function registerMarketplaceRoutes(app, deps) {
     if (!t) return;
     const text = str(req.body && req.body.text, control.get('chat.textMax'));
     const attachment = attachmentFrom(req.body && req.body.attachment);
+    // محادثة الوظيفة تحمل عنوانها، فلا تشملها.
+    if (t.direct && !t.listingTitle && directClosed(req.user.userId, req.user.userId === t.buyerId ? t.sellerId : t.buyerId, t)) return res.status(403).json(DIRECT_CLOSED);
     if (attachment === undefined) {
       return res.status(400).json({ error: 'Upload the file first.', code: 'MEDIA_REQUIRED' });
     }
     if (!text && !attachment) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
+    const cid = clientIdOf(req);
+    const sentView = (m) => ({ id: m.id, text: m.text, at: m.at, mine: true, read: false, location: m.location || null, attachment: m.attachment || null, listing: m.listing || null });
+    const sent = alreadySent(t, req.user.userId, cid);
+    if (sent) return res.json({ ok: true, message: sentView(sent) });
     if (attachment) {
       const fee = Number(rules().chatMediaCostCoins) || 0;
       if (fee > 0 && !spend(req.user.userId, fee, 'إرسال وسائط في الدردشة', t.id)) return insufficient(res, fee, req.user.userId);
     }
     const msg = pushMessage(t, req.user.userId, text, geo(req.body && req.body.location), attachment);
+    if (cid) msg.cid = cid;
     saveStore(store);
-    res.status(201).json({
-      ok: true,
-      message: { id: msg.id, text: msg.text, at: msg.at, mine: true, location: msg.location || null, attachment: msg.attachment || null, listing: msg.listing || null },
-    });
+    res.status(201).json({ ok: true, message: sentView(msg) });
   });
 
   // ─────────────────────────── توثيق الهوية ───────────────────────────
@@ -975,9 +1037,9 @@ function registerMarketplaceRoutes(app, deps) {
     res.status(201).json({ ok: true, kyc: kycView(store.kyc[me]) });
   });
 
-  app.get('/api/admin/kyc', requirePerm('kyc.review', 'kyc.view'), (req, res) => {
+  app.get('/api/admin/kyc', requirePerm('kyc.review', 'kyc.view', 'kyc.documents', 'kyc.revoke'), (req, res) => {
     // «عرض فقط» لا يشمل صور الهوية ولا فيديو التحقق.
-    const docs = hasPerm(req.admin, 'kyc.review');
+    const docs = hasPerm(req.admin, 'kyc.documents');
     const status = str(req.query.status, 16) || 'pending';
     const list = Object.values(store.kyc)
       .filter((k) => status === 'all' || k.status === status)
@@ -1002,13 +1064,15 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, items: list });
   });
 
-  app.patch('/api/admin/kyc/:userId', requirePerm('kyc.review'), (req, res) => {
+  app.patch('/api/admin/kyc/:userId', requirePerm('kyc.review', 'kyc.revoke'), (req, res) => {
     const k = own(store.kyc, str(req.params.userId, 64));
     if (!k) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const status = req.body && req.body.status;
     if (!['verified', 'rejected'].includes(status)) {
       return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
     }
+    const revoke = k.status === 'verified' && status === 'rejected';
+    if (!hasPerm(req.admin, revoke ? 'kyc.revoke' : 'kyc.review')) return res.status(403).json({ error: revoke ? 'لا تملك صلاحية سحب التوثيق.' : 'لا تملك صلاحية مراجعة التوثيق.', code: 'FORBIDDEN' });
     k.status = status;
     k.note = str(req.body && req.body.note, 200);
     k.reviewedAt = iso();
@@ -1026,7 +1090,7 @@ function registerMarketplaceRoutes(app, deps) {
 
   // ─────────────────────── إدارة الإعلانات ───────────────────────
 
-  app.get('/api/admin/listings', requirePerm('listings.view', 'listings.delete', 'listings.manage', 'listings.feature', 'listings.edit'), (req, res) => {
+  app.get('/api/admin/listings', requirePerm('listings.view', 'listings.delete', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'auctions.cancel', 'auctions.bidders'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     const q = str(req.query.q, 80).toLowerCase();
     const list = Object.values(store.listings)
@@ -1043,7 +1107,7 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, total: list.length, listings: list });
   });
 
-  app.patch('/api/admin/listings/:id', requirePerm('listings.manage', 'listings.feature', 'listings.edit'), (req, res) => {
+  app.patch('/api/admin/listings/:id', requirePerm('listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price'), (req, res) => {
     const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
@@ -1056,7 +1120,10 @@ function registerMarketplaceRoutes(app, deps) {
     }
     const days = body.featuredDays === undefined ? undefined : num(body.featuredDays, 0, 365);
     if (days === null) return res.status(400).json({ error: 'Invalid featuredDays.', code: 'INVALID_INPUT' });
-    if ((body.status !== undefined || noteChanged) && !can('listings.manage')) {
+    const statusPerm = body.status === 'active' ? 'listings.restore' : 'listings.manage';
+    // سبب الإخفاء جزء من الإخفاء، والملاحظة وحدها صلاحية مستقلة.
+    const hiding = body.status === 'hidden' && can('listings.manage');
+    if ((body.status !== undefined && body.status !== l.status && !can(statusPerm)) || (noteChanged && !hiding && !can('listings.notes'))) {
       return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
     }
     if (body.featuredDays !== undefined && !can('listings.feature')) {
@@ -1065,7 +1132,8 @@ function registerMarketplaceRoutes(app, deps) {
     const editKeys = ['title', 'description', 'priceSar', 'condition'].filter((k) => body[k] !== undefined);
     let edits = {};
     if (editKeys.length) {
-      if (!can('listings.edit')) {
+      const same = (k) => (k === 'priceSar' ? Number(body[k]) === Number(l[k]) : String(body[k]) === String(l[k] ?? ''));
+      if (editKeys.some((k) => !same(k) && !can(k === 'priceSar' ? 'listings.price' : 'listings.edit'))) {
         return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
       }
       const picked = {};
@@ -1086,7 +1154,7 @@ function registerMarketplaceRoutes(app, deps) {
     if (days !== undefined) {
       l.featuredUntil = days === 0 ? null : iso(now() + days * 86400000);
     }
-    if (note !== undefined && can('listings.manage')) l.adminNote = note;
+    if (note !== undefined && (hiding || can('listings.notes'))) l.adminNote = note;
     l.updatedAt = iso();
     if (before !== l.status && l.status === 'hidden') {
       notify({
@@ -1103,7 +1171,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   // المشرف بصلاحية «تعديل الإعلانات»: إلغاء مزاد بلا مزايدات. والحذف بصلاحيته المستقلة.
-  app.delete('/api/admin/listings/:id/auction', requirePerm('listings.edit'), (req, res) => {
+  app.delete('/api/admin/listings/:id/auction', requirePerm('auctions.cancel'), (req, res) => {
     const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (!l.isAuction || !l.auction) return res.status(409).json({ error: 'الإعلان ليس في مزاد.', code: 'CONFLICT' });

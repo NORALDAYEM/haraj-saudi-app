@@ -29,7 +29,7 @@ test('registry is consistent: defaults valid, one group each, known permissions,
   const groups = new Set(GROUPS.map((g) => g.id));
   for (const d of DEFS) {
     assert.equal(validate(d, d.default).error, undefined, `${d.key} default`);
-    assert.ok(groups.has(d.group) && d.label && d.perms.every((p) => PERMISSIONS[p]), d.key);
+    assert.ok(groups.has(d.group) && d.label && d.perms.every((p) => PERMISSIONS[p] || p === '#owner'), d.key);
     if (['int', 'number'].includes(d.type)) assert.ok(d.min < d.max, d.key);
   }
   assert.equal(new Set(DEFS.map((d) => d.key)).size, DEFS.length);

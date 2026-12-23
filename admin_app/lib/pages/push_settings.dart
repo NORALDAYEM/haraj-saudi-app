@@ -118,7 +118,7 @@ class _PushFormState extends State<_PushForm> {
                 onChanged: (v) => setState(() => _testCategory = v ?? _testCategory),
               ),
               const SizedBox(height: 10),
-              ActionButton(label: 'إرسال إشعار تجريبي', icon: Icons.send_rounded, onPressed: s['server'] == true ? _test : null),
+              ActionButton(label: 'إرسال إشعار تجريبي', icon: Icons.send_rounded, onPressed: s['server'] == true && widget.session.can('push.test') ? _test : null),
               const SizedBox(height: 6),
               const Text('احفظ التعديلات أولاً. ولتجربته والتطبيق مغلق: أغلق التطبيق في ذلك الجوال ثم أرسل.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
             ]),

@@ -38,7 +38,7 @@ const { app } = require('../server');
     const sent = await call('POST', '/api/auth/otp/send', { phone });
     return (await call('POST', '/api/auth/otp/verify', { phone, code: sent.data.devCode, name })).data;
   };
-  const owner = (await call('POST', '/api/admin/login', { username: 'owner', password: 'Fixture!pass1' })).data.token;
+  const owner = (await call('POST', '/api/admin/login', { username: 'owner', password: 'Fixture!pass1', deviceId: 'fixture-device-0001', deviceName: 'تطبيق أندرويد' })).data.token;
   if (!owner) throw new Error('owner login failed');
 
   // بيانات تجريبية: مستخدمون، إعلانات، وظائف، دعم، بلاغات، تعليقات، ملفات، إشعارات منبثقة.
@@ -90,6 +90,7 @@ const { app } = require('../server');
     '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles', '/api/admin/control/content/countries',
     '/api/admin/sounds', '/api/admin/notifications/options', '/api/admin/accounts/options',
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
+    '/api/admin/devices', '/api/public/admin-app',
   ];
   const fixtures = {};
   for (const p of paths) {
@@ -102,9 +103,9 @@ const { app } = require('../server');
     const r = await call('GET', `/api/admin/support/${ticket.id}`, undefined, owner);
     if (r.status === 200) fixtures['/api/admin/support/:id'] = r.data;
   }
-  const u = users[0] && users[0].user;
-  if (u) {
-    const r = await call('GET', `/api/admin/users/${u.id}/profile`, undefined, owner);
+  const uid = users[0] && users[0].userId;
+  if (uid) {
+    const r = await call('GET', `/api/admin/users/${uid}/profile`, undefined, owner);
     if (r.status === 200) fixtures['/api/admin/users/:id/profile'] = r.data;
   }
   fs.mkdirSync(path.dirname(out), { recursive: true });

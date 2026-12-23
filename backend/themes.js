@@ -121,7 +121,7 @@ function registerThemeRoutes(app, { store, saveStore, adminApi, events }) {
     return t;
   };
 
-  app.get('/api/admin/themes', perm, (req, res) => res.json(view()));
+  app.get('/api/admin/themes', requirePerm('themes.manage', 'themes.default', 'themes.delete'), (req, res) => res.json(view()));
   app.post('/api/admin/themes', perm, (req, res) => {
     if (list().length >= 40) return res.status(409).json({ error: 'الحد الأقصى 40 ثيماً. احذف ثيماً لا تحتاجه.', code: 'LIMIT' });
     const r = sanitize(req.body || {}, { id: `t${crypto.randomBytes(5).toString('hex')}`, name: '', tagline: '', builtin: false, enabled: true, light: {}, dark: {}, style: {}, season: null });
@@ -147,7 +147,7 @@ function registerThemeRoutes(app, { store, saveStore, adminApi, events }) {
     Object.assign(t, r.value);
     done(req, res, 'theme.update', { id: t.id, name: t.name, fields: Object.keys(req.body || {}) });
   });
-  app.post('/api/admin/themes/:id/default', perm, (req, res) => {
+  app.post('/api/admin/themes/:id/default', requirePerm('themes.default'), (req, res) => {
     const t = find(req, res);
     if (!t) return;
     t.enabled = true;
@@ -162,7 +162,7 @@ function registerThemeRoutes(app, { store, saveStore, adminApi, events }) {
     Object.assign(t, clone(b));
     done(req, res, 'theme.reset', { id: t.id });
   });
-  app.delete('/api/admin/themes/:id', perm, (req, res) => {
+  app.delete('/api/admin/themes/:id', requirePerm('themes.delete'), (req, res) => {
     const t = find(req, res);
     if (!t) return;
     if (t.builtin) return res.status(409).json({ error: 'الثيمات الجاهزة لا تُحذف، ويمكنك إخفاؤها.', code: 'CONFLICT' });

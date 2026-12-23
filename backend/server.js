@@ -352,8 +352,8 @@ registerMessageRoutes(app, { store, saveStore, adminApi });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 registerSharePages(app, { store, control });
 registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
-const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys });
-const adminWeb = registerAdminWeb(app, { repo: adminV3.repo });
+const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys, control });
+const adminWeb = registerAdminWeb(app, { repo: adminV3.repo, open: adminApi.guard.webOpen });
 // تغيير رقم جوال مستخدم من الإدارة (حساس: صلاحية خاصة وتأكيد كلمة المرور). المعرّف لا يتغير.
 app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdit'), adminApi.requireReauth, (req, res) => {
   const user = own(store.users, String(req.params.userId || '').slice(0, 64));
@@ -624,7 +624,7 @@ app.get('/api/config', requireAppKey, (req, res) => {
 // المعاينة الحقيقية في الإدارة: الإعدادات نفسها التي تصل للتطبيق، وإعلانات منشورة كما يراها الزائر.
 app.get(
   '/api/admin/preview',
-  adminApi.requirePerm('appearance.edit', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit'),
+  adminApi.requirePerm('appearance.edit', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit', 'tiles.edit', 'fields.edit'),
   (req, res) => res.json({ ...publicConfig(), listings: marketplace.guestListings(12) }),
 );
 

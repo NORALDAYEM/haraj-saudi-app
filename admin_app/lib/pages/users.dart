@@ -303,7 +303,7 @@ class _UserSheetState extends State<UserSheet> {
                 if (banned) Pill('محظور: ${u['bannedReason'] ?? ''}', color: AdminColors.danger),
               ],
             ),
-            if (s.can('users.edit') || s.can('users.phoneEdit')) ...[
+            if (s.canAny(const ['users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phoneEdit'])) ...[
               const SizedBox(height: 10),
               FilledButton.icon(
                 onPressed: () async {
@@ -343,7 +343,7 @@ class _UserSheetState extends State<UserSheet> {
                 label: Text(u['moderator'] is Map ? 'تعديل صلاحيات المشرف' : 'ترقية لمشرف (يدخل بنفس حسابه)'),
               ),
             ],
-            if (s.can('users.ban')) ...[
+            if (s.can(banned ? 'users.unban' : 'users.ban')) ...[
               const SizedBox(height: 14),
               ActionButton(
                 label: banned ? 'فك الحظر' : 'حظر المستخدم',
@@ -853,6 +853,12 @@ class NameRequestsPage extends StatelessWidget {
 
 
 /// تعديل كل بيانات المستخدم: الاسم، الجنس، الدولة، المدينة، النبذة، الصور، العمل، الخصوصية، ورقم الجوال.
+const _audience = {'everyone': 'الجميع', 'followers': 'المتابعون والأصدقاء', 'friends': 'الأصدقاء فقط', 'nobody': 'لا أحد'};
+const _privacyFields = {
+  'follow': 'من يتابعه', 'friend': 'من يرسل له طلب صداقة', 'message': 'من يراسله مباشرة', 'poke': 'من ينكزه', //
+  'details': 'من يرى بيانات ملفه', 'followers': 'من يرى متابعيه', 'following': 'من يرى من يتابعهم', 'stats': 'من يرى عدد مبيعاته', //
+};
+
 class UserEditPage extends StatefulWidget {
   final AdminSession session;
   final String userId;
@@ -874,6 +880,7 @@ class _UserEditPageState extends State<UserEditPage> {
   String _avatar = '';
   String _cover = '';
   bool _hideOnline = false;
+  Map<String, dynamic> _privacy = const {};
   final _phone = TextEditingController();
 
   TextEditingController _t(String k) => _c.putIfAbsent(k, () => TextEditingController());
@@ -914,6 +921,7 @@ class _UserEditPageState extends State<UserEditPage> {
         _avatar = '${u['avatarUrl'] ?? ''}';
         _cover = '${u['coverUrl'] ?? ''}';
         _hideOnline = u['hideOnline'] == true;
+        _privacy = asMap(d['privacy']);
         _phone.text = '${u['phone'] ?? ''}';
         _saved = _body();
         for (final c in _c.values) {
@@ -937,6 +945,7 @@ class _UserEditPageState extends State<UserEditPage> {
         'avatarUrl': _avatar,
         'coverUrl': _cover,
         'hideOnline': _hideOnline,
+        if (_privacy.isNotEmpty) 'privacy': _privacy,
         'details': {for (final k in const ['occupation', 'workplace', 'specialty', 'region', 'district']) k: _t(k).text.trim(), 'city': _t('city').text.trim()},
       };
 
@@ -991,6 +1000,8 @@ class _UserEditPageState extends State<UserEditPage> {
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
               children: [
                 if (_canEdit) ...[
+                  if (!widget.session.can('users.edit')) const Text('تستطيع تعديل الأقسام الظاهرة فقط حسب صلاحياتك.', style: TextStyle(color: AdminColors.muted)),
+                  if (widget.session.can('users.edit'))
                   SectionCard(title: 'البيانات الأساسية', icon: Icons.person_rounded, children: [
                     TextField(controller: _t('name'), maxLength: 40, decoration: const InputDecoration(labelText: 'الاسم (يُعتمد مباشرة)')),
                     const Text('الجنس', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -1013,8 +1024,12 @@ class _UserEditPageState extends State<UserEditPage> {
                       onChanged: (v) => setState(() => _country = v ?? 'SA'),
                     ),
                     const SizedBox(height: 10),
+                  ]),
+                  if (widget.session.can('users.bio'))
+                  SectionCard(title: 'النبذة', icon: Icons.notes_rounded, children: [
                     TextField(controller: _t('bio'), maxLength: 300, maxLines: 3, decoration: const InputDecoration(labelText: 'النبذة')),
                   ]),
+                  if (widget.session.can('users.bio'))
                   SectionCard(title: 'العنوان', icon: Icons.location_on_rounded, children: [
                     TextField(controller: _t('region'), decoration: const InputDecoration(labelText: 'المنطقة')),
                     const SizedBox(height: 8),
@@ -1022,6 +1037,7 @@ class _UserEditPageState extends State<UserEditPage> {
                     const SizedBox(height: 8),
                     TextField(controller: _t('district'), decoration: const InputDecoration(labelText: 'الحي')),
                   ]),
+                  if (widget.session.can('users.bio'))
                   SectionCard(title: 'العمل والتعليم', icon: Icons.work_rounded, children: [
                     TextField(controller: _t('occupation'), decoration: const InputDecoration(labelText: 'المهنة')),
                     const SizedBox(height: 8),
@@ -1029,11 +1045,29 @@ class _UserEditPageState extends State<UserEditPage> {
                     const SizedBox(height: 8),
                     TextField(controller: _t('specialty'), decoration: const InputDecoration(labelText: 'التخصص')),
                   ]),
+                  if (widget.session.can('users.photos'))
                   SectionCard(title: 'الصور', icon: Icons.image_rounded, children: [
                     MediaField(session: widget.session, label: 'الصورة الشخصية', square: true, value: _avatar, onChanged: (v) => setState(() => _avatar = v)),
                     MediaField(session: widget.session, label: 'صورة الغلاف', value: _cover, onChanged: (v) => setState(() => _cover = v)),
                   ]),
+                  if (widget.session.can('users.privacy'))
                   SectionCard(title: 'الخصوصية', icon: Icons.lock_rounded, children: [
+                    for (final e in _privacyFields.entries)
+                      if (_privacy.containsKey(e.key)) ...[
+                        DropdownButtonFormField<String>(
+                          initialValue: _audience.containsKey('${_privacy[e.key]}') ? '${_privacy[e.key]}' : null,
+                          isExpanded: true,
+                          decoration: InputDecoration(labelText: e.value),
+                          items: [
+                            for (final a in _audience.entries)
+                              if (!const ['follow', 'friend'].contains(e.key) || const ['everyone', 'nobody'].contains(a.key)) DropdownMenuItem(value: a.key, child: Text(a.value)),
+                          ],
+                          onChanged: (v) => setState(() => _privacy = {..._privacy, e.key: v}),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    if (_privacy['readReceipts'] is bool)
+                      SwitchListTile(contentPadding: EdgeInsets.zero, value: _privacy['readReceipts'] == true, onChanged: (v) => setState(() => _privacy = {..._privacy, 'readReceipts': v}), title: const Text('علامات قراءة الرسائل')),
                     SwitchListTile(contentPadding: EdgeInsets.zero, value: _hideOnline, onChanged: (v) => setState(() => _hideOnline = v), title: const Text('إخفاء حالة «متصل الآن»')),
                   ]),
                 ],

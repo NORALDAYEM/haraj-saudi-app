@@ -634,7 +634,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.popup == null ? 'إشعار منبثق جديد' : 'تعديل الإشعار المنبثق'),
-        actions: [if (widget.popup != null) IconButton(tooltip: 'حذف الإشعار', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger))],
+        actions: [if (widget.popup != null && widget.session.can('popups.delete')) IconButton(tooltip: 'حذف الإشعار', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger))],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(54),
           child: SizedBox(

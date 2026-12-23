@@ -322,6 +322,8 @@ jobs:
 
       # يُبنى من جذر المستودع (lib/admin_main.dart) لتعرض المعاينة واجهات تطبيق المستخدمين نفسها.
       - name: Create Android project for the admin app
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
         run: |
           if [ ! -d "android" ]; then
             flutter create --org sa.haraj --project-name haraj_saudi_app --platforms=android,web .
@@ -335,7 +337,17 @@ jobs:
           if perm not in s:
               s = s.replace("<application", f"    {perm}\n    <application", 1)
           assert 'android:label="haraj_saudi_app"' in s
-          s = s.replace('android:label="haraj_saudi_app"', 'android:label="حراج الإدارة"')
+          # الاسم من «هوية تطبيق الإدارة»، وإن تعذر الخادم فالاسم المعتاد.
+          import html, json, os, urllib.request
+          name = ""
+          try:
+              url = os.environ.get("BACKEND_URL", "").rstrip("/") + "/api/public/admin-app"
+              name = " ".join(str(json.load(urllib.request.urlopen(url, timeout=60)).get("installName") or "").split())[:30]
+          except Exception as e:
+              print("admin name: keeping default:", e)
+          # الموارد تبدأ بـ@ و? فلا يُقبل اسم يبدأ بهما.
+          label = html.escape(name.lstrip("@?").replace("\\", ""), quote=True) or "حراج الإدارة"
+          s = s.replace('android:label="haraj_saudi_app"', 'android:label="' + label + '"')
           open(path, "w", encoding="utf-8").write(s)
           # معرّف تطبيق الإدارة نفسه، فيثبت التحديث فوق النسخة الموجودة.
           g = "android/app/build.gradle.kts"

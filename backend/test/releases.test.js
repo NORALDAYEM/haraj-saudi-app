@@ -146,3 +146,29 @@ test('share pages: editable invitation, one automatic download per phone, missin
   set({ 'share.autoDownload': false });
   assert.doesNotMatch((await req('GET', '/l/LX', undefined, undefined, ANDROID)).data, /http-equiv="refresh"/);
 });
+
+test('GitHub API limit: the public releases page gives the same list, and a release without its file is skipped', async () => {
+  const saved = releases.net.fetch;
+  const list = store.releases.list;
+  const section = (n) => `<section id="r"><a href="/NORALDAYEM/haraj-saudi-app/releases/tag/v1.0.0-demo.${n}">x</a><relative-time datetime="2026-12-0${n - 200}T10:00:00Z">`;
+  store.releases.list = [];
+  let page = 200;
+  releases.net.fetch = async (url, opts = {}) => {
+    if (url.startsWith('https://api.github.com/')) return { ok: false, status: 403 };
+    if (opts.method === 'HEAD') return { status: url === apk(203) ? 404 : 302 };
+    return { ok: page === 200, status: page, text: async () => `<section>${section(203)}${section(202)}${section(201)}` };
+  };
+  try {
+    page = 500;
+    await assert.rejects(releases.refresh(), /403.*500/);
+    assert.equal(releases.list().length, 0);
+    page = 200;
+    await releases.refresh();
+    assert.deepEqual(releases.list().map((r) => [r.build, r.publishedAt]), [[202, '2026-12-02T10:00:00Z'], [201, '2026-12-01T10:00:00Z']]);
+    set({ 'share.androidUrl': '' });
+    assert.equal((await req('GET', '/download', undefined, undefined, ANDROID)).headers.get('location'), apk(202));
+  } finally {
+    releases.net.fetch = saved;
+    store.releases.list = list;
+  }
+});

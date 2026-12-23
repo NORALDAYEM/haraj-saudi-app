@@ -413,7 +413,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
     };
     const adminView = () => ({ ok: true, config: config(), defaults: CATEGORIES.map(({ id, tone, color }) => ({ id, tone, color })), tones: toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), status: status() });
 
-    app.get('/api/admin/push', requirePerm('push.manage'), (req, res) => res.json(adminView()));
+    app.get('/api/admin/push', requirePerm('push.manage', 'push.test'), (req, res) => res.json(adminView()));
     app.put('/api/admin/push', requirePerm('push.manage'), (req, res) => {
       const error = setConfig(req.body || {});
       if (error) return res.status(400).json({ error, code: 'INVALID_INPUT' });
@@ -423,7 +423,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
     });
 
     // إشعار تجريبي حقيقي لمستخدم واحد، ونتيجته الفعلية من Firebase.
-    app.post('/api/admin/push/test', requirePerm('push.manage'), async (req, res) => {
+    app.post('/api/admin/push/test', requirePerm('push.test'), async (req, res) => {
       const userId = String((req.body || {}).userId || '');
       const category = String((req.body || {}).category || 'general');
       if (!own(store.users, userId)) return res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });

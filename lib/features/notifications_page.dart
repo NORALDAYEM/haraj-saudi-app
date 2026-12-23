@@ -160,7 +160,7 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard, N
       ),
       body: Column(children: [
         if (!notifyAllowed) Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 0), child: NotifyBlockedNote(onEnable: enableNotify)),
-        Expanded(child: st.liveMode ? RefreshIndicator(onRefresh: _load, child: body) : body),
+        Expanded(child: st.liveMode ? AppRefresh(onRefresh: _load, child: body) : body),
       ]),
     );
   }

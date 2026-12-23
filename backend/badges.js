@@ -139,7 +139,7 @@ function registerBadgeRoutes(app, deps) {
     holders: Object.keys(store.users).filter((uid) => badgesOf(uid, { includeHidden: true }).some((x) => x.id === d.id)).length,
   });
 
-  app.get('/api/admin/badges', requirePerm('badges.manage', 'badges.grant'), (req, res) => {
+  app.get('/api/admin/badges', requirePerm('badges.manage', 'badges.grant', 'badges.delete'), (req, res) => {
     res.json({
       ok: true,
       badges: Object.values(b.defs).sort((a, c) => (a.order || 0) - (c.order || 0)).map(defView),
@@ -209,7 +209,7 @@ function registerBadgeRoutes(app, deps) {
     res.json({ ok: true, badge: defView(next) });
   });
 
-  app.delete('/api/admin/badges/:id', requirePerm('badges.manage'), (req, res) => {
+  app.delete('/api/admin/badges/:id', requirePerm('badges.delete'), (req, res) => {
     const id = str(req.params.id, 40);
     if (!own(b.defs, id)) return res.status(404).json({ error: 'Badge not found.', code: 'NOT_FOUND' });
     if (b.defs[id].kind === 'staff' && req.admin.role !== 'owner') return forbidden(res, 'شارات فريق العمل يديرها المالك فقط.');

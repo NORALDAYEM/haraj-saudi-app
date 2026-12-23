@@ -819,6 +819,13 @@
   "file": "lib/features/business/business_pages.dart"
  },
  {
+  "id": "98e18769ee5c",
+  "text": "أخفى صاحب الحساب هذه القائمة",
+  "kind": "success",
+  "group": "الملف الشخصي والمتابعة",
+  "file": "lib/features/user_profile_page.dart"
+ },
+ {
   "id": "0094982198c4",
   "text": "أرفق صورة واضحة للهوية أو الجواز",
   "kind": "error",
@@ -999,6 +1006,13 @@
   "kind": "error",
   "group": "عام",
   "file": "lib/features/update_prompt.dart"
+ },
+ {
+  "id": "f286f2fdcd5e",
+  "text": "تم الحفظ",
+  "kind": "success",
+  "group": "عام",
+  "file": "lib/features/privacy_page.dart"
  },
  {
   "id": "c6dea8f7257f",

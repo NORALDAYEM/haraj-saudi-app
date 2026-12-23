@@ -119,7 +119,7 @@ class _SoundsPageState extends State<SoundsPage> {
                     subtitle: Text((t['usedBy'] as List? ?? const []).isEmpty ? 'غير مستخدمة بعد' : (t['usedBy'] as List).join('، ')),
                     trailing: PopupMenuButton<String>(
                       tooltip: 'خيارات',
-                      enabled: !_busy,
+                      enabled: !_busy && widget.session.can('sounds.tones'),
                       onSelected: (v) => v == 'rename' ? _rename(t) : _delete(t),
                       itemBuilder: (_) => const [
                         PopupMenuItem(value: 'rename', child: Text('تغيير الاسم')),

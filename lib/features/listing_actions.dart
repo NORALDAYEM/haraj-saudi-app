@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import '../core/ui_text.dart';
 
 import '../main.dart';
+import 'auction_live.dart';
 import 'custom_content.dart';
+import 'feature_days.dart';
 import 'promote.dart';
 import 'report_sheet.dart' show showReportSheet;
 import 'share_qr.dart' show shareListing;
@@ -52,7 +54,8 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
   final owner = _isOwner(st, item);
   final canHide = st.hasModPermission('listings.manage');
   final canFeature = st.hasModPermission('listings.feature');
-  final canEdit = st.hasModPermission('listings.edit');
+  final canEdit = st.hasModPermission('listings.edit') || st.hasModPermission('listings.price');
+  final canCancelAuction = st.hasModPermission('auctions.cancel');
   final canDelete = st.hasModPermission('listings.delete');
   final shown = st.control.visibleIds('listing.ownerActions');
   // الرفع والتمييز يختفيان هنا أيضاً إن أخفتهما الإدارة، والحذف يبقى متاحاً دائماً في أحد المكانين.
@@ -72,7 +75,7 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
       row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
       // كل إعلان في أي قسم: تمييز ورفع لأعلى بالعملات الذهبية.
       if (coinAction('feature', 'listing.featureAction'))
-        row(Icons.workspace_premium_rounded, '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold),
+        row(Icons.workspace_premium_rounded, featureByDays ? (item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان') : '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold),
       if (coinAction('bump', 'listing.bumpAction'))
         row(Icons.keyboard_double_arrow_up_rounded, 'رفع لأعلى القائمة (${st.bumpCostCoins} عملة)', 'bump', color: p.gold),
       if (!item.isAuction && !item.isRental && st.enableAuctions) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
@@ -80,10 +83,10 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
       row(paused ? Icons.visibility_rounded : Icons.visibility_off_rounded, paused ? 'إظهار الإعلان' : 'إخفاء الإعلان', 'pause'),
       if (!inDetails || !shown.contains('delete')) row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
       const PopupMenuDivider(),
-    ] else if (canHide || canFeature || canEdit || canDelete) ...[
+    ] else if (canHide || canFeature || canEdit || canDelete || canCancelAuction) ...[
       if (canEdit) row(Icons.edit_note_rounded, 'تعديل (إشراف)', 'modEdit'),
-      if (canFeature) row(Icons.workspace_premium_rounded, item.isFeatured ? 'إلغاء التمييز' : 'تمييز 7 أيام', item.isFeatured ? 'modUnfeature' : 'modFeature', color: p.gold),
-      if (canEdit && cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'modCancelAuction'),
+      if (canFeature) row(Icons.workspace_premium_rounded, item.isFeatured ? 'إلغاء التمييز' : 'تمييز (إشراف)', item.isFeatured ? 'modUnfeature' : 'modFeature', color: p.gold),
+      if (canCancelAuction && cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'modCancelAuction'),
       if (canHide) row(Icons.visibility_off_rounded, 'إخفاء (إشراف)', 'modHide', color: p.danger),
       if (canDelete) row(Icons.delete_forever_rounded, 'حذف (إشراف)', 'modDelete', color: p.danger),
       const PopupMenuDivider(),
@@ -118,16 +121,9 @@ Future<void> runListingAction(BuildContext context, HarajState st, ListingItem i
     case 'edit':
       await _editSheet(context, item, (changes) => st.editMyListing(item, changes), onChanged);
     case 'feature':
-      if (await confirmCoinPurchase(
-        context,
-        st,
-        title: item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان',
-        description: 'يظهر إعلانك في أول القائمة بإطار ذهبي مميز لمدة ${st.featuredDurationDays} أيام${item.isFeatured ? ' إضافية' : ''}، فيصل لمشترين أكثر.',
-        cost: st.featuredAdCostCoins,
-        confirmLabel: 'ميّز إعلاني',
-      )) {
-        await run(() => st.featureMyListing(item), 'تم تمييز الإعلان ⭐');
-      }
+      final body = await confirmFeature(context, st,
+          extend: item.isFeatured, base: st.featuredAdCostCoins, span: st.featuredDurationDays, benefit: uiText('يظهر إعلانك في أول القائمة بإطار ذهبي مميز، فيصل لمشترين أكثر.')!);
+      if (body != null) await run(() => st.featureMyListing(item, body), 'تم تمييز الإعلان ⭐');
     case 'bump':
       if (await confirmCoinPurchase(
         context,
@@ -153,7 +149,9 @@ Future<void> runListingAction(BuildContext context, HarajState st, ListingItem i
         await run(() => st.deleteMyListing(item), 'حُذف الإعلان');
       }
     case 'modFeature':
-      await run(() => st.moderateListing(item, {'featuredDays': 7}), 'تم تمييز الإعلان');
+      final days = await showUiaSheet<int>(context,
+          builder: (_) => FeatureDaysSheet(st: st, title: 'تمييز (إشراف)', benefit: 'بلا خصم من رصيد صاحب الإعلان.', initial: 7));
+      if (days != null) await run(() => st.moderateListing(item, {'featuredDays': days}), 'تم تمييز الإعلان');
     case 'modUnfeature':
       await run(() => st.moderateListing(item, {'featuredDays': 0}), 'أُلغي التمييز');
     case 'modEdit':
@@ -315,6 +313,8 @@ class _AuctionSheetState extends State<_AuctionSheet> {
   late final _start = TextEditingController(text: widget.item.priceSar.toStringAsFixed(0));
   final _inc = TextEditingController(text: '50');
   final _buyNow = TextEditingController();
+  final _hoursText = TextEditingController();
+  bool _hide = setting('auction.hideBiddersDefault', false);
   final _durations =
       auctionDurations();
   late int _hours = _durations.containsKey(24) ? 24 : _durations.keys.last;
@@ -324,6 +324,7 @@ class _AuctionSheetState extends State<_AuctionSheet> {
     _start.dispose();
     _inc.dispose();
     _buyNow.dispose();
+    _hoursText.dispose();
     super.dispose();
   }
 
@@ -335,7 +336,10 @@ class _AuctionSheetState extends State<_AuctionSheet> {
     if (start == null || start <= 0 || inc == null || inc <= 0) return 'اكتب سعر البداية وأقل زيادة بأرقام صحيحة';
     if (_buyNow.text.trim().isNotEmpty && buyNow == null) return 'اكتب سعر الشراء الفوري بأرقام صحيحة';
     if (buyNow != null && buyNow <= start) return 'سعر الشراء الفوري يجب أن يكون أعلى من سعر البداية';
-    await widget.st.startListingAuction(widget.item, hours: _hours, minIncrement: inc, startPrice: start, buyNowPrice: buyNow);
+    final (typed, problem) = AuctionHoursField.read(_hoursText);
+    if (problem != null) return problem;
+    await widget.st.startListingAuction(widget.item,
+        hours: typed ?? _hours, minIncrement: inc, startPrice: start, buyNowPrice: buyNow, hideBidders: sellerControlsBidders ? _hide : null);
     widget.onStarted?.call();
     return null;
   }
@@ -357,6 +361,7 @@ class _AuctionSheetState extends State<_AuctionSheet> {
           value: '$_hours',
           onChanged: (v) => setState(() => _hours = int.parse(v)),
         ),
+        if (setting('auction.freeHours', false)) ...[const SizedBox(height: 12), AuctionHoursField(_hoursText)],
         const SizedBox(height: 16),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: money(_start, 'سعر البداية')),
@@ -365,6 +370,7 @@ class _AuctionSheetState extends State<_AuctionSheet> {
         ]),
         const SizedBox(height: 12),
         money(_buyNow, 'سعر الشراء الفوري (اختياري)', 'من يزايد بهذا السعر يفوز فوراً'),
+        if (sellerControlsBidders) HideBiddersSwitch(value: _hide, onChanged: (v) => setState(() => _hide = v)),
         const SizedBox(height: 16),
         SheetSubmit(label: 'ابدأ المزاد', icon: Icons.gavel_rounded, onSubmit: _submit),
       ],

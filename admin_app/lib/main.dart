@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
+import 'brand.dart';
 import 'control_kit.dart';
 import 'nav.dart';
+import 'pages/admin_app.dart' show AdminLogo;
 import 'pages/control_center.dart' show ControlCenterPage;
 import 'pages/storage.dart' show uploadMyAvatar;
 import 'sections.dart';
@@ -20,10 +23,12 @@ final String kDefaultBackendUrl = kIsWeb ? Uri.base.origin : const String.fromEn
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AdminTheme.load();
+  await AdminBrand.restore();
   final session = AdminSession(defaultBaseUrl: kDefaultBackendUrl);
   await session.restore();
   // إيقاظ السيرفر المجاني مبكراً بالخلفية: يكون جاهزاً عند أول طلب.
   unawaited(session.api.warmUp());
+  unawaited(AdminBrand.refresh(session.api));
   runApp(HarajAdminApp(session: session));
 }
 
@@ -81,10 +86,14 @@ class HarajAdminApp extends StatelessWidget {
   Widget build(BuildContext context) {
     AdminSession.reauthPrompt = _askAdminPassword;
     // التطبيق يُبنى مرة واحدة؛ تغيّر الجلسة يبدّل الصفحة الرئيسية فقط، وتغيّر الثيم يعيد التلوين فقط.
-    return MaterialApp(
+    return IdleGuard(
+      session: session,
+      child: ValueListenableBuilder<AdminBrand>(
+      valueListenable: AdminBrand.current,
+      builder: (context, brand, _) => MaterialApp(
         navigatorKey: adminNavigatorKey,
         debugShowCheckedModeBanner: false,
-        title: 'حراج — الإدارة',
+        title: brand.title,
         locale: const Locale('ar', 'SA'),
         supportedLocales: const [Locale('ar', 'SA'), Locale('en', 'US')],
         localizationsDelegates: const [
@@ -115,8 +124,82 @@ class HarajAdminApp extends StatelessWidget {
           listenable: session,
           builder: (context, _) => session.isLoggedIn ? AdminShell(session: session) : AdminLoginPage(session: session),
         ),
+      ),
+      ),
     );
   }
+}
+
+/// يخرج المسؤول بعد مدة بلا لمس أو كتابة (adminApp.idleMinutes)، ويشمل ذلك وقت بقاء التطبيق في الخلفية.
+class IdleGuard extends StatefulWidget {
+  final AdminSession session;
+  final Widget child;
+  const IdleGuard({super.key, required this.session, required this.child});
+
+  @override
+  State<IdleGuard> createState() => _IdleGuardState();
+}
+
+class _IdleGuardState extends State<IdleGuard> with WidgetsBindingObserver {
+  Timer? _timer;
+  DateTime _last = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_key);
+    AdminBrand.current.addListener(_arm);
+    widget.session.addListener(_touch);
+    _arm();
+  }
+
+  bool _key(KeyEvent _) {
+    _touch();
+    return false;
+  }
+
+  void _touch() {
+    _last = DateTime.now();
+    if (_timer == null) _arm();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    _timer = null;
+    final minutes = AdminBrand.current.value.idleMinutes;
+    if (minutes <= 0 || !widget.session.isLoggedIn) return;
+    final left = Duration(minutes: minutes) - DateTime.now().difference(_last);
+    if (left <= Duration.zero) {
+      adminNavigatorKey.currentState?.popUntil((r) => r.isFirst);
+      unawaited(widget.session.logout());
+      return;
+    }
+    _timer = Timer(left, _arm);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _arm();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_key);
+    AdminBrand.current.removeListener(_arm);
+    widget.session.removeListener(_touch);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _touch(),
+        onPointerSignal: (_) => _touch(),
+        child: widget.child,
+      );
 }
 
 // ─────────────────────────────── الدخول ───────────────────────────────
@@ -275,7 +358,9 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<AdminBrand>(valueListenable: AdminBrand.current, builder: _page);
+
+  Widget _page(BuildContext context, AdminBrand brand, Widget? _) {
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -312,24 +397,12 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                             ),
                           ],
                         ),
-                        // أيقونة تطبيق الإدارة الرسمية.
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(26),
-                          child: Image.asset(
-                            // التطبيق المنشور يُبنى من جذر المستودع، وهذه الحزمة جزء منه.
-                            'packages/haraj_admin/assets/icon/admin_icon.png',
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stack) => const Icon(
-                                Icons.admin_panel_settings_rounded,
-                                color: Colors.white,
-                                size: 44),
-                          ),
-                        ),
+                        child: AdminLogo(url: widget.session.staffPortal ? '' : brand.logoUrl),
                       ),
                       ),
                     ),
                     const SizedBox(height: 18),
-                    Text(widget.session.staffPortal ? 'دخول المشرفين' : 'حراج — الإدارة',
+                    Text(widget.session.staffPortal ? 'دخول المشرفين' : brand.title,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                             fontSize: 28, fontWeight: FontWeight.w800, color: AdminColors.ink)),
@@ -337,9 +410,13 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                     Text(
                         widget.session.staffPortal
                             ? 'للمشرفين فقط بصلاحيات الإشراف. الإدارة العليا تدخل من تطبيق الإدارة.'
-                            : 'لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات',
+                            : brand.subtitle,
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: AdminColors.muted)),
+                    if (brand.note.isNotEmpty && !widget.session.staffPortal) ...[
+                      const SizedBox(height: 10),
+                      Text(brand.note, textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.gold, fontWeight: FontWeight.w700)),
+                    ],
                     const SizedBox(height: 26),
                     Card(
                       child: Padding(
@@ -439,7 +516,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                     Text(
                       _setup
                           ? 'أول تشغيل: أنشئ حساب المالك. يمكنك تغيير كلمة المرور لاحقاً من «حسابي».'
-                          : 'الدخول محمي: يُقفل الحساب مؤقتاً بعد 5 محاولات خاطئة.',
+                          : 'الدخول محمي: يُقفل الحساب مؤقتاً بعد عدة محاولات خاطئة.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AdminColors.muted, fontSize: 12),
                     ),

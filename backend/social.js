@@ -3,6 +3,7 @@
 // الملفات الشخصية العامة، المتابعة، ورفع الصور (الصورة الشخصية، الغلاف، صور الإعلانات).
 
 const { own } = require('./safe');
+const { createPrivacy } = require('./privacy');
 const crypto = require('crypto');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 const express = require('express');
@@ -204,6 +205,7 @@ function registerSocialRoutes(app, deps) {
     return Object.values(store.listings || {}).filter((l) => l.userId === uid && l.status === 'sold').length;
   }
 
+  const privacy = createPrivacy({ store, control });
   // من يرى رقم الجوال: nobody | everyone | followers | contacts (من تحادثهم).
   const PHONE_VIS = ['nobody', 'everyone', 'followers', 'contacts'];
   function canSeePhone(u, viewerId) {
@@ -265,20 +267,26 @@ function registerSocialRoutes(app, deps) {
   function profileView(uid, viewerId) {
     const u = own(store.users, uid);
     if (!u || u.banned) return null;
+    const can = privacy.can(uid, viewerId);
+    const me = viewerId === uid;
     return {
       id: uid,
       name: u.name || 'مستخدم حراج',
       avatarUrl: u.avatarUrl || '',
       coverUrl: u.coverUrl || '',
       bio: u.bio || '',
-      city: u.city || '',
+      city: can.details ? u.city || '' : '',
       verified: isVerified(uid),
       phoneVerified: true,
-      joinedAt: u.createdAt || null,
+      joinedAt: can.details ? u.createdAt || null : null,
+      // ما يستطيعه الزائر حسب خصوصية صاحب الملف، وإعداداته كاملة لصاحبها فقط.
+      can,
+      privacy: me ? privacy.of(uid) : undefined,
+      privacyLocked: me ? !control.get('privacy.userControl') : undefined,
       followers: followersOf(uid).length,
       following: followingOf(uid).length,
       listings: activeListings(uid),
-      sold: soldListings(uid),
+      sold: can.stats ? soldListings(uid) : 0,
       isMe: viewerId === uid,
       isFollowing: Boolean(viewerId && followingOf(viewerId).includes(uid)),
       friends: friendsOf(uid).length,
@@ -292,14 +300,14 @@ function registerSocialRoutes(app, deps) {
       // رقم المعرّف (ID) ولونه حسب نوع الحساب.
       pid: ids ? ids.idView(uid) : null,
       // علامة الذكر أو الأنثى حسب اختيار المستخدم.
-      gender: u.gender === 'male' || u.gender === 'female' ? u.gender : '',
+      gender: can.details && (u.gender === 'male' || u.gender === 'female') ? u.gender : '',
       phoneVisibility: viewerId === uid ? u.phoneVisibility || 'nobody' : undefined,
       online: isOnline(u),
       country: String(u.country || 'SA').toUpperCase(),
       hideOnline: viewerId === uid ? Boolean(u.hideOnline) : undefined,
       pendingName: viewerId === uid && u.nameRequest && u.nameRequest.status === 'pending' ? u.nameRequest.name : undefined,
       phone: canSeePhone(u, viewerId) ? u.phone : undefined,
-      details: detailsView(u, viewerId === uid),
+      details: can.details ? detailsView(u, me) : undefined,
       cvId: publicCvId(uid),
     };
   }
@@ -309,7 +317,7 @@ function registerSocialRoutes(app, deps) {
     return Boolean(u && !u.hideOnline && u.lastSeenAt && Date.now() - Date.parse(u.lastSeenAt) <= control.get('presence.onlineSec') * 1000);
   }
 
-  function miniView(uid) {
+  function miniView(uid, viewerId = null) {
     const u = own(store.users, uid);
     if (!u || u.banned) return null;
     const t = badges ? badges.profileTier(uid) : {};
@@ -323,7 +331,7 @@ function registerSocialRoutes(app, deps) {
       staffTitle: t.staffTitle || '',
       cosmetics: extras ? extras.cosmeticsOf(uid) : {},
       pid: ids ? ids.idView(uid) : null,
-      gender: u.gender === 'male' || u.gender === 'female' ? u.gender : '',
+      gender: (u.gender === 'male' || u.gender === 'female') && privacy.allows(uid, 'details', viewerId) ? u.gender : '',
       online: isOnline(u),
     };
   }
@@ -337,6 +345,11 @@ function registerSocialRoutes(app, deps) {
   app.patch('/api/me/profile', requireAppKey, requireUser, (req, res) => {
     const u = store.users[req.user.userId];
     const body = req.body || {};
+    if (body.privacy !== undefined) {
+      if (!control.get('privacy.userControl')) return res.status(403).json({ error: 'إعدادات الخصوصية تديرها الإدارة حالياً.', code: 'FEATURE_DISABLED' });
+      const error = privacy.set(u, body.privacy);
+      if (error) return res.status(400).json({ error, code: 'INVALID_INPUT' });
+    }
     if (body.gender !== undefined) {
       if (!['male', 'female', ''].includes(body.gender)) {
         return res.status(400).json({ error: 'Invalid gender.', code: 'INVALID_INPUT' });
@@ -407,7 +420,7 @@ function registerSocialRoutes(app, deps) {
     const ids = [...new Set([...real, ...following, ...followers])].filter((id) => !hidden.has(id));
     const friends = ids
       .map((id) => {
-        const v = miniView(id);
+        const v = miniView(id, me);
         if (!v) return null;
         return {
           ...v,
@@ -445,6 +458,7 @@ function registerSocialRoutes(app, deps) {
       makeFriends(me, target);
       notify({ title: 'تم قبول طلب الصداقة', body: `${meName} قبل طلب صداقتك`, audience: target, kind: 'friend', ref: me, iconUrl: store.users[me].avatarUrl });
     } else if (status === 'none') {
+      if (!privacy.allows(target, 'friend', me)) return res.status(403).json({ error: 'هذا المستخدم أغلق طلبات الصداقة.', code: 'PRIVACY' });
       const outgoing = Object.values(store.friendRequests).filter((r) => r.from === me).length;
       if (outgoing >= 100) return res.status(429).json({ error: 'Too many pending requests.', code: 'LIMIT' });
       const id = 'F' + crypto.randomBytes(8).toString('hex');
@@ -473,7 +487,7 @@ function registerSocialRoutes(app, deps) {
       .filter((r) => !hidden.has(r.from) && !hidden.has(r.to))
       .sort((a, b) => String(b.at).localeCompare(String(a.at)));
     const pack = (r, uid) => {
-      const v = miniView(uid);
+      const v = miniView(uid, me);
       return v ? { id: r.id, at: r.at, user: v } : null;
     };
     res.json({
@@ -515,6 +529,7 @@ function registerSocialRoutes(app, deps) {
     res.json({ ok: true, profile: p });
   });
 
+  const viewerIdOf = (req) => (optionalUser(req) || {}).userId || null;
   const visibleTo = (req) => {
     const viewer = optionalUser(req);
     const hidden = hiddenFor(store, viewer ? viewer.userId : null);
@@ -526,7 +541,8 @@ function registerSocialRoutes(app, deps) {
     if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const ok = visibleTo(req);
     if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
-    res.json({ ok: true, users: followersOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
+    if (!privacy.allows(uid, 'followers', viewerIdOf(req))) return res.status(403).json({ error: 'هذا المستخدم أخفى قائمة متابعيه.', code: 'PRIVACY' });
+    res.json({ ok: true, users: followersOf(uid).filter(ok).map((id) => miniView(id, viewerIdOf(req))).filter(Boolean).slice(0, 500) });
   });
 
   app.get('/api/users/:id/following', requireAppKey, (req, res) => {
@@ -534,7 +550,8 @@ function registerSocialRoutes(app, deps) {
     if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const ok = visibleTo(req);
     if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
-    res.json({ ok: true, users: followingOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
+    if (!privacy.allows(uid, 'following', viewerIdOf(req))) return res.status(403).json({ error: 'هذا المستخدم أخفى قائمة من يتابعهم.', code: 'PRIVACY' });
+    res.json({ ok: true, users: followingOf(uid).filter(ok).map((id) => miniView(id, viewerIdOf(req))).filter(Boolean).slice(0, 500) });
   });
 
   // ─────────────────────────── النكز ───────────────────────────
@@ -549,6 +566,7 @@ function registerSocialRoutes(app, deps) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
+    if (!privacy.allows(target, 'poke', me)) return res.status(403).json({ error: 'هذا المستخدم لا يستقبل النكز منك.', code: 'PRIVACY' });
     const key = `${me}>${target}`;
     const last = pokes.get(key) || 0;
     const cooldown = control.get('social.pokeCooldownMin') * 60 * 1000;
@@ -575,6 +593,7 @@ function registerSocialRoutes(app, deps) {
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const list = followingOf(me);
     if (!list.includes(target)) {
+      if (!privacy.allows(target, 'follow', me)) return res.status(403).json({ error: 'هذا المستخدم أغلق المتابعة.', code: 'PRIVACY' });
       if (list.length >= control.get('social.maxFollowing')) return res.status(429).json({ error: 'Following limit reached.', code: 'LIMIT' });
       store.follows[me] = [...list, target];
       const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
@@ -774,7 +793,7 @@ function registerSocialRoutes(app, deps) {
       if (String(img.owner || '').startsWith('kyc:')) {
         const ownerId = String(img.owner).slice(4);
         const viewer = optionalUser(req);
-        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.review') && !adminWithPerm(req, 'partners.manage')) {
+        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.documents') && !adminWithPerm(req, 'partners.documents')) {
           return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
         }
         res.set('Cache-Control', 'private, no-store');

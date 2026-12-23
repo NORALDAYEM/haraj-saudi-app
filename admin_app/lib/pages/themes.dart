@@ -27,6 +27,8 @@ class _ThemesPageState extends State<ThemesPage> {
     if (ok) _key.currentState?.reload();
   }
 
+  bool _can(String p) => widget.session.can(p);
+
   Future<void> _edit(Map<String, dynamic> d, Map<String, dynamic> theme) async {
     final saved = await Navigator.push<bool>(
       context,
@@ -62,7 +64,7 @@ class _ThemesPageState extends State<ThemesPage> {
         builder: (context, d, reload) {
           final themes = asMapList(d['themes']);
           return ListView(padding: const EdgeInsets.all(14), children: [
-            FilledButton.icon(
+            if (_can('themes.manage')) FilledButton.icon(
               onPressed: () => _edit(d, {'name': '', 'tagline': '', 'enabled': true, 'light': {'primary': '#065F46'}, 'dark': {}, 'style': {}, 'season': null}),
               icon: const Icon(Icons.add_rounded),
               label: const Text('ثيم جديد'),
@@ -86,7 +88,7 @@ class _ThemesPageState extends State<ThemesPage> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _edit(d, t),
+        onTap: _can('themes.manage') ? () => _edit(d, t) : null,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -109,27 +111,27 @@ class _ThemesPageState extends State<ThemesPage> {
             ]),
             const SizedBox(height: 4),
             Row(children: [
-              IconButton(tooltip: 'أعلى', onPressed: i == 0 || _moving ? null : () => _move(themes, i, -1), icon: const Icon(Icons.arrow_upward_rounded)),
-              IconButton(tooltip: 'أسفل', onPressed: i == themes.length - 1 || _moving ? null : () => _move(themes, i, 1), icon: const Icon(Icons.arrow_downward_rounded)),
+              IconButton(tooltip: 'أعلى', onPressed: i == 0 || _moving || !_can('themes.manage') ? null : () => _move(themes, i, -1), icon: const Icon(Icons.arrow_upward_rounded)),
+              IconButton(tooltip: 'أسفل', onPressed: i == themes.length - 1 || _moving || !_can('themes.manage') ? null : () => _move(themes, i, 1), icon: const Icon(Icons.arrow_downward_rounded)),
               const Spacer(),
               PopupMenuButton<VoidCallback>(
                 tooltip: 'خيارات',
                 onSelected: (run) => run(),
                 itemBuilder: (_) => [
-                  if (!isDefault)
+                  if (!isDefault && _can('themes.default'))
                     PopupMenuItem(
                       value: () => _run(() => widget.session.api.post('/api/admin/themes/${t['id']}/default'), 'أصبح «${t['name']}» الثيم الافتراضي'),
                       child: const Text('جعله الافتراضي'),
                     ),
-                  if (!isDefault)
+                  if (!isDefault && _can('themes.manage'))
                     PopupMenuItem(
                       value: () => _run(() => widget.session.api.put('/api/admin/themes/${t['id']}', {'enabled': t['enabled'] != true}), t['enabled'] == true ? 'أُخفي الثيم' : 'ظهر الثيم للمستخدمين'),
                       child: Text(t['enabled'] == true ? 'إخفاء' : 'إظهار'),
                     ),
-                  PopupMenuItem(value: () => _edit(d, {...t, 'id': null, 'name': 'نسخة من ${t['name']}', 'season': null, 'enabled': true}), child: const Text('نسخ كثيم جديد')),
-                  if (t['builtin'] == true)
+                  if (_can('themes.manage')) PopupMenuItem(value: () => _edit(d, {...t, 'id': null, 'name': 'نسخة من ${t['name']}', 'season': null, 'enabled': true}), child: const Text('نسخ كثيم جديد')),
+                  if (t['builtin'] == true && _can('themes.manage'))
                     PopupMenuItem(value: () => _reset(t), child: const Text('إرجاع لأصله'))
-                  else if (!isDefault)
+                  else if (t['builtin'] != true && !isDefault && _can('themes.delete'))
                     PopupMenuItem(value: () => _delete(t), child: const Text('حذف', style: TextStyle(color: AdminColors.danger))),
                 ],
               ),

@@ -296,7 +296,7 @@ class _BadgeEditorState extends State<_BadgeEditor> {
           title: Text(_isNew ? 'شارة جديدة' : canManage ? 'تعديل ${nameCtrl.text}' : 'منح «${nameCtrl.text}»'),
           bottom: canManage && canGrant ? const TabBar(tabs: [Tab(text: 'الإعدادات'), Tab(text: 'منح وسحب')]) : null,
           actions: [
-            if (!_isNew && canManage)
+            if (!_isNew && canManage && widget.session.can('badges.delete'))
               IconButton(tooltip: 'حذف الشارة', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger)),
           ],
         ),

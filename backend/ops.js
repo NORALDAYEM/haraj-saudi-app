@@ -384,7 +384,7 @@ function registerOpsRoutes(app, deps) {
     res.json({ ok: true, ticket: ticketView(t, false) });
   });
 
-  app.get('/api/admin/support', requirePerm('support.chat', 'support.view'), (req, res) => {
+  app.get('/api/admin/support', requirePerm('support.chat', 'support.view', 'support.close'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     let list = Object.values(store.support);
     if (status === 'mine') list = list.filter((t) => t.agent === req.admin.username && t.status !== 'closed');
@@ -447,7 +447,7 @@ function registerOpsRoutes(app, deps) {
     return t;
   }
 
-  app.get('/api/admin/support/:id', requirePerm('support.chat', 'support.view'), (req, res) => {
+  app.get('/api/admin/support/:id', requirePerm('support.chat', 'support.view', 'support.close'), (req, res) => {
     const t = supportTicket(req, res);
     if (!t) return;
     if (t.agent === req.admin.username && t.unreadAgent) {
@@ -495,7 +495,7 @@ function registerOpsRoutes(app, deps) {
     res.status(201).json({ ok: true, ticket: ticketView(t, req.admin) });
   });
 
-  app.post('/api/admin/support/:id/close', requirePerm('support.chat'), (req, res) => {
+  app.post('/api/admin/support/:id/close', requirePerm('support.close'), (req, res) => {
     const t = supportTicket(req, res);
     if (!t) return;
     t.status = 'closed';
