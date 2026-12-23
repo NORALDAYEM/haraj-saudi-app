@@ -85,6 +85,19 @@ class _Response extends StreamView<List<int>> implements HttpClientResponse {
   dynamic noSuchMethod(Invocation i) => null;
 }
 
+/// قنوات الصوت لا وجود لها في الاختبار، فتجيب بلا شيء بدل خطأ يغطي على المشكلات الحقيقية.
+void mockPlugins() {
+  final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  for (final n in ['xyz.luan/audioplayers', 'xyz.luan/audioplayers.global', 'com.llfbandit.record/messages']) {
+    m.setMockMethodCallHandler(MethodChannel(n), (call) async {
+      final id = (call.arguments as Map?)?['playerId'];
+      if (call.method == 'create') m.setMockMethodCallHandler(MethodChannel('$n/events/$id'), (_) async => null);
+      return null;
+    });
+  }
+  m.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
+}
+
 Future<void> loadUiFonts() async {
   Future<void> family(String name, List<String> files) async {
     final loader = FontLoader(name);
@@ -113,7 +126,7 @@ Future<List<String>> checkScreen(
 }) async {
   final issues = <String>{};
   final old = FlutterError.onError;
-  FlutterError.onError = (d) => issues.add('خطأ: ${d.exceptionAsString().split('\n').first}');
+  FlutterError.onError = (d) => d.exception is MissingPluginException ? null : issues.add('خطأ: ${d.exceptionAsString().split('\n').first} ${_where(d)}');
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(c.width, height);
   st.typography = TypographySpec(family: c.font, headingFamily: c.font);
@@ -139,7 +152,11 @@ Future<List<String>> checkScreen(
   ));
   await settle(tester);
   if (act != null) {
-    await act(tester);
+    try {
+      await act(tester);
+    } catch (e) {
+      issues.add('تعذرت الخطوة: ${e.toString().split('\n').first}');
+    }
     await settle(tester);
   }
   issues.addAll(_inspect(tester));
@@ -160,6 +177,10 @@ Future<List<String>> checkScreen(
   tester.view.reset();
   return [for (final i in issues) '$name [$c] $i'];
 }
+
+/// موضع الخطأ في كود التطبيق (من شجرة الودجات) لتسهيل إصلاحه.
+String _where(FlutterErrorDetails d) =>
+    RegExp(r'lib/[\w/]+\.dart:\d+').firstMatch(d.toDiagnosticsNode(style: DiagnosticsTreeStyle.error).toStringDeep())?.group(0) ?? '';
 
 /// يعطي الطلبات والصور وقتاً حقيقياً، ثم يقدّم الحركات (المؤقتات الدورية تمنع pumpAndSettle).
 Future<void> settle(WidgetTester tester) async {
@@ -185,6 +206,8 @@ List<String> _inspect(WidgetTester tester) {
       out.add('مقصوص $label ${r.textSize} في ${r.size}');
     }
     var inButton = false;
+    // تسمية الحقل ارتفاع سطرها 1 من Flutter نفسه وتبقى في سطر واحد.
+    final inField = e.findAncestorWidgetOfExactType<InputDecorator>() != null;
     e.visitAncestorElements((a) {
       if (a.widget is ButtonStyleButton || a.widget is RawChip) inButton = true;
       return !inButton && a.widget is! Scaffold;
@@ -201,8 +224,9 @@ List<String> _inspect(WidgetTester tester) {
     });
     size ??= r.text.style?.fontSize;
     lh ??= r.text.style?.height;
-    if (size != null && size! < 10.99) out.add('حجم ${size!.toStringAsFixed(1)} $label');
-    if (lh != null && lh! < 1.2 && _arabic.hasMatch(text)) out.add('ارتفاع سطر $lh $label');
+    // الحرف داخل الصورة الرمزية والشارة رمز لا نص يُقرأ.
+    if (size != null && size! < 10.99 && text.trim().length > 2) out.add('حجم ${size!.toStringAsFixed(1)} $label');
+    if (!inField && lh != null && lh! < 1.2 && _arabic.hasMatch(text)) out.add('ارتفاع سطر $lh $label');
     final rect = MatrixUtils.transformRect(r.getTransformTo(null), Offset.zero & r.textSize).deflate(1.5);
     for (final o in seen) {
       final x = rect.intersect(o.$1);
