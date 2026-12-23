@@ -8,6 +8,7 @@ import 'jobs/cv_pages.dart' show CvLibraryPage;
 import 'jobs_page.dart' show JobDetailPage;
 import 'kyc_page.dart';
 import 'notification_settings_page.dart';
+import 'notify_access_widgets.dart';
 import 'requests_pages.dart' show PurchaseRequestsPage, ShippingRequestsPage;
 import 'shared/uib_widgets.dart';
 import 'support_page.dart';
@@ -41,7 +42,7 @@ class NotificationsPage extends StatefulWidget {
   State<NotificationsPage> createState() => _NotificationsPageState();
 }
 
-class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
+class _NotificationsPageState extends State<NotificationsPage> with BusyGuard, NotifyAccessWatcher<NotificationsPage> {
   bool _loading = true;
   String? _error;
 
@@ -153,7 +154,10 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
             ),
         ],
       ),
-      body: st.liveMode ? RefreshIndicator(onRefresh: _load, child: body) : body,
+      body: Column(children: [
+        if (!notifyAllowed) Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 0), child: NotifyBlockedNote(onEnable: enableNotify)),
+        Expanded(child: st.liveMode ? RefreshIndicator(onRefresh: _load, child: body) : body),
+      ]),
     );
   }
 }

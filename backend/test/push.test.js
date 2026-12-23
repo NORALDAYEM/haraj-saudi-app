@@ -130,6 +130,27 @@ test('push settings and the real test message need push.manage', async () => {
   assert.equal((await call('POST', '/api/admin/push/test', { userId: b.userId }, m)).status, 502);
 });
 
+test('a phone with blocked notifications is reported, and a user can test only his own phone', async () => {
+  const { testDelay } = require('../push');
+  const [b, other] = [await user(20), await user(21)];
+  assert.equal((await call('POST', '/api/me/push/test', {})).status, 401);
+  assert.equal((await call('POST', '/api/me/push/test', {}, b.token)).data.code, 'NO_DEVICE');
+  const o = await owner();
+  await call('POST', '/api/me/push/device', { token: token(20), allowed: false }, b.token);
+  await register(other, 21);
+  assert.equal((await call('POST', '/api/admin/push/test', { userId: b.userId }, o)).data.code, 'PUSH_BLOCKED');
+  assert.ok((await call('GET', '/api/admin/push', undefined, o)).data.status.blocked >= 1);
+  await call('POST', '/api/me/push/device', { token: token(20), allowed: true }, b.token);
+  assert.equal((await call('POST', '/api/admin/push/test', { userId: b.userId }, o)).status, 200);
+  await call('PUT', '/api/me/push', { muted: ['account'] }, b.token);
+  sent.length = 0;
+  testDelay.ms = 5;
+  assert.equal((await call('POST', '/api/me/push/test', {}, b.token)).status, 200);
+  assert.equal((await call('POST', '/api/me/push/test', {}, b.token)).status, 429);
+  await settle();
+  assert.deepEqual(sent.map((m) => m.token), [token(20)]);
+});
+
 test('popup with the phone tray option is pushed once, on time, and only by who may broadcast', async () => {
   const b = await user(8);
   await register(b, 8);

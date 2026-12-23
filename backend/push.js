@@ -78,6 +78,7 @@ function checkAndroidConfig(raw) {
 
 // يُستبدل في الاختبارات.
 const transport = { fetch: (...a) => fetch(...a) };
+const testDelay = { ms: 10000 };
 
 function createPush({ store, saveStore, keys, events }) {
   const iso = () => new Date().toISOString();
@@ -224,25 +225,26 @@ function createPush({ store, saveStore, keys, events }) {
   }
 
   /** الأجهزة المستحقة: audience معرّف مستخدم أو all أو دالة تختار المستخدمين. */
-  function targets(audience, catId) {
+  function targets(audience, catId, ignoreMuted = false) {
     const { devices, prefs } = ensure();
     return Object.entries(devices).filter(([, d]) => {
       const u = own(store.users, d.userId);
       if (!u || u.banned) return false;
       if (typeof audience === 'function' ? !audience(u) : audience !== 'all' && audience !== d.userId) return false;
-      return !(map(own(prefs, d.userId)).muted || []).includes(catId);
+      return ignoreMuted || !(map(own(prefs, d.userId)).muted || []).includes(catId);
     });
   }
 
-  async function deliver(n, audience, { force = false } = {}) {
+  async function deliver(n, audience, { force = false, ignoreMuted = false } = {}) {
     const cfg = config();
     const catId = categoryOf(n);
-    const out = { devices: 0, sent: 0, failed: 0, error: '' };
+    const out = { devices: 0, blocked: 0, sent: 0, failed: 0, error: '' };
     const sa = account();
     if (!sa) return { ...out, error: 'NOT_CONFIGURED' };
     if (!force && (!cfg.enabled || !cfg.categories.find((c) => c.id === catId).enabled)) return { ...out, error: 'DISABLED' };
-    const list = targets(audience, catId);
+    const list = targets(audience, catId, ignoreMuted);
     out.devices = list.length;
+    out.blocked = list.filter(([, d]) => d.allowed === false).length;
     let next = 0;
     let removed = false;
     const worker = async () => {
@@ -313,9 +315,11 @@ function createPush({ store, saveStore, keys, events }) {
       }
       const { devices } = ensure();
       const old = own(devices, token);
-      const same = old && old.userId === req.user.userId && JSON.stringify(old.channels) === JSON.stringify(channels);
+      // allowed: هل سمح صاحب الجوال بالإشعارات (النسخ الأقدم لا ترسله).
+      const allowed = typeof b.allowed === 'boolean' ? b.allowed : undefined;
+      const same = old && old.userId === req.user.userId && old.allowed === allowed && JSON.stringify(old.channels) === JSON.stringify(channels);
       if (!same || Date.now() - Date.parse(old.at) > DAY * 1000) {
-        devices[token] = { userId: req.user.userId, channels, at: iso() };
+        devices[token] = { userId: req.user.userId, channels, at: iso(), ...(allowed === undefined ? {} : { allowed }) };
         // أحدث 5 أجهزة لكل حساب.
         const all = Object.entries(devices).filter(([, d]) => d.userId === req.user.userId).sort((x, y) => String(y[1].at).localeCompare(String(x[1].at)));
         for (const [t] of all.slice(5)) delete devices[t];
@@ -333,6 +337,21 @@ function createPush({ store, saveStore, keys, events }) {
         saveStore(store);
       }
       res.json({ ok: true });
+    });
+
+    // إشعار تجريبي من المستخدم لنفسه، بعد ثوانٍ يغلق فيها التطبيق.
+    const lastTest = new Map();
+    app.post('/api/me/push/test', requireAppKey, requireUser, (req, res) => {
+      const userId = req.user.userId;
+      if (!publicConfig().active) return res.status(409).json({ error: 'إشعارات الجوال متوقفة حالياً من الإدارة.', code: 'PUSH_NOT_CONFIGURED' });
+      const mineDevices = Object.values(ensure().devices).filter((d) => d.userId === userId);
+      if (!mineDevices.length) return res.status(409).json({ error: 'لم يُسجَّل هذا الجوال بعد. أغلق التطبيق وافتحه ثم حاول.', code: 'NO_DEVICE' });
+      if (Date.now() - (lastTest.get(userId) || 0) < 30000) return res.status(429).json({ error: 'انتظر نصف دقيقة بين كل تجربة وأخرى.', code: 'PUSH_TEST_WAIT' });
+      if (lastTest.size > 1000) lastTest.clear();
+      lastTest.set(userId, Date.now());
+      const n = { id: `test${Date.now()}`, title: 'إشعار تجريبي من حراج', body: 'وصلك هذا الإشعار، فالتنبيهات تعمل على جوالك.', kind: 'admin', category: 'account' };
+      setTimeout(() => deliver(n, userId, { force: true, ignoreMuted: true }).catch((e) => console.warn('push test failed:', e && e.message)), testDelay.ms).unref();
+      res.json({ ok: true, seconds: Math.round(testDelay.ms / 1000) });
     });
 
     app.put('/api/me/push', requireAppKey, requireUser, (req, res) => {
@@ -366,6 +385,7 @@ function createPush({ store, saveStore, keys, events }) {
         sameProject: !sa || !android || sa.project_id === android.projectId,
         packageName: ANDROID_PACKAGE,
         devices: devices.length,
+        blocked: devices.filter((d) => d.allowed === false).length,
         users: new Set(devices.map((d) => d.userId)).size,
         sentToday: today.sent,
         failedToday: today.failed,
@@ -396,6 +416,7 @@ function createPush({ store, saveStore, keys, events }) {
       saveStore(store);
       if (!r.devices) return res.status(409).json({ error: 'لا يوجد جوال مسجل لهذا المستخدم، أو أنه أوقف هذا النوع. ليفتح النسخة الجديدة من التطبيق ويسجل دخوله ويسمح بالإشعارات.', code: 'NO_DEVICE' });
       if (!r.sent) return res.status(502).json({ error: `لم تقبل Firebase الإشعار: ${r.error}`, code: 'PUSH_FAILED' });
+      if (r.blocked === r.devices) return res.status(409).json({ error: 'وصل الإشعار إلى الجوال لكنه لن يظهر، لأن صاحبه لم يسمح بإشعارات التطبيق. ليفتح الجرس في التطبيق ويضغط «تفعيل الإشعارات».', code: 'PUSH_BLOCKED' });
       res.json({ ok: true, ...r });
     });
   }
@@ -403,4 +424,4 @@ function createPush({ store, saveStore, keys, events }) {
   return { register, send, deliver, dropUser, publicConfig, categoryOf };
 }
 
-module.exports = { createPush, checkServiceAccount, checkAndroidConfig, androidConfig, transport, CATEGORIES, ANDROID_PACKAGE };
+module.exports = { createPush, checkServiceAccount, checkAndroidConfig, androidConfig, transport, testDelay, CATEGORIES, ANDROID_PACKAGE };

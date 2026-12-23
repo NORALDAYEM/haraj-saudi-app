@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/core/push.dart';
+import 'package:haraj_saudi_app/features/notify_access_widgets.dart';
+import 'package:haraj_saudi_app/core/notify_access.dart';
 import 'package:haraj_saudi_app/features/chats_page.dart';
 import 'package:haraj_saudi_app/features/notification_settings_page.dart';
 import 'package:haraj_saudi_app/features/notifications_page.dart';
@@ -139,5 +143,54 @@ void main() {
       st.dispose();
     }
     expect(issues, isEmpty);
+  });
+
+  testWidgets('من لم يسمح بإشعارات الجوال: تنبيه ظاهر في الجرس والإعدادات، وتذكير لا يتكرر كل مرة', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var allowed = false;
+    NotifyAccess.probe = () async => allowed;
+    addTearDown(() => NotifyAccess.probe = null);
+    HarajState state() => HarajState()
+      ..paypalBackendUrl = 'https://server.test'
+      ..isLoggedIn = true
+      ..phoneVerified = true
+      ..verifiedUserId = 'u1'
+      ..sessionToken = 'test-session';
+    FakeServer.routes['/api/me/push'] = {'ok': true, 'active': true, 'categories': categories, 'prefs': {'muted': [], 'hideText': false}};
+    final issues = <String>[];
+    for (final c in uiCases) {
+      final st = state();
+      issues.addAll(await checkScreen(tester, st, c, 'push_blocked', () => NotificationsPage(st), act: (t) async {
+        expect(find.text('تفعيل الإشعارات'), findsOneWidget);
+      }));
+      issues.addAll(await checkScreen(tester, st, c, 'push_settings_blocked', () => NotificationSettingsPage(st), act: (t) async {
+        expect(find.text('تفعيل الإشعارات'), findsOneWidget);
+        expect(find.text('إرسال إشعار تجريبي'), findsNothing);
+      }));
+      st.dispose();
+    }
+    expect(issues, isEmpty);
+
+    late BuildContext ctx;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      ctx = c;
+      return const SizedBox();
+    })));
+    Future<void> remind() async {
+      unawaited(remindNotifyAccess(ctx));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await remind();
+    expect(find.text('فعّل إشعارات الجوال'), findsOneWidget);
+    await tester.tap(find.text('ليس الآن'));
+    await tester.pumpAndSettle();
+    await remind();
+    expect(find.text('فعّل إشعارات الجوال'), findsNothing, reason: 'لا يتكرر قبل المدة');
+    SharedPreferences.setMockInitialValues({});
+    allowed = true;
+    await remind();
+    expect(find.text('فعّل إشعارات الجوال'), findsNothing, reason: 'سمح بالإشعارات');
   });
 }

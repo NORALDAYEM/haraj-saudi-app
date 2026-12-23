@@ -61,6 +61,9 @@ class PushService {
   bool _syncing = false;
   String? _token;
   String _registered = '';
+
+  /// سبب عدم تسجيل هذا الجوال، يظهر للمستخدم في إعدادات الإشعارات. فارغ: لا مشكلة.
+  String problem = '';
   DateTime? _registeredAt;
   PushPrefs prefs = const PushPrefs();
   List<PushCategory> categories = const [];
@@ -71,6 +74,8 @@ class PushService {
   void Function(String kind, String ref)? onOpen;
   void Function()? onReceived;
   void Function()? _onTokenChanged;
+
+  bool get registered => _registered.isNotEmpty;
 
   /// الإشعارات تصل من Firebase، فلا يكررها التطبيق محلياً.
   bool get active => _serverActive && _registered.isNotEmpty;
@@ -92,6 +97,7 @@ class PushService {
       _firebase = true;
     } catch (e) {
       debugPrint('Push is not configured in this build: $e');
+      problem = 'هذه النسخة غير مربوطة بخدمة الإشعارات. ثبّت آخر إصدار.';
       return;
     }
     FirebaseMessaging.onMessage.listen(_onForeground);
@@ -131,20 +137,27 @@ class PushService {
     _syncing = true;
     try {
       final token = _token ??= await FirebaseMessaging.instance.getToken();
-      if (token == null) return;
+      if (token == null) {
+        problem = 'لم تعطِ خدمات Google رمزاً لهذا الجوال. تأكد من الإنترنت وتحديث خدمات Google Play.';
+        return;
+      }
+      // الخادم يعرف أن الجوال مسجل لكن إشعاراته مقفلة، فتراه الإدارة بدل «تم الإرسال».
+      final allowed = await LocalNotify.instance.allowed();
       final channels = {for (final c in categories) c.id: c.channelId};
-      final key = '$userId|$token|${channels.values.join(',')}';
+      final key = '$userId|$token|${channels.values.join(',')}|$allowed';
       final at = _registeredAt;
       if (key == _registered && at != null && DateTime.now().difference(at) < const Duration(hours: 6)) return;
       await LocalNotify.instance.createChannels(categories);
-      apply(await api.post('/api/me/push/device', {'token': token, 'channels': channels}));
+      apply(await api.post('/api/me/push/device', {'token': token, 'channels': channels, 'allowed': allowed}));
       _registered = key;
       _registeredAt = DateTime.now();
+      problem = '';
       // القنوات القديمة تُحذف بعد أن يعرف الخادم الجديدة، حتى لا يصل إشعار لقناة محذوفة.
       if (channels.isNotEmpty) await LocalNotify.instance.removeOldChannels(channels.values.toSet());
     } catch (e) {
       // يُعاد في المزامنة القادمة، ويبقى التنبيه المحلي حتى ينجح.
       debugPrint('Push registration failed: $e');
+      problem = e is ApiException ? friendlyError(e) : 'تعذر تسجيل الجوال في خدمة الإشعارات. تأكد من الإنترنت وتحديث خدمات Google Play.';
     } finally {
       _syncing = false;
     }
