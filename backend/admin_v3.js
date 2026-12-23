@@ -2,6 +2,7 @@
 // تطوير الإدارة (الإصدار 3): المخازن، الإشعارات المنبثقة، الخلفيات الحية (موسيقى/فيديو/تأثيرات)،
 // أذونات الجهاز، هوية التطبيق (الاسم والأيقونة)، تعديل بيانات المستخدمين، وبناء إصدار جديد من GitHub.
 
+const { registerSigningRoutes } = require('./signing');
 const { own } = require('./safe');
 const crypto = require('crypto');
 const express = require('express');
@@ -631,6 +632,7 @@ function registerAdminV3Routes(app, deps) {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'haraj-backend', Authorization: `Bearer ${keys().get('github.token')}`, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) },
       signal: AbortSignal.timeout(10000),
     });
+  registerSigningRoutes(app, { store, saveStore, requirePerm, requireReauth, audit, keys, gh });
   app.get('/api/admin/versions/builds', requirePerm('versions.manage', 'versions.build'), async (req, res) => {
     if (!keys().get('github.token')) return res.json({ ok: true, configured: false, runs: [] });
     try {

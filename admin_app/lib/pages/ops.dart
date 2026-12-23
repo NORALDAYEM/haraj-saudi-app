@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'signing_card.dart';
 
 // ─────────────────────────── صفحة المفاتيح (المالك فقط) ───────────────────────────
 
@@ -168,6 +169,10 @@ class _KeysPageState extends State<KeysPage> {
                               Expanded(child: Text(g['label'].toString(), style: const TextStyle(fontWeight: FontWeight.w800))),
                             ]),
                             for (final k in asMapList(g['keys'])) _keyField(k),
+                            if (g['id'] == 'build') ...[
+                              const Divider(height: 32),
+                              SigningCard(session: widget.session),
+                            ],
                             if (g['id'] == 'storage') ...[
                               const SizedBox(height: 12),
                               OutlinedButton.icon(
