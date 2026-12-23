@@ -73,7 +73,7 @@ class PackagesPage extends StatefulWidget {
 }
 
 class _PackagesPageState extends State<PackagesPage> {
-  static const _usd = 3.75; // سعر الصرف الثابت
+  double _usd = 3.75; // سعر الصرف من مركز التحكم
   final _loader = GlobalKey<LoaderState>();
   Map<String, dynamic> _saved = const {};
   List<_Pack>? _rows;
@@ -153,6 +153,7 @@ class _PackagesPageState extends State<PackagesPage> {
         // تحديث الصفحة لا يمحو تعديلاً لم يُحفظ.
         if (_rows == null || _count == 0) {
           _saved = asMap(d['packages']);
+          _usd = (d['sarPerUsd'] as num?)?.toDouble() ?? _usd;
           _fill();
         }
         return d;
@@ -163,7 +164,7 @@ class _PackagesPageState extends State<PackagesPage> {
         child: Column(children: [
           Expanded(
             child: ListView(padding: const EdgeInsets.all(14), children: [
-              const Text('الأسعار بالريال السعودي، وتُحصَّل بالدولار عبر PayPal بسعر صرف ثابت 3.75.', style: TextStyle(color: AdminColors.muted, height: 1.6)),
+              Text('الأسعار بالريال السعودي، وتُحصَّل بالدولار عبر PayPal بسعر صرف $_usd من مركز التحكم.', style: TextStyle(color: AdminColors.muted, height: 1.6)),
               const SizedBox(height: 10),
               for (final r in _rows!)
                 Padding(

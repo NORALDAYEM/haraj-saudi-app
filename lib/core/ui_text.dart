@@ -1,8 +1,10 @@
 /// بديل `material.dart` لملفات تطبيق المستخدم: يستبدل النصوص الثابتة بما كتبته الإدارة.
 ///
 /// استورد هذا الملف بدل `package:flutter/material.dart`، واكتب [Text] و[InputDecoration]
-/// و[IconButton] و[PopupMenuButton] و[Tooltip] و[Tab] كالمعتاد. النص المطابق حرفياً لمفتاح في
-/// `control.texts` يظهر ببديله، والباقي كما هو.
+/// و[IconButton] و[PopupMenuButton] و[Tooltip] و[Tab] كالمعتاد. النص المطابق لمفتاح في
+/// `control.texts` (حرفياً، أو لقالب جملة فيها قيمة متغيرة) يظهر ببديله، والباقي كما هو.
+///
+/// و[Text] يأخذ شكله (لونه وحجمه وإخفاءه) من `control.styles`، و[Icon] صورتها من الاستوديو.
 ///
 /// محتوى المستخدمين (عناوين الإعلانات، الأسماء، الرسائل، التعليقات...) يُعرض بـ [RawText]
 /// حتى لا يُستبدل إن صادف مطابقته لنص من التطبيق.
@@ -10,26 +12,26 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' as m;
-import 'package:flutter/material.dart' hide Text, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
+import 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
 
+import '../main.dart' show NetworkPhoto;
 import 'remote_control.dart';
 
-export 'package:flutter/material.dart' hide Text, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
+export 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
 
 /// نص لا يُستبدل أبداً (محتوى كتبه مستخدم).
 typedef RawText = m.Text;
 
 /// بديل النص [s] من الإدارة، أو هو نفسه.
-String? uiText(String? s) {
-  final texts = RemoteControl.current.texts;
-  return texts.isEmpty || s == null ? s : texts[s] ?? s;
-}
+String? uiText(String? s) => s == null ? s : applyTexts(RemoteControl.current.texts, s);
 
 /// يوضع فوق التطبيق: عند وصول نصوص جديدة يعيد بناء ما تحته، حتى الودجات الثابتة (`const`).
 class UiTextScope extends StatefulWidget {
   final Map<String, String> texts;
+  final Map<String, TextLook> looks;
+  final Map<String, String> icons;
   final Widget child;
-  const UiTextScope({super.key, required this.texts, required this.child});
+  const UiTextScope({super.key, required this.texts, this.looks = const {}, this.icons = const {}, required this.child});
 
   @override
   State<UiTextScope> createState() => _UiTextScopeState();
@@ -39,7 +41,7 @@ class _UiTextScopeState extends State<UiTextScope> {
   @override
   void didUpdateWidget(UiTextScope old) {
     super.didUpdateWidget(old);
-    if (_same(old.texts, widget.texts)) return;
+    if (_same(old.texts, widget.texts) && _same(old.looks, widget.looks) && _same(old.icons, widget.icons)) return;
     // [Text] يتحدث عبر InheritedWidget، أما الحقول والتلميحات فتقرأ النص داخل ودجات Flutter
     // نفسها، فنطلب إعادة بنائها مرة واحدة (يحدث هذا فقط عندما تغيّر الإدارة نصاً).
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -53,10 +55,10 @@ class _UiTextScopeState extends State<UiTextScope> {
   }
 
   @override
-  Widget build(BuildContext context) => _UiTextData(texts: widget.texts, child: widget.child);
+  Widget build(BuildContext context) => _UiTextData(texts: widget.texts, looks: widget.looks, child: widget.child);
 }
 
-bool _same(Map<String, String> a, Map<String, String> b) {
+bool _same(Map<String, Object> a, Map<String, Object> b) {
   if (identical(a, b)) return true;
   if (a.length != b.length) return false;
   for (final e in a.entries) {
@@ -67,10 +69,11 @@ bool _same(Map<String, String> a, Map<String, String> b) {
 
 class _UiTextData extends InheritedWidget {
   final Map<String, String> texts;
-  const _UiTextData({required this.texts, required super.child});
+  final Map<String, TextLook> looks;
+  const _UiTextData({required this.texts, required this.looks, required super.child});
 
   @override
-  bool updateShouldNotify(_UiTextData old) => !_same(old.texts, texts);
+  bool updateShouldNotify(_UiTextData old) => !_same(old.texts, texts) || !_same(old.looks, looks);
 }
 
 class Text extends StatelessWidget {
@@ -109,10 +112,21 @@ class Text extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // الاعتماد على النطاق يُسجَّل دائماً (قراءة واحدة رخيصة) حتى يصل أول نص جديد لاحقاً.
-    final texts =
-        context.dependOnInheritedWidgetOfExactType<_UiTextData>()?.texts ?? RemoteControl.current.texts;
+    final scope = context.dependOnInheritedWidgetOfExactType<_UiTextData>();
+    final texts = scope?.texts ?? RemoteControl.current.texts;
+    final look = lookOf(scope?.looks ?? RemoteControl.current.looks, data);
+    if (look != null && look.hidden) return const SizedBox.shrink();
+    var style = this.style;
+    if (look != null) {
+      final base = DefaultTextStyle.of(context).style.merge(style);
+      style = (style ?? const TextStyle()).copyWith(
+        color: look.color,
+        fontSize: look.scale == 1 ? null : (base.fontSize ?? 14) * look.scale,
+        fontWeight: look.bold == null ? null : (look.bold! ? FontWeight.w800 : FontWeight.w400),
+      );
+    }
     return m.Text(
-      texts.isEmpty ? data : texts[data] ?? data,
+      applyTexts(texts, data),
       style: style,
       strutStyle: strutStyle,
       textAlign: textAlign,
@@ -133,6 +147,23 @@ class Text extends StatelessWidget {
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties.add(StringProperty('data', data, showName: false));
+  }
+}
+
+/// رمز اختارت الإدارة له صورة من الاستوديو (أيقونات الأزرار) يظهر بها، والباقي كما هو.
+class Icon extends m.Icon {
+  const Icon(super.icon, {super.key, super.size, super.fill, super.weight, super.color, super.shadows, super.semanticLabel, super.textDirection});
+
+  /// معرّف الرمز (`g_` ثم رقمه) ← رابط صورته في المخزن.
+  static Map<String, String> custom = const {};
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = icon;
+    final url = custom.isEmpty || glyph == null ? null : custom['g_${glyph.codePoint.toRadixString(16)}'];
+    if (url == null) return super.build(context);
+    final side = size ?? IconTheme.of(context).size ?? 24;
+    return Semantics(label: semanticLabel, child: NetworkPhoto(url: url, width: side, height: side, fit: BoxFit.contain));
   }
 }
 

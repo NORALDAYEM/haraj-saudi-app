@@ -7,13 +7,18 @@ import '../control_kit.dart';
 import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'color_picker.dart' show hexToColor;
+import 'push_settings.dart' show ColorDot;
 
 // ─────────────────────────── نصوص التطبيق ───────────────────────────
 
 /// تعديل أي نص عربي ثابت في تطبيق المستخدمين، مع استعادة الأصلي.
 class AppTextsPage extends StatefulWidget {
   final AdminSession session;
-  const AppTextsPage({super.key, required this.session});
+
+  /// مجموعة تُعرض وحدها، مثل «الإشعارات»؛ وبدونها كل النصوص مع اختيار المجموعة.
+  final String? group;
+  const AppTextsPage({super.key, required this.session, this.group});
 
   @override
   State<AppTextsPage> createState() => _AppTextsPageState();
@@ -27,7 +32,7 @@ class _AppTextsPageState extends State<AppTextsPage> {
   List<String> _groups = const [];
   int _total = 0;
   int _offset = 0;
-  String _group = '';
+  late String _group = widget.group ?? '';
   bool _modifiedOnly = false;
   bool _loading = false;
   bool _busy = false;
@@ -36,6 +41,24 @@ class _AppTextsPageState extends State<AppTextsPage> {
 
   /// المسودة: معرّف النص ← (العنصر، القيمة الجديدة أو null للأصلي). تبقى عند تغيير الصفحة أو البحث.
   final Map<String, (Map<String, dynamic>, String?)> _draft = {};
+
+  /// مسودة الشكل: معرّف النص ← (العنصر، شكله الجديد أو null للأصلي).
+  final Map<String, (Map<String, dynamic>, Map<String, dynamic>?)> _looks = {};
+  int get _count => _draft.length + _looks.length;
+  void _clear() {
+    _draft.clear();
+    _looks.clear();
+  }
+
+  static Map<String, dynamic>? _savedLook(Map<String, dynamic> it) => it['style'] is Map ? Map<String, dynamic>.from(it['style'] as Map) : null;
+  Map<String, dynamic>? _look(Map<String, dynamic> it) => _looks.containsKey('${it['id']}') ? _looks['${it['id']}']!.$2 : _savedLook(it);
+  void _putLook(Map<String, dynamic> it, Map<String, dynamic>? look) => setState(() {
+        if (lookText(look) == lookText(_savedLook(it))) {
+          _looks.remove('${it['id']}');
+        } else {
+          _looks['${it['id']}'] = (it, look);
+        }
+      });
 
   @override
   void initState() {
@@ -98,8 +121,13 @@ class _AppTextsPageState extends State<AppTextsPage> {
     });
   }
 
+  /// القيم المتغيرة في النص، مثل {الاسم}: يملؤها التطبيق وقت العرض.
+  static List<String> _vars(Map<String, dynamic> it) => [for (final v in (it['vars'] as List? ?? const [])) '$v'];
+
   Future<void> _edit(Map<String, dynamic> it) async {
     final ctrl = TextEditingController(text: _current(it));
+    final vars = _vars(it);
+    var look = _look(it);
     final r = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -112,6 +140,24 @@ class _AppTextsPageState extends State<AppTextsPage> {
               SelectableText('${it['text']}'),
               const SizedBox(height: 12),
               TextField(controller: ctrl, autofocus: true, minLines: 1, maxLines: 6, maxLength: 1000, decoration: const InputDecoration(labelText: 'النص الجديد')),
+              if (vars.isNotEmpty) ...[
+                const Text('الكلمات بين القوسين {} قيم يضعها التطبيق، مثل الاسم والسعر. اضغط لإدراجها في موضع المؤشر:', style: TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final v in vars)
+                    ActionChip(
+                      label: Text('{$v}'),
+                      onPressed: () {
+                        final sel = ctrl.selection.isValid ? ctrl.selection : TextSelection.collapsed(offset: ctrl.text.length);
+                        ctrl.value = TextEditingValue(
+                          text: ctrl.text.replaceRange(sel.start, sel.end, '{$v}'),
+                          selection: TextSelection.collapsed(offset: sel.start + v.length + 2),
+                        );
+                      },
+                    ),
+                ]),
+              ],
+              if (it['app'] != false) _LookEditor(text: ctrl, look: look, onChanged: (v) => look = v),
             ]),
           ),
         ),
@@ -125,12 +171,17 @@ class _AppTextsPageState extends State<AppTextsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(milliseconds: 400), ctrl.dispose));
     if (r == null || !mounted) return;
     if (r.isEmpty) return showMsg(context, 'النص فارغ. لإعادة الأصلي استخدم زر الاستعادة.', error: true);
+    final unknown = RegExp(r'\{([^{}]*)\}').allMatches(r).map((m) => m.group(1)!).where((v) => !vars.contains(v)).firstOrNull;
+    if (vars.isNotEmpty && unknown != null) return showMsg(context, 'القيمة {$unknown} غير موجودة في هذا النص', error: true);
     _put(it, r);
+    if (it['app'] != false) _putLook(it, look);
   }
 
   Future<void> _save() async {
     if (_busy) return;
-    final rows = [for (final d in _draft.values) ChangeRow('${d.$1['group'] ?? 'نص'}', _saved(d.$1), d.$2 ?? '${d.$1['text']} (الأصلي)')];
+    final rows = [for (final d in _draft.values) ChangeRow('${d.$1['group'] ?? 'نص'}', _saved(d.$1), d.$2 ?? '${d.$1['text']} (الأصلي)'),
+      for (final d in _looks.values) ChangeRow('شكل: ${d.$1['text']}', lookText(_savedLook(d.$1)), lookText(d.$2)),
+    ];
     if (await showChangeSummary(context, rows, withNote: false) == null || !mounted) return;
     setState(() => _busy = true);
     var ok = true;
@@ -139,6 +190,12 @@ class _AppTextsPageState extends State<AppTextsPage> {
       ok = await runAction(context, widget.session, () => widget.session.api.put('/api/admin/control/texts', {'changes': part}));
       if (!ok) break;
       _draft.removeWhere((k, _) => part.containsKey(k));
+    }
+    for (final part in ok ? splitChanges({for (final e in _looks.entries) e.key: e.value.$2}) : const <Map<String, Object?>>[]) {
+      if (!mounted) return;
+      ok = await runAction(context, widget.session, () => widget.session.api.put('/api/admin/control/texts', {'styles': part}));
+      if (!ok) break;
+      _looks.removeWhere((k, _) => part.containsKey(k));
     }
     if (!mounted) return;
     setState(() => _busy = false);
@@ -150,8 +207,8 @@ class _AppTextsPageState extends State<AppTextsPage> {
   Widget build(BuildContext context) {
     final pages = (_total / _limit).ceil();
     return UnsavedScope(
-      count: _draft.length,
-      onDiscard: () => setState(_draft.clear),
+      count: _count,
+      onDiscard: () => setState(_clear),
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
@@ -167,6 +224,9 @@ class _AppTextsPageState extends State<AppTextsPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
           child: Row(children: [
+            if (widget.group != null)
+              const Expanded(child: Text('نص كل تنبيه يرسله التطبيق تلقائياً. الكلمات بين القوسين {} قيم متغيرة مثل الاسم.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5)))
+            else
             Expanded(
               child: DropdownButtonFormField<String>(
                 key: ValueKey('g-${_groups.length}'),
@@ -215,21 +275,24 @@ class _AppTextsPageState extends State<AppTextsPage> {
                       ]),
           ),
         ),
-        SaveBar(count: _draft.length, busy: _busy, onDiscard: () => setState(_draft.clear), onSave: _save),
+        SaveBar(count: _count, busy: _busy, onDiscard: () => setState(_clear), onSave: _save),
       ]),
     );
   }
 
   Widget _tile(Map<String, dynamic> it) {
-    final pending = _draft.containsKey('${it['id']}');
+    final look = _look(it);
+    final pending = _draft.containsKey('${it['id']}') || _looks.containsKey('${it['id']}');
     final cur = _current(it);
     final differs = cur != '${it['text']}';
+    final edited = differs || look != null;
     return Card(
       child: ListTile(
         onTap: () => _edit(it),
         title: Text(cur, maxLines: 3, overflow: TextOverflow.ellipsis),
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (differs) Text('الأصلي: ${it['text']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+          if (look != null) Text(lookText(look), style: const TextStyle(color: AdminColors.primary, fontSize: 12)),
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Wrap(spacing: 6, children: [
@@ -238,11 +301,94 @@ class _AppTextsPageState extends State<AppTextsPage> {
             ]),
           ),
         ]),
-        trailing: differs
-            ? IconButton(tooltip: 'استعادة النص الأصلي', icon: const Icon(Icons.settings_backup_restore_rounded), onPressed: () => _put(it, null))
+        trailing: edited
+            ? IconButton(
+                tooltip: 'استعادة النص الأصلي',
+                icon: const Icon(Icons.settings_backup_restore_rounded),
+                onPressed: () {
+                  _put(it, null);
+                  _putLook(it, null);
+                })
             : const Icon(Icons.edit_rounded, size: 20),
       ),
     );
+  }
+}
+
+/// لون النص وحجمه وسماكته وإخفاؤه، مع معاينة فورية.
+class _LookEditor extends StatefulWidget {
+  final TextEditingController text;
+  final Map<String, dynamic>? look;
+  final ValueChanged<Map<String, dynamic>?> onChanged;
+  const _LookEditor({required this.text, required this.look, required this.onChanged});
+
+  @override
+  State<_LookEditor> createState() => _LookEditorState();
+}
+
+class _LookEditorState extends State<_LookEditor> {
+  late final Map<String, dynamic> _v = {...?widget.look};
+
+  void _set(String key, Object? value) {
+    setState(() => value == null ? _v.remove(key) : _v[key] = value);
+    widget.onChanged(_v.isEmpty ? null : {..._v});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = (_v['scale'] as num?)?.toDouble() ?? 1;
+    final bold = _v['bold'] as bool?;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Divider(height: 28),
+      Row(children: [
+        const Expanded(child: Text('شكل هذا النص', style: TextStyle(fontWeight: FontWeight.w800))),
+        if (_v.isNotEmpty)
+          TextButton(
+            onPressed: () {
+              setState(_v.clear);
+              widget.onChanged(null);
+            },
+            child: const Text('الشكل الأصلي'),
+          ),
+      ]),
+      const SizedBox(height: 6),
+      ListenableBuilder(
+        listenable: widget.text,
+        builder: (_, __) => Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(border: Border.all(color: AdminColors.border), borderRadius: BorderRadius.circular(12)),
+          child: Text(
+            _v['hidden'] == true ? 'لن يظهر هذا النص في التطبيق' : widget.text.text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: _v['hidden'] == true ? 13 : 16 * scale,
+              color: _v['hidden'] == true ? AdminColors.muted : hexToColor('${_v['color'] ?? ''}'),
+              fontWeight: bold == null ? null : (bold ? FontWeight.w800 : FontWeight.w400),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Row(children: [
+        const Expanded(child: Text('اللون')),
+        ColorDot(color: '${_v['color'] ?? ''}', title: 'لون النص', allowEmpty: true, onChanged: (c) => _set('color', c.isEmpty ? null : c)),
+      ]),
+      Row(children: [
+        SizedBox(width: 92, child: Text('الحجم ${(scale * 100).round()}%')),
+        Expanded(child: Slider(min: 0.7, max: 1.6, divisions: 18, value: scale.clamp(0.7, 1.6), onChanged: (x) => _set('scale', (x - 1).abs() < 0.01 ? null : (x * 100).round() / 100))),
+      ]),
+      Wrap(spacing: 6, children: [
+        for (final (label, value) in const [('السماكة الأصلية', null), ('عريض', true), ('عادي', false)])
+          ChoiceChip(label: Text(label), selected: bold == value, onSelected: (_) => _set('bold', value)),
+      ]),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('إخفاء هذا النص'),
+        subtitle: const Text('يختفي في كل مكان يظهر فيه. لا تخفِ نص زر يحتاجه المستخدم.'),
+        value: _v['hidden'] == true,
+        onChanged: (x) => _set('hidden', x ? true : null),
+      ),
+    ]);
   }
 }
 
@@ -475,7 +621,7 @@ class _OrderPageState extends State<_OrderPage> {
             buildDefaultDragHandles: false,
             itemCount: items.length,
             onReorder: (a, b) => _change((l) => l.insert(b > a ? b - 1 : b, l.removeAt(a))),
-            footer: _opt
+            footer: _opt && !_lists!.any((l) => l['id'] == _id && l['fixed'] == true)
                 ? Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: OutlinedButton.icon(onPressed: items.length >= 40 ? null : () => _nameDialog(), icon: const Icon(Icons.add_rounded), label: const Text('إضافة اختيار')),

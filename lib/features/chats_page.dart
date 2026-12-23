@@ -452,7 +452,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       } else {
         final f = await picker.pickVideo(
           source: choice == 'record' ? ImageSource.camera : ImageSource.gallery,
-          maxDuration: const Duration(seconds: 60),
+          maxDuration: Duration(seconds: setting('chat.videoSec', 60)),
         );
         if (f == null || !await _confirmMediaCost('الفيديو', Icons.videocam_rounded)) return;
         final url = await widget.st.uploadVideo(await f.readAsBytes());
@@ -662,7 +662,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
             controller: textCtrl,
             minLines: 1,
             maxLines: 4,
-            maxLength: 1000,
+            maxLength: setting('chat.textMax', 1000),
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => _send(),
             decoration: InputDecoration(

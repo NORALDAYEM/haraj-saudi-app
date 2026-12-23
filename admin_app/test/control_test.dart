@@ -11,6 +11,7 @@ import 'package:haraj_admin/nav.dart';
 import 'package:haraj_admin/pages/control_center.dart';
 import 'package:haraj_admin/pages/control_content.dart';
 import 'package:haraj_admin/pages/admins.dart';
+import 'package:haraj_admin/pages/custom_content.dart';
 import 'package:haraj_admin/pages/control_history.dart';
 import 'package:haraj_admin/pages/payment_reviews.dart';
 import 'package:haraj_admin/pages/prices.dart';
@@ -261,6 +262,35 @@ void main() {
     expect(sent, {'label': 'سبب جديد', 'active': true});
   });
 
+  testWidgets('listing fields: a new field is sent with an empty id, saved ones keep theirs', (t) async {
+    _server();
+    await _pump(t, CustomContentPage(session: _session(), id: 'listingFields'));
+    final saved = (_fx['/api/admin/control/content/listingFields'] as Map)['items'] as List;
+    await _tapText(t, 'إضافة خانة');
+    await t.enterText(find.widgetWithText(TextField, 'اسم الخانة'), 'عدد الغرف');
+    await t.ensureVisible(find.text('إضافة للمسودة'));
+    await _tapText(t, 'إضافة للمسودة');
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(calls.single.path, '/api/admin/control/content/listingFields');
+    final sent = calls.single.body!['items'] as List;
+    expect(sent.take(saved.length).toList(), saved);
+    expect(sent.last, containsPair('label', 'عدد الغرف'));
+    expect(sent.last, containsPair('id', ''));
+  });
+
+  testWidgets('tiles: a tile without a destination is not accepted', (t) async {
+    _server();
+    await _pump(t, CustomContentPage(session: _session(), id: 'tiles'));
+    expect(find.text('سيارات اليوم'), findsOneWidget);
+    await _tapText(t, 'إضافة مربع');
+    await t.enterText(find.widgetWithText(TextField, 'اسم المربع'), 'مربع');
+    await t.ensureVisible(find.text('إضافة للمسودة'));
+    await _tapText(t, 'إضافة للمسودة');
+    expect(find.text('اختر الوجهة التي يفتحها المربع'), findsOneWidget);
+    expect(calls, isEmpty);
+  });
+
   testWidgets('texts: restoring the original sends null', (t) async {
     _server();
     await _pump(t, AppTextsPage(session: _session()));
@@ -269,6 +299,24 @@ void main() {
     await _tapText(t, 'حفظ');
     await _tapText(t, 'حفظ');
     expect(calls.single.body, {'changes': {((_fx['/api/admin/control/texts'] as Map)['items'] as List).firstWhere((x) => x['modified'] == true)['id']: null}});
+  });
+
+  testWidgets('texts: a text style is edited, previewed and saved', (t) async {
+    _server();
+    await _pump(t, AppTextsPage(session: _session()));
+    final it = ((_fx['/api/admin/control/texts'] as Map)['items'] as List).firstWhere((x) => x['app'] == true && x['style'] == null) as Map;
+    await t.tap(find.text('${it['value']}').first);
+    await _settle(t);
+    await t.ensureVisible(find.text('عريض'));
+    await _tapText(t, 'عريض');
+    await t.ensureVisible(find.text('إخفاء هذا النص'));
+    await _tapText(t, 'إخفاء هذا النص');
+    expect(find.text('لن يظهر هذا النص في التطبيق'), findsOneWidget);
+    await _tapText(t, 'إضافة للمسودة');
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(calls.single.body, {'styles': {it['id']: {'bold': true, 'hidden': true}}});
   });
 
   testWidgets('history: rollback confirms, and a conflict offers forcing it', (t) async {

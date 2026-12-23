@@ -129,7 +129,7 @@ class _KycPageState extends State<KycPage> {
       final f = await ImagePicker().pickVideo(
         source: ImageSource.camera,
         preferredCameraDevice: CameraDevice.front,
-        maxDuration: const Duration(seconds: 15),
+        maxDuration: Duration(seconds: setting('kyc.videoSec', 15)),
       );
       if (f == null || !mounted) return;
       final bytes = await f.readAsBytes();

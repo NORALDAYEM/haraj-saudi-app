@@ -145,11 +145,10 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
   }
 
   Future<void> _cancel() async {
-    const reasons = ['تأخر الكابتن', 'غيّرت خطتي', 'طلبت بالخطأ', 'وجدت وسيلة أخرى', 'سبب آخر'];
     final reason = await pickOption<String>(
       context,
       title: 'لماذا تريد الإلغاء؟',
-      options: [for (final r in reasons) (r, r)],
+      options: [for (final r in st.control.activeOptions('rides.cancelReasons')) (r.label, r.label)],
       dismiss: 'الرجوع دون إلغاء',
     );
     if (reason == null || !mounted) return;

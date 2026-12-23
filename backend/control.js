@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
+const { CONTENT, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
 const HISTORY_BYTES = 256 * 1024;
@@ -38,6 +39,12 @@ class ControlError extends Error {
     Object.assign(this, { status, code, extra });
   }
 }
+/** نص فيه أسماء متغيرات بين قوسين ← نمط يلتقط قيمها. */
+function compileTemplate(text, vars, value) {
+  const parts = text.split(/\{([^{}]+)\}/).map((p, i) => (i % 2 ? '([\\s\\S]*?)' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  return { re: new RegExp(`^${parts.join('')}$`), names: [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => m[1]), value, weight: text.replace(/\{[^{}]+\}/g, '').length, vars };
+}
+const fillTemplate = (t, m) => t.value.replace(/\{([^{}]+)\}/g, (all, name) => (t.names.includes(name) ? m[t.names.indexOf(name) + 1] : all));
 const invalid = (key, message) => new ControlError(400, 'INVALID_CONTROL', message, { key });
 
 function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
@@ -48,7 +55,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     const c = (store.control = isObj(store.control) ? store.control : {});
     c.v = 1;
     c.rev = Number.isInteger(c.rev) ? c.rev : 0;
-    for (const k of ['values', 'texts', 'layouts', 'options']) if (!isObj(c[k])) c[k] = {};
+    for (const k of ['values', 'texts', 'styles', 'layouts', 'options', 'content']) if (!isObj(c[k])) c[k] = {};
     for (const k of ['history', 'scheduled']) if (!Array.isArray(c[k])) c[k] = [];
   }
   ensure();
@@ -98,6 +105,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     });
     return out;
   }
+  const defaultsOf = (listId) => OPTION_LISTS[listId].items.map((x) => ({ id: x.id, label: x.label, active: x.active !== false }));
   const slots = (list) => list.map(({ id, visible }) => ({ id, visible }));
 
   /** قائمة اختيارات كاملة (المعطّل منها أيضاً). */
@@ -109,7 +117,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       out.push({ id: s.id, label: s.label, active: s.active !== false, builtin: byId.has(s.id) });
       byId.delete(s.id);
     }
-    for (const x of byId.values()) out.push({ id: x.id, label: x.label, active: true, builtin: true });
+    for (const x of byId.values()) out.push({ id: x.id, label: x.label, active: x.active !== false, builtin: true });
     return out;
   }
   const activeOption = (listId, id) => options(listId).some((x) => x.id === id && x.active);
@@ -117,16 +125,53 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   /** خريطة المعرّف إلى التسمية للمفعّل فقط (شكل الردود الحالية). */
   const optionMap = (listId) => Object.fromEntries(options(listId).filter((x) => x.active).map((x) => [x.id, x.label]));
 
+  /** عناصر أنشأتها الإدارة (خانات الإعلان، المربعات)، المعطّل منها أيضاً. */
+  const content = (id) => (Array.isArray(store.control.content[id]) ? store.control.content[id] : []);
+
+  const categoryList = () => (((store.content || {}).categories) || []).map((c) => ({ id: c.id, name: c.name }));
+
+  let served = { texts: null, rev: -1, exact: new Map(), templates: [] };
+  /** نص يرسله الخادم للمستخدم (إشعار أو خطأ) بعد تعديل الإدارة. غير المعدّل يعود كما هو. */
+  function translate(text) {
+    const c = store.control;
+    if (typeof text !== 'string' || !text) return text;
+    if (served.texts !== c.texts || served.rev !== c.rev) {
+      served = { texts: c.texts, rev: c.rev, exact: new Map(), templates: [] };
+      for (const [id, v] of Object.entries(c.texts)) {
+        const t = textById.get(id);
+        if (!t || !t.server) continue;
+        if (t.vars) served.templates.push(compileTemplate(t.text, t.vars, v));
+        else served.exact.set(t.text, v);
+      }
+      // الأكثر كلمات أولاً: هو الأدق إن طابق النص أكثر من قالب.
+      served.templates.sort((a, b) => b.weight - a.weight);
+    }
+    if (served.exact.has(text)) return served.exact.get(text);
+    for (const t of served.templates) {
+      const m = t.re.exec(text);
+      if (m) return fillTemplate(t, m);
+    }
+    return text;
+  }
+
   /** ما يُنشر للتطبيق ضمن ‎/api/config‎. */
   function publicControl() {
     const c = store.control;
     const texts = {};
-    for (const [id, v] of Object.entries(c.texts)) if (textById.has(id)) texts[textById.get(id).text] = v;
+    const templates = {};
+    for (const [id, v] of Object.entries(c.texts)) {
+      const t = textById.get(id);
+      if (t && t.app !== false) (t.vars ? templates : texts)[t.text] = v;
+    }
     return {
       v: 1,
       rev: c.rev,
       values: Object.fromEntries(DEFS.filter((d) => d.public).map((d) => [d.key, read(d)])),
       texts,
+      templates,
+      styles: Object.fromEntries(Object.entries(c.styles).filter(([id]) => textById.has(id)).map(([id, v]) => [textById.get(id).text, v])),
+      listingFields: content('listingFields').filter((x) => x.active),
+      tiles: content('tiles').filter((x) => x.active),
       layouts: Object.fromEntries(Object.keys(c.layouts).filter((id) => has(catalog.layouts, id)).map((id) => [id, slots(mergeLayout(id, c.layouts[id]))])),
       options: Object.fromEntries(Object.keys(c.options).filter((id) => has(OPTION_LISTS, id)).map((id) => [id, options(id).map(({ id: x, label, active }) => ({ id: x, label, active }))])),
     };
@@ -146,7 +191,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       if (!def.path && v === def.default) delete holder[field];
       else holder[field] = v;
     } };
-    const m = /^(text|layout|options):(.+)$/.exec(String(key));
+    const m = /^(text|style|layout|options|content):(.+)$/.exec(String(key));
     if (!m) return null;
     const [, kind, id] = m;
     const stored = (box) => ({
@@ -161,11 +206,28 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const t = textById.get(id);
       return { key, label: t.text.slice(0, 80), perms: ['texts.edit'], ...stored('texts'), check: (v) => checkText(key, t, v) };
     }
+    if (kind === 'style' && textById.has(id) && textById.get(id).app !== false) {
+      return { key, label: `شكل: ${textById.get(id).text.slice(0, 74)}`, perms: ['texts.edit'], ...stored('styles'), check: (v) => checkStyle(key, v) };
+    }
     if (kind === 'layout' && has(catalog.layouts, id)) {
       return { key, label: catalog.layouts[id].title, perms: ['layout.edit'], ...stored('layouts'), check: (v) => checkLayout(key, id, v) };
     }
     if (kind === 'options' && has(OPTION_LISTS, id)) {
       return { key, label: OPTION_LISTS[id].title, perms: ['options.edit'], ...stored('options'), check: (v) => checkOptions(key, id, v) };
+    }
+    if (kind === 'content' && has(CONTENT, id)) {
+      const categories = new Set(categoryList().map((c) => c.id));
+      return {
+        key,
+        label: CONTENT[id].title,
+        perms: [CONTENT[id].perm],
+        ...stored('content'),
+        check: (v) => {
+          if (v === null) return null;
+          const list = CONTENT[id].check(v, { current: content(id), categories, fail: (m) => invalid(key, m) });
+          return list.length ? list : null;
+        },
+      };
     }
     return null;
   }
@@ -176,7 +238,32 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     const s = v.replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim();
     if (!s) throw invalid(key, 'النص فارغ. لاسترجاع الأصلي استخدم «استرجاع».');
     if (s.length > TEXT_MAX) throw invalid(key, `النص أطول من ${TEXT_MAX} حرف.`);
+    if (t.vars) {
+      const unknown = [...s.matchAll(/\{([^{}]*)\}/g)].find((m) => !t.vars.includes(m[1]));
+      if (unknown) throw invalid(key, `«${unknown[0]}» غير معروف. المتاح في هذا النص: ${t.vars.map((x) => `{${x}}`).join(' ')}`);
+    }
     return s === t.text ? null : s;
+  }
+
+  /** شكل نص واحد: لونه ونسبة حجمه وسماكته وإخفاؤه. ما لم يُذكر يبقى كما صممه التطبيق. */
+  function checkStyle(key, v) {
+    if (v === null) return null;
+    if (!isObj(v)) throw invalid(key, 'شكل النص غير صحيح.');
+    const out = {};
+    if (v.color) {
+      if (typeof v.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(v.color)) throw invalid(key, 'اللون غير صحيح.');
+      out.color = v.color.toUpperCase();
+    }
+    if (v.scale !== undefined && v.scale !== null && v.scale !== 1) {
+      if (typeof v.scale !== 'number' || !(v.scale >= 0.7 && v.scale <= 1.6)) throw invalid(key, 'حجم النص من 70% إلى 160%.');
+      out.scale = Math.round(v.scale * 100) / 100;
+    }
+    for (const k of ['bold', 'hidden']) {
+      if (v[k] === undefined || v[k] === null) continue;
+      if (typeof v[k] !== 'boolean') throw invalid(key, 'شكل النص غير صحيح.');
+      if (k === 'bold' || v[k]) out[k] = v[k];
+    }
+    return Object.keys(out).length ? out : null;
   }
 
   function checkLayout(key, id, v) {
@@ -198,7 +285,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     if (v === null) {
       // العناصر المضافة قد تكون مخزنة في بيانات، فتبقى معطّلة بدل حذفها.
       const custom = options(id).filter((x) => !x.builtin);
-      return custom.length ? [...OPTION_LISTS[id].items.map((x) => ({ ...x, active: true })), ...custom.map((x) => ({ id: x.id, label: x.label, active: false }))] : null;
+      return custom.length ? [...defaultsOf(id), ...custom.map((x) => ({ id: x.id, label: x.label, active: false }))] : null;
     }
     if (!Array.isArray(v) || !v.length || v.length > OPTIONS_MAX) throw invalid(key, `القائمة من 1 إلى ${OPTIONS_MAX} عنصراً.`);
     const current = new Map(options(id).map((x) => [x.id, x]));
@@ -210,6 +297,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       if (label.length < 2 || label.length > 60) throw invalid(key, 'اسم العنصر من حرفين إلى 60 حرفاً.');
       if (s.active !== undefined && typeof s.active !== 'boolean') throw invalid(key, 'حالة العنصر تشغيل أو إيقاف فقط.');
       const x = clean(s.id, 61) || (LABEL_IS_ID.has(id) ? label : 'x' + crypto.randomBytes(5).toString('hex'));
+      if (OPTION_LISTS[id].fixed && !current.has(x)) throw invalid(key, 'فعّل من العناصر الموجودة. لا يمكن إضافة عنصر جديد لهذه القائمة.');
       const okId = current.has(x) || (LABEL_IS_ID.has(id) ? x === label : /^[A-Za-z][A-Za-z0-9_]{1,39}$/.test(x) && !(x in {}));
       if (!okId) throw invalid(key, `معرّف العنصر «${label}» غير صحيح.`);
       if (seen.has(x)) throw invalid(key, `العنصر «${label}» مكرر.`);
@@ -220,7 +308,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     for (const x of current.values()) if (!seen.has(x.id)) out.push({ id: x.id, label: x.label, active: false });
     if (out.length > OPTIONS_MAX) throw invalid(key, `الحد الأقصى ${OPTIONS_MAX} عنصراً مع المعطّل.`);
     if (!out.some((x) => x.active)) throw invalid(key, 'أبقِ عنصراً واحداً مفعّلاً على الأقل.');
-    return same(out, OPTION_LISTS[id].items.map((x) => ({ ...x, active: true }))) ? null : out;
+    return same(out, defaultsOf(id)) ? null : out;
   }
 
   /** يفحص كل التغييرات معاً قبل أي كتابة، ويعيد ما سيتغير فعلاً. */
@@ -578,7 +666,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const T = store.control.texts;
       const list = catalog.texts.filter((t) => {
         if (group && t.group !== group) return false;
-        if (req.query.modified === '1' && !has(T, t.id)) return false;
+        if (req.query.modified === '1' && !has(T, t.id) && !has(store.control.styles, t.id)) return false;
         return !q || t.text.includes(q) || (has(T, t.id) && T[t.id].includes(q));
       });
       res.json({
@@ -586,13 +674,16 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         rev: store.control.rev,
         total: list.length,
         groups: textGroups,
-        items: list.slice(offset, offset + limit).map((t) => ({ id: t.id, text: t.text, group: t.group, value: has(T, t.id) ? T[t.id] : t.text, modified: has(T, t.id) })),
+        items: list.slice(offset, offset + limit).map((t) => ({ id: t.id, text: t.text, group: t.group, value: has(T, t.id) ? T[t.id] : t.text, modified: has(T, t.id), app: t.app !== false, style: has(store.control.styles, t.id) ? store.control.styles[t.id] : null, ...(t.vars ? { vars: t.vars } : {}) })),
       });
     });
     app.put('/api/admin/control/texts', requirePerm('texts.edit'), route((req, res) => {
       const b = req.body || {};
       checkRev(b);
-      const changes = Object.fromEntries(Object.entries(isObj(b.changes) ? b.changes : {}).map(([id, v]) => [`text:${id}`, v]));
+      const changes = Object.fromEntries([
+        ...Object.entries(isObj(b.changes) ? b.changes : {}).map(([id, v]) => [`text:${id}`, v]),
+        ...Object.entries(isObj(b.styles) ? b.styles : {}).map(([id, v]) => [`style:${id}`, v]),
+      ]);
       const list = apply(req, changes, { source: 'texts', note: b.note });
       res.json({ ok: true, rev: store.control.rev, changed: list.length });
     }));
@@ -613,7 +704,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     }));
 
     // ── قوائم الاختيارات ──
-    const listView = (id) => ({ id, title: OPTION_LISTS[id].title, modified: has(store.control.options, id), items: options(id) });
+    const listView = (id) => ({ id, title: OPTION_LISTS[id].title, fixed: OPTION_LISTS[id].fixed === true, modified: has(store.control.options, id), items: options(id) });
     app.get('/api/admin/control/options', requirePerm('options.edit'), (req, res) => {
       res.json({ ok: true, rev: store.control.rev, lists: Object.keys(OPTION_LISTS).map(listView) });
     });
@@ -627,6 +718,25 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       res.json({ ok: true, rev: store.control.rev, list: listView(id) });
     }));
 
+    // ── خانات الإعلان والمربعات المضافة ──
+    const contentPerm = (req, res, next) => {
+      if (!has(CONTENT, req.params.id)) return res.status(404).json({ error: 'القسم غير موجود.', code: 'NOT_FOUND' });
+      return requirePerm(CONTENT[req.params.id].perm)(req, res, next);
+    };
+    const contentView = (id) => ({ ok: true, rev: store.control.rev, id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id) });
+    app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
+      const meta = req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : { types: FIELD_TYPES };
+      res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
+    });
+    app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {
+      const { id } = req.params;
+      const b = req.body || {};
+      checkRev(b);
+      if (b.items === undefined) throw invalid(`content:${id}`, 'قائمة العناصر غير صحيحة.');
+      apply(req, { [`content:${id}`]: b.items }, { source: 'content', note: b.note });
+      res.json(contentView(id));
+    }));
+
     setInterval(() => {
       try {
         runSchedule();
@@ -636,7 +746,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     }, 30000).unref();
   }
 
-  return { get, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
+  return { get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
 }
 
 module.exports = { createControl, ControlError };

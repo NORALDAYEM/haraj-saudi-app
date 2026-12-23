@@ -34,23 +34,37 @@ class SupportHubPage extends StatelessWidget {
           const SupportHeader('كيف نقدر نساعدك؟ اختر الطريقة المناسبة، وكل تذكرة لها رقم تتابعه حتى تُحل.'),
           const SizedBox(height: 12),
           MenuCard([
+            for (final item in st.control.visibleIds('support.items'))
+              ...switch (item) {
+                'chat' => [
             if (st.liveMode && st.canSyncWithServer)
               MenuRow(Icons.forum_rounded, 'محادثة مباشرة مع الدعم',
                   () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
                   subtitle: 'مشاكل الشحن والدفع والإعلانات في حسابك'),
+                ],
+                'tickets' => [
             // البلاغ الجديد ومتابعة التذكرة برقمها في صفحة واحدة.
             MenuRow(Icons.confirmation_number_rounded, 'تذاكر الدعم',
                 () => Navigator.push(context, stateRoute(st, () => GuestSupportPage(st))),
                 color: p.gold, subtitle: 'بلاغ جديد، أو متابعة تذكرة برقمها من أي جهاز'),
+                ],
+                'phone' => [
             if (phone.isNotEmpty)
               MenuRow(Icons.call_rounded, 'اتصال بالدعم', () => contactPhone(context, phone),
                   color: p.success, subtitle: st.supportPhone, ltrSubtitle: true),
+                ],
+                'whatsapp' => [
             if (wa.isNotEmpty)
               MenuRow(Icons.chat_rounded, 'واتساب الدعم', () => _open(context, 'https://wa.me/$wa'),
                   color: p.success, subtitle: st.supportWhatsapp, ltrSubtitle: true),
+                ],
+                'terms' => [
             if (st.termsUrl.isNotEmpty)
               MenuRow(Icons.description_outlined, 'الشروط والأحكام', () => _open(context, st.termsUrl),
                   color: p.muted, subtitle: 'سياسة الاستخدام'),
+                ],
+                _ => const <MenuRow>[],
+              },
           ]),
         ],
       ),

@@ -511,7 +511,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
           TextField(controller: _nationality, maxLength: 40, decoration: const InputDecoration(labelText: 'الجنسية')),
           const SectionTitle('المجال والخبرة', icon: Icons.work_rounded),
           DropdownButtonFormField<String>(
-            initialValue: meta.categories.containsKey(_category) ? _category : 'other',
+            initialValue: JobsMeta.shown(meta.categories, _category, 'other'),
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'المجال'),
             items: [
@@ -522,7 +522,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            initialValue: meta.experience.containsKey(_experience) ? _experience : 'none',
+            initialValue: JobsMeta.shown(meta.experience, _experience, 'none'),
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'الخبرة'),
             items: [

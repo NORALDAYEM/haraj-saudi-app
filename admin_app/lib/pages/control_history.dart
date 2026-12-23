@@ -14,6 +14,7 @@ const _sources = {
   'texts': ('نصوص التطبيق', Icons.text_fields_rounded),
   'layout': ('ترتيب الشاشات', Icons.reorder_rounded),
   'options': ('قوائم الاختيار', Icons.checklist_rounded),
+  'content': ('الخانات والمربعات', Icons.dynamic_form_rounded),
 };
 
 /// سجل التغييرات: من غيّر ماذا ومتى، مع التراجع عن أي تعديل.

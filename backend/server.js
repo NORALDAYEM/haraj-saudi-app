@@ -90,7 +90,6 @@ const DEFAULT_PRICING_RULES = {
 };
 
 // الريال مربوط بالدولار بسعر ثابت.
-const SAR_PER_USD = 3.75;
 
 function createDefaultStore() {
   return {
@@ -210,6 +209,15 @@ app.use(
   })
 );
 
+// رسائل الخطأ العربية تصل للمستخدم بالنص الذي كتبته الإدارة في «نصوص التطبيق».
+app.use((req, res, next) => {
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    if (res.statusCode < 400 || !body || typeof body.error !== 'string') return json(body);
+    return json({ ...body, error: control.translate(body.error) });
+  };
+  next();
+});
 app.use(express.json({ limit: '32kb' }));
 app.use(guardIds);
 
@@ -708,7 +716,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
         return res.status(400).json({ error: `Coins must be ${min}–${max}.`, code: 'INVALID_PACKAGE', min, max });
       }
       const sar = (requestedCoins * halalas) / 100;
-      const usd = Math.max(0.01, sar / SAR_PER_USD);
+      const usd = Math.max(0.01, sar / control.get('payments.sarPerUsd'));
       pkg = { coins: requestedCoins, amount: usd.toFixed(2), currency: 'USD', sar: Number(sar.toFixed(2)) };
     }
     if (!pkg) {
@@ -725,7 +733,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     }
     const customId = `coins_${pkg.coins}|user_${userId}`;
     // PayPal لا يدعم الريال كعملة دفع، فالمبلغ يُحصّل بالدولار ويظهر سعره بالريال في اسم المنتج.
-    const sarPrice = Number(pkg.sar || Number(pkg.amount) * SAR_PER_USD).toFixed(2);
+    const sarPrice = Number(pkg.sar || Number(pkg.amount) * control.get('payments.sarPerUsd')).toFixed(2);
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);

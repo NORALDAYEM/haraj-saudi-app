@@ -63,10 +63,15 @@ const { app } = require('../server');
 
   // التحكم الموحد والأدوار: تغيير مسجل، ونص وقائمة معدّلان، وتغيير مجدول، ودور مخصص.
   await call('PUT', '/api/admin/control', { changes: { 'listings.maxActive': 40 }, note: 'تجربة' }, owner);
-  const texts = (await call('GET', '/api/admin/control/texts?limit=1', undefined, owner)).data.items || [];
-  if (texts[0]) await call('PUT', '/api/admin/control/texts', { changes: { [texts[0].id]: 'نص بديل' } }, owner);
+  const texts = (await call('GET', '/api/admin/control/texts?limit=9', undefined, owner)).data.items || [];
+  if (texts[0]) await call('PUT', '/api/admin/control/texts', { changes: { [texts[0].id]: 'نص بديل' }, styles: { [texts.find((x, i) => i && x.app).id]: { color: '#1A73E8', scale: 1.2 } } }, owner);
   await call('PUT', '/api/admin/control/options/listing.rentalPeriods', { items: [{ id: 'شهري', label: 'شهري', active: true }, { label: 'أسبوعي', active: true }] }, owner);
   await call('POST', '/api/admin/control/schedule', { at: new Date(Date.now() + 86400000).toISOString(), revertAt: new Date(Date.now() + 2 * 86400000).toISOString(), changes: { 'comments.perMinute': 10 }, note: 'حملة' }, owner);
+  await call('PUT', '/api/admin/control/content/listingFields', { items: [
+    { label: 'الموديل', type: 'number', required: true, categories: ['cars'] },
+    { label: 'اللون', type: 'choice', options: ['أبيض', 'أسود'], active: false },
+  ] }, owner);
+  await call('PUT', '/api/admin/control/content/tiles', { items: [{ label: 'سيارات اليوم', place: 'home', target: 'category', value: 'cars' }] }, owner);
   await call('POST', '/api/admin/roles', { name: 'مراقب محتوى', permissions: ['listings.manage', 'reports.manage'] }, owner);
 
   const paths = [
@@ -81,6 +86,7 @@ const { app } = require('../server');
     '/api/admin/keys', '/api/admin/integrations', '/api/admin/audit', '/api/admin/promotions', '/api/admin/setup-status',
     '/api/admin/control', '/api/admin/control/history', '/api/admin/control/schedule', '/api/admin/control/export',
     '/api/admin/control/texts', '/api/admin/control/layouts', '/api/admin/control/options', '/api/admin/roles',
+    '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles',
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
   ];
   const fixtures = {};

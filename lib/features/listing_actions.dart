@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../core/ui_text.dart';
 
 import '../main.dart';
+import 'custom_content.dart';
 import 'promote.dart';
 import 'report_sheet.dart' show showReportSheet;
 import 'share_qr.dart' show shareListing;
@@ -212,6 +213,8 @@ class _EditSheetState extends State<_EditSheet> {
   late final _price = TextEditingController(text: widget.item.priceSar.toStringAsFixed(0));
   late final _desc = TextEditingController(text: widget.item.description);
   late String _cond = widget.item.condition;
+  final _fieldsKey = GlobalKey<ListingFieldsFormState>();
+  late final _fields = [for (final f in RemoteControl.current.listingFields) if (f.showsIn(widget.item.categoryId)) f];
 
   @override
   void dispose() {
@@ -238,6 +241,12 @@ class _EditSheetState extends State<_EditSheet> {
     }
     if (desc != item.description) out['description'] = desc;
     if (_cond != item.condition) out['condition'] = _cond;
+    final form = _fieldsKey.currentState;
+    if (form != null) {
+      final problem = form.validate();
+      if (problem != null) return problem;
+      out['attributes'] = form.values;
+    }
     await widget.save(out);
     return null;
   }
@@ -272,6 +281,7 @@ class _EditSheetState extends State<_EditSheet> {
           value: _cond,
           onChanged: (v) => setState(() => _cond = v),
         ),
+        if (_fields.isNotEmpty) ListingFieldsForm(key: _fieldsKey, fields: _fields, initial: item.attributes),
         const SizedBox(height: 16),
         TextField(
             controller: _desc,
@@ -306,7 +316,7 @@ class _AuctionSheetState extends State<_AuctionSheet> {
   final _inc = TextEditingController(text: '50');
   final _buyNow = TextEditingController();
   final _durations =
-      auctionDurations(const {6: '6 ساعات', 12: '12 ساعة', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع', 336: 'أسبوعان'});
+      auctionDurations();
   late int _hours = _durations.containsKey(24) ? 24 : _durations.keys.last;
 
   @override

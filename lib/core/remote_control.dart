@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'control_layouts.dart';
+import 'custom_content.dart';
 
 /// خيار في قائمة اختيار تديرها الإدارة: [id] هو المخزَّن، و[label] هو المعروض.
 class ControlOption {
@@ -15,16 +17,26 @@ class ControlOption {
 class RemoteControl {
   final int rev;
   final Map<String, Object?> values;
+  /// النص الأصلي ← بديله. مفتاح فيه {اسم} قالب لجملة فيها قيمة متغيرة (انظر [applyTexts]).
   final Map<String, String> texts;
+  /// النص الأصلي (أو قالبه) ← شكله الذي اختارته الإدارة.
+  final Map<String, TextLook> looks;
   final Map<String, List<ControlSlot>> layouts;
   final Map<String, List<ControlOption>> options;
+
+  /// خانات الإعلان والمربعات التي أضافتها الإدارة.
+  final List<ListingField> listingFields;
+  final List<CustomTile> tiles;
 
   const RemoteControl({
     this.rev = 0,
     this.values = const {},
     this.texts = const {},
+    this.looks = const {},
     this.layouts = const {},
     this.options = const {},
+    this.listingFields = const [],
+    this.tiles = const [],
   });
 
   /// النسخة المطبقة الآن (يقرؤها ما لا يملك سياق واجهة، مثل المؤقتات).
@@ -41,6 +53,17 @@ class RemoteControl {
     'listings.titleMax': (20, 100),
     'listings.descMax': (200, 5000),
     'auction.maxHours': (1, 720),
+    'payments.sarPerUsd': (3, 5),
+    'listings.descMin': (0, 200),
+    'chat.textMax': (200, 3000),
+    'chat.videoSec': (10, 120),
+    'comments.textMax': (100, 2000),
+    'social.bioMax': (50, 1000),
+    'reports.detailsMax': (100, 2000),
+    'kyc.videoSec': (5, 30),
+    'client.supportPollSec': (5, 60),
+    'client.configMinutes': (1, 60),
+    'client.listingsCount': (20, 120),
   };
 
   factory RemoteControl.fromJson(Object? raw) {
@@ -62,7 +85,13 @@ class RemoteControl {
         if (raw['values'] is Map)
           for (final e in (raw['values'] as Map).entries) e.key.toString(): e.value,
       },
-      texts: mapOf<String, String>(raw['texts'], (k, v) => v is String && v.isNotEmpty && v != k ? v : null),
+      texts: {
+        for (final box in const ['texts', 'templates'])
+          ...mapOf<String, String>(raw[box], (k, v) => v is String && v.isNotEmpty && v != k ? v : null),
+      },
+      looks: mapOf<String, TextLook>(raw['styles'], (_, v) => TextLook.from(v)),
+      listingFields: ListingField.listFrom(raw['listingFields']),
+      tiles: CustomTile.listFrom(raw['tiles']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {
         if (v is! List) return null;
         return [
@@ -153,6 +182,21 @@ class RemoteControl {
       ControlOption('technical', 'مشكلة تقنية في التطبيق'),
       ControlOption('other', 'أخرى'),
     ],
+    'rides.cancelReasons': [
+      ControlOption('تأخر الكابتن', 'تأخر الكابتن'),
+      ControlOption('غيّرت خطتي', 'غيّرت خطتي'),
+      ControlOption('طلبت بالخطأ', 'طلبت بالخطأ'),
+      ControlOption('وجدت وسيلة أخرى', 'وجدت وسيلة أخرى'),
+      ControlOption('سبب آخر', 'سبب آخر'),
+    ],
+    'auction.durations': [
+      ControlOption('h6', '6 ساعات'),
+      ControlOption('h12', '12 ساعة'),
+      ControlOption('h24', 'يوم'),
+      ControlOption('h72', '3 أيام'),
+      ControlOption('h168', 'أسبوع'),
+      ControlOption('h336', 'أسبوعان'),
+    ],
     'listing.conditions': [
       ControlOption('جديد', 'جديد'),
       ControlOption('مستعمل نظيف', 'مستعمل نظيف'),
@@ -194,4 +238,86 @@ class RemotePoller {
   }
 
   void cancel() => _timer?.cancel();
+}
+
+/// شكل نص من الإدارة فوق تصميم التطبيق: ما كان فارغاً يبقى كما هو.
+class TextLook {
+  final Color? color;
+  final double scale;
+  final bool? bold;
+  final bool hidden;
+  const TextLook({this.color, this.scale = 1, this.bold, this.hidden = false});
+
+  static TextLook? from(Object? raw) {
+    if (raw is! Map) return null;
+    final hex = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch('${raw['color'] ?? ''}');
+    final scale = raw['scale'];
+    return TextLook(
+      color: hex == null ? null : Color(0xFF000000 | int.parse(hex.group(1)!, radix: 16)),
+      scale: scale is num && scale.isFinite ? scale.toDouble().clamp(0.7, 1.6) : 1,
+      bold: raw['bold'] is bool ? raw['bold'] as bool : null,
+      hidden: raw['hidden'] == true,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextLook && other.color == color && other.scale == scale && other.bold == bold && other.hidden == hidden;
+  @override
+  int get hashCode => Object.hash(color, scale, bold, hidden);
+}
+
+/// شكل النص [s] الأصلي قبل استبداله: المطابق حرفياً أولاً، ثم القالب الأدق.
+TextLook? lookOf(Map<String, TextLook> looks, String s) {
+  if (looks.isEmpty) return null;
+  final exact = looks[s];
+  if (exact != null) return exact;
+  final keys = _lookKeys[looks] ??= {for (final k in looks.keys) k: k};
+  for (final t in _templatesOf(keys)) {
+    if (s.contains(t.fixed) && t.pattern.hasMatch(s)) return looks[t.value];
+  }
+  return null;
+}
+
+final Expando<Map<String, String>> _lookKeys = Expando();
+
+class _TextTemplate {
+  final RegExp pattern;
+  final List<String> names;
+  final String value;
+
+  /// أطول جزء ثابت: فحص سريع قبل النمط، ومعيار للأدق عند تطابق أكثر من قالب.
+  final String fixed;
+  _TextTemplate(this.pattern, this.names, this.value, this.fixed);
+}
+
+final _varPattern = RegExp(r'\{([^{}]+)\}');
+final Expando<List<_TextTemplate>> _templates = Expando();
+
+List<_TextTemplate> _templatesOf(Map<String, String> texts) => _templates[texts] ??= [
+      for (final e in texts.entries)
+        if (_varPattern.hasMatch(e.key))
+          _TextTemplate(
+            RegExp('^${e.key.split(_varPattern).map(RegExp.escape).join(r'([\s\S]*?)')}\$'),
+            [for (final m in _varPattern.allMatches(e.key)) m.group(1)!],
+            e.value,
+            e.key.split(_varPattern).reduce((a, b) => b.length > a.length ? b : a),
+          ),
+    ]..sort((a, b) => b.fixed.length.compareTo(a.fixed.length));
+
+/// بديل النص [s]: المطابق حرفياً أولاً، ثم الجملة التي فيها قيمة متغيرة مع إعادة قيمها لمواضعها الجديدة.
+String applyTexts(Map<String, String> texts, String s) {
+  if (texts.isEmpty) return s;
+  final exact = texts[s];
+  if (exact != null) return exact;
+  for (final t in _templatesOf(texts)) {
+    if (!s.contains(t.fixed)) continue;
+    final m = t.pattern.firstMatch(s);
+    if (m == null) continue;
+    return t.value.replaceAllMapped(_varPattern, (v) {
+      final i = t.names.indexOf(v.group(1)!);
+      return i < 0 ? v.group(0)! : m.group(i + 1)!;
+    });
+  }
+  return s;
 }

@@ -152,7 +152,7 @@ function registerCommentRoutes(app, deps) {
     if (!l) return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     const deny = denyReason(l, me);
     if (deny) return res.status(403).json({ error: 'You cannot comment here.', code: deny });
-    const text = str(req.body && req.body.text, 1000).trim();
+    const text = str(req.body && req.body.text, control.get('comments.textMax')).trim();
     if (text.length < 1) return res.status(400).json({ error: 'Write a comment.', code: 'INVALID_INPUT' });
     const recent = all().filter((c) => c.userId === me && Date.now() - Date.parse(c.createdAt) < 60000).length;
     if (recent >= control.get('comments.perMinute')) return res.status(429).json({ error: 'Slow down.', code: 'RATE_LIMITED' });
@@ -244,7 +244,7 @@ function registerCommentRoutes(app, deps) {
     const me = req.user.userId;
     if (!c || c.deleted || !listingOf(c.listingId, me)) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
     if (c.userId !== me || c.hidden) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
-    const text = str(req.body && req.body.text, 1000).trim();
+    const text = str(req.body && req.body.text, control.get('comments.textMax')).trim();
     if (!text) return res.status(400).json({ error: 'Write a comment.', code: 'INVALID_INPUT' });
     if (text !== c.text) {
       c.text = text;

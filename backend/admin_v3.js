@@ -3,6 +3,7 @@
 // أذونات الجهاز، هوية التطبيق (الاسم والأيقونة)، تعديل بيانات المستخدمين، وبناء إصدار جديد من GitHub.
 
 const { registerAppIcons } = require('./app_icons');
+const { TILE_SCREENS } = require('./control_content');
 const { registerSigningRoutes } = require('./signing');
 const { own } = require('./safe');
 const crypto = require('crypto');
@@ -55,7 +56,7 @@ const POPUP_SOUNDS = ['none', 'default', 'haraj', 'chime', 'bell', 'pop', 'custo
 const AUDIENCES = ['all', 'guests', 'users', 'country', 'user', 'moderators'];
 const FREQUENCIES = ['once', 'every_open', 'daily'];
 const BUTTON_ACTIONS = ['close', 'link', 'screen'];
-const SCREENS = ['home', 'jobs', 'rides', 'coins', 'store', 'profile', 'notifications', 'support', 'add_listing'];
+const SCREENS = Object.keys(TILE_SCREENS);
 const EFFECTS = ['snow', 'stars', 'confetti', 'bubbles', 'hearts', 'rain', 'sparkles', 'leaves', 'balloons', 'lanterns'];
 const PLACES = ['all', 'home', 'login'];
 const PERMISSION_IDS = ['location', 'notifications', 'camera', 'photos', 'microphone'];
@@ -446,7 +447,7 @@ function registerAdminV3Routes(app, deps) {
     const a = p.audience;
     const audience = a.who === 'user' ? a.userId : ['all', 'users'].includes(a.who) ? 'all' : null;
     if (!audience) return;
-    notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl });
+    notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl, raw: 'all' });
     p.inboxSentAt = iso();
     p.inboxPushed = true;
   };

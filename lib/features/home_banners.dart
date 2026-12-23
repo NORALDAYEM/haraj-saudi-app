@@ -2,9 +2,9 @@ import 'dart:async';
 import '../core/app_icons.dart';
 
 import '../core/ui_text.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import 'custom_content.dart';
 import 'shared/uia_widgets.dart';
 import 'ui_kit.dart' show MotionBox;
 
@@ -60,7 +60,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   Timer? _timer;
   int _index = 0;
   double _page = 0;
-  bool _opening = false;
 
   List<HomeBanner> get _items => widget.st.homeBanners;
 
@@ -87,37 +86,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     super.dispose();
   }
 
-  Future<void> _open(HomeBanner b) async {
-    final st = widget.st;
-    switch (b.linkType) {
-      case 'url':
-        var ok = false;
-        try {
-          ok = await launchUrl(Uri.parse(b.link), mode: LaunchMode.externalApplication);
-        } catch (_) {}
-        if (!ok && mounted) showAppSnack(context, 'تعذر فتح الرابط', error: true);
-      case 'category':
-        st.setCategory(b.link);
-      case 'listing':
-        if (_opening) return;
-        _opening = true;
-        try {
-          final l = await st.fetchListing(b.link);
-          if (!mounted) return;
-          if (l == null) {
-            showAppSnack(context, 'هذا الإعلان لم يعد متاحاً', error: true);
-            return;
-          }
-          Navigator.push(context, stateRoute(st, () => ListingDetailPage(st, l)));
-        } catch (e) {
-          if (mounted) showAppSnack(context, friendlyError(e), error: true);
-        } finally {
-          _opening = false;
-        }
-      default:
-        break;
-    }
-  }
+  Future<void> _open(HomeBanner b) => openContentLink(context, widget.st, b.linkType, b.link);
 
   @override
   Widget build(BuildContext context) {

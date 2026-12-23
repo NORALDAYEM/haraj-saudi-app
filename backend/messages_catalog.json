@@ -490,13 +490,6 @@
   "file": "lib/features/auctions_page.dart"
  },
  {
-  "id": "994266fd869c",
-  "text": "تعذر فتح الرابط",
-  "kind": "error",
-  "group": "الإعلانات والمزادات والرئيسية",
-  "file": "lib/features/home_banners.dart"
- },
- {
   "id": "22ccdf09a9a8",
   "text": "تعذر فتح صفحة PayPal. تأكد من وجود متصفح على الجهاز.",
   "kind": "error",
@@ -544,13 +537,6 @@
   "kind": "error",
   "group": "الإعلانات والمزادات والرئيسية",
   "file": "lib/main.dart"
- },
- {
-  "id": "e84f9342fcc6",
-  "text": "هذا الإعلان لم يعد متاحاً",
-  "kind": "error",
-  "group": "الإعلانات والمزادات والرئيسية",
-  "file": "lib/features/home_banners.dart"
  },
  {
   "id": "72b6c43c1672",
@@ -994,6 +980,13 @@
   "file": "lib/features/media.dart"
  },
  {
+  "id": "994266fd869c",
+  "text": "تعذر فتح الرابط",
+  "kind": "error",
+  "group": "عام",
+  "file": "lib/features/custom_content.dart"
+ },
+ {
   "id": "66b918870f31",
   "text": "تعذر فتح الرابط على هذا الجهاز",
   "kind": "error",
@@ -1027,5 +1020,12 @@
   "kind": "error",
   "group": "عام",
   "file": "lib/features/share_qr.dart"
+ },
+ {
+  "id": "e84f9342fcc6",
+  "text": "هذا الإعلان لم يعد متاحاً",
+  "kind": "error",
+  "group": "عام",
+  "file": "lib/features/custom_content.dart"
  }
 ]

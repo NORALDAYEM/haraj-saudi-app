@@ -5,12 +5,10 @@
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
 const { own } = require('./safe');
+const { TILE_SCREENS } = require('./control_content');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
-const ADMIN_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
-const LOGIN_LOCK_AFTER = 5;
-const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const MIN_PASSWORD_LENGTH = 6;
 
 const PERMISSIONS = {
@@ -741,14 +739,15 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
   }
 
-  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '', iconUrl = '', category = '' }) {
+  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '', iconUrl = '', category = '', raw = '' }) {
     // بلا مستلم محدد لا يُرسل شيء: الإرسال للجميع يُطلب صراحة بقيمة all.
     if (typeof audience !== 'string' || !audience) return;
     const link = (v) => (/^https:\/\//.test(String(v || '')) ? String(v).slice(0, 300) : '');
     const n = {
       id: 'n' + crypto.randomBytes(8).toString('hex'),
-      title: str(title, 120),
-      body: str(body, 500),
+      // raw: ما كتبه شخص (body أو all) فلا يُستبدل بنص من الإدارة.
+      title: str(raw === 'all' ? title : control.translate(title), 120),
+      body: str(raw ? body : control.translate(body), 500),
       audience,
       kind,
       ref,
@@ -769,7 +768,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   }
 
   function issueAdminToken(admin, staffPortal = false) {
-    const expiresAt = Date.now() + ADMIN_TOKEN_TTL_MS;
+    const expiresAt = Date.now() + control.get('admin.sessionHours') * 3600000;
     return {
       token: signToken({
         role: 'admin',
@@ -1164,7 +1163,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     const password = String((req.body && req.body.password) || '');
     const key = username.toLowerCase();
     const lock = loginFailures.get(key);
-    if (lock && lock.count >= LOGIN_LOCK_AFTER && Date.now() - lock.last < LOGIN_LOCK_MS) {
+    const LOGIN_LOCK_MS = control.get('admin.lockMinutes') * 60000;
+    if (lock && lock.count >= control.get('admin.lockAfter') && Date.now() - lock.last < LOGIN_LOCK_MS) {
       const retryAfterSec = Math.ceil((LOGIN_LOCK_MS - (Date.now() - lock.last)) / 1000);
       return res.status(429).json({ error: 'Account temporarily locked.', code: 'ADMIN_LOCKED', retryAfterSec });
     }
@@ -1634,6 +1634,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     for (const [k, perms] of Object.entries(CONFIG_READERS)) {
       if (full || perms.some((p) => hasPerm(req.admin, p))) config[k] = store[k];
     }
+    // لعرض أسعار الباقات والإيرادات بالريال.
+    if (config.packages) config.sarPerUsd = control.get('payments.sarPerUsd');
     if (!full) return res.json({ ok: true, ...config });
     const users = Object.values(store.users);
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -2131,7 +2133,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         if (!MEDIA_URL.test(imageUrl)) {
           return res.status(400).json({ error: `Banner ${i + 1}: upload an image.`, code: 'MEDIA_REQUIRED' });
         }
-        const linkType = ['none', 'url', 'listing', 'category'].includes(x.linkType) ? x.linkType : 'none';
+        const linkType = ['none', 'url', 'listing', 'category', 'screen'].includes(x.linkType) ? x.linkType : 'none';
         let link = str(x.link, 300).trim();
         if (linkType === 'url' && !/^https:\/\/[^\s]+$/.test(link)) {
           return res.status(400).json({ error: `Banner ${i + 1}: link must start with https://`, code: 'INVALID_CONFIG' });
@@ -2141,6 +2143,9 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
         if (linkType === 'category' && !(next.categories || []).some((c) => c.id === link)) {
           return res.status(400).json({ error: `Banner ${i + 1}: unknown category.`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'screen' && !Object.prototype.hasOwnProperty.call(TILE_SCREENS, link)) {
+          return res.status(400).json({ error: `البنر ${i + 1}: اختر شاشة من القائمة.`, code: 'INVALID_CONFIG' });
         }
         if (linkType === 'none') link = '';
         out.push({
@@ -2218,7 +2223,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (imageUrl && !MEDIA_URL.test(imageUrl)) {
       return res.status(400).json({ error: 'Upload the notification image first.', code: 'MEDIA_REQUIRED' });
     }
-    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl });
+    notify({ title, body, audience, kind: 'admin', by: req.admin.username, imageUrl, raw: 'all' });
     audit(req, 'notifications.send', { title, audience });
     saveStore(store);
     res.json({ ok: true, notification: store.notifications[store.notifications.length - 1] });
@@ -2292,7 +2297,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (service === 'parcel' && store.appConfig.enableParcels === false) return { error: 'خدمة توصيل الطرود متوقفة حالياً.' };
     let parcel = null;
     if (service === 'parcel') {
-      const pr = sanitizeParcel(body.parcel);
+      const pr = sanitizeParcel(body.parcel, control);
       if (pr.error) return { error: pr.error };
       parcel = pr.value;
     }
@@ -2431,6 +2436,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, total: list.length, requests: shown });
   });
 
+  // نصوص إشعارات حالة الطلب
   const STATUS_TEXT = {
     accepted: 'قُبل طلب الشراء',
     rejected: 'رُفض طلب الشراء',
@@ -2516,10 +2522,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       const title = item.listingTitle || item.itemTitle || '';
       notify({
         title: STATUS_TEXT[item.status],
-        body:
-          title +
-          (item.driverName ? ` • السائق: ${item.driverName}${item.driverPhone ? ' ' + item.driverPhone : ''}` : '') +
-          (item.adminNote ? ` • ${item.adminNote}` : ''),
+        body: [title, item.driverName && control.translate(`السائق: ${item.driverName} ${item.driverPhone || ''}`.trim()), item.adminNote].filter(Boolean).join(' • '),
         audience: item.userId,
         kind,
         ref: item.id,
