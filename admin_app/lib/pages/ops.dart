@@ -816,6 +816,10 @@ class UserDossierView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (u['account'] is Map) ...[
+                  kv('نوع الحساب', asMap(u['account'])['label']),
+                  if ('${asMap(u['account'])['businessName'] ?? ''}'.isNotEmpty) kv('النشاط', asMap(u['account'])['businessName']),
+                ],
                 kv('الاسم', u['name']),
                 kv('الجوال', ltr(u['phone'])),
                 kv('الدولة', u['country']),

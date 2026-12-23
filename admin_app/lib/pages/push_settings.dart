@@ -4,6 +4,7 @@ import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'color_picker.dart';
+import 'sound_player.dart';
 
 /// تنبيهات شاشة الجوال (Firebase): حالة الربط، وصوت كل نوع ولونه وصورته، وتجربة حقيقية على جوال مستخدم.
 class PushSettingsPage extends StatefulWidget {
@@ -45,6 +46,8 @@ class _PushFormState extends State<_PushForm> {
 
   Map<String, dynamic> get _config => asMap(widget.data['config']);
   Map<String, dynamic> get _tones => asMap(widget.data['tones']);
+
+  Map<String, String> get _toneUrls => {for (final t in asMapList(widget.data['customTones'])) '${t['id']}': '${t['url']}'};
 
   Object? _value(String key, Object? saved) => _draft[key] ?? saved;
 
@@ -179,10 +182,18 @@ class _PushFormState extends State<_PushForm> {
       title: '${c['label']}',
       icon: Icons.notifications_active_rounded,
       color: hexToColor(color),
-      trailing: Switch(value: on, onChanged: (v) => _set('$id.enabled', v, c['enabled'] == true)),
       children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: true, label: Text('عام'), icon: Icon(Icons.phonelink_ring_rounded)),
+            ButtonSegment(value: false, label: Text('داخلي'), icon: Icon(Icons.notifications_rounded)),
+          ],
+          selected: {on},
+          onSelectionChanged: (v) => _set('$id.enabled', v.first, c['enabled'] == true),
+        ),
+        const SizedBox(height: 8),
         if (!on)
-          const Text('متوقف: لا يظهر على شاشة الجوال، ويبقى في صفحة الإشعارات داخل التطبيق.', style: TextStyle(color: AdminColors.muted, fontSize: 12))
+          const Text('يظهر في الجرس داخل التطبيق فقط، ولا يظهر على شاشة الجوال.', style: TextStyle(color: AdminColors.muted, fontSize: 12))
         else ...[
           Row(children: [
             Expanded(
@@ -195,7 +206,9 @@ class _PushFormState extends State<_PushForm> {
                 onChanged: (v) => v == null ? null : _set('$id.tone', v, c['tone']),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 6),
+            SoundPlayButton(_toneUrls['${_value('$id.tone', c['tone'])}'] ?? '${_value('$id.tone', c['tone'])}'),
+            const SizedBox(width: 6),
             ColorDot(color: color, title: 'لون ${c['label']}', onChanged: (v) => _set('$id.color', v, c['color'])),
           ]),
           _switch('$id.popup', 'ينبثق أعلى الشاشة', c['popup'], 'إيقافه: يصل بهدوء إلى شريط الإشعارات.'),

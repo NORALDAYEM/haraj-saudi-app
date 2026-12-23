@@ -11,7 +11,7 @@ const MAX_TONES = 30;
 const EVENTS = [
   { id: 'chatIn', label: 'وصول رسالة والمحادثة مفتوحة', tone: 'pop' },
   { id: 'chatOut', label: 'إرسال رسالة', tone: 'none' },
-  { id: 'bell', label: 'إشعار جديد في الجرس والتطبيق مفتوح', tone: 'none' },
+  { id: 'bell', label: 'إشعار «الجرس فقط» والتطبيق مفتوح', tone: 'none' },
   { id: 'listingPublished', label: 'نشر إعلان بنجاح', tone: 'none' },
   { id: 'bidPlaced', label: 'تسجيل مزايدة', tone: 'none' },
   { id: 'coins', label: 'إضافة عملات بعد الشحن', tone: 'none' },

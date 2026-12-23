@@ -68,6 +68,8 @@ class _VersionsView extends StatelessWidget {
     final d = data;
     final canManage = session.can('versions.manage');
     final rel = asMap(d['latestRelease']);
+    final auto = asMap(d['auto']);
+    final releases = asMapList(d['releases']);
     final builds = asMapList(d['builds']);
     final total = (d['activeDevices'] as num?)?.toInt() ?? 0;
     return ListView(
@@ -82,6 +84,19 @@ class _VersionsView extends StatelessWidget {
             if (d['upToDate'] != null)
               SizedBox(width: 170, child: StatTile(label: 'على آخر نسخة', value: fmtNum(d['upToDate']), icon: Icons.verified_rounded)),
           ],
+        ),
+        Card(
+          child: ListTile(
+            leading: Icon(auto['enabled'] == true ? Icons.autorenew_rounded : Icons.sync_disabled_rounded, color: auto['enabled'] == true ? AdminColors.primary : AdminColors.muted),
+            title: Text(auto['enabled'] == true ? 'التحديث التلقائي يعمل' : 'التحديث التلقائي متوقف'),
+            subtitle: Text(auto['enabled'] != true
+                ? 'فعّله من «التحديث التلقائي ورسالته» لتصل رسالة كل إصدار جديد وحدها.'
+                : [
+                    const {'optional': 'اختياري', 'grace': 'اختياري ثم إلزامي', 'required': 'إلزامي'}[auto['mode']] ?? '',
+                    if ((auto['build'] as num? ?? 0) > 0) 'النسخة المعتمدة ${auto['build']}' else 'ينتظر إصداراً تجاوز مدة الانتظار',
+                    if ((auto['minBuild'] as num? ?? 0) > 0) 'إلزامي لما قبل ${auto['minBuild']}',
+                  ].join(' • ')),
+          ),
         ),
         const SectionHeader('آخر نسخة منشورة'),
         Card(
@@ -110,6 +125,19 @@ class _VersionsView extends StatelessWidget {
               ),
           ],
         ),
+        if (releases.length > 1) ...[
+          const SectionHeader('الإصدارات السابقة'),
+          for (final r in releases.skip(1).take(5))
+            Card(
+              child: ListTile(
+                title: Text('النسخة ${r['build']}'),
+                subtitle: Text('نُشرت ${fmtDate(r['publishedAt'])}'),
+                trailing: '${r['apkUrl'] ?? ''}'.isEmpty
+                    ? null
+                    : IconButton(tooltip: 'تحميل', icon: const Icon(Icons.download_rounded), onPressed: () => launchUrl(Uri.parse('${r['apkUrl']}'), mode: LaunchMode.externalApplication)),
+              ),
+            ),
+        ],
         const SectionHeader('النسخ المثبتة عند المستخدمين'),
         if (builds.isEmpty) const EmptyView('لا توجد بيانات أجهزة بعد', icon: Icons.phone_android_rounded),
         for (final b in builds)

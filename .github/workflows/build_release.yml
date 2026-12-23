@@ -204,6 +204,11 @@ jobs:
           print("push: Firebase connected")
           PY
 
+      - name: Bundle uploaded notification tones
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
+        run: python3 .github/scripts/push_tones.py android/app/src/main/res/raw
+
       - name: Install Flutter packages
         run: flutter pub get
 
@@ -239,7 +244,7 @@ jobs:
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
           APP_API_KEY: ${{ vars.APP_API_KEY }}
-        run: flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
 
       - name: Verify APK signature
         env:
@@ -253,7 +258,7 @@ jobs:
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
           APP_API_KEY: ${{ vars.APP_API_KEY }}
-        run: flutter build appbundle --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build appbundle --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4

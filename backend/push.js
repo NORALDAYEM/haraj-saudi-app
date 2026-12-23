@@ -200,7 +200,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
       message: {
         token,
         notification: { title: hideText ? cat.label : n.title, body: hideText ? 'لديك تنبيه جديد. افتح التطبيق لعرضه.' : n.body, ...(image ? { image } : {}) },
-        data: { id: String(n.id || ''), kind: String(n.kind || ''), ref: String(n.ref || ''), category: catId },
+        data: { id: String(n.id || ''), kind: String(n.kind || ''), ref: String(n.ref || ''), category: catId, ...(own ? { tone: own } : {}), ...(n.color ? { color: n.color } : {}) },
         android: {
           priority: 'HIGH',
           ttl: `${CAT.get(catId).ttl}s`,
@@ -411,7 +411,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
         lastErrorAt: p.stats.lastErrorAt || null,
       };
     };
-    const adminView = () => ({ ok: true, config: config(), defaults: CATEGORIES.map(({ id, tone, color }) => ({ id, tone, color })), tones: toneLabels(), status: status() });
+    const adminView = () => ({ ok: true, config: config(), defaults: CATEGORIES.map(({ id, tone, color }) => ({ id, tone, color })), tones: toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), status: status() });
 
     app.get('/api/admin/push', requirePerm('push.manage'), (req, res) => res.json(adminView()));
     app.put('/api/admin/push', requirePerm('push.manage'), (req, res) => {

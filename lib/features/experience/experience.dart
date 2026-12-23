@@ -802,6 +802,57 @@ class _PopupCard extends StatelessWidget {
 /// شاشة الأذونات بالأسلوب المحدد من الإدارة: ترحيب ثم خطوة لكل إذن مع شرح السبب.
 class PermissionsFlow {
   static const _kDone = 'app_permissions_flow_rev';
+  static const _kAt = 'app_permissions_flow_at';
+
+  /// تُستبدل في الاختبارات.
+  @visibleForTesting
+  static Future<bool> Function(String id)? probe;
+  @visibleForTesting
+  static Future<void> Function(String id)? asker;
+
+  static bool _ok(PermissionStatus s) => s.isGranted || s.isLimited || s.isProvisional;
+
+  static Future<bool> granted(String id) async {
+    if (probe != null) return probe!(id);
+    final perm = _perm(id);
+    return perm == null || _ok(await perm.status);
+  }
+
+  /// رسالة النظام مباشرة. [settings]: إن رُفض نهائياً ولم تعد تظهر تُفتح إعدادات التطبيق.
+  static Future<bool> ask(String id, {bool settings = false}) async {
+    if (asker != null) {
+      await asker!(id);
+      return granted(id);
+    }
+    final perm = _perm(id);
+    if (perm == null) return true;
+    final s = await perm.request();
+    if (settings && s.isPermanentlyDenied) await openAppSettings();
+    return _ok(s);
+  }
+
+  static List<Map<String, dynamic>> _launch(Map<String, dynamic> cfg) => cfg['enabled'] != true
+      ? const []
+      : [
+          for (final x in (cfg['items'] as List? ?? const []))
+            if (_map(x)['enabled'] == true && _map(x)['when'] == 'launch') _map(x),
+        ];
+
+  /// الأذونات الإجبارية غير الممنوحة: ما دامت هنا يتوقف التطبيق.
+  static Future<List<Map<String, dynamic>>> blocking(HarajState st) async {
+    final cfg = st.appPermissionsCfg;
+    if (cfg['timing'] == 'after-login' && st.isGuest) return const [];
+    final out = <Map<String, dynamic>>[];
+    for (final it in _launch(cfg)) {
+      if (it['required'] != true) continue;
+      try {
+        if (!await granted('${it['id']}')) out.add(it);
+      } catch (_) {
+        // جوال لا يدعم فحص الإذن: لا نوقف صاحبه.
+      }
+    }
+    return out;
+  }
 
   static Permission? _perm(String id) => switch (id) {
         'location' => Permission.locationWhenInUse,
@@ -824,7 +875,7 @@ class PermissionsFlow {
   static Future<void> run(BuildContext context, HarajState st, {required VoidCallback fallback}) async {
     final cfg = st.appPermissionsCfg;
     final items = [for (final x in (cfg['items'] as List? ?? const [])) _map(x)];
-    final launch = items.where((x) => x['enabled'] == true && x['when'] == 'launch').toList();
+    final launch = _launch(cfg);
     if (cfg['enabled'] != true || items.isEmpty) {
       fallback();
       await LocalNotify.instance.requestPermission();
@@ -834,18 +885,27 @@ class PermissionsFlow {
     try {
       final prefs = await SharedPreferences.getInstance();
       final rev = (cfg['revision'] as num?)?.toInt() ?? 0;
-      if (prefs.getInt(_kDone) == rev) {
+      final days = (cfg['repeatDays'] as num?)?.toInt() ?? 0;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final again = days > 0 && now - (prefs.getInt(_kAt) ?? now) >= Duration(days: days).inMilliseconds;
+      if (prefs.getInt(_kDone) == rev && !again) {
         await _notifyFallback(items);
         return;
       }
       // لا نعرض خطوة لإذن ممنوح أصلاً.
       final pending = <Map<String, dynamic>>[];
       for (final it in launch) {
-        final perm = _perm('${it['id']}');
-        if (perm != null && !(await perm.status).isGranted) pending.add(it);
+        if (!await granted('${it['id']}')) pending.add(it);
       }
-      if (pending.isNotEmpty && context.mounted) await _show(context, cfg, pending);
+      if (cfg['mode'] == 'system') {
+        for (final it in pending) {
+          await ask('${it['id']}');
+        }
+      } else if (pending.isNotEmpty && context.mounted) {
+        await _show(context, cfg, pending);
+      }
       await prefs.setInt(_kDone, rev);
+      await prefs.setInt(_kAt, now);
       await _notifyFallback(items);
     } catch (_) {}
   }
@@ -863,8 +923,20 @@ class PermissionsFlow {
     final it = [for (final x in (cfg['items'] as List? ?? const [])) _map(x)].where((x) => x['id'] == id).firstOrNull;
     if (it == null || it['enabled'] != true || it['when'] != 'before') return true;
     final perm = _perm(id);
-    if (perm == null || (await perm.status).isGranted) return true;
+    if (perm == null || await granted(id)) return true;
     if (!context.mounted) return false;
+    // بلا إذن إجباري لا تُفتح الميزة، ويعرف المستخدم السبب.
+    Future<bool> finish() async {
+      final ok = await ask(id, settings: it['required'] == true);
+      if (ok || it['required'] != true) return true;
+      if (context.mounted) {
+        final why = '${cfg['deniedMessage'] ?? ''}';
+        showAppSnack(context, why.isEmpty ? 'هذه الميزة تحتاج الإذن لتعمل.' : why, error: true);
+      }
+      return false;
+    }
+
+    if (cfg['mode'] == 'system') return finish();
     final accent = _hex(_map(cfg['style'])['accent']) ?? Theme.of(context).colorScheme.primary;
     final ok = await showDialog<bool>(
       context: context,
@@ -879,8 +951,7 @@ class PermissionsFlow {
       ),
     );
     if (ok != true) return false;
-    await perm.request();
-    return true;
+    return finish();
   }
 
   static Future<void> _show(BuildContext context, Map<String, dynamic> cfg, List<Map<String, dynamic>> items) {
@@ -894,6 +965,77 @@ class PermissionsFlow {
       return showDialog<void>(context: context, barrierDismissible: false, builder: (_) => Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxHeight: 560), child: flow)));
     }
     return Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => Scaffold(body: SafeArea(child: flow))));
+  }
+}
+
+/// شاشة توقف التطبيق حتى تُمنح الأذونات الإجبارية.
+class PermissionBlockPage extends StatefulWidget {
+  final Map<String, dynamic> cfg;
+  final List<Map<String, dynamic>> items;
+  final Future<void> Function() onRecheck;
+  const PermissionBlockPage({super.key, required this.cfg, required this.items, required this.onRecheck});
+
+  @override
+  State<PermissionBlockPage> createState() => _PermissionBlockPageState();
+}
+
+class _PermissionBlockPageState extends State<PermissionBlockPage> {
+  bool _busy = false;
+
+  Future<void> _grant() async {
+    setState(() => _busy = true);
+    try {
+      for (final it in widget.items) {
+        // المرفوض نهائياً يُفتح له الإعداد، ونكمل عند العودة.
+        if (!await PermissionsFlow.ask('${it['id']}', settings: true)) break;
+      }
+    } catch (_) {
+      await openAppSettings();
+    }
+    await widget.onRecheck();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _map(widget.cfg['block']);
+    String text(String key, String def) => '${b[key] ?? ''}'.isEmpty ? def : '${b[key]}';
+    final accent = _hex(_map(widget.cfg['style'])['accent']) ?? context.palette.primary;
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Icon(Icons.lock_person_rounded, size: 72, color: accent),
+                const SizedBox(height: 14),
+                RawText(text('title', 'لا يمكن المتابعة بدون الأذونات'), textAlign: TextAlign.center, style: context.txTitle),
+                const SizedBox(height: 8),
+                RawText(text('message', 'فعّل الأذونات التالية لتستخدم التطبيق.'), textAlign: TextAlign.center, style: context.txBody),
+                const SizedBox(height: 14),
+                for (final it in widget.items)
+                  Card(
+                    child: ListTile(
+                      leading: Icon(PermissionsFlow._icon('${it['id']}'), color: accent),
+                      title: RawText('${it['title'] ?? ''}'),
+                      subtitle: RawText('${it['message'] ?? ''}'),
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)),
+                  onPressed: _busy ? null : _grant,
+                  child: RawText(text('buttonText', 'منح الأذونات')),
+                ),
+                TextButton(onPressed: SystemNavigator.pop, child: RawText(text('exitText', 'خروج من التطبيق'))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

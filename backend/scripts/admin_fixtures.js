@@ -72,6 +72,7 @@ const { app } = require('../server');
     { label: 'اللون', type: 'choice', options: ['أبيض', 'أسود'], active: false },
   ] }, owner);
   await call('PUT', '/api/admin/control/content/tiles', { items: [{ label: 'سيارات اليوم', place: 'home', target: 'category', value: 'cars' }] }, owner);
+  await call('PUT', '/api/admin/control/content/countries', { items: [{ id: 'SA', label: 'السعودية' }, { id: 'SD', label: 'السودان', active: false }] }, owner);
   await call('POST', '/api/admin/roles', { name: 'مراقب محتوى', permissions: ['listings.manage', 'reports.manage'] }, owner);
 
   const paths = [
@@ -86,7 +87,8 @@ const { app } = require('../server');
     '/api/admin/keys', '/api/admin/integrations', '/api/admin/audit', '/api/admin/promotions', '/api/admin/setup-status',
     '/api/admin/control', '/api/admin/control/history', '/api/admin/control/schedule', '/api/admin/control/export',
     '/api/admin/control/texts', '/api/admin/control/layouts', '/api/admin/control/options', '/api/admin/roles',
-    '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles',
+    '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles', '/api/admin/control/content/countries',
+    '/api/admin/sounds', '/api/admin/notifications/options', '/api/admin/accounts/options',
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
   ];
   const fixtures = {};

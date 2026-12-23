@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'account_forms.dart';
 import 'settings.dart' show pickAndUploadAdminImage;
 import 'users.dart' show askText, readNumber;
 
@@ -511,6 +512,24 @@ class _PartnersPageState extends State<PartnersPage> {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        if (widget.session.can('partners.create'))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewBusinessPage(session: widget.session)));
+                  if (done == true && mounted) {
+                    setState(() => _status = 'approved');
+                    _key.currentState?.reload();
+                  }
+                },
+                icon: const Icon(Icons.add_business_rounded),
+                label: const Text('إضافة حساب أعمال'),
+              ),
+            ),
+          ),
         SizedBox(
           height: 52,
           child: ListView(

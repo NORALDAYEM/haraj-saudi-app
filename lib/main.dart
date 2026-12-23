@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'auth/phone_auth_pages.dart';
 import 'core/api_client.dart';
 import 'core/app_messages.dart';
+import 'core/app_sounds.dart';
 import 'core/countries.dart';
 import 'core/custom_content.dart';
 import 'core/device_info.dart';
@@ -32,7 +33,9 @@ import 'features/listing_actions.dart' show ListingActionsButton, runListingActi
 import 'features/share_qr.dart' show shareListing;
 import 'features/business/business_pages.dart' show BusinessModePage;
 import 'features/home_banners.dart';
+import 'features/listing_gallery.dart';
 import 'features/listings_map_page.dart';
+import 'features/shared/country_flag.dart';
 import 'features/live_edit.dart';
 import 'features/live_preview.dart' show installLivePreview;
 import 'features/comments_page.dart';
@@ -1455,6 +1458,7 @@ class HarajState extends ChangeNotifier {
           if (rec != null) rec.walletCoins = goldCoins;
         }
         notifyListeners();
+        AppSounds.play('coins');
         _showPaymentResult(true, 'أُضيفت $coins عملة إلى رصيدك.');
       } else if (status == 'DECLINED' || status == 'CANCELLED') {
         clearPendingOrder();
@@ -1837,6 +1841,7 @@ class HarajState extends ChangeNotifier {
     if (data.containsKey('messages')) AppMessages.apply(data['messages']);
     // خادم أقدم بلا هذا الحقل، أو تحكم أُعيد للافتراضي: نعود لقيم التطبيق.
     if (!preview) RemoteControl.current = control = RemoteControl.fromJson(data['control']);
+    AppSounds.configure(data['sounds']);
     if (!preview && previewFocus == null && PushService.instance.applyConfig(data['push'])) unawaited(syncPush());
     if (!preview) ThemeLibrary.apply(data['themes']);
     if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
@@ -2553,6 +2558,7 @@ class HarajState extends ChangeNotifier {
       throw const AppValidationException('المزايدة تتطلب توثيق الهوية أولاً.');
     }
     final data = await api.post('/api/listings/${Uri.encodeComponent(item.id)}/bids', {'amount': amount});
+    AppSounds.play('bidPlaced');
     final l = _listingFrom(data['listing']);
     _applyBalance(data);
     if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -2711,6 +2717,8 @@ class HarajState extends ChangeNotifier {
     _lastPushedAt = newest;
     notifyListeners();
     // إشعارات Firebase وصلت لشاشة الجوال من الخادم مباشرة.
+    if (fresh.any((n) => n.scope == 'bell')) AppSounds.play('bell');
+    fresh.removeWhere((n) => n.scope == 'bell');
     final push = PushService.instance;
     if (push.active) return;
     fresh.removeWhere((n) => push.prefs.muted.contains(n.category) || (n.kind == 'chat' && n.ref != null && n.ref == push.openThreadId));
@@ -2725,6 +2733,8 @@ class HarajState extends ChangeNotifier {
         sound: notifySound,
         color: brandPrimary ?? const Color(0xFF059669),
         category: push.category(n.category),
+        ownTone: n.tone,
+        ownColor: n.color,
       );
     }
   }
@@ -4142,6 +4152,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    _resume;
     // أذونات الخرائط والمايك والملفات والإشعارات مرة واحدة بعد التثبيت.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || widget.st.previewFocus != null) return;
@@ -4153,7 +4164,9 @@ class _MainShellState extends State<MainShell> {
       }
       // أذونات الجهاز بالأسلوب المحدد من الإدارة (أو الطلب الافتراضي إن لم تُضبط).
       await PermissionsFlow.run(context, st, fallback: () => requestStartupPermissions(context));
-      if (mounted && !st.isGuest) await remindNotifyAccess(context);
+      _askedPermissions = true;
+      await _checkPermissions();
+      if (mounted && _blocked.isEmpty && !st.isGuest) await remindNotifyAccess(context);
       unawaited(st.syncPush());
     });
     widget.st.tabRequest.addListener(_onTabRequest);
@@ -4167,6 +4180,16 @@ class _MainShellState extends State<MainShell> {
       st.sendTelemetry();
       if (st.canSyncWithServer) st.fetchChats();
     });
+  }
+
+  List<Map<String, dynamic>> _blocked = const [];
+  bool _askedPermissions = false;
+  late final AppLifecycleListener _resume = AppLifecycleListener(onResume: _checkPermissions);
+
+  Future<void> _checkPermissions() async {
+    if (!_askedPermissions || widget.st.previewFocus != null) return;
+    final list = await PermissionsFlow.blocking(widget.st);
+    if (mounted && (list.isNotEmpty || _blocked.isNotEmpty)) setState(() => _blocked = list);
   }
 
   int _offeredBuild = 0;
@@ -4183,6 +4206,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _resume.dispose();
     _poll?.cancel();
     widget.st.removeListener(_maybeOfferUpdate);
     widget.st.tabRequest.removeListener(_onTabRequest);
@@ -4215,6 +4239,8 @@ class _MainShellState extends State<MainShell> {
         };
     // نسخة أقدم من المسموح: شاشة تحديث إلزامي بدل التطبيق.
     if (widget.st.updateRequired) return ForcedUpdatePage(st: widget.st);
+    // إذن إجباري مرفوض: يتوقف التطبيق حتى يُمنح.
+    if (_blocked.isNotEmpty) return PermissionBlockPage(cfg: widget.st.appPermissionsCfg, items: _blocked, onRecheck: _checkPermissions);
     // للمشرفين: زر «تحرير الواجهة مباشرة» يحوّل كل جزء لقابل للتعديل بالضغط عليه.
     return LiveEditOverlay(st: widget.st, child: Scaffold(
       body: widget.st.maintenanceMode
@@ -5720,15 +5746,7 @@ class ListingDetailPage extends StatefulWidget {
 }
 
 class _ListingDetailPageState extends State<ListingDetailPage> {
-  final PageController _pageCtrl = PageController();
-  int _current = 0;
   bool _busy = false;
-
-  @override
-  void dispose() {
-    _pageCtrl.dispose();
-    super.dispose();
-  }
 
   @override
   void initState() {
@@ -5912,8 +5930,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   @override
   Widget build(BuildContext context) {
     final item = widget.st.resolveListing(widget.item);
-    final gallery = item.allImages;
     final own = widget.st.isOwnListing(item);
+    final sections = widget.st.control.visibleIds('details.sections');
+    // السعر والموقع وصاحب الإعلان في بطاقة واحدة، ما لم تفصلها الإدارة.
+    final summary = setting('listing.summaryCard', true);
 
     return Scaffold(
       appBar: AppBar(
@@ -5946,104 +5966,32 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 100),
         children: [
-          Stack(
-            children: [
-              SizedBox(
-                height: 280,
-                child: PageView.builder(
-                  controller: _pageCtrl,
-                  itemCount: gallery.length,
-                  onPageChanged: (i) => setState(() => _current = i),
-                  itemBuilder: (_, i) => NetworkPhoto(
-                    url: gallery[i],
-                    height: 280,
-                    width: double.infinity,
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 14,
-                right: 14,
-                child: Wrap(
-                  spacing: 6,
-                  children: [
-                    if (item.isFeatured)
-                      _Badge(
-                          label: 'مميز',
-                          color: context.palette.gold,
-                          icon: Icons.star_rounded),
-                    if (item.isAuction)
-                      _Badge(
-                          label: 'مزاد',
-                          color: context.palette.danger,
-                          icon: Icons.gavel_rounded),
-                    if (item.isRental)
-                      _Badge(
-                          label: item.rentalPeriod.isNotEmpty
-                              ? 'إيجار ${item.rentalLabel}'
-                              : 'إيجار',
-                          color: context.palette.primaryLight,
-                          icon: Icons.apartment_rounded),
-                  ],
-                ),
-              ),
-              Positioned(
-                bottom: 14,
-                left: 14,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    '${_current + 1} / ${gallery.length}',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (gallery.length > 1)
-            SizedBox(
-              height: 76,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                itemCount: gallery.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => GestureDetector(
-                  onTap: () => _pageCtrl.animateToPage(
-                    i,
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeOut,
-                  ),
-                  child: Container(
-                    width: 72,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: i == _current
-                            ? context.palette.primary
-                            : context.palette.border,
-                        width: i == _current ? 2.2 : 1,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: NetworkPhoto(url: gallery[i], fit: BoxFit.cover),
-                  ),
-                ),
-              ),
+          ListingGallery(
+            key: ValueKey('gallery-${item.id}'),
+            item: item,
+            showVideo: sections.contains('video'),
+            badges: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (item.isFeatured) _Badge(label: 'مميز', color: context.palette.gold, icon: Icons.star_rounded),
+                if (item.isAuction) _Badge(label: 'مزاد', color: context.palette.danger, icon: Icons.gavel_rounded),
+                if (item.isRental)
+                  _Badge(
+                      label: item.rentalPeriod.isNotEmpty ? 'إيجار ${item.rentalLabel}' : 'إيجار',
+                      color: context.palette.primaryLight,
+                      icon: Icons.apartment_rounded),
+              ],
             ),
+          ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ..._spaced(14, [
-                  for (final part in widget.st.control.visibleIds('details.sections'))
+                  for (final part in sections)
+                  if (!summary || (part != 'seller' && part != 'location'))
                   switch (part) {
                     'title' => [
                 RawText(
@@ -6055,6 +6003,9 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     height: 1.35,
                   ),
                 ),
+                      ],
+                    'price' when summary => [
+                ListingSummaryCard(st: widget.st, item: item, location: sections.contains('location'), seller: sections.contains('seller')),
                       ],
                     'price' => [
                 Container(
@@ -6083,11 +6034,6 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     ],
                   ),
                 ),
-                      ],
-                    'video' => [
-                if (item.videoUrl.isNotEmpty) ...[
-                  ListingVideoCard(url: item.videoUrl, cover: item.primaryImage),
-                ],
                       ],
                     'seller' => [
                 InkWell(
@@ -6502,6 +6448,7 @@ class _AddListingPageState extends State<AddListingPage> {
         isAuction = false;
         isFeatured = false;
       });
+      AppSounds.play('listingPublished');
       showAppSnack(context, 'تم نشر إعلانك بنجاح');
       widget.onAdded();
     } catch (e) {
@@ -7009,7 +6956,7 @@ class _HomeTopPill extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       // علم الدولة صغير جداً بجوار الاسم.
-                      Text(st.country.flag, style: const TextStyle(fontSize: 12)),
+                      CountryFlag(st.country, size: 12),
                     ],
                   ),
                 ],

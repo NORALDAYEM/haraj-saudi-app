@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import '../core/market_countries.dart';
 import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
 import '../features/guest_support_page.dart';
+import '../features/shared/country_flag.dart';
 import '../features/shared/uib_widgets.dart';
 import '../features/ui_kit.dart';
 import '../main.dart';
@@ -745,7 +747,7 @@ class _CountryButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(country.flag, style: const TextStyle(fontSize: 22)),
+                CountryFlag(country, size: 22),
                 const SizedBox(width: 4),
                 Text(country.dialWithPlus, style: context.txStrong),
                 Icon(Icons.arrow_drop_down_rounded, color: p.muted),
@@ -784,14 +786,16 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final query = normalizeDigits(_query);
-    final popular = Countries.popularIsos.map(Countries.byIso).toList();
-    final results = Countries.all.where((c) => c.matches(query)).toList();
-    final showPopular = query.trim().isEmpty;
+    final all = MarketCountries.all;
+    final popular = MarketCountries.first;
+    final results = all.where((c) => MarketCountries.matches(c, query)).toList();
+    // القائمة المقصورة على دول الإدارة تظهر مرة واحدة.
+    final showPopular = query.trim().isEmpty && popular.length < all.length;
 
     final rows = <Widget>[
       if (showPopular) _header('الأكثر استخداماً'),
       if (showPopular) ...popular.map(_tile),
-      if (showPopular) _header('كل الدول (${Countries.all.length})'),
+      if (showPopular) _header('كل الدول (${all.length})'),
       ...results.map(_tile),
       if (results.isEmpty)
         Padding(
@@ -839,8 +843,8 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
   Widget _tile(Country c) {
     final selected = c.iso == widget.selectedIso;
     return ListTile(
-      leading: Text(c.flag, style: const TextStyle(fontSize: 24)),
-      title: Text(c.nameAr),
+      leading: CountryFlag(c, size: 24),
+      title: RawText(MarketCountries.name(c)),
       subtitle: Text(c.nameEn, style: context.txSub),
       selected: selected,
       trailing: Row(

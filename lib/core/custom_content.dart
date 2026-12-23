@@ -81,3 +81,19 @@ class CustomTile {
               ),
       ];
 }
+
+/// دولة أضافتها الإدارة: اسمها وصورة علمها وترتيبها.
+class CountryInfo {
+  final String iso;
+  final String label;
+  final String imageUrl;
+  final bool active;
+  const CountryInfo(this.iso, this.label, this.imageUrl, this.active);
+
+  static List<CountryInfo> listFrom(Object? raw) => [
+        if (raw is List)
+          for (final x in raw)
+            if (x is Map && RegExp(r'^[A-Z]{2}$').hasMatch('${x['id']}') && '${x['label'] ?? ''}'.isNotEmpty)
+              CountryInfo('${x['id']}', '${x['label']}', '${x['imageUrl'] ?? ''}', x['active'] != false),
+      ];
+}

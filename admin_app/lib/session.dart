@@ -43,6 +43,9 @@ const Map<String, String> kPermissionLabels = {
   'pricing.edit': 'أسعار الخدمات والرسوم (حساس)',
   'notifications.send': 'إرسال الإشعارات',
   'notifications.broadcast': 'الإرسال لجميع المستخدمين دفعة واحدة',
+  'sounds.manage': 'الصوتيات: رفع النغمات وأصوات التطبيق',
+  'users.password': 'توليد كلمة مرور جديدة لأي مستخدم (حساس)',
+  'partners.create': 'إنشاء حسابات أعمال جاهزة بكلمة مرور (حساس)',
   'push.manage': 'تنبيهات شاشة الجوال: صوت كل نوع ولونه وصورته وتجربته',
   'themes.manage': 'مكتبة الثيمات: إنشاؤها وتعديلها وجدولتها واختيار الافتراضي',
   'popups.manage': 'الإشعارات المنبثقة: إنشاؤها وشكلها ونغمتها وجمهورها',
@@ -98,12 +101,12 @@ const Map<String, String> kPermissionLabels = {
 /// مجموعات الصلاحيات بنفس ترتيب أقسام الإدارة، وكل صلاحية في مجموعة واحدة.
 const Map<String, List<String>> kPermissionGroups = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.suspend', 'badges.manage', 'badges.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.feature', 'listings.edit', 'listings.delete', 'comments.moderate', 'comments.delete', 'jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.view', 'support.chat', 'reports.view', 'reports.manage', 'chats.monitor'],
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
-  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'popups.manage', 'messages.edit'],
+  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'sounds.manage', 'popups.manage', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
@@ -111,7 +114,7 @@ const Map<String, List<String>> kPermissionGroups = {
 };
 
 const Set<String> kSensitivePermissions = {
-  'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
+  'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
 };
 
 /// الكتالوج الحالي من السيرفر (أو الاحتياطي أعلاه).

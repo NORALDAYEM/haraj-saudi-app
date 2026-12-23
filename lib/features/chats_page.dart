@@ -3,6 +3,7 @@ import 'dart:async';
 import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../core/app_sounds.dart';
 import '../core/push.dart';
 import '../main.dart';
 import 'chat_media.dart';
@@ -348,6 +349,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       final list = await widget.st.fetchMessages(id);
       if (!mounted) return;
       final grew = list.length != messages.length;
+      // رسالة وصلت والمحادثة مفتوحة (لا أول تحميل).
+      if (messages.isNotEmpty && grew && list.isNotEmpty && !list.last.mine && list.last.id != messages.last.id) AppSounds.play('chatIn');
       setState(() {
         messages = list;
         _error = null;
@@ -380,6 +383,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       } else {
         await widget.st.sendChatMessage(id, text, location: location);
       }
+      AppSounds.play('chatOut');
       if (location == null) textCtrl.clear();
       await _load(silent: true);
     } catch (e) {
@@ -562,7 +566,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                     controller: scrollCtrl,
                     padding: const EdgeInsets.all(12),
                     itemCount: messages.length,
-                    itemBuilder: (_, i) => _MessageBubble(messages[i]),
+                    itemBuilder: (_, i) => _MessageBubble(messages[i], onListing: (id) => openListingById(context, st, id)),
                   ),
           ),
           SafeArea(
@@ -583,6 +587,21 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     final id = widget.listing?.id ?? info?.listingId ?? '';
     if (title.isEmpty || id.isEmpty) return const SizedBox.shrink();
     final p = context.palette;
+    final own = widget.listing;
+    // المحادثة الجديدة لا وجود لها في الخادم بعد، فالبطاقة من الإعلان نفسه.
+    final card = !setting('chat.listingCard', true)
+        ? null
+        : info?.listing ??
+            (own == null
+                ? null
+                : ChatListing(id: own.id, title: own.title, imageUrl: own.primaryImage, price: own.priceSar, place: own.locationLabel, isAuction: own.isAuction));
+    if (card != null) {
+      return Material(
+        color: p.card,
+        shape: Border(bottom: BorderSide(color: p.border)),
+        child: InkWell(onTap: () => openListingById(context, widget.st, id), child: ChatListingCard(card)),
+      );
+    }
     return Material(
       color: p.card,
       child: InkWell(
@@ -688,9 +707,41 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   }
 }
 
+/// بطاقة الإعلان المقصود: صورته وعنوانه وسعره ومكانه.
+class ChatListingCard extends StatelessWidget {
+  final ChatListing l;
+  final String lead;
+  const ChatListingCard(this.l, {super.key, this.lead = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Row(children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: NetworkPhoto(url: l.imageUrl.isNotEmpty ? l.imageUrl : AppImages.fallbackForCategory(''), width: 60, height: 60),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (lead.isNotEmpty) Text(lead, style: context.txTiny.copyWith(color: p.muted)),
+            RawText(l.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong),
+            if (l.price > 0) Text(formatSar(l.price.toDouble()), style: context.txStrong.copyWith(color: p.primary)),
+            if (l.place.isNotEmpty) RawText(l.place, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txSub),
+          ]),
+        ),
+        Icon(Icons.chevron_right_rounded, color: p.muted),
+      ]),
+    );
+  }
+}
+
 class _MessageBubble extends StatelessWidget {
   final ChatMessage m;
-  const _MessageBubble(this.m);
+  final void Function(String id) onListing;
+  const _MessageBubble(this.m, {required this.onListing});
 
   @override
   Widget build(BuildContext context) {
@@ -715,6 +766,15 @@ class _MessageBubble extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (m.listing != null) ...[
+              Material(
+                color: p.card,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: p.border)),
+                child: InkWell(onTap: () => onListing(m.listing!.id), child: ChatListingCard(m.listing!, lead: 'بخصوص هذا الإعلان')),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (m.attachment != null) AttachmentView(a: m.attachment!, mine: m.mine),
             if (m.text.isNotEmpty) RawText(m.text, style: context.txBody.copyWith(color: fg)),
             if (m.location != null)

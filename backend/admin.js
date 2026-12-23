@@ -2255,7 +2255,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   };
   // خيارات صفحة الإرسال: النغمات والتأثيرات والوجهات كما يقبلها الخادم.
   app.get('/api/admin/notifications/options', requirePerm('notifications.send'), (req, res) => {
-    res.json({ ok: true, tones: push.toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), effects: EFFECT_LABELS, screens: TILE_SCREENS, countries: audienceCountries() });
+    res.json({ ok: true, tones: push.toneLabels(), customTones: sounds.tones().map(({ id, url }) => ({ id, url })), effects: EFFECT_LABELS, screens: TILE_SCREENS, categories: Object.fromEntries((((store.content || {}).categories) || []).map((c) => [c.id, c.name || c.label || c.id])), countries: audienceCountries() });
   });
 
   app.get('/api/admin/notifications', requirePerm('notifications.send'), (req, res) => {

@@ -61,7 +61,7 @@ const List<ControlItem> controlItems = [
   ControlItem('listing.ownerActions', 'delete', 'حذف الإعلان', locked: false),
   ControlItem('details.sections', 'title', 'العنوان', locked: true),
   ControlItem('details.sections', 'price', 'السعر', locked: true),
-  ControlItem('details.sections', 'video', 'الفيديو', locked: false),
+  ControlItem('details.sections', 'video', 'الفيديو (ضمن الصور أعلى الصفحة)', locked: false),
   ControlItem('details.sections', 'seller', 'البائع', locked: false),
   ControlItem('details.sections', 'location', 'الموقع', locked: false),
   ControlItem('details.sections', 'description', 'الوصف', locked: false),

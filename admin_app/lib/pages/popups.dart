@@ -6,6 +6,7 @@ import '../session.dart';
 import '../ui.dart';
 import 'users.dart' show userName;
 import 'color_picker.dart';
+import 'sound_player.dart';
 import 'storage.dart' show MediaField;
 
 const popupIcons = <String, IconData>{
@@ -443,6 +444,11 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
         ]),
         if (_sound['type'] == 'custom')
           MediaField(session: widget.session, kind: 'audio', label: 'ملف النغمة (MP3/M4A)', value: '${_sound['url'] ?? ''}', onChanged: (v) => setState(() => _sound['url'] = v)),
+        if (_sound['type'] != 'none' && _sound['type'] != 'default')
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SoundPlayButton(_sound['type'] == 'custom' ? '${_sound['url'] ?? ''}' : '${_sound['type']}', volume: (_sound['volume'] as num).toDouble()),
+          ),
         const SizedBox(height: 8),
         Text('مستوى الصوت: ${((_sound['volume'] as num) * 100).round()}%'),
         Slider(value: (_sound['volume'] as num).toDouble().clamp(0, 1), onChanged: (v) => setState(() => _sound['volume'] = v)),

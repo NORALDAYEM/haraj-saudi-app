@@ -1,7 +1,9 @@
+import '../core/market_countries.dart';
 import '../core/ui_text.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
 
 import '../main.dart';
+import 'shared/country_flag.dart';
 import 'shared/uia_widgets.dart';
 
 /// عنوان مختار من القوائم: الدولة، المنطقة، المدينة، الحي.
@@ -214,9 +216,9 @@ class _AddressSheetState extends State<_AddressSheet> {
                 decoration: const InputDecoration(labelText: 'الدولة', prefixIcon: Icon(Icons.public_rounded)),
                 child: Row(
                   children: [
-                    Text(_country.flag, style: context.txTitle),
+                    CountryFlag(_country, size: 22),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(_country.nameAr, style: context.txStrong)),
+                    Expanded(child: RawText(MarketCountries.name(_country), style: context.txStrong)),
                     const Icon(Icons.arrow_drop_down_rounded),
                   ],
                 ),
@@ -269,9 +271,9 @@ class _CountryListState extends State<_CountryList> {
 
   @override
   Widget build(BuildContext context) {
-    final popular = [for (final iso in Countries.popularIsos) Countries.byIso(iso)];
-    final rest = Countries.all.where((c) => !Countries.popularIsos.contains(c.iso)).toList();
-    final list = [...popular, ...rest].where((c) => c.matches(_q)).toList();
+    final popular = MarketCountries.first;
+    final rest = MarketCountries.all.where((c) => !popular.contains(c));
+    final list = [...popular, ...rest].where((c) => MarketCountries.matches(c, _q)).toList();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(
@@ -292,8 +294,8 @@ class _CountryListState extends State<_CountryList> {
               itemBuilder: (_, i) {
                 final c = list[i];
                 return ListTile(
-                  leading: Text(c.flag, style: context.txTitle),
-                  title: Text(c.nameAr),
+                  leading: CountryFlag(c, size: 24),
+                  title: RawText(MarketCountries.name(c)),
                   trailing: c.iso == widget.selected.iso ? const Icon(Icons.check_rounded) : null,
                   onTap: () => Navigator.pop(context, c),
                 );

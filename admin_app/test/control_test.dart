@@ -403,7 +403,7 @@ void main() {
     _server();
     final inner = AdminApi.testTransport!;
     AdminApi.testTransport = (m, p, b) async => fail && p.startsWith('/api/admin/geo') ? (500, '{}') : inner(m, p, b);
-    await _pump(t, GeoPage(session: _session()));
+    await _pump(t, GeoPage(session: _session(), country: 'SA', name: 'السعودية'));
     expect(find.byType(ErrorView), findsOneWidget);
     fail = false;
     await _tapText(t, 'إعادة المحاولة');
