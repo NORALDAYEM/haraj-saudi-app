@@ -72,22 +72,7 @@ class _KeysPageState extends State<KeysPage> {
   }
 
   Future<void> _clear(Map<String, dynamic> k) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('حذف ${k['label']}؟'),
-        content: const Text('ستتوقف الخدمة المرتبطة بهذا المفتاح حتى تضيفه مرة أخرى.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AdminColors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حذف'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
+    if (!await confirm(context, 'حذف ${k['label']}؟', 'ستتوقف الخدمة المرتبطة بهذا المفتاح حتى تضيفه مرة أخرى.', ok: 'حذف', danger: true) || !mounted) return;
     final ok = await runAction(context, widget.session,
         () => widget.session.api.put('/api/admin/keys', {'values': {k['id']: ''}}),
         success: 'تم حذف المفتاح');
@@ -108,14 +93,11 @@ class _KeysPageState extends State<KeysPage> {
 
   bool _testing = false;
 
-  final _cloudKey = GlobalKey<CloudPanelState>();
-
   Future<void> _testStorage() async {
     setState(() => _testing = true);
-    final ok = await runAction(context, widget.session, () => widget.session.api.post('/api/admin/keys/test-storage'),
-        success: 'التخزين السحابي يعمل ✅ الملفات الجديدة تُحفظ فيه، وبدأ نقل الصور القديمة');
+    await runAction(context, widget.session, () => widget.session.api.post('/api/admin/keys/test-storage'),
+        success: 'التخزين السحابي يعمل. الملفات الجديدة تُحفظ فيه، وبدأ نقل الصور القديمة');
     if (mounted) setState(() => _testing = false);
-    if (ok) _cloudKey.currentState?.refresh();
   }
 
   @override
@@ -169,17 +151,15 @@ class _KeysPageState extends State<KeysPage> {
                             if (g['id'] == 'storage') ...[
                               const SizedBox(height: 12),
                               OutlinedButton.icon(
-                                onPressed: _testing ? null : _testStorage,
+                                onPressed: _testing || !canManage ? null : _testStorage,
                                 icon: const Icon(Icons.cloud_done_rounded),
                                 label: Text(_testing ? 'جاري الاختبار...' : 'اختبار الاتصال بالتخزين (بعد الحفظ)'),
                               ),
                               const SizedBox(height: 4),
                               const Text(
-                                'بعد التفعيل تُحفظ كل الصور والفيديو والرسائل الصوتية الجديدة في السحابة، وتُنقل الملفات القديمة إليها تلقائياً دون تغيير روابطها.',
+                                'بعد التفعيل تُحفظ كل الصور والفيديو والرسائل الصوتية الجديدة في السحابة، وتُنقل الملفات القديمة إليها تلقائياً. الحالة والنقل والنسخ الاحتياطي في «الصور والملفات › التخزين السحابي».',
                                 style: TextStyle(color: AdminColors.muted, fontSize: 12),
                               ),
-                              const SizedBox(height: 10),
-                              CloudPanel(key: _cloudKey, session: widget.session),
                             ],
                           ],
                         ),
@@ -243,6 +223,7 @@ class _KeysPageState extends State<KeysPage> {
               : null,
           suffixIcon: secret && editable
               ? IconButton(
+                  tooltip: _reveal.contains(id) ? 'إخفاء' : 'إظهار ما كتبته',
                   icon: Icon(_reveal.contains(id) ? Icons.visibility_off_rounded : Icons.visibility_rounded),
                   onPressed: () => setState(() => _reveal.contains(id) ? _reveal.remove(id) : _reveal.add(id)),
                 )
@@ -320,10 +301,10 @@ class _StatsPageState extends State<StatsPage> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: MediaQuery.of(context).size.width > 700 ? 6 : 3,
+                crossAxisCount: MediaQuery.of(context).size.width > 700 ? 6 : MediaQuery.of(context).size.width < 380 ? 2 : 3,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                mainAxisExtent: 82,
+                mainAxisExtent: MediaQuery.textScalerOf(context).scale(82),
               ),
               children: tiles,
             );
@@ -369,17 +350,17 @@ class _StatsPageState extends State<StatsPage> {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
-                                  Text('${day['opens']}', style: const TextStyle(fontSize: 9, color: AdminColors.muted)),
+                                  FittedBox(child: Text('${day['opens']}', style: const TextStyle(fontSize: 11, color: AdminColors.muted))),
                                   const SizedBox(height: 2),
                                   Container(
-                                    height: 110 * ((day['opens'] as num? ?? 0) / maxOpens).toDouble() + 2,
+                                    height: 96 * ((day['opens'] as num? ?? 0) / maxOpens).toDouble() + 2,
                                     decoration: BoxDecoration(
                                       color: AdminColors.primary,
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(day['day'].toString().substring(8), style: const TextStyle(fontSize: 9, color: AdminColors.muted)),
+                                  FittedBox(child: Text(day['day'].toString().substring(8), style: const TextStyle(fontSize: 11, color: AdminColors.muted))),
                                 ],
                               ),
                             ),
@@ -596,11 +577,20 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     }
   }
 
-  Future<void> _act(String path, [Map<String, dynamic>? body, String? success]) async {
-    final ok = await runAction(context, widget.session,
-        () => widget.session.api.post('/api/admin/support/${widget.id}$path', body ?? {}),
-        success: success);
+  bool _acting = false;
+
+  Future<void> _act(String path, String success) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    final ok = await runAction(context, widget.session, () => widget.session.api.post('/api/admin/support/${widget.id}$path', {}), success: success);
+    if (!mounted) return;
+    setState(() => _acting = false);
     if (ok) await _load();
+  }
+
+  Future<void> _close() async {
+    if (!await confirm(context, 'إغلاق المحادثة؟', 'ستُغلق محادثة «${_ticket?['userName'] ?? ''}» ولن يمكن الرد فيها.', ok: 'إغلاق') || !mounted) return;
+    await _act('/close', 'تم إغلاق المحادثة');
   }
 
   Future<void> _send() async {
@@ -631,13 +621,13 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
             if (t != null && t['status'] != 'closed')
               IconButton(
                 tooltip: 'إغلاق المحادثة',
-                onPressed: () => _act('/close', null, 'تم إغلاق المحادثة'),
+                onPressed: _acting ? null : _close,
                 icon: const Icon(Icons.task_alt_rounded),
               ),
           ],
         ),
         body: t == null
-            ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
+            ? Center(child: _error == null ? const CircularProgressIndicator() : ErrorView(_error!, onRetry: _load))
             : TabBarView(children: [_chat(t), _UserDossier(session: widget.session, dossier: _dossier)]),
       ),
     );
@@ -658,7 +648,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
             child: Row(
               children: [
                 const Expanded(child: Text('المستخدم بانتظار مشرف. استلم المحادثة للرد عليه.')),
-                FilledButton(onPressed: () => _act('/claim', null, 'استلمت المحادثة'), child: const Text('استلام')),
+                ActionButton(label: 'استلام', onPressed: () => _act('/claim', 'استلمت المحادثة')),
               ],
             ),
           )
@@ -701,7 +691,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
                     children: [
                       if (agent) Text(m['agentName']?.toString() ?? '', style: const TextStyle(fontSize: 11, color: AdminColors.primary)),
                       Text(m['text'].toString()),
-                      Text(fmtDate(m['at']), style: const TextStyle(fontSize: 10, color: AdminColors.muted)),
+                      Text(fmtDate(m['at']), style: const TextStyle(fontSize: 11, color: AdminColors.muted)),
                     ],
                   ),
                 ),
@@ -726,7 +716,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IconButton.filled(onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded)),
+                  IconButton.filled(tooltip: 'إرسال', onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded)),
                 ],
               ),
             ),
@@ -774,9 +764,9 @@ class _UserDossier extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 kv('الاسم', u['name']),
-                kv('الجوال', u['phone']),
+                kv('الجوال', ltr(u['phone'])),
                 kv('الدولة', u['country']),
-                kv('المعرف', u['userId']),
+                kv('المعرف', ltr(u['userId'])),
                 kv('الرصيد', '${u['balance']} عملة'),
                 kv('التوثيق', '${kyc['status']} ${kyc['maskedId'] ?? ''}'),
                 kv('الإعلانات', '${listings['active']} نشط من ${listings['total']}'),
@@ -789,7 +779,7 @@ class _UserDossier extends StatelessWidget {
             ),
           ),
         ),
-        SectionHeader('طلبات الشحن المعلقة (${shipping.length})'),
+        SectionHeader('طلبات النقل المعلقة (${shipping.length})'),
         if (shipping.isEmpty) const Text('لا يوجد', style: TextStyle(color: AdminColors.muted)),
         for (final r in shipping)
           Card(
@@ -797,7 +787,7 @@ class _UserDossier extends StatelessWidget {
               leading: const Icon(Icons.local_shipping_rounded, color: AdminColors.gold),
               title: Text('${r['vehicle'] ?? ''} • ${r['status']}'),
               subtitle: Text('${r['pickup'] is Map ? (r['pickup'] as Map)['city'] ?? '' : ''} ← ${r['dropoff'] is Map ? (r['dropoff'] as Map)['city'] ?? '' : ''}\n'
-                  '${r['driverName'] != null ? 'السائق: ${r['driverName']} ${r['driverPhone'] ?? ''}\n' : ''}${fmtDate(r['createdAt'])}'),
+                  '${r['driverName'] != null ? 'السائق: ${r['driverName']} ${ltr(r['driverPhone'])}\n' : ''}${fmtDate(r['createdAt'])}'),
               isThreeLine: true,
             ),
           ),
@@ -886,7 +876,7 @@ class _ChatMonitorPageState extends State<ChatMonitorPage> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text('${c['messageCount']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                            Text(fmtDate(c['updatedAt']), style: const TextStyle(fontSize: 10, color: AdminColors.muted)),
+                            Text(fmtDate(c['updatedAt']), style: const TextStyle(fontSize: 11, color: AdminColors.muted)),
                           ],
                         ),
                         onTap: () => Navigator.push(context,
@@ -949,8 +939,8 @@ class ChatViewPage extends StatelessWidget {
                           children: [
                             Text(seller ? c['sellerName'].toString() : c['buyerName'].toString(),
                                 style: TextStyle(fontSize: 11, color: seller ? AdminColors.info : AdminColors.gold)),
-                            Text(m['location'] != null ? '📍 موقع مُرسل' : m['text'].toString()),
-                            Text(fmtDate(m['at']), style: const TextStyle(fontSize: 10, color: AdminColors.muted)),
+                            Text(m['location'] != null ? 'موقع مُرسل' : m['text'].toString()),
+                            Text(fmtDate(m['at']), style: const TextStyle(fontSize: 11, color: AdminColors.muted)),
                           ],
                         ),
                       ),
@@ -1018,7 +1008,7 @@ class _LiveLocationsPageState extends State<LiveLocationsPage> {
                   backgroundColor: (stale ? AdminColors.gold : AdminColors.primary).withValues(alpha: 0.2),
                   child: Icon(Icons.my_location_rounded, color: stale ? AdminColors.gold : AdminColors.primary),
                 ),
-                title: Text('${u['name']}  ${u['phone']}'),
+                title: Text('${u['name']}  ${ltr(u['phone'])}'),
                 subtitle: Text(
                   'آخر تحديث: ${fmtDate(u['at'])}${u['speed'] != null ? ' • ${u['speed']} كم/س' : ''}'
                   '${stale ? '\nلم يصل تحديث منذ أكثر من 10 دقائق (ربما أُغلق الجوال أو انقطع الإنترنت)' : ''}',
@@ -1170,159 +1160,6 @@ class _UiTextsPageState extends State<UiTextsPage> {
           ],
         );
       },
-    );
-  }
-}
-
-
-/// حالة التخزين السحابي: عدد الملفات محلياً وفي السحابة، نقل القديمة، والنسخ الاحتياطي.
-class CloudPanel extends StatefulWidget {
-  final AdminSession session;
-  const CloudPanel({super.key, required this.session});
-
-  @override
-  State<CloudPanel> createState() => CloudPanelState();
-}
-
-class CloudPanelState extends State<CloudPanel> {
-  Map<String, dynamic>? _d;
-  String? _error;
-  Timer? _poll;
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    refresh();
-  }
-
-  @override
-  void dispose() {
-    _poll?.cancel();
-    super.dispose();
-  }
-
-  Future<void> refresh() async {
-    try {
-      final d = await widget.session.api.get('/api/admin/storage');
-      if (!mounted) return;
-      setState(() {
-        _d = d;
-        _error = null;
-      });
-      final migrating = asMap(d['migration'])['migrating'] == true;
-      _poll?.cancel();
-      if (migrating) _poll = Timer(const Duration(seconds: 2), refresh);
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    }
-  }
-
-  Future<void> _act(String path, String ok) async {
-    setState(() => _busy = true);
-    await runAction(context, widget.session, () => widget.session.api.post(path), success: ok);
-    if (mounted) setState(() => _busy = false);
-    await refresh();
-  }
-
-  String _size(num bytes) {
-    if (bytes >= 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-    if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    return '${(bytes / 1024).toStringAsFixed(0)} KB';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final d = _d;
-    if (d == null) {
-      return _error == null
-          ? const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
-          : Text(_error!, style: const TextStyle(color: AdminColors.danger, fontSize: 12));
-    }
-    final configured = d['configured'] == true;
-    final c = asMap(d['counts']);
-    final m = asMap(d['migration']);
-    final backups = asMapList(d['backups']);
-    final migrating = m['migrating'] == true;
-    final total = (m['total'] as num?)?.toInt() ?? 0;
-    final moved = (m['moved'] as num?)?.toInt() ?? 0;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: configured ? AdminColors.primary.withValues(alpha: 0.5) : AdminColors.gold.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(children: [
-            Icon(configured ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
-                color: configured ? AdminColors.primary : AdminColors.gold),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                configured ? 'متصل بالـ Bucket: ${d['bucket']}${d['autoBucket'] == true ? ' (أُنشئ تلقائياً)' : ''}' : 'التخزين السحابي غير مفعّل بعد',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-            IconButton(onPressed: refresh, icon: const Icon(Icons.refresh_rounded)),
-          ]),
-          const SizedBox(height: 6),
-          Row(children: [
-            Expanded(child: StatTile(label: 'في السحابة', value: fmtNum(c['cloud']), icon: Icons.cloud_rounded)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: StatTile(
-                label: 'محلياً (${_size((c['localBytes'] as num?) ?? 0)})',
-                value: fmtNum(c['local']),
-                icon: Icons.storage_rounded,
-                color: (c['local'] ?? 0) == 0 ? AdminColors.primary : AdminColors.gold,
-              ),
-            ),
-          ]),
-          if (migrating) ...[
-            const SizedBox(height: 10),
-            Text('جاري نقل الملفات للسحابة: $moved من $total', style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            LinearProgressIndicator(value: total == 0 ? null : moved / total),
-          ] else if ((m['finishedAt'] ?? '').toString().isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text('آخر نقل: $moved ملف${(m['failed'] ?? 0) != 0 ? ' • تعذّر ${m['failed']}' : ''} • ${fmtDate(m['finishedAt'])}',
-                style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
-          ],
-          if ((m['lastError'] ?? '').toString().isNotEmpty)
-            Text('آخر خطأ: ${m['lastError']}', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
-          if ((d['error'] ?? '').toString().isNotEmpty)
-            Text('خطأ في الاتصال: ${d['error']}', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.icon(
-              onPressed: !configured || _busy || migrating || (c['local'] ?? 0) == 0
-                  ? null
-                  : () => _act('/api/admin/storage/migrate', 'بدأ نقل الصور والملفات القديمة للسحابة'),
-              icon: const Icon(Icons.drive_folder_upload_rounded),
-              label: const Text('نقل الملفات القديمة'),
-            ),
-            OutlinedButton.icon(
-              onPressed: !configured || _busy ? null : () => _act('/api/admin/storage/backup', 'تم رفع نسخة احتياطية من كل البيانات ✅'),
-              icon: const Icon(Icons.backup_rounded),
-              label: const Text('نسخة احتياطية الآن'),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          Text(
-            backups.isEmpty
-                ? 'النسخ الاحتياطي اليومي يبدأ تلقائياً بعد تفعيل التخزين (يُحتفظ بآخر 30 نسخة).'
-                : 'آخر نسخة احتياطية: ${fmtDate(backups.first['at'])} • ${_size((backups.first['size'] as num?) ?? 0)} • عدد النسخ ${backups.length}',
-            style: const TextStyle(color: AdminColors.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'إذا انتهت قاعدة البيانات المجانية وبدأ السيرفر بقاعدة فارغة، تُستعاد آخر نسخة تلقائياً بشرط ضبط مفاتيح التخزين في متغيرات Render (E2_ENDPOINT و E2_ACCESS_KEY_ID و E2_SECRET_ACCESS_KEY).',
-            style: TextStyle(color: AdminColors.muted, fontSize: 11.5),
-          ),
-        ],
-      ),
     );
   }
 }
