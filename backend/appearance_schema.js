@@ -359,6 +359,11 @@ function applyPatch(current, body, mediaOk = MEDIA_URL) {
   return { value: next };
 }
 
+/** خيارات «هوية الألوان» تُقرأ حيّة من مكتبة الثيمات. */
+function setPresets(get) {
+  Object.defineProperty(FIELD_BY_KEY.defaultPreset, 'options', { get, enumerable: true, configurable: true });
+}
+
 /** إعادة خانات محددة (أو الكل) إلى القيم الأساسية. */
 function resetKeys(current, defaults, keys) {
   if (!Array.isArray(keys) || !keys.length) return JSON.parse(JSON.stringify(defaults));
@@ -406,4 +411,4 @@ function schemaWithDefaults(defaults) {
   }));
 }
 
-module.exports = { SCHEMA, FIELDS, SURFACES, COLOR_OVERRIDES, FONTS, TEXT_ROLES, applyPatch, resetKeys, schemaWithDefaults, validSurface };
+module.exports = { setPresets, SCHEMA, FIELDS, SURFACES, COLOR_OVERRIDES, FONTS, TEXT_ROLES, applyPatch, resetKeys, schemaWithDefaults, validSurface };

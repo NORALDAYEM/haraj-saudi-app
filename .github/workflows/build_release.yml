@@ -64,6 +64,17 @@ jobs:
           if block:
               s = s.replace("<application", f"    {block}\n    <application", 1)
           s = s.replace('android:label="haraj_saudi_app"', 'android:label="حراج السعودية"')
+          # شكل إشعارات Firebase حين يعرضها النظام والتطبيق مغلق: الأيقونة واللون والقناة الاحتياطية.
+          if "default_notification_icon" not in s:
+              meta = "".join(
+                  f'\n        <meta-data android:name="com.google.firebase.messaging.{k}" android:{a}="{v}"/>'
+                  for k, a, v in [
+                      ("default_notification_icon", "resource", "@drawable/ic_stat_haraj"),
+                      ("default_notification_color", "resource", "@color/push_accent"),
+                      ("default_notification_channel_id", "value", "haraj_alerts_v1"),
+                  ])
+              s = s.replace("\n    </application>", meta + "\n    </application>", 1)
+              assert "default_notification_icon" in s
           # الرجوع التلقائي للتطبيق بعد الدفع في PayPal (harajsaudi://paypal/...)، مع إغلاق صفحة الدفع.
           s = s.replace('android:launchMode="singleTop"', 'android:launchMode="singleTask"', 1)
           if 'android:scheme="harajsaudi"' not in s:
@@ -155,6 +166,42 @@ jobs:
           open(f"{res}/values/ic_launcher_background.xml", "w").write(
               '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#' + bg.upper() + '</color>\n</resources>\n')
           print("branding: launcher icon generated from admin app")
+          PY
+
+      - name: Connect Firebase push from the admin app (إشعارات الجوال)
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time, urllib.request
+          url = os.environ.get("BACKEND_URL", "").rstrip("/") + "/api/public/push-config"
+          cfg = None
+          # الخادم المجاني قد يكون نائماً عند أول طلب.
+          for wait in (0, 20, 40):
+              time.sleep(wait)
+              try:
+                  cfg = json.load(urllib.request.urlopen(url, timeout=60))
+                  break
+              except Exception as e:
+                  print("push:", e)
+          if not cfg or not cfg.get("configured"):
+              print("::warning::إشعارات الجوال غير مربوطة في هذه النسخة: أضف ملفي Firebase من تطبيق الإدارة ثم أعد البناء.")
+              raise SystemExit(0)
+          rules = {
+              "google_app_id": ("appId", r"1:\d+:android:[a-f0-9]+"),
+              "google_api_key": ("apiKey", r"[A-Za-z0-9_-]{20,60}"),
+              "gcm_defaultSenderId": ("senderId", r"\d{6,20}"),
+              "project_id": ("projectId", r"[a-z0-9-]{4,40}"),
+          }
+          rows = []
+          for name, (key, rule) in rules.items():
+              v = str(cfg.get(key, ""))
+              if not re.fullmatch(rule, v):
+                  raise SystemExit(f"push: invalid {key}")
+              rows.append(f'    <string name="{name}" translatable="false">{v}</string>')
+          open("android/app/src/main/res/values/firebase.xml", "w", encoding="utf-8").write(
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + "\n".join(rows) + "\n</resources>\n")
+          print("push: Firebase connected")
           PY
 
       - name: Install Flutter packages

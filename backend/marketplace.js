@@ -622,6 +622,7 @@ function registerMarketplaceRoutes(app, deps) {
     }
     pushMessage(t, buyer.userId, text);
     notify({
+      category: 'auction',
       title: `بيع مزادك «${l.title}» 🎉`,
       body: `المشتري ${buyerName} — ${phone} — بسعر ${amount} ريال`,
       audience: l.userId,
@@ -630,6 +631,7 @@ function registerMarketplaceRoutes(app, deps) {
       imageUrl: l.imageUrl || '',
     });
     notify({
+      category: 'auction',
       title: 'مبروك! فزت بالمزاد 🏆',
       body: `«${l.title}» بسعر ${amount} ريال. تواصل مع البائع من الدردشة.`,
       audience: buyer.userId,
@@ -638,6 +640,46 @@ function registerMarketplaceRoutes(app, deps) {
       imageUrl: l.imageUrl || '',
     });
   }
+
+  /**
+   * تنبيهات الوقت في المزادات: قبل الانتهاء للمزايدين، وعند الانتهاء للفائز والبائع وبقية المزايدين.
+   * كل تنبيه مرة واحدة. ما انتهى قبل أكثر من ساعة (نسخة سابقة أو توقف طويل) يُعلَّم بصمت.
+   */
+  const SOON_MS = 15 * 60000;
+  function auctionAlerts(t = now()) {
+    let changed = false;
+    for (const l of Object.values(store.listings)) {
+      const a = l.isAuction && l.auction;
+      if (!a || a.closed || a.endNotified || !['active', 'sold'].includes(l.status)) continue;
+      const left = Date.parse(a.endsAt) - t;
+      if (left > SOON_MS) continue;
+      const base = { kind: 'auction', ref: l.id, imageUrl: l.imageUrl || '' };
+      const bidders = [...new Set((store.bids[l.id] || []).map((b) => b.userId))].filter((u) => u !== l.userId);
+      if (left > 0) {
+        if (a.soonNotified || l.status !== 'active') continue;
+        a.soonNotified = true;
+        changed = true;
+        for (const u of bidders) {
+          notify({ ...base, title: 'المزاد ينتهي قريباً ⏳', body: `«${l.title}»: ${u === a.leaderId ? 'أنت صاحب أعلى مزايدة' : 'تم تجاوز مزايدتك'} (${a.currentBid} ريال).`, audience: u });
+        }
+        continue;
+      }
+      a.endNotified = true;
+      changed = true;
+      if (left < -3600000) continue;
+      if (!a.leaderId) {
+        notify({ ...base, title: 'انتهى مزادك بلا مزايدات', body: `«${l.title}». يمكنك إعادة عرضه من إعلاناتي.`, audience: l.userId });
+        continue;
+      }
+      const winner = (own(store.users, a.leaderId) || {}).name || 'مزايد';
+      notify({ ...base, title: `انتهى مزادك «${l.title}» 🎉`, body: `أعلى مزايدة ${a.currentBid} ريال من ${winner}. تواصل معه لإتمام البيع.`, audience: l.userId });
+      notify({ ...base, title: 'مبروك! فزت بالمزاد 🏆', body: `«${l.title}» بسعر ${a.currentBid} ريال. تواصل مع البائع لإتمام الشراء.`, audience: a.leaderId });
+      for (const u of bidders) if (u !== a.leaderId) notify({ ...base, title: 'انتهى المزاد', body: `«${l.title}» بيع بأعلى سعر ${a.currentBid} ريال.`, audience: u });
+    }
+    if (changed) saveStore(store);
+    return changed;
+  }
+  setInterval(auctionAlerts, 60000).unref();
 
   // ───────────────────────────── المحادثات ─────────────────────────────
 
@@ -711,6 +753,7 @@ function registerMarketplaceRoutes(app, deps) {
       kind: 'chat',
       ref: t.id,
       imageUrl: attachment && attachment.type === 'image' ? attachment.url : '',
+      iconUrl: (own(store.users, from) || {}).avatarUrl,
     });
     return msg;
   }
@@ -1067,7 +1110,7 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true });
   });
 
-  return { isVerified };
+  return { isVerified, auctionAlerts };
 }
 
 module.exports = { registerMarketplaceRoutes };

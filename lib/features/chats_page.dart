@@ -3,6 +3,7 @@ import 'dart:async';
 import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../core/push.dart';
 import '../main.dart';
 import 'chat_media.dart';
 import 'experience/experience.dart' show PermissionsFlow;
@@ -329,6 +330,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
 
   @override
   void dispose() {
+    if (PushService.instance.openThreadId == threadId) PushService.instance.openThreadId = null;
     _poll?.cancel();
     _recTick?.cancel();
     _voice.dispose();
@@ -338,6 +340,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   }
 
   Future<void> _load({bool silent = false}) async {
+    PushService.instance.openThreadId = threadId;
     final id = threadId;
     if (id == null) return;
     if (!silent) setState(() => _loading = true);

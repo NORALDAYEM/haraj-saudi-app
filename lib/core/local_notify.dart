@@ -3,7 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+import 'push.dart' show PushCategory;
 
 /// إشعارات منبثقة في شريط الجوال بنغمة حراج الخاصة وصورة.
 class LocalNotify {
@@ -31,13 +34,16 @@ class LocalNotify {
   Future<void> init({bool requestPermission = true}) async {
     if (_ready || kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
     try {
-      await _plugin.initialize(
-        const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-          iOS: DarwinInitializationSettings(),
-        ),
-        onDidReceiveNotificationResponse: (r) => onTap?.call(r.payload),
-      );
+      Future<void> start(String icon) => _plugin.initialize(
+            InitializationSettings(android: AndroidInitializationSettings(icon), iOS: const DarwinInitializationSettings()),
+            onDidReceiveNotificationResponse: (r) => onTap?.call(r.payload),
+          );
+      try {
+        await start('ic_stat_haraj');
+      } on PlatformException {
+        // بناء محلي بلا موارد CI.
+        await start('@mipmap/ic_launcher');
+      }
       final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       await android?.createNotificationChannel(const AndroidNotificationChannel(
         _channelId,
@@ -73,6 +79,49 @@ class LocalNotify {
     }
   }
 
+  AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _ready ? _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>() : null;
+
+  /// هل يسمح الجوال بإشعارات التطبيق؟ (true إن تعذرت المعرفة)
+  Future<bool> allowed() async {
+    try {
+      return await _android?.areNotificationsEnabled() ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// قناة لكل نوع تنبيه بصوته، ويراها المستخدم باسمها في إعدادات الجوال.
+  Future<void> createChannels(List<PushCategory> categories) async {
+    for (final c in categories) {
+      await _android?.createNotificationChannel(AndroidNotificationChannel(
+        c.channelId,
+        c.label,
+        importance: c.popup ? Importance.high : Importance.defaultImportance,
+        playSound: c.tone != 'none',
+        sound: tones.containsKey(c.tone) ? RawResourceAndroidNotificationSound(tones[c.tone]) : null,
+        enableVibration: c.tone != 'none',
+      ));
+    }
+  }
+
+  Future<void> removeOldChannels(Set<String> keep) async {
+    for (final c in await _android?.getNotificationChannels() ?? const <AndroidNotificationChannel>[]) {
+      if (c.id.startsWith('push_') && !keep.contains(c.id)) await _android?.deleteNotificationChannel(c.id);
+    }
+  }
+
+  /// بيانات الإشعار المحلي الذي فتح التطبيق وهو مغلق.
+  Future<String?> launchPayload() async {
+    if (!_ready) return null;
+    try {
+      final d = await _plugin.getNotificationAppLaunchDetails();
+      return d?.didNotificationLaunchApp == true ? d?.notificationResponse?.payload : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Uint8List?> _download(String url) async {
     if (!url.startsWith('https://')) return null;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
@@ -103,8 +152,13 @@ class LocalNotify {
     bool sound = true,
     String tone = 'haraj',
     Color color = const Color(0xFF059669),
+    PushCategory? category,
   }) async {
     if (!_ready) return;
+    if (category != null) {
+      tone = category.tone;
+      color = category.color;
+    }
     try {
       final image = await _download(imageUrl);
       final icon = await _download(largeIconUrl);
@@ -117,17 +171,18 @@ class LocalNotify {
               hideExpandedLargeIcon: true,
             )
           : BigTextStyleInformation(body, contentTitle: title);
+      if (category != null) await createChannels([category]);
       await _plugin.show(
         id,
         title,
         body,
         NotificationDetails(
           android: AndroidNotificationDetails(
-            tone == 'haraj' ? _channelId : _channelFor(tone),
-            tone == 'haraj' ? 'تنبيهات حراج' : 'إشعارات بنغمة $tone',
+            category?.channelId ?? (tone == 'haraj' ? _channelId : _channelFor(tone)),
+            category?.label ?? (tone == 'haraj' ? 'تنبيهات حراج' : 'إشعارات بنغمة $tone'),
             channelDescription: 'الرسائل والمزادات والطلبات والدعم',
-            importance: Importance.high,
-            priority: Priority.high,
+            importance: category?.popup == false ? Importance.defaultImportance : Importance.high,
+            priority: category?.popup == false ? Priority.defaultPriority : Priority.high,
             playSound: sound && tone != 'none',
             sound: tone == 'default' || tone == 'none' ? null : RawResourceAndroidNotificationSound(tones[tone] ?? 'haraj_notify'),
             color: color,

@@ -253,7 +253,7 @@ function sanitizeAppPermissions(b, cur) {
 // ─────────────────────────── المسارات ───────────────────────────
 function registerAdminV3Routes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, keys } = deps;
-  const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth, reauthOk, forbidden } = adminApi;
+  const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth, reauthOk, forbidden, push } = adminApi;
 
   const ensure = () => {
     store.mediaLibrary = store.mediaLibrary && typeof store.mediaLibrary === 'object' ? store.mediaLibrary : {};
@@ -443,14 +443,40 @@ function registerAdminV3Routes(app, deps) {
     if (!audience) return;
     notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl });
     p.inboxSentAt = iso();
+    p.inboxPushed = true;
   };
+  /** خيار «شريط الجوال»: يصل لشاشة الجوال عند بدء النشر حتى والتطبيق مغلق. مرة لكل نشر. */
+  const inWindow = (p, t = iso()) => (!p.schedule.startAt || p.schedule.startAt <= t) && (!p.schedule.endAt || p.schedule.endAt > t);
+  function pushTray(p) {
+    if (!p.trayPending || p.status !== 'active' || !inWindow(p)) return false;
+    p.trayPending = false;
+    // من وصله عبر صندوق الإشعارات وصله تنبيهه معه.
+    if (!p.inboxPushed) {
+      const a = p.audience;
+      const audience = {
+        all: 'all',
+        users: 'all',
+        user: a.userId,
+        country: (u) => String(u.country || 'SA').toUpperCase() === a.country,
+        moderators: (u) => Boolean(u.moderator && u.moderator.active !== false),
+      }[a.who];
+      if (audience) push.send({ id: p.id, title: p.title || 'إشعار', body: p.body, kind: 'popup', ref: p.id, imageUrl: p.style.imageUrl }, audience);
+    }
+    delete p.inboxPushed;
+    return true;
+  }
+  setInterval(() => {
+    if (store.popups.filter(pushTray).length) saveStore(store);
+  }, 60000).unref();
   /** فحص يعتمد على البيانات: المستخدم المستهدف موجود، والوصول لصندوق الجميع بصلاحيته. */
   function popupDenied(req, res, v, delivers) {
     if (v.audience.who === 'user' && !own(store.users, v.audience.userId)) {
       res.status(400).json({ error: 'المستخدم المستهدف غير موجود.', code: 'INVALID_INPUT' });
       return true;
     }
-    if (delivers && v.status === 'active' && v.delivery.inbox && ['all', 'users'].includes(v.audience.who)) {
+    const wide = ['all', 'users'].includes(v.audience.who);
+    // delivers: ما سيُرسل فعلاً بهذا الحفظ (صندوق الإشعارات و/أو شريط الجوال).
+    if (v.status === 'active' && ((delivers.inbox && v.delivery.inbox && wide) || (delivers.tray && v.delivery.tray && (wide || v.audience.who === 'country')))) {
       if (!hasPerm(req.admin, 'notifications.broadcast')) {
         forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
         return true;
@@ -465,11 +491,13 @@ function registerAdminV3Routes(app, deps) {
   app.post('/api/admin/popups', requirePerm('popups.manage'), (req, res) => {
     const r = sanitizePopup(req.body || {});
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
-    if (popupDenied(req, res, r.value, true)) return;
+    if (popupDenied(req, res, r.value, { inbox: true, tray: true })) return;
     const p = { id: 'pp' + crypto.randomBytes(6).toString('hex'), ...r.value, createdAt: iso(), updatedAt: iso(), by: req.admin.name || req.admin.username };
     store.popups.push(p);
     if (store.popups.length > 200) store.popups.splice(0, store.popups.length - 200);
     deliverInbox(p, req.admin.username);
+    p.trayPending = p.delivery.tray;
+    pushTray(p);
     audit(req, 'popup.create', { id: p.id, title: p.title, status: p.status });
     saveStore(store);
     res.status(201).json({ ok: true, popup: popupView(p) });
@@ -480,11 +508,14 @@ function registerAdminV3Routes(app, deps) {
     const r = sanitizePopup({ ...p, ...(req.body || {}) }, p);
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
     const wasActive = p.status === 'active';
-    if (popupDenied(req, res, r.value, !wasActive && !p.inboxSentAt)) return;
+    const resend = (req.body || {}).resend === true;
+    if (popupDenied(req, res, r.value, { inbox: !wasActive && !p.inboxSentAt, tray: !wasActive || resend })) return;
     Object.assign(p, r.value, { updatedAt: iso() });
     // نسخة جديدة: يظهر مجدداً لمن رآه سابقاً (إن طُلب).
-    if ((req.body || {}).resend === true) p.revision = (Number(p.revision) || 0) + 1;
+    if (resend) p.revision = (Number(p.revision) || 0) + 1;
     if (!wasActive && !p.inboxSentAt) deliverInbox(p, req.admin.username);
+    if (resend || !wasActive) p.trayPending = p.delivery.tray;
+    pushTray(p);
     audit(req, 'popup.update', { id: p.id, status: p.status });
     saveStore(store);
     res.json({ ok: true, popup: popupView(p) });
