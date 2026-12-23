@@ -686,6 +686,13 @@
   "file": "lib/features/chat_media.dart"
  },
  {
+  "id": "6ffde4d9564c",
+  "text": "حُذفت المحادثة",
+  "kind": "success",
+  "group": "الرسائل والأصدقاء",
+  "file": "lib/features/chats_page.dart"
+ },
+ {
   "id": "8cb4cdecc7ce",
   "text": "نُسخت الرسالة",
   "kind": "success",

@@ -12,13 +12,14 @@ const { reactionSummary } = require('./reactions');
 const { createPrivacy } = require('./privacy');
 const { featurePrice } = require('./feature_price');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
+const { createChatThreads, AUTO_DAYS } = require('./chat_threads');
 
 function id(prefix) {
   return prefix + crypto.randomBytes(9).toString('hex');
 }
 
 function registerMarketplaceRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, kycSecret, control } = deps;
+  const { store, saveStore, requireAppKey, adminApi, kycSecret, control, events } = deps;
   const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions, hasPerm, moderatorOf, scopeOf, inScope, countries } = adminApi;
 
   store.listings = store.listings && typeof store.listings === 'object' ? store.listings : {};
@@ -667,12 +668,9 @@ function registerMarketplaceRoutes(app, deps) {
     const buyerName = b.name || 'مشتري';
     const phone = b.phone || '';
     const text = `تم إغلاق المزاد على «${l.title}» بسعر ${amount} ريال ✅\nالمشتري: ${buyerName}\nرقم التواصل: ${phone}`;
-    const threadId = 'C' + crypto.createHash('sha256').update(`${l.id}|${buyer.userId}`).digest('hex').slice(0, 20);
-    let t = store.chats[threadId];
-    if (!t) {
-      t = { id: threadId, listingId: l.id, listingTitle: l.title, buyerId: buyer.userId, sellerId: l.userId, createdAt: iso(), updatedAt: iso(), messages: [] };
-      store.chats[threadId] = t;
-    }
+    const t = threads.open(buyer.userId, l.userId);
+    const threadId = t.id;
+    threads.setTopic(t, l);
     pushMessage(t, buyer.userId, text);
     notify({
       category: 'auction',
@@ -739,12 +737,23 @@ function registerMarketplaceRoutes(app, deps) {
   // بطاقة الإعلان في المحادثة: ليعرف الطرفان أي إعلان يقصدان.
   const listingCard = (l) => ({ id: l.id, title: l.title, imageUrl: l.imageUrl || '', price: Number((l.isAuction && l.auction && l.auction.currentBid) || l.priceSar) || 0, isAuction: Boolean(l.isAuction), place: [l.region, l.gov].filter(Boolean).join(' • ') });
 
+  const threads = createChatThreads({ store, control, listingCard });
+  const mergeOld = () => {
+    if (threads.migrate()) saveStore(store);
+  };
+  mergeOld();
+  if (events) events.on('store.loaded', mergeOld);
+  setInterval(() => {
+    if (threads.sweep()) saveStore(store);
+  }, 3600000).unref();
+
   /** قرأ الطرف الآخر رسالتي؟ (ما لم تُوقف علامات القراءة عند أحدنا) */
-  const readBy = (t, m) => (m.readBy || []).some((u) => u !== m.from) && privacy.receipts(t.buyerId, t.sellerId);
+  const readBy = (t, m) => threads.isRead(m) && privacy.receipts(t.buyerId, t.sellerId);
 
   function threadView(t, me) {
     const other = me === t.buyerId ? t.sellerId : t.buyerId;
-    const last = t.messages[t.messages.length - 1] || null;
+    const mine = threads.visible(t, me);
+    const last = mine[mine.length - 1] || null;
     const listing = t.direct ? null : store.listings[t.listingId];
     const direct = Boolean(t.direct);
     return {
@@ -767,13 +776,13 @@ function registerMarketplaceRoutes(app, deps) {
       lastMessage: last
         ? { text: last.text || (last.attachment ? attachmentLabel[last.attachment.type] : ''), at: last.at, mine: last.from === me, ...(last.from === me ? { read: readBy(t, last) } : {}) }
         : null,
-      unread: t.messages.filter((m) => m.from !== me && !(m.readBy || []).includes(me)).length,
+      unread: mine.filter((m) => m.from !== me && !(m.readBy || []).includes(me)).length,
       updatedAt: t.updatedAt,
     };
   }
 
   function myThread(req, res) {
-    const t = own(store.chats, str(req.params.id, 64));
+    const t = threads.find(str(req.params.id, 64));
     const me = req.user.userId;
     if (!t || (t.buyerId !== me && t.sellerId !== me) || isBlocked(store, t.buyerId, t.sellerId)) {
       res.status(404).json({ error: 'Chat not found.', code: 'NOT_FOUND' });
@@ -799,18 +808,21 @@ function registerMarketplaceRoutes(app, deps) {
   function pushMessage(t, from, text, location, attachment) {
     const msg = { id: id('M'), from, text, at: iso(), readBy: [from] };
     const l = t.direct ? null : own(store.listings, t.listingId);
-    // بداية الحديث، أو عودة إليه بعد يوم: الرسالة تحمل الإعلان المقصود.
-    const last = t.messages[t.messages.length - 1];
-    if (l && control.get('chat.listingCard') && (!last || Date.now() - Date.parse(last.at) > 86400000)) msg.listing = listingCard(l);
+    const to = from === t.buyerId ? t.sellerId : t.buyerId;
+    // بداية الحديث، أو الانتقال لإعلان آخر، أو عودة بعد يوم: الرسالة تحمل الإعلان المقصود.
+    const seen = threads.visible(t, to);
+    const last = seen[seen.length - 1];
+    const card = seen.filter((m) => m.listing).at(-1);
+    if (l && control.get('chat.listingCard') && (!card || card.listing.id !== l.id || Date.now() - Date.parse(last.at) > 86400000)) msg.listing = listingCard(l);
     if (location) msg.location = location;
     if (attachment) msg.attachment = attachment;
     t.messages.push(msg);
     const keep = control.get('chat.maxMessages');
     if (t.messages.length > keep) t.messages.splice(0, t.messages.length - keep);
     t.updatedAt = msg.at;
-    const to = from === t.buyerId ? t.sellerId : t.buyerId;
+    t.hidden = [];
     const fromName = (store.users[from] && store.users[from].name) || 'مستخدم';
-    notify({
+    const n = notify({
       title: l ? `${fromName} بخصوص «${l.title}»` : `رسالة من ${fromName}`,
       body: (text || (attachment ? attachmentLabel[attachment.type] : '')).slice(0, 120),
       raw: 'body',
@@ -820,22 +832,63 @@ function registerMarketplaceRoutes(app, deps) {
       imageUrl: attachment && attachment.type === 'image' ? attachment.url : l ? l.imageUrl : '',
       iconUrl: (own(store.users, from) || {}).avatarUrl,
     });
+    if (n) msg.nid = n.id;
     return msg;
   }
 
   /** إعادة إرسال رسالة وصلت فعلاً وضاع ردّها (انقطاع الشبكة): نعيدها بدل تكرارها. */
   const clientIdOf = (req) => (/^[A-Za-z0-9_-]{8,40}$/.test(String((req.body || {}).clientId || '')) ? String(req.body.clientId) : '');
+  /** الرسالة كما يراها مرسلها، بلا حقول داخلية. */
+  const sentView = (m) => ({ id: m.id, text: m.text, at: m.at, mine: true, read: false, location: m.location || null, attachment: m.attachment || null, listing: m.listing || null });
   const alreadySent = (t, me, cid) => (cid && t && t.messages.slice(-50).find((m) => m.cid === cid && m.from === me)) || null;
 
   app.get('/api/chats', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
     const hidden = hiddenFor(store, me);
     const list = Object.values(store.chats)
-      .filter((t) => (t.buyerId === me || t.sellerId === me) && !hidden.has(t.buyerId === me ? t.sellerId : t.buyerId))
+      .filter((t) => (t.buyerId === me || t.sellerId === me) && threads.listed(t, me) && !hidden.has(t.buyerId === me ? t.sellerId : t.buyerId))
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
       .slice(0, 200)
       .map((t) => threadView(t, me));
-    res.json({ ok: true, chats: list });
+    res.json({ ok: true, chats: list, settings: { autoDeleteDays: threads.autoDays(me) } });
+  });
+
+  // الحذف التلقائي من عندي بعد مدة. يُطبق فوراً ثم كل ساعة.
+  app.patch('/api/chats/settings', requireAppKey, requireUser, (req, res) => {
+    if (!control.get('chat.autoDeleteUser')) return res.status(403).json({ error: 'الحذف التلقائي متوقف حالياً.', code: 'FEATURE_DISABLED' });
+    const days = req.body && req.body.autoDeleteDays;
+    if (!AUTO_DAYS.includes(days)) return res.status(400).json({ error: 'اختر مدة من القائمة.', code: 'INVALID_INPUT' });
+    store.users[req.user.userId].chatAutoDays = days;
+    threads.sweep(req.user.userId);
+    saveStore(store);
+    res.json({ ok: true, settings: { autoDeleteDays: days } });
+  });
+
+  // من عندي فقط، وتبقى عند الطرف الآخر حتى يحذفها هو.
+  app.delete('/api/chats/:id', requireAppKey, requireUser, (req, res) => {
+    if (!control.get('chat.deleteChat')) return res.status(403).json({ error: 'حذف المحادثات متوقف حالياً.', code: 'FEATURE_DISABLED' });
+    const t = myThread(req, res);
+    if (!t) return;
+    threads.clear(t, req.user.userId);
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/chats/:id/messages/:messageId', requireAppKey, requireUser, (req, res) => {
+    if (!control.get('chat.deleteMessage')) return res.status(403).json({ error: 'حذف الرسائل متوقف حالياً.', code: 'FEATURE_DISABLED' });
+    const t = myThread(req, res);
+    if (!t) return;
+    const me = req.user.userId;
+    const m = threads.visible(t, me).find((x) => x.id === String(req.params.messageId));
+    if (!m) return res.status(404).json({ error: 'الرسالة غير موجودة.', code: 'NOT_FOUND' });
+    if (m.from !== me) return res.status(403).json({ error: 'تحذف رسائلك فقط.', code: 'FORBIDDEN' });
+    if (threads.isRead(m)) {
+      // من أوقف علامات القراءة لا يُكشف أنه قرأ.
+      return res.status(409).json({ error: privacy.receipts(t.buyerId, t.sellerId) ? 'لا يمكن حذف رسالة بعد قراءتها.' : 'لم يعد حذف هذه الرسالة ممكناً.', code: 'MESSAGE_READ' });
+    }
+    threads.unsend(t, m);
+    saveStore(store);
+    res.json({ ok: true });
   });
 
   app.post('/api/chats', requireAppKey, requireUser, (req, res) => {
@@ -848,28 +901,15 @@ function registerMarketplaceRoutes(app, deps) {
     if (l.userId === me) return res.status(400).json({ error: 'This is your own listing.', code: 'INVALID_INPUT' });
     if (isBlocked(store, me, l.userId)) return res.status(403).json(BLOCKED_ERROR);
     if (!text) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
-    const threadId = 'C' + crypto.createHash('sha256').update(`${l.id}|${me}`).digest('hex').slice(0, 20);
-    let t = store.chats[threadId];
+    const t = threads.open(me, l.userId);
     const cid = clientIdOf(req);
     const sent = alreadySent(t, me, cid);
-    if (sent) return res.json({ ok: true, chat: threadView(t, me), message: { ...sent, readBy: undefined, mine: true, read: false } });
-    if (!t) {
-      t = {
-        id: threadId,
-        listingId: l.id,
-        listingTitle: l.title,
-        buyerId: me,
-        sellerId: l.userId,
-        createdAt: iso(),
-        updatedAt: iso(),
-        messages: [],
-      };
-      store.chats[threadId] = t;
-    }
+    if (sent) return res.json({ ok: true, chat: threadView(t, me), message: sentView(sent) });
+    threads.setTopic(t, l);
     const msg = pushMessage(t, me, text, geo(req.body && req.body.location));
     if (cid) msg.cid = cid;
     saveStore(store);
-    res.status(201).json({ ok: true, chat: threadView(t, me), message: { ...msg, readBy: undefined, mine: true, read: false } });
+    res.status(201).json({ ok: true, chat: threadView(t, me), message: sentView(msg) });
   });
 
   // محادثة خاصة مع صديق (بدون إعلان): للأصدقاء أو إذا كان أحدكما يتابع الآخر.
@@ -899,15 +939,10 @@ function registerMarketplaceRoutes(app, deps) {
     if (!related) {
       return res.status(403).json({ error: 'المراسلة الخاصة متاحة للأصدقاء ومن تتابعهم أو يتابعونك.', code: 'NOT_FRIENDS' });
     }
-    const [a, b] = [me, other].sort();
-    const threadId = 'D' + crypto.createHash('sha256').update(`direct|${a}|${b}`).digest('hex').slice(0, 20);
-    let t = store.chats[threadId];
-    if (!viaJob && directClosed(me, other, t)) return res.status(403).json(DIRECT_CLOSED);
-    if (!t) {
-      t = { id: threadId, direct: true, listingId: null, listingTitle: '', buyerId: a, sellerId: b, createdAt: iso(), updatedAt: iso(), messages: [] };
-      store.chats[threadId] = t;
-    }
-    if (viaJob) t.listingTitle = str(job.title, 90);
+    if (!viaJob && directClosed(me, other, threads.between(me, other))) return res.status(403).json(DIRECT_CLOSED);
+    const t = threads.open(me, other);
+    threads.show(t, me);
+    if (viaJob) Object.assign(t, { direct: true, listingId: null, listingTitle: str(job.title, 90) });
     const text = str(req.body && req.body.text, control.get('chat.textMax'));
     if (text) pushMessage(t, me, text);
     saveStore(store);
@@ -918,8 +953,9 @@ function registerMarketplaceRoutes(app, deps) {
     const t = myThread(req, res);
     if (!t) return;
     const me = req.user.userId;
+    const mine = threads.visible(t, me);
     let changed = false;
-    for (const m of t.messages) {
+    for (const m of mine) {
       if (m.from !== me && !(m.readBy || []).includes(me)) {
         m.readBy = [...(m.readBy || []), me];
         changed = true;
@@ -930,7 +966,7 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({
       ok: true,
       chat: threadView(t, me),
-      messages: t.messages.slice(-200).map((m) => ({
+      messages: mine.slice(-200).map((m) => ({
         id: m.id,
         text: m.text,
         at: m.at,
@@ -955,13 +991,15 @@ function registerMarketplaceRoutes(app, deps) {
     }
     if (!text && !attachment) return res.status(400).json({ error: 'Message is empty.', code: 'INVALID_INPUT' });
     const cid = clientIdOf(req);
-    const sentView = (m) => ({ id: m.id, text: m.text, at: m.at, mine: true, read: false, location: m.location || null, attachment: m.attachment || null, listing: m.listing || null });
     const sent = alreadySent(t, req.user.userId, cid);
     if (sent) return res.json({ ok: true, message: sentView(sent) });
     if (attachment) {
       const fee = Number(rules().chatMediaCostCoins) || 0;
       if (fee > 0 && !spend(req.user.userId, fee, 'إرسال وسائط في الدردشة', t.id)) return insufficient(res, fee, req.user.userId);
     }
+    // مرفق أُرسل من صفحة إعلان: ينتقل الموضوع إليه إن كان لأحد الطرفين.
+    const about = own(store.listings, str(req.body && req.body.listingId, 64));
+    if (about && [t.buyerId, t.sellerId].includes(about.userId) && !['deleted', 'hidden'].includes(about.status)) threads.setTopic(t, about);
     const msg = pushMessage(t, req.user.userId, text, geo(req.body && req.body.location), attachment);
     if (cid) msg.cid = cid;
     saveStore(store);

@@ -322,6 +322,7 @@ const marketplace = registerMarketplaceRoutes(app, {
   requireAppKey,
   adminApi,
   control,
+  events,
   kycSecret: () => SESSION_SECRET,
 });
 const releases = createReleases({ store, saveStore, control, keys, notify: adminApi.notify, events });
