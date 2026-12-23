@@ -2,16 +2,17 @@
 
 // الملفات الشخصية العامة، المتابعة، ورفع الصور (الصورة الشخصية، الغلاف، صور الإعلانات).
 
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 const express = require('express');
 const { str, httpsUrl, phoneFor } = require('./admin');
 
 const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
-const MAX_UPLOADS_PER_DAY = 80;
 
 function registerSocialRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras, ids } = deps;
+  const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras, ids, control, mediaLinks } = deps;
+  const maxUploads = () => control.get('uploads.filesPerDay');
   const { requireUser, optionalUser, notify, adminWithPerm, resolveAdmin, spend, ledgerFor, requirePerm, audit } = adminApi;
 
   function refund(userId, coins, reason) {
@@ -36,7 +37,7 @@ function registerSocialRoutes(app, deps) {
   });
 
   app.post('/api/admin/users/:userId/name-request', requirePerm('users.names'), (req, res) => {
-    const u = store.users[str(req.params.userId, 64)];
+    const u = own(store.users, str(req.params.userId, 64));
     if (!u || !u.nameRequest || u.nameRequest.status !== 'pending') {
       return res.status(404).json({ error: 'No pending name request.', code: 'NOT_FOUND' });
     }
@@ -104,7 +105,11 @@ function registerSocialRoutes(app, deps) {
   // قائمة المستخدمين الذين يشاركون مواقعهم الآن (للإدارة).
   app.get('/api/admin/live-locations', (req, res) => {
     const viewer = adminWithPerm(req, 'users.location');
-    if (!viewer) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
+    if (!viewer) {
+      return resolveAdmin(req)
+        ? res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' })
+        : res.status(401).json({ error: 'Admin login required.', code: 'UNAUTHORIZED' });
+    }
     const now = Date.now();
     const list = Object.values(store.users)
       .filter((u) => u.liveLocation && u.liveLocation.sharing)
@@ -258,7 +263,7 @@ function registerSocialRoutes(app, deps) {
   }
 
   function profileView(uid, viewerId) {
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     if (!u || u.banned) return null;
     return {
       id: uid,
@@ -301,11 +306,11 @@ function registerSocialRoutes(app, deps) {
 
   /** متصل الآن (ما لم يُخفِ المستخدم حالة اتصاله). */
   function isOnline(u) {
-    return Boolean(u && !u.hideOnline && u.lastSeenAt && Date.now() - Date.parse(u.lastSeenAt) <= 3 * 60 * 1000);
+    return Boolean(u && !u.hideOnline && u.lastSeenAt && Date.now() - Date.parse(u.lastSeenAt) <= control.get('presence.onlineSec') * 1000);
   }
 
   function miniView(uid) {
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     if (!u || u.banned) return null;
     const t = badges ? badges.profileTier(uid) : {};
     return {
@@ -431,7 +436,7 @@ function registerSocialRoutes(app, deps) {
     const me = req.user.userId;
     const target = str(req.params.id, 64);
     if (target === me) return res.status(400).json({ error: 'Cannot add yourself.', code: 'INVALID_INPUT' });
-    if (!store.users[target] || store.users[target].banned) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, target) || own(store.users, target).banned) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
     const status = friendStatus(me, target);
@@ -480,7 +485,7 @@ function registerSocialRoutes(app, deps) {
 
   app.post('/api/friend-requests/:id/respond', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
-    const r = store.friendRequests[str(req.params.id, 40)];
+    const r = own(store.friendRequests, str(req.params.id, 40));
     if (!r || r.to !== me) return res.status(404).json({ error: 'Request not found.', code: 'NOT_FOUND' });
     if (req.body && req.body.accept === true) {
       makeFriends(me, r.from);
@@ -501,8 +506,8 @@ function registerSocialRoutes(app, deps) {
       const blockedMe = Array.isArray((store.blocks || {})[uid]) && store.blocks[uid].includes(viewerId);
       const iBlocked = Array.isArray((store.blocks || {})[viewerId]) && store.blocks[viewerId].includes(uid);
       // من حظره الطرف الآخر لا يرى ملفه أبداً. ومن حظر غيره يرى اسمه فقط مع زر إلغاء الحظر.
-      if (blockedMe || !iBlocked || !store.users[uid]) return res.status(404).json({ error: 'هذا المستخدم غير متاح.', code: 'NOT_FOUND' });
-      const u = store.users[uid];
+      if (blockedMe || !iBlocked || !own(store.users, uid)) return res.status(404).json({ error: 'هذا المستخدم غير متاح.', code: 'NOT_FOUND' });
+      const u = own(store.users, uid);
       return res.json({ ok: true, profile: { id: uid, name: u.name || 'مستخدم حراج', avatarUrl: '', blockedByMe: true } });
     }
     const p = profileView(uid, viewerId);
@@ -518,7 +523,7 @@ function registerSocialRoutes(app, deps) {
 
   app.get('/api/users/:id/followers', requireAppKey, (req, res) => {
     const uid = str(req.params.id, 64);
-    if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const ok = visibleTo(req);
     if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, users: followersOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
@@ -526,28 +531,29 @@ function registerSocialRoutes(app, deps) {
 
   app.get('/api/users/:id/following', requireAppKey, (req, res) => {
     const uid = str(req.params.id, 64);
-    if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     const ok = visibleTo(req);
     if (!ok(uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, users: followingOf(uid).filter(ok).map(miniView).filter(Boolean).slice(0, 500) });
   });
 
   // ─────────────────────────── النكز ───────────────────────────
-  // تنبيه لطيف لمستخدم آخر (مرة كل 10 دقائق لنفس الشخص).
+  // تنبيه لطيف لمستخدم آخر، بفاصل زمني لنفس الشخص تحدده الإدارة.
   const pokes = new Map();
   app.post('/api/users/:id/poke', requireAppKey, requireUser, (req, res) => {
     if ((store.appConfig || {}).enablePokes === false) return res.status(403).json({ error: 'النكز متوقف حالياً.', code: 'FEATURE_DISABLED' });
 
     const me = req.user.userId;
     const target = str(req.params.id, 64);
-    if (target === me || !store.users[target] || store.users[target].banned) {
+    if (target === me || !own(store.users, target) || own(store.users, target).banned) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const key = `${me}>${target}`;
     const last = pokes.get(key) || 0;
-    if (Date.now() - last < 10 * 60 * 1000) {
-      return res.status(429).json({ error: 'نكزته قبل قليل، انتظر قليلاً.', code: 'POKE_COOLDOWN', retryAfterSec: Math.ceil((10 * 60 * 1000 - (Date.now() - last)) / 1000) });
+    const cooldown = control.get('social.pokeCooldownMin') * 60 * 1000;
+    if (Date.now() - last < cooldown) {
+      return res.status(429).json({ error: 'نكزته قبل قليل، انتظر قليلاً.', code: 'POKE_COOLDOWN', retryAfterSec: Math.ceil((cooldown - (Date.now() - last)) / 1000) });
     }
     pokes.set(key, Date.now());
     if (pokes.size > 20000) pokes.clear();
@@ -563,13 +569,13 @@ function registerSocialRoutes(app, deps) {
     const me = req.user.userId;
     const target = str(req.params.id, 64);
     if (target === me) return res.status(400).json({ error: 'Cannot follow yourself.', code: 'INVALID_INPUT' });
-    if (!store.users[target] || store.users[target].banned) {
+    if (!own(store.users, target) || own(store.users, target).banned) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
     if (isBlocked(store, me, target)) return res.status(403).json(BLOCKED_ERROR);
     const list = followingOf(me);
     if (!list.includes(target)) {
-      if (list.length >= 2000) return res.status(429).json({ error: 'Following limit reached.', code: 'LIMIT' });
+      if (list.length >= control.get('social.maxFollowing')) return res.status(429).json({ error: 'Following limit reached.', code: 'LIMIT' });
       store.follows[me] = [...list, target];
       const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
       notify({ title: 'متابع جديد', body: `${meName} بدأ متابعتك`, audience: target, kind: 'follow', ref: me });
@@ -609,7 +615,7 @@ function registerSocialRoutes(app, deps) {
         const day = new Date().toISOString().slice(0, 10);
         const key = `${me}|${day}`;
         const count = uploadsToday.get(key) || 0;
-        if (count >= MAX_UPLOADS_PER_DAY) {
+        if (count >= maxUploads()) {
           return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
         }
         uploadsToday.set(key, count + 1);
@@ -669,11 +675,12 @@ function registerSocialRoutes(app, deps) {
         const me = req.user.userId;
         const key = `${me}|${new Date().toISOString().slice(0, 10)}`;
         const count = uploadsToday.get(key) || 0;
-        if (count >= MAX_UPLOADS_PER_DAY) return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
+        if (count >= maxUploads()) return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
         uploadsToday.set(key, count + 1);
         const id = crypto.randomBytes(16).toString('hex');
         await storage.putImage(id, `cv:${me}`, 'application/pdf', buf);
-        res.status(201).json({ ok: true, id, url: `https://${req.get('host')}/api/media/${id}`, mime: 'application/pdf', bytes: buf.length });
+        // رابط موقّع مؤقت ليُعاين صاحبه الملف؛ ويُحفظ في السيرة بلا توقيع.
+        res.status(201).json({ ok: true, id, url: mediaLinks.sign(`https://${req.get('host')}/api/media/${id}`, me), mime: 'application/pdf', bytes: buf.length });
       } catch (err) {
         next(err);
       }
@@ -695,7 +702,7 @@ function registerSocialRoutes(app, deps) {
         const me = req.user.userId;
         const key = `${me}|${new Date().toISOString().slice(0, 10)}`;
         const count = uploadsToday.get(key) || 0;
-        if (count >= MAX_UPLOADS_PER_DAY) return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
+        if (count >= maxUploads()) return res.status(429).json({ error: 'Daily upload limit reached.', code: 'LIMIT' });
         uploadsToday.set(key, count + 1);
         const id = crypto.randomBytes(16).toString('hex');
         await storage.putImage(id, me, 'audio/mp4', buf);
@@ -732,7 +739,7 @@ function registerSocialRoutes(app, deps) {
         const day = new Date().toISOString().slice(0, 10);
         const key = `v|${me}|${day}`;
         const count = uploadsToday.get(key) || 0;
-        if (count >= 10) return res.status(429).json({ error: 'Daily video limit reached.', code: 'LIMIT' });
+        if (count >= control.get('uploads.videosPerDay')) return res.status(429).json({ error: 'Daily video limit reached.', code: 'LIMIT' });
         uploadsToday.set(key, count + 1);
         const id = crypto.randomBytes(16).toString('hex');
         await storage.putImage(id, ownerTag(req), mime, buf);
@@ -742,6 +749,22 @@ function registerSocialRoutes(app, deps) {
       }
     },
   );
+
+  /** من يفتح ملف سيرة: صاحبها، وصاحب عمل قُدمت له، ومسجل دخول إن كانت عامة، وصلاحية العرض، أو رابط موقّع. */
+  function canSeeCv(req, mediaId, ownerId) {
+    if (mediaLinks.valid(mediaId, ownerId, req.query)) return true;
+    if (adminWithPerm(req, 'cvs.view')) return true;
+    const viewer = optionalUser(req);
+    if (!viewer) return false;
+    if (viewer.userId === ownerId) return true;
+    const uses = (url) => String(url || '').endsWith(`/${mediaId}`);
+    if ((Array.isArray((store.cvs || {})[ownerId]) ? store.cvs[ownerId] : []).some((c) => c.public && uses(c.fileUrl)) && !isBlocked(store, viewer.userId, ownerId)) return true;
+    return Object.values(store.jobApplications || {}).some((a) => {
+      if (a.userId !== ownerId || !(uses(a.cvUrl) || (a.cv && uses(a.cv.fileUrl)))) return false;
+      const j = (store.jobs || {})[a.jobId];
+      return Boolean(j && j.userId === viewer.userId);
+    });
+  }
 
   /// يقدّم الصور والفيديو مع دعم Range لتشغيل الفيديو بسلاسة.
   async function serveMedia(req, res, next) {
@@ -756,6 +779,12 @@ function registerSocialRoutes(app, deps) {
         }
         res.set('Cache-Control', 'private, no-store');
       }
+      if (String(img.owner || '').startsWith('cv:')) {
+        if (!canSeeCv(req, String(req.params.id), String(img.owner).slice(3))) {
+          return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+        }
+        res.set('Cache-Control', 'private, no-store');
+      }
       if (img.remote) {
         const os = storage.objectStore();
         if (!os) return res.status(503).json({ error: 'Cloud storage is not configured.', code: 'STORAGE_UNAVAILABLE' });
@@ -763,7 +792,7 @@ function registerSocialRoutes(app, deps) {
         // السحابي مباشرة (أسرع، ويدعم المقاطع للفيديو). ?proxy=1 يعيد البث عبر السيرفر لمن لا يتبع التحويل.
         // الملفات الخاصة (الهوية والمستندات) والطلبات التي تحمل مفتاح دخول تُبث عبر السيرفر دائماً،
         // حتى لا يُرسل مفتاح الدخول للتخزين السحابي ولا يُكشف رابط ملف خاص.
-        const isPrivate = String(img.owner || '').startsWith('kyc:');
+        const isPrivate = /^(kyc|cv):/.test(String(img.owner || ''));
         if (typeof os.presign === 'function' && req.query.proxy !== '1' && !isPrivate && !req.headers.authorization) {
           try {
             const url = await os.presign(img.key, {

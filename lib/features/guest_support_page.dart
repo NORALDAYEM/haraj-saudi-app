@@ -1,32 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../main.dart';
+import 'shared/uia_widgets.dart';
+import 'shared/uic_widgets.dart';
 
 const _kGuestTickets = 'guest_support_tickets';
-
-const supportCategories = <String, String>{
-  'account': 'مشكلة في الحساب أو الدخول',
-  'payment': 'الدفع والعملات',
-  'listing': 'الإعلانات',
-  'fraud': 'بلاغ احتيال أو مخالفة',
-  'shipping': 'الشحن والتوصيل',
-  'technical': 'مشكلة تقنية في التطبيق',
-  'other': 'أخرى',
-};
-
-const _categoryIcons = <String, IconData>{
-  'account': Icons.manage_accounts_rounded,
-  'payment': Icons.payments_rounded,
-  'listing': Icons.storefront_rounded,
-  'fraud': Icons.gpp_maybe_rounded,
-  'shipping': Icons.local_shipping_rounded,
-  'technical': Icons.build_circle_rounded,
-  'other': Icons.help_center_rounded,
-};
 
 /// تذاكر الزائر محفوظة على جهازه (رقم التذكرة + رمز المتابعة).
 Future<List<Map<String, dynamic>>> _loadSaved() async {
@@ -45,69 +27,6 @@ Future<void> _saveAll(List<Map<String, dynamic>> list) async {
   await prefs.setString(_kGuestTickets, jsonEncode(list.take(30).toList()));
 }
 
-/// زر الدعم الفني بشكل شخص يرتدي سماعة (يظهر في شاشة الدخول).
-class SupportHeadsetButton extends StatefulWidget {
-  final HarajState st;
-  const SupportHeadsetButton(this.st, {super.key});
-
-  @override
-  State<SupportHeadsetButton> createState() => _SupportHeadsetButtonState();
-}
-
-class _SupportHeadsetButtonState extends State<SupportHeadsetButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Tooltip(
-      message: 'الدعم الفني',
-      child: GestureDetector(
-        onTap: () => Navigator.push(context, stateRoute(widget.st, () => GuestSupportPage(widget.st))),
-        child: AnimatedBuilder(
-          animation: _pulse,
-          builder: (context, child) => Container(
-            padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(30),
-              gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
-              border: Border.all(color: p.gold, width: 1.4),
-              boxShadow: [
-                BoxShadow(
-                  color: p.gold.withValues(alpha: 0.25 + 0.3 * _pulse.value),
-                  blurRadius: 10 + 8 * _pulse.value,
-                ),
-              ],
-            ),
-            child: child,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                child: Icon(Icons.support_agent_rounded, color: p.primary, size: 26),
-              ),
-              const SizedBox(width: 6),
-              const Text('الدعم الفني',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12.5)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// الدعم الفني للزوار: بلاغ جديد برقم تواصل ونوع المشكلة، ومتابعة التذاكر السابقة.
 class GuestSupportPage extends StatefulWidget {
   final HarajState st;
@@ -118,7 +37,8 @@ class GuestSupportPage extends StatefulWidget {
 }
 
 class _GuestSupportPageState extends State<GuestSupportPage> {
-  List<Map<String, dynamic>> _saved = const [];
+  /// null: لم تُقرأ من الجهاز بعد.
+  List<Map<String, dynamic>>? _saved;
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _text = TextEditingController();
@@ -126,6 +46,7 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
   final _lookPhone = TextEditingController();
   String? _category;
   bool _sending = false;
+  bool _looking = false;
 
   @override
   void initState() {
@@ -156,7 +77,7 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
       showAppSnack(context, 'اكتب رقم التذكرة ورقم التواصل', error: true);
       return;
     }
-    setState(() => _sending = true);
+    setState(() => _looking = true);
     try {
       final data = await widget.st.api.post('/api/support/guest/lookup', {
         'number': number,
@@ -170,7 +91,7 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
         'subject': t['categoryLabel']?.toString().isNotEmpty == true ? t['categoryLabel'] : 'تذكرة دعم',
         'at': DateTime.now().toIso8601String(),
       };
-      final list = [entry, ..._saved.where((e) => e['id'] != entry['id'])];
+      final list = [entry, ...?_saved?.where((e) => e['id'] != entry['id'])];
       await _saveAll(list);
       if (!mounted) return;
       setState(() => _saved = list);
@@ -181,7 +102,7 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
             error: true);
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => _looking = false);
     }
   }
 
@@ -212,10 +133,10 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
         'id': t['id'],
         'number': t['number'],
         'token': data['token'],
-        'subject': supportCategories[_category] ?? '',
+        'subject': widget.st.control.optionLabel('support.categories', _category ?? ''),
         'at': DateTime.now().toIso8601String(),
       };
-      final list = [entry, ..._saved];
+      final list = [entry, ...?_saved];
       await _saveAll(list);
       if (!mounted) return;
       setState(() {
@@ -233,113 +154,46 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Scaffold(
-      appBar: AppBar(title: const Text('الدعم الفني')),
-      body: ListView(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('تذاكر الدعم'),
+          bottom: const TabBar(tabs: [Tab(text: 'بلاغ جديد'), Tab(text: 'متابعة تذكرة')]),
+        ),
+        body: TabBarView(children: [_newTicket(), _followUp()]),
+      ),
+    );
+  }
+
+  Widget _newTicket() => ListView(
+        key: const PageStorageKey('ticket-new'),
         padding: const EdgeInsets.all(16),
         children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
-              border: Border.all(color: p.gold.withValues(alpha: 0.7)),
-            ),
-            child: const Row(
-              children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: Colors.white,
-                  child: Icon(Icons.support_agent_rounded, size: 34, color: Color(0xFF065F46)),
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'فريق الدعم هنا لمساعدتك حتى لو لم يكن لديك حساب. اكتب رقم تواصل ونوع المشكلة، وتابع تذكرتك من هنا.',
-                    style: TextStyle(color: Colors.white, height: 1.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_saved.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text('تذاكري', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-            const SizedBox(height: 6),
-            for (final e in _saved)
-              Card(
-                child: ListTile(
-                  leading: Icon(Icons.confirmation_number_rounded, color: p.gold),
-                  title: Text(e['subject']?.toString() ?? 'تذكرة دعم'),
-                  subtitle: Text('رقم التذكرة: ${e['number'] ?? e['id']}'),
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => Navigator.push(context, stateRoute(widget.st, () => GuestTicketPage(widget.st, entry: e))),
-                ),
-              ),
-          ],
-          const SizedBox(height: 16),
-          Text('متابعة تذكرة برقمها', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _lookNumber,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'رقم التذكرة', prefixIcon: Icon(Icons.confirmation_number_rounded)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _lookPhone,
-                  keyboardType: TextInputType.phone,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: 'رقم التواصل'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _sending ? null : _lookup,
-            icon: const Icon(Icons.manage_search_rounded),
-            label: const Text('متابعة الطلب'),
-          ),
-          const SizedBox(height: 16),
-          Text('بلاغ جديد', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-          const SizedBox(height: 8),
+          const SupportHeader('فريق الدعم هنا لمساعدتك حتى لو لم يكن لديك حساب. اكتب رقم تواصل ونوع المشكلة، وتابع تذكرتك من هنا.'),
+          const SectionTitle('نوع المشكلة'),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              for (final c in supportCategories.entries)
-                ChoiceChip(
-                  avatar: Icon(_categoryIcons[c.key], size: 18),
-                  label: Text(c.value),
-                  selected: _category == c.key,
-                  onSelected: (_) => setState(() => _category = c.key),
+              for (final o in widget.st.control.activeOptions('support.categories'))
+                PickChip(
+                  label: o.label,
+                  selected: _category == o.id,
+                  onSelected: (_) => setState(() => _category = o.id),
                 ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           TextField(
             controller: _name,
-            decoration: const InputDecoration(labelText: 'الاسم (اختياري)', prefixIcon: Icon(Icons.person_outline_rounded)),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            textDirection: TextDirection.ltr,
+            maxLength: 60,
             decoration: const InputDecoration(
-              labelText: 'رقم التواصل',
-              hintText: '05xxxxxxxx',
-              prefixIcon: Icon(Icons.phone_rounded),
-            ),
+                labelText: 'الاسم (اختياري)', counterText: '', prefixIcon: Icon(Icons.person_outline_rounded)),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+          _phoneField(_phone),
+          const SizedBox(height: 12),
           TextField(
             controller: _text,
             minLines: 3,
@@ -347,16 +201,47 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
             maxLength: 1500,
             decoration: const InputDecoration(labelText: 'اشرح المشكلة', alignLabelWithHint: true),
           ),
-          const SizedBox(height: 6),
-          FilledButton.icon(
-            onPressed: _sending ? null : _submit,
-            icon: _sending
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.send_rounded),
-            label: const Text('إرسال البلاغ'),
-          ),
+          const SizedBox(height: 8),
+          BusyButton(onPressed: _submit, busy: _sending, icon: Icons.send_rounded, label: 'إرسال البلاغ'),
         ],
-      ),
+      );
+
+  Widget _phoneField(TextEditingController c) => TextField(
+        controller: c,
+        keyboardType: TextInputType.phone,
+        textDirection: TextDirection.ltr,
+        decoration: const InputDecoration(labelText: 'رقم التواصل', hintText: '05xxxxxxxx', prefixIcon: Icon(Icons.phone_rounded)),
+      );
+
+  Widget _followUp() {
+    final saved = _saved;
+    return ListView(
+      key: const PageStorageKey('ticket-follow'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        const SectionTitle('تذاكري على هذا الجهاز'),
+        if (saved == null)
+          const StateView.loading()
+        else if (saved.isEmpty)
+          const InfoNote(Icons.confirmation_number_outlined, 'لا توجد تذاكر محفوظة هنا. ابحث عن تذكرتك برقمها ورقم التواصل المسجل فيها.')
+        else
+          MenuCard([
+            for (final e in saved)
+              MenuRow(Icons.confirmation_number_rounded, e['subject']?.toString() ?? 'تذكرة دعم',
+                  () => Navigator.push(context, stateRoute(widget.st, () => GuestTicketPage(widget.st, entry: e))),
+                  color: context.palette.gold, subtitle: 'رقم التذكرة: ${e['number'] ?? e['id']}'),
+          ]),
+        const SectionTitle('متابعة تذكرة برقمها'),
+        TextField(
+          controller: _lookNumber,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'رقم التذكرة', prefixIcon: Icon(Icons.confirmation_number_rounded)),
+        ),
+        const SizedBox(height: 12),
+        _phoneField(_lookPhone),
+        const SizedBox(height: 12),
+        BusyButton(onPressed: _lookup, busy: _looking, icon: Icons.manage_search_rounded, label: 'بحث عن التذكرة'),
+      ],
     );
   }
 }
@@ -398,7 +283,12 @@ class _GuestTicketPageState extends State<GuestTicketPage> {
   Future<void> _load({bool silent = false}) async {
     try {
       final d = await widget.st.api.get('$_path?token=${Uri.encodeQueryComponent(_token)}');
-      if (mounted) setState(() => _t = Map<String, dynamic>.from(d['ticket'] as Map));
+      if (mounted) {
+        setState(() {
+          _t = Map<String, dynamic>.from(d['ticket'] as Map);
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted && !silent) setState(() => _error = friendlyError(e));
     }
@@ -429,84 +319,24 @@ class _GuestTicketPageState extends State<GuestTicketPage> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.entry['subject']?.toString() ?? 'تذكرة دعم')),
       body: t == null
-          ? Center(
-              child: _error == null
-                  ? const CircularProgressIndicator()
-                  : TextButton(onPressed: _load, child: Text('$_error\nإعادة المحاولة', textAlign: TextAlign.center)),
-            )
+          ? _error == null
+              ? const StateView.loading()
+              : StateView.error(_error!, () {
+                  setState(() => _error = null);
+                  _load();
+                })
           : Column(
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  color: (status == 'closed' ? p.muted : p.gold).withValues(alpha: 0.14),
-                  child: Text('رقم التذكرة: ${t['number'] ?? widget.entry['number'] ?? widget.entry['id']} • $statusText',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: p.ink, fontSize: 12.5)),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    reverse: true,
-                    padding: const EdgeInsets.all(12),
-                    itemCount: msgs.length,
-                    itemBuilder: (context, i) {
-                      final m = msgs[msgs.length - 1 - i];
-                      final from = m['from']?.toString();
-                      if (from == 'system') {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Text(m['text']?.toString() ?? '',
-                              textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
-                        );
-                      }
-                      final mine = from == 'user';
-                      return Align(
-                        alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
-                          decoration: BoxDecoration(
-                            color: mine ? p.primary : p.card,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (!mine)
-                                Text(m['agentName']?.toString() ?? 'الدعم الفني',
-                                    style: TextStyle(fontSize: 11, color: p.gold, fontWeight: FontWeight.w800)),
-                              Text(m['text']?.toString() ?? '', style: TextStyle(color: mine ? Colors.white : p.ink)),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  child: InfoNote(
+                    status == 'closed' ? Icons.check_circle_outline_rounded : Icons.confirmation_number_rounded,
+                    'رقم التذكرة: ${t['number'] ?? widget.entry['number'] ?? widget.entry['id']}\n${uiText(statusText)}',
+                    color: status == 'closed' ? p.muted : status == 'open' ? p.success : p.gold,
                   ),
                 ),
-                if (status != 'closed')
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _msg,
-                              minLines: 1,
-                              maxLines: 4,
-                              decoration: const InputDecoration(hintText: 'اكتب رسالتك'),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          IconButton.filled(
-                            onPressed: _sending ? null : _send,
-                            icon: const Icon(Icons.send_rounded),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                Expanded(child: SupportMessages(msgs)),
+                if (status != 'closed') SupportComposer(controller: _msg, sending: _sending, onSend: _send),
               ],
             ),
     );

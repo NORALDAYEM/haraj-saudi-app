@@ -94,11 +94,15 @@ class ApiClient {
   final String userToken;
   final Duration timeout;
 
+  /// يُستدعى عند رد الخادم «وضع الصيانة» على أي طلب، ومعه رسالة الإدارة إن وُجدت.
+  final void Function(String message)? onMaintenance;
+
   const ApiClient({
     required this.baseUrl,
     this.appKey = '',
     this.userToken = '',
     this.timeout = const Duration(seconds: 20),
+    this.onMaintenance,
   });
 
   /// يتحقق من صحة رابط السيرفر ويعيده بصيغة موحدة (بدون / في النهاية).
@@ -214,6 +218,7 @@ class ApiClient {
 
       if (!ok) {
         final code = data['code']?.toString();
+        if (code == ApiErrorCodes.maintenance) onMaintenance?.call(data['error']?.toString() ?? '');
         throw ApiException(
           _messageFor(res.statusCode, code, data),
           statusCode: res.statusCode,
@@ -307,7 +312,10 @@ class ApiClient {
       case ApiErrorCodes.userBanned:
         return 'تم إيقاف حسابك من الإدارة. تواصل مع الدعم.';
       case ApiErrorCodes.maintenance:
-        return 'التطبيق في وضع الصيانة حالياً.';
+        {
+          final note = data['error']?.toString() ?? '';
+          return RegExp(r'[\u0600-\u06FF]').hasMatch(note) ? note : 'التطبيق في وضع الصيانة حالياً.';
+        }
       case ApiErrorCodes.insufficientCoins:
         {
           final need = (data['needed'] as num?)?.toInt();

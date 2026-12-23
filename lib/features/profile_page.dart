@@ -1,6 +1,7 @@
 import 'dart:io';
+import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../auth/phone_auth_pages.dart';
@@ -26,6 +27,8 @@ import 'requests_pages.dart';
 import 'share_qr.dart';
 import 'ui_kit.dart';
 import 'listings_map_page.dart';
+import 'shared/uia_widgets.dart';
+import 'shared/uic_widgets.dart';
 import 'user_profile_page.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -67,39 +70,22 @@ Future<void> changeProfileImage(BuildContext context, HarajState st, {required b
   }
 }
 
-/// تعديل الاسم والنبذة.
+/// خيارات ظهور رقم الجوال.
 const _phoneVis = {
-  'nobody': ('لا أحد (مخفي)', Icons.visibility_off_rounded),
-  'contacts': ('من أتحدث معهم فقط', Icons.forum_rounded),
-  'followers': ('متابعيني فقط', Icons.group_rounded),
-  'everyone': ('الجميع', Icons.public_rounded),
+  'nobody': 'لا أحد (مخفي)',
+  'contacts': 'من أتحدث معهم فقط',
+  'followers': 'متابعيني فقط',
+  'everyone': 'الجميع',
 };
 
-String phoneVisibilityLabel(String v) => (_phoneVis[v] ?? _phoneVis['nobody']!).$1;
+String phoneVisibilityLabel(String v) => _phoneVis[v] ?? _phoneVis['nobody']!;
 
 Future<void> choosePhoneVisibility(BuildContext context, HarajState st) async {
-  final picked = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(bottom: 6),
-            child: Text('من يرى رقم جوالي؟', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          ),
-          for (final e in _phoneVis.entries)
-            ListTile(
-              leading: Icon(e.value.$2),
-              title: Text(e.value.$1),
-              trailing: st.phoneVisibility == e.key ? Icon(Icons.check_circle_rounded, color: ctx.palette.success) : null,
-              onTap: () => Navigator.pop(ctx, e.key),
-            ),
-          const SizedBox(height: 8),
-        ],
-      ),
-    ),
+  final picked = await pickOption<String>(
+    context,
+    title: 'من يرى رقم جوالي؟',
+    options: [for (final e in _phoneVis.entries) (e.key, e.value)],
+    selected: st.phoneVisibility,
   );
   if (picked == null || picked == st.phoneVisibility) return;
   try {
@@ -117,23 +103,16 @@ Future<void> toggleLiveTracking(BuildContext context, HarajState st, bool on) as
     if (context.mounted) showAppSnack(context, 'تم إيقاف مشاركة الموقع');
     return;
   }
-  final yes = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('مشاركة موقعك المباشر؟'),
-      content: const Text(
-        'سيُرسل موقعك كل نصف دقيقة تقريباً إلى فريق إدارة حراج لمتابعة الشحن والدعم، '
+  final yes = await confirmAction(
+    context,
+    title: 'مشاركة موقعك المباشر؟',
+    body: 'سيُرسل موقعك كل نصف دقيقة تقريباً إلى فريق إدارة حراج لمتابعة الشحن والدعم، '
         'ويستمر ذلك حتى بعد إغلاق التطبيق مع إشعار دائم يوضح أن المشاركة تعمل.\n\n'
         'لا يظهر موقعك لبقية المستخدمين، ويمكنك الإيقاف في أي وقت من هنا.',
-        style: TextStyle(height: 1.6),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تفعيل')),
-      ],
-    ),
+    ok: 'تفعيل',
+    cancel: 'إلغاء',
   );
-  if (yes != true) return;
+  if (!yes) return;
   try {
     await st.startLiveTracking();
     if (context.mounted) showAppSnack(context, 'تم تفعيل مشاركة الموقع المباشر');
@@ -147,7 +126,7 @@ Future<void> editProfileInfo(BuildContext context, HarajState st) async {
   await Navigator.push<bool>(context, stateRoute(st, () => EditProfilePage(st)));
 }
 
-/// قائمة ملفي المنسدلة: المشاركة، رمز QR، المسح، سيري الذاتية، المحظورون، ومسح التأثيرات.
+/// قائمة ملفي المنسدلة: المشاركة، رمز QR، المسح، المحظورون، ومسح التأثيرات.
 class MyProfileMenuButton extends StatelessWidget {
   final HarajState st;
   const MyProfileMenuButton({super.key, required this.st});
@@ -157,12 +136,7 @@ class MyProfileMenuButton extends StatelessWidget {
     final p = context.palette;
     PopupMenuItem<String> row(IconData icon, String title, String value, {Color? color}) => PopupMenuItem<String>(
           value: value,
-          height: 42,
-          child: Row(children: [
-            Icon(icon, size: 20, color: color ?? p.primary),
-            const SizedBox(width: 10),
-            Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: color ?? p.ink)),
-          ]),
+          child: IconLine(icon, title, color: color, style: context.txStrong.copyWith(color: color)),
         );
     return Material(
       color: Colors.black.withValues(alpha: 0.35),
@@ -170,7 +144,7 @@ class MyProfileMenuButton extends StatelessWidget {
       child: PopupMenuButton<String>(
         tooltip: 'المزيد',
         position: PopupMenuPosition.under,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
         onSelected: (v) => _runMyProfileAction(context, st, v),
         itemBuilder: (_) => [
@@ -178,9 +152,8 @@ class MyProfileMenuButton extends StatelessWidget {
             row(Icons.ios_share_rounded, 'مشاركة ملفي', 'share'),
             row(Icons.qr_code_2_rounded, 'رمز QR الخاص بي', 'qr'),
             row(Icons.qr_code_scanner_rounded, 'مسح رمز QR', 'scan'),
-            const PopupMenuDivider(height: 8),
+            const PopupMenuDivider(),
           ],
-          if (st.enableJobs && st.shows('jobs.cvs')) row(Icons.description_rounded, 'سيري الذاتية', 'cvs'),
           row(Icons.block_rounded, 'المحظورون', 'blocked'),
           if (st.shows('profile.resetEffects')) row(Icons.auto_fix_off_rounded, 'مسح التأثيرات', 'reset', color: p.danger),
         ],
@@ -197,25 +170,19 @@ Future<void> _runMyProfileAction(BuildContext context, HarajState st, String act
       showProfileQr(context, st, userId: st.verifiedUserId ?? '', name: st.userName, avatar: st.avatarSource, pid: st.myPid);
     case 'scan':
       openQrScanner(context, st);
-    case 'cvs':
-      Navigator.push(context, stateRoute(st, () => CvLibraryPage(st)));
     case 'blocked':
       Navigator.push(context, stateRoute(st, () => BlockedUsersPage(st)));
     case 'reset':
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: const Text('مسح كل التأثيرات؟'),
-          content: const Text(
-              'سيُلغى تفعيل الإطار ولون الاسم والعلامة وتأثير الغلاف، ويعود ملفك للشكل الافتراضي. '
-              'مشترياتك تبقى في «مشترياتي» ويمكنك إعادة تفعيلها، ورقم الـ ID لا يتغير.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('تراجع')),
-            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('مسح')),
-          ],
-        ),
+      final ok = await confirmAction(
+        context,
+        title: 'مسح كل التأثيرات؟',
+        body: 'سيُلغى تفعيل الإطار ولون الاسم والعلامة وتأثير الغلاف، ويعود ملفك للشكل الافتراضي. '
+            'مشترياتك تبقى في «مشترياتي» ويمكنك إعادة تفعيلها، ورقم الـ ID لا يتغير.',
+        ok: 'مسح',
+        cancel: 'تراجع',
+        danger: true,
       );
-      if (ok != true || !context.mounted) return;
+      if (!ok || !context.mounted) return;
       try {
         await st.resetCosmetics();
         if (context.mounted) showAppSnack(context, 'عاد ملفك للوضع الافتراضي');
@@ -237,6 +204,7 @@ class BlockedUsersPage extends StatefulWidget {
 class _BlockedUsersPageState extends State<BlockedUsersPage> {
   List<Map<String, dynamic>>? _users;
   String? _error;
+  final _busy = <String>{};
 
   @override
   void initState() {
@@ -256,39 +224,60 @@ class _BlockedUsersPageState extends State<BlockedUsersPage> {
   }
 
   Future<void> _unblock(Map u) async {
+    final id = '${u['id']}';
+    if (_busy.contains(id)) return;
+    setState(() => _busy.add(id));
     try {
-      await widget.st.api.delete('/api/users/${Uri.encodeComponent(u['id'].toString())}/block');
+      await widget.st.api.delete('/api/users/${Uri.encodeComponent(id)}/block');
       if (!mounted) return;
       showAppSnack(context, 'أُلغي حظر ${u['name']}');
       widget.st.fetchListings();
       await _load();
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy.remove(id));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final users = _users;
     return Scaffold(
       appBar: AppBar(title: const Text('المحظورون')),
       body: users == null
-          ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!, style: TextStyle(color: p.muted)))
-          : users.isEmpty
-              ? Center(child: Text('لا يوجد مستخدمون محظورون', style: TextStyle(color: p.muted)))
-              : ListView.separated(
-                  itemCount: users.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final u = users[i];
-                    return ListTile(
-                      leading: AppAvatar(source: (u['avatarUrl'] ?? '').toString(), name: (u['name'] ?? '').toString()),
-                      title: Text('${u['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      trailing: OutlinedButton(onPressed: () => _unblock(u), child: const Text('إلغاء الحظر')),
-                    );
-                  },
-                ),
+          ? _error == null
+              ? const StateView.loading()
+              : StateView.error(_error!, () {
+                  setState(() => _error = null);
+                  _load();
+                })
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: users.isEmpty
+                  ? const StateView.empty(Icons.block_rounded, 'لا يوجد مستخدمون محظورون', scrollable: true)
+                  : ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        MenuCard([
+                          for (final u in users)
+                            ListTile(
+                              leading: AppAvatar(source: '${u['avatarUrl'] ?? ''}', name: '${u['name'] ?? ''}'),
+                              title: RawText('${u['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                              subtitle: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: OutlinedButton(
+                                      onPressed: _busy.contains('${u['id']}') ? null : () => _unblock(u),
+                                      child: const Text('إلغاء الحظر')),
+                                ),
+                              ),
+                            ),
+                        ]),
+                      ],
+                    ),
+            ),
     );
   }
 }
@@ -296,6 +285,26 @@ class _BlockedUsersPageState extends State<BlockedUsersPage> {
 class ProfilePage extends StatelessWidget {
   final HarajState st;
   const ProfilePage(this.st, {super.key});
+
+  static const _appMenu = {'theme', 'music', 'support', 'logout'};
+
+  /// يجمع القوائم في بطاقاتها («موقعي»، «الحساب والأمان»، «التطبيق»): البطاقات بترتيب أول عنصر
+  /// فيها، والعناصر داخل البطاقة بترتيب الإدارة.
+  List<Widget> _menuCards(Map<String, Widget? Function()> menu) {
+    final groups = <String, List<Widget>>{};
+    for (final id in st.control.visibleIds('profile.menu')) {
+      final w = menu[id]?.call();
+      if (w == null) continue;
+      final title = id == 'location' ? 'موقعي' : (_appMenu.contains(id) ? 'التطبيق' : 'الحساب والأمان');
+      (groups[title] ??= []).add(w);
+    }
+    return [
+      for (final g in groups.entries) ...[
+        SectionTitle(g.key),
+        if (g.key == 'موقعي') ...g.value else MenuCard(g.value),
+      ],
+    ];
+  }
 
   String _themeSummary() {
     final mode = switch (st.themeMode) {
@@ -322,7 +331,6 @@ class ProfilePage extends StatelessWidget {
     final p = context.palette;
     final openPurchases = st.purchaseRequests.where((r) => r.isOpen).length;
     final openShipping = st.shippingRequests.where((r) => r.isOpen).length;
-    final location = st.userLocation;
     void onBadge(BadgeInfo b) => showBadgeDetails(context, b, onToggleHidden: (hidden) async {
           try {
             await st.setBadgeHidden(b.id, hidden);
@@ -330,6 +338,139 @@ class ProfilePage extends StatelessWidget {
             if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
           }
         });
+    void open(Widget Function() page) => Navigator.push(context, stateRoute(st, page));
+    Widget tile(String key, IconData icon, String title, String image, VoidCallback onTap,
+            {int? count, bool gold = false, IconData? mark}) =>
+        _ProfileTile(
+            st: st, tileKey: key, icon: icon, title: title, image: image, onTap: onTap, count: count, gold: gold, mark: mark);
+    final signedIn = st.liveMode && !st.isGuest;
+    // كل مربع يفتح وجهة واحدة لا تتكرر في باقي الصفحة؛ الترتيب والإظهار من الإدارة (profile.tiles).
+    final tiles = <String, Widget? Function()>{
+      'listings': () => tile('listings', Icons.storefront_rounded, 'إعلاناتي', AppImages.sofa, () => open(() => MyListingsPage(st)),
+          count: st.myListings.length),
+      'purchases': () => tile('purchases', Icons.shopping_bag_rounded, 'طلبات الشراء', AppImages.landCruiser,
+          () => open(() => PurchaseRequestsPage(st)),
+          count: openPurchases),
+      'shipping': () => tile('shipping', Icons.local_taxi_rounded, 'طلبات السيارة', AppImages.landCruiserRoad,
+          () => open(() => ShippingRequestsPage(st)),
+          count: openShipping),
+      'cosmetics': () => !(signedIn && st.enableCosmeticStore)
+          ? null
+          : tile('cosmetics', Icons.auto_awesome_rounded, 'متجر الزينة', AppImages.homeBanner, () => open(() => CosmeticStorePage(st)),
+              gold: true),
+      // حساب الأعمال: «ترقية الحساب» قبل الموافقة، ثم اسم الحساب (رحلاتي، متجري، معرضي...).
+      'business': () => !signedIn
+          ? null
+          : tile(
+              'business',
+              switch (st.partnerStatus == 'approved' ? st.partnerType : '') {
+                'driver' => Icons.local_taxi_rounded,
+                'merchant' => Icons.store_rounded,
+                'car_showroom' => Icons.directions_car_rounded,
+                'furniture_showroom' => Icons.chair_rounded,
+                'real_estate' => Icons.apartment_rounded,
+                'hotel' => Icons.hotel_rounded,
+                'apartment_owner' => Icons.meeting_room_rounded,
+                _ => Icons.business_center_rounded,
+              },
+              st.businessTileTitle,
+              AppImages.landCruiserRoad,
+              () async {
+                await Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
+                await st.refreshAccountStatus();
+              },
+              gold: st.partnerStatus == 'approved',
+              mark: switch (st.partnerStatus) {
+                'approved' => Icons.star_rounded,
+                'pending' => Icons.hourglass_top_rounded,
+                _ => Icons.add_rounded,
+              },
+            ),
+      'moderation': () => !st.isModerator
+          ? null
+          : tile('moderation', Icons.shield_rounded, 'لوحة الإشراف', AppImages.homeBanner, () => open(() => ModeratorHubPage(st)),
+              gold: true),
+    };
+    // قوائم «حسابي» بمعرّفاتها؛ الترتيب والإظهار من الإدارة (profile.menu).
+    final menu = <String, Widget? Function()>{
+      'location': () => _MyLocationCard(st: st, onUpdate: () => _updateLocation(context)),
+      'info': () => !signedIn
+          ? null
+          : MenuRow(Icons.badge_outlined, 'بيانات الملف الشخصي', () => editProfileInfo(context, st),
+              subtitle: 'الاسم والنبذة والعمل والعنوان والروابط • اكتمال ${profileCompletion(st)}%'),
+      'cvs': () => !(signedIn && st.enableJobs && st.shows('jobs.cvs'))
+          ? null
+          : MenuRow(Icons.description_rounded, 'سيري الذاتية (CV)', () => open(() => CvLibraryPage(st)),
+              subtitle: st.myPublicCvId.isNotEmpty ? 'سيرة ظاهرة لأصحاب العمل' : 'احفظ أكثر من سيرة وقدّم بها بضغطة'),
+      'kyc': () => !signedIn
+          ? null
+          : MenuRow(Icons.verified_user_outlined, 'توثيق الهوية', () => open(() => KycPage(st)),
+              color: st.kycStatus == KycStatus.verified ? p.success : null,
+              subtitle: switch (st.kycStatus) {
+                KycStatus.unverified => 'غير موثق',
+                KycStatus.pendingReview => 'قيد المراجعة',
+                KycStatus.verified => 'موثق ✓',
+                KycStatus.rejected => 'مرفوض — أعد الإرسال',
+              }),
+      'phone': () => !signedIn
+          ? null
+          : MenuRow(Icons.phone_iphone_rounded, 'رقم الجوال ${st.country.flag}', () => open(() => ChangePhonePage(st)),
+              subtitle: st.userPhone, ltrSubtitle: true),
+      'phoneVisibility': () => !signedIn
+          ? null
+          : MenuRow(Icons.phone_locked_rounded, 'من يرى رقم جوالي', () => choosePhoneVisibility(context, st),
+              subtitle: phoneVisibilityLabel(st.phoneVisibility)),
+      'password': () => !(signedIn && st.passwordLogin && st.phoneVerified)
+          ? null
+          : MenuRow(Icons.password_rounded, st.hasPassword ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور للدخول',
+              () => open(() => SetPasswordPage(st, change: st.hasPassword)),
+              subtitle: 'ادخل برقمك وكلمة المرور بدون رسائل SMS'),
+      'liveTracking': () => !(signedIn && st.enableLiveTracking)
+          ? null
+          : SwitchListTile(
+              secondary: SettingIcon(Icons.my_location_rounded, color: st.liveTracking ? p.success : null),
+              title: const Text('مشاركة موقعي المباشر'),
+              subtitle: Text(st.liveTracking
+                  ? '${uiText('مفعّلة')}${st.liveTrackingLastSent == null ? '' : ' • آخر تحديث ${TimeOfDay.fromDateTime(st.liveTrackingLastSent!).format(context)}'}'
+                  : 'لتتبع الشحنات والدعم، وتستمر حتى بعد إغلاق التطبيق'),
+              value: st.liveTracking,
+              onChanged: (on) => toggleLiveTracking(context, st, on),
+            ),
+      'theme': () => !st.allowUserThemeChange
+          ? null
+          : MenuRow(Icons.palette_outlined, 'المظهر والثيمات', () => open(() => ThemeSettingsPage(st)), subtitle: _themeSummary()),
+      'music': () => !(AmbienceMusic.instance.available && AmbienceMusic.instance.userCanMute)
+          ? null
+          : ValueListenableBuilder<bool>(
+              valueListenable: AmbienceMusic.instance.muted,
+              builder: (context, muted, _) => SwitchListTile(
+                secondary: const SettingIcon(Icons.music_note_rounded),
+                title: const Text('موسيقى الخلفية'),
+                value: !muted,
+                onChanged: (on) => AmbienceMusic.instance.setMuted(!on),
+              ),
+            ),
+      'support': () => !st.shows('profile.support')
+          ? null
+          : MenuRow(Icons.support_agent_rounded, 'الدعم الفني والمساعدة', () => open(() => SupportHubPage(st)),
+              subtitle: 'محادثة مباشرة، تذاكر برقم للمتابعة، اتصال وواتساب، والشروط'),
+      // الزائر لا حساب له ليخرج منه: بطاقة «سجّل بالجوال» أعلاه تنقله للدخول.
+      'logout': () => st.isGuest
+          ? null
+          : MenuRow(Icons.logout_rounded, 'تسجيل الخروج', () async {
+              if (await confirmAction(context,
+                  title: 'تسجيل الخروج', body: 'هل تريد تسجيل الخروج من حسابك؟', ok: 'خروج', cancel: 'إلغاء', danger: true)) {
+                st.logout();
+              }
+            }, danger: true),
+    };
+    // تعديل البيانات والإعلانات والمشتريات لها زر واحد: في القائمة أو المربعات، وفي الترويسة إن أخفتها الإدارة منهما.
+    final editInMenu = signedIn && st.control.visibleIds('profile.menu').contains('info');
+    final shownTiles = st.control.visibleIds('profile.tiles');
+    final columns = math.max(
+        1,
+        math.min(st.profileTileColumns,
+            (MediaQuery.sizeOf(context).width - 24) ~/ (80 * MediaQuery.textScalerOf(context).scale(1)).clamp(80, 110)));
     return Scaffold(
       // الجزء العلوي ثابت (الغلاف والاسم والإحصاءات)، والتصفح أسفله فقط.
       body: Column(
@@ -360,7 +501,6 @@ class ProfilePage extends StatelessWidget {
               child: ProfileHero(
               staffTitle: st.myStaffTitle,
               flag: st.isGuest ? '' : st.country.flag,
-              // رصيد المحفظة بعملة ذهبية صغيرة في طرف سطر الاسم.
               // محفظة مصغّرة بعملة صغيرة في أقصى يسار سطر الاسم.
               nameTrailing: st.isGuest || !st.shows('profile.coins')
                   ? null
@@ -375,7 +515,7 @@ class ProfilePage extends StatelessWidget {
                   ? null
                   : IdChip(
                       pid: st.myPid!,
-                      size: 11,
+                      size: 14.2,
                       onTap: st.enableIdStore && st.enableCosmeticStore
                           ? () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st, initialTab: 'ids')))
                           : null,
@@ -386,9 +526,9 @@ class ProfilePage extends StatelessWidget {
               avatarRadius: st.profileAvatarRadius * 0.86,
               statsScale: st.profileStatsScale,
               bought: st.purchaseRequests.where((r) => r.status == PurchaseStatus.accepted).length,
-              onSold: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
-              onBought: st.isGuest ? null : () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
-              name: st.isGuest ? 'زائر' : st.userName,
+              onSold: st.isGuest || shownTiles.contains('listings') ? null : () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
+              onBought: st.isGuest || shownTiles.contains('purchases') ? null : () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
+              name: st.isGuest ? uiText('زائر')! : st.userName,
               avatar: st.avatarSource,
               cover: st.coverSource,
               bio: st.bio,
@@ -399,7 +539,7 @@ class ProfilePage extends StatelessWidget {
               sold: st.myListings.where((l) => l.status == 'sold').length,
               onEditAvatar: st.isGuest ? null : () => changeProfileImage(context, st, cover: false),
               onEditCover: st.isGuest ? null : () => changeProfileImage(context, st, cover: true),
-              onEditProfile: st.isGuest ? null : () => editProfileInfo(context, st),
+              onEditProfile: st.isGuest || editInMenu ? null : () => editProfileInfo(context, st),
               tier: st.myTier,
               staff: st.myStaff,
               cosmetics: st.myCosmetics,
@@ -444,7 +584,7 @@ class ProfilePage extends StatelessWidget {
                   details: st.myDetails,
                   cvId: st.myPublicCvId,
                   mine: true,
-                  onEdit: () => editProfileInfo(context, st),
+                  onEdit: editInMenu ? null : () => editProfileInfo(context, st),
                 ),
               ),
             ),
@@ -452,321 +592,35 @@ class ProfilePage extends StatelessWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: p.gold.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.hourglass_top_rounded, color: p.gold, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('طلب تغيير الاسم إلى «${st.pendingName}» بانتظار موافقة الإدارة')),
-                    ],
-                  ),
-                ),
+                child: InfoNote(Icons.hourglass_top_rounded, 'طلب تغيير الاسم إلى «${st.pendingName}» بانتظار موافقة الإدارة',
+                    color: p.gold),
               ),
             ),
-          // قوائم «حسابي» أطول ومرتبة: مسافات أوسع وعناوين واضحة وأيقونات ملونة.
-          ListTileTheme(
-            data: ListTileThemeData(
-              minVerticalPadding: 12,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-              iconColor: p.primary,
-              titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.ink),
-              subtitleTextStyle: TextStyle(fontSize: 12.5, color: p.muted, height: 1.4),
-              leadingAndTrailingTextStyle: TextStyle(fontSize: 13, color: p.muted),
-            ),
-            child: SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
             sliver: SliverList.list(
               children: [
-                // كل مربع يفتح وجهة واحدة لا تتكرر في باقي الصفحة.
                 EditableRegion(
                   st: st,
                   spec: EditSpecs.profileTiles,
-                  child: GridView.count(
-                  // مربعات صغيرة بارزة: العدد في الصف من الإدارة (الافتراضي 3).
-                  crossAxisCount: st.profileTileColumns,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: st.profileTileAspect * 2 / st.profileTileColumns,
-                  children: [
-                    _PhotoAction(
-                      st: st,
-                      tileKey: 'listings',
-                      colors: const [Color(0xFF34D399), Color(0xFF059669)],
-                      image: AppImages.sofa,
-                      title: 'إعلاناتي',
-                      value: '${st.myListings.length}',
-                      icon: Icons.storefront_rounded,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => MyListingsPage(st))),
-                    ),
-                    _PhotoAction(
-                      st: st,
-                      tileKey: 'purchases',
-                      colors: const [Color(0xFF60A5FA), Color(0xFF1D4ED8)],
-                      image: AppImages.landCruiser,
-                      title: 'طلبات الشراء',
-                      value: '$openPurchases',
-                      icon: Icons.shopping_bag_rounded,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st))),
-                    ),
-                    _PhotoAction(
-                      st: st,
-                      tileKey: 'shipping',
-                      colors: const [Color(0xFF818CF8), Color(0xFF4338CA)],
-                      image: AppImages.landCruiserRoad,
-                      title: 'طلبات السيارة',
-                      value: '$openShipping',
-                      icon: Icons.local_taxi_rounded,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => ShippingRequestsPage(st))),
-                    ),
-                    if (st.liveMode && !st.isGuest && st.enableCosmeticStore)
-                      _PhotoAction(
-                        st: st,
-                        tileKey: 'cosmetics',
-                        colors: const [Color(0xFFF472B6), Color(0xFF9333EA)],
-                        image: AppImages.homeBanner,
-                        title: 'متجر الزينة',
-                        value: '✨',
-                        icon: Icons.auto_awesome_rounded,
-                        gold: true,
-                        onTap: () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st))),
-                      ),
-                    // حساب الأعمال: «ترقية الحساب» قبل الموافقة، ثم اسم الحساب (رحلاتي، متجري، معرضي...).
-                    if (st.liveMode && !st.isGuest)
-                      _PhotoAction(
-                        st: st,
-                        tileKey: 'business',
-                        colors: st.partnerStatus == 'approved'
-                            ? const [Color(0xFFFBBF24), Color(0xFFB45309)]
-                            : const [Color(0xFF94A3B8), Color(0xFF334155)],
-                        image: AppImages.landCruiserRoad,
-                        title: st.businessTileTitle,
-                        value: switch (st.partnerStatus) {
-                          'approved' => '★',
-                          'pending' => '⏳',
-                          _ => '+',
-                        },
-                        icon: switch (st.partnerStatus == 'approved' ? st.partnerType : '') {
-                          'driver' => Icons.local_taxi_rounded,
-                          'merchant' => Icons.store_rounded,
-                          'car_showroom' => Icons.directions_car_rounded,
-                          'furniture_showroom' => Icons.chair_rounded,
-                          'real_estate' => Icons.apartment_rounded,
-                          'hotel' => Icons.hotel_rounded,
-                          'apartment_owner' => Icons.meeting_room_rounded,
-                          _ => Icons.business_center_rounded,
-                        },
-                        gold: st.partnerStatus == 'approved',
-                        onTap: () async {
-                          await Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
-                          await st.refreshAccountStatus();
-                        },
-                      ),
-                    if (st.isModerator)
-                      _PhotoAction(
-                        st: st,
-                        tileKey: 'moderation',
-                        colors: const [Color(0xFF7C3AED), Color(0xFF4C1D95)],
-                        image: AppImages.homeBanner,
-                        title: 'لوحة الإشراف',
-                        value: '🛡',
-                        icon: Icons.shield_rounded,
-                        gold: true,
-                        onTap: () => Navigator.push(context, stateRoute(st, () => ModeratorHubPage(st))),
-                      ),
-                  ],
-                ),
-                ),
-                const SizedBox(height: 12),
-                if (st.isGuest || !st.phoneVerified)
-                  Card(
-                    color: p.primary.withValues(alpha: 0.08),
-                    child: ListTile(
-                      leading: const Icon(Icons.sms_outlined),
-                      title: const Text('سجّل بالجوال ووثّق رقمك'),
-                      subtitle: const Text(
-                          'برسالة SMS — يزيد ثقة المشترين بإعلاناتك'),
-                      trailing: const Icon(Icons.chevron_left_rounded),
-                      onTap: st.logout,
-                    ),
-                  ),
-                const _SectionTitle('موقعي'),
-                _MyLocationCard(
-                  st: st,
-                  location: location,
-                  onUpdate: () => _updateLocation(context),
-                ),
-                if (st.liveMode && !st.isGuest) ...[
-                  const _SectionTitle('الحساب والأمان'),
-                  Card(
-                    child: Column(
-                      children: [
-                        // بيانات الملف: الاسم والنبذة والنوع (تظهر علامة ذكر/أنثى للمستخدمين).
-                        ListTile(
-                          leading: SettingIcon(
-                            st.myGender == 'female'
-                                ? Icons.female_rounded
-                                : st.myGender == 'male'
-                                    ? Icons.male_rounded
-                                    : Icons.badge_outlined,
-                            color: st.myGender == 'female'
-                                ? const Color(0xFFEC4899)
-                                : st.myGender == 'male'
-                                    ? const Color(0xFF3B82F6)
-                                    : null,
-                          ),
-                          title: const Text('بيانات الملف الشخصي'),
-                          subtitle: Text(
-                              'الجنس: ${st.myGender == 'female' ? 'أنثى' : st.myGender == 'male' ? 'ذكر' : 'غير محدد'} • العمل والتعليم والعنوان والروابط • اكتمال ${profileCompletion(st)}%'),
-                          trailing: const Icon(Icons.edit_rounded, size: 18),
-                          onTap: () => editProfileInfo(context, st),
-                        ),
-                        if (st.enableJobs && st.shows('jobs.cvs')) ...[
-                          const Divider(height: 1),
-                          ListTile(
-                            leading: const SettingIcon(Icons.description_rounded),
-                            title: const Text('سيري الذاتية (CV)'),
-                            subtitle: Text(st.myPublicCvId.isNotEmpty ? 'سيرة ظاهرة لأصحاب العمل' : 'احفظ أكثر من سيرة وقدّم بها بضغطة'),
-                            trailing: const Icon(Icons.chevron_left_rounded),
-                            onTap: () => Navigator.push(context, stateRoute(st, () => CvLibraryPage(st))),
-                          ),
-                        ],
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: SettingIcon(Icons.verified_user_outlined),
-                          title: const Text('توثيق الهوية'),
-                          subtitle: Text(switch (st.kycStatus) {
-                            KycStatus.unverified => 'غير موثق',
-                            KycStatus.pendingReview => 'قيد المراجعة',
-                            KycStatus.verified => 'موثق ✓',
-                            KycStatus.rejected => 'مرفوض — أعد الإرسال',
-                          }),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(context, stateRoute(st, () => KycPage(st))),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: SettingIcon(Icons.phone_iphone_rounded),
-                          title: Text('رقم الجوال ${st.country.flag}'),
-                          subtitle: Text(st.userPhone, textDirection: TextDirection.ltr, textAlign: TextAlign.end),
-                          trailing: const Icon(Icons.edit_rounded, size: 18),
-                          onTap: () => Navigator.push(context, stateRoute(st, () => ChangePhonePage(st))),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: SettingIcon(Icons.phone_locked_rounded),
-                          title: const Text('من يرى رقم جوالي'),
-                          subtitle: Text(phoneVisibilityLabel(st.phoneVisibility)),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => choosePhoneVisibility(context, st),
-                        ),
-                        if (st.passwordLogin && st.phoneVerified) ...[
-                          const Divider(height: 1),
-                          ListTile(
-                            leading: SettingIcon(Icons.password_rounded),
-                            title: Text(st.hasPassword ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور للدخول'),
-                            subtitle: const Text('ادخل برقمك وكلمة المرور بدون رسائل SMS'),
-                            trailing: const Icon(Icons.chevron_left_rounded),
-                            onTap: () => Navigator.push(
-                                context, stateRoute(st, () => SetPasswordPage(st, change: st.hasPassword))),
-                          ),
-                        ],
-                        if (st.enableLiveTracking) ...[
-                          const Divider(height: 1),
-                          SwitchListTile(
-                            secondary: SettingIcon(Icons.my_location_rounded,
-                                color: st.liveTracking ? context.palette.success : null),
-                            title: const Text('مشاركة موقعي المباشر'),
-                            subtitle: Text(st.liveTracking
-                                ? 'مفعّلة${st.liveTrackingLastSent == null ? '' : ' • آخر تحديث ${TimeOfDay.fromDateTime(st.liveTrackingLastSent!).format(context)}'}'
-                                : 'لتتبع الشحنات والدعم، وتستمر حتى بعد إغلاق التطبيق'),
-                            value: st.liveTracking,
-                            onChanged: (on) => toggleLiveTracking(context, st, on),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-                const _SectionTitle('التطبيق'),
-                Card(
-                  child: Column(
+                  // العدد في الصف ونسبة المربع من الإدارة، ويقل العدد تلقائياً إن ضاقت الشاشة عن النص.
+                  child: EvenGrid(
+                    columns: columns,
                     children: [
-                      if (st.allowUserThemeChange) ...[
-                        ListTile(
-                          leading: SettingIcon(Icons.palette_outlined),
-                          title: const Text('المظهر والثيمات'),
-                          subtitle: Text(_themeSummary()),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(context,
-                              stateRoute(st, () => ThemeSettingsPage(st))),
-                        ),
-                        const Divider(height: 1),
-                      ],
-                      // موسيقى الخلفية (تظهر فقط إن فعّلتها الإدارة وسمحت بكتمها).
-                      if (AmbienceMusic.instance.available && AmbienceMusic.instance.userCanMute) ...[
-                        ValueListenableBuilder<bool>(
-                          valueListenable: AmbienceMusic.instance.muted,
-                          builder: (context, muted, _) => SwitchListTile(
-                            secondary: SettingIcon(Icons.music_note_rounded),
-                            title: const Text('موسيقى الخلفية'),
-                            value: !muted,
-                            onChanged: (on) => AmbienceMusic.instance.setMuted(!on),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                      ],
-                      // الدعم الفني في مكان واحد فقط.
-                      if (st.shows('profile.support')) ...[
-                        ListTile(
-                          leading: SettingIcon(Icons.support_agent_rounded),
-                          title: const Text('الدعم الفني والمساعدة'),
-                          subtitle: const Text('محادثة مباشرة، تذاكر برقم للمتابعة، اتصال وواتساب، والشروط'),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(context, stateRoute(st, () => SupportHubPage(st))),
-                        ),
-                        const Divider(height: 1),
-                      ],
-                      ListTile(
-                        leading: SettingIcon(Icons.logout_rounded, color: p.danger),
-                        title: Text('تسجيل الخروج',
-                            style: TextStyle(color: p.danger)),
-                        onTap: () async {
-                          final ok = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('تسجيل الخروج'),
-                              content:
-                                  const Text('هل تريد تسجيل الخروج من حسابك؟'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: const Text('إلغاء'),
-                                ),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(
-                                      backgroundColor: p.danger),
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('خروج'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (ok == true) st.logout();
-                        },
-                      ),
+                      for (final id in shownTiles)
+                        if (tiles[id]?.call() case final tile?) tile,
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                if (st.isGuest)
+                  MenuCard([
+                    MenuRow(Icons.sms_outlined, 'سجّل بالجوال ووثّق رقمك', st.logout,
+                        subtitle: 'برسالة SMS — يزيد ثقة المشترين بإعلاناتك'),
+                  ]),
+                ..._menuCards(menu),
               ],
             ),
-          ),
           ),
               ],
             ),
@@ -777,176 +631,135 @@ class ProfilePage extends StatelessWidget {
   }
 }
 
-/// زر بارز بصورة حقيقية خلفه.
-/// مربع خيار في «حسابي»: ملوّن بأيقونة بارزة (افتراضي)، أو صورة حقيقية،
-/// أو صورة يرفعها المسؤول. الأيقونة والخط يتكيفان تلقائياً مع حجم المربع.
-class _PhotoAction extends StatelessWidget {
+/// مربع في «حسابي»: لون الثيم (الافتراضي)، أو صورة حقيقية، أو صورة ترفعها الإدارة.
+/// الارتفاع حد أدنى من نسبة الإدارة، ويزيد مع النص بدل قصه.
+class _ProfileTile extends StatelessWidget {
   final HarajState st;
   final String tileKey;
-  final List<Color> colors;
   final String image;
   final String title;
-  final String value;
   final IconData icon;
+  final int? count;
+  final IconData? mark;
   final bool gold;
   final VoidCallback onTap;
-  const _PhotoAction({
+  const _ProfileTile({
     required this.st,
     required this.tileKey,
-    required this.colors,
     required this.image,
     required this.title,
-    required this.value,
     required this.icon,
     required this.onTap,
+    this.count,
+    this.mark,
     this.gold = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final custom = st.profileTileImages[tileKey] ?? '';
     final usePhoto = custom.isNotEmpty || st.profileTileStyle == 'photo';
+    final width = (MediaQuery.sizeOf(context).width - 24) / st.profileTileColumns;
+    final minHeight = (width / (st.profileTileAspect * 2 / st.profileTileColumns)).clamp(88.0, 220.0);
+    final accent = gold ? p.goldLight : Colors.white;
     return MotionBox(
       radius: 20,
       child: Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      elevation: 4,
-      shadowColor: colors.last.withValues(alpha: 0.5),
-      child: InkWell(
-        onTap: onTap,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final side = c.biggest.shortestSide;
-            final iconBox = (side * 0.36).clamp(28.0, 64.0);
-            final valueSize = (side * 0.2).clamp(14.0, 30.0);
-            final titleSize = (side * 0.12).clamp(11.0, 17.0);
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                if (usePhoto) ...[
-                  NetworkPhoto(url: custom.isNotEmpty ? custom : image, width: double.infinity),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.black.withValues(alpha: 0.05), colors.last.withValues(alpha: 0.9)],
-                      ),
+        color: p.primary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: gold ? BorderSide(color: p.gold, width: 1.5) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        elevation: 2,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            children: [
+              if (usePhoto)
+                Positioned.fill(child: NetworkPhoto(url: custom.isNotEmpty ? custom : image, width: double.infinity)),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: usePhoto
+                          ? [p.primaryDark.withValues(alpha: 0.45), p.primaryDark.withValues(alpha: 0.85)]
+                          : [p.primary, p.primaryDark],
                     ),
-                  ),
-                ] else ...[
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topRight,
-                        end: Alignment.bottomLeft,
-                        colors: colors,
-                      ),
-                    ),
-                  ),
-                  // لمعة علوية ودائرة زخرفية تعطي عمقاً.
-                  Positioned(
-                    top: -side * 0.35,
-                    left: -side * 0.25,
-                    child: Container(
-                      width: side * 0.9,
-                      height: side * 0.9,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.12)),
-                    ),
-                  ),
-                  PositionedDirectional(
-                    end: -side * 0.08,
-                    bottom: -side * 0.1,
-                    child: Icon(icon, size: side * 0.62, color: Colors.white.withValues(alpha: 0.16)),
-                  ),
-                ],
-                Padding(
-                  padding: EdgeInsets.all((side * 0.09).clamp(8.0, 14.0)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: iconBox,
-                        height: iconBox,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(iconBox * 0.32),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Colors.white.withValues(alpha: 0.45), Colors.white.withValues(alpha: 0.18)],
-                          ),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 8, offset: const Offset(0, 3))],
-                        ),
-                        child: Icon(icon, color: Colors.white, size: iconBox * 0.58),
-                      ),
-                      const Spacer(),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(value,
-                            maxLines: 1,
-                            style: TextStyle(color: Colors.white, fontSize: valueSize, fontWeight: FontWeight.w900, height: 1.1)),
-                      ),
-                      // اسم المربع كاملاً دائماً: يصغر الخط عند الحاجة بدل القص.
-                      SizedBox(
-                        width: double.infinity,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(title,
-                              maxLines: 1,
-                              style: TextStyle(color: Colors.white, fontSize: titleSize, fontWeight: FontWeight.w800)),
-                        ),
-                      ),
-                    ],
                   ),
                 ),
-              ],
-            );
-          },
+              ),
+              Container(
+                constraints: BoxConstraints(minHeight: minHeight),
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(12)),
+                          child: Icon(icon, color: accent, size: 20),
+                        ),
+                        if (count != null)
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('$count', style: context.txTitle.copyWith(color: Colors.white)),
+                            ),
+                          )
+                        else if (mark != null)
+                          Icon(mark, color: accent, size: 20),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(title, style: context.txTiny.copyWith(color: Colors.white, fontSize: context.txSub.fontSize)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
-
-class _SectionTitle extends StatelessWidget {
-  final String text;
-  const _SectionTitle(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w800,
-          color: context.palette.ink,
-        ),
-      ),
-    );
-  }
-}
-
 
 /// خانة الموقع: خريطة مصغّرة لموقعي، العنوان والدقة ووقت التحديد،
-/// وأزرار التحديث وعرض الإعلانات القريبة على الخريطة.
+/// وأزرار التحديث واختيار العنوان والإعلانات القريبة.
 class _MyLocationCard extends StatelessWidget {
   final HarajState st;
-  final GeoPoint? location;
   final VoidCallback onUpdate;
-  const _MyLocationCard({required this.st, required this.location, required this.onUpdate});
+  const _MyLocationCard({required this.st, required this.onUpdate});
+
+  Future<void> _pickAddress(BuildContext context) async {
+    final a = await showAddressPicker(context, st, title: 'عنواني');
+    if (a == null || !context.mounted) return;
+    final pt = await a.locate();
+    if (!context.mounted) return;
+    if (pt == null) {
+      showAppSnack(context, 'تعذر إيجاد العنوان، حدده على الخريطة', error: true);
+      return;
+    }
+    final exact = await Navigator.push<GeoPoint>(
+      context,
+      MaterialPageRoute(builder: (_) => MapPointPickerPage(st: st, initial: pt, title: 'عنواني بالضبط')),
+    );
+    st.setManualLocation(exact ?? pt);
+    if (context.mounted) showAppSnack(context, 'تم حفظ عنوانك: ${(exact ?? pt).fullLabel}');
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final loc = location;
+    final loc = st.userLocation;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -954,63 +767,36 @@ class _MyLocationCard extends StatelessWidget {
         children: [
           // بدون موقع: لا مساحة فارغة، فقط سطر مختصر وأزرار؛ ومع الموقع خريطة مصغّرة.
           if (loc != null)
-          SizedBox(
-            height: 130,
-            child: IgnorePointer(
-                    child: FlutterMap(
-                      options: MapOptions(initialCenter: LatLng(loc.latitude, loc.longitude), initialZoom: 14),
-                      children: [
-                        AppTileLayer(st: st),
-                        MarkerLayer(markers: [
-                          Marker(
-                            point: LatLng(loc.latitude, loc.longitude),
-                            width: 40,
-                            height: 40,
-                            child: Icon(Icons.location_on_rounded, color: p.danger, size: 40),
-                          ),
-                        ]),
-                      ],
-                    ),
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: (loc == null ? p.gold : p.primary).withValues(alpha: 0.14),
-                  ),
-                  child: Icon(loc == null ? Icons.location_searching_rounded : Icons.place_rounded,
-                      size: 20, color: loc == null ? p.gold : p.primary),
+            SizedBox(
+              height: 130,
+              child: IgnorePointer(
+                child: FlutterMap(
+                  options: MapOptions(initialCenter: LatLng(loc.latitude, loc.longitude), initialZoom: 14),
+                  children: [
+                    AppTileLayer(st: st),
+                    MarkerLayer(markers: [
+                      Marker(
+                        point: LatLng(loc.latitude, loc.longitude),
+                        width: 40,
+                        height: 40,
+                        child: Icon(Icons.location_on_rounded, color: p.danger, size: 40),
+                      ),
+                    ]),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(loc == null ? 'لم تحدد موقعك بعد' : loc.fullLabel,
-                          style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-                      if (loc == null)
-                        Text('مطلوب عند نشر إعلان أو طلب شراء أو شحن',
-                            style: TextStyle(fontSize: 11.5, color: p.muted)),
-                      if (loc != null)
-                        Text(
-                          '${st.country.flag} ${loc.coordinatesText}'
-                          '${loc.accuracyMeters != null ? ' • دقة ${loc.accuracyMeters!.round()} م' : ''}'
-                          ' • ${formatAgo(loc.capturedAt)}',
-                          style: TextStyle(fontSize: 11.5, color: p.muted),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
+          ListTile(
+            leading: SettingIcon(loc == null ? Icons.location_searching_rounded : Icons.place_rounded, color: loc == null ? p.gold : null),
+            title: loc == null ? const Text('لم تحدد موقعك بعد') : RawText(loc.fullLabel),
+            subtitle: Text(loc == null
+                ? 'مطلوب عند نشر إعلان أو طلب شراء أو شحن'
+                : '${st.country.flag} ${loc.coordinatesText}'
+                    '${loc.accuracyMeters != null ? ' • دقة ${loc.accuracyMeters!.round()} م' : ''}'
+                    ' • ${formatAgo(loc.capturedAt)}'),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: Wrap(
               alignment: WrapAlignment.spaceAround,
               children: [
@@ -1019,24 +805,8 @@ class _MyLocationCard extends StatelessWidget {
                   icon: const Icon(Icons.my_location_rounded),
                   label: Text(loc == null ? 'تحديد موقعي' : 'تحديث موقعي'),
                 ),
-                // العنوان كاملاً من القوائم: الدولة، المنطقة، المدينة، الحي، ثم ضبطه على الخريطة.
                 TextButton.icon(
-                  onPressed: () async {
-                    final a = await showAddressPicker(context, st, title: 'عنواني');
-                    if (a == null || !context.mounted) return;
-                    final pt = await a.locate();
-                    if (!context.mounted) return;
-                    if (pt == null) {
-                      showAppSnack(context, 'تعذر إيجاد العنوان، حدده على الخريطة', error: true);
-                      return;
-                    }
-                    final exact = await Navigator.push<GeoPoint>(
-                      context,
-                      MaterialPageRoute(builder: (_) => MapPointPickerPage(st: st, initial: pt, title: 'عنواني بالضبط')),
-                    );
-                    st.setManualLocation(exact ?? pt);
-                    if (context.mounted) showAppSnack(context, 'تم حفظ عنوانك: ${(exact ?? pt).fullLabel}');
-                  },
+                  onPressed: () => _pickAddress(context),
                   icon: const Icon(Icons.list_alt_rounded),
                   label: const Text('اختيار العنوان'),
                 ),

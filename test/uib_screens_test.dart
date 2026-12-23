@@ -1,0 +1,563 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
+import 'package:haraj_saudi_app/core/market_models.dart';
+import 'package:haraj_saudi_app/features/auctions_page.dart';
+import 'package:haraj_saudi_app/features/badges_ui.dart';
+import 'package:haraj_saudi_app/features/change_phone_page.dart';
+import 'package:haraj_saudi_app/features/chats_page.dart';
+import 'package:haraj_saudi_app/features/coin_store_page.dart';
+import 'package:haraj_saudi_app/features/comments_page.dart';
+import 'package:haraj_saudi_app/features/media.dart';
+import 'package:haraj_saudi_app/features/notifications_page.dart';
+import 'package:haraj_saudi_app/features/profile_details.dart';
+import 'package:haraj_saudi_app/features/promote.dart';
+import 'package:haraj_saudi_app/features/share_qr.dart';
+import 'package:haraj_saudi_app/features/ui_kit.dart';
+import 'package:haraj_saudi_app/features/user_profile_page.dart';
+import 'package:haraj_saudi_app/main.dart';
+
+import 'uib_harness.dart';
+
+const longName = 'عبدالرحمن بن عبدالعزيز الشمري القحطاني';
+const longTitle = 'تويوتا لاندكروزر 2023 فل كامل نظيفة جداً بحالة الوكالة مع ضمان';
+String ago(int min) => DateTime.now().subtract(Duration(minutes: min)).toUtc().toIso8601String();
+String inMin(int min) => DateTime.now().add(Duration(minutes: min)).toUtc().toIso8601String();
+
+Map<String, Object?> listing(String id, {bool auction = false, bool ended = false}) => {
+      'id': id,
+      'title': longTitle,
+      'categoryId': 'cars',
+      'priceSar': 1285000,
+      'condition': 'مستعمل نظيف',
+      'region': 'الرياض',
+      'gov': 'الرياض',
+      'district': 'حي الملقا',
+      'seller': longName,
+      'sellerId': 'u2',
+      'isFeatured': true,
+      'isAuction': auction,
+      if (auction)
+        'auction': {
+          'startPrice': 950000,
+          'minIncrement': 5000,
+          'endsAt': ended ? ago(5) : inMin(60 * 53),
+          'currentBid': 1285000,
+          'bidCount': 27,
+          'open': !ended,
+          'leading': true,
+          'buyNowPrice': 1500000,
+          'winnerName': ended ? longName : '',
+        },
+      'commentsCount': 12,
+      'reactions': {
+        'counts': {'like': 12, 'love': 4, 'wow': 2}
+      },
+    };
+
+final cosmetics = [
+  for (final t in ['frame', 'nameStyle', 'nameBadge', 'coverEffect'])
+    for (var i = 1; i < 6; i++)
+      {
+        'id': '$t$i',
+        'type': t,
+        'name': 'قطعة ملكية فاخرة رقم $i',
+        'price': 2500 * i,
+        'rarity': i,
+        'colors': ['#F5B942', '#7C3AED'],
+        'effect': i.isEven ? 'glow' : 'none',
+        'emoji': '👑',
+        'durationDays': i.isOdd ? 30 : 0,
+      }
+];
+
+Map<String, Object?> friend(int i) => {
+      'id': 'f$i',
+      'name': i == 0 ? longName : 'سعد العتيبي',
+      'online': i < 2,
+      'verified': i.isEven,
+      'iFollow': true,
+      'mutual': true,
+      'isFriend': true,
+    };
+
+Map<String, Object?> comment(String id, {List<Object>? replies}) => {
+      'id': id,
+      'text': 'السلام عليكم، هل السعر قابل للتفاوض؟ أرغب بالمعاينة اليوم مساءً إن أمكن.',
+      'createdAt': ago(90),
+      'editedAt': ago(20),
+      'author': {'id': 'u2', 'name': longName, 'verified': true, 'tier': 3, 'anonymous': true},
+      'isMine': true,
+      'bySeller': true,
+      'pinned': true,
+      'canEdit': true,
+      'canDelete': true,
+      'canPin': true,
+      'reactions': {
+        'counts': {'like': 122, 'love': 14, 'haha': 3}
+      },
+      'myReaction': 'love',
+      if (replies != null) 'replies': replies,
+    };
+
+final badges = [
+  for (var i = 0; i < 4; i++)
+    {
+      'id': 'b$i',
+      'name': ['تاجر موثوق', 'مشتري نشط', 'سائق مميز للتوصيل', 'مشرف'][i],
+      'description': 'يُمنح لمن أتم عشرين صفقة ناجحة بتقييم مرتفع.',
+      'level': i,
+      'levelName': ['برونزي', 'فضي', 'ذهبي', 'ماسي'][i],
+      'value': 12,
+      'next': 20,
+    }
+];
+
+Map<String, Object?> profile({bool blocked = false}) => {
+      'id': 'u2',
+      'name': longName,
+      'bio': 'معرض سيارات في الرياض، نبيع ونشتري السيارات النظيفة ونوصل لجميع المناطق.',
+      'verified': true,
+      'followers': 128450,
+      'following': 1204,
+      'listings': 37,
+      'sold': 1520,
+      'tier': 3,
+      'staff': true,
+      'staffTitle': 'مشرف الدعم الفني',
+      'country': 'SA',
+      'gender': 'male',
+      'friendStatus': 'incoming',
+      'friendRequestId': 'r1',
+      'phone': '+966500000000',
+      'blockedByMe': blocked,
+      'badges': badges,
+      'publicId': {'id': '7777777', 'premium': true, 'tier': 'royal', 'role': 'business'},
+      'pid': {'id': '7777777', 'premium': true, 'tier': 'royal', 'role': 'business'},
+      'details': {
+        'occupation': 'مدير مبيعات أول في قطاع السيارات',
+        'workplace': 'معرض الشمال للسيارات الفاخرة',
+        'education': 'bachelor',
+        'specialty': 'إدارة أعمال',
+        'region': 'منطقة الرياض',
+        'city': 'الرياض',
+        'district': 'الملقا',
+        'languages': ['العربية', 'الإنجليزية', 'الفرنسية'],
+        'interests': ['السيارات الكلاسيكية', 'السفر', 'التصوير الفوتوغرافي'],
+        'social': {'instagram': 'x', 'snapchat': 'y', 'youtube': 'z'},
+        'website': 'https://example.com',
+      },
+      'cvId': 'cv1',
+    };
+
+HarajState state() {
+  final st = HarajState()
+    ..setPaypalBackendUrl('https://server.test')
+    ..phoneVerified = true
+    ..isLoggedIn = true
+    ..sessionToken = 'test-session'
+    ..userName = longName
+    ..goldCoins = 1284500
+    ..enableAuctions = true
+    ..verifiedUserId = 'u1'
+    ..myPid = const PublicIdInfo(id: '1234567', premium: true, tier: 'legend', base: '9876543');
+  st.listings
+    ..clear()
+    ..addAll([for (var i = 0; i < 5; i++) ListingItem.fromJson(listing('a$i', auction: true))!]);
+  for (var i = 0; i < 4; i++) {
+    st.coinGrants.add(CoinGrantItem(
+        recipient: '', amount: i.isEven ? -1500 : 25000, reason: 'تمييز إعلان: $longTitle', grantedAt: DateTime.now()));
+  }
+  return st;
+}
+
+final chats = [
+  for (var i = 0; i < 5; i++)
+    {
+      'id': 'c$i',
+      'listingId': 'a$i',
+      'listingTitle': i == 1 ? '' : longTitle,
+      'otherName': i == 0 ? longName : 'سعد',
+      'otherId': 'u2',
+      'iAmSeller': i.isEven,
+      'direct': i == 1,
+      'listingStatus': i == 2 ? 'sold' : 'active',
+      'updatedAt': ago(60 * 24 * i + 3),
+      'unread': i * 45,
+      'otherOnline': i < 2,
+      'lastMessage': {'text': 'أرسل لي موقع المعرض لو سمحت وسأمر عليكم الليلة بإذن الله', 'mine': i.isOdd},
+    }
+];
+
+final messages = [
+  {'id': 'm1', 'text': 'السلام عليكم، هل السيارة ما زالت متوفرة وما آخر سعر لها؟', 'mine': false, 'at': ago(2000)},
+  {'id': 'm2', 'text': 'وعليكم السلام', 'mine': true, 'at': ago(1999)},
+  {
+    'id': 'm3',
+    'text': '',
+    'mine': false,
+    'at': ago(30),
+    'attachment': {'type': 'audio', 'url': 'https://img.test/a.m4a', 'durationSec': 34}
+  },
+  {
+    'id': 'm4',
+    'text': '',
+    'mine': true,
+    'at': ago(28),
+    'attachment': {'type': 'image', 'url': 'https://img.test/a.jpg'}
+  },
+  {
+    'id': 'm5',
+    'text': 'موقعي: حي الملقا، الرياض',
+    'mine': true,
+    'at': ago(8),
+    'location': {'latitude': 24.7, 'longitude': 46.7, 'accuracyMeters': 5, 'updatedAt': ago(8)}
+  },
+];
+
+Map<String, Object> routes() => {
+      '/api/chats': {'chats': chats},
+      '/api/chats/c0/messages': {'chat': chats[0], 'messages': messages},
+      '/api/me/friends': {
+        'friends': [for (var i = 0; i < 5; i++) friend(i)]
+      },
+      '/api/me/friend-requests': {
+        'incoming': [
+          {'id': 'r1', 'user': friend(0)}
+        ],
+        'outgoing': [
+          {'id': 'r2', 'user': friend(0)}
+        ],
+      },
+      '/api/users/u2': {'profile': profile()},
+      '/api/users/u3': {'profile': profile(blocked: true)},
+      '/api/users/u4': {'_status': 500, 'error': 'تعذر التحميل'},
+      '/api/users/u2/followers': {
+        'users': [for (var i = 0; i < 4; i++) friend(i)]
+      },
+      '/api/listings': {
+        'listings': [for (var i = 0; i < 4; i++) listing('l$i', auction: i == 1)]
+      },
+      '/api/listings/a0': {'listing': listing('a0', auction: true)},
+      '/api/listings/e0': {'listing': listing('e0', auction: true, ended: true)},
+      for (final id in ['a0', 'e0'])
+        '/api/listings/$id/bids': {
+          'bids': [
+            for (var i = 0; i < 4; i++)
+              {'name': longName, 'amount': 1285000 - i * 5000, 'at': ago(i * 9), 'verified': true}
+          ]
+        },
+      '/api/listings/a0/comments': {
+        'commentsCount': 12,
+        'mode': 'followers',
+        'canComment': true,
+        'isOwner': true,
+        'comments': [
+          comment('c1', replies: [
+            for (var i = 0; i < 4; i++)
+              {
+                ...comment('r$i'),
+                'replyTo': {'name': longName},
+                'bySeller': false,
+                'pinned': false
+              }
+          ]),
+          {
+            ...comment('c2'),
+            'hidden': true,
+            'text': 'أخفت الإدارة هذا التعليق',
+            'author': {'name': 'مستخدم مخفي'}
+          },
+        ],
+      },
+      '/api/notifications': {
+        'notifications': [
+          for (final k in ['chat', 'auction', 'kyc', 'wallet', 'friend', 'admin'])
+            {
+              'id': k,
+              'kind': k,
+              'title': 'عرض جديد على إعلانك $longTitle',
+              'body': 'اطلع على التفاصيل الآن قبل انتهاء المدة المحددة للعرض.',
+              'createdAt': ago(50),
+              'ref': 'a0'
+            }
+        ]
+      },
+      '/api/cosmetics': {
+        'items': cosmetics,
+        'owned': ['frame1', 'nameStyle2'],
+        'expiry': {'frame1': inMin(60 * 24 * 9)},
+        'equipped': {'nameStyle': 'nameStyle2'},
+        'balance': 1284500,
+      },
+      '/api/ids/store': {
+        'tiers': [
+          {'id': 'legend', 'label': 'أسطوري', 'price': 50000},
+          {'id': 'royal', 'label': 'ملكي', 'price': 25000},
+          {'id': 'gold', 'label': 'ذهبي', 'price': 9000},
+        ],
+        'items': [
+          for (final t in ['legend', 'royal', 'diamond', 'gold', 'silver'])
+            {'id': '7777777', 'tier': t, 'price': 50000, 'durationDays': 365, 'tierLabel': 'أسطوري'}
+        ],
+        'hasMore': true,
+      },
+      '/api/ids/me': {
+        'id': {'id': '7777777', 'base': '1234567', 'premium': true, 'tier': 'royal', 'expiresAt': inMin(60 * 24 * 20)}
+      },
+      '/api/me/purchases': {
+        'items': [
+          {
+            'id': 'frame1',
+            'kind': 'cosmetic',
+            'type': 'frame',
+            'typeLabel': 'إطار الصورة',
+            'name': 'قطعة ملكية فاخرة رقم 1',
+            'item': cosmetics[0],
+            'active': true,
+            'equipped': true,
+            'renewable': true,
+            'renewPrice': 12500,
+            'durationDays': 30,
+            'expiresAt': inMin(60 * 24 * 9)
+          },
+          {
+            'id': 'nameStyle2',
+            'kind': 'cosmetic',
+            'type': 'nameStyle',
+            'typeLabel': 'لون الاسم',
+            'name': 'اسم ذهبي',
+            'item': cosmetics[6],
+            'active': true,
+            'equipped': false
+          },
+          {
+            'id': '7777777',
+            'kind': 'premiumId',
+            'tier': 'royal',
+            'typeLabel': 'رقم مميز',
+            'name': '7777777',
+            'active': false,
+            'price': 25000,
+            'expiresAt': ago(9000)
+          },
+        ],
+        'history': [
+          {
+            'name': 'قطعة ملكية فاخرة رقم 1',
+            'kind': 'cosmetic',
+            'at': ago(900),
+            'expiresAt': inMin(9000),
+            'price': 12500
+          }
+        ],
+      },
+    };
+
+Future<void> tapText(WidgetTester t, String s) => t.tap(find.text(s).hitTestable().first);
+
+/// صفحة بزر واحد يفتح النافذة المطلوبة.
+Widget opener(void Function(BuildContext c) open) => Scaffold(
+      body: Builder(builder: (c) => TextButton(onPressed: () => open(c), child: const Text('فتح'))),
+    );
+
+typedef Screen = (Widget Function(HarajState), Future<void> Function(WidgetTester)?, double);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    HttpOverrides.global = FakeServer();
+    FakeServer.photo = File('assets/design/sofa.jpg').readAsBytesSync();
+    await loadUiFonts();
+  });
+  setUp(() {
+    mockPlugins();
+    FakeServer.routes = routes();
+    FakeServer.calls.clear();
+    FakeServer.bodies.clear();
+  });
+
+  final item = ListingItem.fromJson(listing('a0', auction: true))!;
+  final ended = ListingItem.fromJson(listing('e0', auction: true, ended: true))!;
+  Widget post(HarajState st) =>
+      Scaffold(body: ListView(children: [ListingPostSection(st: st, item: item)]));
+
+  final screens = <String, Screen>{
+    'login': ((st) => LoginPage(st..passwordLogin = true), null, 760),
+    'login_new': ((st) => LoginPage(st..passwordLogin = true), (t) => tapText(t, 'مستخدم جديد'), 760),
+    'login_country': ((st) => LoginPage(st), (t) => t.tap(find.byIcon(Icons.arrow_drop_down_rounded).first), 760),
+    'business_signup': ((st) => BusinessSignupPage(st), null, 900),
+    'otp': (
+      (st) => OtpVerifyPage(st,
+          request: const OtpRequest(phoneE164: '+966500000000', resendAfterSec: 55, devCode: '000000'), name: longName),
+      null,
+      760
+    ),
+    'set_password': ((st) => SetPasswordPage(st), (t) => t.enterText(find.byType(TextField).first, 'abc12345'), 760),
+    'change_password': ((st) => SetPasswordPage(st, change: true), null, 760),
+    'change_phone': ((st) => ChangePhonePage(st), null, 760),
+    'chats': ((st) => ChatsPage(st), null, 760),
+    'friends': ((st) => ChatsPage(st), (t) => tapText(t, 'الأصدقاء'), 1100),
+    'chats_guest': ((_) => ChatsPage(HarajState()), null, 760),
+    'thread': ((st) => ChatThreadPage(st, threadId: 'c0', listing: item, title: longName), null, 1000),
+    'comments_post': (post, null, 1500),
+    'reaction_details': (post, (t) => t.tap(find.byType(ReactionSummary).first), 900),
+    'user_profile': ((st) => UserProfilePage(st, userId: 'u2'), null, 1500),
+    'user_menu': ((st) => UserProfilePage(st, userId: 'u2'), (t) => t.tap(find.byIcon(Icons.more_vert_rounded)), 760),
+    'user_blocked': ((st) => UserProfilePage(st, userId: 'u3'), null, 760),
+    'user_error': ((st) => UserProfilePage(st, userId: 'u4', name: longName), null, 760),
+    'followers': ((st) => FollowListPage(st, userId: 'u2', followers: true), null, 760),
+    'auctions': ((st) => AuctionsPage(st), null, 760),
+    'auction': ((st) => AuctionDetailPage(st, item), null, 1500),
+    'auction_ended': ((st) => AuctionDetailPage(st, ended), null, 1100),
+    'coins': ((st) => CoinStorePage(st), null, 1800),
+    'notifications': ((st) => NotificationsPage(st), null, 900),
+    'store_frames': ((st) => CosmeticStorePage(st), null, 1100),
+    'store_names': ((st) => CosmeticStorePage(st, initialTab: 'nameStyle'), null, 1100),
+    'store_badges': ((st) => CosmeticStorePage(st, initialTab: 'nameBadge'), null, 1100),
+    'store_covers': ((st) => CosmeticStorePage(st, initialTab: 'coverEffect'), null, 1100),
+    'store_sheet': ((st) => CosmeticStorePage(st), (t) => t.tap(find.textContaining('رقم 2').first), 760),
+    'store_ids': ((st) => CosmeticStorePage(st, initialTab: 'ids'), null, 1200),
+    'store_mine': ((st) => CosmeticStorePage(st, initialTab: 'mine'), null, 1500),
+    'edit_profile': ((st) => EditProfilePage(st), null, 2400),
+    'media': (
+      (st) => Scaffold(
+            body: ListView(padding: const EdgeInsets.all(16), children: [
+              ListingMediaPicker(st: st..minPhotos = 3),
+              const ListingVideoCard(url: '', cover: AppImages.sofa),
+            ]),
+          ),
+      null,
+      760
+    ),
+    'qr': (
+      (st) => opener((c) => showProfileQr(c, st, userId: 'u1', name: longName, pid: st.myPid)),
+      (t) => tapText(t, 'فتح'),
+      760
+    ),
+    'purchase': (
+      (st) => opener((c) => confirmCoinPurchase(c, st,
+          title: 'تمييز الإعلان في الرئيسية',
+          description: 'يظهر إعلانك أعلى النتائج بإطار ذهبي لمدة سبعة أيام.',
+          cost: 9999999)),
+      (t) => tapText(t, 'فتح'),
+      760
+    ),
+    'badge': (
+      (st) => opener((c) => showBadgeDetails(c, BadgeInfo.fromJson(badges[2])!, onToggleHidden: (_) {})),
+      (t) => tapText(t, 'فتح'),
+      760
+    ),
+  };
+
+  // ─────────────── سلوك ───────────────
+
+  Future<void> open(WidgetTester t, HarajState st, Widget page) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(412, 2600);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: applyGlass(st.buildTheme(ThemePreset.emerald, Brightness.light), st),
+      home: Directionality(textDirection: TextDirection.rtl, child: page),
+    ));
+    await settle(t);
+  }
+
+  Future<void> close(WidgetTester t, HarajState st) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 90));
+    st.dispose();
+  }
+
+  testWidgets('تغيير الرقم: الخادم يطلب كلمة المرور فتظهر وتُرسل وتُحفظ الجلسة الجديدة', (t) async {
+    final st = state();
+    FakeServer.routes['/api/auth/otp/send'] = {'phone': '+966500000001', 'resendAfterSec': 5};
+    FakeServer.routes['/api/me/phone'] = {'_status': 403, 'code': 'PASSWORD_REQUIRED', 'error': 'Password required.'};
+    await open(t, st, ChangePhonePage(st));
+    await t.enterText(find.byType(TextField), '500000001');
+    await tapText(t, 'إرسال رمز التأكيد');
+    await settle(t);
+    expect(find.text('كلمة المرور الحالية'), findsNothing);
+    await t.enterText(find.byType(TextField).last, '000000');
+    // الحالة من الخادم: كلمة المرور موجودة وإن لم يعرفها التطبيق.
+    FakeServer.routes['/api/auth/me'] = {'user': {'hasPassword': true}};
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    expect(find.text('كلمة المرور الحالية'), findsOneWidget);
+    expect(find.text('أدخل كلمة المرور الحالية لتأكيد تغيير الرقم'), findsOneWidget);
+    expect(st.sessionToken, 'test-session');
+
+    FakeServer.routes['/api/me/phone'] = {'ok': true, 'phone': '+966500000001', 'country': 'SA', 'token': 'new-test-session'};
+    await t.enterText(find.byType(TextField).last, 'test-only-value');
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    final body = FakeServer.bodies[FakeServer.calls.lastIndexOf('POST /api/me/phone')];
+    expect(body, contains('"currentPassword":"test-only-value"'));
+    expect(st.sessionToken, 'new-test-session');
+    expect(st.userPhone, '+966500000001');
+    await close(t, st);
+  });
+
+  testWidgets('تغيير الرقم: مشرف بلا كلمة مرور يؤكد برمز يصل لرقمه القديم', (t) async {
+    final st = state()..userPhone = '+966500000009';
+    FakeServer.routes['/api/auth/otp/send'] = {'phone': '+966500000001', 'resendAfterSec': 5};
+    FakeServer.routes['/api/me/phone'] = {'_status': 403, 'code': 'PASSWORD_REQUIRED', 'error': 'Proof required.'};
+    FakeServer.routes['/api/auth/me'] = {'user': {'hasPassword': false}};
+    await open(t, st, ChangePhonePage(st));
+    await t.enterText(find.byType(TextField), '500000001');
+    await tapText(t, 'إرسال رمز التأكيد');
+    await settle(t);
+    await t.enterText(find.byType(TextField).last, '000000');
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    expect(find.text('كلمة المرور الحالية'), findsNothing);
+    await tapText(t, 'إرسال رمز إلى رقمك الحالي');
+    await settle(t);
+    expect(FakeServer.bodies[FakeServer.calls.lastIndexOf('POST /api/auth/otp/send')], contains('+966500000009'));
+
+    FakeServer.routes['/api/me/phone'] = {'ok': true, 'phone': '+966500000001', 'country': 'SA', 'token': 'new-test-session'};
+    await t.enterText(find.byType(TextField).last, '111111');
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    final body = FakeServer.bodies[FakeServer.calls.lastIndexOf('POST /api/me/phone')];
+    expect(body, contains('"oldPhoneCode":"111111"'));
+    expect(body, contains('"code":"000000"'));
+    expect(body, isNot(contains('currentPassword')));
+    expect(st.sessionToken, 'new-test-session');
+    await close(t, st);
+  });
+
+  testWidgets('تغيير الاسم: تظهر التكلفة أولاً، والإلغاء لا يرسل شيئاً', (t) async {
+    final st = state()..nameChangeCostCoins = 50;
+    await open(t, st, EditProfilePage(st));
+    await t.enterText(find.byType(TextField).first, 'اسم جديد');
+    FakeServer.calls.clear();
+    await tapText(t, 'حفظ');
+    await settle(t);
+    expect(find.text('تغيير الاسم إلى «اسم جديد»'), findsOneWidget);
+    await tapText(t, 'ليس الآن');
+    await settle(t);
+    expect(FakeServer.calls.where((c) => !c.startsWith('GET')), isEmpty);
+    await close(t, st);
+  });
+
+  final only = Platform.environment['UI_ONLY'] ?? '';
+  for (final s in screens.entries) {
+    if (only.isNotEmpty && !only.split(',').contains(s.key)) continue;
+    testWidgets('لا تداخل ولا قص: ${s.key}', (tester) async {
+      final issues = <String>[];
+      final (page, act, height) = s.value;
+      for (final c in [...uiCases, const UiCase(360, 1, 'Tajawal', dark: true)]) {
+        final st = state();
+        issues.addAll(await checkScreen(tester, st, c, s.key, () => page(st), act: act, height: height));
+        st.dispose();
+      }
+      // شارتا باقات PayPal في lib/main.dart، وليستا من هذه الشاشات.
+      issues.removeWhere((i) => i.contains('«الأوفر»') || i.contains('«الأكثر طلباً»'));
+      expect(issues, isEmpty, reason: issues.toSet().join('\n'));
+    });
+  }
+}

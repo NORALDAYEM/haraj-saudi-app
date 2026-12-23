@@ -1,29 +1,20 @@
 'use strict';
 // التشغيل: إحصائيات التثبيت والفتح، الدعم الفني، ومراقبة الدردشات للمشرفين.
+const { own } = require('./safe');
 const crypto = require('crypto');
-const { str, publicUserRecord, maskPhone, phoneFor } = require('./admin');
+const { str, adminUserRecord, phoneFor } = require('./admin');
 
 const DAY = 86400000;
-const ONLINE_MS = 3 * 60 * 1000;
 const dayKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const iso = () => new Date().toISOString();
 const rid = (p) => p + crypto.randomBytes(8).toString('hex');
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
-// أنواع مشاكل الدعم الفني (تظهر للمستخدمين والزوار).
-const SUPPORT_CATEGORIES = {
-  account: 'مشكلة في الحساب أو الدخول',
-  payment: 'الدفع والعملات',
-  listing: 'الإعلانات',
-  fraud: 'بلاغ احتيال أو مخالفة',
-  shipping: 'الشحن والتوصيل',
-  technical: 'مشكلة تقنية في التطبيق',
-  other: 'أخرى',
-};
-
 function registerOpsRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi } = deps;
-  const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm } = adminApi;
+  const { store, saveStore, requireAppKey, adminApi, control } = deps;
+  const { requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, resolveAdmin, hasPerm, requireReauth, adminRequestView, phoneMatches, digitsOf } = adminApi;
+  const onlineMs = () => control.get('presence.onlineSec') * 1000;
+  const categoryLabel = (id) => control.optionLabel('support.categories', id) || '';
 
   store.devices = store.devices && typeof store.devices === 'object' ? store.devices : {};
   store.dailyStats = store.dailyStats && typeof store.dailyStats === 'object' ? store.dailyStats : {};
@@ -138,7 +129,7 @@ function registerOpsRoutes(app, deps) {
   });
 
   // اعتماد آخر إصدار منشور كأحدث نسخة (اختياري: وجعله إلزامياً).
-  app.post('/api/admin/versions/use-latest', requirePerm('versions.manage'), async (req, res) => {
+  app.post('/api/admin/versions/use-latest', requirePerm('versions.manage'), requireReauth, async (req, res) => {
     let rel = latestRelease;
     try {
       rel = await fetchLatestRelease();
@@ -146,9 +137,11 @@ function registerOpsRoutes(app, deps) {
       if (!rel) return res.status(502).json({ error: 'تعذر جلب آخر إصدار من GitHub.', code: 'UPSTREAM' });
     }
     if (!rel) return res.status(404).json({ error: 'لا يوجد إصدار منشور.', code: 'NOT_FOUND' });
+    const before = control.snapshot();
     store.appConfig.latestBuild = rel.build;
     store.appConfig.updateUrl = rel.apkUrl;
     if (req.body && req.body.force === true) store.appConfig.minBuild = rel.build;
+    control.recordDiff(req, before);
     audit(req, 'versions.useLatest', { build: rel.build, force: req.body && req.body.force === true });
     saveStore(store);
     res.json({ ok: true, ...versionsReport() });
@@ -180,14 +173,14 @@ function registerOpsRoutes(app, deps) {
       },
       opens: { today: sumDays(1, 'opens'), week: sumDays(7, 'opens'), total: devices.reduce((a, d) => a + (d.opens || 0), 0) },
       active: {
-        now: devices.filter((d) => since(d.lastSeen, ONLINE_MS)).length,
+        now: devices.filter((d) => since(d.lastSeen, onlineMs())).length,
         day: devices.filter((d) => since(d.lastSeen, DAY)).length,
         week: devices.filter((d) => since(d.lastSeen, 7 * DAY)).length,
         month: devices.filter((d) => since(d.lastSeen, 30 * DAY)).length,
       },
       users: {
         total: users.length,
-        onlineNow: users.filter((u) => since(u.lastSeenAt, ONLINE_MS)).length,
+        onlineNow: users.filter((u) => since(u.lastSeenAt, onlineMs())).length,
         newToday: users.filter((u) => since(u.createdAt, DAY)).length,
         banned: users.filter((u) => u.banned).length,
       },
@@ -231,7 +224,7 @@ function registerOpsRoutes(app, deps) {
     subject: t.subject,
     agentName: t.agentName || '',
     category: t.category || '',
-    categoryLabel: SUPPORT_CATEGORIES[t.category] || '',
+    categoryLabel: categoryLabel(t.category),
     guest: Boolean(t.guest),
     ...(forAdmin
       ? {
@@ -287,7 +280,7 @@ function registerOpsRoutes(app, deps) {
         number: nextTicketNumber(),
         userId: req.user.userId,
         subject: str(req.body.subject, 80) || text.slice(0, 60),
-        category: SUPPORT_CATEGORIES[req.body.category] ? req.body.category : '',
+        category: control.activeOption('support.categories', req.body.category) ? req.body.category : '',
         status: 'waiting',
         agent: null,
         createdAt: iso(),
@@ -297,7 +290,7 @@ function registerOpsRoutes(app, deps) {
       store.support[t.id] = t;
       addMessage(t, 'system', 'تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.');
     }
-    if (t.messages.filter((m) => m.from === 'user' && Date.now() - Date.parse(m.at) < 60000).length >= 15) {
+    if (t.messages.filter((m) => m.from === 'user' && Date.now() - Date.parse(m.at) < 60000).length >= control.get('support.userPerMinute')) {
       return res.status(429).json({ error: 'Slow down.', code: 'LIMIT' });
     }
     addMessage(t, 'user', text);
@@ -307,7 +300,7 @@ function registerOpsRoutes(app, deps) {
 
   // ───── تذاكر الزوار: بدون حساب، برقم تواصل ونوع المشكلة، ومتابعة برقم التذكرة ─────
   app.get('/api/support/categories', requireAppKey, (req, res) => {
-    res.json({ ok: true, categories: SUPPORT_CATEGORIES });
+    res.json({ ok: true, categories: control.optionMap('support.categories') });
   });
 
   const guestHits = new Map();
@@ -318,11 +311,11 @@ function registerOpsRoutes(app, deps) {
     hits.push(now);
     guestHits.set(key, hits);
     if (guestHits.size > 5000) guestHits.clear();
-    return hits.length > 30;
+    return hits.length > control.get('support.guestPerHour');
   }
 
   function guestTicket(req, res) {
-    const t = store.support[str(req.params.id, 64)];
+    const t = own(store.support, str(req.params.id, 64));
     const token = String(req.headers['x-ticket-token'] || (req.body && req.body.token) || req.query.token || '');
     const hashes = t && t.guest ? [t.guest.tokenHash, ...(t.guest.extraTokens || [])] : [];
     if (!t || !t.guest || !token || !hashes.includes(sha(token))) {
@@ -338,7 +331,7 @@ function registerOpsRoutes(app, deps) {
     const phone = str(b.phone, 24).replace(/[^\d+]/g, '');
     const text = str(b.text, 2000).trim();
     if (!/^\+?\d{7,16}$/.test(phone)) return res.status(400).json({ error: 'Enter a valid contact number.', code: 'INVALID_PHONE' });
-    if (!SUPPORT_CATEGORIES[b.category]) return res.status(400).json({ error: 'Choose the problem type.', code: 'INVALID_INPUT' });
+    if (!control.activeOption('support.categories', b.category)) return res.status(400).json({ error: 'Choose the problem type.', code: 'INVALID_INPUT' });
     if (text.length < 5) return res.status(400).json({ error: 'Describe the problem.', code: 'INVALID_INPUT' });
     const token = crypto.randomBytes(18).toString('hex');
     const t = {
@@ -347,7 +340,7 @@ function registerOpsRoutes(app, deps) {
       userId: null,
       guest: { name: str(b.name, 60), phone, tokenHash: sha(token) },
       category: b.category,
-      subject: SUPPORT_CATEGORIES[b.category],
+      subject: categoryLabel(b.category),
       status: 'waiting',
       agent: null,
       createdAt: iso(),
@@ -355,7 +348,7 @@ function registerOpsRoutes(app, deps) {
       messages: [],
     };
     store.support[t.id] = t;
-    addMessage(t, 'system', `تم استلام بلاغك (${SUPPORT_CATEGORIES[b.category]}). رقم تذكرتك ${t.number}، احتفظ به للمتابعة، وسيرد عليك أحد مشرفي الدعم قريباً.`);
+    addMessage(t, 'system', `تم استلام بلاغك (${categoryLabel(b.category)}). رقم تذكرتك ${t.number}، احتفظ به للمتابعة، وسيرد عليك أحد مشرفي الدعم قريباً.`);
     addMessage(t, 'user', text);
     saveStore(store);
     res.status(201).json({ ok: true, token, ticket: ticketView(t, false) });
@@ -430,13 +423,16 @@ function registerOpsRoutes(app, deps) {
     });
   });
 
-  function userDossier(userId, seePhone = true) {
-    const u = store.users[userId];
+  /** ملف المستخدم لمسؤول: كل قسم يظهر لمن يملك صلاحيته، والباقي فارغ بالشكل نفسه. */
+  function userDossier(userId, admin) {
+    const u = own(store.users, userId);
     if (!u) return null;
     const ledger = ledgerFor(userId);
     const pending = (coll, statuses) =>
       Object.values(coll || {}).filter((r) => r.userId === userId && statuses.includes(r.status));
-    const chats = Object.values(store.chats || {})
+    const seeRequests = hasPerm(admin, 'requests.view') || hasPerm(admin, 'requests.manage');
+    const request = (r) => adminRequestView(admin, r);
+    const chats = !hasPerm(admin, 'chats.monitor') ? [] : Object.values(store.chats || {})
       .filter((t) => t.buyerId === userId || t.sellerId === userId)
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
       .slice(0, 30)
@@ -445,21 +441,20 @@ function registerOpsRoutes(app, deps) {
     const k = (store.kyc || {})[userId];
     return {
       user: {
-        ...publicUserRecord(u),
+        ...adminUserRecord(admin, u),
         balance: ledger.balance,
-        ...(seePhone ? {} : { phone: maskPhone(u.phone), phoneMasked: true }),
       },
-      kyc: k ? { status: k.status, docType: k.docType, maskedId: k.maskedId } : { status: 'unverified' },
-      pendingPurchases: pending(store.purchaseRequests, ['pending', 'accepted']),
-      pendingShipping: pending(store.shippingRequests, ['pending', 'assigned', 'onTheWay']),
+      kyc: k ? { status: k.status, ...(hasPerm(admin, 'kyc.review') ? { docType: k.docType, maskedId: k.maskedId } : {}) } : { status: 'unverified' },
+      pendingPurchases: seeRequests ? pending(store.purchaseRequests, ['pending', 'accepted']).map(request) : [],
+      pendingShipping: seeRequests ? pending(store.shippingRequests, ['pending', 'assigned', 'onTheWay']).map(request) : [],
       listings: { active: listings.filter((l) => l.status === 'active').length, total: listings.length },
-      payments: Object.values(store.orders || {}).filter((o) => o.userId === userId).slice(-10),
+      payments: hasPerm(admin, 'payments.view') ? Object.values(store.orders || {}).filter((o) => o.userId === userId).slice(-10) : [],
       chats,
     };
   }
 
   function supportTicket(req, res) {
-    const t = store.support[str(req.params.id, 64)];
+    const t = own(store.support, str(req.params.id, 64));
     if (!t) {
       res.status(404).json({ error: 'Ticket not found.', code: 'NOT_FOUND' });
       return null;
@@ -474,7 +469,7 @@ function registerOpsRoutes(app, deps) {
       t.unreadAgent = 0;
       saveStore(store);
     }
-    res.json({ ok: true, ticket: ticketView(t, req.admin), dossier: t.userId ? userDossier(t.userId, hasPerm(req.admin, 'users.phone')) : null });
+    res.json({ ok: true, ticket: ticketView(t, req.admin), dossier: t.userId ? userDossier(t.userId, req.admin) : null });
   });
 
   app.post('/api/admin/support/:id/claim', requirePerm('support.chat'), (req, res) => {
@@ -526,7 +521,7 @@ function registerOpsRoutes(app, deps) {
   });
 
   app.get('/api/admin/users/:userId/dossier', requirePerm('users.view'), (req, res) => {
-    const d = userDossier(str(req.params.userId, 64), hasPerm(req.admin, 'users.phone'));
+    const d = userDossier(str(req.params.userId, 64), req.admin);
     if (!d) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, ...d });
   });
@@ -554,9 +549,11 @@ function registerOpsRoutes(app, deps) {
     const q = str(req.query.q, 64).toLowerCase();
     let list = Object.values(store.chats || {}).map(chatSummary);
     if (q) {
+      const digits = digitsOf(q);
+      const phoneOf = (uid) => digitsOf((own(store.users, uid) || {}).phone);
       list = list.filter((c) =>
-        [c.buyerName, c.sellerName, c.listingTitle, (store.users[c.buyerId] || {}).phone, (store.users[c.sellerId] || {}).phone]
-          .some((v) => String(v || '').toLowerCase().includes(q)),
+        [c.buyerName, c.sellerName, c.listingTitle].some((v) => String(v || '').toLowerCase().includes(q)) ||
+        (digits && [c.buyerId, c.sellerId].some((uid) => phoneMatches(req.admin, phoneOf(uid), digits))),
       );
     }
     list.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -565,7 +562,7 @@ function registerOpsRoutes(app, deps) {
 
   // قراءة صامتة: لا تغيّر حالة القراءة ولا تُشعر الأطراف، وتُسجل في سجل التدقيق.
   app.get('/api/admin/chats/:id', requirePerm('chats.monitor'), (req, res) => {
-    const t = (store.chats || {})[str(req.params.id, 64)];
+    const t = own(store.chats, str(req.params.id, 64));
     if (!t) return res.status(404).json({ error: 'Chat not found.', code: 'NOT_FOUND' });
     audit(req, 'chat.monitor', { chat: t.id });
     const s = chatSummary(t);

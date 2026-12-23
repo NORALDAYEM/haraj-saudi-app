@@ -1,5 +1,6 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
+const { own } = require('./safe');
 const { str, events, phoneFor } = require('./admin');
 const {
   pricingOf,
@@ -59,12 +60,12 @@ function distanceKm(a, b) {
 }
 
 function registerPartnerRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor } = adminApi;
+  const { store, saveStore, requireAppKey, adminApi, control } = deps;
+  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, requireReauth } = adminApi;
   store.partners = store.partners && typeof store.partners === 'object' ? store.partners : {};
 
   const cfg = () => store.appConfig || {};
-  const partnerOf = (uid) => store.partners[uid] || null;
+  const partnerOf = (uid) => own(store.partners, uid) || null;
   const isDriver = (p) => p && p.type === 'driver' && p.status === 'approved';
   const iso = () => new Date().toISOString();
 
@@ -102,7 +103,7 @@ function registerPartnerRoutes(app, deps) {
       .filter((x) => x.d === null || x.d <= radius)
       .sort((a, b) => Number(b.match) - Number(a.match) || (a.d ?? 1e9) - (b.d ?? 1e9))
       .map((x) => x.id)
-      .slice(0, 20);
+      .slice(0, control.get('rides.maxCandidates'));
   }
   const currentDriver = (r) =>
     r.dispatch && r.dispatch.mode === 'sequential' ? r.dispatch.queue[r.dispatch.index] || null : null;
@@ -252,7 +253,7 @@ function registerPartnerRoutes(app, deps) {
 
   app.post('/api/partner/apply', requireAppKey, requireUser, (req, res) => {
     const b = req.body || {};
-    const type = PARTNER_TYPES[b.type] ? b.type : null;
+    const type = own(PARTNER_TYPES, b.type) ? b.type : null;
     if (!type) return res.status(400).json({ error: 'Choose your business type.', code: 'INVALID_INPUT' });
     const businessName = str(b.businessName, 60).trim();
     if (businessName.length < 2) return res.status(400).json({ error: 'Business name is required.', code: 'INVALID_INPUT' });
@@ -500,7 +501,7 @@ function registerPartnerRoutes(app, deps) {
       res.status(403).json({ error: 'Approved drivers only.', code: 'NOT_APPROVED' });
       return [];
     }
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r) {
       res.status(404).json({ error: 'Request not found.', code: 'NOT_FOUND' });
       return [];
@@ -652,7 +653,8 @@ function registerPartnerRoutes(app, deps) {
     r.status = next;
     r.updatedAt = new Date().toISOString();
     if (next === 'delivered') {
-      p.completedJobs = (p.completedJobs || 0) + 1;
+      // العمولة تُسجَّل مرة لكل طلب، فوجودها يعني أن اكتماله احتُسب (مثلاً أعادته الإدارة ثم سلّمه السائق).
+      if (!r.commissionRecorded) p.completedJobs = (p.completedJobs || 0) + 1;
       // الدفع كاش من العميل للسائق، وعمولة التطبيق تُسجَّل مستحقات على السائق.
       recordCommission(store, r);
     }
@@ -677,7 +679,7 @@ function registerPartnerRoutes(app, deps) {
 
   // العميل يتابع حركة السيارة مباشرة.
   app.get('/api/requests/shipping/:id/track', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (tick(r)) saveStore(store);
     const p = r.driverId ? partnerOf(r.driverId) : null;
@@ -735,7 +737,7 @@ function registerPartnerRoutes(app, deps) {
 
   // تقييم السائق بعد انتهاء المشوار (مرة واحدة) مع تعليق اختياري.
   app.post('/api/requests/shipping/:id/rate', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (r.status !== 'delivered' || !r.driverId) return res.status(409).json({ error: 'قيّم بعد انتهاء المشوار.', code: 'CONFLICT' });
     if (r.rating) return res.status(409).json({ error: 'سبق أن قيّمت هذا المشوار.', code: 'ALREADY_RATED' });
@@ -760,7 +762,7 @@ function registerPartnerRoutes(app, deps) {
 
   // الزبون يقبل عرض سائق (من تطبيق المستخدمين).
   app.post('/api/requests/shipping/:id/accept-offer', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (r.status !== 'pending') return res.status(409).json({ error: 'Already assigned.', code: 'JOB_TAKEN' });
     const offer = (r.offers || []).find((o) => o.driverId === str(req.body && req.body.driverId, 64));
@@ -785,7 +787,7 @@ function registerPartnerRoutes(app, deps) {
 
   // العميل يرفض سعراً معدّلاً من السائق: ننتقل للسائق التالي.
   app.post('/api/requests/shipping/:id/decline-offer', requireAppKey, requireUser, (req, res) => {
-    const r = (store.shippingRequests || {})[str(req.params.id, 64)];
+    const r = own(store.shippingRequests, str(req.params.id, 64));
     if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const driverId = str(req.body && req.body.driverId, 64);
     r.offers = (r.offers || []).filter((o) => o.driverId !== driverId);
@@ -857,20 +859,27 @@ function registerPartnerRoutes(app, deps) {
   });
 
   // ── الإدارة ──
-  app.get('/api/admin/ride-pricing', requirePerm('settings.edit', 'requests.manage'), (req, res) => {
+  app.get('/api/admin/ride-pricing', requirePerm('ridePricing.edit', 'settings.edit', 'requests.manage'), (req, res) => {
     res.json({ ok: true, pricing: pricingOf(store), vehicles: RIDE_VEHICLES });
   });
 
-  app.put('/api/admin/ride-pricing', requirePerm('settings.edit'), (req, res) => {
+  app.put('/api/admin/ride-pricing', requirePerm('ridePricing.edit'), requireReauth, (req, res) => {
     const result = sanitizePricing(req.body || {}, pricingOf(store));
     if (result.error) return res.status(400).json({ error: result.error, code: 'INVALID_INPUT' });
+    const before = control.snapshot();
+    const old = pricingOf(store);
     store.ridePricing = result.value;
-    audit(req, 'rides.pricing', {});
+    control.recordDiff(req, before);
+    const next = pricingOf(store);
+    audit(req, 'rides.pricing', {
+      ...Object.fromEntries(Object.keys(next).filter((k) => k !== 'vehicles' && next[k] !== old[k]).map((k) => [k, next[k]])),
+      vehicles: RIDE_VEHICLES.filter((v) => JSON.stringify(next.vehicles[v]) !== JSON.stringify(old.vehicles[v])),
+    });
     saveStore(store);
     res.json({ ok: true, pricing: pricingOf(store) });
   });
 
-  app.get('/api/admin/driver-dues', requirePerm('partners.manage', 'payments.view'), (req, res) => {
+  app.get('/api/admin/driver-dues', requirePerm('dues.settle', 'partners.manage', 'payments.view'), (req, res) => {
     const list = Object.entries(store.driverDues || {})
       .map(([driverId, d]) => {
         const p = partnerOf(driverId) || {};
@@ -891,12 +900,12 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, drivers: list, totals, pricing: pricingOf(store) });
   });
 
-  app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('partners.manage', 'payments.view'), (req, res) => {
+  app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('dues.settle'), requireReauth, (req, res) => {
     const driverId = str(req.params.driverId, 64);
-    const d = (store.driverDues || {})[driverId];
+    const d = own(store.driverDues, driverId);
     if (!d) return res.status(404).json({ error: 'No dues for this driver.', code: 'NOT_FOUND' });
     const amount = Math.round(Number(req.body && req.body.amount) * 100) / 100;
-    if (!Number.isFinite(amount) || amount <= 0 || amount > d.due + 0.001) {
+    if (!Number.isFinite(amount) || amount <= 0 || !(amount <= d.due + 0.001)) {
       return res.status(400).json({ error: 'Invalid amount.', code: 'INVALID_INPUT', due: d.due });
     }
     d.due = Math.max(0, Math.round((d.due - amount) * 100) / 100);

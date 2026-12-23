@@ -1,5 +1,6 @@
 'use strict';
 // الشارات والمستويات: تلقائية حسب النشاط، يدوية، وشارات خاصة بالإدارة.
+const { own } = require('./safe');
 const { str, events, liveSection } = require('./admin');
 
 const LEVEL_NAMES = ['برونزي', 'فضي', 'ذهبي', 'ماسي'];
@@ -28,7 +29,7 @@ const DEFAULT_BADGES = {
 
 function registerBadgeRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, isVerified } = deps;
-  const { requirePerm, requireUser, audit, notify } = adminApi;
+  const { requirePerm, requireUser, audit, notify, forbidden } = adminApi;
 
   // تهيئة قسم الشارات (تُعاد بعد تحميل البيانات من قاعدة البيانات).
   function ensureBadges() {
@@ -64,8 +65,8 @@ function registerBadgeRoutes(app, deps) {
   /// شارات المستخدم: [{id, name, level(0..3), levelName, color, iconUrl, icon, kind, progress}]
   function badgesOf(uid, { includeHidden = false } = {}) {
     const out = [];
-    const userHidden = new Set(b.hidden[uid] || []);
-    const grants = b.grants[uid] || {};
+    const userHidden = new Set(own(b.hidden, uid) || []);
+    const grants = own(b.grants, uid) || {};
     for (const d of Object.values(b.defs)) {
       if (!d.active) continue;
       const g = grants[d.id];
@@ -127,7 +128,7 @@ function registerBadgeRoutes(app, deps) {
   // المستخدم يخفي أو يُظهر شاراته في ملفه.
   app.patch('/api/badges/me', requireAppKey, requireUser, (req, res) => {
     const list = Array.isArray(req.body && req.body.hidden) ? req.body.hidden : [];
-    b.hidden[req.user.userId] = [...new Set(list.map((x) => str(x, 40)).filter((x) => b.defs[x]))];
+    b.hidden[req.user.userId] = [...new Set(list.map((x) => str(x, 40)).filter((x) => own(b.defs, x)))];
     saveStore(store);
     res.json({ ok: true, badges: badgesOf(req.user.userId, { includeHidden: true }), ...profileTier(req.user.userId) });
   });
@@ -138,7 +139,7 @@ function registerBadgeRoutes(app, deps) {
     holders: Object.keys(store.users).filter((uid) => badgesOf(uid, { includeHidden: true }).some((x) => x.id === d.id)).length,
   });
 
-  app.get('/api/admin/badges', requirePerm('badges.manage'), (req, res) => {
+  app.get('/api/admin/badges', requirePerm('badges.manage', 'badges.grant'), (req, res) => {
     res.json({
       ok: true,
       badges: Object.values(b.defs).sort((a, c) => (a.order || 0) - (c.order || 0)).map(defView),
@@ -152,7 +153,8 @@ function registerBadgeRoutes(app, deps) {
     const id = str(req.params.id, 40).toLowerCase();
     if (!/^[a-z][a-z0-9_]{2,39}$/.test(id)) return res.status(400).json({ error: 'Invalid badge id.', code: 'INVALID_INPUT' });
     const body = req.body || {};
-    const cur = b.defs[id] || { id, kind: 'manual', metric: '', icon: 'award', iconUrl: '', active: true, order: Object.keys(b.defs).length + 1, levels: lv([0, 0, 0, 0]) };
+    const cur = own(b.defs, id) || { id, kind: 'manual', metric: '', icon: 'award', iconUrl: '', active: true, order: Object.keys(b.defs).length + 1, levels: lv([0, 0, 0, 0]) };
+    if ((cur.kind === 'staff' || body.kind === 'staff') && req.admin.role !== 'owner') return forbidden(res, 'شارات فريق العمل يديرها المالك فقط.');
     const next = { ...cur };
     if (body.name !== undefined) {
       const name = str(body.name, 30).trim();
@@ -166,7 +168,7 @@ function registerBadgeRoutes(app, deps) {
       next.kind = body.kind;
     }
     if (body.metric !== undefined) {
-      if (body.metric && !METRICS[body.metric]) return res.status(400).json({ error: 'Invalid metric.', code: 'INVALID_INPUT' });
+      if (body.metric && !own(METRICS, body.metric)) return res.status(400).json({ error: 'Invalid metric.', code: 'INVALID_INPUT' });
       next.metric = body.metric || '';
     }
     if (next.kind === 'auto' && !next.metric) return res.status(400).json({ error: 'Auto badges need a metric.', code: 'INVALID_INPUT' });
@@ -209,7 +211,8 @@ function registerBadgeRoutes(app, deps) {
 
   app.delete('/api/admin/badges/:id', requirePerm('badges.manage'), (req, res) => {
     const id = str(req.params.id, 40);
-    if (!b.defs[id]) return res.status(404).json({ error: 'Badge not found.', code: 'NOT_FOUND' });
+    if (!own(b.defs, id)) return res.status(404).json({ error: 'Badge not found.', code: 'NOT_FOUND' });
+    if (b.defs[id].kind === 'staff' && req.admin.role !== 'owner') return forbidden(res, 'شارات فريق العمل يديرها المالك فقط.');
     delete b.defs[id];
     for (const g of Object.values(b.grants)) delete g[id];
     audit(req, 'badge.delete', { id });
@@ -217,11 +220,12 @@ function registerBadgeRoutes(app, deps) {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/badges/:id/grant', requirePerm('badges.manage'), (req, res) => {
-    const d = b.defs[str(req.params.id, 40)];
+  app.post('/api/admin/badges/:id/grant', requirePerm('badges.grant'), (req, res) => {
+    const d = own(b.defs, str(req.params.id, 40));
     const uid = str(req.body && req.body.userId, 64);
     if (!d) return res.status(404).json({ error: 'Badge not found.', code: 'NOT_FOUND' });
-    if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (d.kind === 'staff' && req.admin.role !== 'owner') return forbidden(res, 'شارات فريق العمل يمنحها المالك فقط.');
     const level = Math.max(0, Math.min(d.levels.length - 1, parseInt(req.body.level, 10) || 0));
     b.grants[uid] = b.grants[uid] || {};
     const isNew = !b.grants[uid][d.id];
@@ -234,19 +238,21 @@ function registerBadgeRoutes(app, deps) {
     res.json({ ok: true, badges: badgesOf(uid, { includeHidden: true }), ...profileTier(uid) });
   });
 
-  app.delete('/api/admin/badges/:id/grant/:userId', requirePerm('badges.manage'), (req, res) => {
+  app.delete('/api/admin/badges/:id/grant/:userId', requirePerm('badges.grant'), (req, res) => {
     const id = str(req.params.id, 40);
     const uid = str(req.params.userId, 64);
-    if (b.grants[uid]) delete b.grants[uid][id];
+    if (!own(b.defs, id) || !own(store.users, uid)) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (own(b.defs, id).kind === 'staff' && req.admin.role !== 'owner') return forbidden(res, 'شارات فريق العمل يسحبها المالك فقط.');
+    if (own(b.grants, uid)) delete b.grants[uid][id];
     audit(req, 'badge.revoke', { id, userId: uid });
     saveStore(store);
     res.json({ ok: true, badges: badgesOf(uid, { includeHidden: true }), ...profileTier(uid) });
   });
 
-  app.get('/api/admin/users/:userId/badges', requirePerm('users.view'), (req, res) => {
+  app.get('/api/admin/users/:userId/badges', requirePerm('users.view', 'badges.grant'), (req, res) => {
     const uid = str(req.params.userId, 64);
-    if (!store.users[uid]) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
-    res.json({ ok: true, badges: badgesOf(uid, { includeHidden: true }), grants: b.grants[uid] || {}, ...profileTier(uid) });
+    if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    res.json({ ok: true, badges: badgesOf(uid, { includeHidden: true }), grants: own(b.grants, uid) || {}, ...profileTier(uid) });
   });
 
   return { badgesOf, profileTier };

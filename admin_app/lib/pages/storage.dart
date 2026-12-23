@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,7 +8,6 @@ import 'package:image_picker/image_picker.dart';
 import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
-import 'ops.dart' show CloudPanel;
 
 const _kindLabels = {'': 'الكل', 'image': 'صور', 'video': 'فيديو', 'audio': 'صوت', 'pdf': 'ملفات PDF'};
 const _kindIcons = {
@@ -24,6 +25,12 @@ String fmtBytes(Object? v) {
   if (n < 1024 * 1024) return '${(n / 1024).toStringAsFixed(0)} ك.ب';
   return '${(n / 1024 / 1024).toStringAsFixed(1)} م.ب';
 }
+
+/// الصلاحيات التي يقبل السيرفر معها الرفع إلى المكتبة («عرض المخازن» وحدها للقراءة).
+const _uploadPerms = [
+  'storage.manage', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', //
+  'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit',
+];
 
 /// يرفع ملفاً من الجهاز إلى مكتبة المخازن ويعيد عنصره.
 Future<Map<String, dynamic>?> uploadToLibrary(BuildContext context, AdminSession session, String kind,
@@ -55,8 +62,22 @@ Future<Map<String, dynamic>?> uploadToLibrary(BuildContext context, AdminSession
     if (bytes == null || bytes.isEmpty) return null;
     final q = Uri(queryParameters: {if (name.isNotEmpty) 'name': name.replaceAll(RegExp(r'\.[A-Za-z0-9]+$'), ''), if (folder.isNotEmpty) 'folder': folder}).query;
     final data = await session.guard(() => session.api.postBytes('/api/admin/library${q.isEmpty ? '' : '?$q'}', bytes!, 'application/octet-stream'));
-    if (context.mounted) showMsg(context, 'تم الرفع إلى المخازن ✅');
+    if (context.mounted) showMsg(context, 'تم الرفع إلى المخازن');
     return asMap(data['item']);
+  } catch (e) {
+    if (context.mounted) showMsg(context, adminError(e), error: true);
+    return null;
+  }
+}
+
+/// صورة المسؤول الشخصية: مسار رفع خاص متاح لكل مسؤول بلا صلاحية المخازن.
+Future<String?> uploadMyAvatar(BuildContext context, AdminSession session) async {
+  try {
+    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1024, maxHeight: 1024, imageQuality: 90);
+    if (f == null) return null;
+    final bytes = await f.readAsBytes();
+    final d = await session.guard(() => session.api.postBytes('/api/admin/uploads?purpose=avatar', bytes, 'application/octet-stream'));
+    return d['url']?.toString();
   } catch (e) {
     if (context.mounted) showMsg(context, adminError(e), error: true);
     return null;
@@ -92,6 +113,7 @@ class _MediaPickerState extends State<_MediaPicker> {
   List<Map<String, dynamic>> _items = const [];
   bool _loading = true;
   bool _uploading = false;
+  String? _error;
   String _q = '';
 
   @override
@@ -101,11 +123,17 @@ class _MediaPickerState extends State<_MediaPicker> {
   }
 
   Future<void> _load() async {
+    if (_error != null) {
+      setState(() {
+        _error = null;
+        _loading = true;
+      });
+    }
     try {
       final d = await widget.session.guard(() => widget.session.api.get('/api/admin/library?kind=${widget.kind}'));
       if (mounted) setState(() => _items = asMapList(d['items']));
     } catch (e) {
-      if (mounted) showMsg(context, adminError(e), error: true);
+      if (mounted) setState(() => _error = adminError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -122,6 +150,7 @@ class _MediaPickerState extends State<_MediaPicker> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme.primary;
+    final canUpload = widget.session.canAny(_uploadPerms);
     final list = _items.where((x) => _q.isEmpty || '${x['name']} ${x['folder']}'.contains(_q)).toList();
     return Column(children: [
       Padding(
@@ -133,7 +162,7 @@ class _MediaPickerState extends State<_MediaPicker> {
             child: Text(widget.title.isNotEmpty ? widget.title : 'اختيار ${_kindLabels[widget.kind] ?? ''} من المخازن',
                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
           ),
-          FilledButton.icon(
+          if (canUpload) FilledButton.icon(
             onPressed: _uploading ? null : _upload,
             icon: _uploading
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
@@ -153,8 +182,10 @@ class _MediaPickerState extends State<_MediaPicker> {
       Expanded(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
+            : _error != null
+                ? Center(child: SingleChildScrollView(child: ErrorView(_error!, onRetry: _load)))
             : list.isEmpty
-                ? const EmptyView('لا توجد ملفات بعد — اضغط «رفع جديد»', icon: Icons.inventory_2_outlined)
+                ? EmptyView(_q.isNotEmpty ? 'لا توجد ملفات مطابقة' : canUpload ? 'لا توجد ملفات بعد. اضغط «رفع جديد»' : 'لا توجد ملفات بعد', icon: Icons.inventory_2_outlined)
                 : GridView.builder(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 160, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.82),
@@ -206,7 +237,7 @@ class MediaTile extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(8)),
-                      child: const Text('مستخدم', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                      child: const Text('مستخدم', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
                     ),
                   ),
               ]),
@@ -216,7 +247,7 @@ class MediaTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${item['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                 Text('${item['folder'] ?? item['label'] ?? ''} • ${fmtBytes(item['bytes'])}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 10.5)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 11)),
               ]),
             ),
           ]),
@@ -262,13 +293,12 @@ class MediaField extends StatelessWidget {
             Text(has ? 'مختار من المخازن' : (help ?? 'لم يتم الاختيار'), style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
           ]),
         ),
-        TextButton.icon(
+        TextButton(
           onPressed: () async {
             final u = await pickMedia(context, session, kind: kind, square: square, title: label);
             if (u != null) onChanged(u);
           },
-          icon: const Icon(Icons.inventory_2_rounded, size: 18),
-          label: Text(has ? 'تغيير' : 'اختيار'),
+          child: Text(has ? 'تغيير' : 'اختيار'),
         ),
         if (has)
           IconButton(tooltip: 'إزالة', onPressed: () => onChanged(''), icon: const Icon(Icons.close_rounded, color: AdminColors.danger)),
@@ -350,33 +380,34 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
               if (canManage) ...[
                 const SizedBox(width: 8),
                 Expanded(
-                  child: FilledButton.icon(
+                  child: ActionButton(
                     onPressed: () async {
                       final ok = await runAction(ctx, widget.session,
                           () => widget.session.api.patch('/api/admin/library/${x['id']}', {'name': name.text.trim(), 'folder': folder.text.trim()}),
                           success: 'تم الحفظ');
                       if (ok && ctx.mounted) Navigator.pop(ctx, true);
                     },
-                    icon: const Icon(Icons.save_rounded),
-                    label: const Text('حفظ'),
+                    icon: Icons.save_rounded,
+                    label: 'حفظ',
                   ),
                 ),
               ],
             ]),
             if (canManage) ...[
               const SizedBox(height: 8),
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: AdminColors.danger),
+              ActionButton(
+                outlined: true,
+                danger: true,
                 onPressed: () async {
-                  final sure = await confirm(ctx, 'حذف الملف نهائياً؟',
+                  final sure = await confirm(ctx, 'حذف «${x['name'] ?? 'الملف'}» نهائياً؟',
                       usage.isEmpty ? 'سيُحذف من المخزن السحابي ولا يمكن استرجاعه.' : 'الملف مستخدم في: ${usage.join('، ')}. حذفه سيُظهر مكانه فارغاً.',
                       danger: true, ok: 'حذف');
                   if (!sure || !ctx.mounted) return;
                   final ok = await runAction(ctx, widget.session, () => widget.session.api.delete('/api/admin/library/${x['id']}?force=1'), success: 'حُذف الملف');
                   if (ok && ctx.mounted) Navigator.pop(ctx, true);
                 },
-                icon: const Icon(Icons.delete_forever_rounded),
-                label: const Text('حذف الملف'),
+                icon: Icons.delete_forever_rounded,
+                label: 'حذف الملف',
               ),
             ],
           ]),
@@ -413,9 +444,9 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
               Expanded(child: StatTile(label: 'صور', value: fmtNum(counts['image'] ?? 0), icon: Icons.image_rounded, color: AdminColors.gold)),
             ]),
             const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            if (widget.session.canAny(_uploadPerms)) Wrap(spacing: 8, runSpacing: 8, children: [
               for (final k in const ['image', 'video', 'audio', 'pdf'])
-                OutlinedButton.icon(onPressed: () => _upload(k), icon: Icon(_kindIcons[k]), label: Text('رفع ${_kindLabels[k]}')),
+                ActionButton(outlined: true, onPressed: () => _upload(k), icon: _kindIcons[k], label: 'رفع ${_kindLabels[k]}'),
             ]),
             const LuxDivider(label: 'التصفية', icon: Icons.filter_alt_rounded),
             TextField(
@@ -574,21 +605,22 @@ class _StorageFilesPageState extends State<StorageFilesPage> {
                       style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
                   isThreeLine: true,
                   trailing: PopupMenuButton<String>(
+                    tooltip: 'خيارات الملف',
                     onSelected: (a) async {
                       if (a == 'copy') {
                         Clipboard.setData(ClipboardData(text: '${x['url']}'));
                         showMsg(context, 'تم نسخ الرابط');
                       } else if (a == 'delete') {
-                        final sure = await confirm(context, 'حذف الملف نهائياً؟',
+                        final sure = await confirm(context, 'حذف «${'${x['name'] ?? ''}'.isNotEmpty ? x['name'] : x['label']}» نهائياً؟',
                             'سيختفي من أي إعلان أو رسالة أو ملف يستخدمه. يُطلب تأكيد كلمة المرور.', danger: true, ok: 'حذف');
                         if (!sure || !context.mounted) return;
                         final ok = await runAction(context, widget.session, () => widget.session.api.delete('/api/admin/storage/files/${x['id']}'), success: 'حُذف الملف');
                         if (ok) reload();
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'copy', child: Text('نسخ الرابط')),
-                      PopupMenuItem(value: 'delete', child: Text('حذف نهائي', style: TextStyle(color: AdminColors.danger))),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'copy', child: Text('نسخ الرابط')),
+                      if (widget.session.can('storage.manage')) const PopupMenuItem(value: 'delete', child: Text('حذف نهائي', style: TextStyle(color: AdminColors.danger))),
                     ],
                   ),
                 ),
@@ -598,6 +630,7 @@ class _StorageFilesPageState extends State<StorageFilesPage> {
                 padding: const EdgeInsets.only(top: 10),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   IconButton(
+                    tooltip: 'السابق',
                     onPressed: _offset == 0
                         ? null
                         : () {
@@ -608,6 +641,7 @@ class _StorageFilesPageState extends State<StorageFilesPage> {
                   ),
                   Text('${_offset + 1}–${(_offset + 60).clamp(0, total)} من $total'),
                   IconButton(
+                    tooltip: 'التالي',
                     onPressed: _offset + 60 >= total
                         ? null
                         : () {
@@ -633,5 +667,154 @@ class CloudStoragePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(14), children: [CloudPanel(session: session)]);
+  }
+}
+
+/// حالة التخزين السحابي: عدد الملفات محلياً وفي السحابة، نقل القديمة، والنسخ الاحتياطي.
+class CloudPanel extends StatefulWidget {
+  final AdminSession session;
+  const CloudPanel({super.key, required this.session});
+
+  @override
+  State<CloudPanel> createState() => CloudPanelState();
+}
+
+class CloudPanelState extends State<CloudPanel> {
+  Map<String, dynamic>? _d;
+  String? _error;
+  Timer? _poll;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/storage'));
+      if (!mounted) return;
+      setState(() {
+        _d = d;
+        _error = null;
+      });
+      final migrating = asMap(d['migration'])['migrating'] == true;
+      _poll?.cancel();
+      if (migrating) _poll = Timer(const Duration(seconds: 2), refresh);
+    } catch (e) {
+      if (mounted) setState(() => _error = adminError(e));
+    }
+  }
+
+  Future<void> _act(String path, String ok) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await runAction(context, widget.session, () => widget.session.api.post(path), success: ok);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d;
+    if (d == null) {
+      return _error == null
+          ? const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+          : ErrorView(_error!, onRetry: refresh);
+    }
+    final configured = d['configured'] == true;
+    final c = asMap(d['counts']);
+    final m = asMap(d['migration']);
+    final backups = asMapList(d['backups']);
+    final migrating = m['migrating'] == true;
+    final total = (m['total'] as num?)?.toInt() ?? 0;
+    final moved = (m['moved'] as num?)?.toInt() ?? 0;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: configured ? AdminColors.primary.withValues(alpha: 0.5) : AdminColors.gold.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Icon(configured ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                color: configured ? AdminColors.primary : AdminColors.gold),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                configured ? 'متصل بالـ Bucket: ${d['bucket']}${d['autoBucket'] == true ? ' (أُنشئ تلقائياً)' : ''}' : 'التخزين السحابي غير مفعّل بعد',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(tooltip: 'تحديث', onPressed: refresh, icon: const Icon(Icons.refresh_rounded)),
+          ]),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(child: StatTile(label: 'في السحابة', value: fmtNum(c['cloud']), icon: Icons.cloud_rounded)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: StatTile(
+                label: 'محلياً (${fmtBytes(c['localBytes'])})',
+                value: fmtNum(c['local']),
+                icon: Icons.storage_rounded,
+                color: (c['local'] ?? 0) == 0 ? AdminColors.primary : AdminColors.gold,
+              ),
+            ),
+          ]),
+          if (migrating) ...[
+            const SizedBox(height: 10),
+            Text('جاري نقل الملفات للسحابة: $moved من $total', style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(value: total == 0 ? null : moved / total),
+          ] else if ((m['finishedAt'] ?? '').toString().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('آخر نقل: $moved ملف${(m['failed'] ?? 0) != 0 ? ' • تعذّر ${m['failed']}' : ''} • ${fmtDate(m['finishedAt'])}',
+                style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+          ],
+          if (_error != null) Text('تعذر التحديث: $_error', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
+          if ((m['lastError'] ?? '').toString().isNotEmpty)
+            Text('آخر خطأ: ${m['lastError']}', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
+          if ((d['error'] ?? '').toString().isNotEmpty)
+            Text('خطأ في الاتصال: ${d['error']}', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
+          const SizedBox(height: 10),
+          if (widget.session.can('storage.manage')) Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.icon(
+              onPressed: !configured || _busy || migrating || (c['local'] ?? 0) == 0
+                  ? null
+                  : () => _act('/api/admin/storage/migrate', 'بدأ نقل الصور والملفات القديمة للسحابة'),
+              icon: const Icon(Icons.drive_folder_upload_rounded),
+              label: const Text('نقل الملفات القديمة'),
+            ),
+            OutlinedButton.icon(
+              onPressed: !configured || _busy ? null : () => _act('/api/admin/storage/backup', 'تم رفع نسخة احتياطية من كل البيانات'),
+              icon: const Icon(Icons.backup_rounded),
+              label: const Text('نسخة احتياطية الآن'),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            backups.isEmpty
+                ? 'النسخ الاحتياطي اليومي يبدأ تلقائياً بعد تفعيل التخزين (يُحتفظ بآخر 30 نسخة).'
+                : 'آخر نسخة احتياطية: ${fmtDate(backups.first['at'])} • ${fmtBytes(backups.first['size'])} • عدد النسخ ${backups.length}',
+            style: const TextStyle(color: AdminColors.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'إذا انتهت قاعدة البيانات المجانية وبدأ السيرفر بقاعدة فارغة، تُستعاد آخر نسخة تلقائياً بشرط ضبط مفاتيح التخزين في متغيرات Render (E2_ENDPOINT و E2_ACCESS_KEY_ID و E2_SECRET_ACCESS_KEY).',
+            style: TextStyle(color: AdminColors.muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
   }
 }

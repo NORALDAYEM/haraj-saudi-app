@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'cosmetic_fx.dart';
 import 'ids_store.dart';
+import 'promote.dart';
+import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
 
 Color badgeColor(String hex, [Color fallback = const Color(0xFFF5B942)]) {
@@ -216,7 +218,7 @@ class _BadgeMedalState extends State<BadgeMedal> with SingleTickerProviderStateM
     return GestureDetector(
       onTap: widget.onTap,
       child: SizedBox(
-        width: s + 18,
+        width: math.max(s + 24, 76),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -280,53 +282,10 @@ class _BadgeMedalState extends State<BadgeMedal> with SingleTickerProviderStateM
               },
             ),
             const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(b.name,
-                  maxLines: 1,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: s < 46 ? 9.5 : 11, fontWeight: FontWeight.w800, color: context.palette.ink)),
-            ),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(b.levelName,
-                  maxLines: 1, style: TextStyle(fontSize: s < 46 ? 8.5 : 10, color: dark, fontWeight: FontWeight.w700)),
-            ),
+            // سطران للاسم الطويل بدل تصغيره إلى حد لا يُقرأ.
+            Text(b.name, textAlign: TextAlign.center, style: context.txTiny.copyWith(color: context.palette.ink)),
+            Text(b.levelName, textAlign: TextAlign.center, style: context.txTiny.copyWith(color: dark)),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// صف الأوسمة في صفحة المستخدم.
-class BadgesStrip extends StatelessWidget {
-  final List<BadgeInfo> badges;
-  final void Function(BadgeInfo)? onTap;
-  /// في ملفي الشخصي تظهر المخفية باهتة لأستطيع إظهارها.
-  final bool showHidden;
-  /// حجم الوسام (أصغر داخل مستطيل الأوسمة).
-  final double medalSize;
-  const BadgesStrip({super.key, required this.badges, this.onTap, this.showHidden = false, this.medalSize = 58});
-
-  @override
-  Widget build(BuildContext context) {
-    final visible = badges.where((b) => showHidden || !b.hidden).toList();
-    if (visible.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      height: medalSize + 46,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: medalSize < 46 ? 10 : 16, vertical: 6),
-        itemCount: visible.length,
-        separatorBuilder: (context, index) => SizedBox(width: medalSize < 46 ? 2 : 6),
-        itemBuilder: (context, i) => Opacity(
-          opacity: visible[i].hidden ? 0.4 : 1,
-          child: BadgeMedal(
-            size: medalSize,
-            badge: visible[i],
-            onTap: () => onTap != null ? onTap!(visible[i]) : showBadgeDetails(context, visible[i]),
-          ),
         ),
       ),
     );
@@ -350,78 +309,47 @@ class BadgesShowcase extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // في ملفي الشخصي تظهر المخفية باهتة لأستطيع إظهارها.
     final visible = badges.where((b) => showHidden || !b.hidden).toList();
     if (visible.isEmpty) return const SizedBox.shrink();
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    // مستطيل صغير بعرض الأوسمة فقط (ولا يتجاوز عرض الشاشة).
-    return LayoutBuilder(builder: (context, c) {
-      final avail = c.maxWidth - margin.horizontal;
-      final upper = avail.isFinite && avail > 0 ? avail : 600.0;
-      final want = math.min(math.max(visible.length * 56.0 + 26, 150.0), upper);
-      return Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: SizedBox(width: want + margin.horizontal, child: _box(context, p, dark, visible.length)),
-      );
-    });
-  }
-
-  Widget _box(BuildContext context, HarajPalette p, bool dark, int count) {
     return Container(
+      width: double.infinity,
       margin: margin,
-      padding: const EdgeInsets.all(1.2),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
+        color: Color.lerp(p.card, p.gold, 0.06),
         borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(colors: [p.goldLight, p.gold, p.primary, p.gold, p.goldLight]),
-        boxShadow: [
-          BoxShadow(color: p.gold.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4)),
-        ],
+        border: Border.all(color: p.gold.withValues(alpha: 0.5)),
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(15),
-          gradient: LinearGradient(
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-            colors: dark
-                ? const [Color(0xFF1E1B4B), Color(0xFF0F172A)]
-                : [Color.lerp(p.card, p.gold, 0.08)!, Color.lerp(p.card, p.primaryLight, 0.14)!],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: IconLine(Icons.military_tech_rounded, 'الأوسمة (${visible.length})', color: p.gold, style: context.txCard),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: [p.goldLight, p.gold]),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final b in visible)
+                  Opacity(
+                    opacity: b.hidden ? 0.4 : 1,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: BadgeMedal(
+                        size: 40,
+                        badge: b,
+                        onTap: () => onTap != null ? onTap!(b) : showBadgeDetails(context, b),
+                      ),
                     ),
-                    child: const Icon(Icons.military_tech_rounded, color: Colors.white, size: 13),
                   ),
-                  const SizedBox(width: 6),
-                  Text('الأوسمة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5, color: p.ink)),
-                  const SizedBox(width: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: p.gold.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: p.gold.withValues(alpha: 0.6)),
-                    ),
-                    child: Text('$count', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900, fontSize: 10.5)),
-                  ),
-                  const Spacer(),
-                  Icon(Icons.auto_awesome_rounded, color: p.gold.withValues(alpha: 0.8), size: 13),
-                ],
-              ),
+              ],
             ),
-            BadgesStrip(badges: badges, onTap: onTap, showHidden: showHidden, medalSize: 36),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -429,54 +357,50 @@ class BadgesShowcase extends StatelessWidget {
 
 Future<void> showBadgeDetails(BuildContext context, BadgeInfo b, {ValueChanged<bool>? onToggleHidden}) {
   final p = context.palette;
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            BadgeMedal(badge: b, size: 96),
-            const SizedBox(height: 10),
-            if (b.description.isNotEmpty)
-              Text(b.description, textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-            const SizedBox(height: 10),
-            if (b.kind == 'auto' && b.value != null)
-              Text(
-                b.next == null
-                    ? 'وصل لأعلى مستوى 🏆 (${b.value})'
-                    : 'التقدم: ${b.value} من ${b.next} للمستوى التالي',
-                style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
-              ),
-            if (b.kind == 'auto' && b.next != null && b.value != null) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: (b.value! / b.next!).clamp(0.0, 1.0),
-                  minHeight: 8,
-                  color: badgeColor(b.color),
-                  backgroundColor: p.border,
-                ),
-              ),
-            ],
-            if (onToggleHidden != null) ...[
-              const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('إظهار في ملفي'),
-                value: !b.hidden,
-                onChanged: (v) {
-                  Navigator.pop(ctx);
-                  onToggleHidden(!v);
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
+  return showUiaSheet<void>(
+    context,
+    builder: (ctx) => SheetBody(
+      children: [
+        Center(child: BadgeMedal(badge: b, size: 96)),
+        if (b.description.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(b.description, textAlign: TextAlign.center, style: ctx.txBody.copyWith(color: p.muted)),
+        ],
+        if (b.kind == 'auto' && b.value != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            b.next == null
+                ? 'وصل لأعلى مستوى 🏆 (${b.value})'
+                : 'التقدم: ${b.value} من ${b.next} للمستوى التالي',
+            textAlign: TextAlign.center,
+            style: ctx.txStrong,
+          ),
+        ],
+        if (b.kind == 'auto' && b.next != null && b.value != null) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: (b.value! / b.next!).clamp(0.0, 1.0),
+              minHeight: 8,
+              color: badgeColor(b.color),
+              backgroundColor: p.border,
+            ),
+          ),
+        ],
+        if (onToggleHidden != null) ...[
+          const SizedBox(height: 12),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('إظهار في ملفي'),
+            value: !b.hidden,
+            onChanged: (v) {
+              Navigator.pop(ctx);
+              onToggleHidden(!v);
+            },
+          ),
+        ],
+      ],
     ),
   );
 }
@@ -492,7 +416,9 @@ class StyledName extends StatefulWidget {
   final CosmeticItem? style;
   final CosmeticItem? badge;
   final TextStyle textStyle;
-  const StyledName({super.key, required this.name, this.style, this.badge, required this.textStyle});
+  final int maxLines;
+  const StyledName(
+      {super.key, required this.name, this.style, this.badge, required this.textStyle, this.maxLines = 1});
 
   @override
   State<StyledName> createState() => _StyledNameState();
@@ -529,15 +455,17 @@ class _StyledNameState extends State<StyledName> with SingleTickerProviderStateM
       animation: _c,
       builder: (context, _) {
         final t = _c.value;
-        Widget text = Text(widget.name, overflow: TextOverflow.ellipsis, style: widget.textStyle);
+        Widget text = RawText(widget.name,
+            maxLines: widget.maxLines, overflow: TextOverflow.ellipsis, style: widget.textStyle);
         if (cols.isNotEmpty) {
           final colors = cols.length == 1 ? [cols.first, Color.lerp(cols.first, Colors.white, 0.45)!] : cols;
           final effect = widget.style!.effect;
           if (effect == 'neon') {
             // أنبوب نيون: قلب فاتح وتوهج متعدد الطبقات مع وميض خاطف.
             final flicker = (t > 0.42 && t < 0.445) || (t > 0.47 && t < 0.49) ? 0.3 : 1.0;
-            text = Text(
+            text = RawText(
               widget.name,
+              maxLines: widget.maxLines,
               overflow: TextOverflow.ellipsis,
               style: widget.textStyle.copyWith(
                 color: Color.lerp(colors.first, Colors.white, 0.55),
@@ -584,8 +512,9 @@ class _StyledNameState extends State<StyledName> with SingleTickerProviderStateM
             text = ShaderMask(
               blendMode: BlendMode.srcIn,
               shaderCallback: gradient.createShader,
-              child: Text(
+              child: RawText(
                 widget.name,
+                maxLines: widget.maxLines,
                 overflow: TextOverflow.ellipsis,
                 style: glowing
                     ? widget.textStyle.copyWith(shadows: [
@@ -650,11 +579,6 @@ class _StyledNameState extends State<StyledName> with SingleTickerProviderStateM
       _ => (label: 'ملكي', color: const Color(0xFFF5B942)),
     };
 
-const _storeBg = Color(0xFF0B0718);
-const _cardTop = Color(0xFF241550);
-const _cardBottom = Color(0xFF0E0A1F);
-const _storeGold = Color(0xFFF5B942);
-
 /// متجر الزينة الفاخر: إطارات وأسماء وعلامات وتأثيرات غلاف متحركة بالعملات الذهبية.
 class CosmeticStorePage extends StatefulWidget {
   final HarajState st;
@@ -668,6 +592,7 @@ class CosmeticStorePage extends StatefulWidget {
 
 class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTickerProviderStateMixin {
   bool _loading = true;
+  String? _error;
   String? _busy;
 
   // كل ما يُشترى بالعملات في مكان واحد: القطع، والأرقام المميزة، ومشترياتي.
@@ -704,33 +629,34 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
   }
 
   Future<void> _load() async {
+    if (!_loading) setState(() => _loading = true);
     try {
       await widget.st.fetchCosmetics();
+      _error = null;
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      _error = friendlyError(e);
     }
+    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _act(CosmeticItem it, {BuildContext? sheet, bool renew = false}) async {
+    if (_busy != null) return;
     final st = widget.st;
     final owned = st.ownedCosmetics.contains(it.id) && !renew;
     final equipped = st.myCosmetics[it.type]?.id == it.id;
     if (!owned) {
-      final yes = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(renew ? 'تجديد «${it.name}»؟' : 'شراء «${it.name}»؟'),
-          content: Text('السعر ${it.price} عملة ذهبية، ورصيدك ${st.goldCoins}.'
-              '${it.durationDays > 0 ? '\nالمدة ${it.durationDays} يوم${renew ? ' تُضاف للمدة المتبقية' : ''}، وتجدها في «مشترياتي».' : '\nملكية دائمة.'}'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('شراء')),
-          ],
-        ),
+      final yes = await confirmCoinPurchase(
+        context,
+        st,
+        title: renew ? 'تجديد «${it.name}»' : 'شراء «${it.name}»',
+        description: it.durationDays > 0
+            ? 'المدة ${it.durationDays} يوم${renew ? ' تُضاف للمدة المتبقية' : ''}، وتجدها في «مشترياتي».'
+            : 'ملكية دائمة.',
+        cost: it.price,
+        icon: Icons.auto_awesome_rounded,
+        confirmLabel: renew ? 'تجديد' : 'شراء',
       );
-      if (yes != true) return;
+      if (!yes || !mounted) return;
     }
     setState(() => _busy = it.id);
     try {
@@ -742,130 +668,108 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
       }
       if (sheet != null && sheet.mounted) Navigator.pop(sheet);
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (mounted) showCoinError(context, st, e);
     } finally {
       if (mounted) setState(() => _busy = null);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StoreTheme(st: widget.st, child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final st = widget.st;
     return AnimatedBuilder(
       animation: st,
       builder: (context, _) => Scaffold(
-            backgroundColor: _storeBg,
-            appBar: AppBar(
-              backgroundColor: _storeBg,
-              foregroundColor: Colors.white,
-              surfaceTintColor: Colors.transparent,
-              iconTheme: const IconThemeData(color: Colors.white),
-              title: const Text('متجر الزينة', style: TextStyle(fontWeight: FontWeight.w900)),
-              actions: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 12),
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 5, 4),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: _storeGold.withValues(alpha: 0.7)),
-                        color: Colors.white.withValues(alpha: 0.06),
-                      ),
-                      child: Row(children: [
-                        Text('${st.goldCoins}', style: const TextStyle(fontWeight: FontWeight.w900, color: _storeGold)),
-                        const SizedBox(width: 6),
-                        const GoldCoin3D(size: 20),
-                      ]),
-                    ),
-                  ),
-                ),
-              ],
-              bottom: TabBar(
+        backgroundColor: StoreTone.bg,
+        appBar: AppBar(
+          backgroundColor: StoreTone.bg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          iconTheme: const IconThemeData(color: Colors.white),
+          title: const Text('متجر الزينة'),
+          actions: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: Center(child: CoinsPill(st: st, onTap: () => openCoinStore(context, st))),
+            ),
+          ],
+          bottom: TabBar(
+            controller: _tab,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelColor: StoreTone.gold,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: StoreTone.gold,
+            dividerColor: Colors.white12,
+            tabs: [for (final t in _tabs.values) Tab(text: t.$1, icon: Icon(t.$2, size: 20))],
+          ),
+        ),
+        body: Column(
+          children: [
+            // منصة العرض لقطع الزينة فقط.
+            if (_itemsTab) _stage(st),
+            Expanded(
+              child: TabBarView(
                 controller: _tab,
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelColor: _storeGold,
-                unselectedLabelColor: Colors.white60,
-                indicatorColor: _storeGold,
-                dividerColor: Colors.white12,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
-                tabs: [
-                  for (final t in _tabs.values) Tab(text: t.$1, icon: Icon(t.$2, size: 20), height: 54),
+                children: [
+                  for (final type in _keys.take(4)) Builder(builder: (context) => _grid(type)),
+                  if (st.enableIdStore)
+                    IdStoreView(st)
+                  else
+                    const StateView.empty(Icons.tag_rounded, 'متجر الأرقام المميزة متوقف حالياً'),
+                  MyPurchasesView(
+                    st: st,
+                    // تأثير الغلاف يحتاج مساحة محددة ليعرض حركته.
+                    preview: (it) => it.type == 'coverEffect'
+                        ? SizedBox(width: 112, height: 92, child: _preview(it))
+                        : _preview(it, scale: 0.9),
+                  ),
                 ],
               ),
             ),
-            body: Column(
-              children: [
-                // منصة العرض لقطع الزينة فقط.
-                if (_itemsTab) _stage(st),
-                Expanded(
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator(color: _storeGold))
-                      : TabBarView(
-                          controller: _tab,
-                          children: [
-                            for (final type in _keys.take(4))
-                              Builder(builder: (context) {
-                                final items = st.cosmeticCatalog.where((x) => x.type == type).toList();
-                                if (items.isEmpty) {
-                                  return const Center(
-                                    child: Text('لا توجد قطع في هذا القسم حالياً', style: TextStyle(color: Colors.white60)),
-                                  );
-                                }
-                                return GridView.builder(
-                                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
-                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
-                                    mainAxisSpacing: 12,
-                                    crossAxisSpacing: 12,
-                                    childAspectRatio: 0.7,
-                                  ),
-                                  itemCount: items.length,
-                                  itemBuilder: (_, i) => _card(items[i]),
-                                );
-                              }),
-                            if (st.enableIdStore)
-                              IdStoreView(st)
-                            else
-                              const Center(
-                                child: Text('متجر الأرقام المميزة متوقف حالياً', style: TextStyle(color: Colors.white60)),
-                              ),
-                            MyPurchasesView(
-                              st: st,
-                              // تأثير الغلاف يحتاج مساحة محددة ليعرض حركته.
-                              preview: (it) => it.type == 'coverEffect'
-                                  ? SizedBox(width: 112, height: 92, child: _preview(it))
-                                  : _preview(it, scale: 0.9),
-                            ),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-          ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _grid(String type) {
+    final items = widget.st.cosmeticCatalog.where((x) => x.type == type).toList();
+    if (_loading && items.isEmpty) return const StateView.loading();
+    if (_error != null && items.isEmpty) return StateView.error(_error!, _load);
+    if (items.isEmpty) return const StateView.empty(Icons.auto_awesome_rounded, 'لا توجد قطع في هذا القسم حالياً');
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: GridView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 240,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          mainAxisExtent: 190 + MediaQuery.textScalerOf(context).scale(110),
+        ),
+        itemCount: items.length,
+        itemBuilder: (_, i) => _card(items[i]),
+      ),
     );
   }
 
   /// منصة العرض: صورتك واسمك بالزينة المستخدمة الآن.
-  Widget _stage(HarajState st, {CosmeticItem? trying, double avatar = 30, double height = 128}) {
+  Widget _stage(HarajState st, {CosmeticItem? trying, double avatar = 30, double height = 120}) {
     final eq = {...st.myCosmetics};
     if (trying != null) eq[trying.type] = trying;
     return Container(
       height: height,
-      margin: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2E1065), Color(0xFF120B2B), Color(0xFF1E1B4B)],
-        ),
-        border: Border.all(color: _storeGold.withValues(alpha: 0.45)),
-        boxShadow: [BoxShadow(color: const Color(0xFF7C3AED).withValues(alpha: 0.35), blurRadius: 20)],
+        borderRadius: BorderRadius.circular(20),
+        gradient: StoreTone.stage,
+        border: Border.all(color: StoreTone.gold.withValues(alpha: 0.45)),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(21),
+        borderRadius: BorderRadius.circular(19),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -879,9 +783,9 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
               ),
             ),
             if (eq['coverEffect'] != null) CoverFx(key: ValueKey(eq['coverEffect']!.id), item: eq['coverEffect']!),
-            Center(
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
                   TierAvatar(
                     key: ValueKey('stage-${eq['frame']?.id}'),
@@ -893,8 +797,8 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
                     verified: st.kycStatus == KycStatus.verified,
                     frame: eq['frame'],
                   ),
-                  const SizedBox(width: 22),
-                  Flexible(
+                  const SizedBox(width: 16),
+                  Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -904,11 +808,13 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
                           name: st.userName.isEmpty ? 'اسمك' : st.userName,
                           style: eq['nameStyle'],
                           badge: eq['nameBadge'],
-                          textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Colors.white),
+                          textStyle: context.txTitle.copyWith(color: Colors.white),
                         ),
                         const SizedBox(height: 4),
                         Text(trying == null ? 'زينتك الحالية' : 'معاينة «${trying.name}»',
-                            style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.txSub.copyWith(color: Colors.white70)),
                       ],
                     ),
                   ),
@@ -931,14 +837,14 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
           key: ValueKey('p-${it.id}'),
           name: st.userName.isEmpty ? 'اسمك' : st.userName,
           style: it,
-          textStyle: TextStyle(fontSize: 17 * scale, fontWeight: FontWeight.w900, color: Colors.white),
+          textStyle: context.txCard.copyWith(color: Colors.white),
         );
       case 'nameBadge':
         return StyledName(
           key: ValueKey('p-${it.id}'),
           name: 'اسمك',
           badge: it,
-          textStyle: TextStyle(fontSize: 17 * scale, fontWeight: FontWeight.w900, color: Colors.white),
+          textStyle: context.txCard.copyWith(color: Colors.white),
         );
       default:
         return ClipRRect(
@@ -971,213 +877,105 @@ class _CosmeticStorePageState extends State<CosmeticStorePage> with SingleTicker
     final owned = st.ownedCosmetics.contains(it.id);
     final equipped = st.myCosmetics[it.type]?.id == it.id;
     final rarity = rarityOf(it.rarity);
-    final animated = it.effect != 'none';
-    return GestureDetector(
+    final left = owned ? st.cosmeticDaysLeft(it.id) : null;
+    return StoreCard(
       onTap: () => _openSheet(it),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_cardTop, _cardBottom]),
-          border: Border.all(
-            color: equipped ? _storeGold : rarity.color.withValues(alpha: 0.6),
-            width: equipped ? 2 : 1.2,
+      accent: rarity.color,
+      selected: equipped,
+      child: Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                TagChip(rarity.label, color: rarity.color),
+                if (owned) const TagChip('مملوك', color: StoreTone.gold, ink: StoreTone.onGold, solid: true),
+                if (it.durationDays > 0)
+                  TagChip(left == null ? '${it.durationDays} يوم' : 'باقٍ $left يوم',
+                      icon: Icons.timer_outlined, color: left == null ? Colors.white70 : StoreTone.gold)
+                else if (it.effect != 'none' && !owned)
+                  const TagChip('متحرك', icon: Icons.play_circle_fill_rounded, color: Colors.white70),
+              ],
+            ),
           ),
-          boxShadow: [BoxShadow(color: rarity.color.withValues(alpha: 0.1 + 0.05 * it.rarity), blurRadius: 6.0 + 3 * it.rarity)],
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -0.15),
-                    radius: 0.75,
-                    colors: [rarity.color.withValues(alpha: 0.22), Colors.transparent],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      _pill(rarity.label, rarity.color),
-                      const Spacer(),
-                      if (animated) _pill('متحرك', Colors.white70, icon: Icons.play_circle_fill_rounded),
-                    ],
-                  ),
-                  if (it.durationDays > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: owned && st.cosmeticDaysLeft(it.id) != null
-                            ? _pill('متبقي ${st.cosmeticDaysLeft(it.id)} يوم', _storeGold, icon: Icons.timer_outlined)
-                            : _pill('${it.durationDays} يوم', Colors.white70, icon: Icons.timer_outlined),
-                      ),
-                    ),
-                  Expanded(child: Center(child: RepaintBoundary(child: _preview(it)))),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(it.name,
-                        maxLines: 1,
-                        style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 13.5)),
-                  ),
-                  const SizedBox(height: 8),
-                  _actionButton(it, owned: owned, equipped: equipped),
-                ],
-              ),
-            ),
-            if (owned)
-              PositionedDirectional(
-                top: 0,
-                end: 0,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: const BoxDecoration(
-                    color: _storeGold,
-                    borderRadius: BorderRadiusDirectional.only(topEnd: Radius.circular(19), bottomStart: Radius.circular(12)),
-                  ),
-                  child: const Text('مملوك', style: TextStyle(color: Colors.black, fontSize: 10.5, fontWeight: FontWeight.w900)),
-                ),
-              ),
-          ],
-        ),
+          Expanded(child: Center(child: RepaintBoundary(child: _preview(it)))),
+          Text(it.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: context.txStrong.copyWith(color: Colors.white)),
+          const SizedBox(height: 8),
+          _actionButton(it, owned: owned, equipped: equipped),
+        ],
       ),
     );
   }
 
-  Widget _pill(String text, Color color, {IconData? icon}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: color.withValues(alpha: 0.14),
-          border: Border.all(color: color.withValues(alpha: 0.6), width: 0.8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[Icon(icon, size: 11, color: color), const SizedBox(width: 3)],
-            Text(text, style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800)),
-          ],
-        ),
+  Widget _actionButton(CosmeticItem it, {required bool owned, required bool equipped, BuildContext? sheet}) =>
+      StoreButton(
+        label: !owned ? '' : (equipped ? 'مُستخدم' : 'استخدام'),
+        icon: equipped ? Icons.check_circle_rounded : null,
+        coins: owned ? null : it.price,
+        color: !owned ? StoreTone.gold : (equipped ? StoreTone.green : StoreTone.violet),
+        busy: _busy == it.id,
+        onPressed: _busy == null ? () => _act(it, sheet: sheet) : null,
       );
-
-  Widget _actionButton(CosmeticItem it, {required bool owned, required bool equipped, BuildContext? sheet}) {
-    final busy = _busy == it.id;
-    return SizedBox(
-      width: double.infinity,
-      height: 36,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          gradient: LinearGradient(
-            colors: owned
-                ? (equipped ? const [Color(0xFF059669), Color(0xFF047857)] : const [Color(0xFF7C3AED), Color(0xFF5B21B6)])
-                : const [Color(0xFFFFE08A), Color(0xFFF5B942), Color(0xFFB8860B)],
-          ),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 4, offset: const Offset(0, 2))],
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: busy ? null : () => _act(it, sheet: sheet),
-            child: Center(
-              child: busy
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!owned) ...[const GoldCoin3D(size: 16), const SizedBox(width: 5)],
-                        Text(
-                          owned ? (equipped ? 'مُستخدم ✓' : 'استخدام') : '${it.price}',
-                          style: TextStyle(
-                            color: owned ? Colors.white : const Color(0xFF3B2A00),
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   /// معاينة كبيرة للقطعة على صورتك قبل الشراء.
   void _openSheet(CosmeticItem it) {
     final rarity = rarityOf(it.rarity);
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: _cardBottom,
+      backgroundColor: StoreTone.bottom,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (sheet) => AnimatedBuilder(
-        animation: widget.st,
-        builder: (sheet, _) {
-          final st = widget.st;
-          final owned = st.ownedCosmetics.contains(it.id);
-          final equipped = st.myCosmetics[it.type]?.id == it.id;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
-                  const SizedBox(height: 6),
-                  _stage(st, trying: it, avatar: 46, height: 190),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(it.name, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
-                      ),
-                      _pill(rarity.label, rarity.color),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      owned ? (equipped ? 'تستخدمها الآن' : 'تملكها، يمكنك استخدامها') : 'السعر ${it.price} عملة ذهبية',
-                      style: const TextStyle(color: Colors.white60),
-                    ),
-                  ),
-                  if (it.durationDays > 0)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        owned && st.cosmeticDaysLeft(it.id) != null
-                            ? 'متبقي ${st.cosmeticDaysLeft(it.id)} يوم، ويمكنك التجديد قبل الانتهاء'
-                            : 'المدة ${it.durationDays} يوم من تاريخ الشراء',
-                        style: const TextStyle(color: _storeGold, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  const SizedBox(height: 14),
-                  _actionButton(it, owned: owned, equipped: equipped, sheet: sheet),
-                  if (owned && it.durationDays > 0) ...[
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(foregroundColor: _storeGold, side: const BorderSide(color: _storeGold)),
-                        onPressed: _busy == null ? () => _act(it, sheet: sheet, renew: true) : null,
-                        icon: const Icon(Icons.autorenew_rounded),
-                        label: Text('تجديد ${it.durationDays} يوم • ${it.price}'),
-                      ),
-                    ),
+      showDragHandle: true,
+      builder: (_) => StoreTheme(
+        st: widget.st,
+        child: AnimatedBuilder(
+          animation: widget.st,
+          builder: (sheet, _) {
+            final st = widget.st;
+            final owned = st.ownedCosmetics.contains(it.id);
+            final equipped = st.myCosmetics[it.type]?.id == it.id;
+            final left = owned ? st.cosmeticDaysLeft(it.id) : null;
+            return SheetBody(
+              children: [
+                _stage(st, trying: it, avatar: 46, height: 190),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: Text(it.name, style: sheet.txTitle)),
+                    const SizedBox(width: 8),
+                    TagChip(rarity.label, color: rarity.color),
                   ],
+                ),
+                const SizedBox(height: 4),
+                Text(owned ? (equipped ? 'تستخدمها الآن' : 'تملكها، يمكنك استخدامها') : 'السعر ${it.price} عملة ذهبية',
+                    style: sheet.txBody),
+                if (it.durationDays > 0)
+                  Text(
+                    left == null
+                        ? 'المدة ${it.durationDays} يوم من تاريخ الشراء'
+                        : 'متبقي $left يوم، ويمكنك التجديد قبل الانتهاء',
+                    style: sheet.txStrong.copyWith(color: StoreTone.gold),
+                  ),
+                const SizedBox(height: 16),
+                _actionButton(it, owned: owned, equipped: equipped, sheet: sheet),
+                if (owned && it.durationDays > 0) ...[
+                  const SizedBox(height: 8),
+                  StoreButton(
+                    label: 'تجديد ${it.durationDays} يوم',
+                    icon: Icons.autorenew_rounded,
+                    coins: it.price,
+                    onPressed: _busy == null ? () => _act(it, sheet: sheet, renew: true) : null,
+                  ),
                 ],
-              ),
-            ),
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,8 +12,9 @@ import '../../main.dart';
 import '../requests_pages.dart' show ensureSignedIn;
 import '../track_page.dart';
 import '../maps/app_map.dart';
+import '../shared/uia_widgets.dart';
 import 'parcel_widgets.dart';
-import 'ride_request_page.dart' show MapPointPickerPage, vehicleIcon;
+import 'ride_request_page.dart' show MapPointPickerPage;
 
 /// مسار القيادة الحقيقي بين نقطتين (OSRM)، ومع تعذّره خط مستقيم.
 class RoutePath {
@@ -102,6 +103,7 @@ class _UberRidePageState extends State<UberRidePage> {
   bool _routing = false;
   List<Map<String, dynamic>> _quotes = const [];
   bool _quoting = false;
+  String? _quoteError;
   int _seq = 0;
   String? _vehicle;
   ShippingSchedule _schedule = ShippingSchedule.now;
@@ -131,7 +133,7 @@ class _UberRidePageState extends State<UberRidePage> {
     super.dispose();
   }
 
-  LatLng? _ll(GeoPoint? g) => g == null ? null : LatLng(g.latitude, g.longitude);
+  LatLng? _ll(GeoPoint? g) => g?.latLng;
 
   Future<void> _locateMe({bool silent = false}) async {
     try {
@@ -174,7 +176,10 @@ class _UberRidePageState extends State<UberRidePage> {
     final a = _ll(_pickup);
     final b = _ll(_dropoff);
     if (a == null || b == null) {
-      setState(() => _route = null);
+      setState(() {
+        _route = null;
+        _routing = false;
+      });
       return;
     }
     setState(() => _routing = true);
@@ -200,18 +205,19 @@ class _UberRidePageState extends State<UberRidePage> {
       final list = (d['quotes'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       setState(() {
         _quotes = list;
+        _quoteError = null;
         if (list.isNotEmpty && !list.any((q) => q['vehicle'] == _vehicle)) _vehicle = list.first['vehicle'].toString();
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted || seq != _seq) return;
-      setState(() => _quotes = const []);
+      setState(() {
+        _quotes = const [];
+        _quoteError = friendlyError(e);
+      });
     } finally {
       if (mounted && seq == _seq) setState(() => _quoting = false);
     }
   }
-
-  String get _pickupTitle => _isParcel ? 'موقع استلام الطرد' : 'موقع الالتقاء';
-  String get _dropoffTitle => _isParcel ? 'موقع تسليم الطرد' : 'إلى أين؟';
 
   Future<void> _pick(bool pickup) async {
     final res = await Navigator.push<GeoPoint>(
@@ -220,7 +226,7 @@ class _UberRidePageState extends State<UberRidePage> {
         builder: (_) => MapPointPickerPage(
           st: st,
           initial: pickup ? _pickup : (_dropoff ?? _pickup),
-          title: pickup ? _pickupTitle : (_isParcel ? 'موقع تسليم الطرد' : 'موقع الذهاب'),
+          title: pointTitle(_service, pickup),
         ),
       ),
     );
@@ -264,31 +270,25 @@ class _UberRidePageState extends State<UberRidePage> {
 
   Future<void> _editNote() async {
     final ctrl = TextEditingController(text: _note);
-    final v = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('ملاحظة للكابتن', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 10),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              maxLines: 3,
-              maxLength: 300,
-              decoration: const InputDecoration(hintText: 'مثال: أنا عند البوابة الشمالية'),
-            ),
-            FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('حفظ')),
-          ],
-        ),
+    final v = await showUiaSheet<String>(
+      context,
+      builder: (ctx) => SheetBody(
+        title: 'ملاحظة للكابتن',
+        children: [
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            maxLines: 3,
+            maxLength: 300,
+            decoration: const InputDecoration(hintText: 'مثال: أنا عند البوابة الشمالية'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('حفظ')),
+        ],
       ),
     );
-    ctrl.dispose();
+    // بعد انتهاء حركة إغلاق النافذة، فالحقل ما زال معروضًا أثناءها.
+    Future.delayed(const Duration(seconds: 1), ctrl.dispose);
     if (v != null && mounted) setState(() => _note = v);
   }
 
@@ -301,54 +301,53 @@ class _UberRidePageState extends State<UberRidePage> {
   }
 
   Future<void> _submit() async {
-    if (!await ensureSignedIn(context, st)) return;
-    if (!mounted) return;
-    if (_pickup == null || _dropoff == null) {
-      showAppSnack(context, _isParcel ? 'حدد موقع الاستلام وموقع التوصيل بدقة' : 'حدد موقع الالتقاء وموقع الذهاب بدقة',
-          error: true);
-      return;
-    }
-    if (_pickup!.distanceTo(_dropoff!) < 50) {
-      showAppSnack(context, 'الموقعان متطابقان تقريباً. حدد الوجهة بدقة على الخريطة', error: true);
+    if (_busy) return;
+    if (!await ensureSignedIn(context, st) || !mounted) return;
+    final err = checkRoute(_pickup, _dropoff, _service);
+    if (err != null) {
+      showAppSnack(context, err, error: true);
       return;
     }
     if (_isParcel && _parcel == null) {
       await _editParcel();
       if (_parcel == null || !mounted) return;
     }
-    final q = _selected;
     setState(() => _busy = true);
-    try {
-      final vehicle = VehicleType.values.firstWhere((v) => v.name == _vehicle, orElse: () => VehicleType.sedan);
-      final contents = (_parcel?['contents'] ?? '').toString();
-      final req = st.createShippingRequest(
+    late ShippingRequest req;
+    final contents = (_parcel?['contents'] ?? '').toString();
+    final ok = await sendShippingRequest(
+      context,
+      st,
+      () => req = st.createShippingRequest(
         itemTitle: _isParcel
             ? 'طرد: ${contents.length > 60 ? contents.substring(0, 60) : contents}'
-            : 'مشوار ${q?['label'] ?? ''} إلى ${_dropoff!.label}',
-        vehicle: vehicle,
+            : 'مشوار ${_selected?['label'] ?? ''} إلى ${_dropoff!.label}',
+        vehicle: VehicleType.values.firstWhere((v) => v.name == _vehicle, orElse: () => VehicleType.sedan),
         pickup: _pickup,
         dropoff: _dropoff!,
         pickupLabel: _pickup!.fullLabel,
         schedule: _schedule,
         note: _note,
         service: _service,
-        parcel: _parcel,
+        parcel: _isParcel ? _parcel : null,
         push: false,
-      );
-      await st.confirmShippingRequest(req);
-      unawaited(saveRecentDestination(_dropoff!));
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        stateRoute(st, () => TrackShipmentPage(st, requestId: req.id, title: req.itemTitle)),
-      );
-    } on AppValidationException catch (e) {
-      if (mounted) showAppSnack(context, e.message, error: true);
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      ),
+    );
+    if (ok) unawaited(saveRecentDestination(_dropoff!));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) return;
+    Navigator.pushReplacement(context, stateRoute(st, () => TrackShipmentPage(st, requestId: req.id, title: req.itemTitle)));
+  }
+
+  Future<void> _pickSchedule() async {
+    final v = await pickOption<ShippingSchedule>(
+      context,
+      title: 'موعد الطلب',
+      selected: _schedule,
+      options: [for (final s in ShippingSchedule.values) (s, s.label)],
+    );
+    if (v != null && mounted) setState(() => _schedule = v);
   }
 
   // ───────────────────────── الواجهة ─────────────────────────
@@ -365,7 +364,7 @@ class _UberRidePageState extends State<UberRidePage> {
           FlutterMap(
             mapController: _map,
             options: MapOptions(
-              initialCenter: a ?? const LatLng(24.7136, 46.6753),
+              initialCenter: a ?? kDefaultMapCenter,
               initialZoom: 14,
               onMapReady: () {
                 _mapReady = true;
@@ -379,15 +378,15 @@ class _UberRidePageState extends State<UberRidePage> {
                   Polyline(
                     points: route.points,
                     strokeWidth: 6,
-                    color: p.ink.withValues(alpha: 0.88),
+                    color: kMapInk.withValues(alpha: 0.88),
                     borderStrokeWidth: 2,
                     borderColor: Colors.white,
                     pattern: route.real ? const StrokePattern.solid() : StrokePattern.dashed(segments: const [12, 8]),
                   ),
                 ]),
               MarkerLayer(markers: [
-                if (a != null) Marker(point: a, width: 26, height: 26, child: const _Dot(square: false)),
-                if (b != null) Marker(point: b, width: 26, height: 26, child: const _Dot(square: true)),
+                if (a != null) Marker(point: a, width: 28, height: 28, child: const RouteDot(end: false, onMap: true)),
+                if (b != null) Marker(point: b, width: 28, height: 28, child: const RouteDot(end: true, onMap: true)),
               ]),
               const AppMapAttribution(),
             ],
@@ -399,12 +398,7 @@ class _UberRidePageState extends State<UberRidePage> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Material(
-                    color: p.card,
-                    shape: const CircleBorder(),
-                    elevation: 4,
-                    child: IconButton(onPressed: () => Navigator.maybePop(context), icon: Icon(Icons.arrow_forward_rounded, color: p.ink)),
-                  ),
+                  MapButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context), icon: Icons.arrow_back_rounded),
                   const SizedBox(width: 8),
                   Expanded(child: _whereCard(p)),
                 ],
@@ -414,19 +408,14 @@ class _UberRidePageState extends State<UberRidePage> {
           ValueListenableBuilder<double>(
             valueListenable: _sheetExtent,
             builder: (context, extent, child) => PositionedDirectional(
-              end: 14,
+              end: 12,
               bottom: MediaQuery.of(context).size.height * extent + 10,
               child: child!,
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               MapLayerToggle(st: st),
               const SizedBox(height: 8),
-              FloatingActionButton.small(
-                heroTag: 'ride-me',
-                backgroundColor: p.card,
-                onPressed: () => _locateMe(),
-                child: Icon(Icons.my_location_rounded, color: p.primary),
-              ),
+              MapButton(tooltip: 'موقعي الحالي', onPressed: _locateMe, icon: Icons.my_location_rounded, color: p.primary),
             ]),
           ),
           // لوح سفلي صغير يترك الخريطة ظاهرة، ويُسحب للأعلى عند الحاجة.
@@ -436,38 +425,19 @@ class _UberRidePageState extends State<UberRidePage> {
               return false;
             },
             child: DraggableScrollableSheet(
-            controller: _sheet,
-            initialChildSize: 0.34,
-            minChildSize: 0.14,
-            maxChildSize: 0.85,
-            snap: true,
-            builder: (context, scroll) => DecoratedBox(
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-                boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, -4))],
-              ),
-              child: ListView(
-                controller: scroll,
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.of(context).padding.bottom),
+              controller: _sheet,
+              initialChildSize: 0.34,
+              minChildSize: 0.14,
+              maxChildSize: 0.85,
+              snap: true,
+              builder: (context, scroll) => MapPanel(
+                scroll: scroll,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 5,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(color: p.border, borderRadius: BorderRadius.circular(3)),
-                    ),
-                  ),
-                  if (st.enableRides && st.enableParcels) ...[
-                    _serviceTabs(p),
-                    const SizedBox(height: 12),
-                  ],
+                  if (st.enableRides && st.enableParcels) ...[_serviceTabs(p), const SizedBox(height: 16)],
                   if (_dropoff == null) ..._destinationPrompt(p) else ..._options(p),
                 ],
               ),
             ),
-          ),
           ),
         ],
       ),
@@ -480,22 +450,25 @@ class _UberRidePageState extends State<UberRidePage> {
       return InkWell(
         onTap: () => _pick(pickup),
         borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          // سطر واحد مضغوط لكل نقطة: لا يغطي الخريطة.
-          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
-              _Dot(square: !pickup, size: 9),
+              RouteDot(end: !pickup, size: 12),
               const SizedBox(width: 8),
-              Text(pickup ? (_isParcel ? 'الاستلام' : 'الالتقاء') : (_isParcel ? 'التسليم' : 'الوجهة'),
-                  style: TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w800)),
-              const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  g?.fullLabel ?? (pickup ? 'جاري تحديد موقعك...' : _dropoffTitle),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: g == null ? p.muted : p.ink),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(pointTitle(_service, pickup), style: context.txTiny),
+                    Text(
+                      g?.fullLabel ?? (pickup ? 'حدد موقعك على الخريطة' : 'إلى أين؟'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.txStrong.copyWith(color: g == null ? p.muted : null),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -508,9 +481,9 @@ class _UberRidePageState extends State<UberRidePage> {
       color: p.card,
       elevation: 4,
       shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 2, 0, 2),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 0, 4),
         child: Row(
           children: [
             Expanded(
@@ -518,15 +491,13 @@ class _UberRidePageState extends State<UberRidePage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   row(true),
-                  Divider(height: 1, indent: 18, color: p.border),
+                  Divider(height: 8, color: p.border),
                   row(false),
                 ],
               ),
             ),
             IconButton(
-              tooltip: 'تبديل',
-              visualDensity: VisualDensity.compact,
-              iconSize: 20,
+              tooltip: 'تبديل الانطلاق والوجهة',
               onPressed: _pickup != null && _dropoff != null ? _swap : null,
               icon: const Icon(Icons.swap_vert_rounded),
             ),
@@ -551,17 +522,18 @@ class _UberRidePageState extends State<UberRidePage> {
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
             decoration: BoxDecoration(
-              color: on ? p.ink : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
+              color: on ? p.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 18, color: on ? p.card : p.muted),
-                const SizedBox(width: 6),
-                Text(label, style: TextStyle(fontWeight: FontWeight.w900, color: on ? p.card : p.muted)),
+                Icon(icon, size: 20, color: on ? Colors.white : p.muted),
+                const SizedBox(width: 8),
+                Flexible(child: Text(label, textAlign: TextAlign.center, style: context.txStrong.copyWith(color: on ? Colors.white : p.muted))),
               ],
             ),
           ),
@@ -573,297 +545,92 @@ class _UberRidePageState extends State<UberRidePage> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: p.border.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(16)),
       child: Row(children: [
-        tab('ride', 'مشوار', Icons.local_taxi_rounded),
-        tab('parcel', 'توصيل طرد', Icons.inventory_2_rounded),
+        tab('ride', serviceLabel('ride'), serviceIcon('ride')),
+        tab('parcel', serviceLabel('parcel'), serviceIcon('parcel')),
       ]),
     );
   }
 
   List<Widget> _destinationPrompt(HarajPalette p) => [
-        Text(_isParcel ? 'إلى أين نوصل الطرد؟' : st.tx('ride.whereTo', 'إلى أين تريد الذهاب؟'),
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: p.ink)),
-        const SizedBox(height: 10),
-        InkWell(
-          onTap: () => _pick(false),
-          borderRadius: BorderRadius.circular(16),
-          child: Ink(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(color: p.border.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(16)),
-            child: Row(
-              children: [
-                Icon(Icons.search_rounded, color: p.ink),
-                const SizedBox(width: 10),
-                Expanded(
-                    child: Text('حدد الوجهة على الخريطة أو من القوائم',
-                        style: TextStyle(fontWeight: FontWeight.w800, color: p.muted))),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(20)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.schedule_rounded, size: 16, color: p.ink),
-                    const SizedBox(width: 4),
-                    Text(_schedule.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.ink)),
-                  ]),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
+        Text(_isParcel ? 'إلى أين نوصل الطرد؟' : st.tx('ride.whereTo', 'إلى أين تريد الذهاب؟'), style: context.txTitle),
+        const SizedBox(height: 12),
+        BusyButton(onPressed: () => _pick(false), icon: Icons.search_rounded, label: 'حدد الوجهة على الخريطة أو من القوائم'),
         if (_recent.isNotEmpty) ...[
-          Text('وجهات سابقة', style: TextStyle(fontWeight: FontWeight.w800, color: p.muted, fontSize: 12.5)),
+          const SectionTitle('وجهات سابقة'),
           for (final g in _recent)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(backgroundColor: p.border.withValues(alpha: 0.6), child: Icon(Icons.history_rounded, color: p.ink)),
-              title: Text(g.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text(g.fullLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12)),
+              leading: CircleAvatar(
+                  backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(Icons.history_rounded, color: p.primary)),
+              title: Text(g.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+              subtitle: g.fullLabel == g.label ? null : Text(g.fullLabel, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txSub),
               onTap: () => _useRecent(g),
             ),
-        ] else
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(Icons.map_rounded, color: p.primary)),
-            title: const Text('اختر من الخريطة', style: TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text('حرّك الخريطة وضع الدبوس على الوجهة بدقة', style: TextStyle(color: p.muted, fontSize: 12)),
-            onTap: () => _pick(false),
-          ),
+        ],
       ];
 
   List<Widget> _options(HarajPalette p) {
     final sel = _selected;
     final route = _route;
+    final parcel = _parcel;
     return [
       Row(
         children: [
-          Expanded(
-            child: Text(_isParcel ? 'اختر سيارة التوصيل' : 'اختر رحلتك',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
-          ),
-          if (_routing || _quoting) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-          if (route != null && !_routing)
-            Text('${route.km.toStringAsFixed(1)} كم • ${route.minutes} د',
-                style: TextStyle(color: p.muted, fontWeight: FontWeight.w800, fontSize: 12.5)),
-        ],
-      ),
-      const SizedBox(height: 8),
-      if (_quotes.isEmpty && !_quoting)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          child: Column(children: [
-            Text('تعذّر تحميل الأسعار', style: TextStyle(color: p.muted)),
-            TextButton.icon(onPressed: _requote, icon: const Icon(Icons.refresh_rounded), label: const Text('إعادة المحاولة')),
-          ]),
-        ),
-      for (final q in _quotes) _optionTile(p, q, route),
-      const SizedBox(height: 6),
-      if (_isParcel)
-        Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            leading: Icon(_parcel == null ? Icons.add_box_outlined : Icons.check_box_rounded,
-                color: _parcel == null ? p.gold : p.success),
-            title: Text(_parcel == null ? 'أضف تفاصيل الطرد (إجباري)' : 'تفاصيل الطرد',
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text(
-              _parcel == null
-                  ? 'الصور، المحتوى، المستلم، والإقرار'
-                  : '${_parcel!['contents']} • المستلم ${_parcel!['recipientName']}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: _editParcel,
-          ),
-        ),
-      Row(
-        children: [
-          _pill(p, Icons.payments_rounded, 'كاش', null, color: p.success),
-          const SizedBox(width: 6),
-          _pill(p, Icons.schedule_rounded, _schedule.label, () async {
-            final v = await showModalBottomSheet<ShippingSchedule>(
-              context: context,
-              showDragHandle: true,
-              builder: (ctx) => SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  for (final s in ShippingSchedule.values)
-                    ListTile(
-                      leading: Icon(s == _schedule ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded),
-                      title: Text(s.label),
-                      onTap: () => Navigator.pop(ctx, s),
-                    ),
-                ]),
-              ),
-            );
-            if (v != null && mounted) setState(() => _schedule = v);
-          }),
-          const SizedBox(width: 6),
-          Expanded(child: _pill(p, Icons.sticky_note_2_outlined, _note.isEmpty ? 'ملاحظة للكابتن' : _note, _editNote, expand: true)),
+          Expanded(child: Text(_isParcel ? 'اختر سيارة التوصيل' : 'اختر رحلتك', style: context.txTitle)),
+          if (_routing || _quoting)
+            const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          else if (route != null)
+            TagChip('${route.km.toStringAsFixed(1)} كم • ${route.minutes} د', icon: Icons.route_rounded),
         ],
       ),
       const SizedBox(height: 12),
-      SizedBox(
-        height: 56,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: p.ink,
-            foregroundColor: p.card,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      if (_quoteError != null && !_quoting)
+        InfoNote(Icons.cloud_off_rounded, _quoteError!,
+            color: p.danger, trailing: TextButton(onPressed: _requote, child: const Text('إعادة المحاولة')))
+      else if (_quotes.isEmpty && !_quoting)
+        const InfoNote(Icons.no_crash_outlined, 'لا توجد سيارات متاحة لهذه الخدمة حالياً.'),
+      for (final q in _quotes)
+        VehicleOfferTile(quote: q, selected: q['vehicle'] == _vehicle, onTap: () => setState(() => _vehicle = '${q['vehicle']}')),
+      if (_isParcel)
+        Card(
+          child: ListTile(
+            leading: Icon(parcel == null ? Icons.add_box_outlined : Icons.check_box_rounded, color: parcel == null ? p.gold : p.success),
+            title: Text(parcel == null ? 'أضف تفاصيل الطرد (إجباري)' : 'تفاصيل الطرد', style: context.txStrong),
+            subtitle: RawText(
+              parcel == null
+                  ? uiText('الصور، المحتوى، المستلم، والإقرار')!
+                  : '${parcel['contents']} • المستلم ${parcel['recipientName']}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.txSub,
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _editParcel,
           ),
-          onPressed: _busy || sel == null ? null : _submit,
-          child: _busy
-              ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: p.card))
-              : FittedBox(
-                  child: Text(
-                    sel == null
-                        ? 'اختر سيارة'
-                        : 'اطلب ${sel['label']} • ${formatSar((sel['price'] as num).toDouble())}',
-                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
-                  ),
-                ),
         ),
+      const SizedBox(height: 4),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          ActionChip(avatar: const Icon(Icons.schedule_rounded, size: 16), label: Text(_schedule.label), onPressed: _pickSchedule),
+          ActionChip(
+            avatar: const Icon(Icons.sticky_note_2_outlined, size: 16),
+            label: RawText(_note.isEmpty ? uiText('ملاحظة للكابتن')! : _note, overflow: TextOverflow.ellipsis),
+            onPressed: _editNote,
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      BusyButton(
+        onPressed: sel == null || _quoting ? null : _submit,
+        busy: _busy,
+        label: sel == null ? 'اختر سيارة' : 'اطلب ${sel['label']} • ${formatSar((sel['price'] as num? ?? 0).toDouble())}',
       ),
       const SizedBox(height: 8),
       Text('السعر تقديري بالكيلو ويُدفع كاش للكابتن • قد يعدّله الكابتن ضمن حد معقول بموافقتك',
-          textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 11.5)),
+          textAlign: TextAlign.center, style: context.txSub),
     ];
-  }
-
-  Widget _optionTile(HarajPalette p, Map<String, dynamic> q, RoutePath? route) {
-    final id = q['vehicle'].toString();
-    final on = id == _vehicle;
-    final online = (q['driversOnline'] as num?)?.toInt() ?? 0;
-    // وقت وصول الكابتن تقديري حسب عدد المتصلين، ووقت الوصول للوجهة من المسار.
-    final pickupMin = online == 0 ? null : (online > 5 ? 3 : online > 2 ? 5 : 8);
-    final arrive = route == null ? null : DateTime.now().add(Duration(minutes: (pickupMin ?? 8) + route.minutes));
-    String hhmm(DateTime t) {
-      final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-      return '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'ص' : 'م'}';
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => setState(() => _vehicle = id),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: on ? p.ink.withValues(alpha: 0.05) : p.card,
-            border: Border.all(color: on ? p.ink : p.border, width: on ? 2 : 1),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 58,
-                height: 46,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  gradient: LinearGradient(colors: [p.primaryLight.withValues(alpha: 0.25), p.primary.withValues(alpha: 0.12)]),
-                ),
-                child: Icon(vehicleIcon(id), size: 30, color: p.ink),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Flexible(
-                        child: Text('${q['label']}',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
-                      ),
-                      if (id == 'family') ...[
-                        const SizedBox(width: 6),
-                        Icon(Icons.person_rounded, size: 14, color: p.muted),
-                        Text('7', style: TextStyle(color: p.muted, fontSize: 12, fontWeight: FontWeight.w800)),
-                      ] else if (id == 'sedan' || id == 'comfort') ...[
-                        const SizedBox(width: 6),
-                        Icon(Icons.person_rounded, size: 14, color: p.muted),
-                        Text('4', style: TextStyle(color: p.muted, fontSize: 12, fontWeight: FontWeight.w800)),
-                      ],
-                    ]),
-                    Text(
-                      [
-                        if (arrive != null) 'الوصول ${hhmm(arrive)}',
-                        pickupMin == null ? 'لا يوجد كباتن متصلون الآن' : 'كابتن على بعد $pickupMin د',
-                      ].join(' • '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: pickupMin == null ? p.gold : p.muted, fontSize: 12),
-                    ),
-                    if (on && (q['hint'] ?? '').toString().isNotEmpty)
-                      Text('${q['hint']}', style: TextStyle(color: p.muted, fontSize: 11.5)),
-                  ],
-                ),
-              ),
-              Text(formatSar(((q['price'] as num?) ?? 0).toDouble()),
-                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _pill(HarajPalette p, IconData icon, String text, VoidCallback? onTap, {Color? color, bool expand = false}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(color: p.border.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20)),
-        child: Row(
-          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: color ?? p.ink),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: color ?? p.ink)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// علامة الانطلاق (دائرة) والوجهة (مربع) مثل أوبر.
-class _Dot extends StatelessWidget {
-  final bool square;
-  final double size;
-  const _Dot({required this.square, this.size = 22});
-
-  @override
-  Widget build(BuildContext context) {
-    final inner = size * 0.36;
-    return Center(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: Colors.black,
-          shape: square ? BoxShape.rectangle : BoxShape.circle,
-          borderRadius: square ? BorderRadius.circular(size * 0.18) : null,
-          boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 6)],
-        ),
-        alignment: Alignment.center,
-        child: Container(
-          width: inner,
-          height: inner,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: square ? BoxShape.rectangle : BoxShape.circle,
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -950,33 +717,15 @@ class _ParcelDetailsPageState extends State<ParcelDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     return Scaffold(
       appBar: AppBar(title: const Text('تفاصيل الطرد')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              color: p.primary.withValues(alpha: 0.06),
-              border: Border.all(color: p.primary.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.verified_user_rounded, color: p.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'بعد الطلب يظهر لك كودان: كود الاستلام تعطيه للكابتن عند استلامه الطرد منك، '
-                    'وكود التسليم ترسله للمستلم ليعطيه للكابتن بعد أن يتأكد من الطرد. الكابتن يصوّر الطرد قبل التوصيل وبعده.',
-                    style: TextStyle(color: p.ink, fontSize: 12.5, height: 1.45),
-                  ),
-                ),
-              ],
-            ),
+          const InfoNote(
+            Icons.verified_user_rounded,
+            'بعد الطلب يظهر لك كودان: كود الاستلام تعطيه للكابتن عند استلامه الطرد منك، '
+            'وكود التسليم ترسله للمستلم ليعطيه للكابتن بعد أن يتأكد من الطرد. الكابتن يصوّر الطرد قبل التوصيل وبعده.',
           ),
           const SizedBox(height: 12),
           if (_photos.isNotEmpty) ...[
@@ -991,7 +740,8 @@ class _ParcelDetailsPageState extends State<ParcelDetailsPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _contents,
-            maxLines: 2,
+            minLines: 2,
+            maxLines: 5,
             maxLength: 300,
             decoration: const InputDecoration(
               labelText: 'ماذا يوجد داخل الطرد؟ (إفصاح إجباري)',
@@ -999,19 +749,9 @@ class _ParcelDetailsPageState extends State<ParcelDetailsPage> {
               prefixIcon: Icon(Icons.fact_check_outlined),
             ),
           ),
-          Text('نوع المحتوى', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final e in _categories.entries)
-              ChoiceChip(label: Text(e.value), selected: _category == e.key, onSelected: (_) => setState(() => _category = e.key)),
-          ]),
-          const SizedBox(height: 10),
-          Text('حجم الطرد', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final e in _sizes.entries)
-              ChoiceChip(label: Text(e.value), selected: _size == e.key, onSelected: (_) => setState(() => _size = e.key)),
-          ]),
+          ChoiceWrap(label: 'نوع المحتوى', options: _categories, value: _category, onChanged: (v) => setState(() => _category = v)),
+          const SizedBox(height: 12),
+          ChoiceWrap(label: 'حجم الطرد', options: _sizes, value: _size, onChanged: (v) => setState(() => _size = v)),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _fragile,
@@ -1025,12 +765,12 @@ class _ParcelDetailsPageState extends State<ParcelDetailsPage> {
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(labelText: 'القيمة التقريبية بالريال (اختياري)', prefixIcon: Icon(Icons.payments_outlined)),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(
             controller: _name,
             decoration: const InputDecoration(labelText: 'اسم المستلم', prefixIcon: Icon(Icons.person_outline_rounded)),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
@@ -1044,12 +784,7 @@ class _ParcelDetailsPageState extends State<ParcelDetailsPage> {
             title: const Text('أقرّ بأن المحتوى المذكور صحيح، وأن الطرد لا يحتوي على ممنوعات أو مواد خطرة'),
           ),
           const SizedBox(height: 8),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            onPressed: _save,
-            icon: const Icon(Icons.check_rounded),
-            label: const Text('حفظ تفاصيل الطرد'),
-          ),
+          BusyButton(onPressed: _save, icon: Icons.check_rounded, label: 'حفظ تفاصيل الطرد'),
         ],
       ),
     );

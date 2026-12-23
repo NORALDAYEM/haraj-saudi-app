@@ -1,6 +1,7 @@
 'use strict';
 // صفحات ويب عامة لروابط المشاركة ورموز QR: /u/:id للملف الشخصي و/l/:id للإعلان.
 // تعرض معاينة (تظهر في واتساب وتويتر) وزر تحميل التطبيق، وماسح التطبيق يفتحها مباشرة.
+const { own } = require('./safe');
 const { str } = require('./admin');
 
 const esc = (v) =>
@@ -68,7 +69,7 @@ function registerSharePages(app, { store }) {
   });
 
   app.get('/l/:id', (req, res) => {
-    const l = (store.listings || {})[str(req.params.id, 64)];
+    const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted' || l.status === 'hidden') return missing(res);
     const seller = (store.users || {})[l.userId];
     if (seller && seller.banned) return missing(res);

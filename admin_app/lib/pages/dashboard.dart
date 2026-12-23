@@ -1,11 +1,28 @@
 import 'package:flutter/material.dart';
 
+import '../nav.dart';
+import '../sections.dart' show adminTree;
 import '../session.dart';
 import '../ui.dart';
 
 class DashboardPage extends StatelessWidget {
   final AdminSession session;
   const DashboardPage({super.key, required this.session});
+
+  /// يفتح صفحة القسم فوق اللوحة. null إن لم يملك المشرف صلاحيتها، فتبقى البطاقة للعرض.
+  VoidCallback? _open(BuildContext context, String id) {
+    for (final root in adminTree) {
+      for (final path in root.leaves(session)) {
+        if (path.last.id != id) continue;
+        final node = path.last;
+        return () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => Theme(data: Theme.of(context), child: Scaffold(appBar: AppBar(title: Text(node.title)), body: NodeView(node: node, session: session)))),
+            );
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,25 +39,25 @@ class DashboardPage extends StatelessWidget {
         final audit = asMapList(d['recentAudit']);
         final market = asMap(d['market']);
         // تنبيهات تقنية للمشرفين فقط (لا تظهر للمستخدمين أبداً).
-        final alerts = <(IconData, Color, String, String)>[
+        final alerts = <(IconData, Color, String, String, String)>[
           if (sys['smsProvider'] == 'none')
             (Icons.sms_failed_rounded, AdminColors.danger, 'رسائل التحقق غير مفعّلة',
-                'لا يستطيع المستخدمون الدخول برقم الجوال. أضف مفتاح textbee من الإعدادات.'),
+                'لا يستطيع المستخدمون الدخول برقم الجوال. أضف مفتاح textbee من «المفاتيح والربط».', 'keys'),
           if (sys['smsProvider'] == 'dev')
             (Icons.bug_report_rounded, AdminColors.gold, 'رسائل التحقق في وضع التجربة',
-                'الرمز يظهر داخل التطبيق بدون SMS — غير آمن للمستخدمين الحقيقيين.'),
+                'الرمز يظهر داخل التطبيق بدون SMS — غير آمن للمستخدمين الحقيقيين.', 'keys'),
           if (sys['storage'] == 'file')
             (Icons.storage_rounded, AdminColors.danger, 'التخزين مؤقت',
-                'البيانات تُحفظ في ملف وقد تُمسح عند إعادة التشغيل. اربط قاعدة بيانات.'),
+                'البيانات تُحفظ في ملف وقد تُمسح عند إعادة التشغيل. اربط قاعدة بيانات.', ''),
           if (sys['paypalConfigured'] != true)
             (Icons.payments_outlined, AdminColors.gold, 'الدفع عبر PayPal غير مضبوط',
-                'شحن العملات معطّل للمستخدمين حتى تُضاف مفاتيح PayPal على السيرفر.'),
+                'شحن العملات معطّل للمستخدمين حتى تُضاف مفاتيح PayPal.', 'keys'),
           if ((market['kycPending'] as num? ?? 0) > 0)
             (Icons.verified_user_outlined, AdminColors.info, 'طلبات توثيق بانتظارك',
-                '${fmtNum(market['kycPending'])} طلب توثيق هوية بحاجة لمراجعة.'),
+                '${fmtNum(market['kycPending'])} طلب توثيق هوية بحاجة لمراجعة.', 'kyc'),
         ];
         final width = MediaQuery.of(context).size.width;
-        final cols = width > 1100 ? 6 : (width > 700 ? 4 : 3);
+        final cols = width > 1100 ? 6 : (width > 700 ? 4 : (width < 380 ? 2 : 3));
 
         Widget grid(List<Widget> tiles) => GridView(
               shrinkWrap: true,
@@ -49,7 +66,7 @@ class DashboardPage extends StatelessWidget {
                 crossAxisCount: cols,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                mainAxisExtent: 82,
+                mainAxisExtent: MediaQuery.textScalerOf(context).scale(82),
               ),
               children: tiles,
             );
@@ -60,10 +77,11 @@ class DashboardPage extends StatelessWidget {
             if (cfg['maintenanceMode'] == true)
               Card(
                 color: AdminColors.gold.withValues(alpha: 0.15),
-                child: const ListTile(
-                  leading: Icon(Icons.construction_rounded, color: AdminColors.gold),
-                  title: Text('التطبيق في وضع الصيانة الآن'),
-                  subtitle: Text('المستخدمون لا يستطيعون التصفح حتى تُلغيه من الإعدادات.'),
+                child: ListTile(
+                  onTap: _open(context, 'features') ?? _open(context, 'controlCenter'),
+                  leading: const Icon(Icons.construction_rounded, color: AdminColors.gold),
+                  title: const Text('التطبيق في وضع الصيانة الآن'),
+                  subtitle: const Text('المستخدمون لا يستطيعون التصفح حتى تُلغيه من الإعدادات.'),
                 ),
               ),
             if (alerts.isNotEmpty) ...[
@@ -72,6 +90,8 @@ class DashboardPage extends StatelessWidget {
                 Card(
                   color: a.$2.withValues(alpha: 0.10),
                   child: ListTile(
+                    onTap: _open(context, a.$5),
+                    trailing: _open(context, a.$5) == null ? null : const Icon(Icons.chevron_right_rounded, color: AdminColors.muted),
                     leading: Icon(a.$1, color: a.$2),
                     title: Text(a.$3, style: const TextStyle(fontWeight: FontWeight.w800)),
                     subtitle: Text(a.$4),
@@ -82,21 +102,25 @@ class DashboardPage extends StatelessWidget {
             grid([
               StatTile(
                   label: 'إعلانات نشطة',
+                  onTap: _open(context, 'listings'),
                   value: fmtNum(market['activeListings']),
                   hint: '+${fmtNum(market['newListings7d'])} خلال 7 أيام',
                   icon: Icons.storefront_rounded),
               StatTile(
                   label: 'مزادات جارية',
+                  onTap: _open(context, 'listings'),
                   value: fmtNum(market['openAuctions']),
                   icon: Icons.gavel_rounded,
                   color: AdminColors.gold),
               StatTile(
                   label: 'محادثات',
+                  onTap: _open(context, 'chats'),
                   value: fmtNum(market['chats']),
                   icon: Icons.forum_rounded,
                   color: AdminColors.info),
               StatTile(
                   label: 'إعلانات مخفية',
+                  onTap: _open(context, 'listings'),
                   value: fmtNum(market['hiddenListings']),
                   icon: Icons.visibility_off_rounded,
                   color: AdminColors.danger),
@@ -105,15 +129,18 @@ class DashboardPage extends StatelessWidget {
             grid([
               StatTile(
                   label: 'إجمالي المستخدمين',
+                  onTap: _open(context, 'users'),
                   value: fmtNum(users['total']),
                   icon: Icons.groups_rounded),
               StatTile(
                   label: 'جدد آخر 7 أيام',
+                  onTap: _open(context, 'users'),
                   value: fmtNum(users['newLast7Days']),
                   icon: Icons.person_add_alt_1_rounded,
                   color: AdminColors.info),
               StatTile(
                   label: 'محظورون',
+                  onTap: _open(context, 'users'),
                   value: fmtNum(users['banned']),
                   icon: Icons.block_rounded,
                   color: AdminColors.danger),
@@ -123,20 +150,24 @@ class DashboardPage extends StatelessWidget {
               grid([
                 StatTile(
                     label: 'الإيرادات (ر.س)',
+                  onTap: _open(context, 'payments'),
                     value: fmtNum(((payments['revenueUsd'] as num?) ?? 0) * 3.75),
                     icon: Icons.payments_rounded,
                     color: AdminColors.gold),
                 StatTile(
                     label: 'عمليات مكتملة',
+                  onTap: _open(context, 'payments'),
                     value: fmtNum(payments['completed']),
                     icon: Icons.check_circle_rounded),
                 StatTile(
                     label: 'عملات مُباعة',
+                  onTap: _open(context, 'payments'),
                     value: fmtNum(payments['coinsSold']),
                     icon: Icons.monetization_on_rounded,
                     color: AdminColors.gold),
                 StatTile(
                     label: 'مستردة أو ملغاة',
+                  onTap: _open(context, 'payments'),
                     value: fmtNum(payments['refundedOrReversed']),
                     icon: Icons.undo_rounded,
                     color: AdminColors.danger),
@@ -146,22 +177,26 @@ class DashboardPage extends StatelessWidget {
             grid([
               StatTile(
                   label: 'طلبات شراء مفتوحة',
+                  onTap: _open(context, 'requests'),
                   value: fmtNum(req['purchaseOpen']),
                   hint: 'من ${fmtNum(req['purchaseTotal'])}',
                   icon: Icons.shopping_bag_rounded,
                   color: AdminColors.info),
               StatTile(
                   label: 'طلبات شحن نشطة',
+                  onTap: _open(context, 'requests'),
                   value: fmtNum(req['shippingOpen']),
                   hint: 'من ${fmtNum(req['shippingTotal'])}',
                   icon: Icons.local_shipping_rounded),
               StatTile(
                   label: 'عملات ممنوحة',
+                  onTap: _open(context, 'payments'),
                   value: fmtNum(coins['adminGranted']),
                   icon: Icons.card_giftcard_rounded,
                   color: AdminColors.gold),
               StatTile(
                   label: 'عملات مخصومة',
+                  onTap: _open(context, 'payments'),
                   value: fmtNum(coins['adminDeducted']),
                   icon: Icons.remove_circle_outline_rounded,
                   color: AdminColors.danger),
@@ -220,7 +255,7 @@ class DashboardPage extends StatelessWidget {
         leading: Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
             color: ok ? AdminColors.primary : AdminColors.gold),
         title: Text(label),
-        trailing: Text(value, style: const TextStyle(color: AdminColors.muted)),
+        subtitle: Text(value, style: const TextStyle(color: AdminColors.muted)),
       );
 }
 

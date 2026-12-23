@@ -5,17 +5,26 @@ import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/connection.dart';
 import 'pages/commerce.dart';
+import 'control_kit.dart' show kControlPermissions;
 import 'pages/control.dart';
+import 'pages/control_backup.dart';
+import 'pages/control_center.dart';
+import 'pages/control_content.dart';
+import 'pages/control_history.dart';
+import 'pages/control_schedule.dart';
 import 'pages/dashboard.dart';
 import 'pages/experience.dart';
 import 'pages/ids.dart';
 import 'pages/market.dart';
 import 'pages/notifications.dart';
 import 'pages/ops.dart';
+import 'pages/payment_reviews.dart';
 import 'pages/payments.dart';
 import 'pages/popups.dart';
+import 'pages/prices.dart';
 import 'pages/requests.dart';
 import 'pages/rides.dart';
+import 'pages/roles.dart';
 import 'pages/settings.dart';
 import 'pages/storage.dart';
 import 'pages/studio.dart';
@@ -24,9 +33,9 @@ import 'pages/versions.dart';
 import 'session.dart';
 
 /// شجرة تطبيق الإدارة: أقسام رئيسية (القائمة الجانبية) ← فرعية (شريط أعلى الصفحة) ← تحت الفرعية...
-/// كل صفحة لها صلاحية واحدة خاصة بها، ولا تتكرر صلاحية في قسمين.
+/// صلاحية كل صفحة تطابق ما يقبله مسارها في السيرفر؛ والمسارات التي تقبل أكثر من صلاحية تستخدم anyOf.
 final List<AdminNode> adminTree = [
-  const AdminNode('overview', 'نظرة عامة', Icons.insights_rounded, color: Color(0xFF10B981), children: [
+  const AdminNode('overview', 'الرئيسية', Icons.insights_rounded, color: Color(0xFF10B981), children: [
     AdminNode('dashboard', 'لوحة الإحصائيات', Icons.space_dashboard_rounded, permission: 'dashboard.view', page: _dashboard),
     AdminNode('stats', 'التثبيت والمتصلون', Icons.query_stats_rounded, permission: 'stats.view', page: _stats),
   ]),
@@ -35,17 +44,18 @@ final List<AdminNode> adminTree = [
     AdminNode('names', 'طلبات تغيير الأسماء', Icons.badge_rounded, permission: 'users.names', page: _names),
     AdminNode('kyc', 'توثيق الهوية', Icons.verified_user_rounded, permission: 'kyc.review', page: _kyc),
     AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, permission: 'partners.manage', page: _partners),
-    AdminNode('badges', 'الشارات والمستويات', Icons.military_tech_rounded, permission: 'badges.manage', page: _badges),
+    AdminNode('badges', 'الشارات والمستويات', Icons.military_tech_rounded, anyOf: ['badges.manage', 'badges.grant'], page: _badges),
   ]),
-  const AdminNode('market', 'السوق والإعلانات', Icons.storefront_rounded, color: Color(0xFFF59E0B), children: [
-    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, permission: 'listings.manage', page: _listings),
+  const AdminNode('market', 'السوق', Icons.storefront_rounded, color: Color(0xFFF59E0B), hint: 'السوق والإعلانات', children: [
+    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.feature', 'listings.edit'], page: _listings),
     AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, permission: 'comments.moderate', page: _comments),
-    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, permission: 'jobs.manage', page: _jobs),
+    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'cvs.view'], page: _jobs),
+    AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'content.edit', page: _categories),
   ]),
-  const AdminNode('rides', 'المشاوير والطلبات', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), children: [
+  const AdminNode('rides', 'النقل والمشاوير', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), hint: 'المشاوير والطلبات التوصيل', children: [
     AdminNode('requests', 'الطلبات والشحن', Icons.local_shipping_rounded, permission: 'requests.view', page: _requests),
-    AdminNode('trips', 'المشاوير والعمولات', Icons.route_rounded, permission: 'requests.manage', page: _rides),
     AdminNode('live', 'المواقع المباشرة', Icons.my_location_rounded, permission: 'users.location', page: _live),
+    AdminNode('trips', 'أسعار المشاوير والعمولة', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
   ]),
   const AdminNode('support', 'الدعم والمراقبة', Icons.support_agent_rounded, color: Color(0xFF06B6D4), children: [
     AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, permission: 'support.chat', page: _support),
@@ -53,47 +63,64 @@ final List<AdminNode> adminTree = [
     AdminNode('chats', 'مراقبة الدردشات', Icons.forum_rounded, permission: 'chats.monitor', page: _chats),
   ]),
   const AdminNode('money', 'المال والمتاجر', Icons.account_balance_wallet_rounded, color: Color(0xFF22C55E), children: [
-    AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, permission: 'payments.view', page: _payments),
+    AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, anyOf: ['payments.view', 'coins.grant', 'coins.deduct'], page: _payments),
+    // المعرّف يطابق معرّف التنبيه في رد /overview.
+    AdminNode('paymentReviews', 'مدفوعات تحتاج مراجعة', Icons.rule_rounded, permission: 'payments.view', page: _paymentReviews),
+    AdminNode('prices', 'الأسعار والباقات', Icons.price_change_rounded, children: [
+      AdminNode('priceRules', 'الأسعار والرسوم', Icons.sell_rounded, permission: 'pricing.edit', page: _prices),
+      AdminNode('packages', 'باقات الشحن', Icons.toll_rounded, permission: 'pricing.edit', page: _packages),
+    ]),
+    AdminNode('dues', 'مستحقات السائقين', Icons.request_quote_rounded, anyOf: ['dues.settle', 'partners.manage', 'payments.view'], page: _dues),
     AdminNode('cosmetics', 'متجر زينة البروفايل', Icons.auto_awesome_rounded, permission: 'store.manage', page: _cosmetics),
-    AdminNode('ids', 'الأرقام المميزة (ID)', Icons.tag_rounded, permission: 'ids.manage', page: _ids),
+    AdminNode('ids', 'الأرقام المميزة (ID)', Icons.tag_rounded, anyOf: ['ids.manage', 'ids.grant'], page: _ids),
   ]),
-  const AdminNode('notify', 'الإشعارات والرسائل', Icons.notifications_active_rounded, color: Color(0xFFEC4899), children: [
+  const AdminNode('notify', 'التواصل', Icons.notifications_active_rounded, color: Color(0xFFEC4899), hint: 'الإشعارات والرسائل', children: [
     AdminNode('popups', 'الإشعارات المنبثقة', Icons.campaign_rounded, permission: 'popups.manage', page: _popups),
     AdminNode('push', 'إشعارات الجوال', Icons.notification_add_rounded, permission: 'notifications.send', page: _push),
     AdminNode('messages', 'رسائل التطبيق القصيرة', Icons.chat_bubble_outline_rounded, permission: 'messages.edit', page: _messages),
   ]),
   const AdminNode('control', 'التحكم بالتطبيق', Icons.tune_rounded, color: Color(0xFFF97316), children: [
-    AdminNode('features', 'تشغيل وإيقاف الخصائص', Icons.toggle_on_rounded, permission: 'features.toggle', page: _features),
-    AdminNode('settings', 'إعدادات التطبيق', Icons.settings_rounded, permission: 'settings.edit', page: _settings),
+    AdminNode('controlCenter', 'مركز التحكم', Icons.dashboard_customize_rounded, anyOf: kControlPermissions, page: _controlCenter),
+    AdminNode('features', 'تشغيل وإيقاف الخصائص', Icons.toggle_on_rounded, anyOf: ['features.toggle', 'settings.edit', 'app.critical'], page: _features),
+    AdminNode('settings', 'إعدادات التطبيق', Icons.settings_rounded, anyOf: ['settings.edit', 'limits.manage', 'app.critical'], page: _settings),
+    AdminNode('permissions', 'أذونات الجهاز', Icons.admin_panel_settings_outlined, permission: 'appPermissions.manage', page: _appPerms),
+    AdminNode('maps', 'الخرائط والمواقع', Icons.map_rounded, anyOf: ['maps.manage', 'settings.edit'], page: _maps),
+    AdminNode('geo', 'المناطق والمدن والأحياء', Icons.location_city_rounded, permission: 'geo.edit', page: _geo),
+    AdminNode('versions', 'التثبيت والإصدارات', Icons.system_update_rounded, children: [
+      AdminNode('devices', 'الأجهزة والإصدارات', Icons.devices_rounded, anyOf: ['versions.manage', 'stats.view'], page: _versions),
+      AdminNode('release', 'بيانات التحديث', Icons.edit_note_rounded, permission: 'versions.manage', page: _release),
+      AdminNode('build', 'البناء والنشر', Icons.rocket_launch_rounded, permission: 'versions.manage', page: _build),
+    ]),
+    AdminNode('schedule', 'جدولة التغييرات', Icons.schedule_rounded, permission: 'control.schedule', page: _schedule),
+    AdminNode('backup', 'نسخ الإعدادات', Icons.save_alt_rounded, permission: 'control.transfer', page: _backup),
+  ]),
+  const AdminNode('design', 'المظهر والمحتوى', Icons.palette_rounded, color: Color(0xFFA855F7), hint: 'المحتوى والتصميم الألوان الثيم', children: [
+    AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, permission: 'appearance.edit', page: _studio),
+    AdminNode('branding', 'هوية التطبيق (الاسم والأيقونة)', Icons.app_shortcut_rounded, permission: 'branding.manage', page: _branding),
+    AdminNode('content', 'البنرات وبيانات التواصل', Icons.view_carousel_rounded, hint: 'المحتوى والأقسام رقم الدعم واتساب الشروط', permission: 'content.edit', page: _content),
+    AdminNode('textsGroup', 'النصوص', Icons.text_fields_rounded, children: [
+      AdminNode('appTexts', 'نصوص التطبيق', Icons.translate_rounded, permission: 'texts.edit', page: _appTexts),
+      AdminNode('texts', 'النصوص وإظهار العناصر', Icons.toggle_on_rounded, permission: 'texts.edit', page: _texts),
+    ]),
+    AdminNode('layouts', 'ترتيب الشاشات', Icons.reorder_rounded, permission: 'layout.edit', page: _layouts),
+    AdminNode('options', 'قوائم الاختيار', Icons.checklist_rounded, permission: 'options.edit', page: _options),
     AdminNode('ambience', 'الخلفيات الحية', Icons.music_video_rounded, children: [
       AdminNode('music', 'الموسيقى', Icons.music_note_rounded, permission: 'ambience.manage', page: _music),
       AdminNode('video', 'الفيديو', Icons.movie_rounded, permission: 'ambience.manage', page: _video),
       AdminNode('effects', 'التأثيرات المتحركة', Icons.auto_awesome_motion_rounded, permission: 'ambience.manage', page: _effects),
     ]),
-    AdminNode('permissions', 'أذونات الجهاز', Icons.admin_panel_settings_outlined, permission: 'appPermissions.manage', page: _appPerms),
-    AdminNode('maps', 'الخرائط والمواقع', Icons.map_rounded, permission: 'maps.manage', page: _maps),
-    AdminNode('branding', 'هوية التطبيق (الاسم والأيقونة)', Icons.app_shortcut_rounded, permission: 'branding.manage', page: _branding),
-    AdminNode('versions', 'التثبيت والإصدارات', Icons.system_update_rounded, children: [
-      AdminNode('devices', 'الأجهزة والإصدارات', Icons.devices_rounded, permission: 'versions.manage', page: _versions),
-      AdminNode('release', 'بيانات التحديث', Icons.edit_note_rounded, permission: 'versions.manage', page: _release),
-      AdminNode('build', 'البناء والنشر', Icons.rocket_launch_rounded, permission: 'versions.manage', page: _build),
-    ]),
   ]),
-  const AdminNode('design', 'المحتوى والتصميم', Icons.palette_rounded, color: Color(0xFFA855F7), children: [
-    AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, permission: 'appearance.edit', page: _studio),
-    AdminNode('content', 'المحتوى والأقسام', Icons.dashboard_customize_rounded, permission: 'content.edit', page: _content),
-    AdminNode('texts', 'النصوص وإظهار العناصر', Icons.text_fields_rounded, permission: 'texts.edit', page: _texts),
-    AdminNode('geo', 'المناطق والمدن والأحياء', Icons.location_city_rounded, permission: 'geo.edit', page: _geo),
-  ]),
-  const AdminNode('storage', 'المخازن', Icons.inventory_2_rounded, color: Color(0xFF14B8A6), children: [
-    AdminNode('library', 'مكتبة التطبيق', Icons.photo_library_rounded, permission: 'storage.view', page: _library),
-    AdminNode('files', 'كل الملفات المرفوعة', Icons.folder_copy_rounded, permission: 'storage.view', page: _files),
-    AdminNode('cloud', 'التخزين السحابي', Icons.cloud_rounded, permission: 'storage.view', page: _cloud),
+  const AdminNode('storage', 'الصور والملفات', Icons.inventory_2_rounded, color: Color(0xFF14B8A6), hint: 'المخازن الوسائط', children: [
+    AdminNode('library', 'مكتبة التطبيق', Icons.photo_library_rounded, anyOf: ['storage.view', 'storage.manage'], page: _library),
+    AdminNode('files', 'كل الملفات المرفوعة', Icons.folder_copy_rounded, anyOf: ['storage.view', 'storage.manage'], page: _files),
+    AdminNode('cloud', 'التخزين السحابي', Icons.cloud_rounded, anyOf: ['storage.view', 'storage.manage'], page: _cloud),
   ]),
   const AdminNode('security', 'الأمان والصلاحيات', Icons.lock_rounded, color: Color(0xFFEF4444), children: [
     AdminNode('admins', 'المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, permission: 'admins.manage', page: _admins),
-    AdminNode('keys', 'المفاتيح والربط', Icons.key_rounded, permission: 'keys.view', page: _keys),
+    AdminNode('roles', 'الأدوار', Icons.badge_rounded, permission: 'admins.manage', page: _roles),
+    AdminNode('keys', 'المفاتيح والربط', Icons.key_rounded, anyOf: ['keys.view', 'keys.manage'], page: _keys),
     AdminNode('audit', 'سجل العمليات', Icons.history_rounded, permission: 'audit.view', page: _audit),
+    AdminNode('history', 'سجل التغييرات', Icons.manage_history_rounded, permission: 'control.history', page: _history),
   ]),
   const AdminNode('me', 'حسابي', Icons.account_circle_rounded, color: Color(0xFF94A3B8), children: [
     AdminNode('account', 'ملفي الشخصي', Icons.person_rounded, page: _account),
@@ -102,6 +129,14 @@ final List<AdminNode> adminTree = [
   ]),
 ];
 
+Widget _controlCenter(AdminSession s) => ControlCenterPage(session: s);
+Widget _schedule(AdminSession s) => ControlSchedulePage(session: s);
+Widget _backup(AdminSession s) => ControlBackupPage(session: s);
+Widget _appTexts(AdminSession s) => AppTextsPage(session: s);
+Widget _layouts(AdminSession s) => LayoutsPage(session: s);
+Widget _options(AdminSession s) => OptionsPage(session: s);
+Widget _history(AdminSession s) => ControlHistoryPage(session: s);
+Widget _roles(AdminSession s) => RolesPage(session: s);
 Widget _dashboard(AdminSession s) => DashboardPage(session: s);
 Widget _server(AdminSession s) => ServerConnectionPage(session: s);
 Widget _stats(AdminSession s) => StatsPage(session: s);
@@ -114,11 +149,16 @@ Widget _listings(AdminSession s) => ListingsPage(session: s);
 Widget _comments(AdminSession s) => CommentsPage(session: s);
 Widget _jobs(AdminSession s) => JobsAdminPage(session: s);
 Widget _requests(AdminSession s) => RequestsPage(session: s);
+Widget _dues(AdminSession s) => DuesPage(session: s);
 Widget _rides(AdminSession s) => RidesPage(session: s);
+Widget _prices(AdminSession s) => PricesPage(session: s);
+Widget _packages(AdminSession s) => PackagesPage(session: s);
+Widget _categories(AdminSession s) => CategoriesPage(session: s);
 Widget _live(AdminSession s) => LiveLocationsPage(session: s);
 Widget _support(AdminSession s) => SupportPage(session: s);
 Widget _reports(AdminSession s) => ReportsPage(session: s);
 Widget _chats(AdminSession s) => ChatMonitorPage(session: s);
+Widget _paymentReviews(AdminSession s) => PaymentReviewsPage(session: s);
 Widget _payments(AdminSession s) => PaymentsPage(session: s);
 Widget _cosmetics(AdminSession s) => CosmeticsPage(session: s);
 Widget _ids(AdminSession s) => IdsAdminPage(session: s);
@@ -156,21 +196,22 @@ class AdminSection {
   final String? permission;
   final Widget Function(AdminSession s) page;
   final String group;
-  const AdminSection(this.title, this.icon, this.permission, this.page, [this.group = '']);
+
+  /// كل الصلاحيات التي تفتح القسم؛ [permission] هي الأولى منها.
+  final List<String> anyOf;
+  const AdminSection(this.title, this.icon, this.permission, this.page, [this.group = '', this.anyOf = const []]);
 }
 
-String? _firstPermission(AdminNode n) {
-  if (n.permission != null) return n.permission;
-  for (final c in n.children) {
-    final p = _firstPermission(c);
-    if (p != null) return p;
-  }
-  return null;
+Set<String> _allPermissions(AdminNode n) => {...n.permissions, for (final c in n.children) ..._allPermissions(c)};
+
+AdminSection _section(AdminNode g, AdminNode n) {
+  final perms = _allPermissions(n).toList();
+  return AdminSection(n.title, n.icon, perms.isEmpty ? null : perms.first, (s) => NodeView(node: n, session: s, depth: 1), g.title, perms);
 }
 
 /// كل الأقسام الفرعية كقائمة (كل قسم يعرض شجرته الداخلية بنفس الشكل).
 final List<AdminSection> adminSections = [
   for (final g in adminTree)
     for (final n in g.children)
-      AdminSection(n.title, n.icon, _firstPermission(n), (s) => NodeView(node: n, session: s, depth: 1), g.title),
+      _section(g, n),
 ];

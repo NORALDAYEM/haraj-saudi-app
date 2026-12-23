@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
 import 'share_qr.dart' show shareListing;
 import 'requests_pages.dart' show ensureSignedIn;
+import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
-import 'user_profile_page.dart';
 
 const commentModes = {
   'all': 'الجميع',
@@ -193,7 +193,7 @@ class ReactionButton extends StatelessWidget {
                 if (t != null) onReact(t == mine ? null : t);
               },
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 8, vertical: compact ? 4 : 9),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 4, vertical: compact ? 12 : 14),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -203,17 +203,15 @@ class ReactionButton extends StatelessWidget {
                   duration: const Duration(milliseconds: 250),
                   transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                   child: r == null
-                      ? Icon(Icons.thumb_up_alt_outlined, key: const ValueKey('none'), size: 19, color: p.muted)
+                      ? Icon(Icons.thumb_up_alt_outlined, key: const ValueKey('none'), size: 20, color: p.muted)
                       : Text(r.$1, key: ValueKey(mine), style: const TextStyle(fontSize: 18)),
                 ),
                 const SizedBox(width: 6),
               ],
-              Text(
-                r?.$2 ?? 'أعجبني',
-                style: TextStyle(
-                  color: r?.$3 ?? p.muted,
-                  fontWeight: FontWeight.w800,
-                  fontSize: compact ? 12 : 13.5,
+              Flexible(
+                child: Text(
+                  r?.$2 ?? 'أعجبني',
+                  style: (compact ? context.txTiny : context.txStrong).copyWith(color: r?.$3 ?? p.muted),
                 ),
               ),
             ],
@@ -259,50 +257,48 @@ class ReactionSummary extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        Text('${state.total}', style: TextStyle(color: p.muted, fontSize: size * 0.68, fontWeight: FontWeight.w700)),
+        Text('${state.total}', style: context.txTiny),
       ],
     );
-    return GestureDetector(
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
       onTap: () => _details(context),
-      child: pill
-          ? Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.14), blurRadius: 4, offset: const Offset(0, 1))],
-              ),
-              child: row,
-            )
-          : row,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40, minWidth: 40),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: pill
+              ? Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: p.card,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: row,
+                )
+              : row,
+        ),
+      ),
     );
   }
 
   void _details(BuildContext context) {
-    final p = context.palette;
     final entries = state.counts.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('التفاعلات (${state.total})', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-              const SizedBox(height: 10),
-              for (final e in entries)
-                ListTile(
-                  dense: true,
-                  leading: Text(kReactions[e.key]?.$1 ?? '👍', style: const TextStyle(fontSize: 24)),
-                  title: Text(kReactions[e.key]?.$2 ?? e.key, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  trailing: Text('${e.value}', style: TextStyle(fontWeight: FontWeight.w900, color: kReactions[e.key]?.$3)),
-                ),
-            ],
-          ),
-        ),
+    showUiaSheet<void>(
+      context,
+      builder: (ctx) => SheetBody(
+        title: 'التفاعلات (${state.total})',
+        children: [
+          for (final e in entries)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Text(kReactions[e.key]?.$1 ?? '👍', style: const TextStyle(fontSize: 24)),
+              title: Text(kReactions[e.key]?.$2 ?? e.key, style: ctx.txStrong),
+              trailing: Text('${e.value}', style: ctx.txStrong.copyWith(color: kReactions[e.key]?.$3)),
+            ),
+        ],
       ),
     );
   }
@@ -427,11 +423,8 @@ class CommentTile extends StatelessWidget {
 
     void openProfile() {
       if (anon) return;
-      Navigator.push(
-        context,
-        stateRoute(st, () => UserProfilePage(st,
-            userId: a['id'].toString(), name: a['name']?.toString() ?? '', avatar: a['avatarUrl']?.toString() ?? '')),
-      );
+      openUserProfile(context, st, a['id'].toString(),
+          name: a['name']?.toString() ?? '', avatar: a['avatarUrl']?.toString() ?? '');
     }
 
     Future<void> run(Future<void> Function() job) async {
@@ -452,9 +445,9 @@ class CommentTile extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(start: 44, bottom: 4),
               child: Row(
                 children: [
-                  Icon(Icons.push_pin_rounded, size: 13, color: p.gold),
+                  Icon(Icons.push_pin_rounded, size: 16, color: p.gold),
                   const SizedBox(width: 4),
-                  Text('مثبّت من البائع', style: TextStyle(fontSize: 11, color: p.muted, fontWeight: FontWeight.w700)),
+                  Expanded(child: Text('مثبّت من البائع', style: context.txTiny)),
                 ],
               ),
             ),
@@ -483,111 +476,91 @@ class CommentTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          margin: EdgeInsets.only(bottom: reaction.total > 0 ? 8 : 0),
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
-                          decoration: BoxDecoration(
-                            color: seller ? p.primary.withValues(alpha: 0.09) : p.inputFill,
-                            borderRadius: BorderRadius.circular(18),
-                            border: pinned ? Border.all(color: p.gold.withValues(alpha: 0.7)) : null,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: seller ? p.primary.withValues(alpha: 0.09) : p.inputFill,
+                        borderRadius: BorderRadius.circular(16),
+                        border: pinned ? Border.all(color: p.gold.withValues(alpha: 0.7)) : null,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // الوسوم تنزل سطراً بدل أن تضغط الاسم.
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               GestureDetector(
                                 onTap: openProfile,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        a['name']?.toString() ?? '',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(fontWeight: FontWeight.w900, color: anon ? p.muted : p.ink, fontSize: 13),
-                                      ),
-                                    ),
-                                    if (a['verified'] == true) ...[
-                                      const SizedBox(width: 3),
-                                      Icon(Icons.verified_rounded, size: 14, color: p.verifiedBlue),
-                                    ],
-                                    if (seller) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                        decoration: BoxDecoration(color: p.primary, borderRadius: BorderRadius.circular(8)),
-                                        child: const Text('البائع',
-                                            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
-                                      ),
-                                    ],
-                                    if (c['isMine'] == true && a['anonymous'] == true) ...[
-                                      const SizedBox(width: 6),
-                                      Text('(هويتك مخفية)', style: TextStyle(fontSize: 10.5, color: p.muted)),
-                                    ],
-                                  ],
+                                child: NameLine(
+                                  a['name']?.toString() ?? '',
+                                  verified: a['verified'] == true,
+                                  style: context.txStrong.copyWith(color: anon ? p.muted : null),
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text.rich(
-                                TextSpan(children: [
-                                  if (replyTo != null && !hidden)
-                                    TextSpan(
-                                      text: '${replyTo['name']} ',
-                                      style: TextStyle(color: p.primary, fontWeight: FontWeight.w800),
-                                    ),
-                                  TextSpan(text: c['text']?.toString() ?? ''),
-                                ]),
-                                style: TextStyle(
-                                  color: hidden ? p.muted : p.ink,
-                                  fontStyle: hidden ? FontStyle.italic : null,
-                                  height: 1.45,
+                              if (seller) const TagChip('البائع', solid: true),
+                              if (c['isMine'] == true && a['anonymous'] == true)
+                                TagChip('هويتك مخفية', color: p.muted, icon: Icons.theater_comedy_rounded),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          RawText.rich(
+                            TextSpan(children: [
+                              if (replyTo != null && !hidden)
+                                TextSpan(
+                                  text: '${replyTo['name']} ',
+                                  style: TextStyle(color: p.primary, fontWeight: FontWeight.w700),
                                 ),
-                              ),
+                              TextSpan(text: c['text']?.toString() ?? ''),
+                            ]),
+                            style: context.txBody.copyWith(color: hidden ? p.muted : p.ink),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (when != null)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: Text(
+                                    c['editedAt'] == null ? formatAgo(when) : '${formatAgo(when)} • معدّل',
+                                    style: context.txTiny.copyWith(fontWeight: FontWeight.w500),
+                                  ),
+                                ),
+                              if (!hidden && st.enableReactions)
+                                ReactionButton(
+                                  compact: true,
+                                  mine: reaction.mine,
+                                  onReact: (t) async {
+                                    if (!await ensureSignedIn(context, st)) return;
+                                    await run(() => ctrl.react(c, t));
+                                  },
+                                ),
+                              if (!hidden && ctrl.canComment && st.enableComments && onReply != null)
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: onReply,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                    child: Text('رد', style: context.txTiny),
+                                  ),
+                                ),
+                              if (c['canEdit'] == true || c['canDelete'] == true || c['canPin'] == true || !hidden)
+                                _MoreMenu(ctrl: ctrl, c: c, run: run),
                             ],
                           ),
                         ),
-                        if (reaction.total > 0)
-                          PositionedDirectional(
-                            end: 6,
-                            bottom: 0,
-                            child: ReactionSummary(state: reaction, size: 16, pill: true),
-                          ),
+                        if (reaction.total > 0) ReactionSummary(state: reaction, size: 16, pill: true),
                       ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 6),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 4,
-                        children: [
-                          if (when != null) Text(formatAgo(when), style: TextStyle(fontSize: 11.5, color: p.muted)),
-                          if (!hidden)
-                            ReactionButton(
-                              compact: true,
-                              mine: reaction.mine,
-                              onReact: (t) async {
-                                if (!await ensureSignedIn(context, st)) return;
-                                await run(() => ctrl.react(c, t));
-                              },
-                            ),
-                          if (!hidden && ctrl.canComment && onReply != null)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: onReply,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                                child: Text('رد', style: TextStyle(fontSize: 12, color: p.muted, fontWeight: FontWeight.w800)),
-                              ),
-                            ),
-                          if (c['editedAt'] != null) Text('تم التعديل', style: TextStyle(fontSize: 11, color: p.muted)),
-                          if (c['canEdit'] == true || c['canDelete'] == true || c['canPin'] == true || !hidden)
-                            _MoreMenu(ctrl: ctrl, c: c, run: run),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -612,7 +585,7 @@ class _MoreMenu extends StatelessWidget {
     return PopupMenuButton<String>(
       tooltip: 'المزيد',
       padding: EdgeInsets.zero,
-      icon: Icon(Icons.more_horiz_rounded, size: 18, color: p.muted),
+      icon: Icon(Icons.more_horiz_rounded, size: 20, color: p.muted),
       onSelected: (v) async {
         switch (v) {
           case 'copy':
@@ -626,18 +599,9 @@ class _MoreMenu extends StatelessWidget {
           case 'unpin':
             await run(() => ctrl.pin(c, false));
           case 'delete':
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: const Text('حذف التعليق؟'),
-                content: const Text('تُحذف معه الردود عليه.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
-                ],
-              ),
-            );
-            if (ok == true) await run(() => ctrl.remove(c));
+            final ok = await confirmAction(context,
+                title: 'حذف التعليق؟', body: 'تُحذف معه الردود عليه.', ok: 'حذف', cancel: 'إلغاء', danger: true);
+            if (ok) await run(() => ctrl.remove(c));
         }
       },
       itemBuilder: (_) => [
@@ -715,22 +679,12 @@ class _CommentComposerState extends State<CommentComposer> {
     final p = context.palette;
     final st = widget.ctrl.st;
     final ctrl = widget.ctrl;
+    // أوقفت الإدارة التعليقات: لا خانة كتابة، وتبقى التعليقات السابقة للقراءة.
+    if (!st.enableComments) return const SizedBox.shrink();
     if (ctrl.data != null && !ctrl.canComment) {
-      return Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: p.inputFill, borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          children: [
-            Icon(Icons.lock_outline_rounded, size: 18, color: p.muted),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(_denyText[ctrl.denyReason] ?? 'التعليق غير متاح',
-                  style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
-            ),
-          ],
-        ),
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: InfoNote(Icons.lock_outline_rounded, _denyText[ctrl.denyReason] ?? 'التعليق غير متاح', color: p.muted),
       );
     }
     final reply = widget.replyTo;
@@ -738,25 +692,19 @@ class _CommentComposerState extends State<CommentComposer> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (reply != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              children: [
-                Icon(Icons.reply_rounded, size: 16, color: p.primary),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    'ترد على ${(reply['author'] as Map?)?['name'] ?? ''}',
-                    style: TextStyle(fontSize: 12, color: p.primary, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                InkWell(onTap: widget.onCancelReply, child: Icon(Icons.close_rounded, size: 16, color: p.muted)),
-              ],
+          IconLine(
+            Icons.reply_rounded,
+            'ترد على ${(reply['author'] as Map?)?['name'] ?? ''}',
+            style: context.txSub.copyWith(color: p.primary),
+            trailing: IconButton(
+              tooltip: 'إلغاء الرد',
+              onPressed: widget.onCancelReply,
+              icon: Icon(Icons.close_rounded, size: 20, color: p.muted),
             ),
           ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             _anonymous
                 ? CircleAvatar(
@@ -775,12 +723,13 @@ class _CommentComposerState extends State<CommentComposer> {
                 maxLength: 1000,
                 textInputAction: TextInputAction.newline,
                 decoration: InputDecoration(
-                  hintText: _anonymous ? 'اكتب تعليقاً بهوية مخفية...' : 'اكتب تعليقاً...',
+                  hintText: _anonymous ? 'اكتب بهوية مخفية...' : 'اكتب تعليقاً...',
+                  hintMaxLines: 1,
                   counterText: '',
                   isDense: true,
                   filled: true,
                   fillColor: p.inputFill,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
                   enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
                   focusedBorder: OutlineInputBorder(
@@ -798,12 +747,11 @@ class _CommentComposerState extends State<CommentComposer> {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             IconButton.filled(
+              tooltip: 'إرسال',
               onPressed: _sending ? null : _send,
-              icon: _sending
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.send_rounded),
+              icon: _sending ? const BusyDot(color: Colors.white) : const Icon(Icons.send_rounded),
             ),
           ],
         ),
@@ -828,20 +776,10 @@ class _CommentsListState extends State<CommentsList> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final all = widget.ctrl.comments;
     final shown = widget.limit == null ? all : all.take(widget.limit!).toList();
     if (all.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        child: Column(
-          children: [
-            Icon(Icons.forum_outlined, size: 40, color: p.muted),
-            const SizedBox(height: 6),
-            Text('لا توجد تعليقات بعد، كن أول من يعلّق', style: TextStyle(color: p.muted)),
-          ],
-        ),
-      );
+      return const StateView.empty(Icons.forum_outlined, 'لا توجد تعليقات بعد، كن أول من يعلّق');
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -865,16 +803,18 @@ class _CommentsListState extends State<CommentsList> {
       for (final r in visible) CommentTile(ctrl: widget.ctrl, c: r, reply: true, onReply: () => widget.onReply(r)),
       if (!open)
         Padding(
-          padding: const EdgeInsetsDirectional.only(start: 52, top: 4),
+          padding: const EdgeInsetsDirectional.only(start: 44),
           child: InkWell(
+            borderRadius: BorderRadius.circular(8),
             onTap: () => setState(() => _openReplies.add(id)),
-            child: Row(
-              children: [
-                Icon(Icons.subdirectory_arrow_left_rounded, size: 16, color: p.muted),
-                const SizedBox(width: 4),
-                Text('عرض ${replies.length - 1} ردود أخرى',
-                    style: TextStyle(color: p.muted, fontWeight: FontWeight.w800, fontSize: 12.5)),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: IconLine(
+                Icons.subdirectory_arrow_left_rounded,
+                'عرض ${replies.length - 1} ردود أخرى',
+                color: p.muted,
+                style: context.txSub.copyWith(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
         ),
@@ -884,26 +824,11 @@ class _CommentsListState extends State<CommentsList> {
 
 Future<void> pickCommentMode(BuildContext context, CommentsController ctrl) async {
   final current = ctrl.mode;
-  final picked = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(bottom: 6),
-            child: Text('من يستطيع التعليق على إعلانك؟', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-          ),
-          for (final e in commentModes.entries)
-            ListTile(
-              leading: Icon(e.key == current ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded),
-              title: Text(e.value),
-              onTap: () => Navigator.pop(ctx, e.key),
-            ),
-        ],
-      ),
-    ),
+  final picked = await pickOption<String>(
+    context,
+    title: 'من يستطيع التعليق على إعلانك؟',
+    options: [for (final e in commentModes.entries) (e.key, e.value)],
+    selected: current,
   );
   if (picked == null || picked == current) return;
   try {
@@ -924,13 +849,14 @@ Widget _sortChip(BuildContext context, CommentsController ctrl) {
       PopupMenuItem(value: 'new', child: Text('الأحدث')),
     ],
     child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(color: p.inputFill, borderRadius: BorderRadius.circular(20)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(ctrl.sort == 'new' ? 'الأحدث' : 'الأهم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: p.ink)),
-          Icon(Icons.expand_more_rounded, size: 18, color: p.muted),
+          Text(ctrl.sort == 'new' ? 'الأحدث' : 'الأهم', style: context.txSub.copyWith(color: p.ink)),
+          Icon(Icons.expand_more_rounded, size: 20, color: p.muted),
         ],
       ),
     ),
@@ -1016,13 +942,13 @@ class _ListingPostSectionState extends State<ListingPostSection> {
             borderRadius: BorderRadius.circular(10),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 19, color: p.muted),
+                  Icon(icon, size: 20, color: p.muted),
                   const SizedBox(width: 6),
-                  Text(label, style: TextStyle(color: p.muted, fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  Flexible(child: Text(label, style: context.txStrong.copyWith(color: p.muted))),
                 ],
               ),
             ),
@@ -1035,7 +961,7 @@ class _ListingPostSectionState extends State<ListingPostSection> {
         border: Border.all(color: p.border),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 3))],
       ),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1045,33 +971,33 @@ class _ListingPostSectionState extends State<ListingPostSection> {
               if (_reaction.total > 0) ReactionSummary(state: _reaction, size: 20) else const SizedBox(height: 20),
               const Spacer(),
               GestureDetector(
-                onTap: () => _focus.requestFocus(),
-                child: Text('$count تعليق', style: TextStyle(color: p.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                onTap: widget.st.enableComments ? () => _focus.requestFocus() : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text('$count تعليق', style: context.txSub),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
           Divider(height: 1, color: p.border),
           Row(
             children: [
-              Expanded(child: ReactionButton(mine: _reaction.mine, onReact: _react)),
-              action(Icons.mode_comment_outlined, 'تعليق', () => _focus.requestFocus()),
-              action(Icons.share_outlined, 'مشاركة', _share),
+              if (widget.st.enableReactions) Expanded(child: ReactionButton(mine: _reaction.mine, onReact: _react)),
+              if (widget.st.enableComments) action(Icons.mode_comment_outlined, 'تعليق', () => _focus.requestFocus()),
+              if (widget.st.shows('listing.share')) action(Icons.share_outlined, 'مشاركة', _share),
             ],
           ),
           Divider(height: 1, color: p.border),
           const SizedBox(height: 8),
           Row(
             children: [
-              Text('التعليقات', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
+              Expanded(child: Text('التعليقات', style: context.txCard)),
+              if (ctrl.loading && ctrl.data != null) const BusyDot(size: 16),
               const SizedBox(width: 8),
-              if (ctrl.loading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-              const Spacer(),
               _sortChip(context, ctrl),
-              if (ctrl.isOwner)
+              if (ctrl.isOwner && widget.st.enableComments)
                 IconButton(
                   tooltip: 'من يعلّق على إعلاني',
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => pickCommentMode(context, ctrl),
                   icon: Icon(Icons.tune_rounded, color: p.muted),
                 ),
@@ -1080,18 +1006,18 @@ class _ListingPostSectionState extends State<ListingPostSection> {
           if (ctrl.data != null && ctrl.mode != 'all' && ctrl.mode != 'off')
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('التعليق متاح لـ: ${commentModes[ctrl.mode]}', style: TextStyle(color: p.muted, fontSize: 12)),
+              child: Text('التعليق متاح لـ: ${commentModes[ctrl.mode]}', style: context.txSub),
             ),
           if (ctrl.data == null && ctrl.error != null)
-            TextButton(onPressed: ctrl.load, child: Text('${ctrl.error}\nإعادة المحاولة', textAlign: TextAlign.center))
+            StateView.error(ctrl.error!, ctrl.load)
           else if (ctrl.data == null)
-            const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+            const StateView.loading()
           else ...[
             CommentsList(ctrl: ctrl, onReply: _reply, limit: limit),
             if (!_showAll && total > 6)
               TextButton(
                 onPressed: () => setState(() => _showAll = true),
-                child: Text('عرض كل التعليقات ($total)', style: const TextStyle(fontWeight: FontWeight.w800)),
+                child: Text('عرض كل التعليقات ($total)'),
               ),
             CommentComposer(
               ctrl: ctrl,
@@ -1102,94 +1028,6 @@ class _ListingPostSectionState extends State<ListingPostSection> {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// صفحة التعليقات الكاملة (تُفتح من الإشعارات أو مباشرة).
-class ListingCommentsPage extends StatefulWidget {
-  final HarajState st;
-  final ListingItem item;
-  const ListingCommentsPage(this.st, {super.key, required this.item});
-
-  @override
-  State<ListingCommentsPage> createState() => _ListingCommentsPageState();
-}
-
-class _ListingCommentsPageState extends State<ListingCommentsPage> {
-  late final CommentsController _ctrl = CommentsController(widget.st, widget.item.id)..addListener(_changed);
-  final _focus = FocusNode();
-  Map<String, dynamic>? _replyTo;
-
-  void _changed() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl.load();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.removeListener(_changed);
-    _ctrl.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ctrl = _ctrl;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('التعليقات (${ctrl.data == null ? widget.item.commentsCount : ctrl.count})'),
-        actions: [
-          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: _sortChip(context, ctrl)),
-          if (ctrl.isOwner)
-            IconButton(tooltip: 'من يعلّق على إعلاني', onPressed: () => pickCommentMode(context, ctrl), icon: const Icon(Icons.tune_rounded)),
-        ],
-      ),
-      body: ctrl.data == null
-          ? Center(
-              child: ctrl.error == null
-                  ? const CircularProgressIndicator()
-                  : TextButton(onPressed: ctrl.load, child: Text('${ctrl.error}\nإعادة المحاولة', textAlign: TextAlign.center)),
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: ctrl.load,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                      children: [
-                        CommentsList(
-                          ctrl: ctrl,
-                          onReply: (c) {
-                            setState(() => _replyTo = c);
-                            _focus.requestFocus();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                    child: CommentComposer(
-                      ctrl: ctrl,
-                      focus: _focus,
-                      replyTo: _replyTo,
-                      onCancelReply: () => setState(() => _replyTo = null),
-                    ),
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }

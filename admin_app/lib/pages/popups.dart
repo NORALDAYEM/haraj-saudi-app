@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'users.dart' show userName;
 import 'color_picker.dart';
 import 'storage.dart' show MediaField;
 
@@ -72,13 +75,51 @@ Color? _hex(Object? v) {
 }
 
 /// الإشعارات المنبثقة: إشعارات تظهر داخل التطبيق للمسجلين والزوار بتحكم كامل.
-class PopupsPage extends StatelessWidget {
+class PopupsPage extends StatefulWidget {
   final AdminSession session;
   const PopupsPage({super.key, required this.session});
 
   @override
+  State<PopupsPage> createState() => _PopupsPageState();
+}
+
+/// تأكيد النشر يذكر العنوان والجمهور.
+Future<bool> _confirmPublish(BuildContext context, String title, Map<String, dynamic> aud, {bool resend = false, bool inbox = false, String user = ''}) {
+  final who = switch (aud['who']) {
+    'user' => 'المستخدم ${user.isEmpty ? 'المحدد' : '«$user»'}',
+    'country' => 'مستخدمو الدولة ${ltr(aud['country'])}',
+    _ => _audiences[aud['who']] ?? 'الجميع',
+  };
+  return confirm(
+    context,
+    resend ? 'إعادة إظهار الإشعار؟' : 'نشر الإشعار؟',
+    '${resend ? 'سيظهر' : 'يُنشر'} «${title.isEmpty ? 'بدون عنوان' : title}»${resend ? ' مرة أخرى حتى لمن أغلقه' : ''}.\nالجمهور: $who.${inbox ? '\nويُضاف إلى صفحة الإشعارات.' : ''}',
+    ok: resend ? 'إعادة الإظهار' : 'نشر',
+  );
+}
+
+class _PopupsPageState extends State<PopupsPage> {
+  final key = GlobalKey<LoaderState>();
+  final Set<String> _toggling = {};
+  AdminSession get session => widget.session;
+
+  Future<void> _toggle(Map<String, dynamic> p, bool on, VoidCallback reload) async {
+    final id = '${p['id']}';
+    if (_toggling.contains(id)) return;
+    setState(() => _toggling.add(id));
+    final sure = on
+        ? await _confirmPublish(context, '${p['title'] ?? ''}', asMap(p['audience']), inbox: asMap(p['delivery'])['inbox'] == true)
+        : await confirm(context, 'إيقاف الإشعار؟', 'سيتوقف ظهور «${p['title']}» للمستخدمين.', ok: 'إيقاف', danger: true);
+    final ok = sure &&
+        mounted &&
+        await runAction(context, session, () => session.api.put('/api/admin/popups/$id', {'status': on ? 'active' : 'paused'}), success: on ? 'تم النشر' : 'تم الإيقاف');
+    if (!mounted) return;
+    setState(() => _toggling.remove(id));
+    if (ok) reload();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final key = GlobalKey<LoaderState>();
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
@@ -163,11 +204,7 @@ class PopupsPage extends StatelessWidget {
             ),
             Switch(
               value: status == 'active',
-              onChanged: (v) async {
-                final ok = await runAction(context, session, () => session.api.put('/api/admin/popups/${p['id']}', {'status': v ? 'active' : 'paused'}),
-                    success: v ? 'تم النشر' : 'تم الإيقاف');
-                if (ok) reload();
-              },
+              onChanged: _toggling.contains('${p['id']}') ? null : (v) => _toggle(p, v, reload),
             ),
           ]),
         ),
@@ -198,7 +235,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
   late final _body = TextEditingController(text: '${_p['body'] ?? ''}');
   late final _emoji = TextEditingController(text: '${_style['emoji'] ?? ''}');
   late final _country = TextEditingController(text: '${_aud['country'] ?? ''}');
-  late final _userId = TextEditingController(text: '${_aud['userId'] ?? ''}');
+  Map<String, dynamic>? _user;
   bool _busy = false;
   int _tab = 0;
 
@@ -226,21 +263,53 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if ('${_aud['userId']}'.isNotEmpty) unawaited(_loadUser('${_aud['userId']}'));
+  }
+
+  /// اسم المستخدم المستهدف المحفوظ، بدل عرض معرّفه.
+  Future<void> _loadUser(String id) async {
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/users/lookup?q=${Uri.encodeQueryComponent(id)}'));
+      final u = asMapList(d['users']).where((x) => x['userId'] == id).firstOrNull;
+      if (mounted && u != null && _user == null) setState(() => _user = u);
+    } catch (_) {
+      // الاسم للعرض فقط؛ يبقى المعرّف المحفوظ ظاهراً.
+    }
+  }
+
+  /// صندوق الجميع يحتاج صلاحية البث؛ السيرفر يرفض بدونها.
+  bool get _inboxLocked => const ['all', 'users'].contains(_aud['who']) && !widget.session.can('notifications.broadcast');
+
+  @override
   void dispose() {
-    for (final c in [_title, _body, _emoji, _country, _userId]) {
+    for (final c in [_title, _body, _emoji, _country]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _save({String? status, bool resend = false}) async {
+    if (_busy) return;
+    final country = _country.text.trim().toUpperCase();
+    if (_title.text.trim().isEmpty && _body.text.trim().isEmpty) return showMsg(context, 'اكتب عنوان الإشعار أو نصه', error: true);
+    if (_aud['who'] == 'country' && !RegExp(r'^[A-Z]{2}$').hasMatch(country)) return showMsg(context, 'اكتب رمز الدولة من حرفين، مثل SA', error: true);
+    if (_aud['who'] == 'user' && '${_aud['userId'] ?? ''}'.isEmpty) return showMsg(context, 'اختر المستخدم المستهدف', error: true);
+    final inbox = _del['inbox'] == true && !_inboxLocked;
+    if (status == 'active' || resend) {
+      final sure = await _confirmPublish(context, _title.text.trim(), {..._aud, 'country': country},
+          resend: resend, inbox: inbox, user: _user == null ? '' : userName(_user!));
+      if (!sure || !mounted) return;
+    }
     final body = {
       ..._p,
       'title': _title.text.trim(),
       'body': _body.text.trim(),
       if (status != null) 'status': status,
       'style': {..._style, 'emoji': _emoji.text.trim()},
-      'audience': {..._aud, 'country': _country.text.trim().toUpperCase(), 'userId': _userId.text.trim()},
+      'audience': {..._aud, 'country': country},
+      'delivery': {..._del, 'inbox': inbox},
       if (resend) 'resend': true,
     };
     setState(() => _busy = true);
@@ -249,7 +318,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
       context,
       widget.session,
       () => id == null ? widget.session.api.post('/api/admin/popups', body) : widget.session.api.put('/api/admin/popups/$id', body),
-      success: status == 'active' ? 'تم النشر للمستخدمين ✅' : 'تم الحفظ',
+      success: status == 'active' ? 'تم النشر للمستخدمين' : resend ? 'سيظهر الإشعار مرة أخرى' : 'تم الحفظ',
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -259,9 +328,11 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
   Future<void> _delete() async {
     final id = widget.popup?['id'];
     if (id == null) return;
-    if (!await confirm(context, 'حذف الإشعار؟', 'سيختفي من كل الأجهزة وتُحذف إحصائياته.', danger: true, ok: 'حذف')) return;
-    if (!mounted) return;
+    if (!await confirm(context, 'حذف «${_title.text}»؟', 'سيختفي من كل الأجهزة وتُحذف إحصائياته.', danger: true, ok: 'حذف')) return;
+    if (!mounted || _busy) return;
+    setState(() => _busy = true);
     final ok = await runAction(context, widget.session, () => widget.session.api.delete('/api/admin/popups/$id'), success: 'حُذف');
+    if (mounted) setState(() => _busy = false);
     if (ok && mounted) Navigator.pop(context, true);
   }
 
@@ -273,7 +344,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
       subtitle: Text(c == null ? 'تلقائي (من ثيم التطبيق)' : '${_style[key]}'),
       leading: CircleAvatar(backgroundColor: c ?? AdminColors.surface, child: c == null ? const Icon(Icons.auto_awesome_rounded, size: 16) : null),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (c != null) IconButton(onPressed: () => setState(() => _style[key] = ''), icon: const Icon(Icons.close_rounded)),
+        if (c != null) IconButton(tooltip: 'إعادة للون التلقائي', onPressed: () => setState(() => _style[key] = ''), icon: const Icon(Icons.close_rounded)),
         TextButton(
           onPressed: () async {
             final picked = await showAdminColorPicker(context, initial: '${_style[key] ?? ''}', title: label);
@@ -300,11 +371,10 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
         TextField(controller: _body, maxLength: 600, minLines: 3, maxLines: 6, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'النص', alignLabelWithHint: true)),
         MediaField(session: widget.session, label: 'صورة كبيرة (اختياري)', value: '${_style['imageUrl'] ?? ''}', onChanged: (v) => setState(() => _style['imageUrl'] = v)),
         if ('${_style['imageUrl']}'.isNotEmpty)
-          SegmentedButton<String>(
-            segments: const [ButtonSegment(value: 'cover', label: Text('ملء المساحة')), ButtonSegment(value: 'contain', label: Text('كاملة بدون قص'))],
-            selected: {'${_style['imageFit']}'},
-            onSelectionChanged: (v) => setState(() => _style['imageFit'] = v.first),
-          ),
+          Wrap(spacing: 8, children: [
+            for (final e in const {'cover': 'ملء المساحة', 'contain': 'كاملة بدون قص'}.entries)
+              ChoiceChip(label: Text(e.value), selected: _style['imageFit'] == e.key, onSelected: (_) => setState(() => _style['imageFit'] = e.key)),
+          ]),
       ];
 
   List<Widget> _shape() => [
@@ -333,16 +403,20 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
       ];
 
   List<Widget> _icon() => [
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'icon', label: Text('أيقونة'), icon: Icon(Icons.emoji_symbols_rounded)),
-            ButtonSegment(value: 'emoji', label: Text('إيموجي'), icon: Icon(Icons.emoji_emotions_rounded)),
-            ButtonSegment(value: 'image', label: Text('صورة'), icon: Icon(Icons.image_rounded)),
-            ButtonSegment(value: 'none', label: Text('بدون')),
-          ],
-          selected: {'${_style['iconType']}'},
-          onSelectionChanged: (v) => setState(() => _style['iconType'] = v.first),
-        ),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final e in const {
+            'icon': ('أيقونة', Icons.emoji_symbols_rounded),
+            'emoji': ('إيموجي', Icons.emoji_emotions_rounded),
+            'image': ('صورة', Icons.image_rounded),
+            'none': ('بدون', Icons.block_rounded),
+          }.entries)
+            ChoiceChip(
+              avatar: Icon(e.value.$2, size: 17),
+              label: Text(e.value.$1),
+              selected: _style['iconType'] == e.key,
+              onSelected: (_) => setState(() => _style['iconType'] = e.key),
+            ),
+        ]),
         const SizedBox(height: 12),
         if (_style['iconType'] == 'icon')
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -391,6 +465,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
   List<Widget> _buttonsTab() => [
         for (var i = 0; i < _buttons.length; i++)
           Card(
+            key: ObjectKey(_buttons[i]),
             child: Padding(
               padding: const EdgeInsets.all(10),
               child: Column(children: [
@@ -402,13 +477,14 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
                       onChanged: (v) => setState(() => _buttons[i]['text'] = v),
                     ),
                   ),
-                  IconButton(onPressed: () => setState(() => _buttons.removeAt(i)), icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger)),
+                  IconButton(tooltip: 'حذف الزر', onPressed: () => setState(() => _buttons.removeAt(i)), icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger)),
                 ]),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _actions.containsKey(_buttons[i]['action']) ? '${_buttons[i]['action']}' : 'close',
                   decoration: const InputDecoration(labelText: 'عند الضغط'),
-                  items: [for (final e in _actions.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                  items: [for (final e in _actions.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
                   onChanged: (v) => setState(() {
                     _buttons[i]['action'] = v ?? 'close';
                     _buttons[i]['value'] = v == 'screen' ? 'home' : '';
@@ -426,9 +502,10 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
                 if (_buttons[i]['action'] == 'screen') ...[
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
+                  isExpanded: true,
                     initialValue: _screens.containsKey(_buttons[i]['value']) ? '${_buttons[i]['value']}' : 'home',
                     decoration: const InputDecoration(labelText: 'الشاشة'),
-                    items: [for (final e in _screens.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                    items: [for (final e in _screens.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
                     onChanged: (v) => setState(() => _buttons[i]['value'] = v ?? 'home'),
                   ),
                 ],
@@ -453,7 +530,36 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
             title: Text(e.value),
           ),
         if (_aud['who'] == 'country') TextField(controller: _country, maxLength: 2, decoration: const InputDecoration(labelText: 'رمز الدولة', hintText: 'SA أو AE أو KW...')),
-        if (_aud['who'] == 'user') TextField(controller: _userId, decoration: const InputDecoration(labelText: 'معرّف المستخدم (userId)', hintText: 'من صفحة المستخدمين')),
+        if (_aud['who'] == 'user') ...[
+          if (_user != null || '${_aud['userId'] ?? ''}'.isNotEmpty)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.person_rounded, color: AdminColors.primary),
+                title: Text(_user == null ? 'مستخدم محفوظ' : userName(_user!), style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Align(alignment: AlignmentDirectional.centerStart, child: _user == null ? Text(ltr(_aud['userId'])) : PhoneText(_user!['phone'])),
+                trailing: IconButton(
+                  tooltip: 'تغيير المستخدم',
+                  onPressed: () => setState(() {
+                    _user = null;
+                    _aud['userId'] = '';
+                  }),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ),
+            )
+          else
+            UserPickerField(
+              session: widget.session,
+              label: 'المستخدم المستهدف',
+              onSelected: (u) {
+                if (u == null) return;
+                setState(() {
+                  _user = u;
+                  _aud['userId'] = '${u['userId']}';
+                });
+              },
+            ),
+        ],
         const LuxDivider(label: 'التوقيت', icon: Icons.schedule_rounded),
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -461,7 +567,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
           title: const Text('يبدأ الظهور'),
           subtitle: Text('${_sch['startAt']}'.isEmpty ? 'فوراً عند النشر' : fmtDate(_sch['startAt'])),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            if ('${_sch['startAt']}'.isNotEmpty) IconButton(onPressed: () => setState(() => _sch['startAt'] = ''), icon: const Icon(Icons.close_rounded)),
+            if ('${_sch['startAt']}'.isNotEmpty) IconButton(tooltip: 'إلغاء موعد البدء', onPressed: () => setState(() => _sch['startAt'] = ''), icon: const Icon(Icons.close_rounded)),
             TextButton(onPressed: () => _pickDate('startAt'), child: const Text('تحديد')),
           ]),
         ),
@@ -471,14 +577,15 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
           title: const Text('ينتهي الظهور'),
           subtitle: Text('${_sch['endAt']}'.isEmpty ? 'بدون انتهاء' : fmtDate(_sch['endAt'])),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            if ('${_sch['endAt']}'.isNotEmpty) IconButton(onPressed: () => setState(() => _sch['endAt'] = ''), icon: const Icon(Icons.close_rounded)),
+            if ('${_sch['endAt']}'.isNotEmpty) IconButton(tooltip: 'إلغاء موعد الانتهاء', onPressed: () => setState(() => _sch['endAt'] = ''), icon: const Icon(Icons.close_rounded)),
             TextButton(onPressed: () => _pickDate('endAt'), child: const Text('تحديد')),
           ]),
         ),
         DropdownButtonFormField<String>(
+                  isExpanded: true,
           initialValue: _frequencies.containsKey(_sch['frequency']) ? '${_sch['frequency']}' : 'once',
           decoration: const InputDecoration(labelText: 'تكرار الظهور'),
-          items: [for (final e in _frequencies.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          items: [for (final e in _frequencies.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
           onChanged: (v) => setState(() => _sch['frequency'] = v ?? 'once'),
         ),
         const SizedBox(height: 8),
@@ -496,9 +603,10 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          value: _del['inbox'] == true,
-          onChanged: (v) => setState(() => _del['inbox'] = v),
+          value: _del['inbox'] == true && !_inboxLocked,
+          onChanged: _inboxLocked ? null : (v) => setState(() => _del['inbox'] = v),
           title: const Text('إضافته لصفحة «الإشعارات» للمسجلين'),
+          subtitle: _inboxLocked ? const Text('للجميع يحتاج صلاحية «إرسال إشعار لكل المستخدمين»') : null,
         ),
       ];
 
@@ -513,6 +621,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
       ('الجمهور والتوقيت', Icons.groups_rounded, _audienceTab),
     ];
     final wide = MediaQuery.of(context).size.width >= 900;
+    final published = widget.popup?['status'] == 'active';
     final preview = PopupPreview(
       title: _title.text,
       body: _body.text,
@@ -529,7 +638,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.popup == null ? 'إشعار منبثق جديد' : 'تعديل الإشعار المنبثق'),
-        actions: [if (widget.popup != null) IconButton(tooltip: 'حذف', onPressed: _delete, icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger))],
+        actions: [if (widget.popup != null) IconButton(tooltip: 'حذف الإشعار', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger))],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(54),
           child: SizedBox(
@@ -559,21 +668,31 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-          child: Row(children: [
-            Expanded(child: OutlinedButton(onPressed: _busy ? null : () => _save(status: widget.popup == null ? 'draft' : null), child: const Text('حفظ'))),
-            const SizedBox(width: 8),
-            if (widget.popup != null && widget.popup!['status'] == 'active') ...[
-              Expanded(child: OutlinedButton(onPressed: _busy ? null : () => _save(resend: true), child: const Text('إعادة الإظهار للجميع'))),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              flex: 2,
-              child: FilledButton.icon(
-                onPressed: _busy ? null : () => _save(status: 'active'),
-                icon: const Icon(Icons.send_rounded),
-                label: const Text('نشر الآن'),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (published)
+              TextButton.icon(
+                onPressed: _busy ? null : () => _save(resend: true),
+                icon: const Icon(Icons.replay_rounded),
+                label: const Text('حفظ وإعادة الإظهار'),
               ),
-            ),
+            Row(children: [
+              // المنشور يُحفظ مكانه؛ زر النشر للمسودة والمتوقف فقط.
+              Expanded(
+                child: published
+                    ? FilledButton.icon(onPressed: _busy ? null : _save, icon: const Icon(Icons.save_rounded), label: const Text('حفظ التعديلات'))
+                    : OutlinedButton(onPressed: _busy ? null : () => _save(status: widget.popup == null ? 'draft' : null), child: const Text('حفظ')),
+              ),
+              if (!published) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : () => _save(status: 'active'),
+                    icon: const Icon(Icons.send_rounded),
+                    label: const Text('نشر الآن'),
+                  ),
+                ),
+              ],
+            ]),
           ]),
         ),
       ),

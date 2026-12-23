@@ -1,14 +1,30 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../main.dart';
+import '../shared/uia_widgets.dart';
+
+/// وسط الخريطة حين لا يُعرف موقع المستخدم (الرياض).
+const kDefaultMapCenter = LatLng(24.7136, 46.6753);
+
+/// لون المسار ونقاطه: بلاطات الخريطة فاتحة في الوضعين، فالحبر الداكن ثابت ليبقى واضحاً في الوضع الداكن.
+const kMapInk = Color(0xFF0F172A);
+
+extension GeoPointLatLng on GeoPoint {
+  LatLng get latLng => LatLng(latitude, longitude);
+}
 
 /// إعداد الخرائط من السيرفر: Google أو TomTom (عادي/قمر صناعي) حسب اختيار الإدارة،
 /// وإلا OpenStreetMap. كل خرائط التطبيق تقرأ من هنا لتبقى بنفس الشكل.
 class MapConfig {
+  /// مصدر بلاطات بديل في الاختبارات فقط، حتى لا تطلب الشبكة.
+  @visibleForTesting
+  static TileProvider Function()? testTiles;
+
   final String provider;
   final String roadUrl;
   final String? satelliteUrl;
@@ -30,7 +46,6 @@ class MapConfig {
 
   bool get isGoogle => provider == 'google';
   bool get hasSatellite => satelliteUrl != null && satelliteUrl!.isNotEmpty;
-  int get maxNativeZoom => roadMaxZoom;
   String get attributionText => switch (provider) {
         'google' => '© Google',
         'tomtom' => '© TomTom',
@@ -95,6 +110,14 @@ class AppTileLayer extends StatefulWidget {
 }
 
 class _AppTileLayerState extends State<AppTileLayer> {
+  TileLayer _tiles(String url, int maxZoom) => TileLayer(
+        key: ValueKey(url),
+        urlTemplate: url,
+        maxNativeZoom: maxZoom,
+        userAgentPackageName: 'sa.haraj.haraj_saudi_app',
+        tileProvider: MapConfig.testTiles?.call(),
+      );
+
   @override
   void initState() {
     super.initState();
@@ -110,24 +133,11 @@ class _AppTileLayerState extends State<AppTileLayer> {
         final c = MapConfig.current.value;
         final sat = MapConfig.satellite.value && c.hasSatellite;
         final url = sat ? c.satelliteUrl! : c.roadUrl;
-        final base = TileLayer(
-          key: ValueKey(url),
-          urlTemplate: url,
-          maxNativeZoom: sat ? c.satelliteMaxZoom : c.roadMaxZoom,
-          userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-        );
+        final base = _tiles(url, sat ? c.satelliteMaxZoom : c.roadMaxZoom);
         final overlay = c.satelliteOverlayUrl;
         if (!sat || overlay == null) return base;
         // صور القمر الصناعي ثم أسماء الشوارع والأحياء فوقها.
-        return Stack(fit: StackFit.expand, children: [
-          base,
-          TileLayer(
-            key: ValueKey(overlay),
-            urlTemplate: overlay,
-            maxNativeZoom: c.roadMaxZoom,
-            userAgentPackageName: 'sa.haraj.haraj_saudi_app',
-          ),
-        ]);
+        return Stack(fit: StackFit.expand, children: [base, _tiles(overlay, c.roadMaxZoom)]);
       },
     );
   }
@@ -142,7 +152,7 @@ class AppMapAttribution extends StatelessWidget {
     return ValueListenableBuilder<MapConfig>(
       valueListenable: MapConfig.current,
       builder: (context, c, _) => SimpleAttributionWidget(
-        source: Text(c.attributionText, style: const TextStyle(fontSize: 11)),
+        source: RawText(c.attributionText, style: const TextStyle(fontSize: 11, color: Colors.black87)),
         backgroundColor: Colors.white.withValues(alpha: 0.8),
       ),
     );
@@ -162,11 +172,10 @@ class MapLayerToggle extends StatelessWidget {
       builder: (context, _) {
         if (!MapConfig.current.value.hasSatellite) return const SizedBox.shrink();
         final on = MapConfig.satellite.value;
-        return FloatingActionButton.small(
-          heroTag: null,
+        return MapButton(
           tooltip: on ? 'الخريطة العادية' : 'القمر الصناعي',
           onPressed: () => MapConfig.satellite.value = !on,
-          child: Icon(on ? Icons.map_rounded : Icons.satellite_alt_rounded),
+          icon: on ? Icons.map_rounded : Icons.satellite_alt_rounded,
         );
       },
     );
@@ -228,6 +237,7 @@ class _MapSearchBarState extends State<MapSearchBar> {
   Timer? _debounce;
   List<MapPlace> _results = const [];
   bool _busy = false;
+  bool _noResults = false;
   int _seq = 0;
 
   @override
@@ -241,7 +251,12 @@ class _MapSearchBarState extends State<MapSearchBar> {
   void _changed(String v) {
     _debounce?.cancel();
     if (v.trim().length < 2) {
-      setState(() => _results = const []);
+      _seq++;
+      setState(() {
+        _results = const [];
+        _noResults = false;
+        _busy = false;
+      });
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 450), () => _search(v));
@@ -253,7 +268,10 @@ class _MapSearchBarState extends State<MapSearchBar> {
     try {
       final r = await searchPlaces(widget.st, v, near: widget.near());
       if (!mounted || seq != _seq) return;
-      setState(() => _results = r);
+      setState(() {
+        _results = r;
+        _noResults = r.isEmpty && v.trim().length >= 2;
+      });
     } catch (e) {
       if (mounted && seq == _seq) showAppSnack(context, friendlyError(e), error: true);
     } finally {
@@ -270,7 +288,7 @@ class _MapSearchBarState extends State<MapSearchBar> {
       children: [
         Material(
           elevation: 6,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           color: p.card,
           child: TextField(
             controller: _q,
@@ -286,10 +304,11 @@ class _MapSearchBarState extends State<MapSearchBar> {
                   : _q.text.isEmpty
                       ? null
                       : IconButton(
+                          tooltip: 'مسح البحث',
                           icon: const Icon(Icons.close_rounded),
                           onPressed: () {
                             _q.clear();
-                            setState(() => _results = const []);
+                            _changed('');
                           },
                         ),
               filled: false,
@@ -300,13 +319,25 @@ class _MapSearchBarState extends State<MapSearchBar> {
             ),
           ),
         ),
+        if (_noResults)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Material(
+              color: p.card,
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text('لم نجد مكاناً بهذا الاسم. جرّب اسماً آخر أو حرّك الخريطة.', style: context.txSub),
+              ),
+            ),
+          ),
         if (_results.isNotEmpty)
           Container(
-            margin: const EdgeInsets.only(top: 6),
+            margin: const EdgeInsets.only(top: 8),
             constraints: const BoxConstraints(maxHeight: 260),
             decoration: BoxDecoration(
               color: p.card,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
               boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 4))],
             ),
             child: ListView.separated(
@@ -317,10 +348,9 @@ class _MapSearchBarState extends State<MapSearchBar> {
               itemBuilder: (context, i) {
                 final r = _results[i];
                 return ListTile(
-                  dense: true,
                   leading: Icon(Icons.place_outlined, color: p.primary),
-                  title: Text(r.name.isEmpty ? r.address : r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: r.name.isEmpty ? null : Text(r.address, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: RawText(r.name.isEmpty ? r.address : r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                  subtitle: r.name.isEmpty ? null : RawText(r.address, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txSub),
                   onTap: () {
                     _focus.unfocus();
                     setState(() => _results = const []);

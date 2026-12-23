@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import 'shared/uia_widgets.dart';
 import 'ui_kit.dart' show MotionBox;
 
 /// شريحة إعلان في الرئيسية (من لوحة الإدارة).
@@ -58,6 +59,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   Timer? _timer;
   int _index = 0;
   double _page = 0;
+  bool _opening = false;
 
   List<HomeBanner> get _items => widget.st.homeBanners;
 
@@ -88,19 +90,28 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     final st = widget.st;
     switch (b.linkType) {
       case 'url':
-        final uri = Uri.tryParse(b.link);
-        if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-          if (mounted) showAppSnack(context, 'تعذر فتح الرابط', error: true);
-        }
+        var ok = false;
+        try {
+          ok = await launchUrl(Uri.parse(b.link), mode: LaunchMode.externalApplication);
+        } catch (_) {}
+        if (!ok && mounted) showAppSnack(context, 'تعذر فتح الرابط', error: true);
       case 'category':
         st.setCategory(b.link);
       case 'listing':
+        if (_opening) return;
+        _opening = true;
         try {
           final l = await st.fetchListing(b.link);
-          if (l == null || !mounted) return;
+          if (!mounted) return;
+          if (l == null) {
+            showAppSnack(context, 'هذا الإعلان لم يعد متاحاً', error: true);
+            return;
+          }
           Navigator.push(context, stateRoute(st, () => ListingDetailPage(st, l)));
         } catch (e) {
           if (mounted) showAppSnack(context, friendlyError(e), error: true);
+        } finally {
+          _opening = false;
         }
       default:
         break;
@@ -115,7 +126,8 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: widget.st.bannerHeight,
+          // ارتفاع الإدارة، ويزيد مع تكبير خط الجهاز حتى لا يُقص النص.
+          height: widget.st.bannerHeight * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4),
           child: Listener(
             onPointerDown: (_) => _timer?.cancel(),
             onPointerUp: (_) => _start(),
@@ -169,57 +181,16 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                               ),
                               PositionedDirectional(
                                 start: 16,
-                                end: 90,
-                                top: 16,
-                                bottom: 16,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    if (b.badge.isNotEmpty)
-                                      Container(
-                                        margin: const EdgeInsets.only(bottom: 8),
-                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(colors: [p.gold, p.goldLight]),
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                        child: Text(b.badge,
-                                            style: const TextStyle(color: Colors.black87, fontSize: 11, fontWeight: FontWeight.w900)),
-                                      ),
-                                    if (b.title.isNotEmpty)
-                                      Text(b.title,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, height: 1.3)),
-                                    if (b.subtitle.isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: Text(b.subtitle,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-                                      ),
-                                    if (b.linkType != 'none')
-                                      Container(
-                                        margin: const EdgeInsets.only(top: 10),
-                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(20),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(b.buttonText.isEmpty ? 'تصفح الآن' : b.buttonText,
-                                                style: TextStyle(color: p.primaryDark, fontWeight: FontWeight.w800, fontSize: 12)),
-                                            const SizedBox(width: 4),
-                                            Icon(Icons.arrow_back_rounded, size: 14, color: p.primaryDark),
-                                          ],
-                                        ),
-                                      ),
-                                  ],
+                                end: 48,
+                                top: 12,
+                                bottom: 12,
+                                child: LayoutBuilder(
+                                  // عند ارتفاع صغير من الإدارة يصغر المحتوى كاملاً بدل أن يفيض.
+                                  builder: (context, box) => FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: SizedBox(width: box.maxWidth, child: _BannerText(b)),
+                                  ),
                                 ),
                               ),
                             ],
@@ -255,6 +226,60 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   }
 }
 
+/// نصوص الشريحة: الشارة والعنوان والوصف والزر.
+class _BannerText extends StatelessWidget {
+  final HomeBanner b;
+  const _BannerText(this.b);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (b.badge.isNotEmpty) ...[
+          TagChip(b.badge, solid: true, color: p.gold, ink: p.gold.computeLuminance() > 0.35 ? Colors.black87 : Colors.white),
+          const SizedBox(height: 4),
+        ],
+        if (b.title.isNotEmpty)
+          Text(b.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.txCard.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+        if (b.subtitle.isNotEmpty)
+          Text(b.subtitle,
+              maxLines: b.linkType == 'none' ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.txSub.copyWith(color: Colors.white70)),
+        if (b.linkType != 'none') ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(b.buttonText.isEmpty ? 'تصفح الآن' : b.buttonText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.txTiny.copyWith(color: p.primaryDark, fontSize: context.txSub.fontSize)),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.arrow_back_rounded, size: 16, color: p.primaryDark),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// نمط اسم القسم، ومنه يُحسب ارتفاع شريط الأقسام.
+TextStyle categoryLabelStyle(BuildContext context) => context.txTiny.copyWith(height: 1.3);
+
 /// مربع قسم: صورة مرفوعة من الإدارة أو أيقونة، بشكل دائري/مستدير/مربع حسب الإعداد.
 class CategoryTile extends StatelessWidget {
   final String label;
@@ -266,6 +291,8 @@ class CategoryTile extends StatelessWidget {
   final VoidCallback onTap;
   /// عرض المربع كاملاً (يتحكم به من الإدارة)؛ الأيقونة والصورة تتكيف معه تلقائياً.
   final double size;
+  /// عرض الاسم إن زاد عن المربع (خط مكبّر).
+  final double? width;
   const CategoryTile({
     super.key,
     required this.label,
@@ -275,6 +302,7 @@ class CategoryTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.size = 74,
+    this.width,
     this.highlight = false,
   });
 
@@ -298,7 +326,7 @@ class CategoryTile extends StatelessWidget {
         child: GestureDetector(
         onTap: onTap,
         child: SizedBox(
-          width: size,
+          width: width ?? size,
           child: Column(
             children: [
               AnimatedContainer(
@@ -336,16 +364,14 @@ class CategoryTile extends StatelessWidget {
                       : Icon(icon, color: selected ? Colors.white : accent, size: iconSize),
                 ),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
               // اسم القسم كاملاً على سطرين بدل قصه بنقاط.
               Text(label,
                   maxLines: 2,
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.visible,
                   softWrap: true,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.15,
+                  style: categoryLabelStyle(context).copyWith(
                     fontWeight: selected || highlight ? FontWeight.w900 : FontWeight.w700,
                     color: selected ? p.primary : (highlight ? Color.lerp(p.gold, p.ink, 0.35) : p.ink),
                   )),
@@ -461,10 +487,30 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
     );
   }
 
+  /// ارتفاع أطول اسم (سطر أو سطران) بخط الإدارة، فلا يُقص ولا يبقى فراغ تحت الأسماء القصيرة.
+  double _labelHeight(BuildContext context, double width) {
+    final painter = TextPainter(
+        textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 2);
+    final style = DefaultTextStyle.of(context).style.merge(categoryLabelStyle(context)).copyWith(fontWeight: FontWeight.w900);
+    var h = 0.0;
+    for (final e in widget.entries) {
+      painter
+        ..text = TextSpan(text: uiText(e.label), style: style)
+        ..layout(maxWidth: width);
+      if (painter.height > h) h = painter.height;
+    }
+    painter.dispose();
+    return h.ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final size = widget.size;
+    final scaler = MediaQuery.textScalerOf(context);
+    // يتسع المربع مع تكبير الخط فلا ينكسر اسم القسم وسط الكلمة.
+    final width = size * scaler.scale(1).clamp(1.0, 1.4);
+    final label = _labelHeight(context, width);
     final r = BorderRadius.circular(widget.radius);
     return Container(
       margin: widget.margin,
@@ -483,7 +529,7 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
         surfaceKey: 'homeCategories',
         borderRadius: r,
         child: SizedBox(
-        height: size * 0.78 + 32 + widget.padding * 2,
+        height: size * 0.78 + 8 + label + widget.padding * 2,
         child: Stack(
           children: [
             ListView.builder(
@@ -497,6 +543,7 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
                   padding: EdgeInsets.symmetric(horizontal: widget.spacing / 2),
                   child: CategoryTile(
                     size: size,
+                    width: width,
                     label: e.label,
                     icon: e.icon,
                     iconUrl: e.iconUrl,

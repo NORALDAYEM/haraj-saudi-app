@@ -2,8 +2,10 @@
 // أرقام المعرّف (ID): لكل مستخدم رقم من 8 خانات مرتبط بحسابه (برقم جواله)،
 // وأرقام مميزة تُشترى من المتجر وتتفاوت أسعارها حسب درجة التميز،
 // ولون الرقم يميز المستخدم عن حساب الأعمال عن المشرف عن الإدارة.
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, events, liveSection } = require('./admin');
+const { strictNum } = require('./control_schema');
 
 const TIERS = ['legend', 'royal', 'diamond', 'gold', 'silver'];
 const TIER_LABELS = { legend: 'أسطوري', royal: 'ملكي', diamond: 'ماسي', gold: 'ذهبي', silver: 'فضي' };
@@ -174,7 +176,7 @@ function registerIdRoutes(app, deps) {
   function newBaseId() {
     for (let i = 0; i < 200; i += 1) {
       const id = String(crypto.randomInt(10000000, 100000000));
-      if (!classify(id) && !S.index[id]) return id;
+      if (!classify(id) && !own(S.index, id)) return id;
     }
     throw new Error('Could not allocate an id');
   }
@@ -183,14 +185,14 @@ function registerIdRoutes(app, deps) {
   function allocBase() {
     while (S.recycled.length) {
       const id = S.recycled.shift();
-      if (id && !S.index[id] && !S.reserved.includes(id) && !classify(id)) return id;
+      if (id && !own(S.index, id) && !S.reserved.includes(id) && !classify(id)) return id;
     }
     return newBaseId();
   }
 
   /** يضمن أن للمستخدم رقماً ثابتاً لا يتغير إلا بشراء رقم جديد. */
   function ensureUserId(uid) {
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     if (!u) return null;
     // الرقم المميز المؤقت المنتهي يعود للمتجر.
     if (u.premiumId && !premiumActive(u)) {
@@ -207,7 +209,7 @@ function registerIdRoutes(app, deps) {
   }
 
   function roleOf(uid) {
-    const u = store.users[uid] || {};
+    const u = own(store.users, uid) || {};
     if (ROLES.includes(u.idRole)) return u.idRole;
     const m = u.moderator;
     if (m && m.active !== false && Array.isArray(m.permissions) && m.permissions.length) {
@@ -222,7 +224,7 @@ function registerIdRoutes(app, deps) {
   function idView(uid) {
     const base = ensureUserId(uid);
     if (!base) return null;
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     const premium = premiumActive(u) ? u.premiumId : null;
     const role = roleOf(uid);
     return {
@@ -240,7 +242,7 @@ function registerIdRoutes(app, deps) {
   const ensureAll = () => {
     let changed = false;
     for (const uid of Object.keys(store.users || {})) {
-      const u = store.users[uid];
+      const u = own(store.users, uid);
       if (u && !u.publicId && !premiumActive(u)) {
         u.publicId = allocBase();
         S.index[u.publicId] = uid;
@@ -254,9 +256,9 @@ function registerIdRoutes(app, deps) {
 
   const isReserved = (id) => S.reserved.includes(id);
   const takenBy = (id) => {
-    const uid = S.index[id];
+    const uid = own(S.index, id);
     if (!uid) return null;
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     if (!u) return null;
     if (u.publicId === id) return uid;
     if (u.premiumId && u.premiumId.id === id && premiumActive(u)) return uid;
@@ -317,7 +319,7 @@ function registerIdRoutes(app, deps) {
     const tiers = tierSettings();
     if (!tier || isReserved(id) || !tiers[tier].active) return res.status(400).json({ error: 'This number is not for sale.', code: 'ID_NOT_FOR_SALE' });
     ensureUserId(uid);
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     const owner = takenBy(id);
     if (owner && owner !== uid) return res.status(409).json({ error: 'Taken.', code: 'ID_TAKEN' });
     if (owner === uid && u.premiumId && u.premiumId.id === id && !tiers[tier].durationDays) {
@@ -358,13 +360,13 @@ function registerIdRoutes(app, deps) {
   app.get('/api/ids/lookup/:id', requireAppKey, (req, res) => {
     const id = String(req.params.id || '').replace(/\D/g, '').slice(0, 8);
     const uid = id ? takenBy(id) : null;
-    const u = uid ? store.users[uid] : null;
+    const u = uid ? own(store.users, uid) : null;
     if (!u || u.banned) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, userId: uid, name: u.name || 'مستخدم حراج', avatarUrl: u.avatarUrl || '', pid: idView(uid) });
   });
 
   // ── الإدارة ──
-  app.get('/api/admin/ids', requirePerm('ids.manage'), (req, res) => {
+  app.get('/api/admin/ids', requirePerm('ids.manage', 'ids.grant'), (req, res) => {
     const tiers = tierSettings();
     const owners = Object.values(store.users || {})
       .filter((u) => premiumActive(u))
@@ -386,24 +388,25 @@ function registerIdRoutes(app, deps) {
 
   app.put('/api/admin/ids/settings', requirePerm('ids.manage'), (req, res) => {
     const b = req.body || {};
-    const cur = (S.settings.tiers = S.settings.tiers || {});
+    const cur = { ...(S.settings.tiers || {}) };
     for (const t of TIERS) {
       const x = (b.tiers || {})[t];
       if (!x || typeof x !== 'object') continue;
       const next = { ...DEFAULT_TIER_SETTINGS[t], ...(cur[t] || {}) };
       if (x.price !== undefined) {
-        const p = parseInt(x.price, 10);
-        if (!Number.isInteger(p) || p < 0 || p > 1e8) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
+        const p = strictNum(x.price, 0, 1e8, { int: true });
+        if (p === null) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
         next.price = p;
       }
       if (x.durationDays !== undefined) {
-        const d = parseInt(x.durationDays, 10);
-        if (!Number.isInteger(d) || d < 0 || d > 3650) return res.status(400).json({ error: 'Invalid duration.', code: 'INVALID_INPUT' });
+        const d = strictNum(x.durationDays, 0, 3650, { int: true });
+        if (d === null) return res.status(400).json({ error: 'Invalid duration.', code: 'INVALID_INPUT' });
         next.durationDays = d;
       }
       if (x.active !== undefined) next.active = x.active === true;
       cur[t] = next;
     }
+    S.settings.tiers = cur;
     if (Array.isArray(b.reserved)) {
       S.reserved = [...new Set(b.reserved.map((x) => String(x).replace(/\D/g, '')).filter((x) => /^[1-9]\d{0,7}$/.test(x)))].slice(0, 2000);
     }
@@ -413,11 +416,12 @@ function registerIdRoutes(app, deps) {
   });
 
   /** منح رقم (حتى المحجوز أو القصير) لمستخدم، أو سحبه. */
-  app.post('/api/admin/ids/assign', requirePerm('ids.manage'), (req, res) => {
+  app.post('/api/admin/ids/assign', requirePerm('ids.grant'), adminApi.requireReauth, (req, res) => {
     const b = req.body || {};
     const uid = str(b.userId, 64);
-    const u = store.users[uid];
+    const u = own(store.users, uid);
     if (!u) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (b.role && !ROLES.includes(b.role)) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
     ensureUserId(uid);
     if (b.id === null || b.id === '') {
       if (u.premiumId && S.index[u.premiumId.id] === uid) delete S.index[u.premiumId.id];
@@ -441,7 +445,6 @@ function registerIdRoutes(app, deps) {
       notify({ title: 'حصلت على رقم مميز 🎉', body: `رقمك الجديد ${id}`, audience: uid, kind: 'admin' });
     }
     if (b.role !== undefined) {
-      if (b.role && !ROLES.includes(b.role)) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
       u.idRole = b.role || undefined;
     }
     audit(req, 'ids.assign', { userId: uid, id: u.premiumId ? u.premiumId.id : null, role: u.idRole || null });

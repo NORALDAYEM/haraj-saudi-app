@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'settings.dart' show pickAndUploadAdminImage;
+import 'users.dart' show askText, readNumber;
 
 Color _hex(String v, [Color f = AdminColors.gold]) =>
     RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v) ? Color(int.parse('FF${v.substring(1)}', radix: 16)) : f;
@@ -25,27 +25,18 @@ class _ReportsPageState extends State<ReportsPage> {
 
   Future<void> _close(Map<String, dynamic> r) async {
     final isListing = r['targetType'] == 'listing';
-    final noteCtrl = TextEditingController();
-    final choice = await showDialog<String>(
+    final t = asMap(r['target']);
+    final name = isListing ? '${t['title'] ?? 'إعلان محذوف'}' : '${t['name'] ?? 'مستخدم'}';
+    final res = await showDialog<(String, String)>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('إجراء على البلاغ'),
-        content: TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, 'dismissed'), child: const Text('لا مخالفة')),
-          if (isListing)
-            FilledButton(onPressed: () => Navigator.pop(ctx, 'hide_listing'), child: const Text('إخفاء الإعلان')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AdminColors.danger),
-            onPressed: () => Navigator.pop(ctx, 'ban_user'),
-            child: const Text('حظر المستخدم'),
-          ),
-        ],
-      ),
+      builder: (_) => _ReportDialog(target: name, canHide: isListing && widget.session.can('listings.manage')),
     );
-    final note = noteCtrl.text.trim();
-    noteCtrl.dispose();
-    if (choice == null || !mounted) return;
+    if (res == null || !mounted) return;
+    final (choice, note) = res;
+    if (choice == 'ban_user') {
+      final who = isListing ? '${t['ownerName'] ?? 'صاحب الإعلان'}' : name;
+      if (!await confirm(context, 'حظر المستخدم؟', 'لن يستطيع «$who» الدخول إلى حسابه حتى يُفك الحظر.', ok: 'حظر', danger: true) || !mounted) return;
+    }
     final ok = await runAction(
       context,
       widget.session,
@@ -123,8 +114,8 @@ class _ReportsPageState extends State<ReportsPage> {
                           const SizedBox(height: 6),
                           if ((r['details']?.toString() ?? '').isNotEmpty) Text('«${r['details']}»'),
                           Text(
-                            'المبلّغ: ${r['reporterName']} ${r['reporterPhone']}\n'
-                            '${isListing ? 'صاحب الإعلان: ${t['ownerName'] ?? ''} ${t['ownerPhone'] ?? ''}\n' : 'جوال المُبلَّغ عنه: ${t['phone'] ?? ''}\n'}'
+                            'المبلّغ: ${r['reporterName']} ${ltr(r['reporterPhone'])}\n'
+                            '${isListing ? 'صاحب الإعلان: ${t['ownerName'] ?? ''} ${ltr(t['ownerPhone'])}\n' : 'جوال المُبلَّغ عنه: ${ltr(t['phone'])}\n'}'
                             '${fmtDate(r['createdAt'])} • عدد البلاغات على نفس الهدف: ${r['sameTarget']}',
                             style: const TextStyle(color: AdminColors.muted, fontSize: 12),
                           ),
@@ -136,11 +127,7 @@ class _ReportsPageState extends State<ReportsPage> {
                             ),
                           if (open) ...[
                             const SizedBox(height: 8),
-                            FilledButton.icon(
-                              onPressed: () => _close(r),
-                              icon: const Icon(Icons.gavel_rounded),
-                              label: const Text('اتخاذ إجراء'),
-                            ),
+                            ActionButton(label: 'اتخاذ إجراء', icon: Icons.gavel_rounded, onPressed: () => _close(r)),
                           ],
                         ],
                       ),
@@ -154,6 +141,45 @@ class _ReportsPageState extends State<ReportsPage> {
       ],
     );
   }
+}
+
+class _ReportDialog extends StatefulWidget {
+  final String target;
+  final bool canHide;
+  const _ReportDialog({required this.target, required this.canHide});
+
+  @override
+  State<_ReportDialog> createState() => _ReportDialogState();
+}
+
+class _ReportDialogState extends State<_ReportDialog> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _done(String choice) => Navigator.pop(context, (choice, _note.text.trim()));
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('بلاغ على «${widget.target}»', maxLines: 2, overflow: TextOverflow.ellipsis),
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+          TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+          const SizedBox(height: 4),
+          OutlinedButton(onPressed: () => _done('dismissed'), child: const Text('لا مخالفة')),
+          if (widget.canHide) FilledButton(onPressed: () => _done('hide_listing'), child: const Text('إخفاء الإعلان')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AdminColors.danger),
+            onPressed: () => _done('ban_user'),
+            child: const Text('حظر المستخدم'),
+          ),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع'))],
+      );
 }
 
 // ─────────────────────────── متجر تزيين البروفايل ───────────────────────────
@@ -204,7 +230,7 @@ class _CosmeticsPageState extends State<CosmeticsPage> {
                         onTap: () => _edit(it, d),
                         leading: _preview(it),
                         title: Text('${it['name']}  ${'★' * ((it['rarity'] as num?)?.toInt() ?? 1)}'),
-                        subtitle: Text('${fmtNum(it['price'])} عملة • ${((it['durationDays'] as num?) ?? 0) > 0 ? '${it['durationDays']} يوم' : 'دائمة'} • مبيعات ${fmtNum(it['sold'])} • ${it['effect']}'),
+                        subtitle: Text('${fmtNum(it['price'])} عملة • ${((it['durationDays'] as num?) ?? 0) > 0 ? '${it['durationDays']} يوم' : 'دائمة'} • مبيعات ${fmtNum(it['sold'])}'),
                         trailing: it['active'] == true ? null : const Pill('موقوف', color: AdminColors.danger),
                       ),
                     ),
@@ -296,6 +322,14 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
       showMsg(context, 'اختر لوناً واحداً على الأقل', error: true);
       return;
     }
+    if (nameCtrl.text.trim().length < 2) {
+      showMsg(context, 'اكتب اسم القطعة', error: true);
+      return;
+    }
+    final price = readNumber(context, 'السعر', priceCtrl.text, max: 10000000);
+    if (price == null) return;
+    final days = readNumber(context, 'المدة بالأيام', daysCtrl.text, max: 3650);
+    if (days == null) return;
     setState(() => _busy = true);
     final ok = await runAction(
       context,
@@ -303,9 +337,9 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
       () => widget.session.api.put('/api/admin/cosmetics/$id', {
         'type': _type,
         'name': nameCtrl.text.trim(),
-        'price': int.tryParse(priceCtrl.text.trim()) ?? 0,
+        'price': price,
         'rarity': _rarity,
-        'durationDays': int.tryParse(daysCtrl.text.trim()) ?? 0,
+        'durationDays': days,
         'effect': _effect,
         'colors': _colors,
         'emoji': emojiCtrl.text.trim(),
@@ -373,19 +407,23 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
             const Text('الألوان (اضغط للإضافة أو الإزالة)'),
             const SizedBox(height: 6),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
               children: [
                 for (final c in _palette)
-                  GestureDetector(
-                    onTap: () => setState(() => _colors.contains(c) ? _colors.remove(c) : _colors.add(c)),
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: _hex(c),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: _colors.contains(c) ? AdminColors.primary : AdminColors.border, width: _colors.contains(c) ? 3 : 1),
+                  Semantics(
+                    button: true,
+                    selected: _colors.contains(c),
+                    label: 'لون ${ltr(c)}',
+                    child: InkResponse(
+                      onTap: () => setState(() => _colors.contains(c) ? _colors.remove(c) : _colors.add(c)),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        margin: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: _hex(c),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: _colors.contains(c) ? AdminColors.primary : AdminColors.border, width: _colors.contains(c) ? 3 : 1),
+                        ),
                       ),
                     ),
                   ),
@@ -396,7 +434,9 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
               TextField(controller: emojiCtrl, decoration: const InputDecoration(labelText: 'رمز تعبيري (مثل 👑) أو ارفع صورة')),
             ],
             const SizedBox(height: 10),
-            Row(
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (_imageUrl.isNotEmpty)
                   ClipRRect(borderRadius: BorderRadius.circular(8), child: NetImage(_imageUrl, width: 48, height: 48)),
@@ -430,9 +470,6 @@ class _CosmeticEditorState extends State<_CosmeticEditor> {
     );
   }
 }
-
-// يُستخدم للأخطاء في هذه الصفحة.
-String commerceError(Object e) => adminError(e);
 
 // ─────────────────────────── الجهات والسائقون (حراج أعمال) ───────────────────────────
 
@@ -556,7 +593,7 @@ class _PartnersPageState extends State<PartnersPage> {
                         onTap: () => _open(p),
                         leading: CircleAvatar(child: Icon(_typeIcons[p['type']] ?? Icons.business_rounded)),
                         title: Text('${p['businessName']}'),
-                        subtitle: Text('${p['typeLabel']} • ${p['city']} • ${p['phone']}\n${fmtDate(p['submittedAt'] ?? p['createdAt'])}'),
+                        subtitle: Text('${p['typeLabel']} • ${p['city']} • ${ltr(p['phone'])}\n${fmtDate(p['submittedAt'] ?? p['createdAt'])}'),
                         isThreeLine: true,
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -588,21 +625,15 @@ class _PartnerDetail extends StatelessWidget {
   const _PartnerDetail({required this.session, required this.partner});
 
   Future<void> _review(BuildContext context, String status) async {
-    final note = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(const {'approved': 'اعتماد الجهة', 'rejected': 'رفض الطلب', 'suspended': 'إيقاف الحساب'}[status] ?? status),
-        content: TextField(controller: note, decoration: const InputDecoration(labelText: 'ملاحظة تصل للجهة (اختياري)')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
-        ],
-      ),
+    final name = partner['businessName'];
+    final text = await askText(
+      context,
+      switch (status) { 'approved' => 'اعتماد «$name»', 'rejected' => 'رفض طلب «$name»', _ => 'إيقاف حساب «$name»' },
+      label: 'ملاحظة تصل لصاحب الحساب (اختياري)',
+      ok: switch (status) { 'approved' => 'اعتماد', 'rejected' => 'رفض', _ => 'إيقاف' },
+      danger: status != 'approved',
     );
-    final text = note.text.trim();
-    note.dispose();
-    if (ok != true || !context.mounted) return;
+    if (text == null || !context.mounted) return;
     final done = await runAction(
       context,
       session,
@@ -631,7 +662,7 @@ class _PartnerDetail extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('${partner['typeLabel']} • ${partner['city']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  SelectableText('المالك: ${partner['ownerName']} • ${partner['phone']}'),
+                  SelectableText('المالك: ${partner['ownerName']} • ${ltr(partner['phone'])}'),
                   Text('الرصيد: ${fmtNum(partner['balance'])} عملة • رحلات/مبيعات: ${partner['completedJobs'] ?? 0}'),
                   if ((partner['description']?.toString() ?? '').isNotEmpty) Text('${partner['description']}'),
                   if (vehicle.isNotEmpty) Text('السيارة: ${vehicle['kind']} • ${vehicle['plate']} • ${vehicle['model'] ?? ''}'),
@@ -670,28 +701,16 @@ class _PartnerDetail extends StatelessWidget {
             ),
           const SizedBox(height: 12),
           if (partner['status'] != 'approved')
-            FilledButton.icon(onPressed: () => _review(context, 'approved'), icon: const Icon(Icons.verified_rounded), label: const Text('اعتماد')),
+            ActionButton(
+              label: partner['status'] == 'suspended' ? 'إعادة التفعيل' : 'اعتماد',
+              icon: Icons.verified_rounded,
+              onPressed: () => _review(context, 'approved'),
+            ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              if (partner['status'] == 'pending')
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _review(context, 'rejected'),
-                    icon: const Icon(Icons.close_rounded, color: AdminColors.danger),
-                    label: const Text('رفض', style: TextStyle(color: AdminColors.danger)),
-                  ),
-                ),
-              if (partner['status'] == 'approved')
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _review(context, 'suspended'),
-                    icon: const Icon(Icons.block_rounded, color: AdminColors.danger),
-                    label: const Text('إيقاف الحساب', style: TextStyle(color: AdminColors.danger)),
-                  ),
-                ),
-            ],
-          ),
+          if (partner['status'] == 'pending')
+            ActionButton(label: 'رفض', icon: Icons.close_rounded, outlined: true, danger: true, onPressed: () => _review(context, 'rejected')),
+          if (partner['status'] == 'approved')
+            ActionButton(label: 'إيقاف الحساب', icon: Icons.block_rounded, outlined: true, danger: true, onPressed: () => _review(context, 'suspended')),
         ],
       ),
     );
@@ -780,7 +799,7 @@ class _CommentsPageState extends State<CommentsPage> {
                               if (hidden) ...[const SizedBox(width: 4), const Pill('مخفي', color: AdminColors.danger)],
                             ],
                           ),
-                          Text('على: ${c['listingTitle'] ?? ''} • ${fmtDate(c['createdAt'])} • ❤ ${c['likes'] ?? 0}',
+                          Text('على: ${c['listingTitle'] ?? ''} • ${fmtDate(c['createdAt'])} • ${fmtNum(c['likes'] ?? 0)} إعجاب',
                               style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
                           const SizedBox(height: 6),
                           Text(c['text']?.toString() ?? ''),
@@ -788,17 +807,19 @@ class _CommentsPageState extends State<CommentsPage> {
                           Wrap(
                             spacing: 6,
                             children: [
-                              OutlinedButton(
+                              ActionButton(
+                                label: hidden ? 'إظهار' : 'إخفاء',
+                                outlined: true,
                                 onPressed: () => _act(c, {'hidden': !hidden}, hidden ? 'تم إظهار التعليق' : 'تم إخفاء التعليق'),
-                                child: Text(hidden ? 'إظهار' : 'إخفاء'),
                               ),
-                              TextButton(
-                                style: TextButton.styleFrom(foregroundColor: AdminColors.danger),
+                              ActionButton(
+                                label: 'حذف',
+                                outlined: true,
+                                danger: true,
                                 onPressed: () async {
-                                  if (!await confirm(context, 'حذف التعليق؟', 'يُحذف التعليق وردوده نهائياً.', danger: true)) return;
+                                  if (!await confirm(context, 'حذف التعليق؟', 'يُحذف تعليق «${a['name'] ?? ''}» وردوده نهائياً.', ok: 'حذف', danger: true) || !mounted) return;
                                   await _act(c, {'delete': true}, 'تم حذف التعليق');
                                 },
-                                child: const Text('حذف'),
                               ),
                             ],
                           ),

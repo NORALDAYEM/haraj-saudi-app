@@ -271,15 +271,21 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
 
   Widget _swatch(Color c, {String? tip}) {
     final selected = colorToHex(c) == colorToHex(_hsv.toColor());
-    final box = GestureDetector(
-      onTap: () => _set(c),
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: c,
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: selected ? Colors.white : AdminColors.border, width: selected ? 3 : 1),
+    final box = Semantics(
+      button: true,
+      selected: selected,
+      label: 'لون ${ltr(colorToHex(c))}',
+      child: InkResponse(
+        onTap: () => _set(c),
+        child: Container(
+          width: 38,
+          height: 38,
+          margin: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: c,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: selected ? Colors.white : AdminColors.border, width: selected ? 3 : 1),
+          ),
         ),
       ),
     );
@@ -352,7 +358,7 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
                     ),
                   ),
                   SingleChildScrollView(
-                    child: Wrap(spacing: 6, runSpacing: 6, children: [for (final c in _material) _swatch(c, tip: colorToHex(c))]),
+                    child: Wrap(children: [for (final c in _material) _swatch(c, tip: colorToHex(c))]),
                   ),
                   SingleChildScrollView(
                     child: Wrap(
@@ -364,7 +370,8 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
                             onTap: () => _set(Color(e.$2)),
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
-                              padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 10, 4),
+                              constraints: const BoxConstraints(minHeight: 48),
+                              padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 12, 4),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(color: AdminColors.border),

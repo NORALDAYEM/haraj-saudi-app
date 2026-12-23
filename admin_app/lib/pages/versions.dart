@@ -5,7 +5,7 @@ import '../session.dart';
 import '../ui.dart';
 
 /// التثبيت والإصدارات والتحديثات: توزيع نسخ التطبيق عند المستخدمين،
-/// أحدث نسخة وأقل نسخة مسموحة (تحديث إلزامي)، ورابط ورسالة التحديث.
+/// واعتماد آخر نسخة منشورة. أرقام ورسائل التحديث في صفحة «بيانات التحديث».
 class VersionsPage extends StatefulWidget {
   final AdminSession session;
   const VersionsPage({super.key, required this.session});
@@ -25,7 +25,6 @@ class _VersionsPageState extends State<VersionsPage> {
       session: widget.session,
       load: () => widget.session.api.get('/api/admin/versions${_refresh ? '?refresh=1' : ''}'),
       builder: (context, d, reload) => _VersionsView(
-        key: ValueKey(d.hashCode),
         session: widget.session,
         data: d,
         onReload: reload,
@@ -38,72 +37,36 @@ class _VersionsPageState extends State<VersionsPage> {
   }
 }
 
-class _VersionsView extends StatefulWidget {
+class _VersionsView extends StatelessWidget {
   final AdminSession session;
   final Map<String, dynamic> data;
   final VoidCallback onReload;
   final VoidCallback onCheckGithub;
-  const _VersionsView({super.key, required this.session, required this.data, required this.onReload, required this.onCheckGithub});
+  const _VersionsView({required this.session, required this.data, required this.onReload, required this.onCheckGithub});
 
-  @override
-  State<_VersionsView> createState() => _VersionsViewState();
-}
-
-class _VersionsViewState extends State<_VersionsView> {
-  late final cfg = asMap(widget.data['config']);
-  late final _latest = TextEditingController(text: '${cfg['latestBuild'] ?? 0}');
-  late final _min = TextEditingController(text: '${cfg['minBuild'] ?? 0}');
-  late final _url = TextEditingController(text: '${cfg['updateUrl'] ?? ''}');
-  late final _msg = TextEditingController(text: '${cfg['updateMessage'] ?? ''}');
-
-  @override
-  void dispose() {
-    _latest.dispose();
-    _min.dispose();
-    _url.dispose();
-    _msg.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final latest = int.tryParse(_latest.text.trim()) ?? 0;
-    final min = int.tryParse(_min.text.trim()) ?? 0;
-    if (min > latest && latest > 0) {
-      showMsg(context, 'أقل نسخة مسموحة لا تكون أحدث من آخر نسخة', error: true);
-      return;
-    }
-    final ok = await runAction(
+  Future<void> _useLatest(BuildContext context, {required bool force}) async {
+    final build = asMap(data['latestRelease'])['build'];
+    final sure = await confirm(
       context,
-      widget.session,
-      () => widget.session.api.put('/api/admin/app-config', {
-        'latestBuild': latest,
-        'minBuild': min,
-        'updateUrl': _url.text.trim(),
-        'updateMessage': _msg.text.trim(),
-      }),
-      success: 'تم حفظ إعدادات التحديث',
+      force ? 'تحديث إلزامي؟' : 'اعتماد النسخة $build؟',
+      force ? 'كل من لديه نسخة أقدم من $build سيُطلب منه التحديث قبل استخدام التطبيق.' : 'يظهر «تحديث متاح» لكل من لديه نسخة أقدم من $build.',
+      ok: force ? 'نعم، إلزامي' : 'اعتماد',
+      danger: force,
     );
-    if (ok) widget.onReload();
-  }
-
-  Future<void> _useLatest({required bool force}) async {
-    if (force &&
-        !await confirm(context, 'تحديث إلزامي؟', 'كل من لديه نسخة أقدم سيُطلب منه التحديث قبل استخدام التطبيق.', ok: 'نعم، إلزامي')) {
-      return;
-    }
-    if (!mounted) return;
+    if (!sure || !context.mounted) return;
     final ok = await runAction(
       context,
-      widget.session,
-      () => widget.session.api.post('/api/admin/versions/use-latest', {'force': force}),
+      session,
+      () => session.api.post('/api/admin/versions/use-latest', {'force': force}),
       success: force ? 'اعتُمدت آخر نسخة كتحديث إلزامي' : 'اعتُمدت آخر نسخة كتحديث متاح',
     );
-    if (ok) widget.onReload();
+    if (ok) onReload();
   }
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.data;
+    final d = data;
+    final canManage = session.can('versions.manage');
     final rel = asMap(d['latestRelease']);
     final builds = asMapList(d['builds']);
     final total = (d['activeDevices'] as num?)?.toInt() ?? 0;
@@ -128,24 +91,17 @@ class _VersionsViewState extends State<_VersionsView> {
             subtitle: Text(rel.isEmpty
                 ? (d['releaseError']?.toString() ?? 'اضغط «فحص» لجلب آخر إصدار من GitHub')
                 : 'نُشرت ${fmtDate(rel['publishedAt'])}'),
-            trailing: OutlinedButton(onPressed: widget.onCheckGithub, child: const Text('فحص')),
+            trailing: OutlinedButton(onPressed: onCheckGithub, child: const Text('فحص')),
           ),
         ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton.icon(
-              onPressed: () => _useLatest(force: false),
-              icon: const Icon(Icons.system_update_rounded),
-              label: const Text('اعتمادها كتحديث متاح'),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: AdminColors.danger),
-              onPressed: () => _useLatest(force: true),
-              icon: const Icon(Icons.priority_high_rounded),
-              label: const Text('اعتمادها كتحديث إلزامي'),
-            ),
+            if (canManage && rel.isNotEmpty) ...[
+              ActionButton(label: 'اعتمادها كتحديث متاح', icon: Icons.system_update_rounded, onPressed: () => _useLatest(context, force: false)),
+              ActionButton(label: 'اعتمادها كتحديث إلزامي', icon: Icons.priority_high_rounded, danger: true, onPressed: () => _useLatest(context, force: true)),
+            ],
             if ((rel['apkUrl'] ?? '').toString().isNotEmpty)
               OutlinedButton.icon(
                 onPressed: () => launchUrl(Uri.parse('${rel['apkUrl']}'), mode: LaunchMode.externalApplication),
@@ -154,40 +110,6 @@ class _VersionsViewState extends State<_VersionsView> {
               ),
           ],
         ),
-        const SectionHeader('إعدادات التحديث'),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _latest,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'أحدث نسخة (رقم البناء)', helperText: 'من لديه أقدم يرى «تحديث متاح»'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _min,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'أقل نسخة مسموحة', helperText: 'الأقدم منها يُطلب منه التحديث إلزامياً (0 = بلا)'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _url,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'رابط التحديث (https)', helperText: 'فارغ = صفحة آخر إصدار على GitHub'),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _msg,
-          maxLines: 2,
-          maxLength: 300,
-          decoration: const InputDecoration(labelText: 'رسالة التحديث للمستخدمين'),
-        ),
-        FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save_rounded), label: const Text('حفظ')),
         const SectionHeader('النسخ المثبتة عند المستخدمين'),
         if (builds.isEmpty) const EmptyView('لا توجد بيانات أجهزة بعد', icon: Icons.phone_android_rounded),
         for (final b in builds)

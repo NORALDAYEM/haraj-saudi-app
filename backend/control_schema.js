@@ -1,0 +1,291 @@
+'use strict';
+// مخطط الإعدادات الموحد: كل مفتاح تتحكم به الإدارة بنوعه وحدوده وعنوانه وصلاحيته.
+// المفاتيح القائمة تحمل path فتبقى قيمتها في مكانها الأصلي (appConfig وpricingRules وridePricing)،
+// والجديدة تُحفظ في store.control.values. هذا الملف هو المصدر الوحيد للحدود.
+
+const FLAG = ['features.toggle', 'settings.edit'];
+const MODES = [
+  { id: 'required', label: 'إجباري' },
+  { id: 'optional', label: 'اختياري' },
+  { id: 'off', label: 'متوقف' },
+];
+
+const GROUPS = [
+  { id: 'critical', title: 'التشغيل الحرج', icon: 'warning' },
+  { id: 'features', title: 'تشغيل وإيقاف الخصائص', icon: 'toggle_on' },
+  { id: 'pricing', title: 'الأسعار والعملات', icon: 'payments' },
+  { id: 'listings', title: 'الإعلانات والوسائط', icon: 'sell' },
+  { id: 'auctions', title: 'المزادات', icon: 'gavel' },
+  { id: 'jobs', title: 'الوظائف والسير الذاتية', icon: 'work' },
+  { id: 'rides', title: 'المشاوير والتوصيل', icon: 'local_taxi' },
+  { id: 'social', title: 'التواصل والدردشة', icon: 'forum' },
+  { id: 'support', title: 'الدعم والبلاغات', icon: 'support_agent' },
+  { id: 'uploads', title: 'حدود الرفع', icon: 'upload' },
+  { id: 'client', title: 'سرعة تحديث التطبيق', icon: 'speed' },
+  { id: 'messages', title: 'الإعلانات العامة للمستخدمين', icon: 'campaign' },
+  { id: 'versions', title: 'الإصدارات والتحديث', icon: 'system_update' },
+  { id: 'security', title: 'الأمان والدخول', icon: 'lock' },
+];
+
+const DEFS = [];
+const add = (group, perm, extra, rows) => {
+  for (const [key, type, def, label, opt = {}] of rows) {
+    const root = key.split('.')[0];
+    DEFS.push({
+      key,
+      type,
+      default: def,
+      label,
+      help: '',
+      min: undefined,
+      max: undefined,
+      unit: '',
+      group,
+      perms: Array.isArray(perm) ? perm : [perm],
+      sensitive: false,
+      public: false,
+      path: ['appConfig', 'pricingRules', 'ridePricing'].includes(root) ? key : null,
+      ...extra,
+      ...opt,
+    });
+  }
+};
+const r = (min, max, unit = '', help = '', more = {}) => ({ min, max, unit, help, ...more });
+const coins = (help = '') => r(0, 100000, 'عملة', help);
+
+add('critical', 'app.critical', { sensitive: true }, [
+  ['appConfig.maintenanceMode', 'bool', false, 'وضع الصيانة', { help: 'يوقف التطبيق عن المستخدمين، ويبقى متاحاً للمشرفين.' }],
+  ['appConfig.enablePayPal', 'bool', true, 'الشحن عبر PayPal', { help: 'إيقافه يمنع بدء عمليات دفع جديدة، ولا يمس عملية بدأت.' }],
+  ['appConfig.passwordLogin', 'bool', true, 'الدخول بكلمة المرور'],
+  ['appConfig.kycEnabled', 'bool', true, 'توثيق الهوية'],
+  ['appConfig.requireKycToBid', 'bool', false, 'اشتراط التوثيق للمزايدة'],
+]);
+// متطلبات الهوية: من يملك تشغيل الخصائص فقط لا يعدّلها (app.critical تصله بالترحيل).
+add('critical', 'settings.edit', { sensitive: true }, [
+  ['appConfig.kycDocumentPhoto', 'enum', 'required', 'صورة وثيقة الهوية عند التوثيق', { options: MODES }],
+  ['appConfig.kycSelfieVideo', 'enum', 'optional', 'فيديو السيلفي عند التوثيق', { options: MODES }],
+]);
+add('features', FLAG, {}, [
+  ['appConfig.enableAuctions', 'bool', true, 'المزادات'],
+  ['appConfig.enableRentals', 'bool', true, 'الإيجار والحجز'],
+  ['appConfig.enableShipping', 'bool', true, 'طلب سيارات الشحن'],
+  ['appConfig.enableLiveTracking', 'bool', true, 'مشاركة الموقع المباشر'],
+  ['appConfig.notificationSound', 'bool', true, 'نغمة حراج مع الإشعارات'],
+  ['appConfig.enableJobs', 'bool', true, 'قسم الوظائف'],
+  ['appConfig.enableCandidates', 'bool', true, 'البحث عن موظفين'],
+  ['appConfig.enableRides', 'bool', true, 'المشاوير'],
+  ['appConfig.enableParcels', 'bool', true, 'توصيل الطرود'],
+  ['appConfig.enablePokes', 'bool', true, 'النكز'],
+  ['appConfig.enableDirectChats', 'bool', true, 'المراسلة الخاصة'],
+  ['appConfig.enableFriendRequests', 'bool', true, 'طلبات الصداقة'],
+  ['appConfig.enableIdStore', 'bool', true, 'متجر الأرقام المميزة'],
+  ['appConfig.enableCosmeticStore', 'bool', true, 'متجر الزينة'],
+  ['appConfig.enableComments', 'bool', true, 'التعليقات'],
+  ['appConfig.enableReactions', 'bool', true, 'التفاعلات'],
+  ['appConfig.paypalCardFirst', 'bool', true, 'فتح الدفع على إدخال البطاقة مباشرة'],
+  ['appConfig.mapsUseGoogle', 'bool', true, 'خرائط Google عند ضبط مفتاحها'],
+]);
+add('features', ['maps.manage', 'settings.edit'], {}, [
+  ['appConfig.mapsProvider', 'enum', 'auto', 'مزوّد الخرائط', {
+    options: [{ id: 'auto', label: 'تلقائي' }, { id: 'google', label: 'Google' }, { id: 'tomtom', label: 'TomTom' }, { id: 'osm', label: 'OpenStreetMap' }],
+  }],
+]);
+add('pricing', 'pricing.edit', { sensitive: true }, [
+  ['appConfig.listingsPaid', 'bool', true, 'نشر الإعلانات بالعملات', { help: 'إيقافه يجعل النشر مجانياً.' }],
+  ['pricingRules.standardAdCostCoins', 'int', 15, 'سعر الإعلان العادي', coins()],
+  ['pricingRules.featuredAdCostCoins', 'int', 40, 'سعر الإعلان المميز', coins()],
+  ['pricingRules.bumpCostCoins', 'int', 5, 'سعر رفع الإعلان لأعلى', coins()],
+  ['pricingRules.auctionEntryFeeCoins', 'int', 10, 'رسوم دخول المزاد', coins()],
+  ['pricingRules.adDurationDays', 'int', 30, 'مدة الإعلان', r(1, 365, 'يوم')],
+  ['pricingRules.featuredDurationDays', 'int', 7, 'مدة تمييز الإعلان', r(1, 365, 'يوم')],
+  ['pricingRules.seekerPostCostCoins', 'int', 5, 'سعر نشر إعلان باحث عن عمل', coins()],
+  ['pricingRules.jobFeatureCostCoins', 'int', 30, 'سعر تمييز إعلان وظيفة', coins()],
+  ['pricingRules.jobFeatureDays', 'int', 7, 'مدة تمييز الوظيفة', r(1, 365, 'يوم')],
+  ['pricingRules.jobBumpCostCoins', 'int', 5, 'سعر رفع إعلان الوظيفة', coins()],
+  ['pricingRules.nameChangeCostCoins', 'int', 0, 'سعر تغيير الاسم', coins('0 = مجاني.')],
+  ['pricingRules.chatMediaCostCoins', 'int', 0, 'سعر إرسال وسائط في الدردشة', coins('0 = مجاني.')],
+  ['pricingRules.coinPriceHalalas', 'int', 38, 'سعر العملة الواحدة', r(0, 100000, 'هللة', '0 يوقف الشحن الحر.')],
+  ['pricingRules.customMinCoins', 'int', 20, 'أقل عدد في الشحن الحر', r(1, 1000000, 'عملة')],
+  ['pricingRules.customMaxCoins', 'int', 100000, 'أكبر عدد في الشحن الحر', r(1, 1000000, 'عملة')],
+  ['appConfig.welcomeBonusCoins', 'int', 50, 'هدية الترحيب', coins()],
+  ['appConfig.driverAcceptFeeCoins', 'int', 0, 'رسوم قبول السائق للطلب', coins()],
+  ['appConfig.partnerListingCostCoins', 'int', 10, 'سعر نشر إعلان لحسابات الأعمال', coins()],
+  ['appConfig.partnerUpgradeCostCoins', 'int', 0, 'سعر الترقية لحساب أعمال', coins('0 = مجانية.')],
+  ['appConfig.jobPostCostCoins', 'int', 0, 'سعر نشر وظيفة', coins()],
+]);
+add('listings', 'settings.edit', {}, [
+  ['appConfig.minPhotos', 'int', 4, 'أقل عدد صور للإعلان', r(0, 20, 'صورة')],
+  ['appConfig.maxPhotos', 'int', 10, 'أكثر عدد صور للإعلان', r(1, 20, 'صورة')],
+  ['appConfig.videoMode', 'enum', 'required', 'فيديو الإعلان', { options: MODES }],
+  ['appConfig.maxVideoMB', 'int', 25, 'أكبر حجم للفيديو', r(1, 50, 'ميجا')],
+  ['appConfig.maxVideoSeconds', 'int', 60, 'أطول مدة للفيديو', r(5, 300, 'ثانية')],
+]);
+add('listings', 'limits.manage', { public: true }, [
+  ['listings.maxActive', 'int', 50, 'أقصى إعلانات نشطة لكل مستخدم', r(1, 500, 'إعلان')],
+  ['listings.titleMin', 'int', 3, 'أقل طول لعنوان الإعلان', r(1, 20, 'حرف')],
+  ['listings.titleMax', 'int', 100, 'أقصى طول لعنوان الإعلان', r(20, 100, 'حرف')],
+  ['listings.descMax', 'int', 2000, 'أقصى طول لوصف الإعلان', r(200, 5000, 'حرف')],
+]);
+add('auctions', 'limits.manage', { public: true }, [
+  ['auction.maxHours', 'int', 336, 'أطول مدة للمزاد', r(1, 720, 'ساعة')],
+  ['auction.antiSnipeSec', 'int', 120, 'تمديد المزاد عند المزايدة المتأخرة', r(0, 900, 'ثانية', '0 يوقف التمديد.')],
+]);
+add('jobs', 'settings.edit', {}, [
+  ['appConfig.jobExpiryDays', 'int', 30, 'مدة إعلان الوظيفة', r(1, 365, 'يوم')],
+  ['appConfig.maxJobsPerUser', 'int', 20, 'أقصى وظائف نشطة لكل مستخدم', r(1, 500, 'وظيفة')],
+  ['appConfig.maxCvsPerUser', 'int', 5, 'أقصى سير ذاتية لكل مستخدم', r(1, 20, 'سيرة')],
+]);
+add('jobs', 'limits.manage', {}, [
+  ['jobs.invitesPerDay', 'int', 30, 'دعوات المرشحين في اليوم', r(1, 200, 'دعوة')],
+  ['jobs.reinviteDays', 'int', 7, 'المدة قبل دعوة المرشح نفسه', r(1, 60, 'يوم')],
+]);
+add('rides', 'settings.edit', {}, [
+  ['appConfig.driverRadiusKm', 'int', 30, 'نطاق البحث عن سائق', r(1, 500, 'كم')],
+  ['appConfig.rideSearchTimeoutSec', 'int', 180, 'مهلة البحث عن سائق في التطبيق', r(30, 1800, 'ثانية')],
+]);
+add('rides', 'limits.manage', {}, [
+  ['rides.maxCandidates', 'int', 20, 'عدد السائقين قبل النشر للجميع', r(1, 50, 'سائق')],
+]);
+add('rides', 'ridePricing.edit', { sensitive: true }, [
+  ['ridePricing.commissionPercent', 'number', 10, 'عمولة التطبيق', r(0, 50, '%')],
+  ['ridePricing.counterLimitPercent', 'number', 20, 'أقصى تعديل للسعر من السائق', r(0, 100, '%')],
+  ['ridePricing.roadFactor', 'number', 1.25, 'معامل مسافة الطريق', r(1, 2)],
+  ['ridePricing.minKm', 'number', 2, 'أقل مسافة محتسبة', r(0, 50, 'كم')],
+  ['ridePricing.helperFee', 'number', 100, 'أجرة العامل المساعد', r(0, 2000, 'ريال')],
+  ['ridePricing.roundTo', 'number', 5, 'تقريب السعر', r(1, 100, 'ريال')],
+  ['ridePricing.dispatchTimeoutSec', 'number', 45, 'مهلة السائق لقبول الطلب', r(15, 600, 'ثانية')],
+  ['ridePricing.customerOfferTimeoutSec', 'number', 120, 'مهلة العميل للرد على السعر', r(30, 1800, 'ثانية')],
+  ['ridePricing.maxDriverDuesSar', 'number', 500, 'حد مستحقات السائق قبل الإيقاف', r(0, 100000, 'ريال', '0 = بلا حد.')],
+]);
+add('social', 'limits.manage', {}, [
+  ['chat.maxMessages', 'int', 500, 'الرسائل المحفوظة لكل محادثة', r(200, 1000, 'رسالة', 'تحذير: خفضه يحذف الرسائل الأقدم نهائياً، والتراجع لا يعيدها.', { sensitive: true })],
+  ['presence.onlineSec', 'int', 180, 'مدة اعتبار المستخدم متصلاً', r(60, 900, 'ثانية')],
+  ['comments.perMinute', 'int', 6, 'التعليقات في الدقيقة لكل مستخدم', r(1, 30, 'تعليق')],
+  ['social.pokeCooldownMin', 'int', 10, 'المدة بين نكزتين للشخص نفسه', r(1, 1440, 'دقيقة')],
+  ['social.maxFollowing', 'int', 2000, 'أقصى عدد متابَعين', r(100, 5000, 'حساب')],
+  ['blocks.max', 'int', 1000, 'أقصى عدد محظورين', r(50, 2000, 'حساب')],
+]);
+add('support', 'limits.manage', {}, [
+  ['reports.perDay', 'int', 20, 'البلاغات في اليوم لكل مستخدم', r(3, 100, 'بلاغ')],
+  ['support.userPerMinute', 'int', 15, 'رسائل الدعم في الدقيقة لكل مستخدم', r(3, 60, 'رسالة')],
+  ['support.guestPerHour', 'int', 30, 'طلبات الدعم للزائر في الساعة', r(5, 100, 'طلب')],
+]);
+add('uploads', 'limits.manage', {}, [
+  ['uploads.filesPerDay', 'int', 80, 'الملفات المرفوعة في اليوم لكل مستخدم', r(5, 200, 'ملف')],
+  ['uploads.videosPerDay', 'int', 10, 'الفيديوهات المرفوعة في اليوم لكل مستخدم', r(0, 20, 'فيديو')],
+]);
+add('client', 'limits.manage', { public: true }, [
+  ['client.homePollSec', 'int', 45, 'تحديث الإشعارات والرئيسية', r(30, 300, 'ثانية', 'القيمة الأصغر أسرع وأثقل على الخادم.')],
+  ['client.chatPollSec', 'int', 5, 'تحديث المحادثة المفتوحة', r(3, 30, 'ثانية')],
+  ['client.chatListPollSec', 'int', 20, 'تحديث قائمة المحادثات', r(10, 120, 'ثانية')],
+  ['client.trackPollSec', 'int', 5, 'تحديث تتبع السائق', r(5, 60, 'ثانية')],
+  ['client.auctionPollSec', 'int', 10, 'تحديث صفحة المزاد', r(5, 60, 'ثانية')],
+]);
+add('messages', 'settings.edit', {}, [
+  ['appConfig.announcement', 'text', '', 'إعلان عام أعلى التطبيق', { max: 300 }],
+  ['appConfig.maintenanceMessage', 'text', '', 'رسالة الصيانة', { max: 300 }],
+]);
+add('versions', 'versions.manage', { sensitive: true }, [
+  ['appConfig.latestBuild', 'int', 0, 'رقم أحدث بناء', r(0, 1000000)],
+  ['appConfig.minBuild', 'int', 0, 'أقل بناء مسموح', r(0, 1000000, '', 'من نسخته أقدم يُجبر على التحديث.')],
+  ['appConfig.latestVersionName', 'text', '', 'اسم أحدث إصدار', { max: 30 }],
+  ['appConfig.updateUrl', 'url', '', 'رابط التحديث', { max: 500 }],
+  ['appConfig.updateTitle', 'text', '', 'عنوان التحديث', { max: 60 }],
+  ['appConfig.updateMessage', 'text', '', 'رسالة التحديث', { max: 300 }],
+  ['appConfig.releaseNotes', 'text', '', 'ملاحظات الإصدار', { max: 2000, multiline: true }],
+]);
+add('security', 'security.tune', { sensitive: true }, [
+  ['otp.resendSec', 'int', 60, 'المدة قبل إعادة إرسال الرمز', r(60, 300, 'ثانية')],
+  ['otp.sendsPerHour', 'int', 5, 'رموز التحقق في الساعة لكل رقم', r(2, 5, 'رمز')],
+  ['otp.maxAttempts', 'int', 5, 'محاولات إدخال الرمز', r(3, 5, 'محاولة')],
+  ['otp.ttlSec', 'int', 600, 'صلاحية رمز التحقق', r(120, 600, 'ثانية', 'لا يؤثر عند الإرسال عبر Twilio.')],
+  ['session.userDays', 'int', 30, 'مدة جلسة المستخدم', r(1, 30, 'يوم', 'يُطبّق على عمليات الدخول الجديدة.')],
+]);
+
+const DEF_BY_KEY = new Map(DEFS.map((d) => [d.key, d]));
+
+// علاقات بين المفاتيح: الأول لا يتجاوز الثاني.
+const ORDERED = [
+  ['appConfig.minPhotos', 'appConfig.maxPhotos', 'أقل عدد صور لا يتجاوز الأكثر.'],
+  ['pricingRules.customMinCoins', 'pricingRules.customMaxCoins', 'أقل عدد في الشحن الحر لا يتجاوز الأكبر.'],
+];
+
+/** يتحقق من قيمة مفتاح بلا تحويل للأنواع. يعيد { value } أو { error }. */
+function validate(def, v) {
+  const bad = (error) => ({ error: `${def.label}: ${error}` });
+  switch (def.type) {
+    case 'bool':
+      return typeof v === 'boolean' ? { value: v } : bad('القيمة تشغيل أو إيقاف فقط.');
+    case 'int':
+    case 'number':
+      if (typeof v !== 'number' || !Number.isFinite(v) || (def.type === 'int' && !Number.isInteger(v))) {
+        return bad(def.type === 'int' ? 'اكتب رقماً صحيحاً.' : 'اكتب رقماً.');
+      }
+      return v < def.min || v > def.max ? bad(`القيمة من ${def.min} إلى ${def.max}.`) : { value: v };
+    case 'enum':
+      return def.options.some((o) => o.id === v) ? { value: v } : bad('اختيار غير صحيح.');
+    case 'text':
+    case 'url': {
+      if (typeof v !== 'string') return bad('اكتب نصاً.');
+      const s = (def.multiline ? v.replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ') : v.replace(/[\u0000-\u001f\u007f]/g, ' ')).trim();
+      if (s.length > def.max) return bad(`النص أطول من ${def.max} حرفاً.`);
+      if (def.type === 'url' && s) {
+        try {
+          if (new URL(s).protocol !== 'https:') return bad('الرابط يجب أن يبدأ بـ https://');
+        } catch (_) {
+          return bad('الرابط يجب أن يبدأ بـ https://');
+        }
+      }
+      return { value: s };
+    }
+    default:
+      return bad('نوع غير معروف.');
+  }
+}
+
+// قوائم الاختيارات المدمجة. المعرّف هو القيمة المخزنة في البيانات، فلا يُحذف بل يُعطّل.
+const item = (id, label = id) => ({ id, label });
+const OPTION_LISTS = {
+  'report.reasons': {
+    title: 'أسباب البلاغ',
+    items: [
+      item('fake', 'إعلان أو حساب مزيف'),
+      item('scam', 'احتيال أو نصب'),
+      item('offensive', 'محتوى مسيء'),
+      item('prohibited', 'سلعة ممنوعة'),
+      item('spam', 'إزعاج أو تكرار'),
+      item('other', 'سبب آخر'),
+    ],
+  },
+  'support.categories': {
+    title: 'أنواع مشاكل الدعم الفني',
+    items: [
+      item('account', 'مشكلة في الحساب أو الدخول'),
+      item('payment', 'الدفع والعملات'),
+      item('listing', 'الإعلانات'),
+      item('fraud', 'بلاغ احتيال أو مخالفة'),
+      item('shipping', 'الشحن والتوصيل'),
+      item('technical', 'مشكلة تقنية في التطبيق'),
+      item('other', 'أخرى'),
+    ],
+  },
+  'listing.conditions': {
+    title: 'حالات السلعة',
+    items: [item('جديد'), item('مستعمل'), item('مستعمل نظيف'), item('يحتاج صيانة')],
+  },
+  'listing.rentalPeriods': { title: 'فترات الإيجار', items: [item('يومي'), item('شهري'), item('سنوي')] },
+  'kyc.documents': {
+    title: 'وثائق الهوية المقبولة',
+    items: [item('national_id', 'هوية وطنية'), item('iqama', 'إقامة'), item('passport', 'جواز سفر')],
+  },
+};
+// قوائم تُخزَّن فيها التسمية نفسها كقيمة، فمعرّف العنصر الجديد هو نصه.
+const LABEL_IS_ID = new Set(['listing.conditions', 'listing.rentalPeriods']);
+
+/** رقم من لوحة الإدارة: يرفض null والفارغ وغير الأرقام بدل أن يصيّرها صفراً. الصفر الصريح مقبول. */
+function strictNum(v, min, max, { int = false } = {}) {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
+  return Number.isFinite(n) && (!int || Number.isInteger(n)) && n >= min && n <= max ? n : null;
+}
+
+module.exports = { strictNum, OPTION_LISTS, LABEL_IS_ID, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate };

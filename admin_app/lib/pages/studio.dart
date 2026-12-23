@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
+import '../control_kit.dart' show UnsavedScope, changesLabel;
 import '../session.dart';
 import '../ui.dart';
 import 'color_picker.dart';
@@ -18,7 +21,6 @@ class DesignStudioPage extends StatelessWidget {
       session: session,
       load: () => session.api.get('/api/admin/appearance/schema'),
       builder: (context, d, reload) => _Studio(
-        key: ValueKey(d.hashCode),
         session: session,
         groups: asMapList(d['groups']),
         saved: asMap(d['appearance']),
@@ -27,6 +29,9 @@ class DesignStudioPage extends StatelessWidget {
     );
   }
 }
+
+/// مقارنة بالمحتوى: خريطة الصور والخلفيات كائنات، والرقم 1 يساوي 1.0.
+bool _same(Object? a, Object? b) => a == b || (a is! num && b is! num && jsonEncode(a) == jsonEncode(b));
 
 dynamic _getPath(Map<String, dynamic> m, String key) {
   Object? o = m;
@@ -67,7 +72,7 @@ class _Studio extends StatefulWidget {
   final List<Map<String, dynamic>> groups;
   final Map<String, dynamic> saved;
   final VoidCallback onReload;
-  const _Studio({super.key, required this.session, required this.groups, required this.saved, required this.onReload});
+  const _Studio({required this.session, required this.groups, required this.saved, required this.onReload});
 
   @override
   State<_Studio> createState() => _StudioState();
@@ -96,6 +101,8 @@ class _StudioState extends State<_Studio> {
   String _focus = 'app';
   String? _focusKey;
   bool _saving = false;
+  /// يتغير عند ضبط القيم من خارج المحرر (افتراضي، تراجع، حفظ) ليُعاد بناء خانات النص والأرقام.
+  int _stamp = 0;
   bool _showPreview = true;
 
   List<Map<String, dynamic>> get _fields => [for (final g in widget.groups) ...asMapList(g['fields'])];
@@ -104,10 +111,35 @@ class _StudioState extends State<_Studio> {
 
   dynamic defaultOf(String key) => _fields.firstWhere((f) => f['key'] == key, orElse: () => const {})['default'];
 
+  /// ما يساوي المحفوظ ليس تعديلاً.
+  void _put(String key, dynamic v) {
+    if (_same(v, _getPath(widget.saved, key))) {
+      _draft.remove(key);
+    } else {
+      _draft[key] = v;
+    }
+  }
+
+  /// القيمة الأساسية كما يقبلها السيرفر.
+  dynamic _defaultFor(Map<String, dynamic> f) =>
+      f['default'] ??
+      switch (f['type']) {
+        'surface' => null,
+        'imageMap' => <String, dynamic>{},
+        'bool' => false,
+        'number' || 'percent' => f['min'],
+        _ => '',
+      };
+
+  void _discard() => setState(() {
+        _draft.clear();
+        _stamp++;
+      });
+
   void _set(Map<String, dynamic> field, dynamic v) {
     final key = field['key'].toString();
     setState(() {
-      _draft[key] = v;
+      _put(key, v);
       _focus = field['preview']?.toString() ?? 'app';
       _focusKey = key;
     });
@@ -129,6 +161,7 @@ class _StudioState extends State<_Studio> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     setState(() => _saving = true);
     final ok = await runAction(
       context,
@@ -138,30 +171,25 @@ class _StudioState extends State<_Studio> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    if (ok) widget.onReload();
-  }
-
-  Future<void> _resetField(Map<String, dynamic> field) async {
-    final key = field['key'].toString();
-    final ok = await runAction(
-      context,
-      widget.session,
-      () => widget.session.api.post('/api/admin/appearance/reset', {
-        'keys': [key],
-      }),
-      success: 'أُعيدت «${field['label']}» للقيمة الأساسية',
-    );
-    if (ok && mounted) {
-      _draft.remove(key);
+    if (ok) {
+      _discard();
       widget.onReload();
     }
   }
+
+  /// «الافتراضي» لخانة أو قسم: يدخل المسودة ويُحفظ مع بقية التعديلات.
+  void _resetFields(List<Map<String, dynamic>> fields) => setState(() {
+        for (final f in fields) {
+          _put(f['key'].toString(), _defaultFor(f));
+        }
+        _stamp++;
+      });
 
   Future<void> _resetAll() async {
     final yes = await confirm(
       context,
       'إعادة الضبط الأساسي للتطبيق؟',
-      'تعود كل الألوان والخلفيات والأحجام والخطوط إلى الوضع الأصلي للتطبيق. لا يمكن التراجع.',
+      'تعود كل الألوان والخلفيات والأحجام والخطوط إلى الوضع الأصلي للتطبيق فوراً، وتُلغى تعديلاتك غير المحفوظة. لا يمكن التراجع.',
       ok: 'إعادة الضبط',
       danger: true,
     );
@@ -172,14 +200,22 @@ class _StudioState extends State<_Studio> {
       () => widget.session.api.post('/api/admin/appearance/reset', {}),
       success: 'تمت إعادة الضبط الأساسي',
     );
-    if (ok && mounted) widget.onReload();
+    if (ok && mounted) {
+      _discard();
+      widget.onReload();
+    }
   }
+
+  List<Map<String, dynamic>> _fieldsOf(String sec) => [
+        for (final f in asMapList(_currentGroup?['fields']))
+          if ('${f['section'] ?? 'أخرى'}' == sec) f,
+      ];
 
   bool _changedFromDefault(Map<String, dynamic> f) {
     final v = valueOf(f['key'].toString());
-    final d = f['default'];
+    final d = _defaultFor(f);
     if (v == null || v == '') return !(d == null || d == '');
-    return '$v' != '$d';
+    return !_same(v, d);
   }
 
   @override
@@ -193,16 +229,15 @@ class _StudioState extends State<_Studio> {
           children: [
             Expanded(
               child: TextField(
-                decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث عن خانة (مثال: الشريط، لون، الدخول)'),
+                decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث عن خانة'),
                 onChanged: (v) => setState(() => _search = v),
               ),
             ),
             const SizedBox(width: 8),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),
+            IconButton(
+              tooltip: 'إعادة ضبط التطبيق كله',
               onPressed: _resetAll,
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('إعادة الضبط الأساسي'),
+              icon: const Icon(Icons.settings_backup_restore_rounded, color: AdminColors.danger),
             ),
           ],
         ),
@@ -222,7 +257,7 @@ class _StudioState extends State<_Studio> {
                 if (_showPreview)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: SizedBox(height: 470, child: Center(child: PhonePreview(values: valueOf, focus: _focus))),
+                    child: SizedBox(height: 470, child: Center(child: /* معاينة مصغرة بمقياس ثابت */ MediaQuery.withNoTextScaling(child: PhonePreview(values: valueOf, focus: _focus)))),
                   ),
               ],
             ),
@@ -237,7 +272,7 @@ class _StudioState extends State<_Studio> {
           const SizedBox(height: 12),
           // المستوى الثاني: مجموعات التصميم، والمستوى الثالث: أقسامها الفرعية.
           SizedBox(
-            height: 46,
+            height: 52,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -263,7 +298,7 @@ class _StudioState extends State<_Studio> {
           if (_currentGroup != null) ...[
             const SizedBox(height: 6),
             SizedBox(
-              height: 40,
+              height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
@@ -285,7 +320,7 @@ class _StudioState extends State<_Studio> {
                           ),
                           child: Text(sec,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 13,
                                 fontWeight: (_section.isEmpty ? 'الكل' : _section) == sec ? FontWeight.w900 : FontWeight.w600,
                                 color: (_section.isEmpty ? 'الكل' : _section) == sec ? Theme.of(context).colorScheme.primary : AdminColors.muted,
                               )),
@@ -297,9 +332,15 @@ class _StudioState extends State<_Studio> {
             ),
             for (final sec in _sectionsOf(_currentGroup!))
               if (_section.isEmpty || _section == sec) ...[
-                LuxDivider(label: sec, icon: Icons.label_important_outline_rounded, padding: const EdgeInsets.only(top: 14, bottom: 6)),
-                for (final f in asMapList(_currentGroup!['fields']))
-                  if ((f['section'] ?? 'أخرى') == sec) _fieldCard(f),
+                Row(children: [
+                  Expanded(child: LuxDivider(label: sec, icon: Icons.label_important_outline_rounded, padding: const EdgeInsets.only(top: 14, bottom: 6))),
+                  if (_fieldsOf(sec).any(_changedFromDefault))
+                    TextButton(
+                      onPressed: () => _resetFields(_fieldsOf(sec)),
+                      child: Text('افتراضي القسم', semanticsLabel: 'إعادة قسم $sec للقيم الأساسية'),
+                    ),
+                ]),
+                for (final f in _fieldsOf(sec)) _fieldCard(f),
               ],
           ],
         ],
@@ -312,12 +353,15 @@ class _StudioState extends State<_Studio> {
               Container(
                 width: 360,
                 decoration: const BoxDecoration(border: BorderDirectional(start: BorderSide(color: AdminColors.border))),
-                child: Center(child: PhonePreview(values: valueOf, focus: _focus)),
+                child: Center(child: /* معاينة مصغرة بمقياس ثابت */ MediaQuery.withNoTextScaling(child: PhonePreview(values: valueOf, focus: _focus))),
               ),
             ],
           )
         : list;
-    return Stack(
+    return UnsavedScope(
+      count: _draft.length,
+      onDiscard: _discard,
+      child: Stack(
       children: [
         Positioned.fill(child: body),
         if (_draft.isNotEmpty)
@@ -333,16 +377,14 @@ class _StudioState extends State<_Studio> {
                 padding: const EdgeInsets.all(10),
                 child: Row(
                   children: [
-                    const Icon(Icons.edit_note_rounded, color: AdminColors.gold),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text('${_draft.length} تعديل غير محفوظ')),
-                    TextButton(onPressed: () => setState(_draft.clear), child: const Text('تراجع')),
+                    Expanded(child: Text(changesLabel(_draft.length))),
+                    TextButton(onPressed: _saving ? null : _discard, child: const Text('تراجع')),
                     FilledButton.icon(
                       onPressed: _saving ? null : _save,
                       icon: _saving
                           ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(Icons.save_rounded),
-                      label: const Text('حفظ وتطبيق'),
+                      label: const Text('حفظ'),
                     ),
                   ],
                 ),
@@ -350,6 +392,7 @@ class _StudioState extends State<_Studio> {
             ),
           ),
       ],
+      ),
     );
   }
 
@@ -377,7 +420,6 @@ class _StudioState extends State<_Studio> {
               Expanded(child: Text('${f['label']}', style: const TextStyle(fontWeight: FontWeight.w800))),
               IconButton(
                 tooltip: 'معاينة مكان هذه الخانة',
-                visualDensity: VisualDensity.compact,
                 onPressed: () => setState(() {
                   _focus = f['preview']?.toString() ?? 'app';
                   _focusKey = key;
@@ -388,8 +430,7 @@ class _StudioState extends State<_Studio> {
               if (changed)
                 IconButton(
                   tooltip: 'إعادة للقيمة الأساسية',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _resetField(f),
+                    onPressed: () => _resetFields([f]),
                   icon: const Icon(Icons.restart_alt_rounded, size: 20, color: AdminColors.muted),
                 ),
             ],
@@ -411,7 +452,7 @@ class _StudioState extends State<_Studio> {
         session: widget.session,
         field: f,
         value: valueOf(f['key'].toString()),
-        stamp: widget.saved.hashCode,
+        stamp: _stamp,
         onChanged: (x) => _set(f, x),
       );
 }

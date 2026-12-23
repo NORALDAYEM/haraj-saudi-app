@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'address_picker.dart' show AddressField;
 import 'jobs/cv_pages.dart' show CvLibraryPage, CandidateDetailPage;
+import 'promote.dart';
+import 'shared/uib_widgets.dart';
 
 const educationLevels = {
   'secondary': 'ثانوي',
@@ -92,6 +93,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     final site = _website.text.trim();
     if (site.isNotEmpty && !site.startsWith('https://')) {
       showAppSnack(context, 'رابط الموقع يجب أن يبدأ بـ https://', error: true);
@@ -99,6 +101,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
     }
     final name = _name.text.trim();
     final nameChanged = name != st.userName.trim();
+    // الخادم يخصم تكلفة الاسم فقط عند تغيير اسم قائم، ويعيدها إن رُفض الطلب.
+    final cost = st.nameChangeCostCoins;
+    if (nameChanged && name.isNotEmpty && st.userName.trim().isNotEmpty && st.liveMode && cost > 0) {
+      final ok = await confirmCoinPurchase(
+        context,
+        st,
+        title: 'تغيير الاسم إلى «$name»',
+        description: 'يُرسل الطلب للإدارة، وتُعاد العملات إن رُفض.',
+        cost: cost,
+        icon: Icons.badge_rounded,
+        confirmLabel: 'تغيير الاسم',
+      );
+      if (!ok || !mounted) return;
+    }
     final details = <String, dynamic>{
       'occupation': _occupation.text.trim(),
       'workplace': _workplace.text.trim(),
@@ -125,7 +141,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       showAppSnack(context, nameChanged && st.liveMode ? 'حُفظ ملفك، وأُرسل طلب تغيير الاسم للإدارة' : 'تم حفظ ملفك الشخصي ✅');
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (mounted) showCoinError(context, st, e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -134,23 +150,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget section(String t, IconData icon, {String? sub}) => Padding(
-          padding: const EdgeInsets.only(top: 20, bottom: 8),
-          child: Row(children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(color: p.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(9)),
-              child: Icon(icon, size: 17, color: p.primary),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 15)),
-                if (sub != null) Text(sub, style: TextStyle(color: p.muted, fontSize: 11.5)),
-              ]),
-            ),
-          ]),
+    Widget section(String t, IconData icon, {String? sub}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 8),
+            SectionTitle(t, icon: icon),
+            if (sub != null) Text(sub, style: context.txSub),
+            const SizedBox(height: 8),
+          ],
         );
     Widget chipsInput(List<String> list, TextEditingController c, String hint, int max) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,12 +165,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
             TextField(
               controller: c,
               onSubmitted: (_) => _addTo(list, c, max),
-              decoration: InputDecoration(hintText: hint, suffixIcon: IconButton(icon: const Icon(Icons.add_circle_rounded), onPressed: () => _addTo(list, c, max))),
+              decoration: InputDecoration(hintText: hint, suffixIcon: IconButton(tooltip: 'إضافة', icon: const Icon(Icons.add_circle_rounded), onPressed: () => _addTo(list, c, max))),
             ),
             if (list.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final s in list) InputChip(label: Text(s), onDeleted: () => setState(() => list.remove(s))),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final s in list) InputChip(label: RawText(s), onDeleted: () => setState(() => list.remove(s))),
               ]),
             ],
           ],
@@ -173,12 +180,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
       appBar: AppBar(title: const Text('تعديل الملف الشخصي')),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          child: FilledButton.icon(
-            onPressed: _busy ? null : _save,
-            icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_rounded),
-            label: const Text('حفظ'),
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: BusyButton(busy: _busy, onPressed: _save, icon: Icons.save_rounded, label: 'حفظ'),
         ),
       ),
       body: ListView(
@@ -188,18 +191,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(children: [
-                SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(alignment: Alignment.center, children: [
+                SizedBox.square(
+                  dimension: MediaQuery.textScalerOf(context).scale(52),
+                  child: Stack(fit: StackFit.expand, children: [
                     CircularProgressIndicator(value: pct / 100, strokeWidth: 4, backgroundColor: p.border),
-                    Text('$pct%', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, color: p.ink)),
+                    Center(child: Text('$pct%', style: context.txTiny.copyWith(color: p.ink))),
                   ]),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(pct >= 100 ? 'ملفك مكتمل 👏' : 'أكمل ملفك ليزيد ثقة المشترين وأصحاب العمل بك',
-                      style: TextStyle(color: p.ink, fontWeight: FontWeight.w700, fontSize: 13)),
+                      style: context.txStrong),
                 ),
               ]),
             ),
@@ -208,12 +210,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
           TextField(
             controller: _name,
             maxLength: 40,
-            decoration: InputDecoration(labelText: 'الاسم', helperText: st.liveMode ? 'تغيير الاسم لا يُعتمد إلا بعد موافقة الإدارة' : null),
+            decoration: InputDecoration(
+              labelText: 'الاسم',
+              helperMaxLines: 3,
+              helperText: !st.liveMode
+                  ? null
+                  : 'تغيير الاسم لا يُعتمد إلا بعد موافقة الإدارة'
+                      '${st.nameChangeCostCoins > 0 ? '، وتكلفته ${st.nameChangeCostCoins} عملة' : ''}',
+            ),
           ),
           if (st.pendingName != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text('بانتظار الموافقة: «${st.pendingName}»', style: TextStyle(color: p.gold, fontWeight: FontWeight.w700)),
+              child: InfoNote(Icons.hourglass_top_rounded, 'بانتظار الموافقة: «${st.pendingName}»', color: p.gold),
             ),
           TextField(
             controller: _bio,
@@ -223,8 +232,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
             decoration: const InputDecoration(labelText: 'نبذة عنك', hintText: 'مثال: معرض سيارات في الرياض'),
           ),
           const SizedBox(height: 4),
-          Text('الجنس', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-          const SizedBox(height: 6),
+          Text('الجنس', style: context.txStrong),
+          const SizedBox(height: 8),
           SegmentedButton<String>(
             segments: const [
               ButtonSegment(value: 'male', icon: Icon(Icons.male_rounded, color: Color(0xFF3B82F6)), label: Text('ذكر')),
@@ -260,22 +269,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
             ],
             onChanged: (v) => setState(() => _education = v ?? ''),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(controller: _specialty, maxLength: 80, decoration: const InputDecoration(labelText: 'التخصص', prefixIcon: Icon(Icons.menu_book_rounded))),
           if (st.enableJobs && st.shows('jobs.cvs'))
             Card(
               margin: const EdgeInsets.only(top: 4),
               child: ListTile(
                 leading: Icon(Icons.description_rounded, color: p.primary),
-                title: const Text('سيري الذاتية (CV)', style: TextStyle(fontWeight: FontWeight.w800)),
+                title: Text('سيري الذاتية (CV)', style: context.txStrong),
                 subtitle: Text(st.myPublicCvId.isNotEmpty ? 'لديك سيرة ظاهرة لأصحاب العمل' : 'أضف سيرتك للتقديم على الوظائف بضغطة'),
-                trailing: const Icon(Icons.chevron_left_rounded),
+                trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.push(context, stateRoute(st, () => CvLibraryPage(st))),
               ),
             ),
           section('اللغات والاهتمامات', Icons.translate_rounded),
           chipsInput(_langs, _langInput, 'أضف لغة (مثال: الإنجليزية)', 8),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           chipsInput(_interests, _interestInput, 'أضف اهتماماً (مثال: السيارات الكلاسيكية)', 12),
           section('روابط التواصل', Icons.link_rounded, sub: 'اكتب اسم المستخدم فقط بدون @'),
           for (final n in socialNetworks) ...[
@@ -284,7 +293,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               textDirection: TextDirection.ltr,
               decoration: InputDecoration(labelText: n.$2, prefixIcon: Icon(n.$3)),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
           ],
           TextField(
             controller: _website,
@@ -341,48 +350,38 @@ class ProfileAboutCard extends StatelessWidget {
       return Card(
         child: ListTile(
           leading: Icon(Icons.person_add_alt_rounded, color: p.primary),
-          title: const Text('أكمل ملفك الشخصي', style: TextStyle(fontWeight: FontWeight.w800)),
+          title: Text('أكمل ملفك الشخصي', style: context.txStrong),
           subtitle: const Text('أضف عملك وتعليمك وعنوانك وروابط تواصلك'),
-          trailing: const Icon(Icons.chevron_left_rounded),
+          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: onEdit,
         ),
       );
     }
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 8, 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Text('نبذة', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 15)),
-              const Spacer(),
+              Expanded(child: Text('نبذة', style: context.txCard)),
               if (mine && onEdit != null)
-                IconButton(tooltip: 'تعديل', visualDensity: VisualDensity.compact, onPressed: onEdit, icon: Icon(Icons.edit_rounded, size: 18, color: p.primary)),
+                IconButton(tooltip: 'تعديل', onPressed: onEdit, icon: Icon(Icons.edit_rounded, size: 18, color: p.primary)),
             ]),
             for (final r in rows)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(r.$1, size: 17, color: p.muted),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(r.$2, style: TextStyle(color: p.ink, fontSize: 13.5))),
-                ]),
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: IconLine(r.$1, r.$2, style: context.txBody, raw: true),
               ),
             if (interests.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final x in interests)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                    decoration: BoxDecoration(color: p.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(20)),
-                    child: Text(x, style: TextStyle(color: p.primary, fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final x in interests) TagChip(x, color: p.primary, raw: true),
               ]),
             ],
             if (hasLinks || showCv) ...[
               const SizedBox(height: 8),
-              Wrap(spacing: 6, runSpacing: 6, children: [
+              Wrap(spacing: 8, runSpacing: 4, children: [
                 if (showCv)
                   ActionChip(
                     avatar: Icon(Icons.description_rounded, size: 16, color: p.primary),
@@ -394,13 +393,13 @@ class ProfileAboutCard extends StatelessWidget {
                     ActionChip(
                       avatar: Icon(n.$3, size: 16),
                       label: Text(n.$2),
-                      onPressed: () => launchUrl(Uri.parse('${n.$4}${social[n.$1]}'), mode: LaunchMode.externalApplication),
+                      onPressed: () => openExternal(context, '${n.$4}${social[n.$1]}'),
                     ),
                 if (v('website').startsWith('https://'))
                   ActionChip(
                     avatar: const Icon(Icons.language_rounded, size: 16),
                     label: const Text('الموقع'),
-                    onPressed: () => launchUrl(Uri.parse(v('website')), mode: LaunchMode.externalApplication),
+                    onPressed: () => openExternal(context, v('website')),
                   ),
               ]),
             ],

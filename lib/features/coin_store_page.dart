@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
+import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
 
 /// متجر العملات: الرصيد، باقات الشحن عبر PayPal، أسعار الخدمات، وسجل العمليات.
@@ -16,7 +17,15 @@ class _CoinStorePageState extends State<CoinStorePage> {
   @override
   void initState() {
     super.initState();
-    widget.st.refreshWallet();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshWallet());
+  }
+
+  Future<void> _refreshWallet() async {
+    try {
+      await widget.st.refreshWallet(silent: false);
+    } catch (e) {
+      if (mounted) showAppSnack(context, 'تعذر تحديث الرصيد: ${friendlyError(e)}', error: true);
+    }
   }
 
   @override
@@ -57,7 +66,7 @@ class _CoinStorePageState extends State<CoinStorePage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('رصيدك الحالي', style: TextStyle(color: p.goldLight, fontWeight: FontWeight.w700)),
+                          Text('رصيدك الحالي', style: context.txStrong.copyWith(color: p.goldLight)),
                           FittedBox(
                             alignment: AlignmentDirectional.centerStart,
                             fit: BoxFit.scaleDown,
@@ -72,13 +81,12 @@ class _CoinStorePageState extends State<CoinStorePage> {
                                 ),
                                 const SizedBox(width: 6),
                                 const Text('عملة',
-                                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
                               ],
                             ),
                           ),
                           if (st.liveMode && !st.canSyncWithServer)
-                            const Text('سجّل دخولك برقم جوالك ليُحفظ رصيدك',
-                                style: TextStyle(color: Colors.white, fontSize: 12)),
+                            Text('سجّل دخولك برقم جوالك ليُحفظ رصيدك', style: context.txSub.copyWith(color: Colors.white)),
                         ],
                       ),
                     ),
@@ -89,64 +97,74 @@ class _CoinStorePageState extends State<CoinStorePage> {
           ),
           Expanded(
             child: RefreshIndicator(
-        onRefresh: () async {
-          await st.refreshWallet();
-          await st.refreshBackend();
-        },
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          children: [
-            Text('ماذا تفعل بالعملات؟', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              onRefresh: () async {
+                await _refreshWallet();
+                await st.refreshBackend();
+              },
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  const SectionTitle('ماذا تفعل بالعملات؟'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _Use(icon: Icons.post_add_rounded, label: 'نشر إعلان', coins: st.standardAdCostCoins),
+                      _Use(icon: Icons.star_rounded, label: 'تمييز ${st.featuredDurationDays} أيام', coins: st.featuredAdCostCoins),
+                      _Use(icon: Icons.arrow_upward_rounded, label: 'رفع للأعلى', coins: st.bumpCostCoins),
+                      _Use(icon: Icons.gavel_rounded, label: 'دخول مزاد', coins: st.auctionEntryFeeCoins),
+                      // خدمات تُسعّرها الإدارة: لا تظهر ما دامت مجانية.
+                      if (st.nameChangeCostCoins > 0)
+                        _Use(icon: Icons.badge_rounded, label: 'تغيير الاسم', coins: st.nameChangeCostCoins),
+                      if (st.chatMediaCostCoins > 0)
+                        _Use(icon: Icons.attach_file_rounded, label: 'وسائط الدردشة', coins: st.chatMediaCostCoins),
+                    ],
+                  ),
+                  const SectionTitle('اشحن رصيدك'),
+                  PayPalTopUpSection(st),
+                  const SectionTitle('سجل العمليات'),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: st.coinGrants.isEmpty
+                        ? const StateView.empty(Icons.receipt_long_rounded, 'لا توجد عمليات بعد')
+                        : Column(children: [for (final g in st.coinGrants.take(50)) _LedgerRow(g)]),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LedgerRow extends StatelessWidget {
+  final CoinGrantItem g;
+  const _LedgerRow(this.g);
+
+  @override
+  Widget build(BuildContext context) {
+    final plus = g.amount >= 0;
+    final color = plus ? context.palette.success : context.palette.danger;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(plus ? Icons.add_circle_outline_rounded : Icons.remove_circle_outline_rounded, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _Use(icon: Icons.post_add_rounded, label: 'نشر إعلان', coins: st.standardAdCostCoins),
-                _Use(icon: Icons.star_rounded, label: 'تمييز ${st.featuredDurationDays} أيام', coins: st.featuredAdCostCoins),
-                _Use(icon: Icons.arrow_upward_rounded, label: 'رفع للأعلى', coins: st.bumpCostCoins),
-                _Use(icon: Icons.gavel_rounded, label: 'دخول مزاد', coins: st.auctionEntryFeeCoins),
+                RawText(g.reason, style: context.txBody),
+                Text(formatAgo(g.grantedAt), style: context.txSub),
               ],
             ),
-            const SizedBox(height: 18),
-            Text('اشحن رصيدك', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
-            const SizedBox(height: 8),
-            PayPalTopUpSection(st),
-            const SizedBox(height: 18),
-            Text('سجل العمليات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
-            const SizedBox(height: 8),
-            if (st.coinGrants.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text('لا توجد عمليات بعد', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-                ),
-              )
-            else
-              Card(
-                child: Column(
-                  children: [
-                    for (final g in st.coinGrants.take(50))
-                      ListTile(
-                        dense: true,
-                        leading: Icon(
-                          g.amount >= 0 ? Icons.add_circle_outline_rounded : Icons.remove_circle_outline_rounded,
-                          color: g.amount >= 0 ? p.success : p.danger,
-                        ),
-                        title: Text(g.reason),
-                        subtitle: Text(formatAgo(g.grantedAt)),
-                        trailing: Text(
-                          '${g.amount >= 0 ? '+' : ''}${g.amount}',
-                          style: TextStyle(fontWeight: FontWeight.w800, color: g.amount >= 0 ? p.success : p.danger),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
           ),
+          const SizedBox(width: 8),
+          Text('${plus ? '+' : ''}${g.amount}',
+              textDirection: TextDirection.ltr, style: context.txStrong.copyWith(color: color)),
         ],
       ),
     );
@@ -163,7 +181,7 @@ class _Use extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: p.card,
         borderRadius: BorderRadius.circular(14),
@@ -172,11 +190,11 @@ class _Use extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 18, color: p.primary),
-          const SizedBox(width: 6),
-          Text(label, style: TextStyle(color: p.ink)),
-          const SizedBox(width: 6),
-          Text('$coins', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900)),
+          Icon(icon, size: 20, color: p.primary),
+          const SizedBox(width: 8),
+          Flexible(child: Text(label, style: context.txBody)),
+          const SizedBox(width: 8),
+          Text(coins > 0 ? '$coins' : 'مجاناً', style: context.txStrong.copyWith(color: coins > 0 ? p.gold : p.success)),
         ],
       ),
     );

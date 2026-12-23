@@ -2,6 +2,7 @@
 // تطوير الإدارة (الإصدار 3): المخازن، الإشعارات المنبثقة، الخلفيات الحية (موسيقى/فيديو/تأثيرات)،
 // أذونات الجهاز، هوية التطبيق (الاسم والأيقونة)، تعديل بيانات المستخدمين، وبناء إصدار جديد من GitHub.
 
+const { own } = require('./safe');
 const crypto = require('crypto');
 const express = require('express');
 const { str, events } = require('./admin');
@@ -252,7 +253,7 @@ function sanitizeAppPermissions(b, cur) {
 // ─────────────────────────── المسارات ───────────────────────────
 function registerAdminV3Routes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, keys } = deps;
-  const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth } = adminApi;
+  const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth, reauthOk, forbidden } = adminApi;
 
   const ensure = () => {
     store.mediaLibrary = store.mediaLibrary && typeof store.mediaLibrary === 'object' ? store.mediaLibrary : {};
@@ -268,7 +269,7 @@ function registerAdminV3Routes(app, deps) {
 
   const host = (req) => `https://${req.get('host')}`;
   const mediaUrl = (req, id) => `${host(req)}/api/media/${id}`;
-  const PICKER_PERMS = ['storage.view', 'storage.manage', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage'];
+  const PICKER_PERMS = ['storage.view', 'storage.manage', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
 
   /** أماكن استخدام الملف (المظهر، المحتوى، الإشعارات المنبثقة، الخلفيات...). */
   function usageOf(id) {
@@ -313,7 +314,8 @@ function registerAdminV3Routes(app, deps) {
 
   app.post(
     '/api/admin/library',
-    requirePerm(...PICKER_PERMS),
+    // عرض المخزن لا يكفي للرفع إليه.
+    requirePerm(...PICKER_PERMS.filter((p) => p !== 'storage.view')),
     express.raw({ type: () => true, limit: 30 * 1024 * 1024 }),
     async (req, res, next) => {
       try {
@@ -350,7 +352,7 @@ function registerAdminV3Routes(app, deps) {
   );
 
   app.patch('/api/admin/library/:id', requirePerm('storage.manage'), (req, res) => {
-    const x = store.mediaLibrary[str(req.params.id, 40)];
+    const x = own(store.mediaLibrary, str(req.params.id, 40));
     if (!x) return res.status(404).json({ error: 'الملف غير موجود.', code: 'NOT_FOUND' });
     const b = req.body || {};
     if (b.name !== undefined) x.name = str(b.name, 80) || x.name;
@@ -365,7 +367,7 @@ function registerAdminV3Routes(app, deps) {
   app.delete('/api/admin/library/:id', requirePerm('storage.manage'), async (req, res, next) => {
     try {
       const id = str(req.params.id, 40);
-      const x = store.mediaLibrary[id];
+      const x = own(store.mediaLibrary, id);
       if (!x) return res.status(404).json({ error: 'الملف غير موجود.', code: 'NOT_FOUND' });
       const used = usageOf(id);
       if (used.length && req.query.force !== '1') {
@@ -386,7 +388,13 @@ function registerAdminV3Routes(app, deps) {
     try {
       const type = str(req.query.type, 20);
       const prefixes = { library: 'lib:', kyc: 'kyc:', cv: 'cv:', chat: 'chat:' };
-      const exclude = hasPerm(req.admin, 'kyc.review') ? [] : ['kyc:'];
+      const can = (p) => hasPerm(req.admin, p);
+      // الملفات الشخصية تظهر لمن يملك صلاحية قسمها. رفع المستخدم يشمل مرفقات محادثاته، فيحتاج الصلاحيتين.
+      const allowed = { kyc: can('kyc.review'), cv: can('cvs.view'), chat: can('chats.monitor'), user: can('users.view') && can('chats.monitor') };
+      if (own(allowed, type) === false) return forbidden(res, 'لا تملك صلاحية عرض هذا النوع من الملفات.');
+      const exclude = ['kyc', 'cv', 'chat'].filter((k) => !allowed[k]).map((k) => prefixes[k]);
+      // مالك رفع المستخدم هو معرّفه، وكل المعرّفات تبدأ بـ u.
+      if (!allowed.user) exclude.push('u');
       const r = await storage.listMedia({
         limit: req.query.limit,
         offset: req.query.offset,
@@ -436,9 +444,28 @@ function registerAdminV3Routes(app, deps) {
     notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl });
     p.inboxSentAt = iso();
   };
+  /** فحص يعتمد على البيانات: المستخدم المستهدف موجود، والوصول لصندوق الجميع بصلاحيته. */
+  function popupDenied(req, res, v, delivers) {
+    if (v.audience.who === 'user' && !own(store.users, v.audience.userId)) {
+      res.status(400).json({ error: 'المستخدم المستهدف غير موجود.', code: 'INVALID_INPUT' });
+      return true;
+    }
+    if (delivers && v.status === 'active' && v.delivery.inbox && ['all', 'users'].includes(v.audience.who)) {
+      if (!hasPerm(req.admin, 'notifications.broadcast')) {
+        forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
+        return true;
+      }
+      if (!reauthOk(req)) {
+        requireReauth(req, res);
+        return true;
+      }
+    }
+    return false;
+  }
   app.post('/api/admin/popups', requirePerm('popups.manage'), (req, res) => {
     const r = sanitizePopup(req.body || {});
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
+    if (popupDenied(req, res, r.value, true)) return;
     const p = { id: 'pp' + crypto.randomBytes(6).toString('hex'), ...r.value, createdAt: iso(), updatedAt: iso(), by: req.admin.name || req.admin.username };
     store.popups.push(p);
     if (store.popups.length > 200) store.popups.splice(0, store.popups.length - 200);
@@ -453,6 +480,7 @@ function registerAdminV3Routes(app, deps) {
     const r = sanitizePopup({ ...p, ...(req.body || {}) }, p);
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
     const wasActive = p.status === 'active';
+    if (popupDenied(req, res, r.value, !wasActive && !p.inboxSentAt)) return;
     Object.assign(p, r.value, { updatedAt: iso() });
     // نسخة جديدة: يظهر مجدداً لمن رآه سابقاً (إن طُلب).
     if ((req.body || {}).resend === true) p.revision = (Number(p.revision) || 0) + 1;
@@ -607,7 +635,7 @@ function registerAdminV3Routes(app, deps) {
 
   // ── تعديل بيانات المستخدم بالكامل ──
   const userOr404 = (req, res) => {
-    const u = store.users[str(req.params.userId, 64)];
+    const u = own(store.users, str(req.params.userId, 64));
     if (!u) {
       res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });
       return null;

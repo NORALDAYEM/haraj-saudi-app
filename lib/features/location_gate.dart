@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'experience/experience.dart' show PermissionsFlow;
+import 'shared/uia_widgets.dart';
 
 /// يفرض تحديد موقع المستخدم قبل إكمال عملية (نشر إعلان، طلب شراء، طلب شحن).
 /// يعيد الموقع المؤكد، أو null إذا ألغى المستخدم.
@@ -14,10 +15,8 @@ Future<GeoPoint?> requireLocation(
   // شرح إذن الموقع قبل الطلب إن ضبطته الإدارة «قبل الاستخدام».
   if (!await PermissionsFlow.rationale(context, st, 'location')) return null;
   if (!context.mounted) return null;
-  return showModalBottomSheet<GeoPoint>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showUiaSheet<GeoPoint>(
+    context,
     builder: (_) => _LocationGateSheet(st: st, reason: reason),
   );
 }
@@ -84,114 +83,56 @@ class _LocationGateSheetState extends State<_LocationGateSheet> {
     final needsSettings = error != null &&
         (error.failure == LocationFailure.serviceDisabled ||
             error.failure == LocationFailure.deniedForever);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          20, 12, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(
-                color: p.border,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
+    return SheetBody(
+      children: [
+        Center(child: Icon(Icons.my_location_rounded, color: p.primary, size: 44)),
+        const SizedBox(height: 12),
+        Text('تحديد موقعك مطلوب', textAlign: TextAlign.center, style: context.txTitle),
+        const SizedBox(height: 4),
+        Text(widget.reason, textAlign: TextAlign.center, style: context.txBody.copyWith(color: p.muted)),
+        const SizedBox(height: 16),
+        if (point != null) ...[
+          LocationSummaryCard(point: point),
           const SizedBox(height: 16),
-          CircleAvatar(
-            radius: 30,
-            backgroundColor: p.primary.withValues(alpha: 0.12),
-            child: Icon(Icons.my_location_rounded, color: p.primary, size: 30),
+          BusyButton(
+            onPressed: _loading ? null : () => Navigator.pop(context, point),
+            icon: Icons.check_circle_rounded,
+            label: 'تأكيد واستخدام هذا الموقع',
           ),
-          const SizedBox(height: 12),
-          Text(
-            'تحديد موقعك مطلوب',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w800, color: p.ink),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _loading ? null : _locate,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(_loading ? 'جاري التحديد...' : 'إعادة تحديد موقعي'),
           ),
-          const SizedBox(height: 6),
-          Text(
-            widget.reason,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.muted, height: 1.5),
-          ),
-          const SizedBox(height: 16),
-          if (point != null)
-            LocationSummaryCard(point: point)
-          else if (error != null)
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.danger.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: p.danger.withValues(alpha: 0.35)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.location_off_rounded, color: p.danger),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(error.message,
-                        style: TextStyle(color: p.ink, height: 1.45)),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 16),
-          if (point != null) ...[
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(context, point),
-              icon: const Icon(Icons.check_circle_rounded),
-              label: const Text('تأكيد واستخدام هذا الموقع'),
+        ] else ...[
+          if (error != null) ...[
+            InfoNote(Icons.location_off_rounded, error.message, color: p.danger),
+            const SizedBox(height: 16),
+          ],
+          if (needsSettings) ...[
+            BusyButton(
+              onPressed: _openFix,
+              icon: Icons.settings_rounded,
+              label: error.failure == LocationFailure.serviceDisabled ? 'فتح إعدادات الموقع' : 'فتح إعدادات التطبيق',
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _loading ? null : _locate,
               icon: const Icon(Icons.refresh_rounded),
-              label: Text(_loading ? 'جاري التحديد...' : 'إعادة تحديد موقعي'),
+              label: Text(_loading ? 'جاري تحديد موقعك...' : 'إعادة المحاولة'),
             ),
-          ] else ...[
-            if (needsSettings) ...[
-              FilledButton.icon(
-                onPressed: _openFix,
-                icon: const Icon(Icons.settings_rounded),
-                label: Text(error.failure == LocationFailure.serviceDisabled
-                    ? 'فتح إعدادات الموقع'
-                    : 'فتح إعدادات التطبيق'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            FilledButton.icon(
-              style: needsSettings
-                  ? FilledButton.styleFrom(
-                      backgroundColor: p.card, foregroundColor: p.primary)
-                  : null,
-              onPressed: _loading ? null : _locate,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.gps_fixed_rounded),
-              label: Text(_loading
-                  ? 'جاري تحديد موقعك...'
-                  : (error == null ? 'تحديد موقعي الآن' : 'إعادة المحاولة')),
+          ] else
+            BusyButton(
+              onPressed: _locate,
+              busy: _loading,
+              icon: Icons.gps_fixed_rounded,
+              label: _loading ? 'جاري تحديد موقعك...' : (error == null ? 'تحديد موقعي الآن' : 'إعادة المحاولة'),
             ),
-          ],
-          const SizedBox(height: 4),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
         ],
-      ),
+        const SizedBox(height: 4),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+      ],
     );
   }
 }
@@ -231,13 +172,12 @@ class LocationSummaryCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (title != null)
-                  Text(title!,
-                      style: TextStyle(color: p.muted, fontSize: 12)),
+                  Text(title!, style: context.txSub),
                 Text(
                   point.label,
-                  style: TextStyle(fontWeight: FontWeight.w800, color: p.ink),
+                  style: context.txStrong,
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text(
                   [
                     if (distanceMeters != null)
@@ -245,12 +185,12 @@ class LocationSummaryCard extends StatelessWidget {
                     if (acc != null) 'الدقة ±${formatDistance(acc)}',
                     formatAgo(point.capturedAt),
                   ].join(' • '),
-                  style: TextStyle(color: p.muted, fontSize: 12),
+                  style: context.txSub,
                 ),
                 Text(
                   point.coordinatesText,
                   textDirection: TextDirection.ltr,
-                  style: TextStyle(color: p.muted, fontSize: 11),
+                  style: context.txTiny,
                 ),
               ],
             ),

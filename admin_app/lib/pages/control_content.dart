@@ -1,0 +1,495 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../control_kit.dart';
+import '../session.dart';
+import '../ui.dart';
+
+// ─────────────────────────── نصوص التطبيق ───────────────────────────
+
+/// تعديل أي نص عربي ثابت في تطبيق المستخدمين، مع استعادة الأصلي.
+class AppTextsPage extends StatefulWidget {
+  final AdminSession session;
+  const AppTextsPage({super.key, required this.session});
+
+  @override
+  State<AppTextsPage> createState() => _AppTextsPageState();
+}
+
+class _AppTextsPageState extends State<AppTextsPage> {
+  static const _limit = 40;
+  final _search = TextEditingController();
+  Timer? _typing;
+  List<Map<String, dynamic>> _items = const [];
+  List<String> _groups = const [];
+  int _total = 0;
+  int _offset = 0;
+  String _group = '';
+  bool _modifiedOnly = false;
+  bool _loading = false;
+  bool _busy = false;
+  String? _error;
+  int _seq = 0;
+
+  /// المسودة: معرّف النص ← (العنصر، القيمة الجديدة أو null للأصلي). تبقى عند تغيير الصفحة أو البحث.
+  final Map<String, (Map<String, dynamic>, String?)> _draft = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({int offset = 0}) async {
+    final mine = ++_seq;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final qs = {
+        if (_search.text.trim().isNotEmpty) 'q': _search.text.trim(),
+        if (_group.isNotEmpty) 'group': _group,
+        if (_modifiedOnly) 'modified': '1',
+        'offset': '$offset',
+        'limit': '$_limit',
+      };
+      final d = await widget.session.guard(() => widget.session.api.get(Uri(path: '/api/admin/control/texts', queryParameters: qs).toString()));
+      if (!mounted || mine != _seq) return;
+      setState(() {
+        _items = asMapList(d['items']);
+        _groups = [for (final g in (d['groups'] as List? ?? const [])) g is Map ? '${g['id'] ?? g['title']}' : '$g'];
+        _total = (d['total'] as num?)?.toInt() ?? 0;
+        _offset = offset;
+      });
+    } catch (e) {
+      if (mounted && mine == _seq) setState(() => _error = adminError(e));
+    } finally {
+      if (mounted && mine == _seq) setState(() => _loading = false);
+    }
+  }
+
+  String _saved(Map<String, dynamic> it) => '${it['value'] ?? it['text'] ?? ''}';
+  String _current(Map<String, dynamic> it) {
+    final d = _draft['${it['id']}'];
+    return d == null ? _saved(it) : (d.$2 ?? '${it['text']}');
+  }
+
+  void _put(Map<String, dynamic> it, String? value) {
+    final id = '${it['id']}';
+    final original = '${it['text']}';
+    final v = value == original ? null : value;
+    setState(() {
+      if ((v ?? original) == _saved(it)) {
+        _draft.remove(id);
+      } else {
+        _draft[id] = (it, v);
+      }
+    });
+  }
+
+  Future<void> _edit(Map<String, dynamic> it) async {
+    final ctrl = TextEditingController(text: _current(it));
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل النص'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('النص الأصلي', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+              SelectableText('${it['text']}'),
+              const SizedBox(height: 12),
+              TextField(controller: ctrl, autofocus: true, minLines: 1, maxLines: 6, maxLength: 1000, decoration: const InputDecoration(labelText: 'النص الجديد')),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('إضافة للمسودة')),
+        ],
+      ),
+    );
+    // بعد انتهاء حركة إغلاق النافذة.
+    WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(milliseconds: 400), ctrl.dispose));
+    if (r == null || !mounted) return;
+    if (r.isEmpty) return showMsg(context, 'النص فارغ. لإعادة الأصلي استخدم زر الاستعادة.', error: true);
+    _put(it, r);
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final rows = [for (final d in _draft.values) ChangeRow('${d.$1['group'] ?? 'نص'}', _saved(d.$1), d.$2 ?? '${d.$1['text']} (الأصلي)')];
+    if (await showChangeSummary(context, rows, withNote: false) == null || !mounted) return;
+    setState(() => _busy = true);
+    var ok = true;
+    for (final part in splitChanges({for (final e in _draft.entries) e.key: e.value.$2})) {
+      if (!mounted) return;
+      ok = await runAction(context, widget.session, () => widget.session.api.put('/api/admin/control/texts', {'changes': part}));
+      if (!ok) break;
+      _draft.removeWhere((k, _) => part.containsKey(k));
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) showMsg(context, 'تم حفظ النصوص');
+    await _load(offset: _offset);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = (_total / _limit).ceil();
+    return UnsavedScope(
+      count: _draft.length,
+      onDiscard: () => setState(_draft.clear),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: TextField(
+            controller: _search,
+            decoration: const InputDecoration(hintText: 'ابحث عن نص كما يظهر في التطبيق', prefixIcon: Icon(Icons.search_rounded)),
+            onChanged: (_) {
+              _typing?.cancel();
+              _typing = Timer(const Duration(milliseconds: 400), _load);
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+          child: Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('g-${_groups.length}'),
+                initialValue: _group.isEmpty || _groups.contains(_group) ? _group : '',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'المجموعة', isDense: true),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('كل المجموعات')),
+                  for (final g in _groups) DropdownMenuItem(value: g, child: Text(g, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) {
+                  _group = v ?? '';
+                  _load();
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilterChip(
+              label: const Text('المعدّل فقط'),
+              selected: _modifiedOnly,
+              onSelected: (v) {
+                _modifiedOnly = v;
+                _load();
+              },
+            ),
+          ]),
+        ),
+        if (_loading) const Padding(padding: EdgeInsets.only(top: 6), child: LinearProgressIndicator()),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _load(offset: _offset),
+            child: _error != null
+                ? ListView(children: [ErrorView(_error!, onRetry: () => _load(offset: _offset))])
+                : _items.isEmpty && !_loading
+                    ? const EmptyView('لا يوجد نص مطابق', icon: Icons.text_fields_rounded)
+                    : ListView(padding: const EdgeInsets.all(14), children: [
+                        Text('$_total نص', style: const TextStyle(color: AdminColors.muted)),
+                        for (final it in _items) _tile(it),
+                        if (pages > 1)
+                          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            IconButton(tooltip: 'السابق', onPressed: _offset == 0 || _loading ? null : () => _load(offset: _offset - _limit), icon: const Icon(Icons.chevron_right_rounded)),
+                            Text('${_offset ~/ _limit + 1} من $pages'),
+                            IconButton(
+                                tooltip: 'التالي', onPressed: _offset + _limit >= _total || _loading ? null : () => _load(offset: _offset + _limit), icon: const Icon(Icons.chevron_left_rounded)),
+                          ]),
+                      ]),
+          ),
+        ),
+        SaveBar(count: _draft.length, busy: _busy, onDiscard: () => setState(_draft.clear), onSave: _save),
+      ]),
+    );
+  }
+
+  Widget _tile(Map<String, dynamic> it) {
+    final pending = _draft.containsKey('${it['id']}');
+    final cur = _current(it);
+    final differs = cur != '${it['text']}';
+    return Card(
+      child: ListTile(
+        onTap: () => _edit(it),
+        title: Text(cur, maxLines: 3, overflow: TextOverflow.ellipsis),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (differs) Text('الأصلي: ${it['text']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 12)),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(spacing: 6, children: [
+              Pill('${it['group'] ?? ''}', color: AdminColors.muted),
+              if (pending) const Pill('لم يُحفظ', color: AdminColors.gold) else if (it['modified'] == true) const Pill('معدّل'),
+            ]),
+          ),
+        ]),
+        trailing: differs
+            ? IconButton(tooltip: 'استعادة النص الأصلي', icon: const Icon(Icons.settings_backup_restore_rounded), onPressed: () => _put(it, null))
+            : const Icon(Icons.edit_rounded, size: 20),
+      ),
+    );
+  }
+}
+
+// ─────────────────── ترتيب الشاشات وقوائم الاختيار ───────────────────
+
+class LayoutsPage extends StatelessWidget {
+  final AdminSession session;
+  const LayoutsPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) => _OrderPage(session: session, options: false);
+}
+
+class OptionsPage extends StatelessWidget {
+  final AdminSession session;
+  const OptionsPage({super.key, required this.session});
+
+  @override
+  Widget build(BuildContext context) => _OrderPage(session: session, options: true);
+}
+
+/// قوائم تُرتّب بالسحب: أقسام الشاشات (إظهار وإخفاء مع القفل)، وعناصر الاختيار (إضافة وتسمية وتعطيل).
+class _OrderPage extends StatefulWidget {
+  final AdminSession session;
+  final bool options;
+  const _OrderPage({required this.session, required this.options});
+
+  @override
+  State<_OrderPage> createState() => _OrderPageState();
+}
+
+class _OrderPageState extends State<_OrderPage> {
+  List<Map<String, dynamic>>? _lists;
+  final Map<String, List<Map<String, dynamic>>> _draft = {};
+  String _id = '';
+  String? _error;
+  bool _busy = false;
+  int _newSeq = 0;
+
+  bool get _opt => widget.options;
+  String get _path => '/api/admin/control/${_opt ? 'options' : 'layouts'}';
+  String get _flag => _opt ? 'active' : 'visible';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final d = await widget.session.guard(() => widget.session.api.get(_path));
+      if (!mounted) return;
+      setState(() {
+        _lists = asMapList(d[_opt ? 'lists' : 'layouts']);
+        if (!_lists!.any((l) => l['id'] == _id)) _id = _lists!.isEmpty ? '' : '${_lists!.first['id']}';
+        _draft.removeWhere((k, _) => !_lists!.any((l) => l['id'] == k));
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = adminError(e));
+    }
+  }
+
+  List<Map<String, dynamic>> _saved(String id) => asMapList(_lists!.firstWhere((l) => l['id'] == id)['items']);
+  List<Map<String, dynamic>> _items(String id) => _draft[id] ?? _saved(id);
+
+  /// عدد التغييرات في قائمة: كل اسم أو حالة أو إضافة، والترتيب تغيير واحد.
+  int _diff(String id) {
+    final now = _draft[id];
+    if (now == null) return 0;
+    final old = {for (final i in _saved(id)) '${i['id']}': i};
+    var n = 0;
+    for (final i in now) {
+      final o = old['${i['id']}'];
+      if (o == null || o['label'] != i['label'] || (o[_flag] != false) != (i[_flag] != false)) n++;
+    }
+    final order = [for (final i in now) if (old.containsKey('${i['id']}')) '${i['id']}'];
+    if (order.join('|') != old.keys.join('|')) n++;
+    return n;
+  }
+
+  int get _count => _draft.keys.fold(0, (a, id) => a + _diff(id));
+
+  void _change(void Function(List<Map<String, dynamic>> items) edit) {
+    final items = [for (final i in _items(_id)) Map<String, dynamic>.of(i)];
+    edit(items);
+    setState(() {
+      _draft[_id] = items;
+      if (_diff(_id) == 0) _draft.remove(_id);
+    });
+  }
+
+  Future<void> _nameDialog({Map<String, dynamic>? item}) async {
+    final ctrl = TextEditingController(text: '${item?['label'] ?? ''}');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(item == null ? 'إضافة اختيار' : 'تعديل الاسم'),
+        content: TextField(controller: ctrl, autofocus: true, maxLength: 60, decoration: const InputDecoration(labelText: 'الاسم كما يظهر للمستخدم')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: Text(item == null ? 'إضافة' : 'تم')),
+        ],
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(milliseconds: 400), ctrl.dispose));
+    if (name == null || !mounted) return;
+    if (name.length < 2) return showMsg(context, 'الاسم حرفان على الأقل', error: true);
+    if (_items(_id).any((i) => i['id'] != item?['id'] && normalizeArabic('${i['label']}') == normalizeArabic(name))) {
+      return showMsg(context, 'يوجد اختيار بهذا الاسم', error: true);
+    }
+    _change((items) {
+      if (item == null) {
+        // المعرّف المؤقت لا يُرسل؛ السيرفر يولّد المعرّف الدائم.
+        items.add({'id': 'new-${++_newSeq}', 'label': name, 'active': true, 'builtin': false, 'isNew': true});
+      } else {
+        items.firstWhere((i) => i['id'] == item['id'])['label'] = name;
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    for (final id in _draft.keys) {
+      if (_opt && _draft[id]!.every((i) => i['active'] == false)) {
+        return showMsg(context, 'أبقِ اختياراً واحداً مفعّلاً على الأقل', error: true);
+      }
+    }
+    final rows = [
+      for (final id in _draft.keys)
+        if (_diff(id) > 0) ChangeRow('${_lists!.firstWhere((l) => l['id'] == id)['title']}', _names(_saved(id)), _names(_draft[id]!)),
+    ];
+    final note = await showChangeSummary(context, rows);
+    if (note == null || !mounted) return;
+    setState(() => _busy = true);
+    var ok = true;
+    for (final id in _draft.keys.toList()) {
+      final items = [
+        for (final i in _draft[id]!) {if (i['isNew'] != true) 'id': i['id'], if (_opt) 'label': i['label'], _flag: i[_flag] != false},
+      ];
+      ok = await runAction(context, widget.session, () => widget.session.api.put('$_path/${Uri.encodeComponent(id)}', {'items': items, 'note': note}));
+      if (!ok || !mounted) break;
+      _draft.remove(id);
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) showMsg(context, 'تم الحفظ، ويظهر للمستخدمين عند تحديث التطبيق');
+    if (ok) await _load();
+  }
+
+  String _names(List<Map<String, dynamic>> items) => items.map((i) => '${i['label']}${i[_flag] == false ? (_opt ? ' (معطّل)' : ' (مخفي)') : ''}').join('، ');
+
+  Future<void> _reset() async {
+    final title = _lists!.firstWhere((l) => l['id'] == _id)['title'];
+    if (!await confirm(context, 'استعادة الأصلي', _opt ? 'تعود قائمة «$title» لأصلها، وتُعطّل العناصر المضافة. متابعة؟' : 'يعود ترتيب «$title» وإظهار عناصره للوضع الأصلي. متابعة؟', ok: 'استعادة', danger: true)) {
+      return;
+    }
+    if (!mounted) return;
+    final ok = await runAction(context, widget.session, () => widget.session.api.put('$_path/${Uri.encodeComponent(_id)}', {'items': null}), success: 'تمت الاستعادة');
+    if (!ok || !mounted) return;
+    _draft.remove(_id);
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lists = _lists;
+    if (lists == null) return Center(child: _error == null ? const CircularProgressIndicator() : ErrorView(_error!, onRetry: _load));
+    if (lists.isEmpty) return const EmptyView('لا توجد قوائم متاحة');
+    final items = _items(_id);
+    return UnsavedScope(
+      count: _count,
+      onDiscard: () => setState(_draft.clear),
+      child: Column(children: [
+        SizedBox(
+          height: 60,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), children: [
+            for (final l in lists)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: ChoiceChip(
+                  label: Text('${l['title']}${_diff('${l['id']}') > 0 ? ' •' : ''}'),
+                  selected: l['id'] == _id,
+                  onSelected: (_) => setState(() => _id = '${l['id']}'),
+                ),
+              ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(children: [
+            Expanded(
+              child: Text(_opt ? 'اسحب للترتيب. الاختيار المعطّل لا يُحذف حتى تبقى البيانات القديمة سليمة.' : 'اسحب للترتيب، وأوقف المفتاح لإخفاء العنصر. العناصر المقفلة لا تُخفى.',
+                  style: const TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5)),
+            ),
+            IconButton(tooltip: 'استعادة الأصلي', icon: const Icon(Icons.settings_backup_restore_rounded), onPressed: _busy ? null : _reset),
+          ]),
+        ),
+        Expanded(
+          child: ReorderableListView.builder(
+            key: PageStorageKey('order-$_id'),
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+            buildDefaultDragHandles: false,
+            itemCount: items.length,
+            onReorder: (a, b) => _change((l) => l.insert(b > a ? b - 1 : b, l.removeAt(a))),
+            footer: _opt
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(onPressed: items.length >= 40 ? null : () => _nameDialog(), icon: const Icon(Icons.add_rounded), label: const Text('إضافة اختيار')),
+                  )
+                : null,
+            itemBuilder: (_, i) => _row(items[i], i),
+          ),
+        ),
+        SaveBar(count: _count, busy: _busy, onDiscard: () => setState(_draft.clear), onSave: _save),
+      ]),
+    );
+  }
+
+  Widget _row(Map<String, dynamic> it, int i) {
+    final locked = it['locked'] == true;
+    final on = it[_flag] != false;
+    return Card(
+      key: ValueKey('it-$_id-${it['id']}'),
+      child: Row(children: [
+        ReorderableDragStartListener(
+          index: i,
+          child: const Tooltip(message: 'اسحب لتغيير الترتيب', child: SizedBox(width: 48, height: 56, child: Icon(Icons.drag_indicator_rounded, color: AdminColors.muted))),
+        ),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${it['label']}', style: TextStyle(fontWeight: FontWeight.w800, color: on ? AdminColors.ink : AdminColors.muted)),
+            if (_opt && it['builtin'] != true) const Text('مضاف', style: TextStyle(color: AdminColors.muted, fontSize: 11.5)),
+          ]),
+        ),
+        if (_opt) IconButton(tooltip: 'تعديل الاسم', icon: const Icon(Icons.edit_rounded), onPressed: () => _nameDialog(item: it)),
+        if (_opt && it['isNew'] == true)
+          IconButton(tooltip: 'إزالة', icon: const Icon(Icons.close_rounded), onPressed: () => _change((l) => l.removeWhere((x) => x['id'] == it['id'])))
+        else if (locked)
+          const Tooltip(message: 'عنصر أساسي لا يمكن إخفاؤه', child: SizedBox(width: 60, height: 48, child: Icon(Icons.lock_rounded, color: AdminColors.gold)))
+        else
+          Switch(
+            value: on,
+            onChanged: (v) => _change((l) => l.firstWhere((x) => x['id'] == it['id'])[_flag] = v),
+          ),
+        const SizedBox(width: 6),
+      ]),
+    );
+  }
+}

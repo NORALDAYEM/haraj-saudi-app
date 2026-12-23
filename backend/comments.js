@@ -2,6 +2,7 @@
 // التعليقات على الإعلانات مثل منشورات فيسبوك: تعليق وردود (مع الإشارة لمن تردّ عليه)،
 // تفاعلات بالوجوه التعبيرية، تعديل، تثبيت من صاحب الإعلان، ترتيب «الأهم/الأحدث»،
 // وإخفاء الهوية اختيارياً، وصاحب الإعلان يتحكم بمن يعلّق.
+const { own } = require('./safe');
 const crypto = require('crypto');
 const { isBlocked, hiddenFor } = require('./blocks');
 const { str } = require('./admin');
@@ -14,10 +15,9 @@ const MODE_LABELS = {
   followers: 'متابعيني فقط',
   off: 'التعليقات مغلقة',
 };
-const MAX_PER_MINUTE = 6;
 
 function registerCommentRoutes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, isVerified, badges } = deps;
+  const { store, saveStore, requireAppKey, adminApi, isVerified, badges, control } = deps;
   const { requireUser, optionalUser, notify, requirePerm, audit } = adminApi;
   store.comments = store.comments && typeof store.comments === 'object' ? store.comments : {};
 
@@ -27,7 +27,7 @@ function registerCommentRoutes(app, deps) {
   const follows = (a, b) => Array.isArray((store.follows || {})[a]) && store.follows[a].includes(b);
   // الإعلان المحذوف لا يظهر، والمخفي من الإدارة يراه صاحبه فقط (مثل صفحة الإعلان).
   const listingOf = (id, viewerId) => {
-    const l = (store.listings || {})[id];
+    const l = own(store.listings, id);
     if (!l || l.status === 'deleted') return null;
     if (l.status === 'hidden' && l.userId !== viewerId) return null;
     // الحظر: إعلانات الطرف المحظور لا تظهر للطرفين.
@@ -117,7 +117,7 @@ function registerCommentRoutes(app, deps) {
 
   /** عدد التعليقات وإعداداتها لعرضها مع الإعلان (يُحفظ العدد على الإعلان لسرعة القوائم). */
   function summaryFor(listingId) {
-    const l = (store.listings || {})[listingId];
+    const l = own(store.listings, listingId);
     const count = all().filter((c) => c.listingId === listingId && !c.deleted && !c.hidden).length;
     if (l) l.commentsCount = count;
     return { commentsCount: count, commentsMode: l ? modeOf(l) : 'all' };
@@ -155,11 +155,11 @@ function registerCommentRoutes(app, deps) {
     const text = str(req.body && req.body.text, 1000).trim();
     if (text.length < 1) return res.status(400).json({ error: 'Write a comment.', code: 'INVALID_INPUT' });
     const recent = all().filter((c) => c.userId === me && Date.now() - Date.parse(c.createdAt) < 60000).length;
-    if (recent >= MAX_PER_MINUTE) return res.status(429).json({ error: 'Slow down.', code: 'RATE_LIMITED' });
+    if (recent >= control.get('comments.perMinute')) return res.status(429).json({ error: 'Slow down.', code: 'RATE_LIMITED' });
     let parent = null;
     const parentId = str(req.body && req.body.parentId, 40);
     if (parentId) {
-      parent = store.comments[parentId];
+      parent = own(store.comments, parentId);
       if (!parent || parent.listingId !== l.id || parent.deleted) {
         return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
       }
@@ -204,7 +204,7 @@ function registerCommentRoutes(app, deps) {
   });
 
   function reactableComment(req, res) {
-    const c = store.comments[str(req.params.id, 40)];
+    const c = own(store.comments, str(req.params.id, 40));
     const me = req.user.userId;
     if (!c || c.deleted || c.hidden || !listingOf(c.listingId, me)) {
       res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
@@ -240,7 +240,7 @@ function registerCommentRoutes(app, deps) {
 
   // تعديل التعليق من صاحبه.
   app.patch('/api/comments/:id', requireAppKey, requireUser, (req, res) => {
-    const c = store.comments[str(req.params.id, 40)];
+    const c = own(store.comments, str(req.params.id, 40));
     const me = req.user.userId;
     if (!c || c.deleted || !listingOf(c.listingId, me)) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
     if (c.userId !== me || c.hidden) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
@@ -256,7 +256,7 @@ function registerCommentRoutes(app, deps) {
 
   // صاحب الإعلان يثبّت تعليقاً أعلى القائمة (واحد فقط).
   app.post('/api/comments/:id/pin', requireAppKey, requireUser, (req, res) => {
-    const c = store.comments[str(req.params.id, 40)];
+    const c = own(store.comments, str(req.params.id, 40));
     const me = req.user.userId;
     const l = c && listingOf(c.listingId, me);
     if (!c || c.deleted || !l) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
@@ -291,7 +291,7 @@ function registerCommentRoutes(app, deps) {
   });
 
   app.delete('/api/comments/:id', requireAppKey, requireUser, (req, res) => {
-    const c = store.comments[str(req.params.id, 40)];
+    const c = own(store.comments, str(req.params.id, 40));
     if (!c || c.deleted) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
     const l = (store.listings || {})[c.listingId];
     const me = req.user.userId;
@@ -335,7 +335,7 @@ function registerCommentRoutes(app, deps) {
   });
 
   app.patch('/api/admin/comments/:id', requirePerm('comments.moderate'), (req, res) => {
-    const c = store.comments[str(req.params.id, 40)];
+    const c = own(store.comments, str(req.params.id, 40));
     if (!c || c.deleted) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
     if (b.delete === true) {

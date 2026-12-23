@@ -1,15 +1,16 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
 import 'chat_media.dart';
 import 'experience/experience.dart' show PermissionsFlow;
 import 'location_gate.dart';
+import 'promote.dart';
 import 'requests_pages.dart';
+import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
-import 'user_profile_page.dart';
 
 String _clock(DateTime t) {
   final now = DateTime.now();
@@ -55,14 +56,34 @@ class ChatsPage extends StatefulWidget {
   State<ChatsPage> createState() => _ChatsPageState();
 }
 
-class _ChatsPageState extends State<ChatsPage> {
-  Timer? _poll;
+class _ChatsPageState extends State<ChatsPage> with BusyGuard {
+  RemotePoller? _poll;
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    unawaited(widget.st.fetchChats());
-    _poll = Timer.periodic(const Duration(seconds: 20), (_) => widget.st.fetchChats());
+    _load();
+    _poll = RemotePoller('client.chatListPollSec', 20, () => widget.st.fetchChats());
+  }
+
+  Future<void> _load() async {
+    try {
+      await widget.st.fetchChats(silent: false);
+      _error = null;
+    } catch (e) {
+      if (!mounted) return;
+      _error = friendlyError(e);
+      // القائمة المعروضة تبقى، والخطأ يظهر رسالةً فوقها.
+      if (widget.st.chats.isNotEmpty) showAppSnack(context, _error!, error: true);
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _retry() {
+    setState(() => _loading = true);
+    _load();
   }
 
   @override
@@ -73,112 +94,26 @@ class _ChatsPageState extends State<ChatsPage> {
 
   Widget _list(BuildContext context, List<ChatThread> items, String emptyText) {
     final st = widget.st;
-    final p = context.palette;
-    if (items.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: st.fetchChats,
-        child: ListView(children: [
-          const SizedBox(height: 110),
-          _Notice(icon: Icons.chat_bubble_outline_rounded, text: emptyText),
-        ]),
-      );
-    }
     return RefreshIndicator(
-      onRefresh: st.fetchChats,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
-        itemBuilder: (_, i) {
-          final c = items[i];
-          final status = switch (c.listingStatus) {
-            'sold' => 'تم البيع',
-            'expired' => 'انتهى الإعلان',
-            'hidden' || 'deleted' => 'الإعلان غير متاح',
-            _ => null,
-          };
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            leading: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                // المحادثة الخاصة: صورة الصديق، ومحادثة الإعلان: صورة الإعلان.
-                if (c.direct)
-                  AppAvatar(source: c.otherAvatar, name: c.otherName, radius: 28)
-                else
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: NetworkPhoto(
-                      url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
-                      width: 56,
-                      height: 56,
-                    ),
-                  ),
-                if (c.otherOnline)
-                  const PositionedDirectional(top: -3, start: -3, child: OnlineDot(size: 14)),
-                PositionedDirectional(
-                  bottom: -4,
-                  end: -4,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
-                    child: Icon(
-                        c.direct
-                            ? Icons.people_alt_rounded
-                            : (c.iAmSeller ? Icons.storefront_rounded : Icons.shopping_bag_rounded),
-                        size: 14,
-                        color: c.direct ? const Color(0xFF10B981) : (c.iAmSeller ? p.gold : p.primary)),
-                  ),
+      onRefresh: _load,
+      child: items.isEmpty
+          ? _loading
+              ? const StateView.loading()
+              : _error != null
+                  ? StateView.error(_error!, _retry, scrollable: true)
+                  : StateView.empty(Icons.chat_bubble_outline_rounded, emptyText, scrollable: true)
+          : ListView.separated(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
+              itemBuilder: (_, i) => _ThreadRow(
+                items[i],
+                onTap: () => Navigator.push(
+                  context,
+                  stateRoute(st, () => ChatThreadPage(st, threadId: items[i].id, title: items[i].otherName)),
                 ),
-              ],
+              ),
             ),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(c.otherName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: c.unread > 0 ? FontWeight.w900 : FontWeight.w700)),
-                ),
-                Text(_clock(c.updatedAt), style: TextStyle(color: c.unread > 0 ? p.primary : p.muted, fontSize: 11)),
-              ],
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  status == null ? c.listingTitle : '${c.listingTitle} • $status',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: status == null ? p.primary : p.muted, fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('${c.lastMine ? 'أنت: ' : ''}${c.lastText}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.unread > 0 ? p.ink : p.muted)),
-                    ),
-                    if (c.unread > 0)
-                      Container(
-                        margin: const EdgeInsetsDirectional.only(start: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(color: p.primary, borderRadius: BorderRadius.circular(10)),
-                        child: Text('${c.unread}', style: const TextStyle(color: Colors.white, fontSize: 11)),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            onTap: () => Navigator.push(
-              context,
-              stateRoute(st, () => ChatThreadPage(st, threadId: c.id, title: c.otherName)),
-            ),
-          );
-        },
-      ),
     );
   }
 
@@ -189,16 +124,18 @@ class _ChatsPageState extends State<ChatsPage> {
       return Scaffold(
         appBar: AppBar(title: const Text('الرسائل')),
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const _Notice(icon: Icons.forum_outlined, text: 'سجّل الدخول برقم جوالك لتصلك رسائل المشترين والبائعين'),
-              FilledButton.icon(
-                onPressed: () => ensureSignedIn(context, st),
-                icon: const Icon(Icons.login_rounded),
-                label: const Text('تسجيل الدخول'),
-              ),
-            ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                const StateView.empty(Icons.forum_outlined, 'سجّل الدخول برقم جوالك لتصلك رسائل المشترين والبائعين'),
+                BusyButton(
+                  onPressed: () => ensureSignedIn(context, st),
+                  icon: Icons.login_rounded,
+                  label: 'تسجيل الدخول',
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -219,18 +156,17 @@ class _ChatsPageState extends State<ChatsPage> {
               child: ActionChip(
                 avatar: st.hideOnline
                     ? Icon(Icons.visibility_off_rounded, size: 16, color: p.muted)
-                    : const OnlineDot(size: 10),
-                label: Text(st.hideOnline ? 'مخفي' : 'متصل', style: const TextStyle(fontSize: 12)),
-                onPressed: () async {
-                  try {
-                    await st.setHideOnline(!st.hideOnline);
-                    if (context.mounted) {
-                      showAppSnack(context, st.hideOnline ? 'حالة اتصالك مخفية الآن' : 'يظهر للآخرين أنك متصل');
-                    }
-                  } catch (e) {
-                    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
-                  }
-                },
+                    : const OnlineDot(size: 12),
+                label: Text(st.hideOnline ? 'مخفي' : 'متصل'),
+                tooltip: st.hideOnline ? 'إظهار حالة اتصالي' : 'إخفاء حالة اتصالي',
+                onPressed: busy
+                    ? null
+                    : () => guarded(() async {
+                          await st.setHideOnline(!st.hideOnline);
+                          if (context.mounted) {
+                            showAppSnack(context, st.hideOnline ? 'حالة اتصالك مخفية الآن' : 'يظهر للآخرين أنك متصل');
+                          }
+                        }),
               ),
             ),
           ],
@@ -250,6 +186,105 @@ class _ChatsPageState extends State<ChatsPage> {
               oldCount: old.length,
             ),
             FriendsTab(st),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// صف محادثة: صورة الإعلان أو الصديق، الاسم والوقت، ثم الإعلان وآخر رسالة.
+class _ThreadRow extends StatelessWidget {
+  final ChatThread c;
+  final VoidCallback onTap;
+  const _ThreadRow(this.c, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final fresh = c.unread > 0;
+    final status = switch (c.listingStatus) {
+      'sold' => 'تم البيع',
+      'expired' => 'انتهى الإعلان',
+      'hidden' || 'deleted' => 'الإعلان غير متاح',
+      _ => null,
+    };
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // المحادثة الخاصة: صورة الصديق، ومحادثة الإعلان: صورة الإعلان.
+                if (c.direct)
+                  AppAvatar(source: c.otherAvatar, name: c.otherName, radius: 28)
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: NetworkPhoto(
+                      url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
+                      width: 56,
+                      height: 56,
+                    ),
+                  ),
+                if (c.otherOnline) const PositionedDirectional(top: -2, start: -2, child: OnlineDot(size: 14)),
+                PositionedDirectional(
+                  bottom: -4,
+                  end: -4,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
+                    child: Icon(
+                      c.direct
+                          ? Icons.people_alt_rounded
+                          : (c.iAmSeller ? Icons.storefront_rounded : Icons.shopping_bag_rounded),
+                      size: 14,
+                      color: c.direct ? p.success : (c.iAmSeller ? p.gold : p.primary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: RawText(c.otherName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(_clock(c.updatedAt), style: context.txTiny.copyWith(color: fresh ? p.primary : p.muted)),
+                    ],
+                  ),
+                  RawText(
+                    status == null ? c.listingTitle : '${c.listingTitle} • $status',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.txSub.copyWith(color: status == null ? p.primary : p.muted),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: RawText(
+                          '${c.lastMine ? 'أنت: ' : ''}${c.lastText}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.txBody.copyWith(color: fresh ? p.ink : p.muted),
+                        ),
+                      ),
+                      if (fresh) ...[const SizedBox(width: 8), TagChip('${c.unread}', solid: true)],
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -278,7 +313,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   bool _loading = false;
   bool _sending = false;
   String? _error;
-  Timer? _poll;
+  RemotePoller? _poll;
   final VoiceRecorder _voice = VoiceRecorder();
   Timer? _recTick;
   bool _recording = false;
@@ -287,7 +322,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   void initState() {
     super.initState();
     if (threadId != null) _load();
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
+    _poll = RemotePoller('client.chatPollSec', 5, () {
       if (threadId != null) _load(silent: true);
     });
   }
@@ -351,6 +386,22 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     }
   }
 
+  /// تكلفة إرسال الوسائط (تحددها الإدارة) تظهر قبل الرفع والخصم.
+  Future<bool> _confirmMediaCost(String what, IconData icon) async {
+    final cost = widget.st.chatMediaCostCoins;
+    if (cost <= 0) return true;
+    final ok = await confirmCoinPurchase(
+      context,
+      widget.st,
+      title: 'إرسال $what',
+      description: 'تُخصم العملات عند إرسال $what في المحادثة.',
+      cost: cost,
+      icon: icon,
+      confirmLabel: 'متابعة',
+    );
+    return ok && mounted;
+  }
+
   bool _needThread() {
     if (threadId != null) return false;
     showAppSnack(context, 'اكتب أول رسالة نصية لبدء المحادثة، ثم أرسل الصور والصوت', error: true);
@@ -366,19 +417,18 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
 
   Future<void> _pickMedia() async {
     if (_needThread()) return;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('صورة من المعرض'), onTap: () => Navigator.pop(ctx, 'gallery')),
-            ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('التقاط صورة'), onTap: () => Navigator.pop(ctx, 'camera')),
-            ListTile(leading: const Icon(Icons.video_library_rounded), title: const Text('فيديو من المعرض'), onTap: () => Navigator.pop(ctx, 'video')),
-            ListTile(leading: const Icon(Icons.videocam_rounded), title: const Text('تصوير فيديو'), onTap: () => Navigator.pop(ctx, 'record')),
-          ],
-        ),
+    final choice = await showUiaSheet<String>(
+      context,
+      builder: (ctx) => SheetBody(
+        children: [
+          for (final (value, icon, label) in const [
+            ('gallery', Icons.photo_library_rounded, 'صورة من المعرض'),
+            ('camera', Icons.photo_camera_rounded, 'التقاط صورة'),
+            ('video', Icons.video_library_rounded, 'فيديو من المعرض'),
+            ('record', Icons.videocam_rounded, 'تصوير فيديو'),
+          ])
+            ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(ctx, value)),
+        ],
       ),
     );
     if (choice == null || !mounted) return;
@@ -392,7 +442,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           maxHeight: 1400,
           imageQuality: 80,
         );
-        if (f == null) return;
+        if (f == null || !await _confirmMediaCost('الصورة', Icons.photo_rounded)) return;
         final bytes = await f.readAsBytes();
         final url = await widget.st.uploadImage(bytes, contentType: imageMimeOf(bytes));
         await _sendAttachment(ChatAttachment('image', url));
@@ -401,12 +451,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           source: choice == 'record' ? ImageSource.camera : ImageSource.gallery,
           maxDuration: const Duration(seconds: 60),
         );
-        if (f == null) return;
+        if (f == null || !await _confirmMediaCost('الفيديو', Icons.videocam_rounded)) return;
         final url = await widget.st.uploadVideo(await f.readAsBytes());
         await _sendAttachment(ChatAttachment('video', url));
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (mounted) showCoinError(context, widget.st, e);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -414,6 +464,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
 
   Future<void> _startVoice() async {
     if (_needThread()) return;
+    if (!await _confirmMediaCost('رسالة صوتية', Icons.mic_rounded)) return;
+    if (!mounted) return;
     // شرح إذن المايك قبل الطلب إن ضبطته الإدارة «قبل الاستخدام».
     if (!await PermissionsFlow.rationale(context, widget.st, 'microphone')) return;
     try {
@@ -450,7 +502,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       final url = await widget.st.uploadAudio(r.$1);
       await _sendAttachment(ChatAttachment('audio', url, durationSec: r.$2));
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (mounted) showCoinError(context, widget.st, e);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -464,189 +516,223 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final st = widget.st;
+    final info = st.chats.where((c) => c.id == threadId).firstOrNull;
+    final other = info?.otherId ?? widget.listing?.sellerId ?? '';
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
-        bottom: widget.listing == null
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(28),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(widget.listing!.title, style: TextStyle(color: p.muted, fontSize: 12)),
-                ),
-              ),
+        title: InkWell(
+          onTap: other.isEmpty
+              ? null
+              : () => openUserProfile(context, st, other, name: widget.title, avatar: info?.otherAvatar ?? ''),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              child: RawText(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+        ),
       ),
       body: Column(
         children: [
+          _listingBar(info),
           if (_error != null)
-            MaterialBanner(
-              content: Text(_error!),
-              actions: [TextButton(onPressed: _load, child: const Text('إعادة المحاولة'))],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: InfoNote(
+                Icons.cloud_off_rounded,
+                _error!,
+                color: p.danger,
+                trailing: TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
+              ),
             ),
           Expanded(
-            child: _loading && messages.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : messages.isEmpty
-                    ? Center(
-                        child: Text(
-                          threadId == null ? 'اكتب أول رسالة للبائع' : 'لا توجد رسائل',
-                          style: TextStyle(color: p.muted),
-                        ),
-                      )
-                    : ListView.builder(
-                        controller: scrollCtrl,
-                        padding: const EdgeInsets.all(12),
-                        itemCount: messages.length,
-                        itemBuilder: (_, i) {
-                          final m = messages[i];
-                          return Align(
-                            alignment: m.mine ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
-                            child: Container(
-                              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-                              margin: const EdgeInsets.symmetric(vertical: 4),
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: m.mine ? p.primary : p.card,
-                                borderRadius: BorderRadius.circular(14),
-                                border: m.mine ? null : Border.all(color: p.border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (m.attachment != null) AttachmentView(a: m.attachment!, mine: m.mine),
-                                  if (m.text.isNotEmpty)
-                                    Text(m.text, style: TextStyle(color: m.mine ? Colors.white : p.ink)),
-                                  if (m.location != null)
-                                    TextButton.icon(
-                                      style: TextButton.styleFrom(
-                                          foregroundColor: m.mine ? Colors.white : p.primary,
-                                          padding: EdgeInsets.zero),
-                                      onPressed: () => openInMaps(context, m.location!),
-                                      icon: const Icon(Icons.map_outlined, size: 18),
-                                      label: const Text('فتح الموقع في الخريطة'),
-                                    ),
-                                  const SizedBox(height: 2),
-                                  Text(_clock(m.at),
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          color: m.mine ? Colors.white70 : p.muted)),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+            child: messages.isEmpty
+                ? _loading
+                    ? const StateView.loading()
+                    : _error != null
+                        ? const SizedBox.shrink()
+                        : StateView.empty(
+                            Icons.forum_outlined, threadId == null ? 'اكتب أول رسالة للبائع' : 'لا توجد رسائل')
+                : ListView.builder(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.all(12),
+                    itemCount: messages.length,
+                    itemBuilder: (_, i) => _MessageBubble(messages[i]),
+                  ),
           ),
           SafeArea(
+            top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-              child: _recording
-                  ? Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'إلغاء',
-                          onPressed: () => _finishVoice(cancel: true),
-                          icon: Icon(Icons.delete_outline_rounded, color: p.danger),
-                        ),
-                        Icon(Icons.fiber_manual_record_rounded, color: p.danger, size: 14),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'جاري التسجيل ${_voice.elapsed.inMinutes}:${(_voice.elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
-                            style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        IconButton.filled(onPressed: () => _finishVoice(), icon: const Icon(Icons.send_rounded)),
-                      ],
-                    )
-                  : Row(
-                children: [
-                  if (widget.st.shows('chat.location'))
-                  IconButton(
-                    tooltip: 'مشاركة موقعي',
-                    onPressed: _sending ? null : _shareLocation,
-                    icon: Icon(Icons.my_location_rounded, color: p.primary),
-                  ),
-                  if (widget.st.shows('chat.media'))
-                  IconButton(
-                    tooltip: 'صورة أو فيديو',
-                    onPressed: _sending ? null : _pickMedia,
-                    icon: Icon(Icons.attach_file_rounded, color: p.primary),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: textCtrl,
-                      minLines: 1,
-                      maxLines: 4,
-                      maxLength: 1000,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration: InputDecoration(hintText: widget.st.tx('chat.placeholder', 'اكتب رسالة...'), counterText: ''),
-                    ),
-                  ),
-                  if (widget.st.shows('chat.voice'))
-                  IconButton(
-                    tooltip: 'رسالة صوتية',
-                    onPressed: _sending ? null : _startVoice,
-                    icon: Icon(Icons.mic_rounded, color: p.primary),
-                  ),
-                  IconButton.filled(
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.send_rounded),
-                  ),
-                ],
-              ),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: _recording ? _recordingBar(p) : _composer(p),
             ),
           ),
         ],
       ),
     );
   }
+
+  /// الإعلان موضوع المحادثة: يفتح صفحته بضغطة.
+  Widget _listingBar(ChatThread? info) {
+    final title = widget.listing?.title ?? (info == null || info.direct ? '' : info.listingTitle);
+    final id = widget.listing?.id ?? info?.listingId ?? '';
+    if (title.isEmpty || id.isEmpty) return const SizedBox.shrink();
+    final p = context.palette;
+    return Material(
+      color: p.card,
+      child: InkWell(
+        onTap: () => openListingById(context, widget.st, id),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+          child: Row(
+            children: [
+              Icon(Icons.storefront_rounded, size: 20, color: p.primary),
+              const SizedBox(width: 8),
+              Expanded(child: RawText(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txSub)),
+              Icon(Icons.chevron_right_rounded, size: 20, color: p.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _recordingBar(HarajPalette p) {
+    final t = _voice.elapsed;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'إلغاء',
+          onPressed: () => _finishVoice(cancel: true),
+          icon: Icon(Icons.delete_outline_rounded, color: p.danger),
+        ),
+        Icon(Icons.fiber_manual_record_rounded, color: p.danger, size: 16),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'جاري التسجيل ${t.inMinutes}:${(t.inSeconds % 60).toString().padLeft(2, '0')}',
+            style: context.txStrong,
+          ),
+        ),
+        IconButton.filled(tooltip: 'إرسال', onPressed: () => _finishVoice(), icon: const Icon(Icons.send_rounded)),
+      ],
+    );
+  }
+
+  /// حقل الكتابة: زر المرفقات يجمع الموقع والصور والفيديو، فيبقى الحقل واسعاً على الشاشات الضيقة.
+  Widget _composer(HarajPalette p) {
+    final st = widget.st;
+    final location = st.shows('chat.location');
+    final media = st.shows('chat.media');
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (location && media)
+          PopupMenuButton<String>(
+            tooltip: 'إرفاق',
+            enabled: !_sending,
+            onSelected: (v) => v == 'media' ? _pickMedia() : _shareLocation(),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'media', child: IconLine(Icons.photo_library_rounded, 'صورة أو فيديو')),
+              PopupMenuItem(value: 'location', child: IconLine(Icons.my_location_rounded, 'مشاركة موقعي')),
+            ],
+            icon: Icon(Icons.add_circle_outline_rounded, color: p.primary),
+          )
+        else if (media)
+          IconButton(
+            tooltip: 'صورة أو فيديو',
+            onPressed: _sending ? null : _pickMedia,
+            icon: Icon(Icons.attach_file_rounded, color: p.primary),
+          )
+        else if (location)
+          IconButton(
+            tooltip: 'مشاركة موقعي',
+            onPressed: _sending ? null : _shareLocation,
+            icon: Icon(Icons.my_location_rounded, color: p.primary),
+          ),
+        Expanded(
+          child: TextField(
+            controller: textCtrl,
+            minLines: 1,
+            maxLines: 4,
+            maxLength: 1000,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => _send(),
+            decoration: InputDecoration(
+              hintText: st.tx('chat.placeholder', 'اكتب رسالة...'),
+              hintMaxLines: 1,
+              counterText: '',
+            ),
+          ),
+        ),
+        if (st.shows('chat.voice'))
+          IconButton(
+            tooltip: 'رسالة صوتية',
+            onPressed: _sending ? null : _startVoice,
+            icon: Icon(Icons.mic_rounded, color: p.primary),
+          ),
+        IconButton.filled(
+          tooltip: 'إرسال',
+          onPressed: _sending ? null : _send,
+          icon: _sending ? const BusyDot(color: Colors.white) : const Icon(Icons.send_rounded),
+        ),
+      ],
+    );
+  }
 }
 
-class _Notice extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _Notice({required this.icon, required this.text});
+class _MessageBubble extends StatelessWidget {
+  final ChatMessage m;
+  const _MessageBubble(this.m);
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 56, color: p.muted),
-          const SizedBox(height: 10),
-          Text(text, textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-        ],
+    final fg = m.mine ? Colors.white : p.ink;
+    return Align(
+      alignment: m.mine ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: m.mine ? p.primary : p.card,
+          borderRadius: BorderRadiusDirectional.only(
+            topStart: const Radius.circular(16),
+            topEnd: const Radius.circular(16),
+            bottomStart: Radius.circular(m.mine ? 4 : 16),
+            bottomEnd: Radius.circular(m.mine ? 16 : 4),
+          ),
+          border: m.mine ? null : Border.all(color: p.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (m.attachment != null) AttachmentView(a: m.attachment!, mine: m.mine),
+            if (m.text.isNotEmpty) RawText(m.text, style: context.txBody.copyWith(color: fg)),
+            if (m.location != null)
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: m.mine ? Colors.white : p.primary,
+                  padding: EdgeInsets.zero,
+                ),
+                onPressed: () => openInMaps(context, m.location!),
+                icon: const Icon(Icons.map_outlined, size: 20),
+                label: const Text('فتح الموقع في الخريطة'),
+              ),
+            const SizedBox(height: 4),
+            Text(_clock(m.at),
+                style: context.txTiny.copyWith(
+                    fontWeight: FontWeight.w500, color: m.mine ? Colors.white.withValues(alpha: 0.8) : p.muted)),
+          ],
+        ),
       ),
     );
   }
-}
-
-
-/// نقطة خضراء تدل على أن المستخدم متصل الآن.
-class OnlineDot extends StatelessWidget {
-  final double size;
-  const OnlineDot({super.key, this.size = 12});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: const Color(0xFF22C55E),
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: size > 11 ? 2 : 1.5),
-          boxShadow: [BoxShadow(color: const Color(0xFF22C55E).withValues(alpha: 0.6), blurRadius: 6)],
-        ),
-      );
 }
 
 class _MessagesTab extends StatefulWidget {
@@ -668,20 +754,16 @@ class _MessagesTabState extends State<_MessagesTab> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Wrap(
+            spacing: 8,
             children: [
-              ChoiceChip(
-                label: Text('الجارية (${widget.ongoingCount})'),
-                selected: !_old,
-                onSelected: (_) => setState(() => _old = false),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: Text('السابقة (${widget.oldCount})'),
-                selected: _old,
-                onSelected: (_) => setState(() => _old = true),
-              ),
+              for (final old in const [false, true])
+                PickChip(
+                  label: old ? 'السابقة (${widget.oldCount})' : 'الجارية (${widget.ongoingCount})',
+                  selected: _old == old,
+                  onSelected: (_) => setState(() => _old = old),
+                ),
             ],
           ),
         ),
@@ -704,18 +786,18 @@ class FriendsTab extends StatefulWidget {
   State<FriendsTab> createState() => _FriendsTabState();
 }
 
-class _FriendsTabState extends State<FriendsTab> {
+class _FriendsTabState extends State<FriendsTab> with BusyGuard {
   List<Map<String, dynamic>>? _friends;
   List<Map<String, dynamic>> _incoming = const [];
   List<Map<String, dynamic>> _outgoing = const [];
   String? _error;
-  Timer? _poll;
+  RemotePoller? _poll;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 45), (_) => _load());
+    _poll = RemotePoller('client.chatListPollSec', 20, _load);
   }
 
   @override
@@ -727,7 +809,12 @@ class _FriendsTabState extends State<FriendsTab> {
   Future<void> _load() async {
     try {
       final f = await widget.st.fetchFriends();
-      if (mounted) setState(() => _friends = f);
+      if (mounted) {
+        setState(() {
+          _friends = f;
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
@@ -744,107 +831,89 @@ class _FriendsTabState extends State<FriendsTab> {
     } catch (_) {}
   }
 
-  Future<void> _respond(Map r, bool accept) async {
-    try {
-      await widget.st.respondFriendRequest(r['id'].toString(), accept);
-      if (mounted) showAppSnack(context, accept ? 'أصبحتما صديقين' : 'تم رفض الطلب');
-      await _load();
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
+  void _say(String text) {
+    if (mounted) showAppSnack(context, text);
   }
 
-  Future<void> _cancelRequest(Map r) async {
-    final u = r['user'] is Map ? r['user'] as Map : const {};
-    try {
-      await widget.st.api.delete('/api/users/${Uri.encodeComponent(u['id'].toString())}/friend');
-      if (mounted) showAppSnack(context, 'سُحب طلب الصداقة');
-      await _load();
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
-  }
+  Future<void> _respond(Map r, bool accept) => guarded(() async {
+        await widget.st.respondFriendRequest(r['id'].toString(), accept);
+        _say(accept ? 'أصبحتما صديقين' : 'تم رفض الطلب');
+        await _load();
+      });
+
+  Future<void> _cancelRequest(Map<String, dynamic> u) => guarded(() async {
+        await widget.st.api.delete('/api/users/${Uri.encodeComponent(u['id'].toString())}/friend');
+        _say('سُحب طلب الصداقة');
+        await _load();
+      });
 
   Future<void> _friendAction(Map<String, dynamic> u, String action) async {
     final st = widget.st;
     final id = Uri.encodeComponent(u['id'].toString());
     final name = u['name']?.toString() ?? '';
-    if (action == 'block') {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('حظر $name؟'),
-          content: const Text('تُلغى الصداقة والمتابعة، ولا يرى أي منكما إعلانات الآخر أو أي شيء يخصه.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: ctx.palette.danger),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حظر'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
-    }
-    try {
-      if (action == 'unfriend') {
-        await st.api.delete('/api/users/$id/friend');
-      } else if (action == 'unfollow') {
-        await st.api.delete('/api/users/$id/follow');
-      } else if (action == 'block') {
-        await st.api.post('/api/users/$id/block', {});
-        st.fetchListings();
-        st.fetchChats();
-      }
-      if (mounted) {
-        showAppSnack(context, switch (action) { 'block' => 'تم حظر $name', 'unfollow' => 'ألغيت متابعة $name', _ => 'أُلغيت الصداقة' });
+    if (action == 'block' && !await confirmBlock(context, name)) return;
+    if (!mounted) return;
+    await guarded(() async {
+      switch (action) {
+        case 'unfriend':
+          await st.api.delete('/api/users/$id/friend');
+          _say('أُلغيت الصداقة');
+        case 'unfollow':
+          await st.api.delete('/api/users/$id/follow');
+          _say('ألغيت متابعة $name');
+        case 'block':
+          await blockUser(st, u['id'].toString());
+          _say('تم حظر $name');
       }
       await _load();
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
+    });
   }
+
+  Widget _avatar(Map<String, dynamic> u, {double radius = 24, bool ring = false}) => PersonAvatar(
+        source: u['avatarUrl']?.toString() ?? '',
+        name: u['name']?.toString() ?? '?',
+        radius: radius,
+        ring: ring,
+        online: u['online'] == true,
+      );
 
   Widget _requestsSection(HarajPalette p) {
     if (_incoming.isEmpty && _outgoing.isEmpty) return const SizedBox.shrink();
-    Widget row(Map r, bool incoming) {
+    Widget row(Map<String, dynamic> r, bool incoming) {
       final u = r['user'] is Map ? Map<String, dynamic>.from(r['user'] as Map) : <String, dynamic>{};
-      return ListTile(
+      return PersonRow(
         onTap: () => _open(u),
-        leading: AppAvatar(source: u['avatarUrl']?.toString() ?? '', name: u['name']?.toString() ?? '?', radius: 22),
-        title: Text(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text(incoming ? 'يريد إضافتك صديقاً' : 'بانتظار قبوله', style: TextStyle(color: p.muted, fontSize: 12)),
-        trailing: incoming
-            ? Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  tooltip: 'رفض',
-                  onPressed: () => _respond(r, false),
-                  icon: Icon(Icons.close_rounded, color: p.danger),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () => _respond(r, true),
-                  child: const Text('قبول'),
-                ),
-              ])
-            : TextButton(onPressed: () => _cancelRequest(r), child: const Text('سحب الطلب')),
+        avatar: _avatar(u),
+        name: u['name']?.toString() ?? '',
+        subtitle: incoming ? 'يريد إضافتك صديقاً' : 'بانتظار قبوله',
+        below: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 60),
+          child: Wrap(
+            spacing: 8,
+            children: incoming
+                ? [
+                    FilledButton(onPressed: busy ? null : () => _respond(r, true), child: const Text('قبول')),
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: p.danger),
+                      onPressed: busy ? null : () => _respond(r, false),
+                      child: const Text('رفض'),
+                    ),
+                  ]
+                : [TextButton(onPressed: busy ? null : () => _cancelRequest(u), child: const Text('سحب الطلب'))],
+          ),
+        ),
       );
     }
 
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           initiallyExpanded: _incoming.isNotEmpty,
-          leading: Badge(
-            isLabelVisible: _incoming.isNotEmpty,
-            label: Text('${_incoming.length}'),
-            child: Icon(Icons.person_add_alt_1_rounded, color: p.primary),
-          ),
-          title: Text('طلبات الصداقة', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-          subtitle: Text('واردة ${_incoming.length} • مرسلة ${_outgoing.length}', style: TextStyle(color: p.muted, fontSize: 12)),
+          leading: Icon(Icons.person_add_alt_1_rounded, color: p.primary),
+          title: Text('طلبات الصداقة', style: context.txCard),
+          subtitle: Text('واردة ${_incoming.length} • مرسلة ${_outgoing.length}', style: context.txSub),
           children: [
             for (final r in _incoming) row(r, true),
             for (final r in _outgoing) row(r, false),
@@ -859,135 +928,97 @@ class _FriendsTabState extends State<FriendsTab> {
     final p = context.palette;
     final f = _friends;
     if (f == null) {
-      return Center(
-        child: _error == null
-            ? const CircularProgressIndicator()
-            : TextButton(onPressed: _load, child: Text('$_error\nإعادة المحاولة', textAlign: TextAlign.center)),
-      );
+      return _error == null ? const StateView.loading() : StateView.error(_error!, _load);
     }
     final online = f.where((x) => x['online'] == true).toList();
     return RefreshIndicator(
       onRefresh: _load,
-      child: f.isEmpty
-          ? ListView(children: [
-              _requestsSection(p),
-              const SizedBox(height: 90),
-              const _Notice(icon: Icons.group_add_rounded, text: 'لا يوجد أصدقاء بعد\nتابع البائعين من صفحاتهم ليظهروا هنا'),
-            ])
-          : ListView(
-              padding: const EdgeInsets.only(bottom: 20),
-              children: [
-                _requestsSection(p),
-                if (online.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                    child: Row(
-                      children: [
-                        const OnlineDot(size: 10),
-                        const SizedBox(width: 6),
-                        Text('متصلون الآن (${online.length})', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    height: 92,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      itemCount: online.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 12),
-                      itemBuilder: (context, i) {
-                        final u = online[i];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => _open(u),
-                          child: SizedBox(
-                            width: 64,
-                            child: Column(
-                              children: [
-                                Stack(
-                                  children: [
-                                    AppAvatar(source: u['avatarUrl']?.toString() ?? '', name: u['name']?.toString() ?? '?', radius: 28, ring: true),
-                                    const PositionedDirectional(bottom: 1, end: 1, child: OnlineDot(size: 14)),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(u['name']?.toString() ?? '',
-                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const Divider(),
-                ],
-                for (final u in f)
-                  ListTile(
-                    onTap: () => _open(u),
-                    leading: Stack(
-                      children: [
-                        AppAvatar(source: u['avatarUrl']?.toString() ?? '', name: u['name']?.toString() ?? '?', radius: 24),
-                        if (u['online'] == true) const PositionedDirectional(bottom: 0, end: 0, child: OnlineDot(size: 13)),
-                      ],
-                    ),
-                    title: Text(u['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(
-                      u['online'] == true
-                          ? 'متصل الآن'
-                          : u['mutual'] == true
-                              ? 'صديق (متابعة متبادلة)'
-                              : u['iFollow'] == true
-                                  ? 'تتابعه'
-                                  : 'يتابعك',
-                      style: TextStyle(color: u['online'] == true ? const Color(0xFF16A34A) : p.muted, fontSize: 12),
-                    ),
-                    // مراسلة الصديق مباشرة من قائمة الأصدقاء.
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (u['verified'] == true) Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 18),
-                        if (widget.st.enableDirectChats)
-                          IconButton.filledTonal(
-                          tooltip: 'إرسال رسالة',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => _message(u),
-                          icon: const Icon(Icons.chat_bubble_rounded, size: 18),
-                        ),
-                        PopupMenuButton<String>(
-                          tooltip: 'خيارات',
-                          onSelected: (a) => _friendAction(u, a),
-                          itemBuilder: (_) => [
-                            if (u['isFriend'] == true) const PopupMenuItem(value: 'unfriend', child: Text('إلغاء الصداقة')),
-                            if (u['iFollow'] == true) const PopupMenuItem(value: 'unfollow', child: Text('إلغاء المتابعة')),
-                            const PopupMenuItem(value: 'block', child: Text('حظر')),
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          _requestsSection(p),
+          if (f.isEmpty)
+            const StateView.empty(Icons.group_add_rounded, 'لا يوجد أصدقاء بعد\nتابع البائعين من صفحاتهم ليظهروا هنا'),
+          if (online.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SectionTitle('متصلون الآن (${online.length})'),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final u in online)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _open(u),
+                      child: Container(
+                        width: 76,
+                        padding: const EdgeInsets.all(4),
+                        child: Column(
+                          children: [
+                            _avatar(u, radius: 26, ring: true),
+                            const SizedBox(height: 4),
+                            RawText(u['name']?.toString() ?? '',
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txSub),
                           ],
                         ),
-                      ],
+                      ),
                     ),
+                ],
+              ),
+            ),
+            const Divider(),
+          ],
+          for (final u in f)
+            PersonRow(
+              onTap: () => _open(u),
+              avatar: _avatar(u),
+              name: u['name']?.toString() ?? '',
+              verified: u['verified'] == true,
+              subtitle: u['online'] == true
+                  ? 'متصل الآن'
+                  : u['mutual'] == true
+                      ? 'صديق (متابعة متبادلة)'
+                      : u['iFollow'] == true
+                          ? 'تتابعه'
+                          : 'يتابعك',
+              subtitleColor: u['online'] == true ? p.success : null,
+              trailing: [
+                // مراسلة الصديق مباشرة من قائمة الأصدقاء.
+                if (widget.st.enableDirectChats)
+                  IconButton(
+                    tooltip: 'إرسال رسالة',
+                    onPressed: busy ? null : () => _message(u),
+                    icon: Icon(Icons.chat_bubble_rounded, color: p.primary),
                   ),
+                PopupMenuButton<String>(
+                  tooltip: 'خيارات',
+                  enabled: !busy,
+                  onSelected: (a) => _friendAction(u, a),
+                  itemBuilder: (_) => [
+                    if (u['isFriend'] == true) const PopupMenuItem(value: 'unfriend', child: Text('إلغاء الصداقة')),
+                    if (u['iFollow'] == true) const PopupMenuItem(value: 'unfollow', child: Text('إلغاء المتابعة')),
+                    const PopupMenuItem(value: 'block', child: Text('حظر')),
+                  ],
+                ),
               ],
             ),
+        ],
+      ),
     );
   }
 
-  void _open(Map<String, dynamic> u) {
-    Navigator.push(
-      context,
-      stateRoute(widget.st, () => UserProfilePage(widget.st,
-          userId: u['id'].toString(), name: u['name']?.toString() ?? '', avatar: u['avatarUrl']?.toString() ?? '')),
-    );
-  }
+  void _open(Map<String, dynamic> u) => openUserProfile(context, widget.st, u['id']?.toString() ?? '',
+      name: u['name']?.toString() ?? '', avatar: u['avatarUrl']?.toString() ?? '');
 
-  Future<void> _message(Map<String, dynamic> u) async {
-    final st = widget.st;
-    try {
-      final id = await st.openDirectChat(u['id'].toString());
-      if (!mounted) return;
-      Navigator.push(context, stateRoute(st, () => ChatThreadPage(st, threadId: id, title: u['name']?.toString() ?? '')));
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
-  }
+  Future<void> _message(Map<String, dynamic> u) => guarded(() async {
+        final st = widget.st;
+        final id = await st.openDirectChat(u['id'].toString());
+        if (!mounted) return;
+        Navigator.push(
+            context, stateRoute(st, () => ChatThreadPage(st, threadId: id, title: u['name']?.toString() ?? '')));
+      });
 }

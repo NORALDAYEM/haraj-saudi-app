@@ -49,13 +49,6 @@
   "file": "lib/core/api_client.dart"
  },
  {
-  "id": "0af91dd834dd",
-  "text": "التطبيق في وضع الصيانة حالياً.",
-  "kind": "error",
-  "group": "أخطاء الاتصال والتحقق",
-  "file": "lib/core/api_client.dart"
- },
- {
   "id": "97e010e9a71d",
   "text": "التعليق متاح للحسابات الموثقة فقط.",
   "kind": "error",
@@ -448,13 +441,6 @@
   "file": "lib/features/guest_support_page.dart"
  },
  {
-  "id": "66b918870f31",
-  "text": "تعذر فتح الرابط على هذا الجهاز",
-  "kind": "error",
-  "group": "الإشراف والدعم",
-  "file": "lib/features/support_hub_page.dart"
- },
- {
   "id": "c04fd1003996",
   "text": "تم الحفظ وتطبيقه على كل المستخدمين ✅",
   "kind": "success",
@@ -497,20 +483,6 @@
   "file": "lib/features/auctions_page.dart"
  },
  {
-  "id": "594e4e8abf74",
-  "text": "اكتب سعر البداية وأقل زيادة بأرقام صحيحة",
-  "kind": "error",
-  "group": "الإعلانات والمزادات والرئيسية",
-  "file": "lib/features/listing_actions.dart"
- },
- {
-  "id": "7505156a4a69",
-  "text": "اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)",
-  "kind": "error",
-  "group": "الإعلانات والمزادات والرئيسية",
-  "file": "lib/main.dart"
- },
- {
   "id": "980573fc4258",
   "text": "المزايدة تتطلب توثيق الهوية أولاً",
   "kind": "error",
@@ -530,6 +502,20 @@
   "kind": "error",
   "group": "الإعلانات والمزادات والرئيسية",
   "file": "lib/main.dart"
+ },
+ {
+  "id": "2d453c123c96",
+  "text": "تم حفظ التعديلات",
+  "kind": "success",
+  "group": "الإعلانات والمزادات والرئيسية",
+  "file": "lib/features/listing_actions.dart"
+ },
+ {
+  "id": "ee08e8089486",
+  "text": "تم رفع الإعلان في المزاد 🔨",
+  "kind": "success",
+  "group": "الإعلانات والمزادات والرئيسية",
+  "file": "lib/features/listing_actions.dart"
  },
  {
   "id": "8e2c07a0be35",
@@ -553,18 +539,18 @@
   "file": "lib/main.dart"
  },
  {
-  "id": "f50f03471efa",
-  "text": "سعر الشراء الفوري يجب أن يكون أعلى من سعر البداية",
-  "kind": "error",
-  "group": "الإعلانات والمزادات والرئيسية",
-  "file": "lib/features/listing_actions.dart"
- },
- {
   "id": "9273a4dcd7df",
   "text": "لا يمكن نشر الإعلان بدون تحديد الموقع",
   "kind": "error",
   "group": "الإعلانات والمزادات والرئيسية",
   "file": "lib/main.dart"
+ },
+ {
+  "id": "e84f9342fcc6",
+  "text": "هذا الإعلان لم يعد متاحاً",
+  "kind": "error",
+  "group": "الإعلانات والمزادات والرئيسية",
+  "file": "lib/features/home_banners.dart"
  },
  {
   "id": "72b6c43c1672",
@@ -588,6 +574,13 @@
   "file": "lib/auth/phone_auth_pages.dart"
  },
  {
+  "id": "74ee325f0383",
+  "text": "أدخل الرمز المرسل إلى رقمك الحالي",
+  "kind": "error",
+  "group": "الدخول والحساب",
+  "file": "lib/features/change_phone_page.dart"
+ },
+ {
   "id": "e7233c205c2d",
   "text": "أدخل رقمك وسنرسل رمز تحقق، ثم تختار كلمة مرور جديدة",
   "kind": "success",
@@ -609,8 +602,22 @@
   "file": "lib/auth/phone_auth_pages.dart"
  },
  {
+  "id": "2f31a46d081d",
+  "text": "أدخل كلمة المرور الحالية",
+  "kind": "error",
+  "group": "الدخول والحساب",
+  "file": "lib/features/change_phone_page.dart"
+ },
+ {
   "id": "b9bd18e77c63",
   "text": "أرسلنا رمز التأكيد إلى الرقم الجديد",
+  "kind": "success",
+  "group": "الدخول والحساب",
+  "file": "lib/features/change_phone_page.dart"
+ },
+ {
+  "id": "b928a1ddc2c0",
+  "text": "أرسلنا رمزاً إلى رقمك الحالي",
   "kind": "success",
   "group": "الدخول والحساب",
   "file": "lib/features/change_phone_page.dart"
@@ -693,13 +700,6 @@
   "file": "lib/features/chat_media.dart"
  },
  {
-  "id": "93d6c15f4405",
-  "text": "سُحب طلب الصداقة",
-  "kind": "success",
-  "group": "الرسائل والأصدقاء",
-  "file": "lib/features/chats_page.dart"
- },
- {
   "id": "4f7834741240",
   "text": "هذا إعلانك",
   "kind": "error",
@@ -732,14 +732,7 @@
   "text": "أُلغي الطلب",
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
-  "file": "lib/features/track_page.dart"
- },
- {
-  "id": "8a877dd4cb8b",
-  "text": "الموقعان متطابقان تقريباً. حدد الوجهة بدقة على الخريطة",
-  "kind": "error",
-  "group": "المشاوير والتوصيل وحسابات الأعمال",
-  "file": "lib/features/rides/ride_request_page.dart"
+  "file": "lib/features/requests_pages.dart"
  },
  {
   "id": "204d6596ee30",
@@ -754,6 +747,13 @@
   "kind": "error",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/rides/ride_request_page.dart"
+ },
+ {
+  "id": "de67af20d452",
+  "text": "تعذر فتح تطبيق الخرائط",
+  "kind": "error",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/business_pages.dart"
  },
  {
   "id": "8b24dbd4eaf6",
@@ -866,6 +866,13 @@
   "kind": "success",
   "group": "الملف الشخصي والمتابعة",
   "file": "lib/features/profile_page.dart"
+ },
+ {
+  "id": "1176fd725375",
+  "text": "تم رفض الطلب",
+  "kind": "success",
+  "group": "الملف الشخصي والمتابعة",
+  "file": "lib/features/user_profile_page.dart"
  },
  {
   "id": "19db45b101d2",
@@ -987,11 +994,11 @@
   "file": "lib/features/media.dart"
  },
  {
-  "id": "de67af20d452",
-  "text": "تعذر فتح تطبيق الخرائط",
+  "id": "66b918870f31",
+  "text": "تعذر فتح الرابط على هذا الجهاز",
   "kind": "error",
   "group": "عام",
-  "file": "lib/features/location_gate.dart"
+  "file": "lib/features/experience/experience.dart"
  },
  {
   "id": "c6dea8f7257f",
@@ -1006,6 +1013,13 @@
   "kind": "success",
   "group": "عام",
   "file": "lib/features/share_qr.dart"
+ },
+ {
+  "id": "60504f487144",
+  "text": "نسخنا رقم الجوال، اتصل به من هاتفك",
+  "kind": "success",
+  "group": "عام",
+  "file": "lib/features/shared/uia_widgets.dart"
  },
  {
   "id": "fc5964e37036",

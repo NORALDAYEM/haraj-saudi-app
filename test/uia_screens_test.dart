@@ -1,0 +1,540 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
+import 'package:haraj_saudi_app/features/address_picker.dart';
+import 'package:haraj_saudi_app/features/business/business_pages.dart';
+import 'package:haraj_saudi_app/features/business/partner_state.dart';
+import 'package:haraj_saudi_app/features/jobs/cv_pages.dart';
+import 'package:haraj_saudi_app/features/jobs_page.dart';
+import 'package:haraj_saudi_app/features/listings_map_page.dart';
+import 'package:haraj_saudi_app/features/location_gate.dart';
+import 'package:haraj_saudi_app/features/maps/app_map.dart';
+import 'package:haraj_saudi_app/features/requests_pages.dart';
+import 'package:haraj_saudi_app/features/rides/parcel_widgets.dart';
+import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
+import 'package:haraj_saudi_app/features/rides/uber_ride_page.dart';
+import 'package:haraj_saudi_app/features/track_page.dart';
+import 'package:haraj_saudi_app/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'uia_harness.dart';
+
+const longName = 'عبدالرحمن بن عبدالعزيز الشمري القحطاني';
+const longTitle = 'طقم كنب تركي فاخر سبعة قطع مع طاولات خدمة بحالة ممتازة جداً';
+const longText = 'خبرة سنتين في المبيعات الميدانية ولدي رخصة قيادة سارية، ومستعد للعمل في الفترتين وعطلة نهاية الأسبوع. ';
+const photo = 'https://img.test/1.jpg';
+String ago(int min) => DateTime.now().subtract(Duration(minutes: min)).toUtc().toIso8601String();
+
+final here = GeoPoint(latitude: 24.7136, longitude: 46.6753, accuracyMeters: 12, district: 'حي الملك عبدالله', city: 'الرياض', region: 'منطقة الرياض');
+final there = GeoPoint(latitude: 24.8, longitude: 46.72, district: 'حي المصيف الشمالي', city: 'الرياض', region: 'منطقة الرياض');
+
+Map<String, Object?> listing(String id) => {
+      'id': id,
+      'title': longTitle,
+      'categoryId': 'furniture',
+      'priceSar': 1285000,
+      'condition': 'مستعمل نظيف',
+      'region': 'المنطقة الشرقية',
+      'gov': 'حفر الباطن',
+      'district': 'حي المصيف الشمالي',
+      'seller': longName,
+      'sellerId': 'u2',
+      'imageUrl': photo,
+      'section': 'غرف نوم',
+      'description': longText,
+      'location': there.toJson(),
+    };
+
+Map<String, Object?> quote(String v, String label, num price) => {
+      'vehicle': v,
+      'label': label,
+      'hint': 'حتى 7 ركاب مع حقائب، سيارة حديثة ومكيفة',
+      'price': price,
+      'minPrice': price * 0.8,
+      'maxPrice': price * 1.2,
+      'distanceKm': 128.4,
+      'measured': true,
+      'driversOnline': v == 'pickup' ? 0 : 14,
+      'breakdown': {'perKm': 2.5, 'helperFee': 50},
+    };
+
+const parcel = {
+  'contents': 'مستندات أصلية وساعة يد ثمينة داخل علبة مغلفة بعناية، تُسلَّم باليد فقط',
+  'category': 'documents',
+  'categoryLabel': 'مستندات وأوراق رسمية',
+  'size': 'medium',
+  'sizeLabel': 'متوسط (صندوق أحذية)',
+  'fragile': true,
+  'value': 12500,
+  'recipientName': longName,
+  'recipientPhone': '+966500000000',
+  'photos': [photo, photo],
+};
+
+Map<String, Object?> track(String status, {String service = 'parcel'}) => {
+      'status': status,
+      'service': service,
+      'driverId': status == 'pending' ? null : 'd1',
+      'driverName': longName,
+      'driverPhone': '+966500000000',
+      'driverRating': {'avg': 4.9, 'count': 1280},
+      'rated': true,
+      'myRating': {'stars': 4},
+      'cancelable': status != 'delivered',
+      'vehicleLabel': 'مشاوير: عائلي',
+      'vehicle': {'plate': 'أ ب ج 1234', 'color': 'أبيض لؤلؤي', 'model': 'هيونداي ستاريا 2024'},
+      'pickup': {'lat': 24.7136, 'lng': 46.6753},
+      'dropoff': {'lat': 24.8, 'lng': 46.72},
+      'driver': status == 'pending' ? null : {'lat': 24.72, 'lng': 46.68, 'heading': 40},
+      'stale': true,
+      'remainingKm': 12.4,
+      'etaMinutes': 18,
+      'offers': status == 'pending'
+          ? [
+              {'driverId': 'd1', 'driverName': longName, 'price': 1285}
+            ]
+          : [],
+      'price': 1285,
+      'parcel': service == 'parcel' ? parcel : null,
+      'pickupCode': '4821',
+      'deliveryCode': '9037',
+      'pickupPhotos': [photo],
+      'dispatch': {'mode': 'sequential', 'position': 2, 'total': 9},
+    };
+
+Map<String, Object?> job(String id, {String kind = 'offer', bool mine = false, String status = 'active', bool applied = false}) => {
+      'id': id,
+      'kind': kind,
+      'title': 'مندوب مبيعات ميداني للمنطقة الشرقية مع سيارة وعمولات شهرية',
+      'company': 'شركة الأفق الجديد للتجارة والمقاولات المحدودة',
+      'description': longText * 4,
+      'category': 'sales',
+      'categoryLabel': 'مبيعات وتسويق',
+      'type': 'full',
+      'typeLabel': 'دوام كامل',
+      'experience': 'mid',
+      'experienceLabel': '3 إلى 5 سنوات',
+      'city': 'الهفوف والمبرز',
+      'salaryMin': 12000,
+      'salaryMax': 185000,
+      'featured': id == 'j1',
+      'status': status,
+      'mine': mine,
+      'contactPhone': '+966500000000',
+      'createdAt': ago(4000),
+      'views': 12850,
+      'applicants': 128,
+      'requirements': [longText, 'إجادة الحاسب'],
+      'benefits': ['تأمين طبي شامل للعائلة', longText],
+      'employer': {'id': 'u2', 'name': longName, 'verified': true},
+      if (applied) 'applied': {'status': 'shortlisted', 'statusLabel': 'في القائمة المختصرة'},
+      if (kind == 'seeker') 'cv': cv('c1'),
+    };
+
+Map<String, Object?> cv(String id) => {
+      'id': id,
+      'userId': 'u2',
+      'title': 'سيرة المبيعات والتسويق الميداني',
+      'fullName': longName,
+      'headline': 'مدير مبيعات إقليمي وخبير تطوير أعمال',
+      'summary': longText * 3,
+      'category': 'sales',
+      'categoryLabel': 'مبيعات وتسويق',
+      'experience': 'senior',
+      'experienceLabel': 'أكثر من 5 سنوات',
+      'years': 12,
+      'city': 'الهفوف والمبرز',
+      'nationality': 'سعودي',
+      'expectedSalary': 18500,
+      'skills': ['التفاوض وإدارة العملاء الرئيسيين', 'إكسل متقدم', 'قيادة الفرق', 'خدمة العملاء'],
+      'languages': ['العربية', 'الإنجليزية'],
+      'education': [
+        {'degree': 'بكالوريوس إدارة أعمال تخصص تسويق', 'school': 'جامعة الملك فهد للبترول والمعادن', 'year': '2014'}
+      ],
+      'jobsHistory': [
+        {'title': 'مشرف مبيعات', 'company': 'شركة الأفق الجديد للتجارة', 'from': '2018', 'to': 'حالياً', 'description': longText}
+      ],
+      'fileUrl': 'https://files.test/cv.pdf',
+      'isDefault': id == 'c1',
+      'public': id == 'c1',
+      'verified': true,
+      'phone': '+966500000000',
+    };
+
+Map<String, Object?> driverJob(String id, String status, {bool withParcel = false, bool offered = false}) => {
+      'id': id,
+      'status': status,
+      'service': withParcel ? 'parcel' : 'transport',
+      'itemTitle': longTitle,
+      'estimatedCost': 1285,
+      'priceMin': 1000,
+      'priceMax': 1500,
+      'pickup': {'lat': 24.7, 'lng': 46.6, 'district': 'حي الملك عبدالله', 'city': 'الرياض'},
+      'dropoff': {'lat': 24.8, 'lng': 46.7},
+      'dropoffLabel': 'حي المصيف الشمالي، شارع الأمير تركي بن عبدالعزيز الأول، الرياض',
+      'distanceKm': 128.4,
+      'fromMeKm': 12.7,
+      'schedule': 'now',
+      'helpers': 2,
+      'note': longText,
+      'customerName': longName,
+      'customerPhone': status == 'pending' ? '' : '+966500000000',
+      'needsCode': withParcel,
+      'parcel': withParcel ? parcel : null,
+      'photos': [photo, photo],
+      if (offered) 'offeredToMe': true,
+      if (offered) 'offerExpiresAt': DateTime.now().add(const Duration(minutes: 5)).toUtc().toIso8601String(),
+      if (id == 'b') 'myOffer': {'price': 1400},
+    };
+
+Map<String, Object?> partner(String status, String type) => {
+      'userId': 'u1',
+      'status': status,
+      'type': type,
+      'typeLabel': type == 'driver' ? 'سائق توصيل ومشاوير' : 'معرض أثاث ومفروشات',
+      'businessName': 'مؤسسة الأفق الجديد للتجارة والنقل',
+      'city': 'الهفوف والمبرز',
+      'description': longText,
+      'note': 'صورة الرخصة غير واضحة، يرجى إعادة رفعها',
+      'online': type == 'driver',
+      'completedJobs': 128,
+      'sections': ['كنب', 'غرف نوم كلاسيكية', 'طاولات طعام'],
+      'vehicle': {'kind': 'carCarrier', 'plate': 'أ ب ج 1234', 'model': 'إيسوزو 2022', 'color': 'أبيض'},
+    };
+
+Map<String, Object> routes() => {
+      '/api/rides/quotes': {
+        'quotes': [quote('comfort', 'مشاوير: مريح', 1285), quote('pickup', 'ونيت', 185), quote('dyna', 'دينا مغلقة كبيرة', 2450)]
+      },
+      '/api/geo': {
+        'regions': {
+          'منطقة الرياض': {
+            'الرياض': ['حي الملك عبدالله', 'حي المصيف الشمالي'],
+          },
+        }
+      },
+      '/api/requests/shipping/p/track': track('pending', service: 'ride'),
+      '/api/requests/shipping/a/track': track('assigned'),
+      '/api/requests/shipping/d/track': track('delivered'),
+      '/api/requests/shipping/c/track': track('cancelled', service: 'ride'),
+      '/api/requests/shipping/e/track': {'_status': 500, 'error': 'تعذر تحميل حالة الطلب.', 'code': 'X'},
+      '/api/jobs': {
+        'jobs': [job('j1'), job('j2', applied: true), job('j3', status: 'closed')],
+        'total': 128,
+        'hasMore': true,
+      },
+      '/api/jobs/j1': {'job': job('j1')},
+      '/api/jobs/m1': {'job': job('m1', mine: true)},
+      '/api/jobs/s1': {'job': job('s1', kind: 'seeker')},
+      '/api/me/jobs': {
+        'jobs': [job('j1', mine: true), job('j3', mine: true, status: 'expired')]
+      },
+      '/api/me/applications': {
+        'applications': [
+          {'id': 'a1', 'status': 'new', 'statusLabel': 'قيد المراجعة', 'job': job('j2')},
+          {'id': 'a2', 'status': 'rejected', 'statusLabel': 'مرفوض'},
+        ]
+      },
+      '/api/jobs/m1/applications': {
+        'applications': [
+          for (final s in const [('new', 'جديد'), ('shortlisted', 'في القائمة المختصرة')])
+            {
+              'id': 'a${s.$1}',
+              'status': s.$1,
+              'statusLabel': s.$2,
+              'experienceLabel': 'أكثر من 5 سنوات',
+              'createdAt': ago(300),
+              'message': longText * 2,
+              'applicant': {'id': 'u3', 'name': longName, 'phone': '+966500000000'},
+              'cv': cv('c1'),
+              'cvUrl': 'https://files.test/cv.pdf',
+            }
+        ]
+      },
+      '/api/me/cvs': {
+        'cvs': [cv('c1'), cv('c2')],
+        'max': 5
+      },
+      '/api/candidates': {
+        'candidates': [cv('c1'), cv('c2')],
+        'total': 64,
+        'hasMore': true
+      },
+      '/api/candidates/c1': {'candidate': cv('c1')},
+      '/api/partner/types': {
+        'types': {
+          for (final t in const [
+            ('driver', 'سائق توصيل ومشاوير'),
+            ('car_showroom', 'معرض سيارات'),
+            ('furniture_showroom', 'معرض أثاث ومفروشات'),
+            ('real_estate', 'مكتب عقاري'),
+            ('hotel', 'فندق أو شقق فندقية'),
+          ])
+            t.$1: {
+              'label': t.$2,
+              'docs': {'license': 'صورة رخصة القيادة سارية المفعول', 'id': 'الهوية الوطنية أو الإقامة'}
+            }
+        }
+      },
+      '/api/partner/me': {
+        'partner': partner('rejected', 'driver'),
+        'balance': 12850,
+        'config': {'partnerUpgradeCostCoins': 150}
+      },
+      '/api/partner/jobs': {
+        'available': [driverJob('a', 'pending', offered: false), driverJob('b', 'pending', withParcel: true)],
+        'mine': [driverJob('m', 'assigned', withParcel: true), driverJob('n', 'onTheWay'), driverJob('o', 'delivered'), driverJob('x', 'cancelled')],
+        'dues': 128.5,
+        'maxDues': 200,
+        'duesBlocked': true,
+        'commissionPercent': 15,
+        'balance': 12850,
+      },
+      '/api/partner/dues': {
+        'due': 128.5,
+        'settled': 40,
+        'commissionPercent': 15,
+        'items': [
+          {'type': 'fee', 'amount': 19.5, 'cost': 130, 'at': ago(500)},
+          {'type': 'settle', 'amount': 40, 'at': ago(900)},
+        ]
+      },
+      '/api/stores/u1': {
+        'listings': [listing('l1'), listing('l2'), listing('l3')]
+      },
+    };
+
+HarajState liveState() {
+  final st = HarajState()
+    ..paypalBackendUrl = 'https://server.test'
+    ..isGuest = false
+    ..phoneVerified = true
+    ..verifiedUserId = 'u1'
+    ..sessionToken = 'fake-test-session'
+    ..userName = 'سارة العتيبي'
+    ..userPhone = '+966500000000'
+    ..goldCoins = 12850
+    ..userLocation = here;
+  st.listings
+    ..clear()
+    ..addAll([ListingItem.fromJson(listing('l1'))!, ListingItem.fromJson(listing('l2'))!]);
+  st.purchaseRequests.add(PurchaseRequest.fromJson({
+    'id': 'p1',
+    'listingId': 'l1',
+    'listingTitle': longTitle,
+    'sellerName': longName,
+    'imageUrl': photo,
+    'listedPrice': 1285000,
+    'offerPrice': 1250000,
+    'note': longText,
+    'adminNote': 'تم التواصل مع البائع',
+    'location': here.toJson(),
+    'shippingRequestId': 's1',
+    'status': 'sent',
+    'synced': true,
+    'createdAt': ago(3000),
+  })!);
+  for (final s in const ['pending', 'delivered', 'cancelled']) {
+    st.shippingRequests.add(ShippingRequest(
+      id: 's-$s',
+      listingId: null,
+      itemTitle: longTitle,
+      vehicle: VehicleType.dyna,
+      pickup: here,
+      pickupLabel: here.fullLabel,
+      dropoff: there,
+      distanceKm: 128.4,
+      estimatedCost: 12850,
+      schedule: ShippingSchedule.now,
+      helpers: 2,
+      note: longText,
+      contactPhone: '+966500000000',
+      status: ShippingStatus.values.byName(s),
+      driverName: longName,
+      driverPhone: '+966500000000',
+      adminNote: 'سيتواصل معك السائق خلال ساعة',
+      synced: true,
+    ));
+  }
+  return st;
+}
+
+/// يعرض نافذة سفلية بمجرد الضغط على الزر الوحيد في الصفحة.
+Widget opener(void Function(BuildContext c) open) =>
+    Scaffold(body: Builder(builder: (c) => Center(child: FilledButton(onPressed: () => open(c), child: const Text('فتح')))));
+
+Future<void> tapText(WidgetTester t, String text) async {
+  final f = find.text(text, skipOffstage: false).first;
+  await t.ensureVisible(f);
+  await t.pump(const Duration(milliseconds: 400));
+  await t.tap(f);
+}
+
+/// بلاطات خريطة فارغة بلا شبكة.
+class _NoTiles extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => MemoryImage(TileProvider.transparentImage);
+}
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    HttpOverrides.global = FakeServer();
+    FakeServer.photo = File('assets/design/sofa.jpg').readAsBytesSync();
+    await loadUiFonts();
+    MapConfig.testTiles = _NoTiles.new;
+    // إضافات الجهاز (الصوت) غير موجودة في الاختبار.
+    for (final c in const ['xyz.luan/audioplayers.global', 'xyz.luan/audioplayers.global/events', 'xyz.luan/audioplayers']) {
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(MethodChannel(c), (_) async => null);
+    }
+  });
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FakeServer.routes = routes();
+    FakeServer.calls.clear();
+  });
+
+  PartnerState ps(HarajState st, String type) => PartnerState(st)
+    ..partner = partner('approved', type)
+    ..types = (routes()['/api/partner/types'] as Map)['types'] as Map<String, dynamic>
+    ..loaded = true;
+
+  Future<void> Function(WidgetTester) tab(String label) => (t) => tapText(t, label);
+  Future<void> open(WidgetTester t) => t.tap(find.text('فتح'));
+
+  final screens = <String, (Widget Function(HarajState), Future<void> Function(WidgetTester)?, double)>{
+    'ride_empty': ((st) => UberRidePage(st), null, 760),
+    'ride_quote': ((st) => UberRidePage(st), null, 760),
+    'parcel_details': ((st) => ParcelDetailsPage(st: st, initial: parcel), null, 1700),
+    'transport': ((st) => RideRequestPage(st, listing: st.listings.first), null, 1900),
+    'ride_chooser': ((st) => opener((c) => showRideChooser(c, st, transport: true)), open, 760),
+    'map_picker': ((st) => MapPointPickerPage(st: st, initial: here, title: 'موقع الاستلام'), null, 760),
+    'handover': ((st) => opener((c) => showHandoverSheet(c, st, pickup: false, onSubmit: (_) async {})), open, 760),
+    'track_pending': ((st) => TrackShipmentPage(st, requestId: 'p', title: longTitle), null, 1500),
+    'track_assigned': ((st) => TrackShipmentPage(st, requestId: 'a', title: longTitle), null, 2600),
+    'track_delivered': ((st) => TrackShipmentPage(st, requestId: 'd', title: longTitle), null, 2200),
+    'track_cancelled': ((st) => TrackShipmentPage(st, requestId: 'c', title: longTitle), null, 1000),
+    'track_error': ((st) => TrackShipmentPage(st, requestId: 'e', title: longTitle), null, 760),
+    'purchases': (PurchaseRequestsPage.new, null, 760),
+    'shipping': (ShippingRequestsPage.new, null, 1900),
+    'purchase_sheet': ((st) => opener((c) => showPurchaseRequestSheet(c, st, st.listings.first)), open, 1300),
+    'my_listings_empty': (MyListingsPage.new, null, 760),
+    'location_gate': ((st) => opener((c) => requireLocation(c, st, reason: longText)), open, 760),
+    'address': ((st) => opener((c) => showAddressPicker(c, st)), open, 760),
+    'listings_map': (ListingsMapPage.new, null, 760),
+    'jobs': (JobsPage.new, null, 1500),
+    'jobs_candidates': (JobsPage.new, tab('السير الذاتية'), 1100),
+    'job_detail': ((st) => JobDetailPage(st, jobId: 'j1'), null, 1700),
+    'job_mine': ((st) => JobDetailPage(st, jobId: 'm1'), null, 1700),
+    'job_seeker': ((st) => JobDetailPage(st, jobId: 's1'), null, 1800),
+    'job_editor': ((st) => JobEditorPage(st, job: job('m1', mine: true)), null, 2100),
+    'seeker_editor': ((st) => JobEditorPage(st, kind: 'seeker'), null, 1600),
+    'my_jobs': (MyJobsPage.new, null, 900),
+    'my_apps': (MyJobsPage.new, tab('طلبات تقديمي (2)'), 760),
+    'my_cvs': ((st) => CvLibraryPage(st), null, 1000),
+    'applicants': ((st) => ApplicantsPage(st, jobId: 'm1', title: longTitle), null, 1400),
+    'cv_editor': ((st) => CvEditorPage(st, cv: cv('c1')), null, 3300),
+    'cv_pick': ((st) => opener((c) => pickCvForApply(c, st)), open, 760),
+    'candidate': ((st) => CandidateDetailPage(st, id: 'c1'), null, 1500),
+    'partner_apply': ((st) => BusinessModePage(st), (t) => tapText(t, 'سائق توصيل ومشاوير'), 1700),
+    'driver_jobs': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), null, 2300),
+    'driver_trips': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('رحلاتي'), 3400),
+    'driver_wallet': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('المحفظة'), 760),
+    'driver_account': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('حسابي'), 900),
+    'incoming_job': (
+      (st) => opener((c) => showDialog<void>(context: c, builder: (_) => IncomingJobDialog(job: driverJob('a', 'pending', offered: true)))),
+      open,
+      760
+    ),
+    'counter_price': ((st) => opener((c) => pickCounterPrice(c, driverJob('a', 'pending'))), open, 760),
+    'store': ((st) => BusinessHome(st: st, ps: ps(st, 'furniture_showroom')), null, 1200),
+    'store_edit': ((st) => BusinessHome(st: st, ps: ps(st, 'furniture_showroom')), (t) => t.tap(find.byTooltip('تعديل المتجر')), 1000),
+  };
+
+  final only = Platform.environment['UI_ONLY'] ?? '';
+  final all = Platform.environment['UI_CASES'] != 'one';
+  for (final e in screens.entries) {
+    if (only.isNotEmpty && !RegExp(only).hasMatch(e.key)) continue;
+    testWidgets('بلا تداخل: ${e.key}', (tester) async {
+      final issues = <String>[];
+      for (final c in [...(all ? uiCases : [uiCases[2]]), if (all) const UiCase(360, 1, 'Tajawal', dark: true)]) {
+        if (e.key == 'ride_quote') {
+          SharedPreferences.setMockInitialValues({});
+          await tester.runAsync(() => saveRecentDestination(there));
+        }
+        final st = liveState();
+        // تُنشأ مرة واحدة: بعض الصفحات تستقبل حالة خارجية لا يصح تبديلها عند إعادة البناء.
+        final page = e.value.$1(st);
+        issues.addAll(await checkScreen(
+          tester,
+          st,
+          c,
+          e.key,
+          () => page,
+          act: (t) async {
+            try {
+              await (e.key == 'ride_quote' ? tapText(t, there.label) : e.value.$2?.call(t));
+            } catch (x) {
+              issues.add('$c تعذرت الخطوة: ${x.toString().split('\n').first}');
+            }
+          },
+          height: e.value.$3,
+        ));
+      }
+      expect(issues, isEmpty, reason: issues.join('\n'));
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  }
+
+  testWidgets('تعديل الوظيفة: ضغطتان ترسلان طلباً واحداً، والفشل لا يغلق الصفحة', (tester) async {
+    tester.view.physicalSize = const Size(412, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FakeServer.routes['PATCH /api/jobs/m1'] = {'_status': 500, 'error': 'تعذر الحفظ الآن.', 'code': 'X'};
+    final st = liveState();
+    await tester.pumpWidget(MaterialApp(
+      theme: st.buildTheme(ThemePreset.emerald, Brightness.light),
+      home: JobEditorPage(st, job: job('m1', mine: true)),
+    ));
+    await settle(tester);
+    await tester.tap(find.text('حفظ'));
+    await tester.tap(find.text('حفظ'));
+    await settle(tester);
+    expect(FakeServer.calls.where((c) => c == 'PATCH /api/jobs/m1'), hasLength(1));
+    expect(find.byType(JobEditorPage), findsOneWidget);
+    expect(find.text('تم حفظ التعديلات'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('طلب النقل: إعادة تأكيد النقطة نفسها تُبقي السعر والزر', (tester) async {
+    tester.view.physicalSize = const Size(412, 1900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final st = liveState();
+    await tester.pumpWidget(MaterialApp(
+      theme: st.buildTheme(ThemePreset.emerald, Brightness.light),
+      home: RideRequestPage(st, listing: st.listings.first),
+    ));
+    await settle(tester);
+    Future<void> choose(Finder row, GeoPoint point) async {
+      await tester.tap(row);
+      await settle(tester);
+      Navigator.pop(tester.element(find.byType(MapPointPickerPage)), point);
+      await settle(tester);
+    }
+
+    bool enabled() => tester.widget<BusyButton>(find.byType(BusyButton).last).onPressed != null;
+    final rows = find.ancestor(of: find.byType(RouteDot), matching: find.byType(InkWell));
+    await choose(rows.first, here);
+    await choose(rows.last, there);
+    expect(enabled(), isTrue);
+    await choose(rows.first, here);
+    expect(enabled(), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+}

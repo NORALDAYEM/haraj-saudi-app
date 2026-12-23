@@ -12,6 +12,8 @@ class PartnerState extends ChangeNotifier {
   List<Map<String, dynamic>> available = const [];
   List<Map<String, dynamic>> mine = const [];
   List<Map<String, dynamic>> storeListings = const [];
+  bool storeLoaded = false;
+  String? storeError;
   int acceptFee = 0;
   // نموذج العمولة: الدفع كاش من العميل، وعمولة التطبيق مستحقات على السائق.
   double dues = 0;
@@ -34,6 +36,34 @@ class PartnerState extends ChangeNotifier {
 
   static List<Map<String, dynamic>> _maps(Object? v) =>
       v is List ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : const [];
+
+  // العمليات الجارية: تعطّل أزرارها حتى يرد السيرفر فلا تُرسل مرتين.
+  final Set<String> _running = {};
+  bool busy(String key) => _running.contains(key);
+  bool begin(String key) {
+    if (!_running.add(key)) return false;
+    notifyListeners();
+    return true;
+  }
+
+  void end(String key) {
+    _running.remove(key);
+    notifyListeners();
+  }
+
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  // قد يصل رد السيرفر بعد إغلاق الشاشة.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   Future<void> load() async {
     try {
@@ -169,9 +199,11 @@ class PartnerState extends ChangeNotifier {
     try {
       final d = await st.api.get('/api/stores/${Uri.encodeComponent(uid)}');
       storeListings = _maps(d['listings']);
-    } catch (_) {
-      storeListings = const [];
+      storeError = null;
+    } catch (e) {
+      storeError = friendlyError(e);
     }
+    storeLoaded = true;
     notifyListeners();
   }
 }

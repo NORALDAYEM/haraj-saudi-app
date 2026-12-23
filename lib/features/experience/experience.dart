@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +12,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/local_notify.dart';
 import '../../main.dart';
+import '../shared/uia_widgets.dart';
 
 Color? _hex(Object? v) {
   final s = '${v ?? ''}';
@@ -487,6 +488,12 @@ class PopupCenter {
   DateTime _lastCheck = DateTime.fromMillisecondsSinceEpoch(0);
   bool _busy = false;
 
+  @visibleForTesting
+  void reset() {
+    _busy = false;
+    _shownThisRun.clear();
+  }
+
   Future<void> check(HarajState st, {bool force = false}) async {
     if (!st.liveMode || _busy) return;
     if (!force && DateTime.now().difference(_lastCheck) < const Duration(minutes: 3)) return;
@@ -577,11 +584,16 @@ class PopupCenter {
     Timer? timer;
     var acted = false;
     Future<void> onButton(BuildContext ctx, Map<String, dynamic> b) async {
+      if (acted) return;
       acted = true;
       unawaited(_event(st, p, b['action'] == 'close' ? 'dismiss' : 'click'));
       Navigator.of(ctx).maybePop();
       if (b['action'] == 'link' && '${b['value']}'.startsWith('https://')) {
-        await launchUrl(Uri.parse('${b['value']}'), mode: LaunchMode.externalApplication);
+        var ok = false;
+        try {
+          ok = await launchUrl(Uri.parse('${b['value']}'), mode: LaunchMode.externalApplication);
+        } catch (_) {}
+        if (!ok && context.mounted) showAppSnack(context, 'تعذر فتح الرابط على هذا الجهاز', error: true);
       } else if (b['action'] == 'screen') {
         openScreen?.call('${b['value']}');
       }
@@ -715,43 +727,40 @@ class _PopupCard extends StatelessWidget {
             if (icon != null) ...[icon, const SizedBox(width: 10)],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (title.isNotEmpty) Text(title, style: TextStyle(color: fg, fontWeight: FontWeight.w900)),
-                if (body.isNotEmpty) Text(body, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg.withValues(alpha: 0.8), fontSize: 12.5)),
+                if (title.isNotEmpty) Text(title, style: context.txStrong.copyWith(color: fg)),
+                if (body.isNotEmpty) Text(body, maxLines: 3, overflow: TextOverflow.ellipsis, style: context.txSub.copyWith(color: fg.withValues(alpha: 0.8))),
               ]),
             ),
             if (onClose != null) IconButton(onPressed: onClose, icon: Icon(Icons.close_rounded, color: fg.withValues(alpha: 0.7))),
           ])
         else ...[
           if (icon != null) ...[icon, const SizedBox(height: 10)],
-          if (title.isNotEmpty) Text(title, textAlign: TextAlign.center, style: TextStyle(color: fg, fontWeight: FontWeight.w900, fontSize: 19)),
+          if (title.isNotEmpty) Text(title, textAlign: TextAlign.center, style: context.txTitle.copyWith(color: fg)),
           if (body.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(body, textAlign: TextAlign.center, style: TextStyle(color: fg.withValues(alpha: 0.85), height: 1.5)),
+            Text(body, textAlign: TextAlign.center, style: context.txBody.copyWith(color: fg.withValues(alpha: 0.85))),
           ],
         ],
         if (buttons.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Row(children: [
-            for (var i = 0; i < buttons.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: i == 0
+          const SizedBox(height: 16),
+          // زران متجاوران، وما زاد تحت بعضه حتى يظهر نص كل زر كاملاً.
+          EvenGrid(columns: buttons.length == 2 ? 2 : 1, children: [
+            for (var i = 0; i < buttons.length; i++)
+                i == 0
                     ? FilledButton(
                         style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.55))),
                         onPressed: () => onButton(buttons[i]),
-                        child: Text('${buttons[i]['text']}'),
+                        child: Text('${buttons[i]['text']}', textAlign: TextAlign.center),
                       )
                     : OutlinedButton(
                         style: OutlinedButton.styleFrom(foregroundColor: accent, side: BorderSide(color: accent), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.55))),
                         onPressed: () => onButton(buttons[i]),
-                        child: Text('${buttons[i]['text']}'),
+                        child: Text('${buttons[i]['text']}', textAlign: TextAlign.center),
                       ),
-              ),
-            ],
           ]),
         ] else if (!compact && onClose != null) ...[
           const SizedBox(height: 12),
-          TextButton(onPressed: onClose, child: Text('حسناً', style: TextStyle(color: accent, fontWeight: FontWeight.w800))),
+          TextButton(onPressed: onClose, child: Text('حسناً', style: TextStyle(color: accent))),
         ],
       ],
     );
@@ -771,7 +780,8 @@ class _PopupCard extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(compact ? 10 : 20),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(r), boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 24, offset: Offset(0, 10))]),
-        child: content,
+        // النص الطويل يُمرَّر داخل البطاقة بدل أن يخرج عن الشاشة.
+        child: SingleChildScrollView(child: content),
       ),
     );
   }
@@ -920,8 +930,8 @@ class _FlowViewState extends State<_FlowView> {
     final image = '${_style['imageUrl'] ?? ''}';
     final total = widget.items.length;
     final it = _step >= 0 ? widget.items[_step] : null;
-    return Padding(
-      padding: const EdgeInsets.all(22),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -944,19 +954,18 @@ class _FlowViewState extends State<_FlowView> {
             const SizedBox(height: 14),
             Icon(Icons.verified_user_rounded, size: 64, color: accent),
             const SizedBox(height: 12),
-            Text('${intro['title'] ?? 'مرحباً بك'}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 21)),
+            Text('${intro['title'] ?? 'مرحباً بك'}', textAlign: TextAlign.center, style: context.txTitle),
             const SizedBox(height: 8),
-            Text('${intro['message'] ?? ''}', textAlign: TextAlign.center, style: const TextStyle(height: 1.5)),
+            Text('${intro['message'] ?? ''}', textAlign: TextAlign.center, style: context.txBody),
             const SizedBox(height: 14),
             for (final x in widget.items)
               ListTile(
-                dense: true,
                 leading: Text('${x['icon'] ?? ''}', style: const TextStyle(fontSize: 22)),
-                title: Text('${x['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                title: Text('${x['title'] ?? ''}'),
                 trailing: Icon(PermissionsFlow._icon('${x['id']}'), color: accent),
               ),
             const SizedBox(height: 10),
-            FilledButton(style: FilledButton.styleFrom(backgroundColor: accent, minimumSize: const Size.fromHeight(50)), onPressed: () => setState(() => _step = 0), child: const Text('متابعة')),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)), onPressed: () => setState(() => _step = 0), child: const Text('متابعة')),
           ] else ...[
             const SizedBox(height: 10),
             Center(
@@ -968,17 +977,17 @@ class _FlowViewState extends State<_FlowView> {
               ),
             ),
             const SizedBox(height: 16),
-            Text('${it['title'] ?? ''}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 21)),
+            Text('${it['title'] ?? ''}', textAlign: TextAlign.center, style: context.txTitle),
             const SizedBox(height: 8),
-            Text('${it['message'] ?? ''}', textAlign: TextAlign.center, style: const TextStyle(height: 1.5)),
+            Text('${it['message'] ?? ''}', textAlign: TextAlign.center, style: context.txBody),
             if (_denied) ...[
               const SizedBox(height: 12),
-              Text('${widget.cfg['deniedMessage'] ?? ''}', textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700)),
+              Text('${widget.cfg['deniedMessage'] ?? ''}', textAlign: TextAlign.center, style: context.txStrong.copyWith(color: context.palette.danger)),
               TextButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_rounded), label: Text('${widget.cfg['settingsButtonText'] ?? 'فتح الإعدادات'}')),
             ],
             const SizedBox(height: 18),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: accent, minimumSize: const Size.fromHeight(50)),
+              style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)),
               onPressed: _allow,
               child: Text('${it['allowText'] ?? 'السماح'}'),
             ),
@@ -986,7 +995,7 @@ class _FlowViewState extends State<_FlowView> {
               TextButton(onPressed: _next, child: Text('${it['denyText'] ?? 'ليس الآن'}')),
           ],
           if (_style['showSkip'] != false && (it == null || it['required'] != true))
-            TextButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('تخطي الكل', style: TextStyle(color: Colors.grey))),
+            TextButton(onPressed: () => Navigator.of(context).maybePop(), child: Text('تخطي الكل', style: TextStyle(color: context.palette.muted))),
         ],
       ),
     );

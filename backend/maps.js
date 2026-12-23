@@ -8,7 +8,7 @@ const UA = 'HarajSaudi/1.0 (support@haraj-saudi.app)';
 const PROVIDERS = ['auto', 'google', 'tomtom', 'osm'];
 const TT = 'https://api.tomtom.com';
 
-function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi }) {
+function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control }) {
   const key = () => (keys().get('google.mapsKey') || '').trim();
   const ttKey = () => (keys().get('tomtom.apiKey') || '').trim();
   const cfg = () => store.appConfig || {};
@@ -191,7 +191,9 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
       if (b.provider === undefined && b.useGoogle === undefined && b.clearCache !== true) {
         return res.status(400).json({ error: 'Nothing to update.', code: 'INVALID_INPUT' });
       }
+      const before = control.snapshot();
       store.appConfig = next;
+      control.recordDiff(req, before);
       if (b.clearCache === true) cache.clear();
       audit(req, 'maps.update', { provider: next.mapsProvider, useGoogle: next.mapsUseGoogle });
       saveStore(store);

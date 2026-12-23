@@ -1,0 +1,89 @@
+{
+ "/api/admin/control/layouts": {
+  "ok": true,
+  "layouts": [
+   {
+    "id": "nav.tabs",
+    "title": "التنقل السفلي",
+    "items": [
+     {
+      "id": "home",
+      "label": "الرئيسية",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "chats",
+      "label": "المحادثات",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "add",
+      "label": "إضافة إعلان",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "profile",
+      "label": "حسابي",
+      "locked": true,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "profile.menu",
+    "title": "قائمة حسابي",
+    "items": [
+     {
+      "id": "wallet",
+      "label": "المحفظة",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "logout",
+      "label": "تسجيل الخروج",
+      "locked": true,
+      "visible": true
+     }
+    ]
+   }
+  ]
+ },
+ "/api/admin/payment-reviews": {
+  "ok": true,
+  "reviews": [
+   {
+    "id": "pr1",
+    "status": "open",
+    "at": "2030-01-01T10:00:00.000Z",
+    "orderId": "ORDER-T",
+    "captureId": "CAP-T",
+    "userId": "u1",
+    "userName": "مستخدم تجريبي",
+    "coins": 777,
+    "amount": "7.77",
+    "currency": "USD",
+    "reason": "unknown_order"
+   },
+   {
+    "id": "pr2",
+    "status": "resolved",
+    "at": "2030-01-01T10:00:00.000Z",
+    "orderId": "ORDER-T",
+    "captureId": "CAP-T",
+    "userId": null,
+    "userName": "",
+    "coins": 0,
+    "amount": "7.77",
+    "currency": "USD",
+    "reason": "amount_mismatch",
+    "note": "أُرجع المبلغ",
+    "resolvedBy": "owner",
+    "resolvedAt": "2030-01-02T10:00:00.000Z"
+   }
+  ]
+ }
+}
