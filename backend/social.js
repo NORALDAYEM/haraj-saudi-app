@@ -790,10 +790,11 @@ function registerSocialRoutes(app, deps) {
         if (!os) return res.status(503).json({ error: 'Cloud storage is not configured.', code: 'STORAGE_UNAVAILABLE' });
         // الاستدعاء المباشر: التطبيق يُحوَّل لرابط موقّع مؤقت فيحمّل الصورة أو الفيديو من التخزين
         // السحابي مباشرة (أسرع، ويدعم المقاطع للفيديو). ?proxy=1 يعيد البث عبر السيرفر لمن لا يتبع التحويل.
+        // ولوحة الإدارة في المتصفح تقرأ الصورة من الخادم نفسه لأن المتصفح يمنع قراءتها من نطاق آخر.
         // الملفات الخاصة (الهوية والمستندات) والطلبات التي تحمل مفتاح دخول تُبث عبر السيرفر دائماً،
         // حتى لا يُرسل مفتاح الدخول للتخزين السحابي ولا يُكشف رابط ملف خاص.
         const isPrivate = /^(kyc|cv):/.test(String(img.owner || ''));
-        if (typeof os.presign === 'function' && req.query.proxy !== '1' && !isPrivate && !req.headers.authorization) {
+        if (typeof os.presign === 'function' && req.query.proxy !== '1' && req.headers['sec-fetch-site'] !== 'same-origin' && !isPrivate && !req.headers.authorization) {
           try {
             const url = await os.presign(img.key, {
               expiresIn: 6 * 3600,

@@ -1,4 +1,5 @@
 import '../core/ui_text.dart';
+import '../core/app_icons.dart';
 
 import '../main.dart';
 import 'address_picker.dart' show AddressField;
@@ -275,7 +276,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             Card(
               margin: const EdgeInsets.only(top: 4),
               child: ListTile(
-                leading: Icon(Icons.description_rounded, color: p.primary),
+                leading: AppIcon(Icons.description_rounded, color: p.primary),
                 title: Text('سيري الذاتية (CV)', style: context.txStrong),
                 subtitle: Text(st.myPublicCvId.isNotEmpty ? 'لديك سيرة ظاهرة لأصحاب العمل' : 'أضف سيرتك للتقديم على الوظائف بضغطة'),
                 trailing: const Icon(Icons.chevron_right_rounded),

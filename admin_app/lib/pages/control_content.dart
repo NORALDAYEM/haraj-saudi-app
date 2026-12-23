@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../control_kit.dart';
+import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
 
@@ -388,10 +389,34 @@ class _OrderPageState extends State<_OrderPage> {
       _draft.remove(id);
     }
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() {
+      _busy = false;
+      _saves++;
+    });
     if (ok) showMsg(context, 'تم الحفظ، ويظهر للمستخدمين عند تحديث التطبيق');
     if (ok) await _load();
   }
+
+  /// الشاشة التي يظهر فيها ترتيب القائمة المفتوحة.
+  String? get _previewFocus => _opt
+      ? null
+      : const {'home.sections': 'app', 'nav.tabs': 'bottomNav', 'profile.tiles': 'profileTiles', 'profile.menu': 'profile'}[_id];
+
+  int _saves = 0;
+
+  Widget _preview() => LivePreview(
+        session: widget.session,
+        revision: _saves,
+        focus: _previewFocus!,
+        patch: (config) {
+          final control = asMap(config['control']);
+          control['layouts'] = {
+            ...asMap(control['layouts']),
+            for (final id in _draft.keys) id: [for (final i in _draft[id]!) {'id': i['id'], 'visible': i['visible'] != false}],
+          };
+          config['control'] = control;
+        },
+      );
 
   String _names(List<Map<String, dynamic>> items) => items.map((i) => '${i['label']}${i[_flag] == false ? (_opt ? ' (معطّل)' : ' (مخفي)') : ''}').join('، ');
 
@@ -413,6 +438,7 @@ class _OrderPageState extends State<_OrderPage> {
     if (lists == null) return Center(child: _error == null ? const CircularProgressIndicator() : ErrorView(_error!, onRetry: _load));
     if (lists.isEmpty) return const EmptyView('لا توجد قوائم متاحة');
     final items = _items(_id);
+    final wide = MediaQuery.sizeOf(context).width >= 980;
     return UnsavedScope(
       count: _count,
       onDiscard: () => setState(_draft.clear),
@@ -441,8 +467,9 @@ class _OrderPageState extends State<_OrderPage> {
             IconButton(tooltip: 'استعادة الأصلي', icon: const Icon(Icons.settings_backup_restore_rounded), onPressed: _busy ? null : _reset),
           ]),
         ),
+        if (_previewFocus != null && !wide) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: PreviewCard(preview: _preview(), open: false)),
         Expanded(
-          child: ReorderableListView.builder(
+          child: Row(children: [Expanded(child: ReorderableListView.builder(
             key: PageStorageKey('order-$_id'),
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
             buildDefaultDragHandles: false,
@@ -455,7 +482,9 @@ class _OrderPageState extends State<_OrderPage> {
                   )
                 : null,
             itemBuilder: (_, i) => _row(items[i], i),
-          ),
+          )),
+            if (_previewFocus != null && wide) SizedBox(width: 360, child: Padding(padding: const EdgeInsets.all(12), child: _preview())),
+          ]),
         ),
         SaveBar(count: _count, busy: _busy, onDiscard: () => setState(_draft.clear), onSave: _save),
       ]),

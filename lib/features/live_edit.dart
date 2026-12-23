@@ -187,6 +187,7 @@ class EditableRegion extends StatelessWidget {
         // لا يظهر الإطار إلا إذا كان للمشرف صلاحية على شيء في هذا الجزء.
         final editable = (spec.fields.isNotEmpty && le.canAppearance) ||
             ((spec.texts.isNotEmpty || spec.section != null || spec.categories) && le.canContent);
+        if (st.previewFocus != null) return _PreviewFocus(on: spec.id == _previewIds[st.previewFocus], child: child);
         if (!le.enabled || !editable) return child;
         return Stack(
           children: [
@@ -227,6 +228,32 @@ class EditableRegion extends StatelessWidget {
       },
     );
   }
+}
+
+/// خانة المعاينة في الإدارة ← الجزء الذي يُحاط بإطار.
+const _previewIds = {
+  'topBar': 'homeHeader',
+  'homeHeader': 'homeHeader',
+  'banner': 'banner',
+  'categories': 'categories',
+  'cards': 'listings',
+  'bottomNav': 'bottomNav',
+  'profileHeader': 'profileHeader',
+  'profileTiles': 'profileTiles',
+};
+
+class _PreviewFocus extends StatelessWidget {
+  final bool on;
+  final Widget child;
+  const _PreviewFocus({required this.on, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        foregroundDecoration: on
+            ? BoxDecoration(border: Border.all(color: const Color(0xFFF59E0B), width: 2.5), borderRadius: BorderRadius.circular(16))
+            : null,
+        child: child,
+      );
 }
 
 class _DashedBorderPainter extends CustomPainter {

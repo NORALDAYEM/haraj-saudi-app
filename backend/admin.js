@@ -421,6 +421,9 @@ const DEFAULT_APPEARANCE = {
   categoryPanelPadding: 8,
   categoryPanelRadius: 22,
   // بطاقات الإعلانات المنشورة.
+  listingCardStyle: 'compact',
+  iconStyle: 'classic',
+  appIcons: {},
   listingImageHeight: 200,
   listingCardRadius: 20,
   listingCardSpacing: 14,

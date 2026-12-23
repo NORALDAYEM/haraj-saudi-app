@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:isolate';
+
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
+
+import 'transport.dart';
+import 'transport_web.dart' if (dart.library.io) 'transport_io.dart';
 
 /// خطأ بالعربية من سيرفر الإدارة.
 class AdminApiException implements Exception {
@@ -100,67 +103,39 @@ class AdminApi {
     bool retry = false,
   }) async {
     final sw = Stopwatch()..start();
-    Timer? guard;
+    final t = token;
+    final ra = reauthToken;
+    final until = reauthUntil;
     try {
-      final opening = _client.openUrl(method, uri);
-      final HttpClientRequest req;
-      try {
-        req = await opening.timeout(wait);
-      } on TimeoutException {
-        // اتصال وصل متأخراً بعد انتهاء المهلة: نلغيه حتى لا يبقى محجوزاً.
-        unawaited(opening.then((r) => r.abort(), onError: (Object _) {}));
-        rethrow;
-      }
-      guard = Timer(wait, () => req.abort(TimeoutException('request timeout')));
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
-      final t = token;
-      if (t != null && t.isNotEmpty) {
-        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $t');
-      }
-      final ra = reauthToken;
-      final until = reauthUntil;
-      if (ra != null && until != null && DateTime.now().isBefore(until)) {
-        req.headers.set('x-admin-reauth', ra);
-      }
-      if (bytes != null) {
-        req.headers.contentType = ContentType.parse(bytesType ?? 'application/octet-stream');
-        req.contentLength = bytes.length;
-        req.add(bytes);
-      } else if (body != null) {
-        req.headers.contentType = ContentType.json;
-        req.add(utf8.encode(jsonEncode(body)));
-      }
-      final res = await req.close();
-      final text = await res.transform(utf8.decoder).join();
-      return (res.statusCode, text);
+      return await exchangeHttp(
+        method,
+        uri,
+        headers: {
+          'accept': 'application/json',
+          if (t != null && t.isNotEmpty) 'authorization': 'Bearer $t',
+          if (ra != null && until != null && DateTime.now().isBefore(until)) 'x-admin-reauth': ra,
+          if (bytes != null) 'content-type': bytesType ?? 'application/octet-stream' else if (body != null) 'content-type': 'application/json; charset=utf-8',
+        },
+        body: bytes ?? (body == null ? null : utf8.encode(jsonEncode(body))),
+        wait: wait,
+      );
     } on TimeoutException {
       throw const AdminApiException('السيرفر بطيء أو يستيقظ الآن (الخطة المجانية تنام عند عدم الاستخدام). أعد المحاولة بعد ثوانٍ.');
-    } on HandshakeException {
-      throw const AdminApiException('تعذر إنشاء اتصال آمن مع السيرفر.');
-    } on IOException {
+    } on TransportException catch (e) {
+      if (e.insecure) throw const AdminApiException('تعذر إنشاء اتصال آمن مع السيرفر.');
       // اتصال قديم أغلقه السيرفر: نعيد طلب القراءة مرة واحدة باتصال جديد.
       if (retry && sw.elapsed < const Duration(seconds: 5)) {
-        guard?.cancel();
         return _exchange(method, uri, body: body, bytes: bytes, bytesType: bytesType, wait: wait);
       }
       throw const AdminApiException('لا يوجد اتصال بالإنترنت أو أن السيرفر متوقف. أعد المحاولة.');
-    } finally {
-      guard?.cancel();
     }
   }
-
-  /// اتصال واحد يُعاد استخدامه: بدون مصافحة TLS جديدة لكل طلب (أسرع على الجوال).
-  static final HttpClient _client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 15)
-    ..idleTimeout = const Duration(seconds: 15)
-    ..autoUncompress = true;
 
   /// فك JSON الكبير في الخلفية حتى لا تتجمد الواجهة.
   static Future<Map<String, dynamic>> _decode(String text) async {
     if (text.trim().isEmpty) return const {};
     try {
-      final decoded = text.length > 60000 ? await Isolate.run(() => jsonDecode(text)) : jsonDecode(text);
+      final decoded = !kIsWeb && text.length > 60000 ? await compute(jsonDecode, text) : jsonDecode(text);
       return decoded is Map<String, dynamic> ? decoded : const {};
     } on FormatException {
       return const {};

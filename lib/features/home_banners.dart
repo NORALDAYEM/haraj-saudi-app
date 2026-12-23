@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../core/app_icons.dart';
 
 import '../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -335,8 +336,11 @@ class CategoryTile extends StatelessWidget {
                 height: box,
                 decoration: BoxDecoration(
                   borderRadius: radius,
+                  // الصورة الملونة تبقى واضحة: الاختيار بأرضية فاتحة وإطار بدل اللون الكامل.
                   gradient: selected
-                      ? LinearGradient(colors: [p.primaryDark, p.primary])
+                      ? (AppIcon.has(icon) || iconUrl.isNotEmpty
+                          ? LinearGradient(colors: [Color.lerp(p.card, p.primary, 0.16)!, Color.lerp(p.card, p.primary, 0.32)!])
+                          : LinearGradient(colors: [p.primaryDark, p.primary]))
                       : highlight
                           ? LinearGradient(colors: [Color.lerp(p.card, p.gold, 0.18)!, Color.lerp(p.card, p.gold, 0.35)!])
                           : LinearGradient(colors: [p.card, Color.lerp(p.card, p.primaryLight, 0.15)!]),
@@ -359,9 +363,9 @@ class CategoryTile extends StatelessWidget {
                           child: Image.network(iconUrl,
                               fit: BoxFit.contain,
                               errorBuilder: (context, error, stack) =>
-                                  Icon(icon, color: selected ? Colors.white : accent, size: iconSize)),
+                                  AppIcon(icon, color: selected ? Colors.white : accent, size: iconSize)),
                         )
-                      : Icon(icon, color: selected ? Colors.white : accent, size: iconSize),
+                      : Center(child: AppIcon(icon, color: selected ? Colors.white : accent, size: AppIcon.has(icon) ? box * 0.7 : iconSize)),
                 ),
               ),
               const SizedBox(height: 4),

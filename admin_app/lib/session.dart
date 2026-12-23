@@ -222,7 +222,8 @@ class AdminSession extends ChangeNotifier {
     }
     final prefs = _prefs!;
     final url = prefs.getString(_kUrl);
-    if (url != null && url.isNotEmpty) api.baseUrl = url;
+    // في المتصفح السيرفر هو موقع الصفحة دائماً.
+    if (!kIsWeb && url != null && url.isNotEmpty) api.baseUrl = url;
     api.token = prefs.getString(_kToken);
     expiresAt = DateTime.tryParse(prefs.getString(_kExpires) ?? '');
     final raw = prefs.getString(_kProfile);

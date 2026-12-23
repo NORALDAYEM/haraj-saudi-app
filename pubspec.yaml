@@ -47,6 +47,9 @@ flutter:
     - assets/design/
     - assets/icon/
     - assets/sounds/
+    # أيقونات التطبيق: نسخة واحدة يقرؤها التطبيق والخادم.
+    - backend/app_icons/
+    - backend/app_icons/classic/
   fonts:
     - family: Tajawal
       fonts:

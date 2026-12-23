@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../control_kit.dart' show UnsavedScope, changesLabel;
+import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'color_picker.dart';
@@ -45,14 +46,6 @@ dynamic _getPath(Map<String, dynamic> m, String key) {
   return o;
 }
 
-const _presetPrimary = {
-  'emerald': Color(0xFF065F46),
-  'royal': Color(0xFF1E3A8A),
-  'desert': Color(0xFF9A3412),
-  'burgundy': Color(0xFF881337),
-  'slate': Color(0xFF334155),
-};
-
 const _iconByName = {
   'palette': Icons.palette_rounded,
   'format_color_fill': Icons.format_color_fill_rounded,
@@ -65,6 +58,7 @@ const _iconByName = {
   'view_agenda': Icons.view_agenda_rounded,
   'text_fields': Icons.text_fields_rounded,
   'crop_square': Icons.crop_square_rounded,
+  'apps': Icons.apps_rounded,
 };
 
 class _Studio extends StatefulWidget {
@@ -103,7 +97,6 @@ class _StudioState extends State<_Studio> {
   bool _saving = false;
   /// يتغير عند ضبط القيم من خارج المحرر (افتراضي، تراجع، حفظ) ليُعاد بناء خانات النص والأرقام.
   int _stamp = 0;
-  bool _showPreview = true;
 
   List<Map<String, dynamic>> get _fields => [for (final g in widget.groups) ...asMapList(g['fields'])];
 
@@ -160,6 +153,23 @@ class _StudioState extends State<_Studio> {
     return body;
   }
 
+  /// واجهة التطبيق الحقيقية بالمحفوظ وفوقه المسودة.
+  int _saves = 0;
+
+  Widget _preview() => LivePreview(
+        session: widget.session,
+        revision: _saves,
+        focus: _focus,
+        patch: (config) {
+          final look = asMap(config['appearance']);
+          for (final e in _body().entries) {
+            final v = e.value;
+            look[e.key] = v is Map && look[e.key] is Map ? {...look[e.key] as Map, ...v} : v;
+          }
+          config['appearance'] = look;
+        },
+      );
+
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -172,6 +182,7 @@ class _StudioState extends State<_Studio> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) {
+      _saves++;
       _discard();
       widget.onReload();
     }
@@ -201,6 +212,7 @@ class _StudioState extends State<_Studio> {
       success: 'تمت إعادة الضبط الأساسي',
     );
     if (ok && mounted) {
+      _saves++;
       _discard();
       widget.onReload();
     }
@@ -243,25 +255,7 @@ class _StudioState extends State<_Studio> {
         ),
         if (!wide) ...[
           const SizedBox(height: 10),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.phone_android_rounded, color: AdminColors.gold),
-                  title: const Text('المعاينة الحية'),
-                  subtitle: Text(_focusKey == null ? 'اضغط «معاينة» بجوار أي خانة' : 'تُظهر أثر آخر تعديل'),
-                  trailing: Icon(_showPreview ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-                  onTap: () => setState(() => _showPreview = !_showPreview),
-                ),
-                if (_showPreview)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: SizedBox(height: 470, child: Center(child: /* معاينة مصغرة بمقياس ثابت */ MediaQuery.withNoTextScaling(child: PhonePreview(values: valueOf, focus: _focus)))),
-                  ),
-              ],
-            ),
-          ),
+          PreviewCard(preview: _preview()),
         ],
         if (q.isNotEmpty) ...[
           // بحث: كل الخانات المطابقة من كل الأقسام.
@@ -353,7 +347,9 @@ class _StudioState extends State<_Studio> {
               Container(
                 width: 360,
                 decoration: const BoxDecoration(border: BorderDirectional(start: BorderSide(color: AdminColors.border))),
-                child: Center(child: /* معاينة مصغرة بمقياس ثابت */ MediaQuery.withNoTextScaling(child: PhonePreview(values: valueOf, focus: _focus))),
+                // أسفلها مساحة شريط الحفظ حتى لا يغطي الشريط السفلي للتطبيق.
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 92),
+                child: _preview(),
               ),
             ],
           )
@@ -423,7 +419,6 @@ class _StudioState extends State<_Studio> {
                 onPressed: () => setState(() {
                   _focus = f['preview']?.toString() ?? 'app';
                   _focusKey = key;
-                  _showPreview = true;
                 }),
                 icon: const Icon(Icons.visibility_rounded, size: 20),
               ),
@@ -453,6 +448,7 @@ class _StudioState extends State<_Studio> {
         field: f,
         value: valueOf(f['key'].toString()),
         stamp: _stamp,
+        iconsColorful: valueOf('iconStyle') == 'color',
         onChanged: (x) => _set(f, x),
       );
 }
@@ -473,7 +469,10 @@ class StudioFieldEditor extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.stamp = 0,
+    this.iconsColorful = false,
   });
+  /// شكل الأيقونات المختار الآن، لعرض الأصلية به.
+  final bool iconsColorful;
 
   @override
   Widget build(BuildContext context) {
@@ -529,6 +528,8 @@ class StudioFieldEditor extends StatelessWidget {
         return _ImageRow(session: session, url: '${v ?? ''}', onChanged: onChanged);
       case 'imageMap':
         final opts = asMap(f['options']);
+        // الأيقونة الأصلية كما تظهر بالشكل المختار الآن.
+        final originals = iconsColorful ? 'imagesColor' : 'images';
         final cur = Map<String, dynamic>.from(v is Map ? v : const {});
         return Column(
           children: [
@@ -537,10 +538,12 @@ class StudioFieldEditor extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
                   children: [
-                    SizedBox(width: 110, child: Text('${e.value}')),
+                    Expanded(flex: 2, child: Text('${e.value}')),
                     Expanded(
+                      flex: 3,
                       child: _ImageRow(
                         session: session,
+                        original: '${asMap(f[originals])[e.key] ?? ''}',
                         url: '${cur[e.key] ?? ''}',
                         onChanged: (x) {
                           final next = Map<String, dynamic>.from(cur);
@@ -700,7 +703,9 @@ class _ImageRow extends StatelessWidget {
   final AdminSession session;
   final String url;
   final ValueChanged<String> onChanged;
-  const _ImageRow({required this.session, required this.url, required this.onChanged});
+  /// الصورة المدمجة التي تظهر ما لم تُستبدل (مسار على السيرفر).
+  final String original;
+  const _ImageRow({required this.session, required this.url, required this.onChanged, this.original = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -711,9 +716,13 @@ class _ImageRow extends StatelessWidget {
           child: Container(
             width: 64,
             height: 44,
-            color: AdminColors.card,
+            padding: EdgeInsets.all(original.isEmpty ? 0 : 5),
+            // الأيقونات داكنة أو ملوّنة، فتظهر على أرضية فاتحة.
+            color: original.isEmpty ? AdminColors.card : const Color(0xFFE8EDF3),
             child: url.startsWith('https://')
-                ? NetImage(url, error: const Icon(Icons.broken_image_rounded))
+                ? NetImage(url, fit: original.isEmpty ? BoxFit.cover : BoxFit.contain, error: const Icon(Icons.broken_image_rounded))
+                : original.isNotEmpty
+                ? NetImage('${session.api.baseUrl}$original', fit: BoxFit.contain, error: const Icon(Icons.image_outlined, color: AdminColors.muted))
                 : const Icon(Icons.image_outlined, color: AdminColors.muted),
           ),
         ),
@@ -725,11 +734,14 @@ class _ImageRow extends StatelessWidget {
               if (u != null) onChanged(u);
             },
             icon: const Icon(Icons.upload_rounded, size: 18),
-            label: Text(url.isEmpty ? 'رفع صورة' : 'تغيير الصورة'),
+            label: Text(url.isEmpty && original.isEmpty ? 'اختيار صورة' : 'تغيير الصورة', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ),
         if (url.isNotEmpty)
-          IconButton(tooltip: 'إزالة', onPressed: () => onChanged(''), icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger)),
+          IconButton(
+              tooltip: original.isEmpty ? 'إزالة' : 'إرجاع الأصلية',
+              onPressed: () => onChanged(''),
+              icon: Icon(original.isEmpty ? Icons.delete_outline_rounded : Icons.undo_rounded, color: original.isEmpty ? AdminColors.danger : null)),
       ],
     );
   }
@@ -840,391 +852,6 @@ class SurfaceEditor extends StatelessWidget {
           _NumberRow(value: n('opacity', 1), min: 0, max: 1, step: 0.01, unit: '', percent: true, onChanged: (x) => patch({'opacity': x})),
         ],
       ],
-    );
-  }
-}
-
-/// معاينة حية لشكل تطبيق المستخدمين بالقيم الحالية، مع إبراز العنصر الذي يُعدَّل.
-class PhonePreview extends StatefulWidget {
-  final dynamic Function(String key) values;
-  final String focus;
-  const PhonePreview({super.key, required this.values, required this.focus});
-
-  @override
-  State<PhonePreview> createState() => _PhonePreviewState();
-}
-
-class _PhonePreviewState extends State<PhonePreview> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-    ..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  dynamic v(String k) => widget.values(k);
-  double d(String k, double def) => (v(k) as num?)?.toDouble() ?? def;
-  Color? c(String k) => hexToColor('${v(k) ?? ''}');
-
-  Widget _surface(String key, Widget fallback) {
-    final s = v('surfaces.$key');
-    if (s is! Map) return fallback;
-    final op = (s['opacity'] as num?)?.toDouble() ?? 1;
-    Widget layer;
-    switch (s['mode']) {
-      case 'color':
-        layer = ColoredBox(color: hexToColor('${s['color']}') ?? Colors.grey);
-      case 'gradient':
-        layer = DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [hexToColor('${s['color']}') ?? Colors.grey, hexToColor('${s['color2']}') ?? Colors.grey]),
-          ),
-        );
-      case 'image':
-        final url = '${s['imageUrl'] ?? ''}';
-        layer = url.startsWith('https://')
-            ? NetImage(url,
-                fit: s['fit'] == 'contain' ? BoxFit.contain : (s['fit'] == 'fill' ? BoxFit.fill : BoxFit.cover),
-                error: const SizedBox())
-            : const ColoredBox(color: Colors.black12);
-      default:
-        return fallback;
-    }
-    return Opacity(opacity: op.clamp(0.0, 1.0), child: layer);
-  }
-
-  /// يبرز العنصر المعدَّل بإطار ذهبي نابض.
-  Widget _hl(String target, Widget child, {double radius = 12}) {
-    if (widget.focus != target) return child;
-    return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, ch) => Container(
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: AdminColors.gold.withValues(alpha: 0.4 + 0.6 * _pulse.value), width: 2.5),
-        ),
-        child: ch,
-      ),
-      child: child,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = c('primaryColor') ?? _presetPrimary['${v('defaultPreset')}'] ?? const Color(0xFF065F46);
-    final gold = c('accentColor') ?? c('colorOverrides.gold') ?? const Color(0xFFB45309);
-    final ink = c('colorOverrides.ink') ?? const Color(0xFF0F172A);
-    final muted = c('colorOverrides.muted') ?? const Color(0xFF64748B);
-    final surface = c('colorOverrides.surface') ?? const Color(0xFFF3F6F5);
-    final card = c('colorOverrides.card') ?? Colors.white;
-    final border = c('colorOverrides.border') ?? const Color(0xFFE2E8F0);
-    final cardR = d('cardRadius', 18) * 0.7;
-    final btnR = d('buttonRadius', 14) * 0.7;
-    final font = d('fontScale', 1);
-    final mode = widget.focus == 'login'
-        ? 'login'
-        : (widget.focus.startsWith('profile') ? 'profile' : 'home');
-    Widget content;
-    if (mode == 'login') {
-      content = Stack(
-        fit: StackFit.expand,
-        children: [
-          Container(color: primary),
-          _hl('login', _surface('loginBackground', const SizedBox())),
-          Center(
-            child: _hl(
-              'login',
-              Container(
-                margin: const EdgeInsets.all(18),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: d('loginCardOpacity', 0.2)),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: c('loginCardBorderColor') ?? Colors.white54),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('${v('appName') ?? 'حراج السعودية'}',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16 * font)),
-                    Text('${v('tagline') ?? ''}', style: TextStyle(color: Colors.white70, fontSize: 10 * font)),
-                    const SizedBox(height: 10),
-                    for (final label in const ['رقم الجوال', 'كلمة المرور'])
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: EdgeInsets.symmetric(horizontal: 8, vertical: d('loginFieldHeight', 12) * 0.5),
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(d('loginFieldRadius', 14) * 0.7)),
-                        child: Row(children: [
-                          Text(label,
-                              style: TextStyle(
-                                  fontSize: d('loginFieldFontSize', 15.5) * 0.7,
-                                  color: c('loginFieldTextColor') ?? ink,
-                                  fontWeight: v('loginFontWeight') == 'normal' ? FontWeight.w400 : FontWeight.w800)),
-                        ]),
-                      ),
-                    Container(
-                      height: d('loginButtonHeight', 46) * 0.7,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: c('loginButtonColor') ?? primary, borderRadius: BorderRadius.circular(btnR)),
-                      child: const Text('دخول', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                    ),
-                  ],
-                ),
-              ),
-              radius: 18,
-            ),
-          ),
-        ],
-      );
-    } else if (mode == 'profile') {
-      final avatar = d('profileAvatarRadius', 52) * 0.55;
-      final cols = d('profileTileColumns', 3).round().clamp(1, 5).toInt();
-      content = Column(
-        children: [
-          _hl(
-            'profileHeader',
-            SizedBox(
-              height: d('profileCoverHeight', 240) * 0.45 + avatar,
-              child: Stack(
-                children: [
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: d('profileCoverHeight', 240) * 0.45,
-                    child: Container(color: primary.withValues(alpha: 0.6)),
-                  ),
-                  Positioned.fill(child: _surface('profileHeader', const SizedBox())),
-                  PositionedDirectional(
-                    start: 12,
-                    bottom: 0,
-                    child: CircleAvatar(radius: avatar, backgroundColor: gold, child: CircleAvatar(radius: avatar - 3, backgroundColor: border)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          _hl(
-            'profileHeader',
-            Transform.scale(
-              scale: d('profileStatsScale', 0.9),
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                height: 34,
-                decoration: BoxDecoration(color: primary, borderRadius: BorderRadius.circular(12), border: Border.all(color: gold, width: 1.5)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: _hl(
-              'profileTiles',
-              GridView.count(
-                padding: const EdgeInsets.all(10),
-                crossAxisCount: cols,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                childAspectRatio: d('profileTileAspect', 1.6),
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  for (var i = 0; i < 6; i++)
-                    Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(cardR),
-                        color: Color.lerp(primary, gold, i / 6),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    } else {
-      final nav = d('navBarHeight', 60) * 0.75;
-      content = Column(
-        children: [
-          _hl(
-            'topBar',
-            SizedBox(
-              height: 46,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _surface('topBar', ColoredBox(color: card.withValues(alpha: 0.7))),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(children: [
-                      CircleAvatar(radius: 12, backgroundColor: primary, child: const Icon(Icons.storefront, size: 13, color: Colors.white)),
-                      const SizedBox(width: 6),
-                      Text('${v('appName') ?? ''}', style: TextStyle(fontWeight: FontWeight.w900, color: ink, fontSize: 12 * font)),
-                      const Spacer(),
-                      Icon(Icons.notifications_rounded, size: 16, color: gold),
-                    ]),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(10),
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                _hl(
-                  'homeHeader',
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(cardR + 4),
-                    child: SizedBox(
-                      height: 74,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [primary, Color.lerp(primary, Colors.white, 0.25)!]))),
-                          _surface('homeHeader', const SizedBox()),
-                          Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('${v('appName') ?? ''}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13 * font)),
-                              const Spacer(),
-                              Container(height: 20, decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(10))),
-                            ]),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  radius: cardR + 4,
-                ),
-                const SizedBox(height: 8),
-                _hl(
-                  'categories',
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      for (var i = 0; i < 4; i++)
-                        CircleAvatar(radius: d('categoryIconSize', 74) * 0.22, backgroundColor: Color.lerp(primary, gold, i / 4)!.withValues(alpha: 0.85)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _hl(
-                  'banner',
-                  Container(
-                    height: d('bannerHeight', 180) * 0.4,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(cardR),
-                      gradient: LinearGradient(colors: [gold, primary]),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _hl(
-                  'cards',
-                  Row(
-                    children: [
-                      for (var i = 0; i < 2; i++)
-                        Expanded(
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            height: 70,
-                            decoration: BoxDecoration(
-                              color: card.withValues(alpha: d('glassOpacity', 0.72).clamp(0.3, 1.0)),
-                              borderRadius: BorderRadius.circular(cardR),
-                              border: Border.all(color: border),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text('عنوان إعلان', style: TextStyle(color: ink, fontSize: 10 * font, fontWeight: FontWeight.w800)),
-                                Text('1,200 ر.س', style: TextStyle(color: gold, fontSize: 9 * font)),
-                                Text('الرياض', style: TextStyle(color: muted, fontSize: 8 * font)),
-                              ]),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  radius: cardR,
-                ),
-                const SizedBox(height: 8),
-                _hl(
-                  'buttons',
-                  Container(
-                    height: 34,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: v('buttonStyle') == 'outlined'
-                          ? Colors.transparent
-                          : (v('buttonStyle') == 'soft' ? primary.withValues(alpha: 0.15) : primary),
-                      borderRadius: BorderRadius.circular(btnR),
-                      border: v('buttonStyle') == 'outlined' ? Border.all(color: primary, width: 1.5) : null,
-                    ),
-                    child: Text('زر', style: TextStyle(color: v('buttonStyle') == 'filled' || v('buttonStyle') == null ? Colors.white : primary, fontWeight: FontWeight.w800)),
-                  ),
-                  radius: btnR,
-                ),
-              ],
-            ),
-          ),
-          _hl(
-            'bottomNav',
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: SizedBox(
-                height: nav,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(nav * 0.4),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _surface('bottomNav', ColoredBox(color: card)),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          for (final ic in const [Icons.home_rounded, Icons.gavel_rounded, Icons.add_circle_rounded, Icons.chat_rounded, Icons.person_rounded])
-                            Icon(ic,
-                                size: ic == Icons.add_circle_rounded ? d('addButtonSize', 62) * 0.45 : d('navIconSize', 22) * 0.85,
-                                color: v('navColorful') == false ? muted : (ic == Icons.add_circle_rounded ? primary : gold)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            radius: nav * 0.4,
-          ),
-        ],
-      );
-    }
-    return Container(
-      width: 300,
-      height: 450,
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(34),
-        border: Border.all(color: AdminColors.border, width: 2),
-        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 20)],
-      ),
-      padding: const EdgeInsets.all(8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: surface),
-              if (mode == 'home') _hl('app', _surface('appBackground', const SizedBox())),
-              content,
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

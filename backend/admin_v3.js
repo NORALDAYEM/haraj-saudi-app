@@ -2,6 +2,7 @@
 // تطوير الإدارة (الإصدار 3): المخازن، الإشعارات المنبثقة، الخلفيات الحية (موسيقى/فيديو/تأثيرات)،
 // أذونات الجهاز، هوية التطبيق (الاسم والأيقونة)، تعديل بيانات المستخدمين، وبناء إصدار جديد من GitHub.
 
+const { registerAppIcons } = require('./app_icons');
 const { registerSigningRoutes } = require('./signing');
 const { own } = require('./safe');
 const crypto = require('crypto');
@@ -313,10 +314,13 @@ function registerAdminV3Routes(app, deps) {
     res.json({ ok: true, items: list.slice(0, 300).map(libView), folders, counts, total: Object.keys(store.mediaLibrary).length, totalBytes, canManage: hasPerm(req.admin, 'storage.manage') });
   });
 
+  // عرض المخزن لا يكفي للإضافة إليه.
+  const UPLOAD_PERMS = PICKER_PERMS.filter((p) => p !== 'storage.view');
+  registerAppIcons(app, { store, saveStore, storage, requirePerm, viewPerms: PICKER_PERMS, usePerms: UPLOAD_PERMS, host, audit, view: libView });
+
   app.post(
     '/api/admin/library',
-    // عرض المخزن لا يكفي للرفع إليه.
-    requirePerm(...PICKER_PERMS.filter((p) => p !== 'storage.view')),
+    requirePerm(...UPLOAD_PERMS),
     express.raw({ type: () => true, limit: 30 * 1024 * 1024 }),
     async (req, res, next) => {
       try {
@@ -753,7 +757,7 @@ function registerAdminV3Routes(app, deps) {
     });
   });
 
-  return { publicConfig: () => ({ ambience: store.ambience, appPermissions: store.appPermissions }) };
+  return { repo, publicConfig: () => ({ ambience: store.ambience, appPermissions: store.appPermissions }) };
 }
 
 module.exports = { registerAdminV3Routes, sanitizePopup, sanitizeAmbience, sanitizeAppPermissions, detectAudioMime, EFFECTS, PERMISSION_IDS };

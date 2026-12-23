@@ -213,6 +213,7 @@ void main() {
       null,
       900
     ),
+    'home_large_cards': ((st) => Scaffold(body: HomePage(st..listingCardLarge = true)), null, 1800),
     'home_empty': ((st) => Scaffold(body: HomePage(st..listings.clear())), null, 1300),
     'filters': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.tune_rounded).first), 1100),
     'details_owner': ((st) => ListingDetailPage(st, mine), null, 2200),

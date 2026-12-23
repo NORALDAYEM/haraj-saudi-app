@@ -303,26 +303,6 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Create Android project for the admin app
-        working-directory: admin_app
-        run: |
-          if [ ! -d "android" ]; then
-            flutter create --org sa.haraj --project-name haraj_admin --platforms=android .
-            rm -f test/widget_test.dart
-          fi
-          python3 - << 'PY'
-          path = "android/app/src/main/AndroidManifest.xml"
-          s = open(path, encoding="utf-8").read()
-          perm = '<uses-permission android:name="android.permission.INTERNET"/>'
-          if perm not in s:
-              s = s.replace("<application", f"    {perm}\n    <application", 1)
-          s = s.replace('android:label="haraj_admin"', 'android:label="حراج الإدارة"')
-          open(path, "w", encoding="utf-8").write(s)
-          # أيقونة تطبيق الإدارة (العادية والمتكيفة).
-          import shutil
-          shutil.copytree("../branding/admin/res", "android/app/src/main/res", dirs_exist_ok=True)
-          PY
-
       - name: Install packages
         working-directory: admin_app
         run: flutter pub get
@@ -335,19 +315,52 @@ jobs:
         working-directory: admin_app
         run: flutter test
 
+      # يُبنى من جذر المستودع (lib/admin_main.dart) لتعرض المعاينة واجهات تطبيق المستخدمين نفسها.
+      - name: Create Android project for the admin app
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create --org sa.haraj --project-name haraj_saudi_app --platforms=android,web .
+            rm -f test/widget_test.dart
+          fi
+          python3 - << 'PY'
+          import re, shutil
+          path = "android/app/src/main/AndroidManifest.xml"
+          s = open(path, encoding="utf-8").read()
+          perm = '<uses-permission android:name="android.permission.INTERNET"/>'
+          if perm not in s:
+              s = s.replace("<application", f"    {perm}\n    <application", 1)
+          assert 'android:label="haraj_saudi_app"' in s
+          s = s.replace('android:label="haraj_saudi_app"', 'android:label="حراج الإدارة"')
+          open(path, "w", encoding="utf-8").write(s)
+          # معرّف تطبيق الإدارة نفسه، فيثبت التحديث فوق النسخة الموجودة.
+          g = "android/app/build.gradle.kts"
+          t = open(g, encoding="utf-8").read()
+          for a, b in [
+              ('applicationId = "sa.haraj.haraj_saudi_app"', 'applicationId = "sa.haraj.haraj_admin"'),
+              ("minSdk = flutter.minSdkVersion", "minSdk = maxOf(flutter.minSdkVersion, 24)"),
+          ]:
+              assert t.count(a) == 1, a
+              t = t.replace(a, b)
+          t = re.sub(r"compileOptions\s*\{", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", t, count=1)
+          t += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+          open(g, "w", encoding="utf-8").write(t)
+          # أيقونة تطبيق الإدارة (العادية والمتكيفة).
+          shutil.copytree("branding/admin/res", "android/app/src/main/res", dirs_exist_ok=True)
+          PY
+          flutter pub get
+
       - name: Sign with the fixed release key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python3 .github/scripts/android_signing.py setup admin_app
+        run: python3 .github/scripts/android_signing.py setup .
 
       - name: Build admin APK
-        working-directory: admin_app
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
-        run: flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL"
+        run: flutter build apk --release -t lib/admin_main.dart --dart-define=BACKEND_URL="$BACKEND_URL"
 
       - name: Verify APK signature
         env:
@@ -355,10 +368,17 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python3 .github/scripts/android_signing.py verify admin_app/build/app/outputs/flutter-apk/app-release.apk
+        run: python3 .github/scripts/android_signing.py verify build/app/outputs/flutter-apk/app-release.apk
 
       - name: Rename admin APK
-        run: cp admin_app/build/app/outputs/flutter-apk/app-release.apk haraj-admin.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk haraj-admin.apk
+
+      # نسخة المتصفح: ينزّلها الخادم من الإصدار ويتحقق من بصمتها ثم يعرضها على /admin.
+      - name: Build admin web app
+        run: |
+          python3 .github/scripts/admin_web.py prepare
+          flutter build web --release -t lib/admin_main.dart --base-href /admin/ --pwa-strategy=none --no-web-resources-cdn
+          python3 .github/scripts/admin_web.py pack
 
       - name: Upload admin APK artifact
         uses: actions/upload-artifact@v4
@@ -377,13 +397,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if ! gh release view admin-app >/dev/null 2>&1; then
-            gh release create admin-app haraj-admin.apk \
+            gh release create admin-app haraj-admin.apk admin-web.tar.gz admin-web.json \
               --target "$GITHUB_SHA" \
               --title "تطبيق الإدارة — حراج" \
               --notes "رابط تطبيق الإدارة الثابت. الدخول يتطلب اسم مستخدم وكلمة مرور الإدارة." \
               --prerelease --latest=false
           else
+            # البصمة أخيراً: لا يقبل الخادم ملفاً لا يطابقها.
             gh release upload admin-app haraj-admin.apk --clobber
+            gh release upload admin-app admin-web.tar.gz --clobber
+            gh release upload admin-app admin-web.json --clobber
             # لا يظهر كـ«أحدث إصدار» حتى لا يختلط بتطبيق المستخدمين.
             gh release edit admin-app --prerelease --latest=false
           fi
