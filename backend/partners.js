@@ -902,10 +902,10 @@ function registerPartnerRoutes(app, deps) {
 
   app.post('/api/admin/driver-dues/:driverId/settle', requirePerm('dues.settle'), requireReauth, (req, res) => {
     const driverId = str(req.params.driverId, 64);
-    const d = (store.driverDues || {})[driverId];
+    const d = own(store.driverDues, driverId);
     if (!d) return res.status(404).json({ error: 'No dues for this driver.', code: 'NOT_FOUND' });
     const amount = Math.round(Number(req.body && req.body.amount) * 100) / 100;
-    if (!Number.isFinite(amount) || amount <= 0 || amount > d.due + 0.001) {
+    if (!Number.isFinite(amount) || amount <= 0 || !(amount <= d.due + 0.001)) {
       return res.status(400).json({ error: 'Invalid amount.', code: 'INVALID_INPUT', due: d.due });
     }
     d.due = Math.max(0, Math.round((d.due - amount) * 100) / 100);

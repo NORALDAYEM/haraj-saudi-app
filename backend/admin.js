@@ -685,7 +685,9 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
   }
 
-  function notify({ title, body, audience = 'all', kind = 'admin', ref = null, by = 'system', imageUrl = '' }) {
+  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '' }) {
+    // بلا مستلم محدد لا يُرسل شيء: الإرسال للجميع يُطلب صراحة بقيمة all.
+    if (typeof audience !== 'string' || !audience) return;
     store.notifications.push({
       id: 'n' + crypto.randomBytes(8).toString('hex'),
       title: str(title, 120),
@@ -1804,7 +1806,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     const constraints = sanitizeConstraints(b);
     if (constraints.error) return res.status(400).json({ error: constraints.error, code: 'INVALID_INPUT' });
     // القيود تبقى معروفة بعد إنهاء الإشراف حتى لا تُرفع بإزالة المشرف ثم إعادته.
-    const bounds = constraintsFor(req.admin, user.moderator || user.formerModerator || null, constraints.value);
+    const former = user.formerModerator ? { ...user.formerModerator } : null;
+    // تاريخ انتهى سابقًا لا يعطّل مشرفًا أعاده المالك.
+    if (former && req.admin.role === 'owner' && Date.parse(former.accessExpiresAt || '') <= Date.now()) former.accessExpiresAt = null;
+    const bounds = constraintsFor(req.admin, user.moderator || former, constraints.value);
     if (bounds.error && b.active !== false) return forbidden(res, bounds.error);
     if (b.active === false) {
       if (user.moderator && (user.moderator.accessExpiresAt || LIMIT_KEYS.some((k) => limitOf(user.moderator, k) < Infinity))) {

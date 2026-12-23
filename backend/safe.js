@@ -9,7 +9,8 @@ function own(map, id) {
 }
 
 const RESERVED = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype)].map((x) => x.toLowerCase()));
-const isReserved = (v) => typeof v === 'string' && v.length < 200 && RESERVED.has(v.replace(/[\u0000-\u0020\u007f]/g, '').toLowerCase());
+// تُزال كل المسافات والمحارف غير المرئية، فلا يختلف الفحص عن التنظيف اللاحق للنص.
+const isReserved = (v) => typeof v === 'string' && RESERVED.has(v.replace(/[\s\p{C}]/gu, '').toLowerCase());
 const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 // حقول تُستخدم معرّفات للبحث. النصوص الحرة (وصف، رسالة) لا تُفحص.
 const ID_FIELD = /^(id|username|audience|role|token)$|(Id|_id|ID)$/;

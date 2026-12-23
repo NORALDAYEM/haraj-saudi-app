@@ -1,4 +1,5 @@
 'use strict';
+const { own } = require('./safe');
 // الحظر بين المستخدمين: يلغي الصداقة وطلباتها والمتابعة في الاتجاهين، ويخفي عن الطرفين
 // الإعلانات والتعليقات والملف الشخصي والمحادثات والوظائف، ويمنع أي تواصل جديد.
 const { str, events } = require('./admin');
@@ -55,7 +56,7 @@ function registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, c
     const me = req.user.userId;
     const target = str(req.params.id, 64);
     if (target === me) return res.status(400).json({ error: 'لا يمكنك حظر نفسك.', code: 'INVALID_INPUT' });
-    if (!(store.users || {})[target]) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (!own(store.users, target)) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const list = listOf(store, me);
     if (list.length >= control.get('blocks.max')) return res.status(429).json({ error: 'وصلت للحد الأقصى من المحظورين.', code: 'LIMIT' });
     store.blocks[me] = [...new Set([...list, target])];

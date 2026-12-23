@@ -65,8 +65,8 @@ function registerBadgeRoutes(app, deps) {
   /// شارات المستخدم: [{id, name, level(0..3), levelName, color, iconUrl, icon, kind, progress}]
   function badgesOf(uid, { includeHidden = false } = {}) {
     const out = [];
-    const userHidden = new Set(b.hidden[uid] || []);
-    const grants = b.grants[uid] || {};
+    const userHidden = new Set(own(b.hidden, uid) || []);
+    const grants = own(b.grants, uid) || {};
     for (const d of Object.values(b.defs)) {
       if (!d.active) continue;
       const g = grants[d.id];
@@ -241,8 +241,9 @@ function registerBadgeRoutes(app, deps) {
   app.delete('/api/admin/badges/:id/grant/:userId', requirePerm('badges.grant'), (req, res) => {
     const id = str(req.params.id, 40);
     const uid = str(req.params.userId, 64);
-    if (own(b.defs, id) && own(b.defs, id).kind === 'staff' && req.admin.role !== 'owner') return forbidden(res, 'شارات فريق العمل يسحبها المالك فقط.');
-    if (b.grants[uid]) delete b.grants[uid][id];
+    if (!own(b.defs, id) || !own(store.users, uid)) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    if (own(b.defs, id).kind === 'staff' && req.admin.role !== 'owner') return forbidden(res, 'شارات فريق العمل يسحبها المالك فقط.');
+    if (own(b.grants, uid)) delete b.grants[uid][id];
     audit(req, 'badge.revoke', { id, userId: uid });
     saveStore(store);
     res.json({ ok: true, badges: badgesOf(uid, { includeHidden: true }), ...profileTier(uid) });
@@ -251,7 +252,7 @@ function registerBadgeRoutes(app, deps) {
   app.get('/api/admin/users/:userId/badges', requirePerm('users.view', 'badges.grant'), (req, res) => {
     const uid = str(req.params.userId, 64);
     if (!own(store.users, uid)) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
-    res.json({ ok: true, badges: badgesOf(uid, { includeHidden: true }), grants: b.grants[uid] || {}, ...profileTier(uid) });
+    res.json({ ok: true, badges: badgesOf(uid, { includeHidden: true }), grants: own(b.grants, uid) || {}, ...profileTier(uid) });
   });
 
   return { badgesOf, profileTier };

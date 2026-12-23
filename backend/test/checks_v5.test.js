@@ -37,7 +37,8 @@ test('own() ignores inherited names', () => {
 test('reserved ids are refused everywhere and never touch shared objects', async () => {
   const o = await owner();
   const u = await user(1, 'مستخدم');
-  for (const id of ['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', '%5F%5Fproto%5F%5F', 'CONSTRUCTOR']) {
+  for (const id of ['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', '%5F%5Fproto%5F%5F', 'CONSTRUCTOR',
+    '%C2%A0__proto__', '%EF%BB%BF__proto__', `${'%20'.repeat(200)}__proto__`, '__proto__%E2%80%8B', '%C2%A0hasOwnProperty']) {
     for (const [m, p, b, t] of [
       ['POST', `/api/admin/users/${id}/ban`, { banned: true }, o],
       ['POST', `/api/admin/users/${id}/sessions/revoke`, {}, o],
@@ -50,6 +51,10 @@ test('reserved ids are refused everywhere and never touch shared objects', async
       ['PATCH', `/api/listings/${id}`, { title: 'عنوان جديد' }, u.token],
       ['GET', `/api/users/${id}`, undefined, u.token],
       ['GET', `/api/jobs/${id}`, undefined, u.token],
+      ['POST', `/api/listings/${id}/comments`, { text: 'تعليق للاختبار' }, u.token],
+      ['POST', `/api/users/${id}/block`, {}, u.token],
+      ['DELETE', `/api/admin/badges/${id}/grant/${id}`, undefined, o],
+      ['POST', `/api/admin/driver-dues/${id}/settle`, { amount: 5 }, o],
     ]) {
       const r = await call(m, p, b, t);
       assert.ok(r.status >= 400 && r.status < 500, `${m} ${p} -> ${r.status}`);

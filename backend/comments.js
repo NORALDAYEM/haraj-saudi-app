@@ -27,7 +27,7 @@ function registerCommentRoutes(app, deps) {
   const follows = (a, b) => Array.isArray((store.follows || {})[a]) && store.follows[a].includes(b);
   // الإعلان المحذوف لا يظهر، والمخفي من الإدارة يراه صاحبه فقط (مثل صفحة الإعلان).
   const listingOf = (id, viewerId) => {
-    const l = (store.listings || {})[id];
+    const l = own(store.listings, id);
     if (!l || l.status === 'deleted') return null;
     if (l.status === 'hidden' && l.userId !== viewerId) return null;
     // الحظر: إعلانات الطرف المحظور لا تظهر للطرفين.
@@ -117,7 +117,7 @@ function registerCommentRoutes(app, deps) {
 
   /** عدد التعليقات وإعداداتها لعرضها مع الإعلان (يُحفظ العدد على الإعلان لسرعة القوائم). */
   function summaryFor(listingId) {
-    const l = (store.listings || {})[listingId];
+    const l = own(store.listings, listingId);
     const count = all().filter((c) => c.listingId === listingId && !c.deleted && !c.hidden).length;
     if (l) l.commentsCount = count;
     return { commentsCount: count, commentsMode: l ? modeOf(l) : 'all' };
