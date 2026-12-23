@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
 import 'requests_pages.dart';
+import 'shared/uia_widgets.dart';
 import 'ui_kit.dart';
 
 /// توثيق الهوية: رقم المستند + صورة الهوية/الجواز + فيديو تحقق حي.
@@ -23,6 +24,7 @@ class _KycPageState extends State<KycPage> {
   String _doc = 'national_id';
   final idCtrl = TextEditingController();
   bool _busy = false;
+  bool _loading = true;
 
   Uint8List? _docBytes;
   String? _docUrl;
@@ -38,7 +40,9 @@ class _KycPageState extends State<KycPage> {
   @override
   void initState() {
     super.initState();
-    widget.st.fetchKyc();
+    widget.st.fetchKyc().whenComplete(() {
+      if (mounted) setState(() => _loading = false);
+    });
   }
 
   @override
@@ -83,17 +87,18 @@ class _KycPageState extends State<KycPage> {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('فيديو التحقق الحي'),
+        title: Text('فيديو التحقق الحي', style: ctx.txTitle),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('سجّل مقطعاً قصيراً (5–10 ثوانٍ) بالكاميرا الأمامية:'),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             const Text('١. وجهك واضح وفي إضاءة جيدة'),
             const Text('٢. قل الرمز التالي بصوت واضح'),
             const Text('٣. أدر رأسك يميناً ثم يساراً'),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Center(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
@@ -179,46 +184,32 @@ class _KycPageState extends State<KycPage> {
     }
   }
 
-  Widget _step(int n, String title, String? badge, Widget child) {
+  Widget _step(int n, String title, bool required, Widget child) {
     final p = context.palette;
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: p.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 13,
-                backgroundColor: p.primary,
-                child: Text('$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink, fontSize: 15))),
-              if (badge != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: (badge == 'إجباري' ? p.danger : p.muted).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(badge,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: badge == 'إجباري' ? p.danger : p.muted)),
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: p.primary,
+                  child: Text('$n', style: context.txStrong.copyWith(color: Colors.white)),
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          child,
-        ],
+                const SizedBox(width: 8),
+                Expanded(child: Text(title, style: context.txCard)),
+                const SizedBox(width: 8),
+                TagChip(required ? 'إجباري' : 'اختياري', color: required ? p.danger : p.muted),
+              ],
+            ),
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
       ),
     );
   }
@@ -242,14 +233,17 @@ class _KycPageState extends State<KycPage> {
     if (!docs.any((o) => o.id == _doc)) _doc = docs.first.id;
     return Scaffold(
       appBar: AppBar(title: const Text('توثيق الهوية')),
-      body: ListView(
+      body: RefreshIndicator(
+        onRefresh: st.fetchKyc,
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
+          if (_loading) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(color: color.withValues(alpha: 0.35)),
             ),
             child: Row(
@@ -260,12 +254,12 @@ class _KycPageState extends State<KycPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 16)),
+                      Text(title, style: context.txCard.copyWith(color: color)),
                       const SizedBox(height: 4),
-                      Text(body, style: TextStyle(color: p.ink)),
+                      Text(body, style: context.txBody),
                       if (k.maskedId.isNotEmpty)
                         Text('${st.control.optionLabel('kyc.documents', k.docType)} • ${k.maskedId}',
-                            textDirection: TextDirection.ltr, style: TextStyle(color: p.muted, fontSize: 12)),
+                            style: context.txSub),
                     ],
                   ),
                 ),
@@ -276,19 +270,20 @@ class _KycPageState extends State<KycPage> {
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: Text('التوثيق متوقف مؤقتاً. حاول لاحقاً.',
-                  textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
+                  textAlign: TextAlign.center, style: context.txSub),
             ),
           if (canSubmit) ...[
             _step(
               stepNo++,
               'بيانات المستند',
-              'إجباري',
+              true,
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DropdownButtonFormField<String>(
                     key: ValueKey('doc-$_doc'),
                     initialValue: _doc,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'نوع المستند'),
                     items: [for (final o in docs) DropdownMenuItem(value: o.id, child: Text(o.label))],
                     onChanged: (v) => setState(() => _doc = v ?? _doc),
@@ -302,7 +297,7 @@ class _KycPageState extends State<KycPage> {
                     decoration: const InputDecoration(labelText: 'رقم المستند'),
                   ),
                   Text('لحمايتك: لا نحفظ الرقم كاملاً، بل بصمة مشفرة وآخر 4 خانات فقط.',
-                      style: TextStyle(color: p.muted, fontSize: 12)),
+                      style: context.txSub),
                 ],
               ),
             ),
@@ -310,7 +305,7 @@ class _KycPageState extends State<KycPage> {
               _step(
                 stepNo++,
                 'صورة الهوية أو الجواز',
-                _docRequired ? 'إجباري' : 'اختياري',
+                _docRequired,
                 InkWell(
                   onTap: _docUploading ? null : _pickDocument,
                   borderRadius: BorderRadius.circular(14),
@@ -334,9 +329,9 @@ class _KycPageState extends State<KycPage> {
                               children: [
                                 Icon(Icons.badge_outlined, size: 46, color: p.primary),
                                 const SizedBox(height: 8),
-                                Text('اضغط لتصوير المستند', style: TextStyle(color: p.primary, fontWeight: FontWeight.w700)),
+                                Text('اضغط لتصوير المستند', textAlign: TextAlign.center, style: context.txStrong.copyWith(color: p.primary)),
                                 const SizedBox(height: 4),
-                                Text('صورة كاملة وواضحة بدون انعكاس', style: TextStyle(color: p.muted, fontSize: 12)),
+                                Text('صورة كاملة وواضحة بدون انعكاس', textAlign: TextAlign.center, style: context.txSub),
                               ],
                             ),
                           if (_docUploading)
@@ -364,13 +359,13 @@ class _KycPageState extends State<KycPage> {
               _step(
                 stepNo++,
                 'فيديو التحقق الحي',
-                _videoRequired ? 'إجباري' : 'اختياري',
+                _videoRequired,
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text('مقطع قصير بالكاميرا الأمامية تقول فيه رمزاً يظهر لك وتدير رأسك، لنتأكد أن صاحب الهوية هو أنت.',
-                        style: TextStyle(color: p.muted, fontSize: 13, height: 1.5)),
-                    const SizedBox(height: 10),
+                        style: context.txSub),
+                    const SizedBox(height: 12),
                     if (_videoUrl != null)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -395,25 +390,27 @@ class _KycPageState extends State<KycPage> {
                   ],
                 ),
               ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Icon(Icons.lock_rounded, size: 16, color: p.muted),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text('المرفقات خاصة، لا يراها إلا فريق التوثيق.',
-                      style: TextStyle(color: p.muted, fontSize: 12)),
+                      style: context.txSub),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _busy || uploading ? null : _submit,
-              icon: const Icon(Icons.send_rounded),
-              label: Text(_busy ? 'جاري الإرسال...' : 'إرسال للتوثيق'),
+            BusyButton(
+              onPressed: uploading || _loading ? null : _submit,
+              busy: _busy,
+              icon: Icons.send_rounded,
+              label: 'إرسال للتوثيق',
             ),
           ],
         ],
+        ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import '../chats_page.dart';
 import '../coin_store_page.dart';
 import '../notifications_page.dart';
 import '../rides/parcel_widgets.dart';
+import '../shared/uia_widgets.dart';
 import '../support_page.dart';
 import '../ui_kit.dart';
 import 'partner_state.dart';
@@ -46,6 +47,29 @@ const _typeIcons = {
   'merchant': Icons.store_mall_directory_rounded,
   'apartment_owner': Icons.house_rounded,
 };
+
+/// أنواع سيارات السائقين بمعرّفات السيرفر.
+const _driverVehicles = {
+  'sedan': 'مشاوير: اقتصادي (حتى 4 ركاب)',
+  'comfort': 'مشاوير: مريح',
+  'family': 'مشاوير: عائلي (حتى 7 ركاب)',
+  'pickup': 'ونيت',
+  'dyna': 'دينا',
+  'lorry': 'لوري',
+  'carCarrier': 'سطحة',
+};
+
+/// ينفذ عملية مرة واحدة حتى يرد السيرفر، ويعرض خطأها إن فشلت.
+Future<void> _guarded(BuildContext context, PartnerState ps, String key, Future<void> Function() action) async {
+  if (!ps.begin(key)) return;
+  try {
+    await action();
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+  } finally {
+    ps.end(key);
+  }
+}
 
 /// يحدد الشاشة حسب حالة الجهة: تسجيل، مراجعة، معتمد.
 class PartnerGate extends StatefulWidget {
@@ -83,21 +107,12 @@ class _PartnerGateState extends State<PartnerGate> {
       animation: ps,
       builder: (context, _) {
         if (!ps.loaded) {
-          return Scaffold(appBar: AppBar(title: const Text('حساب الأعمال')), body: const Center(child: CircularProgressIndicator()));
+          return Scaffold(appBar: AppBar(title: const Text('حساب الأعمال')), body: const StateView.loading());
         }
         if (ps.error != null && ps.partner == null && ps.types.isEmpty) {
           return Scaffold(
             appBar: AppBar(title: const Text('حساب الأعمال')),
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(ps.error!),
-                  const SizedBox(height: 12),
-                  FilledButton(onPressed: ps.load, child: const Text('إعادة المحاولة')),
-                ],
-              ),
-            ),
+            body: StateView.error(ps.error!, ps.load),
           );
         }
         switch (ps.status) {
@@ -141,16 +156,16 @@ class _StatusScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('حساب الأعمال')),
       body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 72, color: p.gold),
-              const SizedBox(height: 14),
-              Text(title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.ink)),
+              Icon(icon, size: 64, color: p.gold),
+              const SizedBox(height: 12),
+              Text(title, textAlign: TextAlign.center, style: context.txTitle),
               const SizedBox(height: 8),
-              Text(body, textAlign: TextAlign.center, style: TextStyle(color: p.muted, height: 1.6)),
+              Text(body, textAlign: TextAlign.center, style: context.txBody.copyWith(color: p.muted)),
               const SizedBox(height: 20),
               OutlinedButton.icon(onPressed: onRefresh, icon: const Icon(Icons.refresh_rounded), label: const Text('تحديث الحالة')),
               TextButton(
@@ -208,7 +223,7 @@ class _ApplyPageState extends State<ApplyPage> {
     setState(() => _uploading = key);
     try {
       final url = await widget.st.uploadImage(bytes, contentType: imageMimeOf(bytes), private: true);
-      setState(() => _docs[key] = url);
+      if (mounted) setState(() => _docs[key] = url);
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
     } finally {
@@ -261,46 +276,21 @@ class _ApplyPageState extends State<ApplyPage> {
         padding: const EdgeInsets.all(16),
         children: [
           if (rejected)
-            Card(
-              color: p.danger.withValues(alpha: 0.1),
-              child: ListTile(
-                leading: Icon(Icons.error_outline_rounded, color: p.danger),
-                title: const Text('لم يُعتمد طلبك السابق'),
-                subtitle: RawText(widget.ps.partner?['note']?.toString() ?? uiText('أعد إرسال المستندات بوضوح')!),
-              ),
+            InfoNote(
+              Icons.error_outline_rounded,
+              'لم يُعتمد طلبك السابق: ${(widget.ps.partner?['note']?.toString() ?? '').isNotEmpty ? widget.ps.partner!['note'] : 'أعد إرسال المستندات بوضوح'}',
+              color: p.danger,
             ),
-          Text('اختر نوع نشاطك', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
-          const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
+          const SectionTitle('اختر نوع نشاطك'),
+          EvenGrid(
+            columns: 3,
             children: [
               for (final e in types.entries)
-                InkWell(
-                  borderRadius: BorderRadius.circular(18),
+                IconTile(
+                  icon: _typeIcons[e.key] ?? Icons.business_rounded,
+                  label: '${(e.value as Map)['label']}',
+                  selected: _type == e.key,
                   onTap: () => setState(() => _type = e.key),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      gradient: _type == e.key ? LinearGradient(colors: [p.primaryDark, p.primary]) : null,
-                      color: _type == e.key ? null : p.card,
-                      border: Border.all(color: _type == e.key ? p.primary : p.border),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(_typeIcons[e.key] ?? Icons.business_rounded, size: 32, color: _type == e.key ? Colors.white : p.primary),
-                        const SizedBox(height: 6),
-                        Text('${(e.value as Map)['label']}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _type == e.key ? Colors.white : p.ink)),
-                      ],
-                    ),
-                  ),
                 ),
             ],
           ),
@@ -310,45 +300,40 @@ class _ApplyPageState extends State<ApplyPage> {
               controller: nameCtrl,
               decoration: InputDecoration(labelText: _type == 'driver' ? 'اسمك كما يظهر للعملاء' : 'الاسم التجاري'),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             AddressField(
               st: widget.st,
               label: 'المدينة',
               city: cityCtrl.text,
               onPicked: (a) => setState(() => cityCtrl.text = a.city.isNotEmpty ? a.city : a.region),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'نبذة (اختياري)')),
             if (_type == 'driver') ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _vehicle,
                 decoration: const InputDecoration(labelText: 'نوع السيارة'),
-                items: const [
-                  DropdownMenuItem(value: 'sedan', child: Text('مشاوير: اقتصادي (حتى 4 ركاب)')),
-                  DropdownMenuItem(value: 'comfort', child: Text('مشاوير: مريح')),
-                  DropdownMenuItem(value: 'family', child: Text('مشاوير: عائلي (حتى 7 ركاب)')),
-                  DropdownMenuItem(value: 'pickup', child: Text('ونيت')),
-                  DropdownMenuItem(value: 'dyna', child: Text('دينا')),
-                  DropdownMenuItem(value: 'lorry', child: Text('لوري')),
-                  DropdownMenuItem(value: 'carCarrier', child: Text('سطحة')),
+                isExpanded: true,
+                items: [
+                  for (final e in _driverVehicles.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
                 ],
                 onChanged: (v) => setState(() => _vehicle = v ?? 'pickup'),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(child: TextField(controller: plateCtrl, decoration: const InputDecoration(labelText: 'رقم اللوحة'))),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(child: TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'الموديل'))),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               TextField(controller: colorCtrl, decoration: const InputDecoration(labelText: 'لون السيارة (يظهر للعميل)')),
             ],
-            const SizedBox(height: 16),
-            Text('المستندات المطلوبة', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-            Text('تُحفظ بشكل خاص ولا يراها إلا فريق المراجعة.', style: TextStyle(color: p.muted, fontSize: 12)),
+            const SectionTitle('المستندات المطلوبة'),
+            Text('تُحفظ بشكل خاص ولا يراها إلا فريق المراجعة.', style: context.txSub),
             const SizedBox(height: 8),
             for (final e in _required.entries)
               Card(
@@ -365,32 +350,21 @@ class _ApplyPageState extends State<ApplyPage> {
               ),
             const SizedBox(height: 16),
             if (((widget.ps.config['partnerUpgradeCostCoins'] as num?) ?? 0) > 0)
-              Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: p.gold.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: p.gold.withValues(alpha: 0.5)),
-                ),
-                child: Row(
-                  children: [
-                    const GoldCoin3D(size: 26),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'رسوم ترقية الحساب ${widget.ps.config['partnerUpgradeCostCoins']} قطعة ذهبية '
-                        '(رصيدك ${widget.st.goldCoins})، وتُسترد كاملة إذا رُفض الطلب.',
-                        style: TextStyle(color: p.ink, fontWeight: FontWeight.w700, height: 1.5),
-                      ),
-                    ),
-                  ],
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: InfoNote(
+                  Icons.monetization_on_rounded,
+                  'رسوم ترقية الحساب ${widget.ps.config['partnerUpgradeCostCoins']} قطعة ذهبية '
+                  '(رصيدك ${widget.st.goldCoins})، وتُسترد كاملة إذا رُفض الطلب.',
+                  color: p.gold,
+                  leading: const GoldCoin3D(size: 24),
                 ),
               ),
-            FilledButton.icon(
-              onPressed: _sending || _uploading != null ? null : _submit,
-              icon: const Icon(Icons.workspace_premium_rounded),
-              label: Text(_sending ? 'جاري الإرسال...' : 'ترقية الحساب وإرسال للمراجعة'),
+            BusyButton(
+              onPressed: _uploading != null ? null : _submit,
+              busy: _sending,
+              icon: Icons.workspace_premium_rounded,
+              label: _sending ? 'جاري الإرسال...' : 'ترقية الحساب وإرسال للمراجعة',
             ),
           ],
         ],
@@ -449,7 +423,7 @@ class _DriverHomeState extends State<DriverHome> {
       builder: (_) => IncomingJobDialog(job: j),
     );
     if (action == null || !mounted) return;
-    try {
+    await _guarded(context, widget.ps, id, () async {
       switch (action.$1) {
         case 'accept':
           await widget.ps.accept(id);
@@ -460,9 +434,7 @@ class _DriverHomeState extends State<DriverHome> {
         case 'reject':
           await widget.ps.reject(id);
       }
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
+    });
   }
 
   Future<void> _refresh() async {
@@ -492,19 +464,15 @@ class _DriverHomeState extends State<DriverHome> {
     });
   }
 
-  Future<void> _toggleOnline(bool on) async {
-    try {
-      await widget.ps.setOnline(on);
-      if (on) {
-        await _startTracking();
-      } else {
-        await _tracker.stop();
-      }
-      if (mounted) showAppSnack(context, on ? 'أنت متصل الآن وتصلك الطلبات القريبة' : 'أنت غير متصل');
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
-  }
+  Future<void> _toggleOnline(bool on) => _guarded(context, widget.ps, 'online', () async {
+        await widget.ps.setOnline(on);
+        if (on) {
+          await _startTracking();
+        } else {
+          await _tracker.stop();
+        }
+        if (mounted) showAppSnack(context, on ? 'أنت متصل الآن وتصلك الطلبات القريبة' : 'أنت غير متصل');
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -522,13 +490,7 @@ class _DriverHomeState extends State<DriverHome> {
         return Scaffold(
           appBar: AppBar(
             title: RawText(ps.partner?['businessName']?.toString() ?? uiText('حساب الأعمال')!),
-            actions: [
-              NotificationBell(st, color: const Color(0xFFF5B942)),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 10),
-                child: CoinsPill(st: st, onTap: () => setState(() => _tab = 2)),
-              ),
-            ],
+            actions: [NotificationBell(st)],
           ),
           body: pages[_tab],
           bottomNavigationBar: NavigationBar(
@@ -559,12 +521,10 @@ class _JobsTab extends StatelessWidget {
   Future<void> _offer(BuildContext context, Map<String, dynamic> j) async {
     final price = await pickCounterPrice(context, j);
     if (price == null || !context.mounted) return;
-    try {
-      await ps.offer(j['id'].toString(), price);
+    await _guarded(context, ps, '${j['id']}', () async {
+      await ps.offer('${j['id']}', price);
       if (context.mounted) showAppSnack(context, 'وصل عرضك للعميل، سنبلغك عند قبوله');
-    } catch (e) {
-      if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
+    });
   }
 
   Future<void> _accept(BuildContext context, Map<String, dynamic> j) async {
@@ -573,21 +533,19 @@ class _JobsTab extends StatelessWidget {
       Navigator.push(context, MaterialPageRoute(builder: (_) => CoinStorePage(st)));
       return;
     }
-    try {
-      await ps.accept(j['id'].toString());
+    await _guarded(context, ps, '${j['id']}', () async {
+      await ps.accept('${j['id']}');
       if (context.mounted) showAppSnack(context, 'تم قبول الطلب ✅ تجده في «رحلاتي»');
-    } catch (e) {
-      if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return RefreshIndicator(
-      onRefresh: () => ps.loadJobs(),
+      onRefresh: () => _reload(context, ps.loadJobs),
       child: ListView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         children: [
           Card(
             child: SwitchListTile(
@@ -599,183 +557,243 @@ class _JobsTab extends StatelessWidget {
                 '${ps.acceptFee > 0 ? ' • رسوم القبول ${ps.acceptFee} عملة' : ''}',
               ),
               value: ps.online,
-              onChanged: onToggle,
+              onChanged: ps.busy('online') ? null : onToggle,
             ),
           ),
-          if (ps.dues > 0)
-            Card(
-              color: (ps.duesBlocked ? p.danger : p.gold).withValues(alpha: 0.1),
-              child: ListTile(
-                leading: Icon(ps.duesBlocked ? Icons.block_rounded : Icons.account_balance_rounded,
-                    color: ps.duesBlocked ? p.danger : p.gold),
-                title: Text('مستحقات التطبيق عليك: ${ps.dues.toStringAsFixed(2)} ر.س'),
-                subtitle: Text(ps.duesBlocked
-                    ? 'وصلت الحد (${ps.maxDues.toStringAsFixed(0)} ر.س): سدّد للإدارة لتستقبل طلبات جديدة'
-                    : 'عمولة المشاوير المكتملة، تُسدَّد للإدارة${ps.maxDues > 0 ? ' (الحد ${ps.maxDues.toStringAsFixed(0)} ر.س)' : ''}'),
-              ),
-            ),
-          if (ps.available.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(40),
-              child: Column(
-                children: [
-                  Icon(Icons.inbox_outlined, size: 60, color: p.muted),
-                  const SizedBox(height: 8),
-                  Text('لا توجد طلبات قريبة الآن', style: TextStyle(color: p.muted)),
-                ],
-              ),
-            ),
-          for (final j in ps.available) _JobCard(job: j, actions: [
-            Expanded(
-              child: FilledButton(
-                onPressed: j['awaitingCustomer'] == true ? null : () => _accept(context, j),
-                child: Text(j['awaitingCustomer'] == true ? 'بانتظار العميل' : 'قبول ${j['estimatedCost'] ?? ''} ر.س كاش'),
-              ),
-            ),
-            const SizedBox(width: 6),
-            OutlinedButton(onPressed: () => _offer(context, j), child: Text(j['myOffer'] == null ? 'سعر آخر' : 'عرضك ${(j['myOffer'] as Map)['price']}')),
-            IconButton(
-              tooltip: 'رفض',
-              onPressed: () => ps.reject(j['id'].toString()),
-              icon: Icon(Icons.close_rounded, color: p.danger),
-            ),
-          ]),
+          if (ps.dues > 0) _DuesCard(ps),
+          if (ps.available.isEmpty) const StateView.empty(Icons.inbox_outlined, 'لا توجد طلبات قريبة الآن'),
+          for (final j in ps.available) _JobCard(job: j, footer: _actions(context, j)),
         ],
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext context, Map<String, dynamic> j) {
+    final waiting = j['awaitingCustomer'] == true;
+    final busy = ps.busy('${j['id']}');
+    return Column(
+      children: [
+        BusyButton(
+          busy: busy,
+          onPressed: waiting ? null : () => _accept(context, j),
+          label: waiting ? 'بانتظار العميل' : 'قبول ${j['estimatedCost'] ?? ''} ر.س كاش',
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: context.palette.danger),
+                onPressed: busy ? null : () => _guarded(context, ps, '${j['id']}', () => ps.reject('${j['id']}')),
+                child: const Text('رفض'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: busy ? null : () => _offer(context, j),
+                child: Text(j['myOffer'] == null ? 'سعر آخر' : 'عرضك ${(j['myOffer'] as Map)['price']}'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// مستحقات التطبيق على السائق، والضغط يفتح سجل العمولات والسداد.
+class _DuesCard extends StatelessWidget {
+  final PartnerState ps;
+  const _DuesCard(this.ps);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final tone = ps.duesBlocked ? p.danger : p.gold;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: Icon(ps.duesBlocked ? Icons.block_rounded : Icons.account_balance_rounded, color: tone),
+        title: Text('مستحقات التطبيق: ${ps.dues.toStringAsFixed(2)} ر.س', style: context.txStrong),
+        subtitle: Text(
+          ps.duesBlocked
+              ? 'وصلت الحد (${ps.maxDues.toStringAsFixed(0)} ر.س): سدّد للإدارة لتستقبل طلبات جديدة'
+              : 'عمولة ${ps.commissionPercent.toStringAsFixed(0)}% من كل مشوار مكتمل تُسدَّد للإدارة'
+                  '${ps.maxDues > 0 ? ' (الحد ${ps.maxDues.toStringAsFixed(0)} ر.س)' : ''}',
+          style: context.txSub,
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => showUiaSheet<void>(context, builder: (_) => _DuesSheet(ps)),
       ),
     );
   }
 }
 
-class _JobCard extends StatelessWidget {
-  final Map<String, dynamic> job;
-  final List<Widget> actions;
-  const _JobCard({required this.job, required this.actions});
+class _DuesSheet extends StatefulWidget {
+  final PartnerState ps;
+  const _DuesSheet(this.ps);
 
-  Future<void> _maps(Object? point) async {
+  @override
+  State<_DuesSheet> createState() => _DuesSheetState();
+}
+
+class _DuesSheetState extends State<_DuesSheet> {
+  late Future<Map<String, dynamic>> _future = widget.ps.loadDues();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+        future: _future,
+        builder: (context, snap) {
+          final p = context.palette;
+          if (snap.connectionState != ConnectionState.done) return const SheetBody(children: [StateView.loading()]);
+          if (snap.hasError) {
+            return SheetBody(children: [
+              StateView.error(friendlyError(snap.error!), () => setState(() => _future = widget.ps.loadDues())),
+            ]);
+          }
+          final d = snap.data!;
+          final items = (d['items'] as List? ?? const []).whereType<Map>().toList();
+          return SheetBody(
+            title: 'مستحقات التطبيق: ${((d['due'] as num?) ?? 0).toStringAsFixed(2)} ر.س',
+            subtitle:
+                'العمولة ${(d['commissionPercent'] as num?) ?? 0}% من كل مشوار مكتمل • المسدد ${((d['settled'] as num?) ?? 0).toStringAsFixed(2)} ر.س',
+            children: [
+              if (items.isEmpty) const StateView.empty(Icons.receipt_long_outlined, 'لا توجد عمولات بعد'),
+              for (final it in items)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(it['type'] == 'settle' ? Icons.check_circle_rounded : Icons.receipt_rounded,
+                      color: it['type'] == 'settle' ? p.success : p.gold),
+                  title: Text(
+                    it['type'] == 'settle' ? 'سداد ${it['amount']} ر.س' : 'عمولة ${it['amount']} ر.س من مشوار ${it['cost']} ر.س',
+                    style: context.txStrong,
+                  ),
+                  subtitle: Text(formatAgo(DateTime.tryParse('${it['at']}')?.toLocal() ?? DateTime.now()), style: context.txSub),
+                ),
+            ],
+          );
+        },
+      );
+}
+
+/// عنوان نقطة الاستلام أو التوصيل كما يراه السائق.
+String _placeOf(Map<String, dynamic> job, String side) {
+  final label = '${job['${side}Label'] ?? ''}'.trim();
+  if (label.isNotEmpty) return label;
+  final point = job[side] is Map ? job[side] as Map : const {};
+  final text = [point['district'], point['city']].where((x) => '${x ?? ''}'.trim().isNotEmpty).join('، ');
+  return text.isEmpty ? 'على الخريطة' : text;
+}
+
+/// نقطتا الرحلة. مع [navigate] يفتح الضغط الملاحة إليها.
+class _JobRoute extends StatelessWidget {
+  final Map<String, dynamic> job;
+  final bool navigate;
+  const _JobRoute(this.job, {this.navigate = false});
+
+  Future<void> _maps(BuildContext context, Object? point) async {
     if (point is! Map) return;
-    await launchUrl(Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${point['lat']},${point['lng']}'),
-        mode: LaunchMode.externalApplication);
+    var ok = false;
+    try {
+      ok = await launchUrl(Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${point['lat']},${point['lng']}'),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!ok && context.mounted) showAppSnack(context, 'تعذر فتح تطبيق الخرائط', error: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final photos = [for (final x in (job['photos'] as List? ?? const [])) x.toString()];
-    final pickup = job['pickup'] is Map ? job['pickup'] as Map : const {};
-    final dropoff = job['dropoff'] is Map ? job['dropoff'] as Map : const {};
+    Widget row(String side, String title, IconData icon, Color color) {
+      final tappable = navigate && job[side] is Map;
+      return InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: tappable ? () => _maps(context, job[side]) : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tappable ? 48 : 0),
+          child: Center(
+            heightFactor: 1,
+            child: IconLine(
+              icon,
+              '$title: ${_placeOf(job, side)}',
+              color: color,
+              trailing: tappable ? Icon(Icons.navigation_rounded, color: p.primary, size: 20) : null,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(children: [
+      row('pickup', 'الاستلام', Icons.trip_origin_rounded, p.success),
+      row('dropoff', 'التوصيل', Icons.location_on_rounded, p.danger),
+    ]);
+  }
+}
+
+class _JobCard extends StatelessWidget {
+  final Map<String, dynamic> job;
+  final Widget footer;
+  const _JobCard({required this.job, required this.footer});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    List<String> urls(String key) => [for (final x in (job[key] as List? ?? const [])) x.toString()];
+    final service = '${job['service'] ?? ''}';
+    final schedule = ShippingSchedule.values.where((s) => s.name == job['schedule']).firstOrNull?.label;
+    final helpers = (job['helpers'] as num?)?.toInt() ?? 0;
+    final phone = '${job['customerPhone'] ?? ''}';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (job['offeredToMe'] == true)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(color: p.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                child: Row(children: [
-                  Icon(Icons.bolt_rounded, color: p.success, size: 18),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text('معروض عليك الآن لأنك الأقرب', style: TextStyle(color: p.success, fontWeight: FontWeight.w800)),
-                  ),
-                ]),
-              ),
-            Row(
-              children: [
-                Icon(serviceIcon(job['service']?.toString() ?? ''), color: p.primary),
-                const SizedBox(width: 8),
-                Expanded(child: RawText('${job['itemTitle']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 16))),
-                if (job['fromMeKm'] != null) Text('يبعد ${job['fromMeKm']} كم', style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
-              ],
+            RawText('${job['itemTitle'] ?? serviceLabel(service)}', style: context.txCard),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (job['offeredToMe'] == true) TagChip('معروض عليك الآن لأنك الأقرب', icon: Icons.bolt_rounded, color: p.success),
+              TagChip(serviceLabel(service), icon: serviceIcon(service)),
+              if (job['fromMeKm'] != null) TagChip('يبعد ${job['fromMeKm']} كم', icon: Icons.near_me_rounded, color: p.gold),
+              if (job['needsCode'] == true) const TagChip('التسليم بكود وصور', icon: Icons.pin_rounded),
+            ]),
+            const SizedBox(height: 8),
+            _JobRoute(job, navigate: true),
+            Text(
+              [
+                if (job['distanceKm'] != null) 'مسافة الرحلة ${job['distanceKm']} كم',
+                if (helpers > 0) 'عمال التحميل: $helpers',
+                if (schedule != null) schedule,
+                'الدفع كاش',
+              ].join(' • '),
+              style: context.txSub,
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(spacing: 6, runSpacing: 4, children: [
-                Chip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: Icon(serviceIcon(job['service']?.toString() ?? ''), size: 16),
-                  label: Text(serviceLabel(job['service']?.toString() ?? '')),
+            if ('${job['note'] ?? ''}'.isNotEmpty) IconLine(Icons.notes_rounded, '${job['note']}', raw: true),
+            if (phone.isNotEmpty)
+              IconLine(
+                Icons.person_rounded,
+                '${job['customerName'] ?? 'العميل'} • $phone',
+                raw: true,
+                trailing: IconButton.filledTonal(
+                  tooltip: 'اتصال بالعميل',
+                  onPressed: () => contactPhone(context, phone),
+                  icon: const Icon(Icons.call_rounded, size: 20),
                 ),
-                if (job['needsCode'] == true)
-                  const Chip(
-                    visualDensity: VisualDensity.compact,
-                    avatar: Icon(Icons.pin_rounded, size: 16),
-                    label: Text('التسليم بكود وصور'),
-                  ),
-              ]),
-            ),
+              ),
             if (job['parcel'] is Map) ...[
               const SizedBox(height: 8),
               ParcelSummary(parcel: Map<String, dynamic>.from(job['parcel'] as Map)),
-              NetPhotosRow(title: 'صوري عند الاستلام', urls: [for (final x in (job['pickupPhotos'] as List? ?? const [])) x.toString()]),
-              NetPhotosRow(title: 'صوري عند التسليم', urls: [for (final x in (job['deliveryPhotos'] as List? ?? const [])) x.toString()]),
-            ] else if (photos.isNotEmpty) ...[
               const SizedBox(height: 8),
-              SizedBox(
-                height: 80,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (final u in photos)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.network(u, width: 100, height: 80, fit: BoxFit.cover,
-                              errorBuilder: (context, error, stack) => const SizedBox(width: 100)),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              NetPhotosRow(title: 'صوري عند الاستلام', urls: urls('pickupPhotos')),
+              NetPhotosRow(title: 'صوري عند التسليم', urls: urls('deliveryPhotos')),
+            ] else ...[
+              const SizedBox(height: 8),
+              NetPhotosRow(title: 'صور الحمولة', urls: urls('photos')),
             ],
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: () => _maps(pickup),
-              child: Row(children: [
-                Icon(Icons.trip_origin_rounded, color: p.success, size: 18),
-                const SizedBox(width: 6),
-                Expanded(child: Text('الاستلام: ${job['pickupLabel']?.toString().isNotEmpty == true ? job['pickupLabel'] : '${pickup['city'] ?? pickup['district'] ?? 'على الخريطة'}'}')),
-                Icon(Icons.navigation_rounded, color: p.primary, size: 18),
-              ]),
-            ),
-            const SizedBox(height: 4),
-            InkWell(
-              onTap: () => _maps(dropoff),
-              child: Row(children: [
-                Icon(Icons.location_on_rounded, color: p.danger, size: 18),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text((job['dropoffLabel']?.toString().isNotEmpty == true
-                          ? 'التوصيل: ${job['dropoffLabel']}'
-                          : 'التوصيل: ${dropoff['district'] ?? ''} ${dropoff['city'] ?? ''}')
-                      .trim()),
-                ),
-                Icon(Icons.navigation_rounded, color: p.primary, size: 18),
-              ]),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${job['distanceKm'] != null ? 'مسافة الرحلة ${job['distanceKm']} كم • ' : ''}العمال ${job['helpers'] ?? 0} • ${job['schedule'] ?? ''} • الدفع كاش',
-              style: TextStyle(color: p.muted, fontSize: 12),
-            ),
-            if ((job['note']?.toString() ?? '').isNotEmpty) Text('ملاحظة: ${job['note']}', style: TextStyle(color: p.ink, fontSize: 12.5)),
-            if ((job['customerPhone']?.toString() ?? '').isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Row(children: [
-                Icon(Icons.person_rounded, color: p.primary, size: 18),
-                const SizedBox(width: 6),
-                Expanded(child: Text('${job['customerName']} • ${job['customerPhone']}')),
-                IconButton.filledTonal(
-                  onPressed: () => launchUrl(Uri(scheme: 'tel', path: job['customerPhone'].toString())),
-                  icon: const Icon(Icons.call_rounded),
-                ),
-              ]),
-            ],
-            const SizedBox(height: 8),
-            Row(children: actions),
+            const SizedBox(height: 12),
+            footer,
           ],
         ),
       ),
@@ -791,66 +809,79 @@ class _MyTripsTab extends StatelessWidget {
   /// تغيير حالة الرحلة. الطرد يتطلب كود الاستلام/التسليم وصور قبل وبعد التوصيل.
   Future<void> _advance(BuildContext context, Map<String, dynamic> j, String next) async {
     final id = j['id'].toString();
-    try {
-      if (j['needsCode'] == true) {
-        final proof = await showHandoverSheet(context, st, pickup: next == 'onTheWay');
-        if (proof == null || !context.mounted) return;
-        await ps.setJobStatus(id, next, code: proof.code, photos: proof.photos);
-      } else {
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(next == 'onTheWay' ? 'تأكيد الاستلام' : 'تأكيد التوصيل'),
-            content: Text(next == 'onTheWay'
-                ? 'هل استلمت العميل أو الحمولة وانطلقت؟'
-                : 'هل وصلت وتم استلام الأجرة كاش (${j['finalCost'] ?? j['estimatedCost'] ?? ''} ر.س)؟'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لا')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('نعم')),
-            ],
-          ),
-        );
-        if (ok != true) return;
-        await ps.setJobStatus(id, next);
-      }
-      if (context.mounted) showAppSnack(context, next == 'onTheWay' ? 'تم تأكيد الاستلام ✅' : 'تم التوصيل ✅');
-    } catch (e) {
-      if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+    final pickedUp = next == 'onTheWay';
+    if (j['needsCode'] == true) {
+      final ok = await showHandoverSheet(
+        context,
+        st,
+        pickup: pickedUp,
+        onSubmit: (proof) => ps.setJobStatus(id, next, code: proof.code, photos: proof.photos),
+      );
+      if (ok && context.mounted) showAppSnack(context, pickedUp ? 'تم تأكيد الاستلام ✅' : 'تم التوصيل ✅');
+      return;
     }
+    final ok = await confirmAction(
+      context,
+      title: pickedUp ? 'تأكيد الاستلام' : 'تأكيد التوصيل',
+      body: pickedUp
+          ? 'هل استلمت العميل أو الحمولة وانطلقت؟'
+          : 'هل وصلت وتم استلام الأجرة كاش (${j['finalCost'] ?? j['estimatedCost'] ?? ''} ر.س)؟',
+      ok: 'نعم',
+      cancel: 'لا',
+    );
+    if (!ok || !context.mounted) return;
+    await _guarded(context, ps, id, () async {
+      await ps.setJobStatus(id, next);
+      if (context.mounted) showAppSnack(context, pickedUp ? 'تم تأكيد الاستلام ✅' : 'تم التوصيل ✅');
+    });
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => RefreshIndicator(
+        onRefresh: () => _reload(context, ps.loadJobs),
+        child: ps.mine.isEmpty
+            ? const StateView.empty(Icons.route_rounded, 'لا توجد رحلات بعد', scrollable: true)
+            : ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [for (final j in ps.mine) _JobCard(job: j, footer: _footer(context, j))],
+              ),
+      );
+
+  Widget _footer(BuildContext context, Map<String, dynamic> j) {
     final p = context.palette;
-    if (ps.mine.isEmpty) {
-      return Center(child: Text('لا توجد رحلات بعد', style: TextStyle(color: p.muted)));
-    }
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        for (final j in ps.mine)
-          _JobCard(job: j, actions: [
-            Expanded(
-              child: switch (j['status']) {
-                'assigned' => FilledButton.icon(
-                    onPressed: () => _advance(context, j, 'onTheWay'),
-                    icon: Icon(j['needsCode'] == true ? Icons.pin_rounded : Icons.local_shipping_rounded),
-                    label: Text(j['needsCode'] == true ? 'استلام الطلبية بالكود' : 'استلمت العميل — في الطريق'),
-                  ),
-                'onTheWay' => FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: p.success),
-                    onPressed: () => _advance(context, j, 'delivered'),
-                    icon: const Icon(Icons.check_circle_rounded),
-                    label: Text(j['needsCode'] == true ? 'تسليم الطلبية بالكود' : 'تم التوصيل'),
-                  ),
-                'delivered' => Text('تم التوصيل ✅ • ${j['finalCost'] ?? ''} ر.س',
-                    textAlign: TextAlign.center, style: TextStyle(color: p.success, fontWeight: FontWeight.w800)),
-                _ => Text('${j['status']}', textAlign: TextAlign.center),
-              },
-            ),
-          ]),
-      ],
-    );
+    final code = j['needsCode'] == true;
+    final busy = ps.busy('${j['id']}');
+    return switch (j['status']) {
+      'assigned' => BusyButton(
+          busy: busy,
+          onPressed: () => _advance(context, j, 'onTheWay'),
+          icon: code ? Icons.pin_rounded : Icons.local_shipping_rounded,
+          label: code ? 'استلام الطلبية بالكود' : 'استلمت العميل — في الطريق',
+        ),
+      'onTheWay' => BusyButton(
+          busy: busy,
+          color: p.success,
+          onPressed: () => _advance(context, j, 'delivered'),
+          icon: Icons.check_circle_rounded,
+          label: code ? 'تسليم الطلبية بالكود' : 'تم التوصيل',
+        ),
+      'delivered' => InfoNote(Icons.check_circle_rounded, 'تم التوصيل • ${j['finalCost'] ?? j['estimatedCost'] ?? ''} ر.س', color: p.success),
+      _ => InfoNote(
+          Icons.info_outline_rounded,
+          ShippingStatus.values.where((s) => s.name == j['status']).firstOrNull?.label ?? 'انتهى الطلب',
+          color: p.muted,
+        ),
+    };
+  }
+}
+
+/// سحب للتحديث مع إظهار خطأ الاتصال بدل ابتلاعه.
+Future<void> _reload(BuildContext context, Future<Object?> Function() load) async {
+  try {
+    await load();
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
   }
 }
 
@@ -859,98 +890,37 @@ class _WalletTab extends StatelessWidget {
   final PartnerState ps;
   const _WalletTab({required this.st, required this.ps});
 
-  void _duesLog(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: 0.75,
-        child: FutureBuilder<Map<String, dynamic>>(
-          future: ps.loadDues(),
-          builder: (ctx, snap) {
-            final p = ctx.palette;
-            if (snap.hasError) return Center(child: Text(friendlyError(snap.error!)));
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final d = snap.data!;
-            final items = (d['items'] as List? ?? const []).whereType<Map>().toList();
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                Text('مستحقات التطبيق: ${((d['due'] as num?) ?? 0).toStringAsFixed(2)} ر.س',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
-                Text(
-                    'العمولة ${(d['commissionPercent'] as num?) ?? 0}% من كل مشوار مكتمل • المسدد ${((d['settled'] as num?) ?? 0).toStringAsFixed(2)} ر.س',
-                    style: TextStyle(color: p.muted, fontSize: 12)),
-                const SizedBox(height: 8),
-                if (items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text('لا توجد عمولات بعد', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-                  ),
-                for (final it in items)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(it['type'] == 'settle' ? Icons.check_circle_rounded : Icons.receipt_rounded,
-                        color: it['type'] == 'settle' ? p.success : p.gold),
-                    title: Text(it['type'] == 'settle'
-                        ? 'سداد ${it['amount']} ر.س'
-                        : 'عمولة ${it['amount']} ر.س من مشوار ${it['cost']} ر.س'),
-                    subtitle: Text(formatAgo(DateTime.tryParse('${it['at']}')?.toLocal() ?? DateTime.now())),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       children: [
         Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(colors: [Color(0xFF3B2A05), Color(0xFF8A6209), Color(0xFFD4A017)]),
-            boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 8))],
+            gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
           ),
           child: Column(
             children: [
-              const GoldCoin3D(size: 56),
-              const SizedBox(height: 10),
-              Text('${st.goldCoins}', style: const TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.w900)),
-              const Text('رصيد المحفظة (عملة ذهبية)', style: TextStyle(color: Colors.white70)),
+              const GoldCoin3D(size: 48),
+              const SizedBox(height: 8),
+              Text('${st.goldCoins}', style: context.txTitle.copyWith(color: Colors.white, fontSize: 36)),
+              Text('رصيد المحفظة (عملة ذهبية)', textAlign: TextAlign.center, style: context.txSub.copyWith(color: Colors.white)),
             ],
           ),
         ),
         const SizedBox(height: 16),
-        FilledButton.icon(
+        BusyButton(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoinStorePage(st))),
-          icon: const Icon(Icons.add_card_rounded),
-          label: const Text('شحن المحفظة'),
+          icon: Icons.add_card_rounded,
+          label: 'شحن المحفظة',
         ),
-        const SizedBox(height: 10),
-        if (ps.isDriver) ...[
-          const SizedBox(height: 16),
-          Card(
-            child: ListTile(
-              leading: Icon(Icons.account_balance_rounded, color: ps.duesBlocked ? p.danger : p.gold),
-              title: Text('مستحقات التطبيق: ${ps.dues.toStringAsFixed(2)} ر.س'),
-              subtitle: Text(
-                  'الدفع كاش من العميل، والتطبيق يأخذ عمولة ${ps.commissionPercent.toStringAsFixed(0)}% من كل مشوار تُسدَّد للإدارة'),
-              trailing: const Icon(Icons.chevron_left_rounded),
-              onTap: () => _duesLog(context),
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Text('رصيد العملات يُستخدم لخدمات التطبيق مثل نشر المنتجات حسب أسعار الإدارة.',
-            textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
+            textAlign: TextAlign.center, style: context.txSub),
+        if (ps.isDriver) ...[const SizedBox(height: 16), _DuesCard(ps)],
       ],
     );
   }
@@ -969,33 +939,18 @@ class _AccountTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Center(
-          child: CircleAvatar(
-            radius: 42,
-            backgroundColor: p.primary.withValues(alpha: 0.12),
-            backgroundImage: (partner['logoUrl']?.toString() ?? '').startsWith('https://') ? NetworkImage(partner['logoUrl'].toString()) : null,
-            child: (partner['logoUrl']?.toString() ?? '').startsWith('https://')
-                ? null
-                : Icon(_typeIcons[partner['type']] ?? Icons.business_rounded, size: 40, color: p.primary),
-          ),
-        ),
-        const SizedBox(height: 10),
-        RawText('${partner['businessName'] ?? ''}',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: p.ink)),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.verified_rounded, color: p.verifiedBlue, size: 18),
-            const SizedBox(width: 4),
-            Text('${partner['typeLabel'] ?? ''} معتمد', style: TextStyle(color: p.muted)),
-          ],
-        ),
+        Center(child: AppAvatar(source: '${partner['logoUrl'] ?? ''}', name: '${partner['businessName'] ?? ''}', radius: 40)),
+        const SizedBox(height: 12),
+        RawText('${partner['businessName'] ?? ''}', textAlign: TextAlign.center, style: context.txTitle),
+        const SizedBox(height: 4),
+        Center(child: TagChip('${partner['typeLabel'] ?? ''} معتمد', icon: Icons.verified_rounded, color: p.verifiedBlue)),
+        const SizedBox(height: 16),
         if (vehicle != null)
           Card(
             child: ListTile(
               leading: const Icon(Icons.local_shipping_rounded),
               title: RawText('${vehicle['plate']}'),
-              subtitle: Text('${vehicle['kind']} ${vehicle['model'] ?? ''}'),
+              subtitle: Text([_driverVehicles[vehicle['kind']], vehicle['model'], vehicle['color']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
             ),
           ),
         if (partner['completedJobs'] != null && ps.isDriver)
@@ -1003,11 +958,6 @@ class _AccountTab extends StatelessWidget {
         Card(
           child: Column(
             children: [
-              ListTile(
-                leading: const Icon(Icons.notifications_rounded),
-                title: const Text('الإشعارات'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NotificationsPage(st))),
-              ),
               ListTile(
                 leading: const Icon(Icons.support_agent_rounded),
                 title: const Text('الدعم الفني'),
@@ -1080,13 +1030,7 @@ class _BusinessHomeState extends State<BusinessHome> {
               ? null
               : AppBar(
                   title: RawText(ps.partner?['businessName']?.toString() ?? uiText('حساب الأعمال')!),
-                  actions: [
-                    NotificationBell(st, color: const Color(0xFFF5B942)),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 10),
-                      child: CoinsPill(st: st, onTap: () => setState(() => _tab = 3)),
-                    ),
-                  ],
+                  actions: [NotificationBell(st)],
                 ),
           body: pages[_tab],
           bottomNavigationBar: NavigationBar(
@@ -1114,178 +1058,218 @@ class _StoreTab extends StatelessWidget {
   final PartnerState ps;
   const _StoreTab({required this.st, required this.ps});
 
-  Future<void> _edit(BuildContext context) async {
-    final partner = ps.partner ?? const {};
-    final name = TextEditingController(text: partner['businessName']?.toString() ?? '');
-    final desc = TextEditingController(text: partner['description']?.toString() ?? '');
-    final sections = [...ps.sections];
-    final sectionCtrl = TextEditingController();
-    String logo = partner['logoUrl']?.toString() ?? '';
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('تعديل المتجر', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    CircleAvatar(radius: 30, backgroundImage: logo.startsWith('https://') ? NetworkImage(logo) : null),
-                    TextButton.icon(
-                      onPressed: () async {
-                        final bytes = await pickImageBytes(ctx);
-                        if (bytes == null || bytes.isEmpty) return;
-                        try {
-                          final url = await st.uploadImage(bytes, contentType: imageMimeOf(bytes));
-                          set(() => logo = url);
-                        } catch (e) {
-                          if (ctx.mounted) showAppSnack(ctx, friendlyError(e), error: true);
-                        }
-                      },
-                      icon: const Icon(Icons.upload_rounded),
-                      label: const Text('شعار المتجر'),
-                    ),
-                  ],
-                ),
-                TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المتجر')),
-                const SizedBox(height: 10),
-                TextField(controller: desc, maxLines: 3, decoration: const InputDecoration(labelText: 'وصف المتجر')),
-                const SizedBox(height: 12),
-                const Text('أقسام المتجر', style: TextStyle(fontWeight: FontWeight.w800)),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final s in sections) InputChip(label: RawText(s), onDeleted: () => set(() => sections.remove(s))),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Expanded(child: TextField(controller: sectionCtrl, decoration: const InputDecoration(labelText: 'قسم جديد (مثل: كنب، غرف نوم)'))),
-                    IconButton(
-                      onPressed: () {
-                        final v = sectionCtrl.text.trim();
-                        if (v.isNotEmpty && !sections.contains(v)) set(() => sections.add(v));
-                        sectionCtrl.clear();
-                      },
-                      icon: const Icon(Icons.add_circle_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (saved == true) {
-      try {
-        await ps.updateProfile({'businessName': name.text.trim(), 'description': desc.text.trim(), 'sections': sections, 'logoUrl': logo});
-        if (context.mounted) showAppSnack(context, 'تم حفظ المتجر');
-      } catch (e) {
-        if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
-      }
-    }
-    name.dispose();
-    desc.dispose();
-    sectionCtrl.dispose();
-  }
+  Future<void> _open(BuildContext context, Map<String, dynamic> l) => _guarded(context, ps, 'open-${l['id']}', () async {
+        var item = st.listings.where((x) => x.id == l['id']).firstOrNull;
+        if (item == null) {
+          final d = await st.api.get('/api/listings/${Uri.encodeComponent('${l['id']}')}');
+          item = ListingItem.fromJson(d['listing']);
+        }
+        if (item == null || !context.mounted) return;
+        await Navigator.push(context, stateRoute(st, () => ListingDetailPage(st, item!)));
+        await ps.loadStore();
+      });
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final partner = ps.partner ?? const {};
-    final logo = partner['logoUrl']?.toString() ?? '';
+    final white = context.txSub.copyWith(color: Colors.white);
     return RefreshIndicator(
       onRefresh: ps.loadStore,
       child: ListView(
-        padding: const EdgeInsets.all(14),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
         children: [
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(20),
               gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: Colors.white,
-                  backgroundImage: logo.startsWith('https://') ? NetworkImage(logo) : null,
-                  child: logo.startsWith('https://') ? null : Icon(_typeIcons[partner['type']] ?? Icons.storefront_rounded, color: p.primary, size: 30),
+                DecoratedBox(
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: AppAvatar(source: '${partner['logoUrl'] ?? ''}', name: '${partner['businessName'] ?? ''}', radius: 32),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      RawText('${partner['businessName'] ?? ''}',
-                          style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
-                      Text('${partner['typeLabel'] ?? ''} • ${partner['city'] ?? ''}', style: const TextStyle(color: Colors.white70)),
-                      Text('${ps.storeListings.length} منتج نشط', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      RawText('${partner['businessName'] ?? ''}', style: context.txTitle.copyWith(color: Colors.white)),
+                      Text([partner['typeLabel'], partner['city']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • '), style: white),
+                      if (ps.storeLoaded && ps.storeError == null) Text('${ps.storeListings.length} منتج نشط', style: white),
                     ],
                   ),
                 ),
-                IconButton(onPressed: () => _edit(context), icon: const Icon(Icons.edit_rounded, color: Colors.white)),
+                IconButton(
+                  tooltip: 'تعديل المتجر',
+                  onPressed: () => showUiaSheet<void>(context, builder: (_) => _StoreEditSheet(st: st, ps: ps)),
+                  icon: const Icon(Icons.edit_rounded, color: Colors.white),
+                ),
               ],
             ),
           ),
           if (ps.sections.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(spacing: 6, children: [for (final s in ps.sections) Chip(label: RawText(s))]),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [for (final s in ps.sections) TagChip(s, raw: true)]),
           ],
-          const SizedBox(height: 10),
-          if (ps.storeListings.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(30),
-              child: Text('لا توجد منتجات بعد — أضف أول منتج من «منتج جديد»', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-            ),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.8,
-            children: [
-              for (final l in ps.storeListings)
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: (l['imageUrl']?.toString() ?? '').startsWith('https://')
-                            ? Image.network(l['imageUrl'].toString(), fit: BoxFit.cover)
-                            : Icon(Icons.image_rounded, color: p.muted),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            RawText('${l['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-                            Text('${l['priceSar']} ر.س', style: TextStyle(color: p.primary, fontWeight: FontWeight.w900)),
-                            if ((l['section']?.toString() ?? '').isNotEmpty) RawText('${l['section']}', style: TextStyle(color: p.muted, fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
+          const SizedBox(height: 12),
+          if (!ps.storeLoaded)
+            const StateView.loading()
+          else if (ps.storeError != null)
+            StateView.error(ps.storeError!, ps.loadStore)
+          else if (ps.storeListings.isEmpty)
+            const StateView.empty(Icons.storefront_outlined, 'لا توجد منتجات بعد — أضف أول منتج من «منتج جديد»')
+          else
+            EvenGrid(columns: 2, children: [for (final l in ps.storeListings) _product(context, l)]),
         ],
       ),
     );
   }
+
+  Widget _product(BuildContext context, Map<String, dynamic> l) => Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _open(context, l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: 120, child: NetworkPhoto(url: '${l['imageUrl'] ?? ''}', height: 120, borderRadius: BorderRadius.zero)),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RawText('${l['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                    Text(formatSar((l['priceSar'] as num? ?? 0).toDouble()), style: context.txStrong.copyWith(color: context.palette.primary)),
+                    if ('${l['section'] ?? ''}'.isNotEmpty) RawText('${l['section']}', style: context.txTiny),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+/// تعديل المتجر: تبقى النافذة مفتوحة حتى يؤكد السيرفر الحفظ.
+class _StoreEditSheet extends StatefulWidget {
+  final HarajState st;
+  final PartnerState ps;
+  const _StoreEditSheet({required this.st, required this.ps});
+
+  @override
+  State<_StoreEditSheet> createState() => _StoreEditSheetState();
+}
+
+class _StoreEditSheetState extends State<_StoreEditSheet> {
+  late final _name = TextEditingController(text: '${widget.ps.partner?['businessName'] ?? ''}');
+  late final _desc = TextEditingController(text: '${widget.ps.partner?['description'] ?? ''}');
+  late final _sections = [...widget.ps.sections];
+  final _section = TextEditingController();
+  late String _logo = '${widget.ps.partner?['logoUrl'] ?? ''}';
+  bool _uploading = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _desc.dispose();
+    _section.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickLogo() async {
+    final bytes = await pickImageBytes(context);
+    if (bytes == null || bytes.isEmpty || !mounted) return;
+    setState(() {
+      _uploading = true;
+      _error = null;
+    });
+    try {
+      final url = await widget.st.uploadImage(bytes, contentType: imageMimeOf(bytes));
+      if (mounted) setState(() => _logo = url);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  void _addSection() {
+    final v = _section.text.trim();
+    if (v.isNotEmpty && !_sections.contains(v)) setState(() => _sections.add(v));
+    _section.clear();
+  }
+
+  Future<void> _save() async {
+    _addSection();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.ps.updateProfile(
+          {'businessName': _name.text.trim(), 'description': _desc.text.trim(), 'sections': _sections, 'logoUrl': _logo});
+      if (!mounted) return;
+      showAppSnack(context, 'تم حفظ المتجر');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SheetBody(
+        title: 'تعديل المتجر',
+        children: [
+          Row(
+            children: [
+              AppAvatar(source: _logo, name: _name.text, radius: 32),
+              const SizedBox(width: 8),
+              Flexible(
+                child: TextButton.icon(
+                  onPressed: _uploading ? null : _pickLogo,
+                  icon: const Icon(Icons.upload_rounded),
+                  label: Text(_uploading ? 'جاري الرفع...' : 'شعار المتجر'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المتجر')),
+          const SizedBox(height: 12),
+          TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'وصف المتجر')),
+          const SectionTitle('أقسام المتجر'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final s in _sections) InputChip(label: RawText(s), onDeleted: () => setState(() => _sections.remove(s))),
+            ],
+          ),
+          TextField(
+            controller: _section,
+            onSubmitted: (_) => _addSection(),
+            decoration: InputDecoration(
+              labelText: 'قسم جديد',
+              hintText: 'مثل: كنب، غرف نوم',
+              suffixIcon: IconButton(tooltip: 'إضافة القسم', onPressed: _addSection, icon: const Icon(Icons.add_circle_rounded)),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            InfoNote(Icons.error_outline_rounded, _error!, color: context.palette.danger),
+          ],
+          const SizedBox(height: 16),
+          BusyButton(onPressed: _uploading ? null : _save, busy: _saving, label: 'حفظ'),
+        ],
+      );
 }
 
 /// يختار السائق سعراً معدّلاً ضمن الحد المسموح حول سعر التطبيق.
@@ -1302,9 +1286,9 @@ Future<int?> pickCounterPrice(BuildContext context, Map<String, dynamic> j) {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('${value.round()} ر.س', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+            Text('${value.round()} ر.س', style: ctx.txTitle.copyWith(fontSize: 28, color: ctx.palette.primary)),
             Text('سعر التطبيق ${base.round()} ر.س • المسموح من ${min.round()} إلى ${max.round()}',
-                textAlign: TextAlign.center, style: TextStyle(color: ctx.palette.muted, fontSize: 12)),
+                textAlign: TextAlign.center, style: ctx.txSub),
             if (max > min)
               Slider(
                 value: value,
@@ -1314,8 +1298,7 @@ Future<int?> pickCounterPrice(BuildContext context, Map<String, dynamic> j) {
                 label: '${value.round()}',
                 onChanged: (v) => setState(() => value = v),
               ),
-            Text('يصل السعر للعميل للموافقة، والدفع كاش عند الاستلام',
-                style: TextStyle(color: ctx.palette.muted, fontSize: 11.5)),
+            Text('يصل السعر للعميل للموافقة، والدفع كاش عند الاستلام', textAlign: TextAlign.center, style: ctx.txSub),
           ],
         ),
         actions: [
@@ -1374,9 +1357,8 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final j = widget.job;
-    final pickup = j['pickup'] is Map ? j['pickup'] as Map : const {};
-    final dropoff = j['dropoff'] is Map ? j['dropoff'] as Map : const {};
     return AlertDialog(
+      scrollable: true,
       icon: Stack(
         alignment: Alignment.center,
         children: [
@@ -1385,7 +1367,7 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
             height: 64,
             child: CircularProgressIndicator(
               value: _left <= 0 || _total <= 0 ? null : (_left / _total).clamp(0.0, 1.0),
-              strokeWidth: 5,
+              strokeWidth: 4,
               color: p.success,
             ),
           ),
@@ -1397,37 +1379,20 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RawText('${j['itemTitle'] ?? 'مشوار'}',
-              textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+          RawText('${j['itemTitle'] ?? 'مشوار'}', textAlign: TextAlign.center, style: context.txCard),
           const SizedBox(height: 8),
           Text('${j['estimatedCost'] ?? ''} ر.س',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: p.success)),
-          Text('الدفع كاش من العميل عند الاستلام',
-              textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
+              textAlign: TextAlign.center, style: context.txTitle.copyWith(fontSize: 28, color: p.success)),
+          Text('الدفع كاش من العميل عند الاستلام', textAlign: TextAlign.center, style: context.txSub),
           const Divider(),
-          Row(children: [
-            Icon(Icons.trip_origin_rounded, color: p.success, size: 18),
-            const SizedBox(width: 6),
-            Expanded(
-              child: RawText(j['pickupLabel']?.toString().isNotEmpty == true
-                  ? '${j['pickupLabel']}'
-                  : '${pickup['district'] ?? pickup['city'] ?? 'الاستلام'}'),
-            ),
-          ]),
+          _JobRoute(j),
           const SizedBox(height: 4),
-          Row(children: [
-            Icon(Icons.location_on_rounded, color: p.danger, size: 18),
-            const SizedBox(width: 6),
-            Expanded(
-              child: RawText(j['dropoffLabel']?.toString().isNotEmpty == true
-                  ? '${j['dropoffLabel']}'
-                  : '${dropoff['district'] ?? dropoff['city'] ?? 'التسليم'}'),
-            ),
-          ]),
-          const SizedBox(height: 6),
           Text(
-            '${j['fromMeKm'] != null ? 'يبعد عنك ${j['fromMeKm']} كم • ' : ''}${j['distanceKm'] != null ? 'المشوار ${j['distanceKm']} كم' : ''}',
-            style: TextStyle(color: p.muted, fontSize: 12),
+            [
+              if (j['fromMeKm'] != null) 'يبعد عنك ${j['fromMeKm']} كم',
+              if (j['distanceKm'] != null) 'المشوار ${j['distanceKm']} كم',
+            ].join(' • '),
+            style: context.txSub,
           ),
         ],
       ),
