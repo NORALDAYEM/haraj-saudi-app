@@ -1,6 +1,7 @@
 import '../core/ui_text.dart';
 
 import '../main.dart';
+import 'rides/parcel_widgets.dart' show IncomingHandoverCard;
 import 'rides/ride_request_page.dart';
 import 'location_gate.dart';
 import 'shared/uia_widgets.dart';
@@ -411,13 +412,30 @@ class PurchaseRequestsPage extends StatelessWidget {
       );
 }
 
-class ShippingRequestsPage extends StatelessWidget {
+class ShippingRequestsPage extends StatefulWidget {
   final HarajState st;
   const ShippingRequestsPage(this.st, {super.key});
 
   @override
+  State<ShippingRequestsPage> createState() => _ShippingRequestsPageState();
+}
+
+class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
+  HarajState get st => widget.st;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await st.fetchIncomingHandovers();
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final items = st.shippingRequests;
+    final incoming = st.incomingHandovers;
     return Scaffold(
       appBar: AppBar(title: const Text('طلبات السيارة')),
       floatingActionButton: FloatingActionButton.extended(
@@ -427,11 +445,11 @@ class ShippingRequestsPage extends StatelessWidget {
       ),
       body: _RequestList(
         st: st,
-        count: items.length,
+        count: incoming.length + items.length,
         bottom: 96,
         emptyIcon: Icons.local_shipping_outlined,
         emptyText: 'لا توجد طلبات بعد.\nاطلب مشواراً أو توصيل طرد أو سيارة لنقل مشترياتك.',
-        itemBuilder: (context, i) => _card(context, items[i]),
+        itemBuilder: (context, i) => i < incoming.length ? IncomingHandoverCard(incoming[i]) : _card(context, items[i - incoming.length]),
       ),
     );
   }

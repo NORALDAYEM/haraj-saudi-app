@@ -13,7 +13,7 @@ const JOB_KINDS = { offer: 'وظيفة شاغرة', seeker: 'باحث عن عم�
 
 function registerJobRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, isVerified, control, mediaLinks, storage } = deps;
-  const { requireUser, optionalUser, notify, requirePerm, audit, spend, ledgerFor, moderatorPermissions, hasPerm, forbidden } = adminApi;
+  const { requireUser, optionalUser, notify, requirePerm, audit, spend, ledgerFor, moderatorPermissions, hasPerm, forbidden, moderatorOf, scopeOf, inScope, countries } = adminApi;
   // optionalUser دالة تعيد المستخدم (أو null) وليست وسيطاً، فنغلّفها.
   const viewerOf = (req, _res, next) => {
     const u = optionalUser(req);
@@ -176,13 +176,15 @@ function registerJobRoutes(app, deps) {
     // مثل الإعلانات: المستخدم يرى وظائف دولته فقط، والمشرف يرى كل الدول.
     const viewerUser = req.viewerId ? (store.users || {})[req.viewerId] : null;
     const isMod = viewerUser && moderatorPermissions && moderatorPermissions(viewerUser).length > 0;
-    const country = viewerUser && !isMod ? String(viewerUser.country || 'SA').toUpperCase() : str(req.query.country, 2).toUpperCase();
+    const asked = str(req.query.country, 2).toUpperCase();
+    const modScope = isMod ? scopeOf(moderatorOf(viewerUser)) : null;
+    const visible = isMod ? (asked ? new Set([asked]) : modScope) : viewerUser || asked ? countries.visible(viewerUser ? viewerUser.country || 'SA' : asked) : null;
     const page = Math.max(0, parseInt(req.query.page, 10) || 0);
     const viewer = req.viewerId;
     const hidden = hiddenFor(store, viewer);
     const kind = req.query.kind === 'seeker' ? 'seeker' : 'offer';
     let list = jobsList().filter((j) => isLive(j) && !hidden.has(j.userId) && kindOf(j) === kind);
-    if (country) list = list.filter((j) => (j.country || 'SA') === country);
+    list = list.filter((j) => (!visible || visible.has(j.country || 'SA')) && (isMod || !countries.blocked(j.country || 'SA')));
     if (cat && control.optionLabel('jobs.categories', cat)) list = list.filter((j) => j.category === cat);
     if (type && control.optionLabel('jobs.types', type)) list = list.filter((j) => j.type === type);
     if (city) list = list.filter((j) => j.city === city || j.region === city);
@@ -574,13 +576,13 @@ function registerJobRoutes(app, deps) {
     const page = Math.max(0, parseInt(req.query.page, 10) || 0);
     const viewerUser = req.viewerId ? (store.users || {})[req.viewerId] : null;
     const isMod = viewerUser && moderatorPermissions && moderatorPermissions(viewerUser).length > 0;
-    const country = viewerUser && !isMod ? String(viewerUser.country || 'SA').toUpperCase() : '';
     const hidden = hiddenFor(store, req.viewerId);
     let list = [];
     for (const [uid, cvs] of Object.entries(store.cvs || {})) {
       const u = (store.users || {})[uid];
       if (!u || u.banned || hidden.has(uid) || uid === req.viewerId) continue;
-      if (country && String(u.country || 'SA').toUpperCase() !== country) continue;
+      if (viewerUser && !isMod && !countries.sees(viewerUser.country || 'SA', u.country || 'SA')) continue;
+      if (isMod && scopeOf(moderatorOf(viewerUser)) && !scopeOf(moderatorOf(viewerUser)).has(u.country || 'SA')) continue;
       const c = (Array.isArray(cvs) ? cvs : []).find((x) => x.public);
       if (c) list.push(c);
     }
@@ -650,6 +652,7 @@ function registerJobRoutes(app, deps) {
     let list = [];
     let total = 0;
     for (const [uid, cvs] of Object.entries(store.cvs || {})) {
+      if (!inScope(req.admin, uid)) continue;
       for (const c of Array.isArray(cvs) ? cvs : []) {
         total += 1;
         if (req.query.public === '1' && !c.public) continue;
@@ -679,12 +682,14 @@ function registerJobRoutes(app, deps) {
   app.get('/api/admin/jobs', requirePerm('jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore'), (req, res) => {
     const status = str(req.query.status, 20);
     const q = str(req.query.q, 60).toLowerCase();
-    let list = jobsList().filter((j) => j.status !== 'deleted');
+    const mine = scopeOf(req.admin);
+    const owned = jobsList().filter((j) => !mine || mine.has(j.country || 'SA'));
+    let list = owned.filter((j) => j.status !== 'deleted');
     if (req.query.kind === 'seeker' || req.query.kind === 'offer') list = list.filter((j) => kindOf(j) === req.query.kind);
     if (status) list = list.filter((j) => (status === 'active' ? isLive(j) : j.status === status));
     if (q) list = list.filter((j) => `${j.title} ${j.company}`.toLowerCase().includes(q));
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    const all = jobsList().filter((j) => j.status !== 'deleted');
+    const all = owned.filter((j) => j.status !== 'deleted');
     res.json({
       ok: true,
       stats: {

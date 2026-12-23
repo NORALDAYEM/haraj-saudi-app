@@ -123,7 +123,7 @@ class ProfileHero extends StatelessWidget {
                 SizedBox(
                   height: coverH,
                   child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+                    borderRadius: BorderRadius.vertical(bottom: Radius.circular(fine('profCoverRound'))),
                     child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -143,7 +143,7 @@ class ProfileHero extends StatelessWidget {
                       if (cosmetics['coverEffect'] != null && kCoverFx.contains(cosmetics['coverEffect']!.effect))
                         CoverFx(key: ValueKey(cosmetics['coverEffect']!.id), item: cosmetics['coverEffect']!),
                       // خط ذهبي رفيع على حافة الغلاف السفلية.
-                      Positioned(
+                      if (fineOn('profCoverLine')) Positioned(
                         left: 0,
                         right: 0,
                         bottom: 0,
@@ -185,7 +185,7 @@ class ProfileHero extends StatelessWidget {
                 children: [
                   // حلقة ذهبية متدرجة ثم فاصل بلون السطح لإبراز الصورة الشخصية.
                   Container(
-                    padding: const EdgeInsets.all(2.6),
+                    padding: EdgeInsets.all(fine('profRing')),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: SweepGradient(colors: [p.gold, p.goldLight, p.primary, p.goldLight, p.gold]),
@@ -223,7 +223,7 @@ class ProfileHero extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (bio.isNotEmpty) RawText(bio, style: context.txBody.copyWith(color: p.muted)),
+              if (bio.isNotEmpty) RawText(bio, style: context.txBody.fine('profBio', context.tint('profBioColor') ?? p.muted)),
               const SizedBox(height: 8),
               _stats(context, p),
             ],
@@ -248,23 +248,23 @@ class ProfileHero extends StatelessWidget {
                   style: cosmetics['nameStyle'],
                   badge: cosmetics['nameBadge'],
                   maxLines: compact ? 1 : 2,
-                  textStyle: context.txCard.copyWith(fontSize: nameSize, fontWeight: FontWeight.w800),
+                  textStyle: context.txCard.copyWith(fontSize: nameSize, fontWeight: FontWeight.w800, color: context.tint('profNameColor')),
                 ),
               ),
               if (gender == 'male' || gender == 'female') ...[
                 const SizedBox(width: 4),
-                GenderMark(gender: gender, size: 16),
+                GenderMark(gender: gender, size: fine('profGender')),
               ],
-              if (flag.isNotEmpty) ...[
+              if (flag.isNotEmpty && fineOn('profFlagShow')) ...[
                 const SizedBox(width: 4),
-                Text(flag, style: const TextStyle(fontSize: 14)),
+                Text(flag, style: TextStyle(fontSize: fine('profFlag'))),
               ],
               if (onEditProfile != null)
                 IconButton(
                   tooltip: 'تعديل الاسم والنبذة',
                   onPressed: onEditProfile,
                   visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.edit_rounded, size: 15, color: p.primary),
+                  icon: Icon(Icons.edit_rounded, size: fine('profPen'), color: p.primary),
                 ),
             ],
           ),
@@ -273,9 +273,9 @@ class ProfileHero extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (tier > 0 || staff) _TierChip(tier: tier, staff: staff, staffTitle: staffTitle),
+              if ((tier > 0 || staff) && fineOn('profTierShow')) FineZoom('profTier', child: _TierChip(tier: tier, staff: staff, staffTitle: staffTitle)),
               if (idChip != null) FittedBox(fit: BoxFit.scaleDown, child: idChip!),
-              if (nameTrailing != null) nameTrailing!,
+              if (nameTrailing != null) FineZoom('profWallet', child: nameTrailing!),
             ],
           ),
         ],
@@ -284,14 +284,15 @@ class ProfileHero extends StatelessWidget {
   /// صف الإحصاءات: خلفية داكنة بإطار ذهبي، وكل رقم يفتح قائمته.
   Widget _stats(BuildContext context, HarajPalette p) => Center(
         child: FractionallySizedBox(
-          widthFactor: (0.94 * statsScale).clamp(0.6, 1.0),
+          widthFactor: (fine('profStatsWidth') * statsScale).clamp(0.4, 1.0),
           child: MediaQuery(
             data: MediaQuery.of(context).copyWith(
                 textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * statsScale.clamp(1.0, 1.2))),
             child: Container(
-              padding: const EdgeInsets.all(6),
+              padding: EdgeInsets.all(fine('profStatsPad')),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
+                color: fineColor('profStatsColor'),
+                gradient: fineColor('profStatsColor') != null ? null : LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
@@ -299,8 +300,8 @@ class ProfileHero extends StatelessWidget {
                     Color.lerp(p.primaryDark, Colors.black, 0.5)!,
                   ],
                 ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: p.gold, width: 1.6),
+                borderRadius: BorderRadius.circular(fine('profStatsRadius')),
+                border: fine('profStatsBorder') == 0 ? null : Border.all(color: fineColor('profStatsBorderColor') ?? p.gold, width: fine('profStatsBorder')),
                 boxShadow: [
                   BoxShadow(color: p.primaryDark.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6)),
                 ],
@@ -337,9 +338,9 @@ class _EditDot extends StatelessWidget {
         tooltip: tooltip,
         onPressed: onTap,
         icon: Container(
-          padding: const EdgeInsets.all(5),
+          padding: EdgeInsets.all(fine('profEditPad')),
           decoration: BoxDecoration(shape: BoxShape.circle, color: color, border: Border.all(color: Colors.white, width: 1.2)),
-          child: const Icon(Icons.edit_rounded, color: Colors.white, size: 12),
+          child: Icon(Icons.edit_rounded, color: Colors.white, size: fine('profEdit')),
         ),
       );
 }
@@ -414,13 +415,15 @@ class _Count extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final radius = BorderRadius.circular(12);
+    final radius = BorderRadius.circular(fine('profCellRadius'));
+    final own = fineColor('profCellColor');
     return Expanded(
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 2),
+        margin: EdgeInsets.symmetric(horizontal: fine('profCellGap')),
         decoration: BoxDecoration(
           borderRadius: radius,
-          gradient: LinearGradient(
+          color: own,
+          gradient: own != null ? null : LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [Color.lerp(p.primary, Colors.white, 0.14)!, p.primaryDark],
@@ -433,22 +436,24 @@ class _Count extends StatelessWidget {
             onTap: onTap,
             borderRadius: radius,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              padding: EdgeInsets.symmetric(vertical: fine('profStatsHeight'), horizontal: 4),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   // الرقم الكبير جداً يصغر ليبقى كاملاً داخل خانته.
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text('$value', style: context.txCard.copyWith(color: Colors.white)),
+                    child: Text('$value', style: context.txCard.fine('profCount', fineColor('profCountColor') ?? Colors.white)),
                   ),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
                       children: [
-                        Icon(icon, size: 14, color: Colors.white70),
-                        const SizedBox(width: 4),
-                        Text(label, style: context.txTiny.copyWith(color: Colors.white)),
+                        if (fineOn('profCountIconShow')) ...[
+                          Icon(icon, size: fine('profCountIcon'), color: fineColor('profLabelColor') ?? Colors.white70),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(label, style: context.txTiny.fine('profLabel', fineColor('profLabelColor') ?? Colors.white)),
                       ],
                     ),
                   ),
@@ -838,6 +843,7 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
           slivers: [
             SliverToBoxAdapter(
               child: ProfileHero(
+                nameSize: fine('visName'),
                 staffTitle: profile?.staffTitle ?? '',
                 flag: (profile?.country ?? '').length == 2 ? Countries.byIso(profile!.country).flag : '',
                 coverHeight: widget.st.profileCoverHeight,
@@ -856,7 +862,7 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
                 staff: pr?.staff ?? false,
                 cosmetics: pr?.cosmetics ?? const {},
                 badges: pr?.badges ?? const [],
-                idChip: pr?.pid == null ? null : IdChip(pid: pr!.pid!, size: 11.5),
+                idChip: pr?.pid == null ? null : IdChip(pid: pr!.pid!, size: fine('visId')),
                 gender: pr?.gender ?? '',
                 onFollowers: pr == null
                     ? null

@@ -88,12 +88,12 @@ class LiveEdit extends ChangeNotifier {
   Map<String, dynamic> uiSections = {};
   admin.AdminSession? session;
 
-  bool get canAppearance => perms.contains('appearance.edit');
+  bool get canAppearance => perms.any(admin.kStudioPermissions.contains);
   bool get canContent => perms.contains('content.edit');
 
   /// يظهر زر التحرير فقط لمن لديه صلاحية المظهر أو المحتوى (والسيرفر يتحقق في كل حفظ).
   static bool eligible(HarajState st) =>
-      st.liveMode && st.canSyncWithServer && (st.hasModPermission('appearance.edit') || st.hasModPermission('content.edit'));
+      st.liveMode && st.canSyncWithServer && (admin.kStudioPermissions.any(st.hasModPermission) || st.hasModPermission('content.edit'));
 
   void disable() {
     if (!enabled) return;

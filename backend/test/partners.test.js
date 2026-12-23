@@ -225,8 +225,12 @@ test('rides: server pricing by km, nearest driver first, counter within limits, 
 
   // القبول ثم التوصيل: الدفع كاش وتُسجّل العمولة مستحقات على السائق.
   assert.equal((await call('POST', '/api/partner/jobs/ride-1/accept', {}, far.token)).status, 200);
-  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'onTheWay' }, far.token);
-  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'delivered' }, far.token);
+  // السائق لا يبدأ ولا ينهي المشوار إلا برمز من الراكب، وبلا صور.
+  track = (await call('GET', '/api/requests/shipping/ride-1/track', undefined, customer.token)).data;
+  assert.equal((await call('POST', '/api/partner/jobs/ride-1/status', { status: 'onTheWay' }, far.token)).data.code, 'WRONG_CODE');
+  assert.equal((await call('POST', '/api/partner/jobs/ride-1/status', { status: 'onTheWay', code: track.pickupCode }, far.token)).status, 200);
+  assert.equal((await call('POST', '/api/partner/jobs/ride-1/status', { status: 'delivered' }, far.token)).data.code, 'WRONG_CODE');
+  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'delivered', code: track.deliveryCode }, far.token);
   const dues = (await call('GET', '/api/partner/dues', undefined, far.token)).data;
   assert.equal(dues.due, Math.round(q.price * 10) / 100);
   const adminDues = (await call('GET', '/api/admin/driver-dues', undefined, owner)).data;

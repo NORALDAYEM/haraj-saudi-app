@@ -1,0 +1,341 @@
+/// الخانات الدقيقة للمظهر: حجم ولون وإظهار كل جزء، تُعدّل من «استوديو التصميم» في الإدارة.
+///
+/// تنبيه: مولّد الخادم (`backend/scripts/build_control_catalog.js`) يقرأ أسطر [FineItem] و[FinePage]
+/// بتعبير نمطي إلى `backend/fine_look.json`، فاترك كل واحدة في سطر وبالصيغة نفسها. القيمة الأساسية
+/// هنا هي شكل التطبيق المعتاد، ولا يُرسل من الخادم إلا ما خالفها.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
+
+/// [type]: ‏n رقم، p نسبة، c لون (فارغ = لون الثيم)، b إظهار، s اختيار من [options] (`معرّف:اسم|...`، وأولها الأساسي).
+class FineItem {
+  final String key;
+  final String type;
+  final String label;
+  final String group;
+  final String section;
+  final String preview;
+  final double def;
+  final double min;
+  final double max;
+  final double step;
+  final bool on;
+  final String options;
+  const FineItem(this.key, this.type, this.label, this.group, this.section, this.preview,
+      {this.def = 0, this.min = 0, this.max = 0, this.step = 1, this.on = true, this.options = ''});
+}
+
+/// شاشة يضبط لها حجم الكتابة والرموز ولون الخلفية والبطاقات (المفاتيح: `pg_المعرّف_text` وأخواتها).
+class FinePage {
+  final String id;
+  final String label;
+  final String preview;
+  const FinePage(this.id, this.label, this.preview);
+}
+
+const List<FineItem> fineItems = [
+  FineItem('btnFx', 's', 'شكل بروز الأزرار', 'buttons', 'الشكل والبروز', 'buttons', options: 'flat:مسطح|raised:بارز ثلاثي الأبعاد يدخل للداخل|glossy:زجاجي لامع|soft:منتفخ ناعم|sunken:محفور للداخل|gradient:متدرج|glow:متوهج'),
+  FineItem('btnDepth', 'n', 'سماكة البروز', 'buttons', 'الشكل والبروز', 'buttons', def: 5, min: 1, max: 16, step: 0.5),
+  FineItem('btnSink', 'p', 'مقدار الدخول عند الضغط', 'buttons', 'الشكل والبروز', 'buttons', def: 1, min: 0, max: 1, step: 0.01),
+  FineItem('btnSpeed', 'n', 'مدة حركة الضغط (جزء من ألف من الثانية)', 'buttons', 'الشكل والبروز', 'buttons', def: 90, min: 0, max: 500, step: 10),
+  FineItem('btnShine', 'p', 'قوة اللمعة', 'buttons', 'الشكل والبروز', 'buttons', def: 0.22, min: 0, max: 0.8, step: 0.01),
+  FineItem('btnEdge', 'p', 'غمق الحافة والظل الداخلي', 'buttons', 'الشكل والبروز', 'buttons', def: 0.35, min: 0, max: 0.9, step: 0.01),
+  FineItem('btnGlow', 'n', 'قوة الظل أو التوهج خلف الزر', 'buttons', 'الشكل والبروز', 'buttons', def: 10, min: 0, max: 40, step: 1),
+  FineItem('btnGlowColor', 'c', 'لون التوهج', 'buttons', 'الشكل والبروز', 'buttons'),
+  FineItem('btnOutline', 'b', 'تطبيق البروز على الأزرار المحددة بإطار', 'buttons', 'الشكل والبروز', 'buttons'),
+  FineItem('btnHeader', 'b', 'تطبيق البروز على زري الخريطة والتصفية', 'buttons', 'الشكل والبروز', 'buttons'),
+  FineItem('btnHaptic', 'b', 'اهتزاز خفيف عند الضغط', 'buttons', 'الشكل والبروز', 'buttons', on: false),
+  FineItem('btnFace', 'c', 'لون الزر', 'buttons', 'اللون والإطار', 'buttons'),
+  FineItem('btnInk', 'c', 'لون نص الزر', 'buttons', 'اللون والإطار', 'buttons'),
+  FineItem('btnPadX', 'n', 'المسافة يمين النص ويساره', 'buttons', 'اللون والإطار', 'buttons', def: 20, min: 4, max: 48, step: 1),
+  FineItem('btnBorderWidth', 'n', 'سماكة الإطار', 'buttons', 'اللون والإطار', 'buttons', def: 0, min: 0, max: 5, step: 0.1),
+  FineItem('btnBorder', 'c', 'لون الإطار', 'buttons', 'اللون والإطار', 'buttons'),
+  FineItem('navReturn', 'n', 'عودة الشريط السفلي بعد رفع الإصبع (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 30, step: 0.5),
+  FineItem('navStay', 'n', 'مدة بقائه ظاهراً قبل أن يختفي ثانية (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 60, step: 0.5),
+  FineItem('homeLogoShow', 'b', 'إظهار الشعار', 'home', 'مستطيل البحث: الشعار والاسم', 'home'),
+  FineItem('homeLogo', 'n', 'حجم الشعار', 'home', 'مستطيل البحث: الشعار والاسم', 'home', def: 30, min: 16, max: 72, step: 1),
+  FineItem('homeTitleShow', 'b', 'إظهار اسم التطبيق', 'home', 'مستطيل البحث: الشعار والاسم', 'home'),
+  FineItem('homeTitle', 'n', 'حجم اسم التطبيق', 'home', 'مستطيل البحث: الشعار والاسم', 'home', def: 21, min: 12, max: 40, step: 0.5),
+  FineItem('homeTitleColor', 'c', 'لون اسم التطبيق', 'home', 'مستطيل البحث: الشعار والاسم', 'home'),
+  FineItem('homeSubShow', 'b', 'إظهار السطر تحت الاسم', 'home', 'مستطيل البحث: الشعار والاسم', 'home'),
+  FineItem('homeSub', 'n', 'حجم السطر تحت الاسم', 'home', 'مستطيل البحث: الشعار والاسم', 'home', def: 12, min: 8, max: 22, step: 0.5),
+  FineItem('homeSubColor', 'c', 'لون السطر تحت الاسم', 'home', 'مستطيل البحث: الشعار والاسم', 'home'),
+  FineItem('homeBoxSide', 'n', 'المسافة الداخلية يميناً ويساراً', 'home', 'مستطيل البحث: الشعار والاسم', 'home', def: 16, min: 0, max: 32, step: 1),
+  FineItem('homeBoxGap', 'n', 'المسافة فوق خانة البحث', 'home', 'مستطيل البحث: الشعار والاسم', 'home', def: 14, min: 0, max: 32, step: 1),
+  FineItem('homeBoxShadow', 'n', 'قوة ظل المستطيل', 'home', 'مستطيل البحث: الشعار والاسم', 'home', def: 18, min: 0, max: 40, step: 1),
+  FineItem('homeFieldShow', 'b', 'إظهار خانة البحث', 'home', 'مستطيل البحث: خانة البحث', 'home'),
+  FineItem('homeFieldHeight', 'n', 'ارتفاع خانة البحث (المسافة الداخلية)', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 12, min: 2, max: 26, step: 1),
+  FineItem('homeFieldRadius', 'n', 'استدارة خانة البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 16, min: 0, max: 40, step: 1),
+  FineItem('homeFieldText', 'p', 'حجم الكتابة داخل البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('homeFieldIcon', 'n', 'حجم رمز البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 24, min: 12, max: 40, step: 1),
+  FineItem('homeFieldColor', 'c', 'لون خانة البحث', 'home', 'مستطيل البحث: خانة البحث', 'home'),
+  FineItem('homeFieldInk', 'c', 'لون الكتابة داخل البحث', 'home', 'مستطيل البحث: خانة البحث', 'home'),
+  FineItem('homeFieldIconColor', 'c', 'لون رمز البحث', 'home', 'مستطيل البحث: خانة البحث', 'home'),
+  FineItem('homeMapShow', 'b', 'إظهار زر الخريطة', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home'),
+  FineItem('homeFilterShow', 'b', 'إظهار زر التصفية', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home'),
+  FineItem('homeBtnIcon', 'n', 'حجم رمز الزر', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home', def: 24, min: 12, max: 40, step: 1),
+  FineItem('homeBtnPad', 'n', 'حجم الزر (المسافة الداخلية)', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home', def: 13, min: 2, max: 24, step: 1),
+  FineItem('homeBtnRadius', 'n', 'استدارة الزر', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home', def: 16, min: 0, max: 40, step: 1),
+  FineItem('homeBtnGap', 'n', 'المسافة بين الأزرار', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home', def: 8, min: 0, max: 24, step: 1),
+  FineItem('homeBtnColor', 'c', 'لون الزر', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home'),
+  FineItem('homeBtnIconColor', 'c', 'لون رمز الزر', 'home', 'مستطيل البحث: زرا الخريطة والتصفية', 'home'),
+  FineItem('pillAvatar', 'n', 'حجم الصورة الشخصية (نصف القطر)', 'home', 'الشريط العلوي', 'topBar', def: 21, min: 14, max: 40, step: 1),
+  FineItem('pillHelloShow', 'b', 'إظهار «أهلاً بك»', 'home', 'الشريط العلوي', 'topBar'),
+  FineItem('pillHello', 'n', 'حجم «أهلاً بك»', 'home', 'الشريط العلوي', 'topBar', def: 11, min: 8, max: 18, step: 0.5),
+  FineItem('pillHelloColor', 'c', 'لون «أهلاً بك»', 'home', 'الشريط العلوي', 'topBar'),
+  FineItem('pillName', 'n', 'حجم اسم المستخدم', 'home', 'الشريط العلوي', 'topBar', def: 15, min: 10, max: 26, step: 0.5),
+  FineItem('pillNameColor', 'c', 'لون اسم المستخدم', 'home', 'الشريط العلوي', 'topBar'),
+  FineItem('pillFlagShow', 'b', 'إظهار علم الدولة', 'home', 'الشريط العلوي', 'topBar'),
+  FineItem('pillFlag', 'n', 'حجم علم الدولة', 'home', 'الشريط العلوي', 'topBar', def: 12, min: 8, max: 24, step: 1),
+  FineItem('pillBell', 'n', 'حجم الجرس', 'home', 'الشريط العلوي', 'topBar', def: 24, min: 14, max: 40, step: 1),
+  FineItem('pillBellColor', 'c', 'لون الجرس', 'home', 'الشريط العلوي', 'topBar'),
+  FineItem('pillCoinsShow', 'b', 'إظهار رصيد العملات', 'home', 'الشريط العلوي', 'topBar'),
+  FineItem('pillCoins', 'n', 'حجم رقم الرصيد', 'home', 'الشريط العلوي', 'topBar', def: 13.5, min: 9, max: 24, step: 0.5),
+  FineItem('pillCoin', 'n', 'حجم العملة', 'home', 'الشريط العلوي', 'topBar', def: 24, min: 12, max: 40, step: 1),
+  FineItem('profName', 'n', 'حجم الاسم في «حسابي»', 'profile', 'الاسم والمعرّف', 'profileHeader', def: 16.5, min: 10, max: 34, step: 0.5),
+  FineItem('visName', 'n', 'حجم الاسم في ملف الآخرين', 'profile', 'الاسم والمعرّف', 'profileHeader', def: 19, min: 10, max: 34, step: 0.5),
+  FineItem('profNameColor', 'c', 'لون الاسم', 'profile', 'الاسم والمعرّف', 'profileHeader'),
+  FineItem('profId', 'n', 'حجم المعرّف (ID) في «حسابي»', 'profile', 'الاسم والمعرّف', 'profileHeader', def: 14.2, min: 8, max: 28, step: 0.1),
+  FineItem('visId', 'n', 'حجم المعرّف (ID) في ملف الآخرين', 'profile', 'الاسم والمعرّف', 'profileHeader', def: 11.5, min: 8, max: 28, step: 0.1),
+  FineItem('profTierShow', 'b', 'إظهار شارة المستوى والإشراف', 'profile', 'الاسم والمعرّف', 'profileHeader'),
+  FineItem('profTier', 'p', 'حجم شارة المستوى', 'profile', 'الاسم والمعرّف', 'profileHeader', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('profWallet', 'p', 'حجم المحفظة', 'profile', 'الاسم والمعرّف', 'profileHeader', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('profBio', 'p', 'حجم النبذة', 'profile', 'الاسم والمعرّف', 'profileHeader', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('profBioColor', 'c', 'لون النبذة', 'profile', 'الاسم والمعرّف', 'profileHeader'),
+  FineItem('profGender', 'n', 'حجم رمز الجنس', 'profile', 'الرموز الصغيرة', 'profileHeader', def: 16, min: 8, max: 32, step: 1),
+  FineItem('profFlagShow', 'b', 'إظهار علم الدولة بجانب الاسم', 'profile', 'الرموز الصغيرة', 'profileHeader'),
+  FineItem('profFlag', 'n', 'حجم علم الدولة', 'profile', 'الرموز الصغيرة', 'profileHeader', def: 14, min: 8, max: 32, step: 1),
+  FineItem('profPen', 'n', 'حجم قلم تعديل الاسم', 'profile', 'الرموز الصغيرة', 'profileHeader', def: 15, min: 8, max: 32, step: 1),
+  FineItem('profEdit', 'n', 'حجم قلم الصورة والغلاف', 'profile', 'الرموز الصغيرة', 'profileHeader', def: 12, min: 8, max: 28, step: 1),
+  FineItem('profEditPad', 'n', 'حجم دائرة القلم (المسافة الداخلية)', 'profile', 'الرموز الصغيرة', 'profileHeader', def: 5, min: 2, max: 16, step: 1),
+  FineItem('profMenu', 'n', 'حجم النقاط الثلاث', 'profile', 'الرموز الصغيرة', 'profileHeader', def: 19, min: 12, max: 34, step: 1),
+  FineItem('profStatsWidth', 'p', 'عرض المستطيل', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 0.94, min: 0.4, max: 1, step: 0.01),
+  FineItem('profStatsHeight', 'n', 'ارتفاع الخانات (المسافة الداخلية)', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 8, min: 0, max: 34, step: 1),
+  FineItem('profStatsPad', 'n', 'المسافة بين الإطار والخانات', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 6, min: 0, max: 20, step: 1),
+  FineItem('profStatsRadius', 'n', 'استدارة المستطيل', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 16, min: 0, max: 40, step: 1),
+  FineItem('profStatsBorder', 'n', 'سماكة الإطار', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 1.6, min: 0, max: 6, step: 0.1),
+  FineItem('profStatsBorderColor', 'c', 'لون الإطار', 'profile', 'مستطيل المتابعين', 'profileHeader'),
+  FineItem('profStatsColor', 'c', 'لون المستطيل', 'profile', 'مستطيل المتابعين', 'profileHeader'),
+  FineItem('profCellRadius', 'n', 'استدارة الخانات', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 12, min: 0, max: 30, step: 1),
+  FineItem('profCellGap', 'n', 'المسافة بين الخانات', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 2, min: 0, max: 12, step: 1),
+  FineItem('profCellColor', 'c', 'لون الخانات', 'profile', 'مستطيل المتابعين', 'profileHeader'),
+  FineItem('profCount', 'p', 'حجم الأرقام', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('profCountColor', 'c', 'لون الأرقام', 'profile', 'مستطيل المتابعين', 'profileHeader'),
+  FineItem('profLabel', 'p', 'حجم الأسماء تحت الأرقام', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('profLabelColor', 'c', 'لون الأسماء تحت الأرقام', 'profile', 'مستطيل المتابعين', 'profileHeader'),
+  FineItem('profCountIconShow', 'b', 'إظهار الرموز بجانب الأسماء', 'profile', 'مستطيل المتابعين', 'profileHeader'),
+  FineItem('profCountIcon', 'n', 'حجم الرموز', 'profile', 'مستطيل المتابعين', 'profileHeader', def: 14, min: 8, max: 30, step: 1),
+  FineItem('profCoverRound', 'n', 'استدارة أسفل الغلاف', 'profile', 'الغلاف', 'profileHeader', def: 28, min: 0, max: 60, step: 1),
+  FineItem('profCoverLine', 'b', 'الخط الذهبي أسفل الغلاف', 'profile', 'الغلاف', 'profileHeader'),
+  FineItem('profRing', 'n', 'سماكة الحلقة حول الصورة', 'profile', 'الغلاف', 'profileHeader', def: 2.6, min: 0, max: 8, step: 0.1),
+  FineItem('tileRadius', 'n', 'استدارة المربع', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles', def: 20, min: 0, max: 50, step: 1),
+  FineItem('tilePad', 'n', 'المسافة داخل المربع', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles', def: 8, min: 2, max: 24, step: 1),
+  FineItem('tileGap', 'n', 'المسافة بين المربعات', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles', def: 8, min: 0, max: 24, step: 1),
+  FineItem('tileIcon', 'n', 'حجم الرمز', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles', def: 20, min: 12, max: 48, step: 1),
+  FineItem('tileIconPad', 'n', 'المسافة حول الرمز', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles', def: 8, min: 0, max: 20, step: 1),
+  FineItem('tileTitle', 'p', 'حجم الاسم', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('tileCount', 'p', 'حجم العدد', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('tileColor', 'c', 'لون المربع', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles'),
+  FineItem('tileInk', 'c', 'لون الاسم والعدد', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles'),
+  FineItem('tileIconColor', 'c', 'لون الرمز', 'profile', 'مربعات الخيارات بالتفصيل', 'profileTiles'),
+  FineItem('rowBox', 'n', 'حجم مربع الرمز', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles', def: 36, min: 20, max: 64, step: 1),
+  FineItem('rowIcon', 'n', 'حجم الرمز', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles', def: 20, min: 12, max: 48, step: 1),
+  FineItem('rowRadius', 'n', 'استدارة مربع الرمز', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles', def: 10, min: 0, max: 32, step: 1),
+  FineItem('rowPad', 'n', 'ارتفاع الصف (المسافة الداخلية)', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles', def: 12, min: 2, max: 30, step: 1),
+  FineItem('rowTitle', 'p', 'حجم العنوان', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('rowSub', 'p', 'حجم الشرح تحته', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('rowTitleColor', 'c', 'لون العنوان', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles'),
+  FineItem('rowSubColor', 'c', 'لون الشرح', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles'),
+  FineItem('rowIconColor', 'c', 'لون الرمز', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles'),
+  FineItem('rowArrow', 'b', 'إظهار السهم', 'profile', 'قوائم الخيارات (صفوف)', 'profileTiles'),
+  FineItem('chatPhoto', 'n', 'حجم الصورة', 'chats', 'قائمة المحادثات', 'chats', def: 56, min: 32, max: 96, step: 1),
+  FineItem('chatPhotoRadius', 'n', 'استدارة صورة الإعلان', 'chats', 'قائمة المحادثات', 'chats', def: 16, min: 0, max: 48, step: 1),
+  FineItem('chatRowPad', 'n', 'ارتفاع الصف (المسافة الداخلية)', 'chats', 'قائمة المحادثات', 'chats', def: 12, min: 2, max: 28, step: 1),
+  FineItem('chatName', 'p', 'حجم الاسم', 'chats', 'قائمة المحادثات', 'chats', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('chatNameColor', 'c', 'لون الاسم', 'chats', 'قائمة المحادثات', 'chats'),
+  FineItem('chatLast', 'p', 'حجم آخر رسالة', 'chats', 'قائمة المحادثات', 'chats', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('chatTime', 'p', 'حجم الوقت', 'chats', 'قائمة المحادثات', 'chats', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('chatSubShow', 'b', 'إظهار اسم الإعلان', 'chats', 'قائمة المحادثات', 'chats'),
+  FineItem('chatRoleShow', 'b', 'إظهار الرمز على الصورة', 'chats', 'قائمة المحادثات', 'chats'),
+  FineItem('chatUnread', 'c', 'لون عدد غير المقروء', 'chats', 'قائمة المحادثات', 'chats'),
+  FineItem('chatDivider', 'b', 'خط فاصل بين المحادثات', 'chats', 'قائمة المحادثات', 'chats'),
+  FineItem('bubbleMine', 'c', 'لون رسائلي', 'chats', 'فقاعات الرسائل', 'thread'),
+  FineItem('bubbleMineInk', 'c', 'لون الكتابة في رسائلي', 'chats', 'فقاعات الرسائل', 'thread'),
+  FineItem('bubbleOther', 'c', 'لون رسائل الطرف الآخر', 'chats', 'فقاعات الرسائل', 'thread'),
+  FineItem('bubbleOtherInk', 'c', 'لون الكتابة في رسائله', 'chats', 'فقاعات الرسائل', 'thread'),
+  FineItem('bubbleText', 'p', 'حجم الكتابة', 'chats', 'فقاعات الرسائل', 'thread', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('bubbleEmoji', 'n', 'حجم الوجه التعبيري المرسل وحده', 'chats', 'فقاعات الرسائل', 'thread', def: 38, min: 16, max: 72, step: 1),
+  FineItem('bubbleRadius', 'n', 'استدارة الفقاعة', 'chats', 'فقاعات الرسائل', 'thread', def: 16, min: 0, max: 34, step: 1),
+  FineItem('bubbleWidth', 'p', 'أقصى عرض للفقاعة', 'chats', 'فقاعات الرسائل', 'thread', def: 0.78, min: 0.5, max: 0.96, step: 0.01),
+  FineItem('bubblePad', 'n', 'المسافة داخل الفقاعة', 'chats', 'فقاعات الرسائل', 'thread', def: 12, min: 4, max: 26, step: 1),
+  FineItem('bubbleGap', 'n', 'المسافة بين الرسائل', 'chats', 'فقاعات الرسائل', 'thread', def: 4, min: 0, max: 16, step: 1),
+  FineItem('bubbleTime', 'p', 'حجم الوقت', 'chats', 'فقاعات الرسائل', 'thread', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('bubbleTick', 'n', 'حجم علامة القراءة', 'chats', 'فقاعات الرسائل', 'thread', def: 15, min: 8, max: 28, step: 1),
+  FineItem('bubbleSeen', 'c', 'لون علامة «قُرئت»', 'chats', 'فقاعات الرسائل', 'thread'),
+  FineItem('chatIcon', 'n', 'حجم رموز الأزرار', 'chats', 'خانة الكتابة والوجوه', 'thread', def: 24, min: 14, max: 40, step: 1),
+  FineItem('emojiSize', 'n', 'حجم الوجوه في اللوحة', 'chats', 'خانة الكتابة والوجوه', 'thread', def: 28, min: 18, max: 48, step: 1),
+  FineItem('emojiHeight', 'n', 'ارتفاع لوحة الوجوه', 'chats', 'خانة الكتابة والوجوه', 'thread', def: 230, min: 120, max: 400, step: 5),
+  FineItem('bellOpacity', 'p', 'كثافة الخلفية (الأقل أشف)', 'bell', 'النافذة', 'bell', def: 0.82, min: 0.3, max: 1, step: 0.01),
+  FineItem('bellBlur', 'n', 'ضبابية ما خلفها', 'bell', 'النافذة', 'bell', def: 18, min: 0, max: 40, step: 1),
+  FineItem('bellDim', 'p', 'تعتيم الشاشة خلفها', 'bell', 'النافذة', 'bell', def: 0.22, min: 0, max: 0.8, step: 0.01),
+  FineItem('bellWidth', 'p', 'عرض النافذة', 'bell', 'النافذة', 'bell', def: 0.94, min: 0.6, max: 1, step: 0.01),
+  FineItem('bellHeight', 'p', 'أقصى ارتفاع من الشاشة', 'bell', 'النافذة', 'bell', def: 0.62, min: 0.25, max: 0.9, step: 0.01),
+  FineItem('bellRadius', 'n', 'استدارة الحواف', 'bell', 'النافذة', 'bell', def: 24, min: 0, max: 44, step: 1),
+  FineItem('bellColor', 'c', 'لون النافذة', 'bell', 'النافذة', 'bell'),
+  FineItem('bellBorder', 'c', 'لون الإطار', 'bell', 'النافذة', 'bell'),
+  FineItem('bellBorderWidth', 'n', 'سماكة الإطار', 'bell', 'النافذة', 'bell', def: 1.2, min: 0, max: 5, step: 0.1),
+  FineItem('bellRows', 'n', 'عدد الإشعارات المعروضة', 'bell', 'الإشعارات داخلها', 'bell', def: 12, min: 3, max: 50, step: 1),
+  FineItem('bellRowPad', 'n', 'ارتفاع الإشعار (المسافة الداخلية)', 'bell', 'الإشعارات داخلها', 'bell', def: 10, min: 2, max: 26, step: 1),
+  FineItem('bellIcon', 'n', 'حجم الرمز', 'bell', 'الإشعارات داخلها', 'bell', def: 20, min: 12, max: 40, step: 1),
+  FineItem('bellTitle', 'p', 'حجم العنوان', 'bell', 'الإشعارات داخلها', 'bell', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('bellBody', 'p', 'حجم النص', 'bell', 'الإشعارات داخلها', 'bell', def: 1, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('bellLines', 'n', 'أقصى أسطر النص', 'bell', 'الإشعارات داخلها', 'bell', def: 2, min: 1, max: 6, step: 1),
+  FineItem('bellTimeShow', 'b', 'إظهار الوقت', 'bell', 'الإشعارات داخلها', 'bell'),
+  FineItem('bellDotShow', 'b', 'نقطة على الجديد', 'bell', 'الإشعارات داخلها', 'bell'),
+  FineItem('bellDivider', 'b', 'خط فاصل بين الإشعارات', 'bell', 'الإشعارات داخلها', 'bell'),
+  FineItem('detTitle', 'n', 'حجم عنوان الإعلان', 'details', 'العنوان والسعر', 'details', def: 21, min: 12, max: 36, step: 0.5),
+  FineItem('detTitleColor', 'c', 'لون عنوان الإعلان', 'details', 'العنوان والسعر', 'details'),
+  FineItem('detPad', 'n', 'الهامش الجانبي للصفحة', 'details', 'العنوان والسعر', 'details', def: 16, min: 4, max: 32, step: 1),
+  FineItem('detGap', 'n', 'المسافة بين الأقسام', 'details', 'العنوان والسعر', 'details', def: 14, min: 4, max: 36, step: 1),
+];
+
+const List<FinePage> finePages = [
+  FinePage('home', 'الرئيسية', 'home'),
+  FinePage('auctions', 'المزادات', 'auctions'),
+  FinePage('add', 'إضافة إعلان', 'add'),
+  FinePage('details', 'صفحة الإعلان', 'details'),
+  FinePage('chats', 'الرسائل', 'chats'),
+  FinePage('thread', 'داخل المحادثة', 'thread'),
+  FinePage('notices', 'الإشعارات', 'notices'),
+  FinePage('profile', 'حسابي', 'profile'),
+  FinePage('person', 'ملف مستخدم آخر', 'app'),
+  FinePage('jobs', 'الوظائف', 'jobs'),
+  FinePage('rides', 'طلب المشاوير', 'app'),
+  FinePage('requests', 'الطلبات', 'requests'),
+  FinePage('business', 'حساب الأعمال', 'app'),
+  FinePage('store', 'متجر الزينة والعملات', 'app'),
+  FinePage('support', 'الدعم الفني', 'support'),
+  FinePage('settings', 'بقية الصفحات', 'app'),
+];
+
+final Map<String, FineItem> _byKey = {for (final i in fineItems) i.key: i};
+
+/// ما غيّرته الإدارة فقط: المفتاح ← رقم أو لون أو إظهار.
+class FineLook {
+  static Map<String, Object> current = const {};
+
+  static Map<String, Object> parse(Object? raw) => {
+        if (raw is Map)
+          for (final e in raw.entries)
+            if (e.value is num)
+              '${e.key}': (e.value as num).toDouble()
+            else if (e.value is bool)
+              '${e.key}': e.value as bool
+            else if (_color(e.value) case final Color c)
+              '${e.key}': c
+            else if (e.value is String)
+              '${e.key}': e.value as String,
+      };
+
+  static Color? _color(Object? v) {
+    if (v is! String || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v)) return null;
+    return Color(0xFF000000 | int.parse(v.substring(1), radix: 16));
+  }
+}
+
+/// رقم أو نسبة، داخل حدود الخانة دائماً.
+double fine(String key) {
+  final item = _byKey[key]!;
+  final v = FineLook.current[key];
+  return v is double ? v.clamp(item.min, item.max) : item.def;
+}
+
+/// اللون المختار، أو null ليبقى لون الثيم.
+Color? fineColor(String key) {
+  assert(_byKey[key]?.type == 'c', key);
+  final v = FineLook.current[key];
+  return v is Color ? v : null;
+}
+
+/// الاختيار الحالي؛ والأول هو الأساسي.
+String fineText(String key) {
+  final item = _byKey[key]!;
+  final v = FineLook.current[key];
+  return v is String && '|${item.options}'.contains('|$v:') ? v : item.options.split(':').first;
+}
+
+extension FineTint on BuildContext {
+  /// لون فوق أرضية الثيم: في الوضع الفاتح فقط، حتى لا تفسد القراءة في الداكن.
+  Color? tint(String key) => Theme.of(this).brightness == Brightness.dark ? null : fineColor(key);
+}
+
+bool fineOn(String key) {
+  final item = _byKey[key]!;
+  final v = FineLook.current[key];
+  return v is bool ? v : item.on;
+}
+
+extension FineStyle on TextStyle {
+  /// الأسلوب نفسه مكبّراً بنسبة الخانة [size]، وباللون [color] إن وُجد.
+  TextStyle fine(String size, [Color? color]) => copyWith(fontSize: (fontSize ?? 14) * fineValue(size), color: color);
+}
+
+double fineValue(String key) => fine(key);
+
+/// يكبّر كتابة جزء صغير ورموزه معاً بنسبة الخانة [size].
+class FineZoom extends StatelessWidget {
+  final String size;
+  final Widget child;
+  const FineZoom(this.size, {super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * fine(size))),
+        child: _PageIcons(scale: PageLook.iconScale(context) * fine(size), child: child),
+      );
+}
+
+/// يضبط شاشة كاملة: حجم كتابتها ورموزها، ولون خلفيتها وبطاقاتها (الألوان في الوضع الفاتح).
+class PageLook extends StatelessWidget {
+  final String id;
+  final Widget child;
+  const PageLook({super.key, required this.id, required this.child});
+
+  static double iconScale(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_PageIcons>()?.scale ?? 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = FineLook.current;
+    double scale(String k) => switch (v['pg_${id}_$k']) { final double d => d.clamp(0.7, 1.6), _ => 1 };
+    Color? tint(String k) => switch (v['pg_${id}_$k']) { final Color c => c, _ => null };
+    final text = scale('text');
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
+    final bg = light ? tint('bg') : null;
+    final card = light ? tint('card') : null;
+    // الشجرة ثابتة مهما تغيرت القيم، فلا يضيع ما كُتب في الشاشة عند وصول تعديل من الإدارة.
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: text == 1 ? null : TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * text)),
+      child: Theme(
+        data: bg == null && card == null
+            ? theme
+            : theme.copyWith(
+                scaffoldBackgroundColor: bg,
+                cardTheme: card == null ? null : theme.cardTheme.copyWith(color: card),
+                extensions: [...theme.extensions.values.where((e) => e is! HarajPalette), context.palette.copyWith(surface: bg, card: card)],
+              ),
+        child: _PageIcons(scale: scale('icons'), child: child),
+      ),
+    );
+  }
+}
+
+class _PageIcons extends InheritedWidget {
+  final double scale;
+  const _PageIcons({required this.scale, required super.child});
+
+  @override
+  bool updateShouldNotify(_PageIcons old) => old.scale != scale;
+}

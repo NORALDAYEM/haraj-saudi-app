@@ -284,7 +284,7 @@ function registerAdminV3Routes(app, deps) {
 
   const host = (req) => `https://${req.get('host')}`;
   const mediaUrl = (req, id) => `${host(req)}/api/media/${id}`;
-  const PICKER_PERMS = ['users.photos', 'sounds.tones', 'tiles.edit', 'adminApp.identity', 'storage.view', 'storage.manage', 'storage.delete', 'categories.edit', 'appearance.edit', 'content.edit', 'popups.manage', 'sounds.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
+  const PICKER_PERMS = ['users.photos', 'sounds.tones', 'tiles.edit', 'adminApp.identity', 'storage.view', 'storage.manage', 'storage.delete', 'categories.edit', ...require('./appearance_schema').STUDIO_PERMS, 'countries.design', 'content.edit', 'popups.manage', 'sounds.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
 
   /** أماكن استخدام الملف (المظهر، المحتوى، الإشعارات المنبثقة، الخلفيات...). */
   function usageOf(id) {

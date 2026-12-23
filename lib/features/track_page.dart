@@ -386,7 +386,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
 
   List<Widget> _sheet(HarajPalette p, Map<String, dynamic> d, String status, bool isRide) {
     final offers = (d['offers'] as List? ?? const []).whereType<Map>().toList();
-    final hasCodes = (d['pickupCode'] ?? '').toString().isNotEmpty || (d['deliveryCode'] ?? '').toString().isNotEmpty;
+    final hasCodes = (d['pickupCode'] ?? '').toString().isNotEmpty || (d['deliveryCode'] ?? '').toString().isNotEmpty || d['pickupWith'] != null;
     final parcel = d['parcel'] is Map ? Map<String, dynamic>.from(d['parcel'] as Map) : null;
     final pickupPhotos = [for (final x in (d['pickupPhotos'] as List? ?? const [])) x.toString()];
     final deliveryPhotos = [for (final x in (d['deliveryPhotos'] as List? ?? const [])) x.toString()];
@@ -397,6 +397,21 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
         _steps(p, status, isRide),
         const SizedBox(height: 16),
         _driverCard(p, d, status),
+      ],
+      // الرمز أول ما يحتاجه العميل عند وصول الكابتن.
+      if (hasCodes && status != 'cancelled' && !(isRide && status == 'delivered')) ...[
+        const SizedBox(height: 12),
+        HandoverCodesCard(
+          pickupCode: d['pickupCode']?.toString() ?? '',
+          deliveryCode: d['deliveryCode']?.toString() ?? '',
+          recipientName: parcel?['recipientName']?.toString() ?? '',
+          recipientPhone: parcel?['recipientPhone']?.toString() ?? '',
+          status: status,
+          ride: isRide,
+          pickupElsewhere: d['pickupWith'] == 'other',
+          deliveryElsewhere: d['deliveryWith'] == 'other',
+          onRemind: () => widget.st.api.post('/api/requests/shipping/${Uri.encodeComponent(widget.requestId)}/remind-code', {}),
+        ),
       ],
       if (status == 'cancelled') InfoNote(Icons.cancel_rounded, 'أُلغي هذا الطلب', color: p.danger),
       const SizedBox(height: 12),
@@ -420,16 +435,6 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           ],
         ),
       ),
-      if (hasCodes && status != 'cancelled') ...[
-        const SizedBox(height: 12),
-        HandoverCodesCard(
-          pickupCode: d['pickupCode']?.toString() ?? '',
-          deliveryCode: d['deliveryCode']?.toString() ?? '',
-          recipientName: parcel?['recipientName']?.toString() ?? '',
-          recipientPhone: parcel?['recipientPhone']?.toString() ?? '',
-          status: status,
-        ),
-      ],
       if (pickupPhotos.isNotEmpty || deliveryPhotos.isNotEmpty) ...[
         const SizedBox(height: 12),
         NetPhotosRow(title: 'صور الكابتن عند الاستلام', urls: pickupPhotos),

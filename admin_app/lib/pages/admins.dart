@@ -305,7 +305,7 @@ class _AdminEditorState extends State<_AdminEditor> {
                 allowed: grantablePermissions(widget.session),
                 onChanged: () => setState(() {}),
               ),
-            if (_roleId.isNotEmpty || _role != 'owner') AccessLimitsFields(value: _limits, onChanged: () => setState(() {})),
+            if (_roleId.isNotEmpty || _role != 'owner') AccessLimitsFields(session: widget.session, value: _limits, onChanged: () => setState(() {})),
             if (!_isNew && !_isSelf)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

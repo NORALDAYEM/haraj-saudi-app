@@ -18,7 +18,7 @@ const MODE_LABELS = {
 
 function registerCommentRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, isVerified, badges, control } = deps;
-  const { requireUser, optionalUser, notify, requirePerm, audit, hasPerm, forbidden } = adminApi;
+  const { requireUser, optionalUser, notify, requirePerm, audit, hasPerm, forbidden, scopeOf } = adminApi;
   store.comments = store.comments && typeof store.comments === 'object' ? store.comments : {};
 
   const rid = () => 'K' + crypto.randomBytes(8).toString('hex');
@@ -323,7 +323,12 @@ function registerCommentRoutes(app, deps) {
   app.get('/api/admin/comments', requirePerm('comments.moderate', 'comments.restore', 'comments.delete'), (req, res) => {
     const filter = str(req.query.filter, 16);
     const q = str(req.query.q, 80).toLowerCase();
-    let list = all().filter((c) => !c.deleted);
+    const mine = scopeOf(req.admin);
+    const adCountry = (c) => {
+      const l = own(store.listings, c.listingId) || {};
+      return String(l.country || (own(store.users, l.userId) || {}).country || 'SA').toUpperCase();
+    };
+    let list = all().filter((c) => !c.deleted && (!mine || mine.has(adCountry(c))));
     if (filter === 'hidden') list = list.filter((c) => c.hidden);
     if (filter === 'anonymous') list = list.filter((c) => c.anonymous);
     if (q) list = list.filter((c) => String(c.text).toLowerCase().includes(q));

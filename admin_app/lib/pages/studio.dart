@@ -14,18 +14,24 @@ import 'settings.dart' show pickAndUploadAdminImage;
 /// وإعادة ضبط لكل خانة أو للتطبيق كله.
 class DesignStudioPage extends StatelessWidget {
   final AdminSession session;
-  const DesignStudioPage({super.key, required this.session});
+
+  /// دولة واحدة: يُحفظ الفرق عن تصميم التطبيق لمستخدميها فقط.
+  final String country;
+  final String countryName;
+  const DesignStudioPage({super.key, required this.session, this.country = '', this.countryName = ''});
 
   @override
   Widget build(BuildContext context) {
     return Loader(
       session: session,
-      load: () => session.api.get('/api/admin/appearance/schema'),
+      load: () => session.api.get(country.isEmpty ? '/api/admin/appearance/schema' : '/api/admin/countries/$country/appearance'),
       builder: (context, d, reload) => _Studio(
         session: session,
         groups: asMapList(d['groups']),
         saved: asMap(d['appearance']),
         onReload: reload,
+        country: country,
+        countryName: countryName,
       ),
     );
   }
@@ -59,6 +65,11 @@ const _iconByName = {
   'text_fields': Icons.text_fields_rounded,
   'crop_square': Icons.crop_square_rounded,
   'apps': Icons.apps_rounded,
+  'smart_button': Icons.smart_button_rounded,
+  'forum': Icons.forum_rounded,
+  'notifications': Icons.notifications_rounded,
+  'article': Icons.article_rounded,
+  'devices': Icons.devices_rounded,
 };
 
 class _Studio extends StatefulWidget {
@@ -66,7 +77,11 @@ class _Studio extends StatefulWidget {
   final List<Map<String, dynamic>> groups;
   final Map<String, dynamic> saved;
   final VoidCallback onReload;
-  const _Studio({required this.session, required this.groups, required this.saved, required this.onReload});
+  final String country;
+  final String countryName;
+  const _Studio({required this.session, required this.groups, required this.saved, required this.onReload, this.country = '', this.countryName = ''});
+
+  String get path => country.isEmpty ? '/api/admin/appearance' : '/api/admin/countries/$country/appearance';
 
   @override
   State<_Studio> createState() => _StudioState();
@@ -100,13 +115,17 @@ class _StudioState extends State<_Studio> {
 
   List<Map<String, dynamic>> get _fields => [for (final g in widget.groups) ...asMapList(g['fields'])];
 
-  dynamic valueOf(String key) => _draft.containsKey(key) ? _draft[key] : _getPath(widget.saved, key);
+  dynamic valueOf(String key) => _draft.containsKey(key) ? _draft[key] : _savedOf(key);
+
+  /// الخانة الدقيقة غير المحفوظة تعني قيمتها الأساسية.
+  dynamic _savedOf(String key) => _getPath(widget.saved, key) ?? (key.startsWith('fine.') ? defaultOf(key) : null);
 
   dynamic defaultOf(String key) => _fields.firstWhere((f) => f['key'] == key, orElse: () => const {})['default'];
 
   /// ما يساوي المحفوظ ليس تعديلاً.
   void _put(String key, dynamic v) {
-    if (_same(v, _getPath(widget.saved, key))) {
+    final old = _savedOf(key);
+    if (_same(v, old) || (key.startsWith('fine.') && v == '' && old == null)) {
       _draft.remove(key);
     } else {
       _draft[key] = v;
@@ -161,7 +180,7 @@ class _StudioState extends State<_Studio> {
         revision: _saves,
         focus: _focus,
         patch: (config) {
-          final look = asMap(config['appearance']);
+          final look = widget.country.isEmpty ? asMap(config['appearance']) : {...asMap(config['appearance']), ...widget.saved};
           for (final e in _body().entries) {
             final v = e.value;
             look[e.key] = v is Map && look[e.key] is Map ? {...look[e.key] as Map, ...v} : v;
@@ -176,8 +195,8 @@ class _StudioState extends State<_Studio> {
     final ok = await runAction(
       context,
       widget.session,
-      () => widget.session.api.put('/api/admin/appearance', _body()),
-      success: 'تم حفظ ${_draft.length} تعديل وتطبيقها على تطبيق المستخدمين',
+      () => widget.session.api.put(widget.path, _body()),
+      success: 'تم حفظ ${_draft.length} تعديل وتطبيقها على ${widget.country.isEmpty ? 'تطبيق المستخدمين' : 'مستخدمي ${widget.countryName}'}',
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -199,8 +218,8 @@ class _StudioState extends State<_Studio> {
   Future<void> _resetAll() async {
     final yes = await confirm(
       context,
-      'إعادة الضبط الأساسي للتطبيق؟',
-      'تعود كل الألوان والخلفيات والأحجام والخطوط إلى الوضع الأصلي للتطبيق فوراً، وتُلغى تعديلاتك غير المحفوظة. لا يمكن التراجع.',
+      widget.country.isEmpty ? 'إعادة الضبط الأساسي للتطبيق؟' : 'إلغاء تصميم ${widget.countryName}؟',
+      widget.country.isNotEmpty ? 'يعود مستخدموها إلى تصميم التطبيق العام، وتُحذف تعديلات هذه الدولة. لا يمكن التراجع.' : 'تعود كل الألوان والخلفيات والأحجام والخطوط إلى الوضع الأصلي للتطبيق فوراً، وتُلغى تعديلاتك غير المحفوظة. لا يمكن التراجع.',
       ok: 'إعادة الضبط',
       danger: true,
     );
@@ -208,7 +227,7 @@ class _StudioState extends State<_Studio> {
     final ok = await runAction(
       context,
       widget.session,
-      () => widget.session.api.post('/api/admin/appearance/reset', {}),
+      () => widget.session.api.post('${widget.path}/reset', {}),
       success: 'تمت إعادة الضبط الأساسي',
     );
     if (ok && mounted) {

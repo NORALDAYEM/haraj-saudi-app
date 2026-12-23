@@ -3,6 +3,7 @@
 // الملفات الشخصية العامة، المتابعة، ورفع الصور (الصورة الشخصية، الغلاف، صور الإعلانات).
 
 const { own } = require('./safe');
+const { STUDIO_PERMS } = require('./appearance_schema');
 const { createPrivacy } = require('./privacy');
 const crypto = require('crypto');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
@@ -14,7 +15,7 @@ const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 function registerSocialRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, storage, isVerified, badges, extras, ids, control, mediaLinks } = deps;
   const maxUploads = () => control.get('uploads.filesPerDay');
-  const { requireUser, optionalUser, notify, adminWithPerm, resolveAdmin, spend, ledgerFor, requirePerm, audit } = adminApi;
+  const { requireUser, optionalUser, notify, adminWithPerm, resolveAdmin, spend, ledgerFor, requirePerm, audit, inScope } = adminApi;
 
   function refund(userId, coins, reason) {
     store.grants.push({
@@ -31,7 +32,7 @@ function registerSocialRoutes(app, deps) {
   // ── طلبات تغيير الاسم: تعتمدها الإدارة أو المشرفون المخوّلون ──
   app.get('/api/admin/name-requests', requirePerm('users.names'), (req, res) => {
     const list = Object.values(store.users)
-      .filter((u) => u.nameRequest && u.nameRequest.status === 'pending')
+      .filter((u) => u.nameRequest && u.nameRequest.status === 'pending' && inScope(req.admin, u))
       .sort((a, b) => String(a.nameRequest.at).localeCompare(String(b.nameRequest.at)))
       .map((u) => ({ userId: u.userId, currentName: u.name || '', phone: phoneFor(req.admin, u.phone), avatarUrl: u.avatarUrl || '', ...u.nameRequest }));
     res.json({ ok: true, requests: list });
@@ -656,7 +657,7 @@ function registerSocialRoutes(app, deps) {
       // صور المظهر تحتاج صلاحية؛ صورة بروفايل المسؤول (purpose=avatar) متاحة لأي مسؤول.
       const a = req.query.purpose === 'avatar'
         ? resolveAdmin(req)
-        : adminWithPerm(req, 'appearance.edit') || adminWithPerm(req, 'content.edit') || adminWithPerm(req, 'categories.edit');
+        : STUDIO_PERMS.some((p) => adminWithPerm(req, p)) || adminWithPerm(req, 'countries.design') || adminWithPerm(req, 'content.edit') || adminWithPerm(req, 'categories.edit');
       if (!a) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
       req.adminUser = a;
       next();
@@ -772,7 +773,8 @@ function registerSocialRoutes(app, deps) {
   /** من يفتح ملف سيرة: صاحبها، وصاحب عمل قُدمت له، ومسجل دخول إن كانت عامة، وصلاحية العرض، أو رابط موقّع. */
   function canSeeCv(req, mediaId, ownerId) {
     if (mediaLinks.valid(mediaId, ownerId, req.query)) return true;
-    if (adminWithPerm(req, 'cvs.view')) return true;
+    const staff = adminWithPerm(req, 'cvs.view');
+    if (staff && inScope(staff, ownerId)) return true;
     const viewer = optionalUser(req);
     if (!viewer) return false;
     if (viewer.userId === ownerId) return true;
@@ -793,7 +795,10 @@ function registerSocialRoutes(app, deps) {
       if (String(img.owner || '').startsWith('kyc:')) {
         const ownerId = String(img.owner).slice(4);
         const viewer = optionalUser(req);
-        if (!(viewer && viewer.userId === ownerId) && !adminWithPerm(req, 'kyc.documents') && !adminWithPerm(req, 'partners.documents')) {
+        if (!(viewer && viewer.userId === ownerId) && !['kyc.documents', 'partners.documents'].some((p) => {
+          const a = adminWithPerm(req, p);
+          return a && inScope(a, ownerId);
+        })) {
           return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
         }
         res.set('Cache-Control', 'private, no-store');

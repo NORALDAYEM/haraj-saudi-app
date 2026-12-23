@@ -29,7 +29,7 @@ String fmtBytes(Object? v) {
 
 /// الصلاحيات التي يقبل السيرفر معها الرفع إلى المكتبة («عرض المخازن» وحدها للقراءة).
 const _uploadPerms = [
-  'storage.manage', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', //
+  'storage.manage', ...kStudioPermissions, 'countries.design', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', //
   'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit',
 ];
 

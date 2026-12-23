@@ -293,8 +293,8 @@ class ShippingRequest {
     if (est != null) estimatedCost = est;
     if (km != null) distanceKm = km;
     paymentMethod = raw['paymentMethod']?.toString() ?? paymentMethod;
-    final pc = raw['pickupCode']?.toString() ?? pickupCode;
-    final dc = raw['deliveryCode']?.toString() ?? deliveryCode;
+    final pc = raw.containsKey('pickupCode') ? raw['pickupCode']?.toString() ?? '' : pickupCode;
+    final dc = raw.containsKey('deliveryCode') ? raw['deliveryCode']?.toString() ?? '' : deliveryCode;
     List<String> urls(Object? v, List<String> fallback) =>
         v is List ? [for (final x in v) x.toString()] : fallback;
     final pp = urls(raw['pickupPhotos'], pickupPhotos);

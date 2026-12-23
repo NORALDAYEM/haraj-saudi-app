@@ -59,7 +59,7 @@ function distanceKm(a, b) {
 
 function registerPartnerRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, control } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, requireReauth, hasPerm, forbidden } = adminApi;
+  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, requireReauth, hasPerm, forbidden, inScope } = adminApi;
   store.partners = store.partners && typeof store.partners === 'object' ? store.partners : {};
 
   const cfg = () => store.appConfig || {};
@@ -415,6 +415,7 @@ function registerPartnerRoutes(app, deps) {
     };
   };
 
+  const codeHolder = (r, side) => (adminApi.handover.holders(r)[side] === r.userId ? 'customer' : side === 'pickup' ? 'seller' : 'recipient');
   const jobView = (r, p) => {
     const listing = r.listingId ? (store.listings || {})[r.listingId] : null;
     const photos = [...(r.photos || []), ...((listing && listing.images) || [])].slice(0, 8);
@@ -426,6 +427,9 @@ function registerPartnerRoutes(app, deps) {
       parcel: parcelForDriver(r, mine),
       // الطرد ونقل العفش: يلزم كود الاستلام عند الاستلام وكود التسليم عند التسليم، مع صور قبل وبعد.
       needsCode: Boolean(r.pickupCode && r.deliveryCode),
+      // من يعطي السائق الرمز: صاحب الطلب أو البائع والمستلم إن كان لهما حساب.
+      codeWith: mine && r.pickupCode ? { pickup: codeHolder(r, 'pickup'), delivery: codeHolder(r, 'delivery') } : null,
+      needsPhotos: Boolean(r.pickupCode && r.deliveryCode) && service !== 'ride',
       pickupPhotos: r.pickupPhotos || [],
       deliveryPhotos: r.deliveryPhotos || [],
       itemTitle: r.itemTitle || (listing && listing.title) || 'شحنة',
@@ -530,6 +534,7 @@ function registerPartnerRoutes(app, deps) {
       kind: 'request',
       ref: r.id,
     });
+    adminApi.handover.announce(r);
   }
 
   // قبول الطلب: يتطلب رصيداً يكفي عمولة القبول (أرباح التطبيق).
@@ -607,6 +612,7 @@ function registerPartnerRoutes(app, deps) {
     const allowed = { assigned: ['onTheWay'], onTheWay: ['delivered'] };
     if (!(allowed[r.status] || []).includes(next)) return res.status(400).json({ error: 'Invalid status change.', code: 'INVALID_INPUT' });
     const photos = mediaList(b.photos, 6);
+    const ride = serviceOf(r) === 'ride';
     if (r.pickupCode && r.deliveryCode) {
       // الطرد: كود الاستلام من المرسل وكود التسليم من المستلم، مع صور قبل وبعد التوصيل.
       const lockedUntil = Date.parse(r.codeLockUntil || '') || 0;
@@ -626,8 +632,8 @@ function registerPartnerRoutes(app, deps) {
           r.codeAttempts = 0;
           r.codeLockUntil = new Date(Date.now() + 10 * 60000).toISOString();
           notify({
-            title: 'تنبيه أمان على طردك ⚠️',
-            body: `أدخل السائق كوداً خاطئاً عدة مرات لطلب ${r.itemTitle || 'الطرد'}.`,
+            title: 'تنبيه أمان على طلبك ⚠️',
+            body: `أدخل السائق رمزاً خاطئاً عدة مرات لطلب ${r.itemTitle || 'التوصيل'}.`,
             audience: r.userId,
             kind: 'request',
             ref: r.id,
@@ -635,13 +641,15 @@ function registerPartnerRoutes(app, deps) {
         }
         saveStore(store);
         return res.status(400).json({
-          error: next === 'onTheWay' ? 'كود الاستلام غير صحيح.' : 'كود التسليم غير صحيح.',
+          error: ride
+            ? next === 'onTheWay' ? 'رمز الركوب غير صحيح.' : 'رمز الوصول غير صحيح.'
+            : next === 'onTheWay' ? 'رمز الاستلام غير صحيح.' : 'رمز التسليم غير صحيح.',
           code: 'WRONG_CODE',
           attemptsLeft: left,
         });
       }
       r.codeAttempts = 0;
-      if (!photos.length) {
+      if (!ride && !photos.length) {
         return res.status(400).json({
           error: next === 'onTheWay' ? 'صوّر الطلبية عند الاستلام.' : 'صوّر الطلبية عند التسليم.',
           code: 'HANDOVER_PHOTOS',
@@ -663,7 +671,9 @@ function registerPartnerRoutes(app, deps) {
       // الدفع كاش من العميل للسائق، وعمولة التطبيق تُسجَّل مستحقات على السائق.
       recordCommission(store, r);
     }
-    const parcel = Boolean(r.pickupCode && r.deliveryCode);
+    const parcel = Boolean(r.pickupCode && r.deliveryCode) && !ride;
+    delete r.late;
+    adminApi.handover.announce(r);
     notify({
       title:
         next === 'onTheWay'
@@ -672,7 +682,7 @@ function registerPartnerRoutes(app, deps) {
             : 'السائق في الطريق إليك 🚚'
           : parcel
             ? 'تم تسليم الطلبية للمستلم ✅'
-            : 'تم توصيل شحنتك ✅',
+            : ride ? 'وصلت وجهتك ✅' : 'تم توصيل شحنتك ✅',
       body: `${r.itemTitle || 'شحنتك'} — ${r.driverName}`,
       audience: r.userId,
       kind: 'request',
@@ -721,9 +731,8 @@ function registerPartnerRoutes(app, deps) {
       parcel: r.parcel
         ? { ...r.parcel, categoryLabel: control.optionLabel('parcel.categories', r.parcel.category) || '', sizeLabel: control.optionLabel('parcel.sizes', r.parcel.size) || '' }
         : null,
-      // الأكواد تظهر لصاحب الطلب فقط حتى يعطيها للسائق (الاستلام) ويرسلها للمستلم (التسليم).
-      pickupCode: r.status === 'delivered' || r.status === 'cancelled' ? null : r.pickupCode || null,
-      deliveryCode: r.status === 'delivered' || r.status === 'cancelled' ? null : r.deliveryCode || null,
+      // كل رمز لصاحبه: رمز البائع أو المستلم المسجَّل يظهر في تطبيقه هو (handover.js).
+      ...adminApi.handover.codesFor(r, req.user.userId),
       pickupPhotos: r.pickupPhotos || [],
       deliveryPhotos: r.deliveryPhotos || [],
       pickedUpAt: r.pickedUpAt || null,
@@ -886,6 +895,7 @@ function registerPartnerRoutes(app, deps) {
 
   app.get('/api/admin/driver-dues', requirePerm('dues.settle', 'partners.manage', 'payments.view'), (req, res) => {
     const list = Object.entries(store.driverDues || {})
+      .filter(([driverId]) => inScope(req.admin, driverId))
       .map(([driverId, d]) => {
         const p = partnerOf(driverId) || {};
         const u = store.users[driverId] || {};
@@ -927,12 +937,13 @@ function registerPartnerRoutes(app, deps) {
     const docs = hasPerm(req.admin, 'partners.documents');
     const status = str(req.query.status, 16) || 'pending';
     const type = str(req.query.type, 30);
-    const list = Object.values(store.partners)
+    const inMine = Object.values(store.partners).filter((p) => inScope(req.admin, p.userId));
+    const list = inMine
       .filter((p) => (status === 'all' || p.status === status) && (!type || p.type === type))
       .sort((a, b) => String(b.submittedAt || b.createdAt).localeCompare(String(a.submittedAt || a.createdAt)))
       .map((p) => ({ ...publicPartner(p, { full: true, admin: req.admin }), ...(docs ? {} : { docs: {} }), balance: ledgerFor(p.userId).balance, docLabels: docsOf(p.type) }));
     const counts = {};
-    for (const p of Object.values(store.partners)) counts[p.status] = (counts[p.status] || 0) + 1;
+    for (const p of inMine) counts[p.status] = (counts[p.status] || 0) + 1;
     res.json({ ok: true, partners: list, counts, types: partnerTypes(false) });
   });
 

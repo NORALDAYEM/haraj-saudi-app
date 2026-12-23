@@ -148,7 +148,7 @@ class MyProfileMenuButton extends StatelessWidget {
         tooltip: 'المزيد',
         position: PopupMenuPosition.under,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        iconSize: 19,
+        iconSize: fine('profMenu'),
         padding: EdgeInsets.zero,
         style: const ButtonStyle(visualDensity: VisualDensity(horizontal: -3, vertical: -3)),
         icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
@@ -490,7 +490,7 @@ class ProfilePage extends StatelessWidget {
             // حافة ذهبية سفلية بتدرج (بدل إطار غير متساوٍ مع زوايا دائرية، وهو غير مدعوم).
             padding: const EdgeInsets.only(bottom: 1.6),
             decoration: BoxDecoration(
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(fine('profCoverRound'))),
               gradient: LinearGradient(colors: [p.gold.withValues(alpha: 0.2), p.gold, p.gold.withValues(alpha: 0.2)]),
               boxShadow: [
                 BoxShadow(color: p.primaryDark.withValues(alpha: 0.18), blurRadius: 22, offset: const Offset(0, 8)),
@@ -499,11 +499,11 @@ class ProfilePage extends StatelessWidget {
             child: Container(
             decoration: BoxDecoration(
               color: p.surface,
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(fine('profCoverRound'))),
             ),
             child: SurfaceClip(
               surfaceKey: 'profileHeader',
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(fine('profCoverRound'))),
               child: EditableRegion(
               st: st,
               spec: EditSpecs.profileHeader,
@@ -517,14 +517,14 @@ class ProfilePage extends StatelessWidget {
                       st: st,
                       onTap: () => openCoinStore(context, st),
                     ),
-              nameSize: 16.5,
+              nameSize: fine('profName'),
               gender: st.isGuest ? '' : st.myGender,
               // رقم المعرّف المرتبط بالجوال، والضغط يفتح متجر الأرقام المميزة.
               idChip: st.isGuest || st.myPid == null || !st.shows('profile.id')
                   ? null
                   : IdChip(
                       pid: st.myPid!,
-                      size: 14.2,
+                      size: fine('profId'),
                       onTap: st.enableIdStore && st.enableCosmeticStore
                           ? () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st, initialTab: 'ids')))
                           : null,
@@ -615,6 +615,7 @@ class ProfilePage extends StatelessWidget {
                   // العدد في الصف ونسبة المربع من الإدارة، ويقل العدد تلقائياً إن ضاقت الشاشة عن النص.
                   child: EvenGrid(
                     columns: columns,
+                    gap: fine('tileGap'),
                     children: [
                       for (final id in shownTiles)
                         if (tiles[id]?.call() case final tile?) tile,
@@ -679,13 +680,17 @@ class _ProfileTile extends StatelessWidget {
     final usePhoto = photo || custom.isNotEmpty || (image.isNotEmpty && st.profileTileStyle == 'photo');
     final width = (MediaQuery.sizeOf(context).width - 24) / st.profileTileColumns;
     final minHeight = (width / (st.profileTileAspect * 2 / st.profileTileColumns)).clamp(88.0, 220.0);
-    final accent = gold ? p.goldLight : Colors.white;
+    final ink = fineColor('tileInk') ?? Colors.white;
+    final accent = fineColor('tileIconColor') ?? (gold ? p.goldLight : Colors.white);
+    final own = fineColor('tileColor');
+    final radius = fine('tileRadius');
+    final drawn = AppIcon.has(icon);
     return MotionBox(
-      radius: 20,
+      radius: radius,
       child: Material(
-        color: p.primary,
+        color: own ?? p.primary,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(radius),
           side: gold ? BorderSide(color: p.gold, width: 1.5) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
@@ -704,14 +709,14 @@ class _ProfileTile extends StatelessWidget {
                       end: Alignment.bottomLeft,
                       colors: usePhoto
                           ? [p.primaryDark.withValues(alpha: 0.45), p.primaryDark.withValues(alpha: 0.85)]
-                          : [p.primary, p.primaryDark],
+                          : own != null ? [own, own] : [p.primary, p.primaryDark],
                     ),
                   ),
                 ),
               ),
               Container(
                 constraints: BoxConstraints(minHeight: minHeight),
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(fine('tilePad')),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -720,16 +725,16 @@ class _ProfileTile extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Container(
-                          padding: EdgeInsets.all(AppIcon.has(icon) ? 5 : 8),
+                          padding: EdgeInsets.all(fine('tileIconPad') * (drawn ? 0.625 : 1)),
                           decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: AppIcon.has(icon) ? 0.92 : 0.18), borderRadius: BorderRadius.circular(12)),
-                          child: AppIcon(icon, color: accent, size: AppIcon.has(icon) ? 26 : 20),
+                              color: Colors.white.withValues(alpha: drawn ? 0.92 : 0.18), borderRadius: BorderRadius.circular(12)),
+                          child: AppIcon(icon, color: accent, size: fine('tileIcon') * (drawn ? 1.3 : 1)),
                         ),
                         if (count != null)
                           Flexible(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text('$count', style: context.txTitle.copyWith(color: Colors.white)),
+                              child: Text('$count', style: context.txTitle.fine('tileCount', ink)),
                             ),
                           )
                         else if (mark != null)
@@ -737,7 +742,7 @@ class _ProfileTile extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Text(title, style: context.txTiny.copyWith(color: Colors.white, fontSize: context.txSub.fontSize)),
+                    Text(title, style: context.txTiny.copyWith(fontSize: context.txSub.fontSize).fine('tileTitle', ink)),
                   ],
                 ),
               ),

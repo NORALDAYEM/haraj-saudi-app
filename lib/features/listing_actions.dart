@@ -21,7 +21,7 @@ class ListingActionsButton extends StatelessWidget {
   final bool onImage;
   final VoidCallback? onChanged;
 
-  /// داخل صفحة التفاصيل: ما له زر ظاهر في الصفحة لا يتكرر في القائمة.
+  /// داخل صفحة التفاصيل: المشاركة لها زر ظاهر فلا تتكرر في القائمة.
   final bool inDetails;
   const ListingActionsButton(
       {super.key, required this.st, required this.item, this.color, this.onImage = false, this.onChanged, this.inDetails = false});
@@ -58,9 +58,8 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
   final canCancelAuction = st.hasModPermission('auctions.cancel');
   final canDelete = st.hasModPermission('listings.delete');
   final shown = st.control.visibleIds('listing.ownerActions');
-  // الرفع والتمييز يختفيان هنا أيضاً إن أخفتهما الإدارة، والحذف يبقى متاحاً دائماً في أحد المكانين.
-  bool coinAction(String id, String flag) =>
-      item.status == 'active' && st.shows(flag) && shown.contains(id) && !inDetails;
+  // الرفع والتمييز يختفيان إن أخفتهما الإدارة، والحذف متاح دائماً.
+  bool coinAction(String id, String flag) => item.status == 'active' && st.shows(flag) && shown.contains(id);
   final paused = item.status == 'paused';
   final auction = item.auction;
   // مزاد مفتوح بلا مزايدات (يمكن إلغاؤه).
@@ -73,15 +72,20 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
   final items = <PopupMenuEntry<String>>[
     if (owner) ...[
       row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
-      // كل إعلان في أي قسم: تمييز ورفع لأعلى بالعملات الذهبية.
-      if (coinAction('feature', 'listing.featureAction'))
-        row(Icons.workspace_premium_rounded, featureByDays ? (item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان') : '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold),
-      if (coinAction('bump', 'listing.bumpAction'))
-        row(Icons.keyboard_double_arrow_up_rounded, 'رفع لأعلى القائمة (${st.bumpCostCoins} عملة)', 'bump', color: p.gold),
+      // بترتيب الإدارة (listing.ownerActions): التمييز والرفع والغلاف وتم البيع.
+      for (final id in shown)
+        if (id == 'feature' && coinAction('feature', 'listing.featureAction'))
+          row(Icons.workspace_premium_rounded, featureByDays ? (item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان') : '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold)
+        else if (id == 'bump' && coinAction('bump', 'listing.bumpAction'))
+          row(Icons.keyboard_double_arrow_up_rounded, 'رفع لأعلى القائمة (${st.bumpCostCoins} عملة)', 'bump', color: p.gold)
+        else if (id == 'cover' && st.liveMode && item.gallery.length > 1)
+          row(Icons.photo_rounded, 'تغيير صورة الغلاف', 'cover')
+        else if (id == 'sold' && !item.isAuction && item.status == 'active')
+          row(Icons.sell_rounded, 'تم البيع', 'sold', color: p.success),
       if (!item.isAuction && !item.isRental && st.enableAuctions) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
       if (cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'cancelAuction'),
       row(paused ? Icons.visibility_rounded : Icons.visibility_off_rounded, paused ? 'إظهار الإعلان' : 'إخفاء الإعلان', 'pause'),
-      if (!inDetails || !shown.contains('delete')) row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
+      row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
       const PopupMenuDivider(),
     ] else if (canHide || canFeature || canEdit || canDelete || canCancelAuction) ...[
       if (canEdit) row(Icons.edit_note_rounded, 'تعديل (إشراف)', 'modEdit'),
@@ -136,6 +140,13 @@ Future<void> runListingAction(BuildContext context, HarajState st, ListingItem i
       )) {
         await run(() => st.bumpMyListing(item), 'رُفع إعلانك لأعلى القائمة ⬆️');
       }
+    case 'cover':
+      final url = await _pickCover(context, item);
+      if (url != null && url != item.gallery.first) await run(() => st.setListingCover(item, url), 'تم تغيير صورة الغلاف');
+    case 'sold':
+      if (await _confirm(context, 'تم بيع السلعة؟', 'يظهر الإعلان مباعاً ولا يستقبل طلبات جديدة.')) {
+        await run(() => st.markSold(item), 'تم تعليم الإعلان كمباع');
+      }
     case 'auction':
       await _auctionSheet(context, st, item, onChanged);
     case 'cancelAuction':
@@ -174,6 +185,36 @@ Future<void> runListingAction(BuildContext context, HarajState st, ListingItem i
       await showReportSheet(context, st, type: 'listing', id: item.id);
   }
 }
+
+/// صورة الغلاف الجديدة من صور الإعلان، أو null.
+Future<String?> _pickCover(BuildContext context, ListingItem item) => showUiaSheet<String>(
+      context,
+      builder: (ctx) => SheetBody(
+        title: 'اختر صورة الغلاف',
+        children: [
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 3,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            children: [
+              for (final (i, url) in item.gallery.indexed)
+                InkWell(
+                  onTap: () => Navigator.pop(ctx, url),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Stack(fit: StackFit.expand, children: [
+                      NetworkPhoto(url: url, width: double.infinity),
+                      if (i == 0) PositionedDirectional(bottom: 4, start: 4, child: TagChip('الحالي', solid: true, color: ctx.palette.gold)),
+                    ]),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
 
 Future<bool> _confirm(BuildContext context, String title, String body, {bool danger = false}) =>
     confirmAction(context, title: title, body: body, ok: 'تأكيد', cancel: 'تراجع', danger: danger);

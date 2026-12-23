@@ -27,6 +27,8 @@ class _UsersPageState extends State<UsersPage> {
   String _q = '';
   bool _bannedOnly = false;
   String _type = '';
+  String _country = '';
+  List<Map<String, dynamic>> _countries = const [];
   static const _types = {'': 'الكل', 'customer': 'عملاء', 'driver': 'سائقون', 'business': 'حسابات أعمال', 'moderator': 'مشرفون', 'pending': 'طلبات أعمال'};
   Map<String, dynamic> _counts = const {};
 
@@ -90,6 +92,25 @@ class _UsersPageState extends State<UsersPage> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             children: [
+              if (_countries.length > 1 || _country.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: PopupMenuButton<String>(
+                    tooltip: 'تصفية حسب الدولة',
+                    onSelected: (v) {
+                      setState(() => _country = v);
+                      _loaderKey.currentState?.reload();
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: '', child: Text('🌍 كل الدول')),
+                      for (final c in _countries) PopupMenuItem(value: '${c['id']}', child: Text('${flagOf(c['id'])} ${c['label']}')),
+                    ],
+                    child: Chip(
+                      avatar: const Icon(Icons.public_rounded, size: 18),
+                      label: Text(_country.isEmpty ? 'كل الدول' : '${flagOf(_country)} ${_countries.where((c) => c['id'] == _country).firstOrNull?['label'] ?? _country}'),
+                    ),
+                  ),
+                ),
               for (final t in _types.entries)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -109,10 +130,15 @@ class _UsersPageState extends State<UsersPage> {
           child: Loader(
             key: _loaderKey,
             session: s,
-            cacheKey: () => 'users|$_q|$_bannedOnly|$_type',
+            cacheKey: () => 'users|$_q|$_bannedOnly|$_type|$_country',
             load: () async {
-              final d = await s.api.get('/api/admin/users?limit=200&q=${Uri.encodeQueryComponent(_q)}${_bannedOnly ? '&filter=banned' : ''}${_type.isEmpty ? '' : '&type=$_type'}');
-              if (mounted && d['counts'] is Map) setState(() => _counts = asMap(d['counts']));
+              final d = await s.api.get('/api/admin/users?limit=200&q=${Uri.encodeQueryComponent(_q)}${_bannedOnly ? '&filter=banned' : ''}${_type.isEmpty ? '' : '&type=$_type'}${_country.isEmpty ? '' : '&country=$_country'}');
+              if (mounted && d['counts'] is Map) {
+                setState(() {
+                  _counts = asMap(d['counts']);
+                  _countries = asMapList(d['countries']);
+                });
+              }
               return d;
             },
             builder: (context, d, reload) {
@@ -748,7 +774,7 @@ class _ModeratorEditPageState extends State<ModeratorEditPage> {
                       ),
                   ]),
                 ],
-                AccessLimitsFields(value: _limits, onChanged: () => setState(() {})),
+                AccessLimitsFields(session: widget.session, value: _limits, onChanged: () => setState(() {})),
                 const SectionHeader('الصلاحيات'),
                 if (_roleId.isNotEmpty)
                   const Text('صلاحياته من الدور المختار، وتتغير تلقائياً عند تعديل الدور.', style: TextStyle(color: AdminColors.muted))

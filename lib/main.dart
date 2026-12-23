@@ -30,10 +30,17 @@ import 'core/orders.dart';
 import 'core/push.dart';
 import 'core/remote_control.dart';
 import 'features/badges_ui.dart';
-import 'features/jobs_page.dart' show JobsPage;
-import 'features/listing_actions.dart' show ListingActionsButton, runListingAction;
+import 'features/jobs_page.dart' show ApplicantsPage, JobDetailPage, JobEditorPage, JobsPage, MyJobsPage;
+import 'features/jobs/cv_pages.dart' show CandidateDetailPage, CvEditorPage, CvLibraryPage;
+import 'features/notification_settings_page.dart' show NotificationSettingsPage;
+import 'features/privacy_page.dart' show PrivacyPage;
+import 'features/profile_details.dart' show EditProfilePage;
+import 'features/rides/uber_ride_page.dart' show UberRidePage;
+import 'features/support_page.dart' show SupportChatPage;
+import 'features/track_page.dart' show TrackShipmentPage;
+import 'features/listing_actions.dart' show ListingActionsButton;
 import 'features/share_qr.dart' show shareListing;
-import 'features/business/business_pages.dart' show BusinessModePage;
+import 'features/business/business_pages.dart' show ApplyPage, BusinessModePage;
 import 'features/home_banners.dart';
 import 'features/listing_gallery.dart';
 import 'features/listings_map_page.dart';
@@ -1043,6 +1050,14 @@ class HarajState extends ChangeNotifier {
     countryIso = Countries.byIso(iso).iso;
     notifyListeners();
     unawaited(loadGeo());
+    _syncCountry();
+  }
+
+  /// تغيّرت الدولة بعد آخر إعدادات: يُجلب مظهرها وأقسامها وإعلاناتها.
+  void _syncCountry() {
+    if (!liveMode || _configCountry == null || _configCountry == countryIso) return;
+    unawaited(syncConfigFromBackend(silent: true));
+    unawaited(fetchListings());
   }
 
   String _geoCountry = '';
@@ -1507,6 +1522,11 @@ class HarajState extends ChangeNotifier {
 
   /// جلب إعدادات الإدارة إن مضى [minAge] على آخر محاولة (عند الرجوع للتطبيق ومع المؤقت الدوري).
   /// يفشل بصمت: تبقى آخر إعدادات سارية. ولا يعمل أثناء «التحرير المباشر» حتى لا تضيع المعاينة.
+  /// دولة آخر إعدادات وصلت: لكل دولة مظهرها وأقسامها ورسائلها.
+  String? _configCountry;
+  bool countryBlocked = false;
+  String countryMessage = '';
+
   Future<bool> refreshConfigIfStale({Duration minAge = const Duration(seconds: 60)}) async {
     if (!liveMode || _configSyncing || LiveEdit.instance.enabled) return false;
     final last = _lastConfigAttempt;
@@ -1523,7 +1543,9 @@ class HarajState extends ChangeNotifier {
     _lastConfigAttempt = DateTime.now();
     _configSyncing = true;
     try {
-      final data = await api.get('/api/config');
+      final asked = countryIso;
+      final data = await api.get('/api/config?country=$asked');
+      _configCountry = asked;
       // بدأ مشرف «التحرير المباشر» أثناء الجلب: لا نمسح معاينته.
       if (silent && LiveEdit.instance.enabled) return false;
       final rules = data['pricingRules'];
@@ -1569,7 +1591,7 @@ class HarajState extends ChangeNotifier {
 
   /// ما يُحفظ على الجهاز من `/api/config` ليعمل التطبيق بآخر إعدادات الإدارة دون اتصال.
   static const _cachedConfigKeys = [
-    'appConfig', 'appearance', 'content', 'control', 'messages', 'ambience', 'appPermissions', 'themes', 'push', //
+    'appConfig', 'appearance', 'content', 'control', 'messages', 'ambience', 'appPermissions', 'themes', 'push', 'country', //
   ];
 
   /// يحوّل باقات السيرفر ({"50": {coins, amount, currency}}) إلى باقات التطبيق.
@@ -1848,6 +1870,9 @@ class HarajState extends ChangeNotifier {
     if (!preview) ThemeLibrary.apply(data['themes']);
     if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
     if (data['appPermissions'] is Map) appPermissionsCfg = Map<String, dynamic>.from(data['appPermissions'] as Map);
+    final land = data['country'];
+    countryBlocked = land is Map && land['blocked'] == true;
+    countryMessage = land is Map ? '${land['message'] ?? ''}' : '';
     final cfg = data['appConfig'];
     if (cfg is Map) {
       bool flag(String key, bool current) {
@@ -1937,6 +1962,7 @@ class HarajState extends ChangeNotifier {
       if (cr is num) cardRadius = cr.toDouble().clamp(0.0, 60.0);
       final fs = look['fontScale'];
       if (fs is num) fontScale = fs.toDouble().clamp(0.7, 1.6);
+      FineLook.current = FineLook.parse(look['fine']);
       typography = TypographySpec.fromLook(Map<String, dynamic>.from(look));
       TypographySpec.current = typography;
       double dim(String k, double cur, double lo, double hi) {
@@ -2103,6 +2129,11 @@ class HarajState extends ChangeNotifier {
   }
 
   void _handleSessionError(ApiException e) {
+    if (e.code == ApiErrorCodes.countryBlocked) {
+      countryBlocked = true;
+      countryMessage = e.message;
+      notifyListeners();
+    }
     if (e.code == ApiErrorCodes.sessionExpired ||
         e.code == ApiErrorCodes.userBanned) {
       lastBackendError = e.message;
@@ -2214,6 +2245,7 @@ class HarajState extends ChangeNotifier {
         await _pushRequest('shipping', r.toJson());
       }
       if (!canSyncWithServer) return false;
+      unawaited(fetchIncomingHandovers());
       final mine = await api.get('/api/requests/mine');
       for (final kind in const ['purchase', 'shipping']) {
         final list = mine[kind];
@@ -2235,6 +2267,19 @@ class HarajState extends ChangeNotifier {
       return false;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// طلبيات أنا بائعها أو مستلمها، ورمزي فيها.
+  List<Map<String, dynamic>> incomingHandovers = const [];
+  Future<void> fetchIncomingHandovers() async {
+    if (!canSyncWithServer || previewFocus != null) return;
+    try {
+      final d = await api.get('/api/requests/incoming');
+      incomingHandovers = [for (final x in (d['requests'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
+      notifyListeners();
+    } catch (_) {
+      // تبقى آخر قائمة، ويعيد السحب للتحديث المحاولة.
     }
   }
 
@@ -3879,7 +3924,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       animation: state,
       builder: (context, _) {
         final preset = state.themePreset;
-        return UiTextScope(texts: state.control.texts, looks: state.control.looks, icons: Icon.custom, child: MaterialApp(
+        return UiTextScope(texts: state.control.texts, looks: state.control.looks, icons: Icon.custom, fine: FineLook.current, child: MaterialApp(
           navigatorKey: appNavigatorKey,
           scrollBehavior: const AppScrollBehavior(),
           debugShowCheckedModeBanner: false,
@@ -4005,10 +4050,31 @@ Route<T> stateRoute<T>(HarajState st, Widget Function() page) {
   return MaterialPageRoute<T>(
     builder: (_) => ListenableBuilder(
       listenable: st,
-      builder: (context, _) => page(),
+      builder: (context, _) {
+        final w = page();
+        return PageLook(id: _pageLookId(w), child: w);
+      },
     ),
   );
 }
+
+/// اسم الشاشة في «كل شاشة على حدة» بالاستوديو (`finePages`).
+String _pageLookId(Widget page) => switch (page) {
+      ListingDetailPage() || ListingsMapPage() => 'details',
+      AuctionDetailPage() => 'auctions',
+      ChatsPage() => 'chats',
+      ChatThreadPage() => 'thread',
+      NotificationsPage() || NotificationSettingsPage() => 'notices',
+      UserProfilePage() || FollowListPage() => 'person',
+      EditProfilePage() || PrivacyPage() || BlockedUsersPage() || KycPage() => 'profile',
+      JobsPage() || JobDetailPage() || JobEditorPage() || MyJobsPage() || ApplicantsPage() || CvLibraryPage() || CvEditorPage() || CandidateDetailPage() => 'jobs',
+      UberRidePage() || RideRequestPage() || TrackShipmentPage() => 'rides',
+      PurchaseRequestsPage() || ShippingRequestsPage() || ShippingRequestPage() || MyListingsPage() => 'requests',
+      BusinessModePage() || ApplyPage() => 'business',
+      CosmeticStorePage() || CoinStorePage() => 'store',
+      SupportHubPage() || SupportChatPage() => 'support',
+      _ => 'settings',
+    };
 
 /// رسالة سريعة موحدة الشكل (نجاح/خطأ) في أسفل الشاشة.
 /// الرسالة المنبثقة الموحّدة: نصها ومكانها ومدتها وإيقافها يتحكم بها تطبيق الإدارة.
@@ -4174,6 +4240,25 @@ class _MainShellState extends State<MainShell> {
     if (id != null && mounted) _select(id);
   }
   bool _navVisible = true;
+  Timer? _navTimer;
+
+  /// بعد رفع الإصبع يعود الشريط المخفي بعد المدة التي حددتها الإدارة، ثم يختفي ثانية إن حددت مدة بقائه.
+  void _navAfterTouch() {
+    _navTimer?.cancel();
+    final wait = fine('navReturn');
+    if (_navVisible || wait == 0 || !widget.st.typography.navHideOnScroll) return;
+    Duration sec(double s) => Duration(milliseconds: (s * 1000).round());
+    _navTimer = Timer(sec(wait), () {
+      if (!mounted) return;
+      setState(() => _navVisible = true);
+      final stay = fine('navStay');
+      if (stay == 0) return;
+      _navTimer = Timer(sec(stay), () {
+        if (mounted) setState(() => _navVisible = false);
+      });
+    });
+  }
+
   RemotePoller? _poll;
 
   @override
@@ -4233,6 +4318,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _navTimer?.cancel();
     _resume.dispose();
     _poll?.cancel();
     widget.st.removeListener(_maybeOfferUpdate);
@@ -4270,23 +4356,23 @@ class _MainShellState extends State<MainShell> {
     if (_blocked.isNotEmpty) return PermissionBlockPage(cfg: widget.st.appPermissionsCfg, items: _blocked, onRecheck: _checkPermissions);
     // للمشرفين: زر «تحرير الواجهة مباشرة» يحوّل كل جزء لقابل للتعديل بالضغط عليه.
     return LiveEditOverlay(st: widget.st, child: Scaffold(
-      body: widget.st.maintenanceMode
+      body: widget.st.maintenanceMode || widget.st.countryBlocked
           ? Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.build_circle_outlined,
+                    Icon(widget.st.maintenanceMode ? Icons.build_circle_outlined : Icons.public_off_rounded,
                         size: 64, color: context.palette.primary),
                     SizedBox(height: 12),
-                    Text('التطبيق في وضع الصيانة حالياً',
+                    Text(widget.st.maintenanceMode ? 'التطبيق في وضع الصيانة حالياً' : 'التطبيق غير متاح في دولتك',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: 20, fontWeight: FontWeight.bold)),
-                    if (widget.st.maintenanceMessage.isNotEmpty) ...[
+                    if ((widget.st.maintenanceMode ? widget.st.maintenanceMessage : widget.st.countryMessage).isNotEmpty) ...[
                       SizedBox(height: 8),
-                      Text(widget.st.maintenanceMessage,
+                      RawText(widget.st.maintenanceMode ? widget.st.maintenanceMessage : widget.st.countryMessage,
                           textAlign: TextAlign.center,
                           style: TextStyle(color: context.palette.muted)),
                     ],
@@ -4296,6 +4382,15 @@ class _MainShellState extends State<MainShell> {
                       icon: Icon(Icons.refresh_rounded),
                       label: Text('إعادة المحاولة'),
                     ),
+                    if (!widget.st.maintenanceMode && widget.st.isLoggedIn)
+                      TextButton.icon(
+                        onPressed: () {
+                          widget.st.logout();
+                          unawaited(widget.st.refreshBackend());
+                        },
+                        icon: Icon(Icons.logout_rounded),
+                        label: Text('تسجيل الخروج'),
+                      ),
                   ],
                 ),
               ),
@@ -4308,7 +4403,12 @@ class _MainShellState extends State<MainShell> {
                 if (n.direction != ScrollDirection.idle && show != _navVisible) setState(() => _navVisible = show);
                 return false;
               },
-              child: page(),
+              child: Listener(
+                onPointerDown: (_) => _navTimer?.cancel(),
+                onPointerUp: (_) => _navAfterTouch(),
+                onPointerCancel: (_) => _navAfterTouch(),
+                child: PageLook(id: tab, child: page()),
+              ),
             ),
       bottomNavigationBar: AnimatedSize(
         duration: const Duration(milliseconds: 220),
@@ -4828,6 +4928,26 @@ class HomePage extends StatelessWidget {
     );
   }
 
+  Widget _searchField(BuildContext context) {
+    final ink = context.tint('homeFieldInk');
+    final style = Theme.of(context).textTheme.bodyLarge ?? const TextStyle(fontSize: 16);
+    return TextField(
+      onChanged: st.setQuery,
+      style: style.fine('homeFieldText', ink),
+      decoration: InputDecoration(
+        hintText: st.tx('home.searchHint', 'ابحث عن سيارة، شقة، جوال...'),
+        hintStyle: style.fine('homeFieldText', ink?.withValues(alpha: 0.6) ?? context.palette.muted),
+        prefixIcon: Icon(Icons.search_rounded, size: fine('homeFieldIcon'), color: context.tint('homeFieldIconColor') ?? context.palette.primary),
+        contentPadding: EdgeInsets.symmetric(vertical: fine('homeFieldHeight')),
+        filled: true,
+        fillColor: context.tint('homeFieldColor') ?? context.palette.card,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('homeFieldRadius')), borderSide: BorderSide.none),
+      ),
+    );
+  }
+
+  Widget _headerButton(String label, IconData icon, VoidCallback onTap) => _HeaderButton(label: label, icon: icon, onTap: onTap);
+
   @override
   Widget build(BuildContext context) => AmbienceStage(st: st, screen: 'home', videoTarget: 'home', child: _buildHome(context));
 
@@ -4864,7 +4984,7 @@ class HomePage extends StatelessWidget {
               boxShadow: [
                 BoxShadow(
                     color: context.palette.primary.withValues(alpha: 0.28),
-                    blurRadius: 18,
+                    blurRadius: fine('homeBoxShadow'),
                     offset: const Offset(0, 8)),
               ],
             ),
@@ -4872,82 +4992,48 @@ class HomePage extends StatelessWidget {
               surfaceKey: 'homeHeader',
               radius: st.homeSearchRadius,
               child: Padding(
-              padding: EdgeInsets.fromLTRB(16, st.homeSearchPadding, 16, st.homeSearchPadding + 2),
+              padding: EdgeInsets.fromLTRB(fine('homeBoxSide'), st.homeSearchPadding, fine('homeBoxSide'), st.homeSearchPadding + 2),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      AppLogo(st: st, size: 30),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: RawText(st.appName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
-                      ),
-                    ],
-                  ),
-                  Text(st.tx('home.subtitle', 'تصفح أحدث العروض في جميع مناطق المملكة'),
-                      style: TextStyle(color: Colors.white70, fontSize: 12)),
-                  const SizedBox(height: 14),
+                  if (fineOn('homeLogoShow') || fineOn('homeTitleShow'))
                     Row(
                       children: [
-                        Expanded(
-                          child: TextField(
-                            onChanged: st.setQuery,
-                            decoration: InputDecoration(
-                              hintText: st.tx('home.searchHint', 'ابحث عن سيارة، شقة، جوال...'),
-                              prefixIcon: Icon(Icons.search_rounded,
-                                  color: context.palette.primary),
-                              contentPadding:
-                                  const EdgeInsets.symmetric(vertical: 12),
-                              filled: true,
-                              fillColor: context.palette.card,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
+                        if (fineOn('homeLogoShow')) ...[AppLogo(st: st, size: fine('homeLogo')), const SizedBox(width: 8)],
+                        if (fineOn('homeTitleShow'))
+                          Expanded(
+                            child: RawText(st.appName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: fineColor('homeTitleColor') ?? Colors.white, fontSize: fine('homeTitle'), fontWeight: FontWeight.w900)),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        // خريطة الإعلانات بصور المنتجات.
-                        InkWell(
-                          onTap: () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st))),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            padding: const EdgeInsets.all(13),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                            ),
-                            child: const Icon(Icons.map_rounded, color: Colors.white),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        InkWell(
-                          onTap: () => _openFilters(context),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Badge(
-                            isLabelVisible: st.activeFilterCount > 0,
-                            label: Text('${st.activeFilterCount}'),
-                            child: Container(
-                              padding: const EdgeInsets.all(13),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.3)),
-                              ),
-                              child: const Icon(Icons.tune_rounded,
-                                  color: Colors.white),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
+                  if (fineOn('homeSubShow'))
+                    Text(st.tx('home.subtitle', 'تصفح أحدث العروض في جميع مناطق المملكة'),
+                        style: TextStyle(color: fineColor('homeSubColor') ?? Colors.white70, fontSize: fine('homeSub'))),
+                  if (fineOn('homeFieldShow') || fineOn('homeMapShow') || fineOn('homeFilterShow')) ...[
+                    SizedBox(height: fine('homeBoxGap')),
+                    Row(
+                      children: [
+                        if (fineOn('homeFieldShow')) Expanded(child: _searchField(context)),
+                        // خريطة الإعلانات بصور المنتجات.
+                        if (fineOn('homeMapShow')) ...[
+                          if (fineOn('homeFieldShow')) SizedBox(width: fine('homeBtnGap')),
+                          _headerButton('خريطة الإعلانات', Icons.map_rounded, () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st)))),
+                        ],
+                        if (fineOn('homeFilterShow')) ...[
+                          if (fineOn('homeFieldShow') || fineOn('homeMapShow')) SizedBox(width: fine('homeBtnGap')),
+                          Badge(
+                            isLabelVisible: st.activeFilterCount > 0,
+                            label: Text('${st.activeFilterCount}'),
+                            child: _headerButton('تصفية الإعلانات', Icons.tune_rounded, () => _openFilters(context)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -5223,7 +5309,7 @@ class HomePage extends StatelessWidget {
     // مثبّت (افتراضياً): الشريط والبحث والبنر والأقسام ثابتة، والإعلانات فقط تتحرك.
     if (st.homePinnedTop) {
       final mq = MediaQuery.of(context);
-      final barH = mq.padding.top + st.topBarHeight;
+      final barH = mq.padding.top + _HomeTopPill.barHeight(context, st);
       return Column(
         children: [
           SizedBox(
@@ -5269,7 +5355,7 @@ class HomePage extends StatelessWidget {
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          toolbarHeight: st.topBarHeight,
+          toolbarHeight: _HomeTopPill.barHeight(context, st),
           titleSpacing: 12,
           centerTitle: false,
           systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
@@ -5801,7 +5887,6 @@ class ListingDetailPage extends StatefulWidget {
 }
 
 class _ListingDetailPageState extends State<ListingDetailPage> {
-  bool _busy = false;
 
   @override
   void initState() {
@@ -5812,87 +5897,6 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     }
   }
 
-  Future<void> _pickCover(ListingItem item) async {
-    final url = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('اختر صورة الغلاف', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 12),
-            Flexible(
-              child: GridView.count(
-                shrinkWrap: true,
-                crossAxisCount: 3,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                children: [
-                  for (var i = 0; i < item.gallery.length; i++)
-                    InkWell(
-                      onTap: () => Navigator.pop(ctx, item.gallery[i]),
-                      borderRadius: BorderRadius.circular(12),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image.network(item.gallery[i], fit: BoxFit.cover,
-                                errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
-                            if (i == 0)
-                              PositionedDirectional(
-                                bottom: 4,
-                                start: 4,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(color: ctx.palette.gold, borderRadius: BorderRadius.circular(8)),
-                                  child: const Text('الحالي', style: TextStyle(color: Colors.white, fontSize: 11)),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (url == null || url == item.gallery.first || !mounted) return;
-    await _ownerAction(() => widget.st.setListingCover(item, url), 'تم تغيير صورة الغلاف');
-  }
-
-  Future<void> _ownerAction(Future<void> Function() action, String success) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await action();
-      if (mounted) showAppSnack(context, success);
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// عملية من قائمة الإعلان نفسها (بتأكيدها وتكلفتها) مع منع الضغط المزدوج.
-  Future<void> _listingAction(ListingItem item, String action, {VoidCallback? onDone}) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await runListingAction(context, widget.st, item, action, onChanged: onDone);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// أزرار «إدارة إعلانك» بترتيب الإدارة (listing.ownerActions): زران في كل صف، والغلاف في صف مستقل.
   /// أزرار أسفل الصفحة لغير صاحب الإعلان بترتيب الإدارة.
   List<String> _actions(ListingItem item) => [
         for (final id in widget.st.control.visibleIds('details.actions'))
@@ -5901,88 +5905,6 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               (!item.isRental && widget.st.enableShipping && item.categoryId != 'furniture' && item.categoryId != 'cars'))
             id,
       ];
-
-  List<Widget> _ownerButtons(ListingItem item) {
-    final st = widget.st;
-    final p = context.palette;
-    final off = _busy || !item.isActive;
-    // حشو أضيق: النص مع التكلفة في سطر واحد على الشاشات المعتادة.
-    final style = OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12));
-    final buttons = <String, Widget? Function()>{
-      'bump': () => !st.shows('listing.bumpAction')
-          ? null
-          : OutlinedButton.icon(
-              style: style,
-              onPressed: off ? null : () => _listingAction(item, 'bump'),
-              icon: const Icon(Icons.arrow_upward_rounded),
-              label: Text('رفع (${st.bumpCostCoins} عملة)'),
-            ),
-      'feature': () => !st.shows('listing.featureAction')
-          ? null
-          : OutlinedButton.icon(
-              style: style,
-              onPressed: off ? null : () => _listingAction(item, 'feature'),
-              icon: Icon(Icons.star_outline_rounded, color: p.gold),
-              label: Text(featureByDays
-                  ? (item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان')
-                  : '${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${st.featuredAdCostCoins} عملة)'),
-            ),
-      'cover': () => !st.liveMode || item.gallery.length < 2
-          ? null
-          : OutlinedButton.icon(
-              style: style,
-              onPressed: _busy ? null : () => _pickCover(item),
-              icon: const Icon(Icons.photo_rounded),
-              label: const Text('تغيير صورة الغلاف'),
-            ),
-      'sold': () => item.isAuction
-          ? null
-          : OutlinedButton.icon(
-              style: style,
-              onPressed: off ? null : () => _ownerAction(() => st.markSold(item), 'تم تعليم الإعلان كمباع'),
-              icon: const Icon(Icons.sell_outlined),
-              label: const Text('تم البيع'),
-            ),
-      'delete': () => OutlinedButton.icon(
-              style: style,
-            onPressed: _busy
-                ? null
-                : () => _listingAction(item, 'delete', onDone: () {
-                      if (mounted) Navigator.pop(context);
-                    }),
-            icon: Icon(Icons.delete_outline_rounded, color: p.danger),
-            label: Text('حذف', style: TextStyle(color: p.danger)),
-          ),
-    };
-    final rows = <Widget>[];
-    Widget? half;
-    void flush([Widget? second]) {
-      final first = half;
-      if (first == null) return;
-      half = null;
-      rows.add(Row(children: [
-        Expanded(child: first),
-        if (second != null) ...[const SizedBox(width: 10), Expanded(child: second)],
-      ]));
-    }
-
-    for (final id in st.control.visibleIds('listing.ownerActions')) {
-      final b = buttons[id]?.call();
-      if (b == null) continue;
-      if (id == 'cover') {
-        flush();
-        rows.add(b);
-      } else if (half == null) {
-        half = b;
-      } else {
-        flush(b);
-      }
-    }
-    flush();
-    return [
-      for (final r in rows) Padding(padding: const EdgeInsets.only(bottom: 8), child: r),
-    ];
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -6045,11 +5967,11 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.symmetric(horizontal: fine('detPad'), vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ..._spaced(14, [
+                ..._spaced(fine('detGap'), [
                   for (final part in sections)
                   if (!summary || (part != 'seller' && part != 'location'))
                   switch (part) {
@@ -6057,9 +5979,9 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                 RawText(
                   item.title,
                   style: TextStyle(
-                    fontSize: 21,
+                    fontSize: fine('detTitle'),
                     fontWeight: FontWeight.w800,
-                    color: context.palette.ink,
+                    color: context.tint('detTitleColor') ?? context.palette.ink,
                     height: 1.35,
                   ),
                 ),
@@ -6239,14 +6161,6 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   ),
                 ],
                       ],
-                    'owner' => [
-                if (own) ...[
-                  Text('إدارة إعلانك',
-                      style: TextStyle(fontWeight: FontWeight.w800, color: context.palette.ink)),
-                  const SizedBox(height: 8),
-                  ..._ownerButtons(item),
-                ],
-                      ],
                     'post' => [
                 // مثل منشور فيسبوك: التفاعلات والتعليقات مباشرة تحت الإعلان.
                 if (widget.st.liveMode && (widget.st.enableComments || widget.st.enableReactions)) ...[
@@ -6275,7 +6189,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                         color: context.palette.primary),
                     const SizedBox(width: 8),
                     const Expanded(
-                      child: Text('هذا إعلانك • تديره من قسم «إدارة إعلانك»'),
+                      child: Text('هذا إعلانك • تديره من النقاط الثلاث أعلى الصفحة'),
                     ),
                   ],
                 )
@@ -6972,20 +6886,77 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
 
 
 
+/// زر مربع بجوار خانة البحث، ويأخذ بروز الأزرار من الاستوديو.
+class _HeaderButton extends StatefulWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _HeaderButton({required this.label, required this.icon, required this.onTap});
+
+  @override
+  State<_HeaderButton> createState() => _HeaderButtonState();
+}
+
+class _HeaderButtonState extends State<_HeaderButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = fine('homeBtnRadius');
+    final radius = BorderRadius.circular(r);
+    return Tooltip(
+      message: widget.label,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: fineColor('homeBtnColor') ?? Colors.white.withValues(alpha: 0.2),
+            borderRadius: radius,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+          ),
+          child: InkWell(
+            onTap: widget.onTap,
+            onHighlightChanged: (v) => setState(() => _down = v),
+            borderRadius: radius,
+            child: FxBox(
+              pressed: _down,
+              enabled: fineOn('btnHeader'),
+              radius: r,
+              haptic: fineOn('btnHaptic'),
+              child: Padding(
+                padding: EdgeInsets.all(fine('homeBtnPad')),
+                child: Icon(widget.icon, size: fine('homeBtnIcon'), color: fineColor('homeBtnIconColor') ?? Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HomeTopPill extends StatelessWidget {
   final HarajState st;
   final VoidCallback? onOpenProfile;
   const _HomeTopPill({required this.st, this.onOpenProfile});
 
+  /// تتسع للصورة وللسطرين مهما كبّرتهما الإدارة.
+  static double _height(BuildContext context) {
+    final lines = (fineOn('pillHelloShow') ? fine('pillHello') * 1.3 : 0) + fine('pillName') * 1.35;
+    return max(fine('pillAvatar') * 2 + 8, MediaQuery.textScalerOf(context).scale(1) * lines + 8);
+  }
+
+  static double barHeight(BuildContext context, HarajState st) => max(st.topBarHeight, _height(context) + 8);
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    const r = 21.0;
+    final r = fine('pillAvatar');
     return Container(
-      height: r * 2 + 8,
+      height: _height(context),
       padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(r + 4),
+        borderRadius: BorderRadius.circular(40),
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
@@ -7026,7 +6997,7 @@ class _HomeTopPill extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 11, height: 1.25, fontWeight: FontWeight.w700)),
+                  if (fineOn('pillHelloShow')) Text('أهلاً بك', style: TextStyle(color: fineColor('pillHelloColor') ?? p.goldLight, fontSize: fine('pillHello'), height: 1.25, fontWeight: FontWeight.w700)),
                   Row(
                     children: [
                       Flexible(
@@ -7034,21 +7005,22 @@ class _HomeTopPill extends StatelessWidget {
                           st.isGuest ? 'زائر' : st.userName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15, height: 1.3),
+                          style: TextStyle(color: fineColor('pillNameColor') ?? Colors.white, fontWeight: FontWeight.w900, fontSize: fine('pillName'), height: 1.3),
                         ),
                       ),
-                      const SizedBox(width: 4),
                       // علم الدولة صغير جداً بجوار الاسم.
-                      CountryFlag(st.country, size: 12),
+                      if (fineOn('pillFlagShow')) ...[const SizedBox(width: 4), CountryFlag(st.country, size: fine('pillFlag'))],
                     ],
                   ),
                 ],
               ),
             ),
           ),
-          NotificationBell(st, color: const Color(0xFFF5B942)),
-          CoinsPill(
+          NotificationBell(st, color: fineColor('pillBellColor') ?? const Color(0xFFF5B942), size: fine('pillBell')),
+          if (fineOn('pillCoinsShow')) CoinsPill(
             st: st,
+            textSize: fine('pillCoins'),
+            coinSize: fine('pillCoin'),
             onTap: () => openCoinStore(context, st),
           ),
         ],

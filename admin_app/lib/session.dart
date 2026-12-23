@@ -124,6 +124,20 @@ const Map<String, String> kPermissionLabels = {
   'adminApp.devices': 'أجهزة الإدارة: اعتمادها وحظرها (حساس)',
   'adminApp.security': 'قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)',
   'adminApp.identity': 'اسم تطبيق الإدارة وشعاره وألوانه',
+  'appearance.fonts': 'التصميم: خطوط النصوص وأحجامها وألوانها',
+  'appearance.icons': 'التصميم: الأيقونات والرموز وصورها',
+  'appearance.buttons': 'التصميم: شكل الأزرار والمربعات وبروزها وحركتها',
+  'appearance.home': 'التصميم: الرئيسية ومربع البحث والشريط العلوي والسفلي',
+  'appearance.listings': 'التصميم: بطاقات الإعلانات وصفحة الإعلان',
+  'appearance.profile': 'التصميم: الملف الشخصي وقياساته',
+  'appearance.chats': 'التصميم: الرسائل ونافذة الجرس',
+  'appearance.pages': 'التصميم: مقاس نصوص كل شاشة ورموزها وخلفيتها',
+  'appearance.login': 'التصميم: شاشة الدخول',
+  'countries.visibility': 'الدول: من يرى إعلانات من',
+  'countries.block': 'الدول: حظر دولة أو إيقاف التسجيل منها (حساس)',
+  'countries.sections': 'الدول: إيقاف أقسام لدولة محددة',
+  'countries.messages': 'الدول: إعلان ورسالة ترحيب لكل دولة',
+  'countries.design': 'الدول: ثيم وتصميم ونغمة لكل دولة',
   'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
   'moderators.manage': 'ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)',
   'security.tune': 'ضبط الأمان: رموز التحقق ومدة الجلسات (حساس)',
@@ -142,13 +156,19 @@ const Map<String, List<String>> kPermissionGroups = {
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
-  'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
   'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
 };
 
+/// أي واحدة منها تفتح الاستوديو، ويعرض ما تسمح به.
+const List<String> kStudioPermissions = ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login'];
+const List<String> kCountryPermissions = ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'];
+
 const Set<String> kSensitivePermissions = {
+  'countries.block',
   'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage', 'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', //
 };
 

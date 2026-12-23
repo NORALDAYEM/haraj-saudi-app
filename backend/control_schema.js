@@ -78,6 +78,7 @@ add('features', FLAG, {}, [
   ['appConfig.enableCandidates', 'bool', true, 'البحث عن موظفين'],
   ['appConfig.enableRides', 'bool', true, 'المشاوير'],
   ['appConfig.enableParcels', 'bool', true, 'توصيل الطرود'],
+  ['notices.panel', 'bool', true, 'الجرس يفتح نافذة منسدلة', { public: true, path: null, help: 'إيقافها يفتح صفحة الإشعارات مباشرة.' }],
   ['appConfig.enablePokes', 'bool', true, 'النكز'],
   ['appConfig.enableDirectChats', 'bool', true, 'المراسلة الخاصة'],
   ['appConfig.enableFriendRequests', 'bool', true, 'طلبات الصداقة'],
@@ -148,6 +149,13 @@ add('rides', 'settings.edit', {}, [
   ['appConfig.driverRadiusKm', 'int', 30, 'نطاق البحث عن سائق', r(1, 500, 'كم')],
   ['appConfig.rideSearchTimeoutSec', 'int', 180, 'مهلة البحث عن سائق في التطبيق', r(30, 1800, 'ثانية')],
 ]);
+add('rides', 'settings.edit', {}, [
+  ['rides.rideCodes', 'bool', true, 'رمز الركوب والوصول في المشاوير', { help: 'لا يبدأ السائق المشوار ولا ينهيه إلا برمز من الراكب. الطرود ونقل البضائع برمز دائماً.' }],
+  ['rides.lateAlerts', 'bool', true, 'تنبيه المشرفين عند تأخر المندوب', { help: 'يصل لكل مشرف يرى الطلبات، ويظهر في لوحة المعلومات.' }],
+  ['rides.pickupLateMin', 'int', 90, 'مهلة استلام الطلبية بعد قبولها', r(10, 1440, 'دقيقة')],
+  ['rides.deliveryLateMin', 'int', 60, 'مهلة التسليم فوق وقت الطريق', r(10, 1440, 'دقيقة')],
+  ['rides.lateRepeatMin', 'int', 60, 'تكرار التنبيه حتى المتابعة', { ...r(0, 1440, 'دقيقة'), help: 'صفر يعني تنبيهاً واحداً فقط.' }],
+]);
 add('rides', 'limits.manage', {}, [
   ['rides.maxCandidates', 'int', 20, 'عدد السائقين قبل النشر للجميع', r(1, 50, 'سائق')],
 ]);
@@ -170,6 +178,8 @@ add('social', 'limits.manage', {}, [
   ['chat.listingCard', 'bool', true, 'إظهار الإعلان داخل المحادثة', { public: true, help: 'بطاقة بصورة الإعلان وسعره أعلى المحادثة وفي أول رسالة.' }],
   ['chat.textMax', 'int', 1000, 'أقصى طول للرسالة', r(200, 3000, 'حرف', 'ما زاد يُقص من النسخ القديمة.', { public: true })],
   ['chat.videoSec', 'int', 60, 'أقصى مدة لتصوير فيديو في المحادثة', r(10, 120, 'ثانية', 'ويبقى حد حجم الملف سارياً.', { public: true })],
+  ['chat.emoji', 'bool', true, 'زر الوجوه التعبيرية في المحادثة', { public: true }],
+  ['chat.emojis', 'text', '', 'الوجوه المعروضة في اللوحة', { public: true, max: 1500, multiline: true, help: 'افصل بين كل وجه والآخر بمسافة، وتظهر بترتيبك. فارغ = المجموعة المعتادة.' }],
   ['comments.textMax', 'int', 1000, 'أقصى طول للتعليق', r(100, 2000, 'حرف', '', { public: true })],
   ['social.bioMax', 'int', 300, 'أقصى طول للنبذة الشخصية', r(50, 1000, 'حرف', '', { public: true })],
   ['comments.perMinute', 'int', 6, 'التعليقات في الدقيقة لكل مستخدم', r(1, 30, 'تعليق')],

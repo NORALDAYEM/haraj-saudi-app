@@ -178,10 +178,10 @@ test('rides: rating the driver after delivery, once', async () => {
   assert.equal(t.cancelable, true);
   assert.equal(t.vehicle.plate, '1234');
   assert.equal(t.driverRating.count, 0);
-  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'onTheWay' }, driver.token);
+  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'onTheWay', code: t.pickupCode }, driver.token);
   // بعد بدء الرحلة لا إلغاء.
   assert.equal((await call('POST', '/api/requests/shipping/ride-1/cancel', {}, rider.token)).status, 409);
-  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'delivered' }, driver.token);
+  await call('POST', '/api/partner/jobs/ride-1/status', { status: 'delivered', code: t.deliveryCode }, driver.token);
   assert.equal((await call('POST', '/api/requests/shipping/ride-1/rate', { stars: 9 }, rider.token)).status, 400);
   const rate = await call('POST', '/api/requests/shipping/ride-1/rate', { stars: 4, comment: 'سائق محترم' }, rider.token);
   assert.equal(rate.status, 200);
