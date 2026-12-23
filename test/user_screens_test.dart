@@ -1,0 +1,259 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/features/guest_support_page.dart';
+import 'package:haraj_saudi_app/features/home_banners.dart';
+import 'package:haraj_saudi_app/features/kyc_page.dart';
+import 'package:haraj_saudi_app/features/moderation/moderation_pages.dart';
+import 'package:haraj_saudi_app/features/profile_page.dart';
+import 'package:haraj_saudi_app/features/report_sheet.dart';
+import 'package:haraj_saudi_app/features/support_hub_page.dart';
+import 'package:haraj_saudi_app/features/support_page.dart';
+import 'package:haraj_saudi_app/main.dart';
+import 'package:haraj_saudi_app/theme/theme_settings_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'user_harness.dart';
+
+const longName = 'عبدالرحمن بن عبدالعزيز الشمري القحطاني';
+const longTitle = 'تويوتا لاندكروزر 2023 فل كامل نظيفة جداً بحالة الوكالة مع ضمان';
+String ago(int min) => DateTime.now().subtract(Duration(minutes: min)).toUtc().toIso8601String();
+
+Map<String, Object?> listing(String id, {bool mine = false, bool rental = false}) => {
+      'id': id,
+      'title': longTitle,
+      'categoryId': rental ? 'rentals' : 'cars',
+      'priceSar': 1285000,
+      'condition': 'مستعمل نظيف',
+      'region': 'المنطقة الشرقية',
+      'gov': 'حفر الباطن',
+      'district': 'حي المصيف الشمالي',
+      'seller': mine ? longName : 'معرض الشمال الدولي للسيارات والمعدات',
+      'sellerId': mine ? 'u1' : 'u2',
+      'mine': mine,
+      'sellerVerified': true,
+      'isFeatured': true,
+      'isRental': rental,
+      if (rental) 'rentalPeriod': 'شهري',
+      'imageUrl': 'https://img.test/1.jpg',
+      'gallery': ['https://img.test/1.jpg', 'https://img.test/2.jpg'],
+      'description': 'سيارة نظيفة جداً ومصانة لدى الوكالة، والفحص متاح في أي وقت. ' * 3,
+      'views': 12850,
+      'commentsCount': 12,
+      'reactions': {
+        'counts': {'like': 12, 'love': 4}
+      },
+    };
+
+Map<String, Object> ticket() => {
+      'id': 't1',
+      'number': 'T-100245',
+      'status': 'waiting',
+      'name': longName,
+      'userName': longName,
+      'subject': 'مشكلة في الدفع أو شحن العملات',
+      'phone': '+966500000000',
+      'createdAt': ago(90),
+      'lastMessage': 'لم تصل العملات بعد الدفع رغم خصم المبلغ من حسابي',
+      'unread': 3,
+      'agentName': longName,
+      'messages': [
+        for (var i = 0; i < 4; i++)
+          {
+            'id': 'm$i',
+            'from': i.isEven ? 'user' : 'agent',
+            'sender': i.isEven ? 'user' : 'agent',
+            'text': 'لم تصل العملات بعد الدفع رغم خصم المبلغ من حسابي، أرجو المساعدة في أقرب وقت ممكن.',
+            'at': ago(60 - i * 9),
+            'agentName': longName,
+          }
+      ],
+    };
+
+const perms = [
+  'support.chat', 'users.view', 'users.ban', 'comments.moderate', 'users.names', 'reports.manage', 'listings.manage', //
+  'kyc.review', 'partners.manage', 'chats.monitor', 'notifications.send', 'stats.view', 'settings.edit', 'texts.edit',
+];
+
+Map<String, Object> routes() => {
+      '/api/support/ticket': {'ticket': ticket()},
+      '/api/support': {'ticket': ticket()},
+      '/api/support/guest/t1': {'ticket': ticket()},
+      '/api/admin/me': {
+        'admin': {'name': longName, 'roleLabel': 'مشرف عام على المنطقة الشرقية', 'permissions': perms},
+        'permissions': perms,
+        'permissionCatalog': {for (final p in perms) p: 'صلاحية $p'},
+        'permissionGroups': {'المستخدمون والحسابات والتوثيق': perms},
+      },
+      '/api/admin/support': {'tickets': [ticket(), ticket()]},
+      '/api/admin/users': {
+        'users': [
+          for (var i = 0; i < 3; i++)
+            {
+              'userId': 'u$i', 'name': longName, 'phone': '+966500000000', 'maskedPhone': '+9665••••000', //
+              'goldCoins': 1284500, 'coins': 1284500, 'banned': i == 1, 'kycStatus': 'verified', 'createdAt': ago(9000),
+              'banReason': 'إعلانات مخالفة ومكررة', 'lastSeenAt': ago(3),
+            }
+        ]
+      },
+      '/api/admin/reports': {
+        'reports': [
+          for (var i = 0; i < 3; i++)
+            {
+              'id': 'r$i', 'type': i == 0 ? 'user' : 'listing', 'targetId': 'l1', 'reason': 'scam', //
+              'reasonLabel': 'احتيال أو نصب', 'details': 'يطلب تحويل المبلغ قبل المعاينة ويرفض اللقاء', 'status': 'open',
+              'targetTitle': longTitle, 'targetName': longTitle, 'reporterName': longName, 'reporter': longName, 'at': ago(50), 'createdAt': ago(50),
+            }
+        ]
+      },
+      '/api/admin/listings': {
+        'listings': [for (var i = 0; i < 3; i++) listing('l$i')]
+      },
+      '/api/admin/name-requests': {
+        'requests': [
+          {'userId': 'u2', 'name': longName, 'from': longName, 'to': longName, 'oldName': longName, 'newName': longName, 'at': ago(20), 'createdAt': ago(20)}
+        ]
+      },
+      '/api/admin/comments': {
+        'comments': [
+          for (var i = 0; i < 3; i++)
+            {
+              'id': 'c$i', 'text': 'هل السعر قابل للتفاوض؟ وأين موقع المعاينة بالضبط؟', 'authorName': longName, //
+              'author': {'name': longName}, 'listingTitle': longTitle, 'hidden': i == 1, 'reports': 2, 'at': ago(20), 'createdAt': ago(20),
+            }
+        ]
+      },
+    };
+
+HarajState state({bool guest = false}) {
+  final st = HarajState()..setPaypalBackendUrl('https://server.test');
+  st
+    ..supportPhone = '+966 50 000 0000'
+    ..supportWhatsapp = '+966 50 000 0000'
+    ..announcement = 'عرض خاص: تمييز إعلانين بسعر إعلان واحد حتى نهاية الأسبوع'
+    ..bumpCostCoins = 1500
+    ..featuredAdCostCoins = 2500;
+  if (!guest) {
+    st
+      ..phoneVerified = true
+      ..isLoggedIn = true
+      ..sessionToken = 'test-session'
+      ..userName = longName
+      ..userPhone = '+966500000000'
+      ..goldCoins = 1284500
+      ..verifiedUserId = 'u1'
+      ..modPermissions = perms.toSet()
+      ..moderator = {'active': true, 'roleLabel': 'مشرف عام'}
+      ..myPid = const PublicIdInfo(id: '1234567', premium: true, tier: 'legend', base: '9876543');
+  }
+  st.listings
+    ..clear()
+    ..addAll([for (var i = 0; i < 5; i++) ListingItem.fromJson(listing('l$i', mine: i == 1, rental: i == 2))!]);
+  RemoteControl.current = RemoteControl.fromJson({
+    'layouts': {
+      'home.sections': [
+        for (final id in ['search', 'announcement', 'banner', 'categories', 'partners']) {'id': id, 'visible': true}
+      ]
+    }
+  });
+  st.control = RemoteControl.current;
+  return st;
+}
+
+typedef Screen = (Widget Function(HarajState st), Future<void> Function(WidgetTester t)?, double height);
+
+Widget opener(void Function(BuildContext c) open) => Scaffold(
+      body: Center(child: Builder(builder: (c) => TextButton(onPressed: () => open(c), child: const Text('فتح')))),
+    );
+
+Future<void> tapText(WidgetTester t, String s) => t.tap(find.text(s).hitTestable().first);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    HttpOverrides.global = FakeServer();
+    FakeServer.photo = File('assets/design/sofa.jpg').readAsBytesSync();
+    await loadUiFonts();
+  });
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FakeServer.routes = routes();
+    FakeServer.calls.clear();
+  });
+  tearDown(() => RemoteControl.current = const RemoteControl());
+
+  final mine = ListingItem.fromJson(listing('l1', mine: true))!;
+  final other = ListingItem.fromJson(listing('l2', rental: true))!;
+  final entry = {'id': 't1', 'number': 'T-100245', 'token': 'demo', 'subject': 'مشكلة في الدفع', 'at': ago(90)};
+
+  final screens = <String, Screen>{
+    'home': ((st) => MainShell(st), null, 1500),
+    'home_banners': (
+      (st) => Scaffold(body: HomePage(st
+        ..homeBanners = [
+          for (var i = 0; i < 2; i++)
+            HomeBanner(
+                id: '$i',
+                imageUrl: 'https://img.test/1.jpg',
+                badge: 'عرض نهاية الأسبوع',
+                title: 'خصومات كبيرة على إعلانات السيارات والعقارات في كل المناطق',
+                subtitle: 'ميّز إعلانك اليوم ويصل لآلاف المشترين',
+                buttonText: 'تصفح العروض الآن',
+                linkType: 'category',
+                link: 'cars')
+        ])),
+      null,
+      900
+    ),
+    'home_empty': ((st) => Scaffold(body: HomePage(st..listings.clear())), null, 1300),
+    'filters': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.tune_rounded).first), 1100),
+    'details_owner': ((st) => ListingDetailPage(st, mine), null, 2200),
+    'details_other': ((st) => ListingDetailPage(st, other), null, 2200),
+    'details_menu': ((st) => ListingDetailPage(st, mine), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).first), 900),
+    'card_menu': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).at(1)), 1500),
+    'add': ((st) => AddListingPage(st, onAdded: () {}), null, 2600),
+    'profile': ((st) => ProfilePage(st), null, 2600),
+    'profile_guest': ((_) => ProfilePage(state(guest: true)), null, 1500),
+    'theme': ((st) => ThemeSettingsPage(st), null, 1800),
+    'kyc': ((st) => KycPage(st), null, 1500),
+    'support_hub': ((st) => SupportHubPage(st), null, 900),
+    'support_chat': ((st) => SupportChatPage(st), null, 900),
+    'guest_support': ((st) => GuestSupportPage(st), null, 1200),
+    'guest_ticket': ((st) => GuestTicketPage(st, entry: entry), null, 900),
+    'report': ((st) => opener((c) => showReportSheet(c, st, type: 'listing', id: 'l2')), (t) => tapText(t, 'فتح'), 900),
+    'topup': ((st) => Scaffold(body: ListView(children: [PayPalTopUpSection(st)])), null, 1300),
+    'update': ((st) => ForcedUpdatePage(st: st), null, 760),
+    'maintenance': (
+      (st) => MainShell(st
+        ..maintenanceMode = true
+        ..maintenanceMessage = 'نجري تحسينات على الخدمة، ونعود خلال ساعة بإذن الله.'),
+      null,
+      760
+    ),
+    'mod_hub': ((st) => ModeratorHubPage(st), null, 2600),
+    'mod_support': ((st) => SupportQueuePage(st), null, 900),
+    'mod_users': ((st) => UsersModPage(st, canBan: true), null, 1000),
+    'mod_reports': ((st) => ReportsModPage(st), null, 1200),
+    'mod_listings': ((st) => ListingsModPage(st), null, 1000),
+    'mod_comments': ((st) => CommentsModPage(st), null, 1000),
+    'mod_names': ((st) => NameRequestsModPage(st), null, 900),
+    'mod_notify': ((st) => NotifyModPage(st), null, 900),
+  };
+
+  final only = Platform.environment['UI_ONLY'] ?? '';
+  for (final s in screens.entries) {
+    if (only.isNotEmpty && !only.split(',').contains(s.key)) continue;
+    testWidgets('لا تداخل ولا قص: ${s.key}', (tester) async {
+      final issues = <String>[];
+      final (page, act, height) = s.value;
+      for (final c in [...uiCases, const UiCase(360, 1, 'Tajawal', dark: true)]) {
+        final st = state();
+        issues.addAll(await checkScreen(tester, st, c, s.key, () => page(st), act: act, height: height));
+        st.dispose();
+      }
+      expect(issues, isEmpty, reason: issues.toSet().join('\n'));
+    });
+  }
+}

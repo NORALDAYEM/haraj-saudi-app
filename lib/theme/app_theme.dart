@@ -624,7 +624,15 @@ class AppTheme {
         backgroundColor: p.card,
         selectedColor: p.primary,
         side: BorderSide(color: p.border),
-        labelStyle: roleStyle('chip', weight: FontWeight.w600, color: p.ink),
+        checkmarkColor: Colors.white,
+        labelStyle: () {
+          // المحدد خلفيته لون الهوية: نص أبيض. غير المحدد يتبع لون الإدارة أو لون النص.
+          final base = roleStyle('chip', weight: FontWeight.w600, color: p.ink);
+          return base.copyWith(
+            color: WidgetStateColor.resolveWith(
+                (s) => s.contains(WidgetState.selected) ? Colors.white : (base.color ?? p.ink)),
+          );
+        }(),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusXl),
         ),
@@ -692,6 +700,7 @@ class AppTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
+        titleTextStyle: roleStyle('pageTitle', weight: FontWeight.w800, color: p.ink, heading: true),
         backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
