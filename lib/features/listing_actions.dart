@@ -65,7 +65,7 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
         value: value,
         child: IconLine(icon, title, color: color ?? p.primary, style: context.txStrong.copyWith(color: color == p.danger ? color : null)),
       );
-  return [
+  final items = <PopupMenuEntry<String>>[
     if (owner) ...[
       row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
       // كل إعلان في أي قسم: تمييز ورفع لأعلى بالعملات الذهبية.
@@ -89,6 +89,9 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
     if (st.shows('listing.share') && !inDetails) row(Icons.ios_share_rounded, 'مشاركة', 'share'),
     if (!owner) row(Icons.flag_outlined, 'إبلاغ', 'report', color: p.danger),
   ];
+  // لا خط فاصل في آخر القائمة حين لا يأتي بعده خيار.
+  if (items.isNotEmpty && items.last is PopupMenuDivider) items.removeLast();
+  return items;
 }
 
 /// إعلانات عليها طلب جارٍ للسيرفر: يمنع تنفيذ العملية مرتين من القائمة أو من صفحة التفاصيل.
