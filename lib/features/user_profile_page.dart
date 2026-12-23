@@ -1,9 +1,6 @@
-import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import '../core/ui_text.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'badges_ui.dart';
@@ -12,9 +9,10 @@ import 'cosmetic_fx.dart';
 import 'ids_store.dart';
 import 'report_sheet.dart';
 import 'requests_pages.dart';
-import 'share_qr.dart';
-import 'ui_kit.dart';
 import 'profile_details.dart' show ProfileAboutCard;
+import 'share_qr.dart';
+import 'shared/uib_widgets.dart';
+import 'ui_kit.dart';
 
 /// رأس الملف الشخصي: صورة الغلاف، الصورة الشخصية، الاسم، النبذة، والإحصاءات.
 class ProfileHero extends StatelessWidget {
@@ -29,11 +27,9 @@ class ProfileHero extends StatelessWidget {
   final int sold;
   final VoidCallback? onEditAvatar;
   final VoidCallback? onEditProfile;
-  
   final VoidCallback? onEditCover;
   final VoidCallback? onFollowers;
   final VoidCallback? onFollowing;
-  final List<Widget> actions;
   final int tier;
   final bool staff;
   final List<BadgeInfo> badges;
@@ -80,7 +76,6 @@ class ProfileHero extends StatelessWidget {
     this.onEditCover,
     this.onFollowers,
     this.onFollowing,
-    this.actions = const [],
     this.tier = 0,
     this.staff = false,
     this.badges = const [],
@@ -114,26 +109,22 @@ class ProfileHero extends StatelessWidget {
     } else {
       coverImage = NetworkPhoto(url: AppImages.riyadhHero, height: 210, width: double.infinity);
     }
+    // الغلاف ينزل حتى ثلاثة أرباع الصورة الشخصية تقريباً، وباقيها فوق صف الاسم.
+    final coverH = (coverHeight ?? (compact ? 152 : 192)) + avatarRadius * 0.75;
+    final below = avatarRadius * 0.55 + 8;
     return Column(
       children: [
-        SizedBox(
-          // الصورة الشخصية تنزل أسفل الغلاف: ثلثاها تقريباً تحت حافة الغلاف.
-          height: (coverHeight ?? (compact ? 152 : 192)) +
-              avatarRadius * 0.75 +
-              math.max(avatarRadius * 0.55 + 8, 42.0) +
-              (idChip != null ? 24 : 0),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                // الغلاف ينزل حتى ثلاثة أرباع الصورة الشخصية تقريباً.
-                height: (coverHeight ?? (compact ? 152 : 192)) + avatarRadius * 0.75,
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-                  child: Stack(
+        // الارتفاع يحدده المحتوى نفسه، فلا يخرج الاسم أو الرقم فوق النبذة مهما كبر الخط.
+        Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: coverH,
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+                    child: Stack(
                     fit: StackFit.expand,
                     children: [
                       coverImage,
@@ -171,207 +162,70 @@ class ProfileHero extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
-              ),
-              if (onEditCover != null)
-                // قلم صغير أعلى يسار الغلاف لتغيير الصورة.
-                Positioned(
-                  top: MediaQuery.of(context).padding.top + 8,
-                  left: 12,
-                  child: Tooltip(
-                    message: 'تغيير صورة الغلاف',
-                    child: Material(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      shape: CircleBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.6))),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: onEditCover,
-                        child: const Padding(
-                          padding: EdgeInsets.all(6),
-                          child: Icon(Icons.edit_rounded, color: Colors.white, size: 15),
-                        ),
-                      ),
-                    ),
                   ),
                 ),
-              PositionedDirectional(
-                start: 18,
-                bottom: idChip != null ? 24 : 0,
-                child: Stack(
-                  children: [
-                    // حلقة بيضاء وتوهج ذهبي لإبراز الصورة الشخصية.
-                    // حلقة ذهبية متدرجة ثم فاصل أبيض لإبراز الصورة الشخصية.
-                    Container(
-                      padding: const EdgeInsets.all(2.6),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: SweepGradient(colors: [p.gold, p.goldLight, p.primary, p.goldLight, p.gold]),
-                        boxShadow: [
-                          BoxShadow(color: p.gold.withValues(alpha: 0.55), blurRadius: 18, spreadRadius: 1),
-                          BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 5)),
-                        ],
-                      ),
-                      child: Container(
+                Container(
+                  constraints: BoxConstraints(minHeight: below + 8),
+                  padding: EdgeInsetsDirectional.only(start: 18 + avatarRadius * 2 + 24, end: 12, top: 8),
+                  child: _nameBlock(context, p),
+                ),
+              ],
+            ),
+            if (onEditCover != null)
+              Positioned(
+                top: MediaQuery.of(context).padding.top,
+                left: 4,
+                child: _EditDot(
+                    tooltip: 'تغيير صورة الغلاف', color: Colors.black.withValues(alpha: 0.4), onTap: onEditCover!),
+              ),
+            PositionedDirectional(
+              start: 18,
+              top: coverH + below - (avatarRadius * 2 + 10),
+              child: Stack(
+                children: [
+                  // حلقة ذهبية متدرجة ثم فاصل بلون السطح لإبراز الصورة الشخصية.
+                  Container(
+                    padding: const EdgeInsets.all(2.6),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: SweepGradient(colors: [p.gold, p.goldLight, p.primary, p.goldLight, p.gold]),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 5)),
+                      ],
+                    ),
+                    child: Container(
                       padding: const EdgeInsets.all(2.4),
                       decoration: BoxDecoration(shape: BoxShape.circle, color: p.surface),
                       child: TierAvatar(
-                          source: avatar,
-                          name: name,
-                          radius: avatarRadius,
-                          tier: tier,
-                          staff: staff,
-                          verified: verified,
-                          frame: cosmetics['frame']),
-                    ),
-                    ),
-                    if (onEditAvatar != null)
-                      Positioned(
-                        top: 2,
-                        left: 2,
-                        child: Material(
-                          color: p.primary,
-                          elevation: 3,
-shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: onEditAvatar,
-                            child: const Padding(
-                              padding: EdgeInsets.all(5.5),
-                              child: Icon(Icons.edit_rounded, color: Colors.white, size: 14),
-                            ),
-                          ),
-                        ),
+                        source: avatar,
+                        name: name,
+                        radius: avatarRadius,
+                        tier: tier,
+                        staff: staff,
+                        verified: verified,
+                        frame: cosmetics['frame'],
                       ),
-                  ],
-                ),
-              ),
-              PositionedDirectional(
-                end: 16,
-                bottom: 8,
-                child: Row(mainAxisSize: MainAxisSize.min, children: actions),
-              ),
-              // الاسم ورصيد المحفظة بجوار الصورة الشخصية مباشرة تحت حافة الغلاف.
-              PositionedDirectional(
-                start: 18 + avatarRadius * 2 + 20,
-                end: 10,
-                top: (coverHeight ?? (compact ? 152 : 192)) + avatarRadius * 0.75 + 6,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                      children: [
-                        Flexible(
-                          child: StyledName(
-                              name: name,
-                              style: cosmetics['nameStyle'],
-                              badge: cosmetics['nameBadge'],
-                              textStyle: TextStyle(fontSize: nameSize, fontWeight: FontWeight.w900, color: p.ink)),
-                        ),
-                        if (gender == 'male' || gender == 'female') ...[
-                          const SizedBox(width: 4),
-                          GenderMark(gender: gender, size: nameSize * 0.85),
-                        ],
-                        if (flag.isNotEmpty) ...[
-                          const SizedBox(width: 4),
-                          Text(flag, style: const TextStyle(fontSize: 12)),
-                        ],
-                        if (tier > 0 || staff) ...[
-                          const SizedBox(width: 4),
-                          _TierChip(tier: tier, staff: staff, staffTitle: staffTitle),
-                        ],
-                        if (onEditProfile != null) ...[
-                          const SizedBox(width: 4),
-                          Tooltip(
-                            message: 'تعديل الاسم والنبذة',
-                            child: Material(
-                              color: p.primary.withValues(alpha: 0.12),
-                              shape: const CircleBorder(),
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: onEditProfile,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(5),
-                                  child: Icon(Icons.edit_rounded, size: 13, color: p.primary),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                          ),
-                        ),
-                        // المحفظة في أقصى طرف السطر (يسار الاسم).
-                        if (nameTrailing != null) ...[const SizedBox(width: 6), nameTrailing!],
-                      ],
                     ),
-                    if (idChip != null) Padding(padding: const EdgeInsets.only(top: 4), child: idChip!),
-                  ],
-                ),
+                  ),
+                  if (onEditAvatar != null)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      child: _EditDot(tooltip: 'تغيير الصورة الشخصية', color: p.primary, onTap: onEditAvatar!),
+                    ),
+                ],
               ),
-
-            ],
-          ),
+            ),
+          ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (bio.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                RawText(bio, style: TextStyle(color: p.muted, height: 1.4)),
-              ],
+              if (bio.isNotEmpty) RawText(bio, style: context.txBody.copyWith(color: p.muted)),
               const SizedBox(height: 8),
-              // مستطيل الإحصاءات: صغير وبارز (خلفية داكنة بإطار ذهبي)، وكل رقم قابل للضغط.
-              Center(
-                child: FractionallySizedBox(
-                widthFactor: (0.94 * statsScale).clamp(0.6, 1.0),
-                child: MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * statsScale.clamp(0.8, 1.2))),
-                // إطار ذهبي بتوهج وظل عميق، وبداخله أزرار منفصلة بارزة.
-                child: Container(
-                padding: const EdgeInsets.all(1.8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  gradient: LinearGradient(colors: [p.goldLight, p.gold, p.goldLight, p.gold]),
-                  boxShadow: [
-                    BoxShadow(color: p.gold.withValues(alpha: 0.35), blurRadius: 14, spreadRadius: 0.5),
-                    BoxShadow(color: p.primaryDark.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 8)),
-                  ],
-                ),
-                child: Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color.lerp(p.primaryDark, Colors.black, 0.2)!,
-                        Color.lerp(p.primaryDark, Colors.black, 0.5)!,
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(16.2),
-                  ),
-                  child: _StatsOnDark(child: Row(
-                    children: [
-                      _Count(value: followers, label: 'متابِع', icon: Icons.people_alt_rounded, onTap: onFollowers),
-                      _Count(value: following, label: 'يتابع', icon: Icons.person_add_alt_1_rounded, onTap: onFollowing),
-                      _Count(value: sold, label: 'مباع', icon: Icons.sell_rounded, onTap: onSold),
-                      if (bought != null)
-                        _Count(value: bought!, label: 'مشترى', icon: Icons.shopping_bag_rounded, onTap: onBought)
-                      else
-                        _Count(value: listings, label: 'إعلان', icon: Icons.storefront_rounded, onTap: onListings),
-                    ],
-                  )),
-                ),
-              ),
-                ),
-                ),
-              ),
+              _stats(context, p),
             ],
           ),
         ),
@@ -381,6 +235,112 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
       ],
     );
   }
+
+  /// الاسم في سطره، وتحته المستوى والرقم والمحفظة تلتف حسب العرض.
+  Widget _nameBlock(BuildContext context, HarajPalette p) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: StyledName(
+                  name: name,
+                  style: cosmetics['nameStyle'],
+                  badge: cosmetics['nameBadge'],
+                  maxLines: compact ? 1 : 2,
+                  textStyle: context.txCard.copyWith(fontSize: nameSize, fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (gender == 'male' || gender == 'female') ...[
+                const SizedBox(width: 4),
+                GenderMark(gender: gender, size: 16),
+              ],
+              if (flag.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Text(flag, style: const TextStyle(fontSize: 14)),
+              ],
+              if (onEditProfile != null)
+                IconButton(
+                  tooltip: 'تعديل الاسم والنبذة',
+                  onPressed: onEditProfile,
+                  icon: Icon(Icons.edit_rounded, size: 18, color: p.primary),
+                ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (tier > 0 || staff) _TierChip(tier: tier, staff: staff, staffTitle: staffTitle),
+              if (idChip != null) FittedBox(fit: BoxFit.scaleDown, child: idChip!),
+              if (nameTrailing != null) nameTrailing!,
+            ],
+          ),
+        ],
+      );
+
+  /// صف الإحصاءات: خلفية داكنة بإطار ذهبي، وكل رقم يفتح قائمته.
+  Widget _stats(BuildContext context, HarajPalette p) => Center(
+        child: FractionallySizedBox(
+          widthFactor: (0.94 * statsScale).clamp(0.6, 1.0),
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * statsScale.clamp(1.0, 1.2))),
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color.lerp(p.primaryDark, Colors.black, 0.2)!,
+                    Color.lerp(p.primaryDark, Colors.black, 0.5)!,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: p.gold, width: 1.6),
+                boxShadow: [
+                  BoxShadow(color: p.primaryDark.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6)),
+                ],
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Count(value: followers, label: 'متابِع', icon: Icons.people_alt_rounded, onTap: onFollowers),
+                    _Count(value: following, label: 'يتابع', icon: Icons.person_add_alt_1_rounded, onTap: onFollowing),
+                    _Count(value: sold, label: 'مباع', icon: Icons.sell_rounded, onTap: onSold),
+                    if (bought != null)
+                      _Count(value: bought!, label: 'مشترى', icon: Icons.shopping_bag_rounded, onTap: onBought)
+                    else
+                      _Count(value: listings, label: 'إعلان', icon: Icons.storefront_rounded, onTap: onListings),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// قلم تعديل فوق الصور: دائرة صغيرة بمساحة لمس مريحة.
+class _EditDot extends StatelessWidget {
+  final String tooltip;
+  final Color color;
+  final VoidCallback onTap;
+  const _EditDot({required this.tooltip, required this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        icon: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color, border: Border.all(color: Colors.white, width: 1.4)),
+          child: const Icon(Icons.edit_rounded, color: Colors.white, size: 16),
+        ),
+      );
 }
 
 /// علامة الذكر أو الأنثى بجانب الاسم.
@@ -421,7 +381,7 @@ class _TierChip extends StatelessWidget {
     final colors = tierColors(tier, staff);
     const labels = ['', 'برونزي', 'فضي', 'ذهبي', 'ماسي'];
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         gradient: LinearGradient(colors: colors.take(3).toList()),
         borderRadius: BorderRadius.circular(20),
@@ -430,127 +390,65 @@ class _TierChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(staff ? Icons.shield_rounded : Icons.workspace_premium_rounded, size: 13, color: Colors.black87),
-          const SizedBox(width: 3),
-          Text(staff ? (staffTitle.isNotEmpty ? staffTitle : 'الإدارة') : labels[tier.clamp(0, 4)],
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.black87)),
+          Icon(staff ? Icons.shield_rounded : Icons.workspace_premium_rounded, size: 16, color: Colors.black87),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(staff ? (staffTitle.isNotEmpty ? staffTitle : 'الإدارة') : labels[tier.clamp(0, 4)],
+                style: context.txTiny.copyWith(color: Colors.black87)),
+          ),
         ],
       ),
     );
   }
 }
 
-/// يجعل أرقام الإحصاءات بيضاء فوق الخلفية الداكنة.
-class _StatsOnDark extends InheritedWidget {
-  const _StatsOnDark({required super.child});
-
-  @override
-  bool updateShouldNotify(_StatsOnDark oldWidget) => false;
-}
-
+/// خانة إحصاء: زر بارز فوق الخلفية الداكنة.
 class _Count extends StatelessWidget {
   final int value;
   final String label;
-  final IconData? icon;
+  final IconData icon;
   final VoidCallback? onTap;
-  const _Count({required this.value, required this.label, this.icon, this.onTap});
+  const _Count({required this.value, required this.label, required this.icon, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final dark = context.dependOnInheritedWidgetOfExactType<_StatsOnDark>() != null;
-    if (dark) return _buttonTile(context, p);
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[Icon(icon, size: 11, color: p.gold), const SizedBox(width: 2)],
-                  Text('$value',
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: dark ? Colors.white : p.ink)),
-                ],
-              ),
-              Text(label,
-                  style: TextStyle(
-                      color: dark ? p.goldLight : (onTap != null ? p.primary : p.muted),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// خانة الإحصاء بشكل زر بارز: تدرج وحافة ذهبية رفيعة ولمعة علوية وظل.
-  Widget _buttonTile(BuildContext context, HarajPalette p) {
     final radius = BorderRadius.circular(12);
     return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2.5),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color.lerp(p.primary, Colors.white, 0.14)!, p.primaryDark],
-            ),
-            border: Border.all(color: p.goldLight.withValues(alpha: 0.5), width: 0.8),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 4, offset: const Offset(0, 3)),
-            ],
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color.lerp(p.primary, Colors.white, 0.14)!, p.primaryDark],
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: radius,
-              splashColor: p.gold.withValues(alpha: 0.3),
-              highlightColor: Colors.white.withValues(alpha: 0.08),
-              child: Stack(
+          border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Positioned(
-                    top: 0,
-                    left: 8,
-                    right: 8,
-                    height: 1.2,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(colors: [
-                          Colors.white.withValues(alpha: 0),
-                          Colors.white.withValues(alpha: 0.6),
-                          Colors.white.withValues(alpha: 0),
-                        ]),
-                      ),
-                    ),
+                  // الرقم الكبير جداً يصغر ليبقى كاملاً داخل خانته.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('$value', style: context.txCard.copyWith(color: Colors.white)),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (icon != null) ...[Icon(icon, size: 12, color: p.gold), const SizedBox(width: 3)],
-                              Text('$value',
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Colors.white)),
-                            ],
-                          ),
-                          Text(label,
-                              maxLines: 1,
-                              style: TextStyle(color: p.goldLight, fontSize: 11, fontWeight: FontWeight.w800)),
-                        ],
-                      ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 14, color: Colors.white70),
+                        const SizedBox(width: 4),
+                        Text(label, style: context.txTiny.copyWith(color: Colors.white)),
+                      ],
                     ),
                   ),
                 ],
@@ -573,11 +471,12 @@ class ListingGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return SliverGrid.builder(
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 220,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.78,
+        // صورة ثابتة الارتفاع، ونص يكبر مع حجم الخط.
+        mainAxisExtent: 140 + MediaQuery.textScalerOf(context).scale(76),
       ),
       itemCount: items.length,
       itemBuilder: (context, i) {
@@ -599,29 +498,22 @@ class ListingGrid extends StatelessWidget {
                         PositionedDirectional(
                           top: 8,
                           start: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: l.isAuction ? p.danger : p.gold,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(l.isAuction ? 'مزاد' : 'مميز',
-                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                          ),
+                          child: TagChip(l.isAuction ? 'مزاد' : 'مميز', solid: true, color: l.isAuction ? p.danger : p.gold),
                         ),
                     ],
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       RawText(l.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-                      const SizedBox(height: 2),
-                      Text(formatSar(l.displayPrice),
-                          style: TextStyle(color: p.primary, fontWeight: FontWeight.w900)),
+                          style: context.txStrong),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(formatSar(l.displayPrice), style: context.txStrong.copyWith(color: p.primary)),
+                      ),
                     ],
                   ),
                 ),
@@ -646,11 +538,10 @@ class UserProfilePage extends StatefulWidget {
   State<UserProfilePage> createState() => _UserProfilePageState();
 }
 
-class _UserProfilePageState extends State<UserProfilePage> {
+class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
   PublicProfile? profile;
   List<ListingItem> listings = const [];
   bool _loading = true;
-  bool _busy = false;
   String? _error;
   HarajState get st => widget.st;
 
@@ -688,96 +579,58 @@ class _UserProfilePageState extends State<UserProfilePage> {
     if (!mounted) return;
     final status = current.friendStatus ?? 'none';
     if (status == 'friends' || status == 'outgoing') {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(status == 'friends' ? 'إلغاء الصداقة؟' : 'سحب طلب الصداقة؟'),
-          content: Text(status == 'friends' ? 'لن يعود ${current.name} من أصدقائك.' : 'سيُلغى الطلب المرسل إلى ${current.name}.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
-          ],
-        ),
+      final ok = await confirmAction(
+        context,
+        title: status == 'friends' ? 'إلغاء الصداقة؟' : 'سحب طلب الصداقة؟',
+        body: status == 'friends' ? 'لن يعود ${current.name} من أصدقائك.' : 'سيُلغى الطلب المرسل إلى ${current.name}.',
+        ok: 'تأكيد',
+        cancel: 'تراجع',
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
-    setState(() => _busy = true);
-    try {
+    await guarded(() async {
       final next = await st.setFriend(current.id, status == 'none' || status == 'incoming');
-      if (mounted && next != null) {
-        setState(() => profile = next);
-        showAppSnack(
-          context,
-          switch (next.friendStatus) {
-            'friends' => 'أصبحتما صديقين',
-            'outgoing' => 'تم إرسال طلب الصداقة',
-            _ => 'تم',
-          },
-        );
-      }
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      if (!mounted || next == null) return;
+      setState(() => profile = next);
+      showAppSnack(
+        context,
+        switch (next.friendStatus) {
+          'friends' => 'أصبحتما صديقين',
+          'outgoing' => 'تم إرسال طلب الصداقة',
+          _ => status == 'friends' ? 'أُلغيت الصداقة' : 'سُحب طلب الصداقة',
+        },
+      );
+    });
   }
 
   Future<void> _declineFriend() async {
     final current = profile;
     if (current == null || current.friendRequestId.isEmpty) return;
-    setState(() => _busy = true);
-    try {
-      final next = await widget.st.respondFriendRequest(current.friendRequestId, false);
-      if (mounted && next != null) setState(() => profile = next);
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await guarded(() async {
+      final next = await st.respondFriendRequest(current.friendRequestId, false);
+      if (!mounted || next == null) return;
+      setState(() => profile = next);
+      showAppSnack(context, 'تم رفض الطلب');
+    });
   }
 
   Future<void> _block(PublicProfile pr, bool block) async {
-    final st = widget.st;
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
-    if (block) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          icon: Icon(Icons.block_rounded, color: ctx.palette.danger, size: 36),
-          title: Text('حظر ${pr.name}؟'),
-          content: const Text(
-              'ستُلغى الصداقة والمتابعة وطلبات الصداقة بينكما، ولن يرى أي منكما إعلانات الآخر أو تعليقاته أو ملفه، ولن يستطيع مراسلتك.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: ctx.palette.danger),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حظر'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
-    }
-    setState(() => _busy = true);
-    try {
-      final path = '/api/users/${Uri.encodeComponent(pr.id)}/block';
+    if (block && !await confirmBlock(context, pr.name)) return;
+    if (!mounted) return;
+    await guarded(() async {
       if (block) {
-        await st.api.post(path, {});
+        await blockUser(st, pr.id);
       } else {
-        await st.api.delete(path);
+        await st.api.delete('/api/users/${Uri.encodeComponent(pr.id)}/block');
+        st.fetchListings();
+        st.fetchChats();
       }
       if (!mounted) return;
       showAppSnack(context, block ? 'تم حظر ${pr.name}' : 'أُلغي حظر ${pr.name}');
-      unawaited(st.fetchListings());
-      unawaited(st.fetchChats());
       await _load();
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    });
   }
 
   /// نفس خيارات «المزيد» كقائمة منسدلة صغيرة بجانب زر الرجوع (يمين الشاشة).
@@ -785,12 +638,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
     final p = context.palette;
     PopupMenuItem<String> row(IconData icon, String title, String value, {Color? color}) => PopupMenuItem<String>(
           value: value,
-          height: 42,
-          child: Row(children: [
-            Icon(icon, size: 20, color: color ?? p.primary),
-            const SizedBox(width: 10),
-            Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: color ?? p.ink)),
-          ]),
+          child: IconLine(icon, title, color: color, style: context.txBody.copyWith(color: color)),
         );
     return PopupMenuButton<String>(
       tooltip: 'المزيد',
@@ -804,9 +652,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
           case 'qr':
             showProfileQr(context, widget.st, userId: pr.id, name: pr.name, avatar: pr.avatarUrl, pid: pr.pid);
           case 'call':
-            launchUrl(Uri(scheme: 'tel', path: pr.phone));
+            contactPhone(context, pr.phone);
           case 'wa':
-            launchUrl(Uri.parse('https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}'), mode: LaunchMode.externalApplication);
+            openExternal(context, 'https://wa.me/${pr.phone.replaceAll(RegExp(r'[^0-9]'), '')}');
           case 'block':
             _block(pr, true);
           case 'report':
@@ -843,68 +691,63 @@ class _UserProfilePageState extends State<UserProfilePage> {
     final canMessage = st.enableDirectChats && (status == 'friends' || pr.isFollowing);
     // خيار الصداقة يظهر إذا كانت الطلبات مفعّلة، أو كانت هناك صداقة/طلب قائم يحتاج إدارة.
     final showFriend = st.enableFriendRequests || status != 'none';
-    Widget action(String label, IconData icon, List<Color> colors, VoidCallback? onTap, {bool active = true}) => Expanded(
+    Widget action(String label, IconData icon, Color color, VoidCallback onTap, {bool active = true}) => Expanded(
           child: MotionBox(
-            radius: 30,
+            radius: 16,
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: onTap,
+              onTap: busy ? null : onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: active ? LinearGradient(colors: colors, begin: Alignment.topRight, end: Alignment.bottomLeft) : null,
-                      color: active ? null : p.card,
-                      border: active ? null : Border.all(color: colors.last.withValues(alpha: 0.7), width: 1.4),
-                      boxShadow: active ? [BoxShadow(color: colors.last.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))] : null,
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: active ? color : color.withValues(alpha: 0.1),
+                        border: Border.all(color: color),
+                      ),
+                      child: Icon(icon, size: 20, color: active ? Colors.white : color),
                     ),
-                    child: Icon(icon, size: 20, color: active ? Colors.white : colors.last),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.ink)),
-                ]),
+                    const SizedBox(height: 4),
+                    Text(label, textAlign: TextAlign.center, style: context.txTiny.copyWith(color: p.ink)),
+                  ],
+                ),
               ),
             ),
           ),
         );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: p.card,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: p.gold.withValues(alpha: 0.35)),
-              boxShadow: [BoxShadow(color: p.primaryDark.withValues(alpha: 0.10), blurRadius: 18, offset: const Offset(0, 6))],
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: p.border),
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                action(pr.isFollowing ? 'تتابعه' : 'متابعة', pr.isFollowing ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
-                    const [Color(0xFF34D399), Color(0xFF059669)], _busy ? null : _toggleFollow,
+                action(pr.isFollowing ? 'تتابعه' : 'متابعة',
+                    pr.isFollowing ? Icons.how_to_reg_rounded : Icons.person_add_rounded, p.primary, _toggleFollow,
                     active: !pr.isFollowing),
                 if (showFriend)
-                  action(friendLabel, friendIcon, const [Color(0xFF60A5FA), Color(0xFF1D4ED8)], _busy ? null : _friend,
+                  action(friendLabel, friendIcon, p.verifiedBlue, _friend,
                       active: status == 'none' || status == 'incoming'),
-                if (st.enablePokes)
-                  action('نكز', Icons.waving_hand_rounded, const [Color(0xFFFBBF24), Color(0xFFD97706)], _busy ? null : () => _poke(pr)),
-                if (canMessage)
-                  action('رسالة', Icons.forum_rounded, const [Color(0xFFA78BFA), Color(0xFF7C3AED)], _busy ? null : () => _message(pr)),
+                if (st.enablePokes) action('نكز', Icons.waving_hand_rounded, p.gold, () => _poke(pr)),
+                if (canMessage) action('رسالة', Icons.forum_rounded, p.primaryDark, () => _message(pr)),
               ],
             ),
           ),
           if (status == 'incoming')
             TextButton(
-              onPressed: _busy ? null : _declineFriend,
-              child: Text('رفض طلب الصداقة', style: TextStyle(color: p.muted, fontSize: 12)),
+              style: TextButton.styleFrom(foregroundColor: p.danger),
+              onPressed: busy ? null : _declineFriend,
+              child: const Text('رفض طلب الصداقة'),
             ),
         ],
       ),
@@ -912,46 +755,32 @@ class _UserProfilePageState extends State<UserProfilePage> {
   }
 
   Future<void> _poke(PublicProfile pr) async {
-    final st = widget.st;
     if (!await ensureSignedIn(context, st)) return;
-    try {
+    await guarded(() async {
       await st.pokeUser(pr.id);
       if (mounted) showAppSnack(context, 'نكزت ${pr.name} 👋');
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
+    });
   }
 
   Future<void> _message(PublicProfile pr) async {
-    final st = widget.st;
     if (!await ensureSignedIn(context, st)) return;
-    try {
+    await guarded(() async {
       final id = await st.openDirectChat(pr.id);
       if (!mounted) return;
       Navigator.push(context, stateRoute(st, () => ChatThreadPage(st, threadId: id, title: pr.name)));
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    }
+    });
   }
 
   Future<void> _toggleFollow() async {
-    final st = widget.st;
     final current = profile;
     if (current == null) return;
     if (!await ensureSignedIn(context, st)) return;
-    if (!mounted) return;
-    setState(() => _busy = true);
-    try {
+    await guarded(() async {
       final next = await st.setFollowing(current.id, !current.isFollowing);
-      if (mounted && next != null) {
-        setState(() => profile = next);
-        showAppSnack(context, next.isFollowing ? 'أصبحت تتابع ${next.name}' : 'ألغيت المتابعة');
-      }
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      if (!mounted || next == null) return;
+      setState(() => profile = next);
+      showAppSnack(context, next.isFollowing ? 'أصبحت تتابع ${next.name}' : 'ألغيت المتابعة');
+    });
   }
 
   @override
@@ -962,22 +791,22 @@ class _UserProfilePageState extends State<UserProfilePage> {
       return Scaffold(
         appBar: AppBar(title: RawText(pr.name)),
         body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.block_rounded, size: 64, color: p.danger),
                 const SizedBox(height: 12),
-                Text('لقد حظرت ${pr.name}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
-                const SizedBox(height: 6),
+                Text('لقد حظرت ${pr.name}', textAlign: TextAlign.center, style: context.txTitle),
+                const SizedBox(height: 8),
                 Text('لا يظهر لك شيء من إعلاناته أو تعليقاته، ولا يرى شيئاً يخصك.',
-                    textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
+                    textAlign: TextAlign.center, style: context.txBody.copyWith(color: p.muted)),
                 const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _block(pr, false),
-                  icon: const Icon(Icons.lock_open_rounded),
-                  label: const Text('إلغاء الحظر'),
+                BusyButton(
+                  busy: busy,
+                  onPressed: () => _block(pr, false),
+                  icon: Icons.lock_open_rounded,
+                  label: 'إلغاء الحظر',
                 ),
               ],
             ),
@@ -1047,25 +876,14 @@ class _UserProfilePageState extends State<UserProfilePage> {
             if (_loading && pr == null)
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
             else if (_error != null)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: Text(_error!, style: TextStyle(color: p.muted))),
-              )
+              SliverToBoxAdapter(child: StateView.error(_error!, _load))
             else ...[
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
-                sliver: SliverToBoxAdapter(
-                  child: Text('الإعلانات (${listings.length})',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverToBoxAdapter(child: SectionTitle('الإعلانات (${listings.length})')),
               ),
               if (listings.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(30),
-                    child: Text('لا توجد إعلانات نشطة', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-                  ),
-                )
+                const SliverToBoxAdapter(child: StateView.empty(Icons.storefront_outlined, 'لا توجد إعلانات نشطة'))
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -1097,55 +915,47 @@ class _FollowListPageState extends State<FollowListPage> {
   @override
   void initState() {
     super.initState();
-    widget.st.fetchFollowList(widget.userId, followers: widget.followers).then(
-      (v) {
-        if (mounted) setState(() => users = v);
-      },
-      onError: (Object e) {
-        if (mounted) setState(() => _error = friendlyError(e));
-      },
-    );
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (_error != null) setState(() => _error = null);
+    try {
+      final v = await widget.st.fetchFollowList(widget.userId, followers: widget.followers);
+      if (mounted) setState(() => users = v);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final list = users;
     return Scaffold(
       appBar: AppBar(title: Text(widget.followers ? 'المتابِعون' : 'يتابع')),
       body: _error != null
-          ? Center(child: Text(_error!, style: TextStyle(color: p.muted)))
+          ? StateView.error(_error!, _load)
           : list == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const StateView.loading()
               : list.isEmpty
-                  ? Center(child: Text('القائمة فارغة', style: TextStyle(color: p.muted)))
-                  : ListView.separated(
+                  ? const StateView.empty(Icons.people_outline_rounded, 'القائمة فارغة')
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: list.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
                       itemBuilder: (_, i) {
                         final u = list[i];
-                        return ListTile(
-                          leading: AppAvatar(source: u.avatarUrl, name: u.name),
-                          title: Row(children: [
-                            Flexible(child: RawText(u.name)),
-                            if (u.verified) ...[
-                              const SizedBox(width: 4),
-                              Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue),
-                            ],
-                          ]),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                          onTap: () => Navigator.push(
-                            context,
-                            stateRoute(widget.st,
-                                () => UserProfilePage(widget.st, userId: u.id, name: u.name, avatar: u.avatarUrl)),
-                          ),
+                        return PersonRow(
+                          avatar: PersonAvatar(source: u.avatarUrl, name: u.name),
+                          name: u.name,
+                          verified: u.verified,
+                          trailing: [Icon(Icons.chevron_right_rounded, color: context.palette.muted)],
+                          onTap: () => openUserProfile(context, widget.st, u.id, name: u.name, avatar: u.avatarUrl),
                         );
                       },
                     ),
     );
   }
 }
-
 
 /// زخرفة الغلاف: لمعة قطرية ناعمة ودوائر ضوئية خفيفة وقوس ذهبي.
 class _CoverDecorPainter extends CustomPainter {

@@ -3,8 +3,12 @@ import 'dart:async';
 import '../core/ui_text.dart';
 
 import '../main.dart';
+import 'chats_page.dart' show openChatWithSeller;
 import 'kyc_page.dart';
+import 'promote.dart';
 import 'requests_pages.dart';
+import 'shared/uib_widgets.dart';
+import 'ui_kit.dart';
 
 String formatCountdown(Duration d) {
   if (d <= Duration.zero) return 'انتهى';
@@ -48,91 +52,92 @@ class _AuctionsPageState extends State<AuctionsPage> {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final p = context.palette;
     final items = st.listings.where((l) => l.isAuction && l.isActive).toList()
       ..sort((a, b) {
         final ea = a.auction?.endsAt ?? DateTime(2100);
         final eb = b.auction?.endsAt ?? DateTime(2100);
         return ea.compareTo(eb);
       });
-    return Scaffold(
-      appBar: AppBar(title: const Text('المزادات')),
-      body: !st.enableAuctions
-          ? const _Empty(icon: Icons.gavel_rounded, text: 'المزادات متوقفة مؤقتاً من الإدارة')
-          : RefreshIndicator(
-              onRefresh: st.fetchListings,
-              child: items.isEmpty
-                  ? ListView(
+    final Widget body;
+    if (!st.enableAuctions) {
+      body = const StateView.empty(Icons.gavel_rounded, 'المزادات متوقفة مؤقتاً من الإدارة');
+    } else if (items.isEmpty) {
+      body = st.marketLoading
+          ? const StateView.loading()
+          : st.marketError != null
+              ? StateView.error(st.marketError!, st.fetchListings)
+              : RefreshIndicator(
+                  onRefresh: st.fetchListings,
+                  child: const StateView.empty(Icons.gavel_rounded, 'لا توجد مزادات جارية الآن', scrollable: true),
+                );
+    } else {
+      body = RefreshIndicator(
+        onRefresh: st.fetchListings,
+        child: ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (_, i) => _AuctionCard(
+            items[i],
+            onTap: () => Navigator.push(context, stateRoute(st, () => AuctionDetailPage(st, items[i]))),
+          ),
+        ),
+      );
+    }
+    return Scaffold(appBar: AppBar(title: const Text('المزادات')), body: body);
+  }
+}
+
+class _AuctionCard extends StatelessWidget {
+  final ListingItem l;
+  final VoidCallback onTap;
+  const _AuctionCard(this.l, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final a = l.auction;
+    final left = a?.remaining ?? Duration.zero;
+    final tone = left.inMinutes < 10 ? p.danger : p.muted;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: NetworkPhoto(url: l.primaryImage, width: 96, height: 96),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RawText(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                    const SizedBox(height: 4),
+                    Text(a?.currentBid == null ? 'يبدأ من' : 'أعلى مزايدة', style: context.txSub),
+                    Text(formatSar(l.displayPrice), style: context.txCard.copyWith(color: p.primary)),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        const SizedBox(height: 120),
-                        _Empty(
-                          icon: Icons.gavel_rounded,
-                          text: st.marketLoading
-                              ? 'جاري التحميل...'
-                              : st.marketError ?? 'لا توجد مزادات جارية الآن',
-                        ),
+                        TagChip(formatCountdown(left), icon: Icons.timer_outlined, color: tone),
+                        TagChip('${a?.bidCount ?? 0} مزايدة', icon: Icons.gavel_rounded, color: p.primary),
                       ],
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: items.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (_, i) {
-                        final l = items[i];
-                        final a = l.auction;
-                        final left = a?.remaining ?? Duration.zero;
-                        return Card(
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => Navigator.push(
-                                context, stateRoute(st, () => AuctionDetailPage(st, l))),
-                            child: Row(
-                              children: [
-                                NetworkPhoto(url: l.primaryImage, width: 110, height: 110),
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        RawText(l.title,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontWeight: FontWeight.w800)),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          a?.currentBid == null
-                                              ? 'يبدأ من ${formatSar(l.displayPrice)}'
-                                              : 'أعلى مزايدة ${formatSar(l.displayPrice)}',
-                                          style: TextStyle(color: p.primary, fontWeight: FontWeight.w800),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          children: [
-                                            Icon(Icons.timer_outlined,
-                                                size: 16,
-                                                color: left.inMinutes < 10 ? p.danger : p.muted),
-                                            const SizedBox(width: 4),
-                                            Text(formatCountdown(left),
-                                                style: TextStyle(
-                                                    color: left.inMinutes < 10 ? p.danger : p.muted,
-                                                    fontFeatures: const [FontFeature.tabularFigures()])),
-                                            const Spacer(),
-                                            Text('${a?.bidCount ?? 0} مزايدة',
-                                                style: TextStyle(color: p.muted, fontSize: 12)),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
                     ),
-            ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -195,7 +200,8 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
     }
   }
 
-  Future<void> _bid() async {
+  Future<void> _bid({bool buyNow = false}) async {
+    if (_bidding) return;
     final st = widget.st;
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
@@ -204,8 +210,9 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
       Navigator.push(context, stateRoute(st, () => KycPage(st)));
       return;
     }
-    final amount = double.tryParse(normalizeDigits(amountCtrl.text).replaceAll(',', '').trim());
     final a = item.auction;
+    final amount =
+        buyNow ? a?.buyNowPrice : double.tryParse(normalizeDigits(amountCtrl.text).replaceAll(',', '').trim());
     if (amount == null || a == null) {
       showAppSnack(context, 'أدخل مبلغاً صحيحاً', error: true);
       return;
@@ -214,20 +221,27 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
       showAppSnack(context, 'أقل مزايدة مسموحة ${formatSar(a.minimumNextBid)}', error: true);
       return;
     }
-    if (!a.joined && st.auctionEntryFeeCoins > 0) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('رسوم دخول المزاد'),
-          content: Text(
-              'يُخصم ${st.auctionEntryFeeCoins} عملة مرة واحدة لدخول هذا المزاد.\nرصيدك الحالي ${st.goldCoins} عملة.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('موافق')),
-          ],
-        ),
+    // الشراء الفوري يغلق المزاد نهائياً، فلا يتم بضغطة واحدة.
+    if (buyNow) {
+      final sure = await confirmAction(
+        context,
+        title: 'شراء فوري؟',
+        body: 'تشتري السلعة بـ ${formatSar(amount)} ويُغلق المزاد فوراً.',
+        ok: 'اشترِ الآن',
       );
-      if (ok != true || !mounted) return;
+      if (!sure || !mounted) return;
+    }
+    if (!a.joined && st.auctionEntryFeeCoins > 0) {
+      final ok = await confirmCoinPurchase(
+        context,
+        st,
+        title: 'رسوم دخول المزاد',
+        description: 'تُخصم مرة واحدة فقط لدخول هذا المزاد.',
+        cost: st.auctionEntryFeeCoins,
+        icon: Icons.gavel_rounded,
+        confirmLabel: 'دخول المزاد',
+      );
+      if (!ok || !mounted) return;
     }
     setState(() => _bidding = true);
     try {
@@ -244,7 +258,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
               : 'تم تسجيل مزايدتك ${formatSar(amount)}');
       await _load(silent: true);
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (mounted) showCoinError(context, st, e);
     } finally {
       if (mounted) setState(() => _bidding = false);
     }
@@ -257,6 +271,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
     final left = a?.remaining ?? Duration.zero;
     final running = a?.isRunning ?? false;
     final own = widget.st.isOwnListing(item);
+    final tone = running ? p.danger : p.muted;
     return Scaffold(
       appBar: AppBar(title: const Text('تفاصيل المزاد')),
       body: RefreshIndicator(
@@ -265,69 +280,59 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
           padding: const EdgeInsets.all(16),
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               child: NetworkPhoto(url: item.primaryImage, height: 200, width: double.infinity),
             ),
             const SizedBox(height: 12),
-            RawText(item.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            RawText(item.title, style: context.txTitle),
             const SizedBox(height: 4),
-            RawText('${item.seller} • ${item.locationLabel}', style: TextStyle(color: p.muted)),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: (running ? p.danger : p.muted).withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: (running ? p.danger : p.muted).withValues(alpha: 0.3)),
+            RawText('${item.seller} • ${item.locationLabel}', style: context.txSub),
+            // الوصف وبقية الصور والتعليقات في صفحة الإعلان.
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => Navigator.push(context, stateRoute(widget.st, () => ListingDetailPage(widget.st, item))),
+                icon: const Icon(Icons.article_outlined, size: 20),
+                label: const Text('الوصف والصور والتعليقات'),
               ),
-              child: Row(
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: tone.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: tone.withValues(alpha: 0.3)),
+              ),
+              // العمودان متجاوران، وينزل الوقت سطراً إن ضاق العرض بدل أن ينكسر السعر.
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 24,
+                runSpacing: 12,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(a?.currentBid == null ? 'سعر البداية' : 'أعلى مزايدة',
-                            style: TextStyle(color: p.muted)),
-                        Text(formatSar(item.displayPrice),
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.primary)),
-                        if (a?.leading == true)
-                          Text('أنت صاحب أعلى مزايدة 🎉',
-                              style: TextStyle(color: p.success, fontWeight: FontWeight.w700)),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('الوقت المتبقي', style: TextStyle(color: p.muted)),
-                      Text(formatCountdown(left),
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: running ? p.danger : p.muted,
-                              fontFeatures: const [FontFeature.tabularFigures()])),
-                    ],
-                  ),
+                  _figure(a?.currentBid == null ? 'سعر البداية' : 'أعلى مزايدة', formatSar(item.displayPrice), p.primary),
+                  _figure('الوقت المتبقي', formatCountdown(left), tone),
+                  if (a?.leading == true && running)
+                    TagChip('أنت صاحب أعلى مزايدة', icon: Icons.emoji_events_rounded, color: p.success),
                 ],
               ),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: TextStyle(color: p.danger)),
+              const SizedBox(height: 12),
+              InfoNote(
+                Icons.cloud_off_rounded,
+                _error!,
+                color: p.danger,
+                trailing: TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
+              ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             if (own)
-              Card(
-                child: ListTile(
-                  leading: Icon(Icons.storefront_rounded, color: p.primary),
-                  title: const Text('هذا مزادك'),
-                  subtitle: Text('عدد المزايدات: ${a?.bidCount ?? 0}'),
-                ),
-              )
+              InfoNote(Icons.storefront_rounded, 'هذا مزادك • عدد المزايدات: ${a?.bidCount ?? 0}')
             else if (running) ...[
               Text('الحد الأدنى للمزايدة التالية: ${formatSar(a!.minimumNextBid)} '
-                  '(الزيادة ${formatSar(a.minIncrement)})'),
-              const SizedBox(height: 8),
+                  '(الزيادة ${formatSar(a.minIncrement)})', style: context.txBody),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -349,97 +354,78 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: p.danger),
-                onPressed: _bidding || _loading ? null : _bid,
-                icon: const Icon(Icons.gavel_rounded),
-                label: Text(_bidding ? 'جاري الإرسال...' : 'زايد الآن'),
+              const SizedBox(height: 12),
+              BusyButton(
+                color: p.danger,
+                busy: _bidding,
+                onPressed: _loading ? null : _bid,
+                icon: Icons.gavel_rounded,
+                label: 'زايد الآن',
               ),
               if (a.buyNowPrice != null) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: p.gold,
-                    side: BorderSide(color: p.gold, width: 1.6),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                  onPressed: _bidding || _loading
-                      ? null
-                      : () {
-                          amountCtrl.text = a.buyNowPrice!.round().toString();
-                          _bid();
-                        },
+                  style: OutlinedButton.styleFrom(foregroundColor: p.gold, side: BorderSide(color: p.gold, width: 1.6)),
+                  onPressed: _bidding || _loading ? null : () => _bid(buyNow: true),
                   icon: const Icon(Icons.flash_on_rounded),
-                  label: Text('اشترِ الآن وأغلق المزاد بـ ${formatSar(a.buyNowPrice!)}'),
+                  label: Text('اشترِ الآن وأغلق المزاد بـ ${formatSar(a.buyNowPrice!)}', textAlign: TextAlign.center),
                 ),
               ],
               if (!(a.joined) && widget.st.auctionEntryFeeCoins > 0)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.only(top: 8),
                   child: Text('رسوم الدخول ${widget.st.auctionEntryFeeCoins} عملة مرة واحدة',
-                      textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12)),
+                      textAlign: TextAlign.center, style: context.txSub),
                 ),
-            ] else
+            ] else ...[
+              InfoNote(
+                a?.closedByBuyNow == true ? Icons.flash_on_rounded : Icons.lock_clock,
+                '${a?.closedByBuyNow == true ? 'أُغلق المزاد بسعر الإغلاق الفوري' : 'انتهى هذا المزاد'}'
+                '${(a?.winnerName ?? '').isEmpty ? '' : '\nالفائز: ${a!.winnerName}'}',
+                color: p.gold,
+              ),
+              if (a?.leading == true) ...[
+                const SizedBox(height: 12),
+                BusyButton(
+                  onPressed: () => openChatWithSeller(context, widget.st, item),
+                  icon: Icons.chat_rounded,
+                  label: 'مراسلة البائع لإتمام الشراء',
+                ),
+              ],
+            ],
+            const SectionTitle('سجل المزايدات'),
+            if (_loading && bids.isEmpty)
+              const StateView.loading()
+            else if (bids.isEmpty)
+              const StateView.empty(Icons.gavel_rounded, 'لا توجد مزايدات بعد — كن أول المزايدين')
+            else
               Card(
-                child: ListTile(
-                  leading: Icon(a?.closedByBuyNow == true ? Icons.flash_on_rounded : Icons.lock_clock, color: p.gold),
-                  title: Text(a?.closedByBuyNow == true ? 'أُغلق المزاد بسعر الإغلاق الفوري' : 'انتهى هذا المزاد'),
-                  subtitle: (a?.winnerName ?? '').isEmpty ? null : Text('الفائز: ${a!.winnerName}'),
+                margin: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (final b in bids)
+                      PersonRow(
+                        avatar: AppAvatar(source: '', name: b.name, radius: 20),
+                        name: b.name,
+                        verified: b.verified,
+                        subtitle: formatAgo(b.at),
+                        trailing: [Text(formatSar(b.amount), style: context.txStrong.copyWith(color: p.primary))],
+                      ),
+                  ],
                 ),
               ),
-            const SizedBox(height: 18),
-            Text('سجل المزايدات', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink, fontSize: 16)),
-            const SizedBox(height: 8),
-            if (_loading && bids.isEmpty)
-              const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
-            else if (bids.isEmpty)
-              Text('لا توجد مزايدات بعد — كن أول المزايدين', style: TextStyle(color: p.muted))
-            else
-              ...bids.map((b) => Card(
-                    child: ListTile(
-                      leading: CircleAvatar(child: RawText(b.name.isEmpty ? '؟' : b.name.characters.first)),
-                      title: Row(
-                        children: [
-                          Flexible(child: RawText(b.name)),
-                          if (b.verified) ...[
-                            const SizedBox(width: 4),
-                            Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue),
-                          ],
-                        ],
-                      ),
-                      subtitle: Text(formatAgo(b.at)),
-                      trailing: Text(formatSar(b.amount),
-                          style: TextStyle(fontWeight: FontWeight.w800, color: p.primary)),
-                    ),
-                  )),
           ],
         ),
       ),
     );
   }
-}
 
-class _Empty extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _Empty({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: p.muted),
-            const SizedBox(height: 10),
-            Text(text, textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _figure(String label, String value, Color color) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: context.txSub),
+          Text(value,
+              style: context.txTitle.copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()])),
+        ],
+      );
 }
