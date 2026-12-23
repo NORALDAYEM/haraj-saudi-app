@@ -488,6 +488,12 @@ class PopupCenter {
   DateTime _lastCheck = DateTime.fromMillisecondsSinceEpoch(0);
   bool _busy = false;
 
+  @visibleForTesting
+  void reset() {
+    _busy = false;
+    _shownThisRun.clear();
+  }
+
   Future<void> check(HarajState st, {bool force = false}) async {
     if (!st.liveMode || _busy) return;
     if (!force && DateTime.now().difference(_lastCheck) < const Duration(minutes: 3)) return;
@@ -744,7 +750,7 @@ class _PopupCard extends StatelessWidget {
                     ? FilledButton(
                         style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.55))),
                         onPressed: () => onButton(buttons[i]),
-                        child: Text('${buttons[i]['text']}'),
+                        child: Text('${buttons[i]['text']}', textAlign: TextAlign.center),
                       )
                     : OutlinedButton(
                         style: OutlinedButton.styleFrom(foregroundColor: accent, side: BorderSide(color: accent), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * 0.55))),
