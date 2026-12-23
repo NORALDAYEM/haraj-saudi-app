@@ -592,6 +592,40 @@ void main() {
     await close(t, other);
   });
 
+  testWidgets('المحادثة: السؤال عن إعلان جديد يُرسل داخل محادثة الشخص نفسه', (t) async {
+    final st = state();
+    await open(t, st, ChatThreadPage(st, threadId: 'c0', listing: item, title: longName));
+    expect(find.text('تسأل عن هذا الإعلان'), findsOneWidget);
+    await t.enterText(find.byType(TextField).last, 'متوفر؟');
+    FakeServer.calls.clear();
+    await t.tap(find.byTooltip('إرسال'));
+    await settle(t);
+    expect(FakeServer.calls.where((c) => c.startsWith('POST')), ['POST /api/chats']);
+    await close(t, st);
+  });
+
+  testWidgets('المحادثة: حذف رسالة غير مقروءة، وحذف المحادثة بعد التأكيد', (t) async {
+    final st = state();
+    await open(t, st, ChatThreadPage(st, threadId: 'c0', title: longName));
+    final own = messages.lastWhere((m) => m['mine'] == true && m['read'] != true && '${m['text']}'.isNotEmpty);
+    await t.longPress(find.text('${own['text']}').last);
+    await settle(t);
+    FakeServer.calls.clear();
+    await tapText(t, 'حذف من الطرفين');
+    await settle(t);
+    expect(FakeServer.calls, contains('DELETE /api/chats/c0/messages/${own['id']}'));
+    await t.tap(find.byTooltip('خيارات المحادثة'));
+    await settle(t);
+    await tapText(t, 'حذف المحادثة');
+    await settle(t);
+    expect(FakeServer.calls, isNot(contains('DELETE /api/chats/c0')));
+    await t.tap(find.widgetWithText(FilledButton, 'حذف'));
+    await settle(t);
+    expect(FakeServer.calls, contains('DELETE /api/chats/c0'));
+    expect(st.chats.where((c) => c.id == 'c0'), isEmpty);
+    await close(t, st);
+  });
+
   testWidgets('الشريط السفلي: يختفي عند النزول، ويعود بعد رفع الإصبع بالمدة المحددة ثم يختفي', (t) async {
     FineLook.current = const {'navReturn': 2.0, 'navStay': 3.0};
     addTearDown(() => FineLook.current = const {});

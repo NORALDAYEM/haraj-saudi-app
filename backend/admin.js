@@ -877,6 +877,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     store.notifications.push(n);
     if (n.scope !== 'bell') push.send(n);
     if (store.notifications.length > 5000) store.notifications.splice(0, store.notifications.length - 5000);
+    return n;
   }
 
   function bearer(req) {

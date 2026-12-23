@@ -1,5 +1,6 @@
 import '../core/ui_text.dart';
 import '../main.dart';
+import 'chats_page.dart' show chatAutoLabel, chooseChatAutoDelete;
 import 'profile_page.dart' show choosePhoneVisibility, phoneVisibilityLabel;
 import 'shared/uia_widgets.dart';
 import 'shared/uic_widgets.dart';
@@ -110,6 +111,15 @@ class _PrivacyPageState extends State<PrivacyPage> {
                             if (mounted) setState(() {});
                           }, subtitle: phoneVisibilityLabel(st.phoneVisibility)),
                         ]),
+                        if (setting('chat.autoDeleteUser', true)) ...[
+                          const SectionTitle('الرسائل'),
+                          MenuCard([
+                            MenuRow(Icons.auto_delete_rounded, 'حذف رسائلي القديمة تلقائياً', () async {
+                              await chooseChatAutoDelete(context, st);
+                              if (mounted) setState(() {});
+                            }, subtitle: chatAutoLabel(st.chatAutoDays)),
+                          ]),
+                        ],
                         const SectionTitle('ظهوري'),
                         MenuCard([
                           SwitchListTile(

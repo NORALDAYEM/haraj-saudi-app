@@ -2635,6 +2635,8 @@ class HarajState extends ChangeNotifier {
         chats
           ..clear()
           ..addAll(list.map(ChatThread.fromJson).whereType<ChatThread>());
+        final prefs = data['settings'];
+        if (prefs is Map) chatAutoDays = (prefs['autoDeleteDays'] as num?)?.toInt() ?? 0;
         notifyListeners();
       }
     } on ApiException catch (e) {
@@ -2643,6 +2645,35 @@ class HarajState extends ChangeNotifier {
     } catch (_) {
       if (!silent) rethrow;
     }
+  }
+
+  /// مدة الحذف التلقائي لرسائلي بالأيام (0 = متوقف).
+  int chatAutoDays = 0;
+
+  /// محادثات قديمة دُمجت في محادثة واحدة مع الشخص نفسه: المعرّف السابق ← الحالي.
+  final Map<String, String> chatMoved = {};
+
+  Future<void> setChatAutoDays(int days) async {
+    _requireLiveSession();
+    await api.patch('/api/chats/settings', {'autoDeleteDays': days});
+    chatAutoDays = days;
+    notifyListeners();
+    unawaited(fetchChats());
+  }
+
+  /// يحذف المحادثة من عندي فقط.
+  Future<void> deleteChat(String threadId) async {
+    _requireLiveSession();
+    await api.delete('/api/chats/${Uri.encodeComponent(threadId)}');
+    chats.removeWhere((c) => c.id == threadId);
+    outbox.remove(threadId);
+    notifyListeners();
+  }
+
+  /// يسحب رسالة لي لم تُقرأ من الطرفين.
+  Future<void> deleteChatMessage(String threadId, String messageId) async {
+    _requireLiveSession();
+    await api.delete('/api/chats/${Uri.encodeComponent(threadId)}/messages/${Uri.encodeComponent(messageId)}');
   }
 
   /// رسائل لم يؤكدها الخادم بعد، لكل محادثة. تبقى عند الخروج من صفحتها.
@@ -2671,8 +2702,9 @@ class HarajState extends ChangeNotifier {
   Future<List<ChatMessage>> fetchMessages(String threadId) async {
     _requireLiveSession();
     final data = await api.get('/api/chats/${Uri.encodeComponent(threadId)}/messages');
-    final i = chats.indexWhere((c) => c.id == threadId);
     final t = ChatThread.fromJson(data['chat']);
+    if (t != null && t.id != threadId) chatMoved[threadId] = t.id;
+    final i = chats.indexWhere((c) => c.id == (t?.id ?? threadId));
     if (i >= 0 && t != null) {
       chats[i] = t;
       notifyListeners();
@@ -2682,7 +2714,7 @@ class HarajState extends ChangeNotifier {
   }
 
   Future<ChatMessage> sendChatMessage(String threadId, String text,
-      {GeoPoint? location, ChatAttachment? attachment, String? clientId}) async {
+      {GeoPoint? location, ChatAttachment? attachment, String? clientId, String? listingId}) async {
     _requireLiveSession();
     final clean = text.trim();
     if (clean.isEmpty && attachment == null) throw const AppValidationException('اكتب رسالتك أولاً.');
@@ -2690,6 +2722,7 @@ class HarajState extends ChangeNotifier {
       'text': clean,
       if (location != null) 'location': location.toJson(),
       if (attachment != null) 'attachment': attachment.toJson(),
+      if (listingId != null) 'listingId': listingId,
       if (clientId != null) 'clientId': clientId,
     });
     final m = ChatMessage.fromJson(data['message']);

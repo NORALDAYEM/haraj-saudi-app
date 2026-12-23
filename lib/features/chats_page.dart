@@ -27,7 +27,50 @@ String _clock(DateTime t) {
   return sameDay ? '$hh:$mm' : '${t.day}/${t.month} $hh:$mm';
 }
 
-/// يفتح محادثة مع بائع الإعلان (أو المحادثة الموجودة).
+/// مدد الحذف التلقائي، مطابقة لما يقبله الخادم.
+const _autoDays = [(0, 'متوقف'), (1, 'بعد يوم'), (7, 'بعد أسبوع'), (30, 'بعد شهر'), (90, 'بعد 3 أشهر')];
+String chatAutoLabel(int days) => _autoDays.firstWhere((o) => o.$1 == days, orElse: () => _autoDays.first).$2;
+
+/// يختار المستخدم متى تُحذف رسائله القديمة من عنده.
+Future<void> chooseChatAutoDelete(BuildContext context, HarajState st) async {
+  final days = await pickOption<int>(context, title: 'حذف رسائلي القديمة تلقائياً', options: _autoDays, selected: st.chatAutoDays);
+  if (days == null || days == st.chatAutoDays || !context.mounted) return;
+  if (days > 0 &&
+      !await confirmAction(context,
+          title: 'تفعيل الحذف التلقائي؟',
+          body: 'تُحذف الرسائل الأقدم من المدة من عندك نهائياً، وتبقى عند الطرف الآخر. غير المقروءة لا تُحذف.',
+          ok: 'تفعيل',
+          danger: true)) {
+    return;
+  }
+  try {
+    await st.setChatAutoDays(days);
+    if (context.mounted) showAppSnack(context, days > 0 ? 'تم تفعيل الحذف التلقائي' : 'أُوقف الحذف التلقائي');
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+  }
+}
+
+/// يؤكد ثم يحذف المحادثة من عندي. يعيد true عند الحذف.
+Future<bool> confirmDeleteChat(BuildContext context, HarajState st, String threadId) async {
+  if (!await confirmAction(context,
+      title: 'حذف المحادثة؟',
+      body: 'تُحذف كل رسائلها من عندك نهائياً، وتبقى عند الطرف الآخر.',
+      ok: 'حذف',
+      danger: true)) {
+    return false;
+  }
+  try {
+    await st.deleteChat(threadId);
+    if (context.mounted) showAppSnack(context, 'حُذفت المحادثة');
+    return true;
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
+    return false;
+  }
+}
+
+/// يفتح محادثتك مع صاحب الإعلان، وهي واحدة لكل شخص مهما تعددت إعلاناته.
 Future<void> openChatWithSeller(BuildContext context, HarajState st, ListingItem listing) async {
   if (!st.liveMode) {
     showAppSnack(context, 'المراسلة غير متاحة حالياً', error: true);
@@ -39,7 +82,7 @@ Future<void> openChatWithSeller(BuildContext context, HarajState st, ListingItem
     showAppSnack(context, 'هذا إعلانك', error: true);
     return;
   }
-  final existing = st.chats.where((c) => c.listingId == listing.id && !c.iAmSeller);
+  final existing = st.chats.where((c) => c.otherId.isNotEmpty && c.otherId == listing.sellerId);
   Navigator.push(
     context,
     stateRoute(
@@ -115,6 +158,7 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
               separatorBuilder: (_, __) => fineOn('chatDivider') ? Divider(height: 1, indent: fine('chatPhoto') + 28) : const SizedBox.shrink(),
               itemBuilder: (_, i) => _ThreadRow(
                 items[i],
+                onLongPress: setting('chat.deleteChat', true) ? () => confirmDeleteChat(context, st, items[i].id) : null,
                 onTap: () => Navigator.push(
                   context,
                   stateRoute(st, () => ChatThreadPage(st, threadId: items[i].id, title: items[i].otherName)),
@@ -209,11 +253,12 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
   }
 }
 
-/// صف محادثة: صورة الإعلان أو الصديق، الاسم والوقت، ثم الإعلان وآخر رسالة.
+/// صف محادثة: صورة الشخص، الاسم والوقت، ثم الإعلان وآخر رسالة.
 class _ThreadRow extends StatelessWidget {
   final ChatThread c;
   final VoidCallback onTap;
-  const _ThreadRow(this.c, {required this.onTap});
+  final VoidCallback? onLongPress;
+  const _ThreadRow(this.c, {required this.onTap, this.onLongPress});
 
   @override
   Widget build(BuildContext context) {
@@ -227,6 +272,7 @@ class _ThreadRow extends StatelessWidget {
     };
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: fine('chatRowPad')),
         child: Row(
@@ -235,18 +281,7 @@ class _ThreadRow extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                // المحادثة الخاصة: صورة الصديق، ومحادثة الإعلان: صورة الإعلان.
-                if (c.direct)
-                  AppAvatar(source: c.otherAvatar, name: c.otherName, radius: fine('chatPhoto') / 2)
-                else
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(fine('chatPhotoRadius')),
-                    child: NetworkPhoto(
-                      url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''),
-                      width: fine('chatPhoto'),
-                      height: fine('chatPhoto'),
-                    ),
-                  ),
+                AppAvatar(source: c.otherAvatar, name: c.otherName, radius: fine('chatPhoto') / 2),
                 if (c.otherOnline) const PositionedDirectional(top: -2, start: -2, child: OnlineDot(size: 14)),
                 if (fineOn('chatRoleShow')) PositionedDirectional(
                   bottom: -4,
@@ -302,6 +337,14 @@ class _ThreadRow extends StatelessWidget {
                 ],
               ),
             ),
+            // آخر إعلان دار الحديث عنه.
+            if (!c.direct && fineOn('chatSubShow')) ...[
+              const SizedBox(width: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(fine('chatPhotoRadius')),
+                child: NetworkPhoto(url: c.imageUrl.isNotEmpty ? c.imageUrl : AppImages.fallbackForCategory(''), width: 44, height: 44),
+              ),
+            ],
           ],
         ),
       ),
@@ -324,6 +367,9 @@ class ChatThreadPage extends StatefulWidget {
 
 class _ChatThreadPageState extends State<ChatThreadPage> {
   late String? threadId = widget.threadId;
+
+  /// الإعلان الذي دخلت منه، حتى تُرسل أول رسالة عنه.
+  late ListingItem? _ask = widget.listing;
   List<ChatMessage> messages = const [];
   final textCtrl = TextEditingController();
   final scrollCtrl = ScrollController();
@@ -366,6 +412,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     try {
       final list = await widget.st.fetchMessages(id);
       if (!mounted) return;
+      final now = widget.st.chatMoved[id];
+      if (now != null) PushService.instance.openThreadId = threadId = now;
       final grew = list.length != messages.length;
       // رسالة وصلت والمحادثة مفتوحة (لا أول تحميل).
       if (messages.isNotEmpty && grew && list.isNotEmpty && !list.last.mine && list.last.id != messages.last.id) AppSounds.play('chatIn');
@@ -427,10 +475,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         if (m == null) break;
         try {
           final id = threadId;
-          if (id == null) {
-            final created = await widget.st.startChat(widget.listing!, m.text, location: m.location, clientId: m.id);
+          final ask = _ask;
+          if (ask != null || id == null) {
+            final created = await widget.st.startChat(ask ?? widget.listing!, m.text, location: m.location, clientId: m.id);
             final waiting = widget.st.outbox.remove(_outKey);
             threadId = created;
+            _ask = null;
             if (waiting != null) widget.st.outbox[_outKey] = waiting;
           } else {
             await widget.st.sendChatMessage(id, m.text, location: m.location, clientId: m.id);
@@ -455,6 +505,39 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     if (pick != 'retry') return;
     _setOut(m.id, m.withState(SendState.sending));
     await _pump();
+  }
+
+  /// ضغطة مطولة: نسخ النص، وحذف رسالتي ما دامت لم تُقرأ.
+  Future<void> _messageMenu(ChatMessage m) async {
+    final id = threadId;
+    final copy = m.text.isNotEmpty;
+    final remove = id != null && m.mine && !m.read && m.state == SendState.sent && setting('chat.deleteMessage', true);
+    if (!copy && !remove) return;
+    final pick = !remove
+        ? 'copy'
+        : await pickOption<String>(context,
+            title: 'خيارات الرسالة', options: [if (copy) ('copy', 'نسخ النص'), ('delete', 'حذف من الطرفين')]);
+    if (!mounted) return;
+    if (pick == 'copy') {
+      Clipboard.setData(ClipboardData(text: m.text));
+      showAppSnack(context, 'نُسخت الرسالة');
+    } else if (pick == 'delete') {
+      try {
+        await widget.st.deleteChatMessage(id!, m.id);
+        if (mounted) setState(() => messages = [for (final x in messages) if (x.id != m.id) x]);
+        unawaited(widget.st.fetchChats());
+      } catch (e) {
+        if (mounted) showAppSnack(context, friendlyError(e), error: true);
+        await _load(silent: true);
+      }
+    }
+  }
+
+  Future<void> _threadMenu(String action) async {
+    if (action == 'auto') return chooseChatAutoDelete(context, widget.st);
+    final id = threadId;
+    if (id == null) return;
+    if (await confirmDeleteChat(context, widget.st, id) && mounted) Navigator.pop(context);
   }
 
   /// تكلفة إرسال الوسائط (تحددها الإدارة) تظهر قبل الرفع والخصم.
@@ -482,7 +565,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   Future<void> _sendAttachment(ChatAttachment a) async {
     final id = threadId;
     if (id == null) return;
-    await widget.st.sendChatMessage(id, '', attachment: a);
+    await widget.st.sendChatMessage(id, '', attachment: a, listingId: _ask?.id);
+    _ask = null;
     await _load(silent: true);
   }
 
@@ -605,6 +689,17 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
             ),
           ),
         ),
+        actions: [
+          if (threadId != null && (setting('chat.deleteChat', true) || setting('chat.autoDeleteUser', true)))
+            PopupMenuButton<String>(
+              tooltip: 'خيارات المحادثة',
+              onSelected: _threadMenu,
+              itemBuilder: (_) => [
+                if (setting('chat.autoDeleteUser', true)) const PopupMenuItem(value: 'auto', child: IconLine(Icons.auto_delete_rounded, 'الحذف التلقائي')),
+                if (setting('chat.deleteChat', true)) PopupMenuItem(value: 'delete', child: IconLine(Icons.delete_outline_rounded, 'حذف المحادثة', color: p.danger)),
+              ],
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -635,6 +730,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                       final bubble = _MessageBubble(
                         shown[i],
                         onListing: (id) => openListingById(context, st, id),
+                        onMenu: () => _messageMenu(shown[i]),
                         onRetry: shown[i].state == SendState.failed ? () => _failedTap(shown[i]) : null,
                       );
                       if (i > 0 && DateUtils.isSameDay(shown[i - 1].at, shown[i].at)) return bubble;
@@ -661,23 +757,22 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
 
   /// الإعلان موضوع المحادثة: يفتح صفحته بضغطة.
   Widget _listingBar(ChatThread? info) {
-    final title = widget.listing?.title ?? (info == null || info.direct ? '' : info.listingTitle);
-    final id = widget.listing?.id ?? info?.listingId ?? '';
+    final title = _ask?.title ?? (info == null || info.direct ? '' : info.listingTitle);
+    final id = _ask?.id ?? info?.listingId ?? '';
     if (title.isEmpty || id.isEmpty) return const SizedBox.shrink();
     final p = context.palette;
-    final own = widget.listing;
-    // المحادثة الجديدة لا وجود لها في الخادم بعد، فالبطاقة من الإعلان نفسه.
+    final own = _ask;
+    // ما لم يُرسل عنه شيء بعد لا يعرفه الخادم، فالبطاقة من الإعلان نفسه.
     final card = !setting('chat.listingCard', true)
         ? null
-        : info?.listing ??
-            (own == null
-                ? null
-                : ChatListing(id: own.id, title: own.title, imageUrl: own.primaryImage, price: own.priceSar, place: own.locationLabel, isAuction: own.isAuction));
+        : own == null
+            ? info?.listing
+            : ChatListing(id: own.id, title: own.title, imageUrl: own.primaryImage, price: own.priceSar, place: own.locationLabel, isAuction: own.isAuction);
     if (card != null) {
       return Material(
         color: p.card,
         shape: Border(bottom: BorderSide(color: p.border)),
-        child: InkWell(onTap: () => openListingById(context, widget.st, id), child: ChatListingCard(card)),
+        child: InkWell(onTap: () => openListingById(context, widget.st, id), child: ChatListingCard(card, lead: own == null ? '' : 'تسأل عن هذا الإعلان')),
       );
     }
     return Material(
@@ -835,8 +930,9 @@ class ChatListingCard extends StatelessWidget {
 class _MessageBubble extends StatelessWidget {
   final ChatMessage m;
   final void Function(String id) onListing;
+  final VoidCallback onMenu;
   final VoidCallback? onRetry;
-  const _MessageBubble(this.m, {required this.onListing, this.onRetry});
+  const _MessageBubble(this.m, {required this.onListing, required this.onMenu, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -850,12 +946,7 @@ class _MessageBubble extends StatelessWidget {
     final big = m.attachment == null && m.location == null && isEmojiOnly(m.text);
     return GestureDetector(
       onTap: onRetry,
-      onLongPress: m.text.isEmpty
-          ? null
-          : () {
-              Clipboard.setData(ClipboardData(text: m.text));
-              showAppSnack(context, 'نُسخت الرسالة');
-            },
+      onLongPress: onMenu,
       child: Align(
       alignment: m.mine ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
       child: Container(
