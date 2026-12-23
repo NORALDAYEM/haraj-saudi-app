@@ -821,10 +821,10 @@ class HarajState extends ChangeNotifier {
 
   bool isOwnListing(ListingItem l) =>
       l.createdByMe ||
-      (liveMode
-          // تشابه الأسماء لا يعني الملكية: الخادم يحددها بالمعرّف.
-          ? l.sellerId.isNotEmpty && l.sellerId == verifiedUserId
-          : !isGuest && l.seller == userName);
+      // تشابه الأسماء لا يعني الملكية: المعرّف هو الحكم، والاسم لإعلانات الوضع التجريبي بلا معرّف فقط.
+      (l.sellerId.isNotEmpty
+          ? l.sellerId == verifiedUserId
+          : !liveMode && !isGuest && l.seller == userName);
 
   /// المسافة بين المستخدم والإعلان بالمتر (null إن لم يتوفر أحد الموقعين).
   double? distanceToListing(ListingItem l) {

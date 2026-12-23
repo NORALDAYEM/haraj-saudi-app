@@ -22,6 +22,21 @@ void main() {
     expect(RemoteControl.fromJson('خطأ').values, isEmpty);
   });
 
+  test('تشابه اسم البائع مع اسم المستخدم لا يجعله مالك الإعلان', () {
+    ListingItem item(String sellerId) => ListingItem.fromJson(
+        {'id': 'l$sellerId', 'title': 'سيارة', 'categoryId': 'cars', 'priceSar': 10, 'seller': 'محمد', 'sellerId': sellerId})!;
+    final st = HarajState()
+      ..isLoggedIn = true
+      ..phoneVerified = true
+      ..userName = 'محمد'
+      ..verifiedUserId = 'u1';
+    expect(st.isOwnListing(item('u2')), isFalse);
+    expect(st.isOwnListing(item('u1')), isTrue);
+    st.setPaypalBackendUrl('https://server.test');
+    expect(st.isOwnListing(item('')), isFalse);
+    st.dispose();
+  });
+
   test('مدد المزاد تتبع أقصى مدة من الإدارة', () {
     expect(auctionDurations().keys, [6, 24, 72, 168]);
     RemoteControl.current = RemoteControl.fromJson({

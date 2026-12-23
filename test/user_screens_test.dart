@@ -160,9 +160,6 @@ HarajState state({bool guest = false}) {
   return st;
 }
 
-/// مشكلات معروفة في ملفات يعمل عليها غيرنا الآن (صفوف تفيض بخط مكبّر على 320 و360).
-/// احذف كل ملف من القائمة بعد إصلاحه.
-const pendingFiles = ['lib/features/media.dart', 'lib/features/comments_page.dart'];
 
 typedef Screen = (Widget Function(HarajState st), Future<void> Function(WidgetTester t)?, double height);
 
@@ -260,7 +257,6 @@ void main() {
         issues.addAll(await checkScreen(tester, st, c, s.key, () => page(st), act: act, height: height));
         st.dispose();
       }
-      issues.removeWhere((i) => pendingFiles.any(i.contains));
       expect(issues, isEmpty, reason: issues.toSet().join('\n'));
     });
   }
