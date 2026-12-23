@@ -128,8 +128,8 @@ function checkCountries(v, { fail }) {
 
 const CONTENT = {
   countries: { title: 'الدول', perm: 'geo.edit', max: COUNTRIES.length, check: checkCountries },
-  listingFields: { title: 'خانات إضافة الإعلان', perm: 'options.edit', max: FIELDS_MAX, check: checkFields },
-  tiles: { title: 'المربعات المضافة', perm: 'layout.edit', max: TILES_MAX, check: checkTiles },
+  listingFields: { title: 'خانات إضافة الإعلان', perm: 'fields.edit', max: FIELDS_MAX, check: checkFields },
+  tiles: { title: 'المربعات المضافة', perm: 'tiles.edit', max: TILES_MAX, check: checkTiles },
 };
 
 const digits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));

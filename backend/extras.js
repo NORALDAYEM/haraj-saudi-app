@@ -333,7 +333,7 @@ function registerExtraRoutes(app, deps) {
     res.json({ ok: true, equipped: {} });
   });
 
-  app.get('/api/admin/cosmetics', requirePerm('store.manage'), (req, res) => {
+  app.get('/api/admin/cosmetics', requirePerm('store.manage', 'store.delete'), (req, res) => {
     const sales = {};
     for (const list of Object.values(c.owned)) for (const id of list) sales[id] = (sales[id] || 0) + 1;
     res.json({
@@ -392,7 +392,7 @@ function registerExtraRoutes(app, deps) {
     res.json({ ok: true, item: itemView(next) });
   });
 
-  app.delete('/api/admin/cosmetics/:id', requirePerm('store.manage'), (req, res) => {
+  app.delete('/api/admin/cosmetics/:id', requirePerm('store.delete'), (req, res) => {
     const id = str(req.params.id, 40);
     if (!own(c.items, id)) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     // نوقفه بدل حذفه حتى لا يخسر من اشتراه.

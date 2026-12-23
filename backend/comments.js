@@ -320,7 +320,7 @@ function registerCommentRoutes(app, deps) {
   });
 
   // ── الإدارة: مراجعة التعليقات (الهوية الحقيقية تظهر للمشرفين فقط) ──
-  app.get('/api/admin/comments', requirePerm('comments.moderate'), (req, res) => {
+  app.get('/api/admin/comments', requirePerm('comments.moderate', 'comments.restore', 'comments.delete'), (req, res) => {
     const filter = str(req.query.filter, 16);
     const q = str(req.query.q, 80).toLowerCase();
     let list = all().filter((c) => !c.deleted);
@@ -334,11 +334,12 @@ function registerCommentRoutes(app, deps) {
     });
   });
 
-  app.patch('/api/admin/comments/:id', requirePerm('comments.moderate'), (req, res) => {
+  app.patch('/api/admin/comments/:id', requirePerm('comments.moderate', 'comments.restore', 'comments.delete'), (req, res) => {
     const c = own(store.comments, str(req.params.id, 40));
     if (!c || c.deleted) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
     if (b.delete === true && !hasPerm(req.admin, 'comments.delete')) return forbidden(res, 'لا تملك صلاحية حذف التعليقات.');
+    if (b.delete !== true && typeof b.hidden === 'boolean' && !hasPerm(req.admin, b.hidden ? 'comments.moderate' : 'comments.restore')) return forbidden(res, b.hidden ? 'لا تملك صلاحية إخفاء التعليقات.' : 'لا تملك صلاحية إظهار التعليقات المخفية.');
     if (b.delete === true) {
       c.deleted = true;
       c.deletedBy = req.admin.username;

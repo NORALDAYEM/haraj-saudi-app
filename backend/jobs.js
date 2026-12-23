@@ -2,6 +2,7 @@
 // قسم الوظائف: صاحب العمل ينشر وظيفة، والباحث يتصفح ويصفّي ويتقدم،
 // وصاحب الوظيفة يدير المتقدمين (قائمة مختصرة، قبول، رفض) مع إشعارات، والإدارة تشرف.
 const { own } = require('./safe');
+const { featurePrice } = require('./feature_price');
 const crypto = require('crypto');
 const { str, events, liveSection, maskPhone } = require('./admin');
 const { isBlocked, hiddenFor } = require('./blocks');
@@ -291,12 +292,13 @@ function registerJobRoutes(app, deps) {
     const j = ownJob(req, res);
     if (!j) return;
     if (!isLive(j)) return res.status(409).json({ error: 'الإعلان غير نشط. أعد نشره أولاً.', code: 'CONFLICT' });
-    const p = prices();
-    if (p.feature > 0 && !spend(j.userId, p.feature, 'تمييز إعلان وظيفة', j.id)) {
-      return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: p.feature, balance: ledgerFor(j.userId).balance });
+    const p = featurePrice({ control, rules: store.pricingRules || {} }, 'job', req.body);
+    if (p.error) return res.status(p.status).json({ error: p.error, code: p.code });
+    if (p.cost > 0 && !spend(j.userId, p.cost, 'تمييز إعلان وظيفة', j.id)) {
+      return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: p.cost, balance: ledgerFor(j.userId).balance });
     }
     const from = j.featuredUntil && Date.parse(j.featuredUntil) > Date.now() ? Date.parse(j.featuredUntil) : Date.now();
-    j.featuredUntil = new Date(from + p.featureDays * 86400000).toISOString();
+    j.featuredUntil = new Date(from + p.days * 86400000).toISOString();
     j.updatedAt = iso();
     saveStore(store);
     res.json({ ok: true, job: jobView(j, j.userId, true), balance: ledgerFor(j.userId).balance });
@@ -674,7 +676,7 @@ function registerJobRoutes(app, deps) {
     return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
   });
 
-  app.get('/api/admin/jobs', requirePerm('jobs.manage', 'jobs.feature', 'jobs.delete'), (req, res) => {
+  app.get('/api/admin/jobs', requirePerm('jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore'), (req, res) => {
     const status = str(req.query.status, 20);
     const q = str(req.query.q, 60).toLowerCase();
     let list = jobsList().filter((j) => j.status !== 'deleted');
@@ -699,15 +701,15 @@ function registerJobRoutes(app, deps) {
     });
   });
 
-  app.patch('/api/admin/jobs/:id', requirePerm('jobs.manage', 'jobs.feature', 'jobs.delete'), (req, res) => {
+  app.patch('/api/admin/jobs/:id', requirePerm('jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore'), (req, res) => {
     const j = own(J, str(req.params.id, 40));
     if (!j || j.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
     if (b.status !== undefined && !['active', 'hidden', 'closed', 'deleted'].includes(b.status)) {
       return res.status(400).json({ error: 'حالة الوظيفة غير صحيحة.', code: 'INVALID_INPUT' });
     }
-    const needs = b.status === 'deleted' ? 'jobs.delete' : b.status !== undefined && b.status !== j.status ? 'jobs.manage' : null;
-    if (needs && !hasPerm(req.admin, needs)) return forbidden(res, needs === 'jobs.delete' ? 'لا تملك صلاحية حذف الوظائف.' : 'لا تملك صلاحية إخفاء الوظائف وإظهارها.');
+    const needs = b.status === 'deleted' ? 'jobs.delete' : b.status !== undefined && b.status !== j.status ? (b.status === 'active' ? 'jobs.restore' : 'jobs.manage') : null;
+    if (needs && !hasPerm(req.admin, needs)) return forbidden(res, needs === 'jobs.delete' ? 'لا تملك صلاحية حذف الوظائف.' : needs === 'jobs.restore' ? 'لا تملك صلاحية إظهار الوظائف المخفية.' : 'لا تملك صلاحية إخفاء الوظائف وإظهارها.');
     if (typeof b.featured === 'boolean' && b.featured !== Boolean(j.featured) && !hasPerm(req.admin, 'jobs.feature')) return forbidden(res, 'لا تملك صلاحية تمييز الوظائف.');
     if (b.status !== undefined) j.status = b.status;
     if (typeof b.featured === 'boolean') j.featured = b.featured;

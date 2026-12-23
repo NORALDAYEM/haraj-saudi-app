@@ -123,13 +123,13 @@ test('listing fields: validated on the server per category, shown on the listing
 
 test('tiles: only real destinations, layout permission, published and rolled back', async () => {
   assert.equal((await call('GET', '/api/admin/control/content/tiles')).status, 401);
-  assert.equal((await setContent('tiles', [], await makeAdmin('notiles', ['options.edit']))).status, 403);
+  assert.equal((await setContent('tiles', [], await makeAdmin('notiles', ['options.edit', 'layout.edit']))).status, 403);
   assert.equal((await setContent('nope', [])).status, 404);
   const good = { label: 'عروض اليوم', place: 'home', target: 'category', value: 'cars' };
   for (const bad of [{ target: 'screen', value: 'admin' }, { target: 'url', value: 'javascript:alert(1)' }, { target: 'url', value: 'http://a.com' }, { target: 'category', value: 'zzz' }, { target: '__proto__', value: 'x' }, { place: 'x' }, { imageUrl: 'data:x' }, { label: 'ا' }]) {
     assert.equal((await setContent('tiles', [{ ...good, ...bad }])).status, 400, JSON.stringify(bad));
   }
-  const editor = await makeAdmin('tiles', ['layout.edit']);
+  const editor = await makeAdmin('tiles', ['tiles.edit']);
   const r = await setContent('tiles', [good, { ...good, label: 'موقعنا', target: 'url', value: 'https://example.com/a', place: 'profile', active: false }], editor);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.deepEqual((await pub()).tiles.map((x) => x.label), ['عروض اليوم'], 'hidden tiles are not published');

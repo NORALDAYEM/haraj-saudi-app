@@ -19,6 +19,7 @@ const GROUPS = [
   { id: 'jobs', title: 'الوظائف والسير الذاتية', icon: 'work' },
   { id: 'rides', title: 'المشاوير والتوصيل', icon: 'local_taxi' },
   { id: 'social', title: 'التواصل والدردشة', icon: 'forum' },
+  { id: 'privacy', title: 'خصوصية الملف الشخصي', icon: 'shield' },
   { id: 'support', title: 'الدعم والبلاغات', icon: 'support_agent' },
   { id: 'uploads', title: 'حدود الرفع', icon: 'upload' },
   { id: 'client', title: 'سرعة تحديث التطبيق', icon: 'speed' },
@@ -26,6 +27,7 @@ const GROUPS = [
   { id: 'versions', title: 'الإصدارات والتحديث', icon: 'system_update' },
   { id: 'share', title: 'المشاركة والتحميل', icon: 'share' },
   { id: 'security', title: 'الأمان والدخول', icon: 'lock' },
+  { id: 'adminApp', title: 'أمان تطبيق الإدارة وهويته', icon: 'admin_panel_settings' },
 ];
 
 const DEFS = [];
@@ -210,7 +212,7 @@ add('versions', 'versions.manage', { sensitive: true }, [
   ['appConfig.updateMessage', 'text', '', 'رسالة التحديث', { max: 300 }],
   ['appConfig.releaseNotes', 'text', '', 'ملاحظات الإصدار', { max: 2000, multiline: true }],
 ]);
-add('versions', 'versions.manage', { sensitive: true }, [
+add('versions', 'updates.auto', { sensitive: true }, [
   ['update.auto', 'bool', false, 'التحديث التلقائي', { help: 'كل إصدار جديد يُعتمد وحده وتظهر رسالته لمن نسخته أقدم، بلا تدخل منك.' }],
   ['update.mode', 'enum', 'optional', 'طريقة التحديث التلقائي', {
     help: 'الإلزامي يوقف النسخة القديمة حتى يحدّثها صاحبها.',
@@ -220,7 +222,7 @@ add('versions', 'versions.manage', { sensitive: true }, [
   ['update.delayMin', 'int', 15, 'الانتظار بعد صدور الإصدار', r(0, 10080, 'دقيقة', 'وقت تجرّب فيه النسخة قبل أن تصل للمستخدمين.')],
   ['update.push', 'bool', true, 'إشعار الجوال عند صدور إصدار', { help: 'إشعار واحد لكل إصدار، يصل والتطبيق مغلق.' }],
 ]);
-add('versions', 'versions.manage', { sensitive: true, public: true }, [
+add('versions', 'updates.auto', { sensitive: true, public: true }, [
   ['update.style', 'enum', 'sheet', 'شكل رسالة التحديث', { options: [{ id: 'dialog', label: 'نافذة وسط الشاشة' }, { id: 'sheet', label: 'بطاقة من الأسفل' }, { id: 'full', label: 'شاشة كاملة' }] }],
   ['update.remindHours', 'int', 24, 'التذكير بعد «لاحقاً»', r(1, 720, 'ساعة')],
 ]);
@@ -256,11 +258,80 @@ add('security', 'security.tune', { sensitive: true }, [
   ['session.userDays', 'int', 30, 'مدة جلسة المستخدم', r(1, 30, 'يوم', 'يُطبّق على عمليات الدخول الجديدة.')],
 ]);
 
+// التمييز بعدد أيام يكتبه صاحب الإعلان. السعر يحسبه الخادم (feature_price.js).
+add('pricing', 'pricing.edit', { sensitive: true, public: true }, [
+  ['feature.freeDays', 'bool', true, 'المستخدم يكتب أيام التمييز بنفسه', { help: 'إيقافه يعيد المدة الثابتة وسعرها.' }],
+  ['feature.minDays', 'int', 1, 'أقل أيام للتمييز', r(1, 365, 'يوم')],
+  ['feature.maxDays', 'int', 90, 'أكثر أيام للتمييز', r(1, 365, 'يوم')],
+  ['feature.dayCostCoins', 'int', 0, 'سعر يوم التمييز للإعلان', coins('0 = يُحسب من سعر الإعلان المميز مقسوماً على مدته.')],
+  ['feature.jobDayCostCoins', 'int', 0, 'سعر يوم التمييز للوظيفة', coins('0 = يُحسب من سعر تمييز الوظيفة مقسوماً على مدته.')],
+]);
+add('auctions', 'auctions.tune', { public: true }, [
+  ['auction.topBidder', 'bool', true, 'أعلى مزايد على صورة الإعلان', { help: 'السعر الحالي مع صورة المزايد واسمه، والضغط عليه يفتح ملفه.' }],
+  ['auction.bidderNames', 'enum', 'seller', 'ظهور أسماء المزايدين', {
+    options: [{ id: 'seller', label: 'صاحب المزاد يقرر' }, { id: 'show', label: 'ظاهرة دائماً' }, { id: 'hide', label: 'مخفية دائماً' }],
+    help: 'عند الإخفاء يظهر «مزايد 1» بدل الاسم والصورة، ويبقى الاسم لصاحب المزاد.',
+  }],
+  ['auction.hideBiddersDefault', 'bool', false, 'إخفاء الأسماء افتراضياً في المزاد الجديد'],
+  ['auction.freeHours', 'bool', true, 'كتابة مدة المزاد بحرية', { help: 'بجانب المدد الجاهزة، حتى أطول مدة للمزاد.' }],
+  ['auction.hammer', 'bool', true, 'حركة المطرقة عند وجود مزاد يعمل'],
+  ['auction.hammerMs', 'int', 1400, 'مدة ضربة المطرقة', r(500, 5000, 'جزء من الثانية', 'الأصغر أسرع.')],
+]);
+const AUDIENCE = [{ id: 'everyone', label: 'الجميع' }, { id: 'followers', label: 'المتابعون والأصدقاء' }, { id: 'friends', label: 'الأصدقاء فقط' }, { id: 'nobody', label: 'لا أحد' }];
+const OPEN = [{ id: 'everyone', label: 'مفتوح' }, { id: 'nobody', label: 'مغلق' }];
+add('privacy', 'privacy.tune', {}, [
+  ['privacy.userControl', 'bool', true, 'المستخدم يتحكم بخصوصية ملفه', { help: 'إيقافه يطبّق الافتراضات التالية على الجميع.' }],
+  ['privacy.follow', 'enum', 'everyone', 'المتابعة (افتراضي)', { options: OPEN }],
+  ['privacy.friend', 'enum', 'everyone', 'طلبات الصداقة (افتراضي)', { options: OPEN }],
+  ['privacy.followers', 'enum', 'everyone', 'من يرى قائمة المتابعين (افتراضي)', { options: AUDIENCE }],
+  ['privacy.following', 'enum', 'everyone', 'من يرى قائمة من يتابعهم (افتراضي)', { options: AUDIENCE }],
+  ['privacy.details', 'enum', 'everyone', 'من يرى بيانات الملف (افتراضي)', { options: AUDIENCE }],
+  ['privacy.stats', 'enum', 'everyone', 'من يرى أعداد المبيعات (افتراضي)', { options: AUDIENCE }],
+  ['privacy.message', 'enum', 'everyone', 'من يراسله مباشرة (افتراضي)', { options: AUDIENCE, help: 'مراسلة البائع من الإعلان لا تتأثر.' }],
+  ['privacy.poke', 'enum', 'everyone', 'من ينكزه (افتراضي)', { options: AUDIENCE }],
+  ['chat.readReceipts', 'bool', true, 'علامات قراءة الرسائل', { public: true, help: 'صح للمرسلة وصحّان للمقروءة. ومن يوقفها من خصوصيته لا يراها عند غيره.' }],
+]);
+add('client', 'limits.manage', { public: true }, [
+  ['refresh.style', 'enum', 'globe', 'علامة السحب للتحديث', { options: [{ id: 'globe', label: 'كرة أرضية تدور' }, { id: 'ring', label: 'دائرة عادية' }] }],
+  ['refresh.size', 'int', 26, 'حجم علامة التحديث', r(16, 48, 'نقطة')],
+]);
+const { parseIps } = require('./admin_guard');
+add('adminApp', 'adminApp.security', { sensitive: true }, [
+  ['adminApp.deviceApproval', 'bool', false, 'الأجهزة الجديدة تحتاج موافقة', { help: 'أول دخول من جهاز جديد يُسجَّل طلباً في «أجهزة الإدارة»، ولا يفتح إلا بعد اعتماده.' }],
+  ['adminApp.maxDevices', 'int', 0, 'أقصى أجهزة لكل مسؤول', r(0, 20, 'جهاز', '0 = بلا حد.')],
+  ['adminApp.singleSession', 'bool', false, 'جلسة واحدة لكل مسؤول', { help: 'الدخول من جهاز يُخرج الجهاز السابق.' }],
+  ['adminApp.web', 'bool', true, 'الدخول من المتصفح'],
+  ['adminApp.staffPortal', 'bool', true, 'لوحة الإشراف داخل تطبيق المستخدمين'],
+  ['adminApp.hourFrom', 'int', 0, 'بداية ساعات الدخول', r(0, 24, '', 'بتوقيت السعودية. تساوي البداية والنهاية = كل اليوم.')],
+  ['adminApp.hourTo', 'int', 0, 'نهاية ساعات الدخول', r(0, 24, '', 'يمكن أن تعبر منتصف الليل: من 16 إلى 2.')],
+  ['adminApp.ipAllow', 'text', '', 'الشبكات المسموح لها', { max: 2000, multiline: true, check: (s) => parseIps(s).error, help: 'عنوان IP أو نطاق في كل سطر. فارغة = كل الشبكات. عنوان الجوال يتغير، فاستخدمها لشبكة مكتب ثابتة.' }],
+  ['adminApp.idleMinutes', 'int', 0, 'الخروج عند عدم الاستخدام', r(0, 240, 'دقيقة', '0 = لا يخرج.')],
+]);
+// استثناء المالك يحمي من إقفال الإدارة على صاحبها، فلا يغيّره غيره.
+add('adminApp', '#owner', { sensitive: true }, [
+  ['adminApp.ownerExempt', 'bool', true, 'استثناء المالك من قيود الدخول', { help: 'أبقه مفعّلاً حتى لا تُقفل الإدارة عليك. للطوارئ: أضف ADMIN_SECURITY_OFF=true في متغيرات Render.' }],
+]);
+const USER_CHOICE = { id: 'user', label: 'كل مسؤول يختار' };
+add('adminApp', 'adminApp.identity', {}, [
+  ['adminApp.title', 'text', 'حراج — الإدارة', 'اسم تطبيق الإدارة', { max: 40 }],
+  ['adminApp.subtitle', 'text', 'لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات', 'الوصف تحت الاسم', { max: 120 }],
+  ['adminApp.note', 'text', '', 'ملاحظة في صفحة الدخول', { max: 200 }],
+  ['adminApp.logoUrl', 'url', '', 'شعار صفحة الدخول', { max: 500, help: 'رابط صورة من المخزن. فارغ = الشعار الحالي.' }],
+  ['adminApp.installName', 'text', '', 'الاسم تحت أيقونة الجوال', { max: 30, help: 'يظهر بعد بناء إصدار جديد. فارغ = حراج الإدارة.' }],
+  ['adminApp.accent', 'enum', 'user', 'لون تطبيق الإدارة', {
+    options: [USER_CHOICE, ...[['10B981', 'زمردي'], ['3B82F6', 'أزرق ملكي'], ['8B5CF6', 'بنفسجي'], ['F59E0B', 'ذهبي'], ['EC4899', 'وردي'], ['06B6D4', 'فيروزي'], ['EF4444', 'أحمر'], ['6366F1', 'نيلي'], ['F97316', 'برتقالي'], ['84CC16', 'ليموني']].map(([id, label]) => ({ id, label }))],
+  }],
+  ['adminApp.tone', 'enum', 'user', 'خلفية تطبيق الإدارة', {
+    options: [USER_CHOICE, { id: 'midnight', label: 'ليلي أزرق' }, { id: 'graphite', label: 'رمادي فحمي' }, { id: 'royal', label: 'ملكي بنفسجي' }, { id: 'emerald', label: 'زمردي داكن' }, { id: 'black', label: 'أسود فاخر' }],
+  }],
+]);
+
 const DEF_BY_KEY = new Map(DEFS.map((d) => [d.key, d]));
 
 // علاقات بين المفاتيح: الأول لا يتجاوز الثاني.
 const ORDERED = [
   ['appConfig.minPhotos', 'appConfig.maxPhotos', 'أقل عدد صور لا يتجاوز الأكثر.'],
+  ['feature.minDays', 'feature.maxDays', 'أقل أيام للتمييز لا يتجاوز الأكثر.'],
   ['pricingRules.customMinCoins', 'pricingRules.customMaxCoins', 'أقل عدد في الشحن الحر لا يتجاوز الأكبر.'],
 ];
 
@@ -283,6 +354,8 @@ function validate(def, v) {
       if (typeof v !== 'string') return bad('اكتب نصاً.');
       const s = (def.multiline ? v.replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ') : v.replace(/[\u0000-\u001f\u007f]/g, ' ')).trim();
       if (s.length > def.max) return bad(`النص أطول من ${def.max} حرفاً.`);
+      const wrong = def.check && def.check(s);
+      if (wrong) return bad(wrong);
       if (def.type === 'url' && s) {
         try {
           if (new URL(s).protocol !== 'https:') return bad('الرابط يجب أن يبدأ بـ https://');

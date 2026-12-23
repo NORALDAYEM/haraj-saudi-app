@@ -922,9 +922,9 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, due: d.due });
   });
 
-  app.get('/api/admin/partners', requirePerm('partners.manage', 'partners.view', 'partners.suspend'), (req, res) => {
+  app.get('/api/admin/partners', requirePerm('partners.manage', 'partners.view', 'partners.suspend', 'partners.documents'), (req, res) => {
     // المستندات (الهوية والرخص) لمن يراجعها فقط.
-    const docs = hasPerm(req.admin, 'partners.manage');
+    const docs = hasPerm(req.admin, 'partners.documents');
     const status = str(req.query.status, 16) || 'pending';
     const type = str(req.query.type, 30);
     const list = Object.values(store.partners)
@@ -974,7 +974,7 @@ function registerPartnerRoutes(app, deps) {
     notify({ title: msg[0], body: msg[1], audience: p.userId, kind: 'partner' });
     audit(req, 'partner.review', { userId: p.userId, status });
     saveStore(store);
-    res.json({ ok: true, partner: { ...publicPartner(p, { full: true, admin: req.admin }), ...(hasPerm(req.admin, 'partners.manage') ? {} : { docs: {} }) } });
+    res.json({ ok: true, partner: { ...publicPartner(p, { full: true, admin: req.admin }), ...(hasPerm(req.admin, 'partners.documents') ? {} : { docs: {} }) } });
   });
 
   return { partnerOf, publicPartner, PARTNER_TYPES };

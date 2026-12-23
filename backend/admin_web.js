@@ -55,7 +55,7 @@ function untar(buf) {
   return files;
 }
 
-function registerAdminWeb(app, { repo }) {
+function registerAdminWeb(app, { repo, open = () => true }) {
   const net = { fetch: (...a) => global.fetch(...a) };
   let current = null; // { version, dir, files: Set }
   let checkedAt = 0;
@@ -103,6 +103,7 @@ function registerAdminWeb(app, { repo }) {
 
   app.get(/^\/admin(?:\/.*)?$/, async (req, res, next) => {
     try {
+      if (!open()) return res.status(403).set('Cache-Control', 'no-store').type('html').send('<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>لوحة الإدارة</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px"><h2>الدخول من المتصفح متوقف</h2><p>استخدم تطبيق الإدارة على الجوال.</p></body></html>');
       if (req.path === '/admin') return res.redirect(301, '/admin/');
       let name;
       try {

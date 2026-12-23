@@ -115,14 +115,16 @@ test('dead devices are removed and one failure does not stop the rest', async ()
   assert.ok(store.push.devices[token(6)]);
 });
 
-test('push settings and the real test message need push.manage', async () => {
+test('push settings and the real test message need their own permissions', async () => {
   const b = await user(7);
   const viewer = await makeAdmin('nopush', ['notifications.send']);
   assert.equal((await call('GET', '/api/admin/push', undefined, viewer)).status, 403);
   assert.equal((await call('PUT', '/api/admin/push', { enabled: false }, viewer)).status, 403);
   assert.equal((await call('POST', '/api/admin/push/test', { userId: b.userId }, viewer)).status, 403);
   assert.equal((await call('GET', '/api/admin/push')).status, 401);
-  const m = await makeAdmin('pusher', ['push.manage']);
+  assert.equal((await call('POST', '/api/admin/push/test', { userId: b.userId }, await makeAdmin('pushconf', ['push.manage']))).status, 403);
+  const m = await makeAdmin('pusher', ['push.test']);
+  assert.equal((await call('PUT', '/api/admin/push', { enabled: false }, m)).status, 403);
   assert.equal((await call('POST', '/api/admin/push/test', { userId: b.userId }, m)).data.code, 'NO_DEVICE');
   await register(b, 7);
   assert.equal((await call('POST', '/api/admin/push/test', { userId: b.userId, category: 'rides' }, m)).data.sent, 1);

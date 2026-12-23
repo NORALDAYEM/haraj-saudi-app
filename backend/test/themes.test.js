@@ -24,7 +24,7 @@ test('themes need themes.manage', async () => {
 });
 
 test('create, validate, set default, order, hide and delete', async () => {
-  const a = await makeAdmin('themer', ['themes.manage']);
+  const a = await makeAdmin('themer', ['themes.manage', 'themes.default', 'themes.delete']);
   const post = (b) => call('POST', '/api/admin/themes', b, a);
   assert.equal((await post({ name: 'بلا لون' })).status, 400);
   for (const bad of [{ light: { primary: 'red' } }, { light: { primary: '#112233', constructor: '#000000' } }, { style: { fontFamily: 'Comic' } }, { style: { cardRadius: 99 } }, { style: { cardRadius: '' } }, { season: { from: later(2), to: later(1) } }]) {

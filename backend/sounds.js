@@ -67,9 +67,9 @@ function registerSoundRoutes(app, { store, saveStore, adminApi, sounds }) {
     };
   };
 
-  app.get('/api/admin/sounds', requirePerm('sounds.manage'), (req, res) => res.json(view()));
+  app.get('/api/admin/sounds', requirePerm('sounds.manage', 'sounds.tones'), (req, res) => res.json(view()));
 
-  app.post('/api/admin/sounds/tones', requirePerm('sounds.manage'), (req, res) => {
+  app.post('/api/admin/sounds/tones', requirePerm('sounds.tones'), (req, res) => {
     const b = map(req.body);
     const label = clean(b.label, 40);
     const m = MEDIA.exec(String(b.url || ''));
@@ -85,7 +85,7 @@ function registerSoundRoutes(app, { store, saveStore, adminApi, sounds }) {
     res.status(201).json({ ...view(), id });
   });
 
-  app.put('/api/admin/sounds/tones/:id', requirePerm('sounds.manage'), (req, res) => {
+  app.put('/api/admin/sounds/tones/:id', requirePerm('sounds.tones'), (req, res) => {
     const t = own(sounds.ensure().tones, req.params.id);
     if (!t) return bad(res, 'النغمة غير موجودة.', 'NOT_FOUND', 404);
     const label = clean(map(req.body).label, 40);
@@ -96,7 +96,7 @@ function registerSoundRoutes(app, { store, saveStore, adminApi, sounds }) {
     res.json(view());
   });
 
-  app.delete('/api/admin/sounds/tones/:id', requirePerm('sounds.manage'), (req, res) => {
+  app.delete('/api/admin/sounds/tones/:id', requirePerm('sounds.tones'), (req, res) => {
     const t = own(sounds.ensure().tones, req.params.id);
     if (!t) return bad(res, 'النغمة غير موجودة.', 'NOT_FOUND', 404);
     const used = usedBy(t.id);

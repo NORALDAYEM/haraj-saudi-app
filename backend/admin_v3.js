@@ -6,6 +6,7 @@ const { registerAppIcons } = require('./app_icons');
 const { TILE_SCREENS } = require('./control_content');
 const { registerSigningRoutes } = require('./signing');
 const { own } = require('./safe');
+const { createPrivacy } = require('./privacy');
 const crypto = require('crypto');
 const express = require('express');
 const { str, events } = require('./admin');
@@ -264,8 +265,10 @@ function sanitizeAppPermissions(b, cur) {
 
 // ─────────────────────────── المسارات ───────────────────────────
 function registerAdminV3Routes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, keys } = deps;
+  const { store, saveStore, requireAppKey, adminApi, storage, keys, control } = deps;
   const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth, reauthOk, forbidden, push } = adminApi;
+
+  const privacy = createPrivacy({ store, control });
 
   const ensure = () => {
     store.mediaLibrary = store.mediaLibrary && typeof store.mediaLibrary === 'object' ? store.mediaLibrary : {};
@@ -281,7 +284,7 @@ function registerAdminV3Routes(app, deps) {
 
   const host = (req) => `https://${req.get('host')}`;
   const mediaUrl = (req, id) => `${host(req)}/api/media/${id}`;
-  const PICKER_PERMS = ['storage.view', 'storage.manage', 'storage.delete', 'categories.edit', 'appearance.edit', 'content.edit', 'popups.manage', 'sounds.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
+  const PICKER_PERMS = ['users.photos', 'sounds.tones', 'tiles.edit', 'adminApp.identity', 'storage.view', 'storage.manage', 'storage.delete', 'categories.edit', 'appearance.edit', 'content.edit', 'popups.manage', 'sounds.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
 
   /** أماكن استخدام الملف (المظهر، المحتوى، الإشعارات المنبثقة، الخلفيات...). */
   function usageOf(id) {
@@ -406,7 +409,7 @@ function registerAdminV3Routes(app, deps) {
       const prefixes = { library: 'lib:', kyc: 'kyc:', cv: 'cv:', chat: 'chat:' };
       const can = (p) => hasPerm(req.admin, p);
       // الملفات الشخصية تظهر لمن يملك صلاحية قسمها. رفع المستخدم يشمل مرفقات محادثاته، فيحتاج الصلاحيتين.
-      const allowed = { kyc: can('kyc.review'), cv: can('cvs.view'), chat: can('chats.monitor'), user: can('users.view') && can('chats.monitor') };
+      const allowed = { kyc: can('kyc.documents'), cv: can('cvs.view'), chat: can('chats.monitor'), user: can('users.view') && can('chats.monitor') };
       if (own(allowed, type) === false) return forbidden(res, 'لا تملك صلاحية عرض هذا النوع من الملفات.');
       const exclude = ['kyc', 'cv', 'chat'].filter((k) => !allowed[k]).map((k) => prefixes[k]);
       // مالك رفع المستخدم هو معرّفه، وكل المعرّفات تبدأ بـ u.
@@ -445,7 +448,7 @@ function registerAdminV3Routes(app, deps) {
 
   // ── الإشعارات المنبثقة ──
   const popupView = (p) => ({ ...p, stats: store.popupStats[p.id] || { views: 0, clicks: 0, dismiss: 0 } });
-  app.get('/api/admin/popups', requirePerm('popups.manage'), (req, res) => {
+  app.get('/api/admin/popups', requirePerm('popups.manage', 'popups.delete'), (req, res) => {
     res.json({
       ok: true,
       popups: [...store.popups].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).map(popupView),
@@ -536,7 +539,7 @@ function registerAdminV3Routes(app, deps) {
     saveStore(store);
     res.json({ ok: true, popup: popupView(p) });
   });
-  app.delete('/api/admin/popups/:id', requirePerm('popups.manage'), (req, res) => {
+  app.delete('/api/admin/popups/:id', requirePerm('popups.delete'), (req, res) => {
     const i = store.popups.findIndex((x) => x.id === str(req.params.id, 40));
     if (i < 0) return res.status(404).json({ error: 'غير موجود.', code: 'NOT_FOUND' });
     const [p] = store.popups.splice(i, 1);
@@ -690,11 +693,24 @@ function registerAdminV3Routes(app, deps) {
     }
     return u;
   };
-  app.patch('/api/admin/users/:userId/profile', requirePerm('users.edit'), (req, res) => {
+  app.patch('/api/admin/users/:userId/profile', requirePerm('users.edit', 'users.photos', 'users.bio', 'users.privacy'), (req, res) => {
     const u = userOr404(req, res);
     if (!u) return;
     const b = req.body || {};
+    // النموذج يرسل كل الخانات، فلا يُرفض إلا تغيير ما لا يملكه المشرف.
+    const lacks = (perm) => !hasPerm(req.admin, perm);
+    const differs = (k) => b[k] !== undefined && String(b[k] ?? '').trim() !== String(u[k] ?? (k === 'country' ? 'SA' : ''));
+    const details = b.details && typeof b.details === 'object' ? b.details : {};
+    if (lacks('users.edit') && ['name', 'gender', 'country'].some(differs)) return res.status(403).json({ error: 'لا تملك صلاحية تعديل الاسم والدولة والجنس.', code: 'FORBIDDEN' });
+    if (lacks('users.photos') && ['avatarUrl', 'coverUrl'].some(differs)) return res.status(403).json({ error: 'لا تملك صلاحية تغيير صور المستخدم.', code: 'FORBIDDEN' });
+    if (lacks('users.bio') && (['bio', 'city'].some(differs) || Object.keys(details).some((k) => String(details[k] ?? '') !== String((u.details || {})[k] ?? '')))) return res.status(403).json({ error: 'لا تملك صلاحية تعديل النبذة والتفاصيل.', code: 'FORBIDDEN' });
+    if (lacks('users.privacy') && (b.privacy !== undefined || (b.hideOnline !== undefined && (b.hideOnline === true) !== Boolean(u.hideOnline)))) return res.status(403).json({ error: 'لا تملك صلاحية تعديل خصوصية المستخدم.', code: 'FORBIDDEN' });
     const changed = [];
+    if (b.privacy !== undefined) {
+      const error = privacy.set(u, b.privacy);
+      if (error) return res.status(400).json({ error, code: 'INVALID_INPUT' });
+      changed.push('privacy');
+    }
     if (b.name !== undefined) {
       const n = str(b.name, 40);
       if (n.length < 2) return res.status(400).json({ error: 'الاسم حرفان على الأقل.', code: 'INVALID_INPUT' });
@@ -763,7 +779,8 @@ function registerAdminV3Routes(app, deps) {
         phone: hasPerm(req.admin, 'users.phone') || hasPerm(req.admin, 'users.phoneEdit') ? u.phone || '' : '',
         createdAt: u.createdAt || null,
       },
-      canEdit: hasPerm(req.admin, 'users.edit'),
+      privacy: privacy.of(u.userId),
+      canEdit: ['users.edit', 'users.photos', 'users.bio', 'users.privacy'].some((p) => hasPerm(req.admin, p)),
       canEditPhone: hasPerm(req.admin, 'users.phoneEdit'),
     });
   });

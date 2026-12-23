@@ -96,7 +96,39 @@
     "versions.build",
     "storage.delete",
     "storage.backup",
-    "moderators.manage"
+    "moderators.manage",
+    "users.photos",
+    "users.bio",
+    "users.unban",
+    "users.privacy",
+    "kyc.documents",
+    "kyc.revoke",
+    "partners.documents",
+    "badges.delete",
+    "listings.restore",
+    "listings.notes",
+    "listings.price",
+    "auctions.cancel",
+    "auctions.bidders",
+    "auctions.tune",
+    "comments.restore",
+    "jobs.restore",
+    "fields.edit",
+    "requests.price",
+    "support.close",
+    "store.delete",
+    "push.test",
+    "sounds.tones",
+    "popups.delete",
+    "privacy.tune",
+    "control.export",
+    "updates.auto",
+    "themes.default",
+    "themes.delete",
+    "tiles.edit",
+    "adminApp.security",
+    "adminApp.devices",
+    "adminApp.identity"
    ],
    "roleId": null,
    "roleName": "",
@@ -106,9 +138,9 @@
     "coinsPerGrant": 0
    },
    "active": true,
-   "createdAt": "2026-12-23T17:02:04.712Z",
+   "createdAt": "2026-12-23T19:45:18.860Z",
    "createdBy": "system",
-   "lastLoginAt": "2026-12-23T17:02:04.804Z",
+   "lastLoginAt": "2026-12-23T19:45:19.023Z",
    "passwordChangedAt": null,
    "staffUserProfile": false,
    "staffPortal": false,
@@ -203,7 +235,39 @@
    "versions.build": "بناء إصدار جديد من التطبيقين ونشره (حساس)",
    "storage.delete": "المخازن: حذف الملفات نهائياً (حساس)",
    "storage.backup": "النسخ الاحتياطي ونقل الملفات للسحابة (حساس)",
-   "moderators.manage": "ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)"
+   "moderators.manage": "ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)",
+   "users.photos": "تغيير صور المستخدم: الشخصية والغلاف",
+   "users.bio": "تعديل نبذة المستخدم وتفاصيل ملفه",
+   "users.unban": "فك حظر المستخدمين",
+   "users.privacy": "تعديل خصوصية ملف المستخدم وظهوره متصلاً",
+   "kyc.documents": "رؤية صور الهوية وفيديو التحقق (حساس)",
+   "kyc.revoke": "سحب توثيق حساب موثق (حساس)",
+   "partners.documents": "رؤية مستندات حسابات الأعمال (حساس)",
+   "badges.delete": "حذف الشارات نهائياً من كل حامليها",
+   "listings.restore": "إظهار الإعلانات المخفية من جديد",
+   "listings.notes": "ملاحظات الإدارة على الإعلانات",
+   "listings.price": "تعديل أسعار إعلانات المستخدمين",
+   "auctions.cancel": "إلغاء مزاد أي مستخدم قبل المزايدة",
+   "auctions.bidders": "رؤية المزايدين وأسمائهم ولو أخفاها صاحب المزاد",
+   "auctions.tune": "إعدادات المزادات: الأسماء والمطرقة والمدد",
+   "comments.restore": "إظهار التعليقات المخفية من جديد",
+   "jobs.restore": "إظهار الوظائف المخفية من جديد",
+   "fields.edit": "خانات نموذج إضافة الإعلان",
+   "requests.price": "تحديد التكلفة النهائية لطلبات الشحن",
+   "support.close": "إغلاق محادثات الدعم الفني",
+   "store.delete": "إيقاف قطع متجر الزينة",
+   "push.test": "إرسال إشعار تجريبي لجوال مستخدم",
+   "sounds.tones": "رفع النغمات وتسميتها وحذفها",
+   "popups.delete": "حذف الإشعارات المنبثقة",
+   "privacy.tune": "افتراضات خصوصية الملفات وعلامات القراءة",
+   "control.export": "تصدير نسخة من الإعدادات",
+   "updates.auto": "التحديث التلقائي وطريقة إلزامه (حساس)",
+   "themes.default": "اختيار الثيم الافتراضي للتطبيق",
+   "themes.delete": "حذف الثيمات المضافة",
+   "tiles.edit": "المربعات المضافة ووجهاتها",
+   "adminApp.security": "قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)",
+   "adminApp.devices": "أجهزة الإدارة: اعتمادها وحظرها (حساس)",
+   "adminApp.identity": "اسم تطبيق الإدارة وشعاره وألوانه"
   },
   "permissionGroups": {
    "نظرة عامة": [
@@ -213,40 +277,58 @@
    "المستخدمون والحسابات": [
     "users.view",
     "users.edit",
+    "users.photos",
+    "users.bio",
+    "users.privacy",
     "users.phone",
     "users.phoneEdit",
     "users.password",
     "users.ban",
+    "users.unban",
     "users.sessions",
     "users.names",
     "users.dossier",
     "kyc.view",
+    "kyc.documents",
     "kyc.review",
+    "kyc.revoke",
     "partners.view",
+    "partners.documents",
     "partners.manage",
     "partners.create",
     "partners.suspend",
     "badges.manage",
+    "badges.delete",
     "badges.grant"
    ],
    "السوق والإعلانات": [
     "listings.view",
     "listings.manage",
+    "listings.restore",
+    "listings.notes",
     "listings.feature",
     "listings.edit",
+    "listings.price",
     "listings.delete",
+    "auctions.bidders",
+    "auctions.cancel",
+    "auctions.tune",
     "comments.moderate",
+    "comments.restore",
     "comments.delete",
     "jobs.manage",
+    "jobs.restore",
     "jobs.feature",
     "jobs.delete",
     "cvs.view",
     "cvs.manage",
-    "categories.edit"
+    "categories.edit",
+    "fields.edit"
    ],
    "المشاوير والطلبات": [
     "requests.view",
     "requests.manage",
+    "requests.price",
     "requests.assign",
     "users.location",
     "ridePricing.edit",
@@ -255,6 +337,7 @@
    "الدعم والمراقبة": [
     "support.view",
     "support.chat",
+    "support.close",
     "reports.view",
     "reports.manage",
     "chats.monitor"
@@ -267,6 +350,7 @@
     "coins.grant",
     "coins.deduct",
     "store.manage",
+    "store.delete",
     "ids.manage",
     "ids.grant"
    ],
@@ -274,8 +358,11 @@
     "notifications.send",
     "notifications.broadcast",
     "push.manage",
+    "push.test",
     "sounds.manage",
+    "sounds.tones",
     "popups.manage",
+    "popups.delete",
     "messages.edit"
    ],
    "التحكم بالتطبيق": [
@@ -283,22 +370,28 @@
     "settings.edit",
     "app.critical",
     "limits.manage",
+    "privacy.tune",
     "options.edit",
     "control.history",
     "control.rollback",
     "control.schedule",
+    "control.export",
     "control.transfer",
     "maps.manage",
     "appPermissions.manage",
     "ambience.manage",
     "branding.manage",
     "versions.manage",
+    "updates.auto",
     "versions.build"
    ],
    "المحتوى والتصميم": [
     "appearance.edit",
     "themes.manage",
+    "themes.default",
+    "themes.delete",
     "layout.edit",
+    "tiles.edit",
     "content.edit",
     "texts.edit",
     "geo.edit"
@@ -308,6 +401,11 @@
     "storage.manage",
     "storage.delete",
     "storage.backup"
+   ],
+   "تطبيق الإدارة": [
+    "adminApp.devices",
+    "adminApp.security",
+    "adminApp.identity"
    ],
    "الأمان والصلاحيات": [
     "admins.manage",
@@ -351,7 +449,13 @@
    "versions.build",
    "storage.delete",
    "storage.backup",
-   "moderators.manage"
+   "moderators.manage",
+   "kyc.documents",
+   "kyc.revoke",
+   "partners.documents",
+   "updates.auto",
+   "adminApp.security",
+   "adminApp.devices"
   ],
   "roleTemplates": {
    "owner": {
@@ -445,7 +549,39 @@
      "versions.build",
      "storage.delete",
      "storage.backup",
-     "moderators.manage"
+     "moderators.manage",
+     "users.photos",
+     "users.bio",
+     "users.unban",
+     "users.privacy",
+     "kyc.documents",
+     "kyc.revoke",
+     "partners.documents",
+     "badges.delete",
+     "listings.restore",
+     "listings.notes",
+     "listings.price",
+     "auctions.cancel",
+     "auctions.bidders",
+     "auctions.tune",
+     "comments.restore",
+     "jobs.restore",
+     "fields.edit",
+     "requests.price",
+     "support.close",
+     "store.delete",
+     "push.test",
+     "sounds.tones",
+     "popups.delete",
+     "privacy.tune",
+     "control.export",
+     "updates.auto",
+     "themes.default",
+     "themes.delete",
+     "tiles.edit",
+     "adminApp.security",
+     "adminApp.devices",
+     "adminApp.identity"
     ]
    },
    "manager": {
@@ -536,7 +672,37 @@
      "control.rollback",
      "versions.build",
      "storage.delete",
-     "storage.backup"
+     "storage.backup",
+     "users.photos",
+     "users.bio",
+     "users.unban",
+     "users.privacy",
+     "kyc.documents",
+     "kyc.revoke",
+     "partners.documents",
+     "badges.delete",
+     "listings.restore",
+     "listings.notes",
+     "listings.price",
+     "auctions.cancel",
+     "auctions.bidders",
+     "auctions.tune",
+     "comments.restore",
+     "jobs.restore",
+     "fields.edit",
+     "requests.price",
+     "support.close",
+     "store.delete",
+     "push.test",
+     "sounds.tones",
+     "popups.delete",
+     "privacy.tune",
+     "control.export",
+     "updates.auto",
+     "themes.default",
+     "themes.delete",
+     "tiles.edit",
+     "adminApp.identity"
     ]
    },
    "support": {
@@ -558,6 +724,14 @@
      "jobs.manage",
      "cvs.view",
      "notifications.broadcast",
+     "requests.price",
+     "listings.restore",
+     "listings.notes",
+     "kyc.documents",
+     "kyc.revoke",
+     "support.close",
+     "comments.restore",
+     "jobs.restore",
      "users.dossier",
      "requests.assign",
      "listings.view",
@@ -597,6 +771,10 @@
      "listings.manage",
      "listings.feature",
      "comments.moderate",
+     "tiles.edit",
+     "listings.restore",
+     "listings.notes",
+     "comments.restore",
      "categories.edit",
      "listings.view",
      "comments.delete"
@@ -606,6 +784,16 @@
     "label": "مخصص",
     "permissions": []
    }
+  },
+  "adminApp": {
+   "title": "حراج — الإدارة",
+   "subtitle": "لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات",
+   "note": "",
+   "logoUrl": "",
+   "accent": "user",
+   "tone": "user",
+   "installName": "",
+   "idleMinutes": 0
   }
  },
  "/api/admin/overview": {
@@ -902,12 +1090,12 @@
   "sarPerUsd": 3.75,
   "recentAudit": [
    {
-    "at": "2026-12-23T17:02:04.905Z",
+    "at": "2026-12-23T19:45:19.172Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "re8d684ad986a",
+     "id": "rc66cd5aee500",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -916,7 +1104,7 @@
     }
    },
    {
-    "at": "2026-12-23T17:02:04.903Z",
+    "at": "2026-12-23T19:45:19.169Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -931,7 +1119,7 @@
     }
    },
    {
-    "at": "2026-12-23T17:02:04.900Z",
+    "at": "2026-12-23T19:45:19.165Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -946,7 +1134,7 @@
     }
    },
    {
-    "at": "2026-12-23T17:02:04.898Z",
+    "at": "2026-12-23T19:45:19.162Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -961,21 +1149,21 @@
     }
    },
    {
-    "at": "2026-12-23T17:02:04.895Z",
+    "at": "2026-12-23T19:45:19.159Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sbaa84cd7cacaae90",
-     "at": "2026-12-24T17:02:04.894Z",
-     "revertAt": "2026-12-25T17:02:04.894Z",
+     "id": "sa35a793ba7b63f5a",
+     "at": "2026-12-24T19:45:19.157Z",
+     "revertAt": "2026-12-25T19:45:19.157Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "at": "2026-12-23T17:02:04.893Z",
+    "at": "2026-12-23T19:45:19.155Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -990,7 +1178,7 @@
     }
    },
    {
-    "at": "2026-12-23T17:02:04.890Z",
+    "at": "2026-12-23T19:45:19.151Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1010,7 +1198,7 @@
     }
    },
    {
-    "at": "2026-12-23T17:02:04.883Z",
+    "at": "2026-12-23T19:45:19.142Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1026,23 +1214,23 @@
     }
    },
    {
-    "at": "2026-12-23T17:02:04.879Z",
+    "at": "2026-12-23T19:45:19.138Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "bd433b805e6d374806f49b31e4824215",
+     "id": "4593dbaaa68a01f1c4948dabf551f513",
      "kind": "image",
      "bytes": 72
     }
    },
    {
-    "at": "2026-12-23T17:02:04.876Z",
+    "at": "2026-12-23T19:45:19.132Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "pp02774a79493d",
+     "id": "ppa0192a77d71d",
      "title": "عرض اليوم",
      "status": "active"
     }
@@ -1085,7 +1273,7 @@
      "role": "owner",
      "active": true,
      "online": true,
-     "lastActiveAt": "2026-12-23T17:02:04.914Z"
+     "lastActiveAt": "2026-12-23T19:45:19.181Z"
     }
    ]
   },
@@ -1176,8 +1364,8 @@
     "name": "مستخدم تجريبي 4",
     "phone": "+966558100004",
     "country": "SA",
-    "createdAt": "2026-12-23T17:02:04.846Z",
-    "verifiedAt": "2026-12-23T17:02:04.846Z",
+    "createdAt": "2026-12-23T19:45:19.086Z",
+    "verifiedAt": "2026-12-23T19:45:19.086Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1198,9 +1386,9 @@
     "name": "مستخدم تجريبي 3",
     "phone": "+966558100003",
     "country": "SA",
-    "createdAt": "2026-12-23T17:02:04.840Z",
-    "verifiedAt": "2026-12-23T17:02:04.840Z",
-    "lastSeenAt": "2026-12-23T17:02:04.873Z",
+    "createdAt": "2026-12-23T19:45:19.078Z",
+    "verifiedAt": "2026-12-23T19:45:19.078Z",
+    "lastSeenAt": "2026-12-23T19:45:19.128Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1221,9 +1409,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-23T17:02:04.834Z",
-    "verifiedAt": "2026-12-23T17:02:04.834Z",
-    "lastSeenAt": "2026-12-23T17:02:04.868Z",
+    "createdAt": "2026-12-23T19:45:19.071Z",
+    "verifiedAt": "2026-12-23T19:45:19.071Z",
+    "lastSeenAt": "2026-12-23T19:45:19.119Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1244,9 +1432,9 @@
     "name": "مستخدم تجريبي 1",
     "phone": "+966558100001",
     "country": "SA",
-    "createdAt": "2026-12-23T17:02:04.828Z",
-    "verifiedAt": "2026-12-23T17:02:04.828Z",
-    "lastSeenAt": "2026-12-23T17:02:04.865Z",
+    "createdAt": "2026-12-23T19:45:19.062Z",
+    "verifiedAt": "2026-12-23T19:45:19.062Z",
+    "lastSeenAt": "2026-12-23T19:45:19.115Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1553,7 +1741,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lfaa2eb3a9424a9169d",
+    "id": "L885ed7b51cc57728b8",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -1589,9 +1777,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T17:02:04.863Z",
-    "createdAt": "2026-12-23T17:02:04.863Z",
-    "expiresAt": "2027-01-22T17:02:04.863Z",
+    "bumpedAt": "2026-12-23T19:45:19.112Z",
+    "createdAt": "2026-12-23T19:45:19.112Z",
+    "expiresAt": "2027-01-22T19:45:19.112Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1609,7 +1797,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Ld0b201a0f96ca2fbf0",
+    "id": "Lb3a5bda7ea09b7f094",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -1645,9 +1833,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T17:02:04.860Z",
-    "createdAt": "2026-12-23T17:02:04.860Z",
-    "expiresAt": "2027-01-22T17:02:04.860Z",
+    "bumpedAt": "2026-12-23T19:45:19.109Z",
+    "createdAt": "2026-12-23T19:45:19.109Z",
+    "expiresAt": "2027-01-22T19:45:19.109Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1665,7 +1853,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lf153c6f03c7962c9f7",
+    "id": "L62f43998072e76df32",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -1701,9 +1889,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T17:02:04.858Z",
-    "createdAt": "2026-12-23T17:02:04.858Z",
-    "expiresAt": "2027-01-22T17:02:04.858Z",
+    "bumpedAt": "2026-12-23T19:45:19.106Z",
+    "createdAt": "2026-12-23T19:45:19.106Z",
+    "expiresAt": "2027-01-22T19:45:19.106Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1721,7 +1909,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lfb785fa424844cd51d",
+    "id": "L419a814f6a619a2f02",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -1757,9 +1945,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T17:02:04.856Z",
-    "createdAt": "2026-12-23T17:02:04.856Z",
-    "expiresAt": "2027-01-22T17:02:04.856Z",
+    "bumpedAt": "2026-12-23T19:45:19.102Z",
+    "createdAt": "2026-12-23T19:45:19.102Z",
+    "expiresAt": "2027-01-22T19:45:19.102Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1777,7 +1965,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L42f3dbf78028d33322",
+    "id": "L876c0209267208f27d",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -1813,9 +2001,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T17:02:04.853Z",
-    "createdAt": "2026-12-23T17:02:04.853Z",
-    "expiresAt": "2027-01-22T17:02:04.853Z",
+    "bumpedAt": "2026-12-23T19:45:19.099Z",
+    "createdAt": "2026-12-23T19:45:19.099Z",
+    "expiresAt": "2027-01-22T19:45:19.099Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1833,7 +2021,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lff40b7be2aafa373d6",
+    "id": "Lf91662245a3819d604",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -1869,9 +2057,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T17:02:04.850Z",
-    "createdAt": "2026-12-23T17:02:04.850Z",
-    "expiresAt": "2027-01-22T17:02:04.850Z",
+    "bumpedAt": "2026-12-23T19:45:19.094Z",
+    "createdAt": "2026-12-23T19:45:19.094Z",
+    "expiresAt": "2027-01-22T19:45:19.094Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1885,12 +2073,12 @@
   "ok": true,
   "comments": [
    {
-    "id": "Ka09f35ce6881c8d5",
-    "listingId": "Lff40b7be2aafa373d6",
+    "id": "K1b38727a398b83eb",
+    "listingId": "Lf91662245a3819d604",
     "parentId": null,
     "text": "كم آخر سعر؟",
     "hidden": false,
-    "createdAt": "2026-12-23T17:02:04.870Z",
+    "createdAt": "2026-12-23T19:45:19.124Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -1933,7 +2121,7 @@
   },
   "jobs": [
    {
-    "id": "J5de35ce2f76789f9",
+    "id": "J0482c4e9be517bda",
     "kind": "offer",
     "kindLabel": "وظيفة شاغرة",
     "title": "مندوب مبيعات",
@@ -1955,10 +2143,10 @@
     "status": "active",
     "featured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T17:02:04.865Z",
+    "bumpedAt": "2026-12-23T19:45:19.116Z",
     "cv": null,
-    "createdAt": "2026-12-23T17:02:04.865Z",
-    "expiresAt": "2027-01-22T17:02:04.865Z",
+    "createdAt": "2026-12-23T19:45:19.116Z",
+    "expiresAt": "2027-01-22T19:45:19.116Z",
     "views": 0,
     "applicants": 0,
     "mine": false,
@@ -2152,7 +2340,7 @@
   "ok": true,
   "tickets": [
    {
-    "id": "Te1bc3bada7e096da",
+    "id": "T306c7fcc0c5e367b",
     "number": 100001,
     "status": "waiting",
     "subject": "الشحنة ما وصلت حتى الآن",
@@ -2164,14 +2352,14 @@
     "userId": "uaa8d9c752cc5fb35177b",
     "userName": "مستخدم تجريبي 2",
     "phone": "+966558100002",
-    "createdAt": "2026-12-23T17:02:04.868Z",
-    "updatedAt": "2026-12-23T17:02:04.868Z",
+    "createdAt": "2026-12-23T19:45:19.120Z",
+    "updatedAt": "2026-12-23T19:45:19.120Z",
     "unread": 1,
     "lastMessage": {
-     "id": "S6bacef836601adc3",
+     "id": "Se0f7676822abad9b",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-23T17:02:04.868Z"
+     "at": "2026-12-23T19:45:19.120Z"
     }
    }
   ]
@@ -2180,14 +2368,14 @@
   "ok": true,
   "reports": [
    {
-    "id": "R7496e6cbbd82",
+    "id": "R83e1e94327eb",
     "reporterId": "u212a08d1104ceabce7d9",
     "targetType": "listing",
-    "targetId": "Lff40b7be2aafa373d6",
+    "targetId": "Lf91662245a3819d604",
     "reason": "spam",
     "details": "إعلان مكرر",
     "status": "open",
-    "createdAt": "2026-12-23T17:02:04.873Z",
+    "createdAt": "2026-12-23T19:45:19.128Z",
     "reasonLabel": "إزعاج أو تكرار",
     "reporterName": "مستخدم تجريبي 3",
     "reporterPhone": "+966558100003",
@@ -2218,100 +2406,100 @@
   "ok": true,
   "grants": [
    {
-    "id": "g4319b785d579d7c5",
+    "id": "g4e16132bdc7047a5",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lfaa2eb3a9424a9169d",
-    "recordedAt": "2026-12-23T17:02:04.863Z"
+    "ref": "L885ed7b51cc57728b8",
+    "recordedAt": "2026-12-23T19:45:19.112Z"
    },
    {
-    "id": "g029d9117845b043e",
+    "id": "gaad14535aeacdf7f",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Ld0b201a0f96ca2fbf0",
-    "recordedAt": "2026-12-23T17:02:04.860Z"
+    "ref": "Lb3a5bda7ea09b7f094",
+    "recordedAt": "2026-12-23T19:45:19.109Z"
    },
    {
-    "id": "gf371b9fef98a0c2b",
+    "id": "gd19fa9ecfefd848b",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lf153c6f03c7962c9f7",
-    "recordedAt": "2026-12-23T17:02:04.858Z"
+    "ref": "L62f43998072e76df32",
+    "recordedAt": "2026-12-23T19:45:19.106Z"
    },
    {
-    "id": "g4b94be1aae7fd51d",
+    "id": "ge527f17c78a1a0dd",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lfb785fa424844cd51d",
-    "recordedAt": "2026-12-23T17:02:04.856Z"
+    "ref": "L419a814f6a619a2f02",
+    "recordedAt": "2026-12-23T19:45:19.102Z"
    },
    {
-    "id": "g172edcd8c04e95d1",
+    "id": "g6e473f6a632bbaa9",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L42f3dbf78028d33322",
-    "recordedAt": "2026-12-23T17:02:04.853Z"
+    "ref": "L876c0209267208f27d",
+    "recordedAt": "2026-12-23T19:45:19.099Z"
    },
    {
-    "id": "g39f991e2d5f85516",
+    "id": "gf050aa93e7ea0c33",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lff40b7be2aafa373d6",
-    "recordedAt": "2026-12-23T17:02:04.850Z"
+    "ref": "Lf91662245a3819d604",
+    "recordedAt": "2026-12-23T19:45:19.094Z"
    },
    {
-    "id": "g98a05d96545cfbde",
+    "id": "g356a8743d11f3f62",
     "type": "WELCOME",
     "source": "system",
     "userId": "u2f50df75bc18ad654767",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T17:02:04.846Z"
+    "recordedAt": "2026-12-23T19:45:19.086Z"
    },
    {
-    "id": "g9d2dd80da1464447",
+    "id": "g1fc27e84d7506443",
     "type": "WELCOME",
     "source": "system",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T17:02:04.840Z"
+    "recordedAt": "2026-12-23T19:45:19.078Z"
    },
    {
-    "id": "g67ab02503666fcf8",
+    "id": "g796ada04a5b26ac4",
     "type": "WELCOME",
     "source": "system",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T17:02:04.834Z"
+    "recordedAt": "2026-12-23T19:45:19.071Z"
    },
    {
-    "id": "g53bda7a1c8d14ba3",
+    "id": "g9fde0192c76783fc",
     "type": "WELCOME",
     "source": "system",
     "userId": "ua220fec29915f3161012",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T17:02:04.828Z"
+    "recordedAt": "2026-12-23T19:45:19.062Z"
    }
   ]
  },
@@ -3041,7 +3229,7 @@
   "ok": true,
   "popups": [
    {
-    "id": "pp02774a79493d",
+    "id": "ppa0192a77d71d",
     "title": "عرض اليوم",
     "body": "خصم على التمييز",
     "status": "active",
@@ -3085,8 +3273,8 @@
      "inbox": false,
      "tray": false
     },
-    "createdAt": "2026-12-23T17:02:04.876Z",
-    "updatedAt": "2026-12-23T17:02:04.876Z",
+    "createdAt": "2026-12-23T19:45:19.132Z",
+    "updatedAt": "2026-12-23T19:45:19.132Z",
     "by": "owner",
     "trayPending": false,
     "stats": {
@@ -8038,8 +8226,8 @@
   "ok": true,
   "items": [
    {
-    "id": "bd433b805e6d374806f49b31e4824215",
-    "url": "https://127.0.0.1:45619/api/media/bd433b805e6d374806f49b31e4824215",
+    "id": "4593dbaaa68a01f1c4948dabf551f513",
+    "url": "https://127.0.0.1:45445/api/media/4593dbaaa68a01f1c4948dabf551f513",
     "mime": "image/png",
     "kind": "image",
     "bytes": 72,
@@ -8047,8 +8235,8 @@
     "folder": "brand",
     "tags": [],
     "by": "owner",
-    "createdAt": "2026-12-23T17:02:04.879Z",
-    "updatedAt": "2026-12-23T17:02:04.879Z",
+    "createdAt": "2026-12-23T19:45:19.138Z",
+    "updatedAt": "2026-12-23T19:45:19.138Z",
     "usage": []
    }
   ],
@@ -8101,13 +8289,13 @@
   },
   "items": [
    {
-    "id": "bd433b805e6d374806f49b31e4824215",
+    "id": "4593dbaaa68a01f1c4948dabf551f513",
     "mime": "image/png",
     "cloud": false,
     "bytes": 72,
-    "createdAt": "2026-12-23T17:02:04.877Z",
+    "createdAt": "2026-12-23T19:45:19.136Z",
     "kind": "image",
-    "url": "https://127.0.0.1:45619/api/media/bd433b805e6d374806f49b31e4824215",
+    "url": "https://127.0.0.1:45445/api/media/4593dbaaa68a01f1c4948dabf551f513",
     "type": "library",
     "label": "مكتبة التطبيق",
     "name": "شعار"
@@ -8212,7 +8400,39 @@
      "versions.build",
      "storage.delete",
      "storage.backup",
-     "moderators.manage"
+     "moderators.manage",
+     "users.photos",
+     "users.bio",
+     "users.unban",
+     "users.privacy",
+     "kyc.documents",
+     "kyc.revoke",
+     "partners.documents",
+     "badges.delete",
+     "listings.restore",
+     "listings.notes",
+     "listings.price",
+     "auctions.cancel",
+     "auctions.bidders",
+     "auctions.tune",
+     "comments.restore",
+     "jobs.restore",
+     "fields.edit",
+     "requests.price",
+     "support.close",
+     "store.delete",
+     "push.test",
+     "sounds.tones",
+     "popups.delete",
+     "privacy.tune",
+     "control.export",
+     "updates.auto",
+     "themes.default",
+     "themes.delete",
+     "tiles.edit",
+     "adminApp.security",
+     "adminApp.devices",
+     "adminApp.identity"
     ],
     "roleId": null,
     "roleName": "",
@@ -8222,9 +8442,9 @@
      "coinsPerGrant": 0
     },
     "active": true,
-    "createdAt": "2026-12-23T17:02:04.712Z",
+    "createdAt": "2026-12-23T19:45:18.860Z",
     "createdBy": "system",
-    "lastLoginAt": "2026-12-23T17:02:04.804Z",
+    "lastLoginAt": "2026-12-23T19:45:19.023Z",
     "passwordChangedAt": null
    }
   ],
@@ -8317,7 +8537,39 @@
    "versions.build": "بناء إصدار جديد من التطبيقين ونشره (حساس)",
    "storage.delete": "المخازن: حذف الملفات نهائياً (حساس)",
    "storage.backup": "النسخ الاحتياطي ونقل الملفات للسحابة (حساس)",
-   "moderators.manage": "ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)"
+   "moderators.manage": "ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)",
+   "users.photos": "تغيير صور المستخدم: الشخصية والغلاف",
+   "users.bio": "تعديل نبذة المستخدم وتفاصيل ملفه",
+   "users.unban": "فك حظر المستخدمين",
+   "users.privacy": "تعديل خصوصية ملف المستخدم وظهوره متصلاً",
+   "kyc.documents": "رؤية صور الهوية وفيديو التحقق (حساس)",
+   "kyc.revoke": "سحب توثيق حساب موثق (حساس)",
+   "partners.documents": "رؤية مستندات حسابات الأعمال (حساس)",
+   "badges.delete": "حذف الشارات نهائياً من كل حامليها",
+   "listings.restore": "إظهار الإعلانات المخفية من جديد",
+   "listings.notes": "ملاحظات الإدارة على الإعلانات",
+   "listings.price": "تعديل أسعار إعلانات المستخدمين",
+   "auctions.cancel": "إلغاء مزاد أي مستخدم قبل المزايدة",
+   "auctions.bidders": "رؤية المزايدين وأسمائهم ولو أخفاها صاحب المزاد",
+   "auctions.tune": "إعدادات المزادات: الأسماء والمطرقة والمدد",
+   "comments.restore": "إظهار التعليقات المخفية من جديد",
+   "jobs.restore": "إظهار الوظائف المخفية من جديد",
+   "fields.edit": "خانات نموذج إضافة الإعلان",
+   "requests.price": "تحديد التكلفة النهائية لطلبات الشحن",
+   "support.close": "إغلاق محادثات الدعم الفني",
+   "store.delete": "إيقاف قطع متجر الزينة",
+   "push.test": "إرسال إشعار تجريبي لجوال مستخدم",
+   "sounds.tones": "رفع النغمات وتسميتها وحذفها",
+   "popups.delete": "حذف الإشعارات المنبثقة",
+   "privacy.tune": "افتراضات خصوصية الملفات وعلامات القراءة",
+   "control.export": "تصدير نسخة من الإعدادات",
+   "updates.auto": "التحديث التلقائي وطريقة إلزامه (حساس)",
+   "themes.default": "اختيار الثيم الافتراضي للتطبيق",
+   "themes.delete": "حذف الثيمات المضافة",
+   "tiles.edit": "المربعات المضافة ووجهاتها",
+   "adminApp.security": "قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)",
+   "adminApp.devices": "أجهزة الإدارة: اعتمادها وحظرها (حساس)",
+   "adminApp.identity": "اسم تطبيق الإدارة وشعاره وألوانه"
   },
   "permissionGroups": {
    "نظرة عامة": [
@@ -8327,40 +8579,58 @@
    "المستخدمون والحسابات": [
     "users.view",
     "users.edit",
+    "users.photos",
+    "users.bio",
+    "users.privacy",
     "users.phone",
     "users.phoneEdit",
     "users.password",
     "users.ban",
+    "users.unban",
     "users.sessions",
     "users.names",
     "users.dossier",
     "kyc.view",
+    "kyc.documents",
     "kyc.review",
+    "kyc.revoke",
     "partners.view",
+    "partners.documents",
     "partners.manage",
     "partners.create",
     "partners.suspend",
     "badges.manage",
+    "badges.delete",
     "badges.grant"
    ],
    "السوق والإعلانات": [
     "listings.view",
     "listings.manage",
+    "listings.restore",
+    "listings.notes",
     "listings.feature",
     "listings.edit",
+    "listings.price",
     "listings.delete",
+    "auctions.bidders",
+    "auctions.cancel",
+    "auctions.tune",
     "comments.moderate",
+    "comments.restore",
     "comments.delete",
     "jobs.manage",
+    "jobs.restore",
     "jobs.feature",
     "jobs.delete",
     "cvs.view",
     "cvs.manage",
-    "categories.edit"
+    "categories.edit",
+    "fields.edit"
    ],
    "المشاوير والطلبات": [
     "requests.view",
     "requests.manage",
+    "requests.price",
     "requests.assign",
     "users.location",
     "ridePricing.edit",
@@ -8369,6 +8639,7 @@
    "الدعم والمراقبة": [
     "support.view",
     "support.chat",
+    "support.close",
     "reports.view",
     "reports.manage",
     "chats.monitor"
@@ -8381,6 +8652,7 @@
     "coins.grant",
     "coins.deduct",
     "store.manage",
+    "store.delete",
     "ids.manage",
     "ids.grant"
    ],
@@ -8388,8 +8660,11 @@
     "notifications.send",
     "notifications.broadcast",
     "push.manage",
+    "push.test",
     "sounds.manage",
+    "sounds.tones",
     "popups.manage",
+    "popups.delete",
     "messages.edit"
    ],
    "التحكم بالتطبيق": [
@@ -8397,22 +8672,28 @@
     "settings.edit",
     "app.critical",
     "limits.manage",
+    "privacy.tune",
     "options.edit",
     "control.history",
     "control.rollback",
     "control.schedule",
+    "control.export",
     "control.transfer",
     "maps.manage",
     "appPermissions.manage",
     "ambience.manage",
     "branding.manage",
     "versions.manage",
+    "updates.auto",
     "versions.build"
    ],
    "المحتوى والتصميم": [
     "appearance.edit",
     "themes.manage",
+    "themes.default",
+    "themes.delete",
     "layout.edit",
+    "tiles.edit",
     "content.edit",
     "texts.edit",
     "geo.edit"
@@ -8422,6 +8703,11 @@
     "storage.manage",
     "storage.delete",
     "storage.backup"
+   ],
+   "تطبيق الإدارة": [
+    "adminApp.devices",
+    "adminApp.security",
+    "adminApp.identity"
    ],
    "الأمان والصلاحيات": [
     "admins.manage",
@@ -8465,7 +8751,13 @@
    "versions.build",
    "storage.delete",
    "storage.backup",
-   "moderators.manage"
+   "moderators.manage",
+   "kyc.documents",
+   "kyc.revoke",
+   "partners.documents",
+   "updates.auto",
+   "adminApp.security",
+   "adminApp.devices"
   ],
   "roleTemplates": {
    "owner": {
@@ -8559,7 +8851,39 @@
      "versions.build",
      "storage.delete",
      "storage.backup",
-     "moderators.manage"
+     "moderators.manage",
+     "users.photos",
+     "users.bio",
+     "users.unban",
+     "users.privacy",
+     "kyc.documents",
+     "kyc.revoke",
+     "partners.documents",
+     "badges.delete",
+     "listings.restore",
+     "listings.notes",
+     "listings.price",
+     "auctions.cancel",
+     "auctions.bidders",
+     "auctions.tune",
+     "comments.restore",
+     "jobs.restore",
+     "fields.edit",
+     "requests.price",
+     "support.close",
+     "store.delete",
+     "push.test",
+     "sounds.tones",
+     "popups.delete",
+     "privacy.tune",
+     "control.export",
+     "updates.auto",
+     "themes.default",
+     "themes.delete",
+     "tiles.edit",
+     "adminApp.security",
+     "adminApp.devices",
+     "adminApp.identity"
     ]
    },
    "manager": {
@@ -8650,7 +8974,37 @@
      "control.rollback",
      "versions.build",
      "storage.delete",
-     "storage.backup"
+     "storage.backup",
+     "users.photos",
+     "users.bio",
+     "users.unban",
+     "users.privacy",
+     "kyc.documents",
+     "kyc.revoke",
+     "partners.documents",
+     "badges.delete",
+     "listings.restore",
+     "listings.notes",
+     "listings.price",
+     "auctions.cancel",
+     "auctions.bidders",
+     "auctions.tune",
+     "comments.restore",
+     "jobs.restore",
+     "fields.edit",
+     "requests.price",
+     "support.close",
+     "store.delete",
+     "push.test",
+     "sounds.tones",
+     "popups.delete",
+     "privacy.tune",
+     "control.export",
+     "updates.auto",
+     "themes.default",
+     "themes.delete",
+     "tiles.edit",
+     "adminApp.identity"
     ]
    },
    "support": {
@@ -8672,6 +9026,14 @@
      "jobs.manage",
      "cvs.view",
      "notifications.broadcast",
+     "requests.price",
+     "listings.restore",
+     "listings.notes",
+     "kyc.documents",
+     "kyc.revoke",
+     "support.close",
+     "comments.restore",
+     "jobs.restore",
      "users.dossier",
      "requests.assign",
      "listings.view",
@@ -8711,6 +9073,10 @@
      "listings.manage",
      "listings.feature",
      "comments.moderate",
+     "tiles.edit",
+     "listings.restore",
+     "listings.notes",
+     "comments.restore",
      "categories.edit",
      "listings.view",
      "comments.delete"
@@ -9170,6 +9536,166 @@
     "key": "moderators.manage",
     "label": "ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)",
     "group": "الأمان والصلاحيات"
+   },
+   {
+    "key": "users.photos",
+    "label": "تغيير صور المستخدم: الشخصية والغلاف",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "users.bio",
+    "label": "تعديل نبذة المستخدم وتفاصيل ملفه",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "users.unban",
+    "label": "فك حظر المستخدمين",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "users.privacy",
+    "label": "تعديل خصوصية ملف المستخدم وظهوره متصلاً",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "kyc.documents",
+    "label": "رؤية صور الهوية وفيديو التحقق (حساس)",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "kyc.revoke",
+    "label": "سحب توثيق حساب موثق (حساس)",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "partners.documents",
+    "label": "رؤية مستندات حسابات الأعمال (حساس)",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "badges.delete",
+    "label": "حذف الشارات نهائياً من كل حامليها",
+    "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "listings.restore",
+    "label": "إظهار الإعلانات المخفية من جديد",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "listings.notes",
+    "label": "ملاحظات الإدارة على الإعلانات",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "listings.price",
+    "label": "تعديل أسعار إعلانات المستخدمين",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "auctions.cancel",
+    "label": "إلغاء مزاد أي مستخدم قبل المزايدة",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "auctions.bidders",
+    "label": "رؤية المزايدين وأسمائهم ولو أخفاها صاحب المزاد",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "auctions.tune",
+    "label": "إعدادات المزادات: الأسماء والمطرقة والمدد",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "comments.restore",
+    "label": "إظهار التعليقات المخفية من جديد",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "jobs.restore",
+    "label": "إظهار الوظائف المخفية من جديد",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "fields.edit",
+    "label": "خانات نموذج إضافة الإعلان",
+    "group": "السوق والإعلانات"
+   },
+   {
+    "key": "requests.price",
+    "label": "تحديد التكلفة النهائية لطلبات الشحن",
+    "group": "المشاوير والطلبات"
+   },
+   {
+    "key": "support.close",
+    "label": "إغلاق محادثات الدعم الفني",
+    "group": "الدعم والمراقبة"
+   },
+   {
+    "key": "store.delete",
+    "label": "إيقاف قطع متجر الزينة",
+    "group": "المال والمتاجر"
+   },
+   {
+    "key": "push.test",
+    "label": "إرسال إشعار تجريبي لجوال مستخدم",
+    "group": "الإشعارات والرسائل"
+   },
+   {
+    "key": "sounds.tones",
+    "label": "رفع النغمات وتسميتها وحذفها",
+    "group": "الإشعارات والرسائل"
+   },
+   {
+    "key": "popups.delete",
+    "label": "حذف الإشعارات المنبثقة",
+    "group": "الإشعارات والرسائل"
+   },
+   {
+    "key": "privacy.tune",
+    "label": "افتراضات خصوصية الملفات وعلامات القراءة",
+    "group": "التحكم بالتطبيق"
+   },
+   {
+    "key": "control.export",
+    "label": "تصدير نسخة من الإعدادات",
+    "group": "التحكم بالتطبيق"
+   },
+   {
+    "key": "updates.auto",
+    "label": "التحديث التلقائي وطريقة إلزامه (حساس)",
+    "group": "التحكم بالتطبيق"
+   },
+   {
+    "key": "themes.default",
+    "label": "اختيار الثيم الافتراضي للتطبيق",
+    "group": "المحتوى والتصميم"
+   },
+   {
+    "key": "themes.delete",
+    "label": "حذف الثيمات المضافة",
+    "group": "المحتوى والتصميم"
+   },
+   {
+    "key": "tiles.edit",
+    "label": "المربعات المضافة ووجهاتها",
+    "group": "المحتوى والتصميم"
+   },
+   {
+    "key": "adminApp.security",
+    "label": "قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)",
+    "group": "تطبيق الإدارة"
+   },
+   {
+    "key": "adminApp.devices",
+    "label": "أجهزة الإدارة: اعتمادها وحظرها (حساس)",
+    "group": "تطبيق الإدارة"
+   },
+   {
+    "key": "adminApp.identity",
+    "label": "اسم تطبيق الإدارة وشعاره وألوانه",
+    "group": "تطبيق الإدارة"
    }
   ]
  },
@@ -9599,12 +10125,12 @@
   "total": 11,
   "entries": [
    {
-    "at": "2026-12-23T17:02:04.905Z",
+    "at": "2026-12-23T19:45:19.172Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "re8d684ad986a",
+     "id": "rc66cd5aee500",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -9614,7 +10140,7 @@
     "category": "security"
    },
    {
-    "at": "2026-12-23T17:02:04.903Z",
+    "at": "2026-12-23T19:45:19.169Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -9630,7 +10156,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.900Z",
+    "at": "2026-12-23T19:45:19.165Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -9646,7 +10172,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.898Z",
+    "at": "2026-12-23T19:45:19.162Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -9662,14 +10188,14 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.895Z",
+    "at": "2026-12-23T19:45:19.159Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sbaa84cd7cacaae90",
-     "at": "2026-12-24T17:02:04.894Z",
-     "revertAt": "2026-12-25T17:02:04.894Z",
+     "id": "sa35a793ba7b63f5a",
+     "at": "2026-12-24T19:45:19.157Z",
+     "revertAt": "2026-12-25T19:45:19.157Z",
      "keys": [
       "comments.perMinute"
      ]
@@ -9677,7 +10203,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.893Z",
+    "at": "2026-12-23T19:45:19.155Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -9693,7 +10219,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.890Z",
+    "at": "2026-12-23T19:45:19.151Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -9714,7 +10240,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.883Z",
+    "at": "2026-12-23T19:45:19.142Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -9731,31 +10257,31 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.879Z",
+    "at": "2026-12-23T19:45:19.138Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "bd433b805e6d374806f49b31e4824215",
+     "id": "4593dbaaa68a01f1c4948dabf551f513",
      "kind": "image",
      "bytes": 72
     },
     "category": "content"
    },
    {
-    "at": "2026-12-23T17:02:04.876Z",
+    "at": "2026-12-23T19:45:19.132Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "pp02774a79493d",
+     "id": "ppa0192a77d71d",
      "title": "عرض اليوم",
      "status": "active"
     },
     "category": "app"
    },
    {
-    "at": "2026-12-23T17:02:04.804Z",
+    "at": "2026-12-23T19:45:19.023Z",
     "action": "admin.login",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -10427,6 +10953,69 @@
       "unit": "عملة",
       "sensitive": true,
       "modified": false
+     },
+     {
+      "key": "feature.freeDays",
+      "label": "المستخدم يكتب أيام التمييز بنفسه",
+      "help": "إيقافه يعيد المدة الثابتة وسعرها.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "feature.minDays",
+      "label": "أقل أيام للتمييز",
+      "help": "",
+      "type": "int",
+      "default": 1,
+      "value": 1,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "feature.maxDays",
+      "label": "أكثر أيام للتمييز",
+      "help": "",
+      "type": "int",
+      "default": 90,
+      "value": 90,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "feature.dayCostCoins",
+      "label": "سعر يوم التمييز للإعلان",
+      "help": "0 = يُحسب من سعر الإعلان المميز مقسوماً على مدته.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "feature.jobDayCostCoins",
+      "label": "سعر يوم التمييز للوظيفة",
+      "help": "0 = يُحسب من سعر تمييز الوظيفة مقسوماً على مدته.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "unit": "عملة",
+      "sensitive": true,
+      "modified": false
      }
     ]
    },
@@ -10607,6 +11196,88 @@
       "min": 0,
       "max": 900,
       "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "auction.topBidder",
+      "label": "أعلى مزايد على صورة الإعلان",
+      "help": "السعر الحالي مع صورة المزايد واسمه، والضغط عليه يفتح ملفه.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "auction.bidderNames",
+      "label": "ظهور أسماء المزايدين",
+      "help": "عند الإخفاء يظهر «مزايد 1» بدل الاسم والصورة، ويبقى الاسم لصاحب المزاد.",
+      "type": "enum",
+      "default": "seller",
+      "value": "seller",
+      "unit": "",
+      "options": [
+       {
+        "id": "seller",
+        "label": "صاحب المزاد يقرر"
+       },
+       {
+        "id": "show",
+        "label": "ظاهرة دائماً"
+       },
+       {
+        "id": "hide",
+        "label": "مخفية دائماً"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "auction.hideBiddersDefault",
+      "label": "إخفاء الأسماء افتراضياً في المزاد الجديد",
+      "help": "",
+      "type": "bool",
+      "default": false,
+      "value": false,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "auction.freeHours",
+      "label": "كتابة مدة المزاد بحرية",
+      "help": "بجانب المدد الجاهزة، حتى أطول مدة للمزاد.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "auction.hammer",
+      "label": "حركة المطرقة عند وجود مزاد يعمل",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "auction.hammerMs",
+      "label": "مدة ضربة المطرقة",
+      "help": "الأصغر أسرع.",
+      "type": "int",
+      "default": 1400,
+      "value": 1400,
+      "min": 500,
+      "max": 5000,
+      "unit": "جزء من الثانية",
       "sensitive": false,
       "modified": false
      }
@@ -11018,6 +11689,251 @@
     ]
    },
    {
+    "id": "privacy",
+    "title": "خصوصية الملف الشخصي",
+    "icon": "shield",
+    "fields": [
+     {
+      "key": "privacy.userControl",
+      "label": "المستخدم يتحكم بخصوصية ملفه",
+      "help": "إيقافه يطبّق الافتراضات التالية على الجميع.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.follow",
+      "label": "المتابعة (افتراضي)",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "مفتوح"
+       },
+       {
+        "id": "nobody",
+        "label": "مغلق"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.friend",
+      "label": "طلبات الصداقة (افتراضي)",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "مفتوح"
+       },
+       {
+        "id": "nobody",
+        "label": "مغلق"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.followers",
+      "label": "من يرى قائمة المتابعين (افتراضي)",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "الجميع"
+       },
+       {
+        "id": "followers",
+        "label": "المتابعون والأصدقاء"
+       },
+       {
+        "id": "friends",
+        "label": "الأصدقاء فقط"
+       },
+       {
+        "id": "nobody",
+        "label": "لا أحد"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.following",
+      "label": "من يرى قائمة من يتابعهم (افتراضي)",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "الجميع"
+       },
+       {
+        "id": "followers",
+        "label": "المتابعون والأصدقاء"
+       },
+       {
+        "id": "friends",
+        "label": "الأصدقاء فقط"
+       },
+       {
+        "id": "nobody",
+        "label": "لا أحد"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.details",
+      "label": "من يرى بيانات الملف (افتراضي)",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "الجميع"
+       },
+       {
+        "id": "followers",
+        "label": "المتابعون والأصدقاء"
+       },
+       {
+        "id": "friends",
+        "label": "الأصدقاء فقط"
+       },
+       {
+        "id": "nobody",
+        "label": "لا أحد"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.stats",
+      "label": "من يرى أعداد المبيعات (افتراضي)",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "الجميع"
+       },
+       {
+        "id": "followers",
+        "label": "المتابعون والأصدقاء"
+       },
+       {
+        "id": "friends",
+        "label": "الأصدقاء فقط"
+       },
+       {
+        "id": "nobody",
+        "label": "لا أحد"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.message",
+      "label": "من يراسله مباشرة (افتراضي)",
+      "help": "مراسلة البائع من الإعلان لا تتأثر.",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "الجميع"
+       },
+       {
+        "id": "followers",
+        "label": "المتابعون والأصدقاء"
+       },
+       {
+        "id": "friends",
+        "label": "الأصدقاء فقط"
+       },
+       {
+        "id": "nobody",
+        "label": "لا أحد"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "privacy.poke",
+      "label": "من ينكزه (افتراضي)",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "الجميع"
+       },
+       {
+        "id": "followers",
+        "label": "المتابعون والأصدقاء"
+       },
+       {
+        "id": "friends",
+        "label": "الأصدقاء فقط"
+       },
+       {
+        "id": "nobody",
+        "label": "لا أحد"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "chat.readReceipts",
+      "label": "علامات قراءة الرسائل",
+      "help": "صح للمرسلة وصحّان للمقروءة. ومن يوقفها من خصوصيته لا يراها عند غيره.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
     "id": "support",
     "title": "الدعم والبلاغات",
     "icon": "support_agent",
@@ -11241,6 +12157,40 @@
       "min": 20,
       "max": 120,
       "unit": "إعلان",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "refresh.style",
+      "label": "علامة السحب للتحديث",
+      "help": "",
+      "type": "enum",
+      "default": "globe",
+      "value": "globe",
+      "unit": "",
+      "options": [
+       {
+        "id": "globe",
+        "label": "كرة أرضية تدور"
+       },
+       {
+        "id": "ring",
+        "label": "دائرة عادية"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "refresh.size",
+      "label": "حجم علامة التحديث",
+      "help": "",
+      "type": "int",
+      "default": 26,
+      "value": 26,
+      "min": 16,
+      "max": 48,
+      "unit": "نقطة",
       "sensitive": false,
       "modified": false
      }
@@ -11721,6 +12671,287 @@
       "modified": false
      }
     ]
+   },
+   {
+    "id": "adminApp",
+    "title": "أمان تطبيق الإدارة وهويته",
+    "icon": "admin_panel_settings",
+    "fields": [
+     {
+      "key": "adminApp.deviceApproval",
+      "label": "الأجهزة الجديدة تحتاج موافقة",
+      "help": "أول دخول من جهاز جديد يُسجَّل طلباً في «أجهزة الإدارة»، ولا يفتح إلا بعد اعتماده.",
+      "type": "bool",
+      "default": false,
+      "value": false,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.maxDevices",
+      "label": "أقصى أجهزة لكل مسؤول",
+      "help": "0 = بلا حد.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 20,
+      "unit": "جهاز",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.singleSession",
+      "label": "جلسة واحدة لكل مسؤول",
+      "help": "الدخول من جهاز يُخرج الجهاز السابق.",
+      "type": "bool",
+      "default": false,
+      "value": false,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.web",
+      "label": "الدخول من المتصفح",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.staffPortal",
+      "label": "لوحة الإشراف داخل تطبيق المستخدمين",
+      "help": "",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.hourFrom",
+      "label": "بداية ساعات الدخول",
+      "help": "بتوقيت السعودية. تساوي البداية والنهاية = كل اليوم.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 24,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.hourTo",
+      "label": "نهاية ساعات الدخول",
+      "help": "يمكن أن تعبر منتصف الليل: من 16 إلى 2.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 24,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.ipAllow",
+      "label": "الشبكات المسموح لها",
+      "help": "عنوان IP أو نطاق في كل سطر. فارغة = كل الشبكات. عنوان الجوال يتغير، فاستخدمها لشبكة مكتب ثابتة.",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 2000,
+      "unit": "",
+      "multiline": true,
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.idleMinutes",
+      "label": "الخروج عند عدم الاستخدام",
+      "help": "0 = لا يخرج.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 240,
+      "unit": "دقيقة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.ownerExempt",
+      "label": "استثناء المالك من قيود الدخول",
+      "help": "أبقه مفعّلاً حتى لا تُقفل الإدارة عليك. للطوارئ: أضف ADMIN_SECURITY_OFF=true في متغيرات Render.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.title",
+      "label": "اسم تطبيق الإدارة",
+      "help": "",
+      "type": "text",
+      "default": "حراج — الإدارة",
+      "value": "حراج — الإدارة",
+      "max": 40,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "adminApp.subtitle",
+      "label": "الوصف تحت الاسم",
+      "help": "",
+      "type": "text",
+      "default": "لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات",
+      "value": "لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات",
+      "max": 120,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "adminApp.note",
+      "label": "ملاحظة في صفحة الدخول",
+      "help": "",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 200,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "adminApp.logoUrl",
+      "label": "شعار صفحة الدخول",
+      "help": "رابط صورة من المخزن. فارغ = الشعار الحالي.",
+      "type": "url",
+      "default": "",
+      "value": "",
+      "max": 500,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "adminApp.installName",
+      "label": "الاسم تحت أيقونة الجوال",
+      "help": "يظهر بعد بناء إصدار جديد. فارغ = حراج الإدارة.",
+      "type": "text",
+      "default": "",
+      "value": "",
+      "max": 30,
+      "unit": "",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "adminApp.accent",
+      "label": "لون تطبيق الإدارة",
+      "help": "",
+      "type": "enum",
+      "default": "user",
+      "value": "user",
+      "unit": "",
+      "options": [
+       {
+        "id": "user",
+        "label": "كل مسؤول يختار"
+       },
+       {
+        "id": "10B981",
+        "label": "زمردي"
+       },
+       {
+        "id": "3B82F6",
+        "label": "أزرق ملكي"
+       },
+       {
+        "id": "8B5CF6",
+        "label": "بنفسجي"
+       },
+       {
+        "id": "F59E0B",
+        "label": "ذهبي"
+       },
+       {
+        "id": "EC4899",
+        "label": "وردي"
+       },
+       {
+        "id": "06B6D4",
+        "label": "فيروزي"
+       },
+       {
+        "id": "EF4444",
+        "label": "أحمر"
+       },
+       {
+        "id": "6366F1",
+        "label": "نيلي"
+       },
+       {
+        "id": "F97316",
+        "label": "برتقالي"
+       },
+       {
+        "id": "84CC16",
+        "label": "ليموني"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "adminApp.tone",
+      "label": "خلفية تطبيق الإدارة",
+      "help": "",
+      "type": "enum",
+      "default": "user",
+      "value": "user",
+      "unit": "",
+      "options": [
+       {
+        "id": "user",
+        "label": "كل مسؤول يختار"
+       },
+       {
+        "id": "midnight",
+        "label": "ليلي أزرق"
+       },
+       {
+        "id": "graphite",
+        "label": "رمادي فحمي"
+       },
+       {
+        "id": "royal",
+        "label": "ملكي بنفسجي"
+       },
+       {
+        "id": "emerald",
+        "label": "زمردي داكن"
+       },
+       {
+        "id": "black",
+        "label": "أسود فاخر"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     }
+    ]
    }
   ]
  },
@@ -11729,8 +12960,8 @@
   "total": 6,
   "items": [
    {
-    "id": "ha02ac3124557e55b",
-    "at": "2026-12-23T17:02:04.903Z",
+    "id": "hb8d75b1db171b7f1",
+    "at": "2026-12-23T19:45:19.169Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -11757,8 +12988,8 @@
     ]
    },
    {
-    "id": "hba44add8dc8ddc5a",
-    "at": "2026-12-23T17:02:04.900Z",
+    "id": "h7ce464f3adb1693c",
+    "at": "2026-12-23T19:45:19.165Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -11769,7 +13000,7 @@
       "from": null,
       "to": [
        {
-        "id": "tc11cbc7b29",
+        "id": "tda13cd5789",
         "label": "سيارات اليوم",
         "place": "home",
         "target": "category",
@@ -11782,8 +13013,8 @@
     ]
    },
    {
-    "id": "he2d12ef705f1b028",
-    "at": "2026-12-23T17:02:04.898Z",
+    "id": "h39824cd0c1501a34",
+    "at": "2026-12-23T19:45:19.162Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -11794,7 +13025,7 @@
       "from": null,
       "to": [
        {
-        "id": "fba1f2f8982",
+        "id": "f488ca82e27",
         "label": "الموديل",
         "type": "number",
         "hint": "",
@@ -11807,7 +13038,7 @@
         ]
        },
        {
-        "id": "f08493c0f67",
+        "id": "f683f3ae464",
         "label": "اللون",
         "type": "choice",
         "hint": "",
@@ -11825,8 +13056,8 @@
     ]
    },
    {
-    "id": "h0cbb142eb429ffa4",
-    "at": "2026-12-23T17:02:04.893Z",
+    "id": "h8e1747ab548a8405",
+    "at": "2026-12-23T19:45:19.155Z",
     "by": "owner",
     "source": "options",
     "note": "",
@@ -11861,8 +13092,8 @@
     ]
    },
    {
-    "id": "h3a49f509152a9fc5",
-    "at": "2026-12-23T17:02:04.890Z",
+    "id": "hbafe4107c9556a3b",
+    "at": "2026-12-23T19:45:19.151Z",
     "by": "owner",
     "source": "texts",
     "note": "",
@@ -11885,8 +13116,8 @@
     ]
    },
    {
-    "id": "h44f5fe27f410ed72",
-    "at": "2026-12-23T17:02:04.883Z",
+    "id": "h6493531fdc6d3509",
+    "at": "2026-12-23T19:45:19.142Z",
     "by": "owner",
     "source": "admin",
     "note": "تجربة",
@@ -11905,9 +13136,9 @@
   "ok": true,
   "items": [
    {
-    "id": "sbaa84cd7cacaae90",
-    "at": "2026-12-24T17:02:04.894Z",
-    "revertAt": "2026-12-25T17:02:04.894Z",
+    "id": "sa35a793ba7b63f5a",
+    "at": "2026-12-24T19:45:19.157Z",
+    "revertAt": "2026-12-25T19:45:19.157Z",
     "changes": [
      {
       "key": "comments.perMinute",
@@ -11920,7 +13151,7 @@
     "by": "owner",
     "status": "pending",
     "error": "",
-    "createdAt": "2026-12-23T17:02:04.895Z",
+    "createdAt": "2026-12-23T19:45:19.159Z",
     "finishedAt": null
    }
   ]
@@ -11929,7 +13160,7 @@
   "ok": true,
   "v": 1,
   "rev": 6,
-  "exportedAt": "2026-12-23T17:02:05.024Z",
+  "exportedAt": "2026-12-23T19:45:19.329Z",
   "values": {
    "appConfig.enableAuctions": true,
    "appConfig.enableRentals": true,
@@ -12010,13 +13241,38 @@
    "share.imageUrl": "",
    "share.androidUrl": "",
    "share.iosUrl": "",
-   "countries.onlyListed": false
+   "countries.onlyListed": false,
+   "auction.topBidder": true,
+   "auction.bidderNames": "seller",
+   "auction.hideBiddersDefault": false,
+   "auction.freeHours": true,
+   "auction.hammer": true,
+   "auction.hammerMs": 1400,
+   "privacy.userControl": true,
+   "privacy.follow": "everyone",
+   "privacy.friend": "everyone",
+   "privacy.followers": "everyone",
+   "privacy.following": "everyone",
+   "privacy.details": "everyone",
+   "privacy.stats": "everyone",
+   "privacy.message": "everyone",
+   "privacy.poke": "everyone",
+   "chat.readReceipts": true,
+   "refresh.style": "globe",
+   "refresh.size": 26,
+   "adminApp.title": "حراج — الإدارة",
+   "adminApp.subtitle": "لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات",
+   "adminApp.note": "",
+   "adminApp.logoUrl": "",
+   "adminApp.installName": "",
+   "adminApp.accent": "user",
+   "adminApp.tone": "user"
   }
  },
  "/api/admin/control/texts": {
   "ok": true,
   "rev": 6,
-  "total": 2047,
+  "total": 2062,
   "groups": [
    "أخطاء الاتصال والتحقق",
    "الإشعارات",
@@ -13582,15 +14838,15 @@
   "ok": true,
   "roles": [
    {
-    "id": "re8d684ad986a",
+    "id": "rc66cd5aee500",
     "name": "مراقب محتوى",
     "permissions": [
      "listings.manage",
      "reports.manage"
     ],
     "members": 0,
-    "createdAt": "2026-12-23T17:02:04.905Z",
-    "updatedAt": "2026-12-23T17:02:04.905Z"
+    "createdAt": "2026-12-23T19:45:19.172Z",
+    "updatedAt": "2026-12-23T19:45:19.172Z"
    }
   ]
  },
@@ -13602,7 +14858,7 @@
   "max": 40,
   "items": [
    {
-    "id": "fba1f2f8982",
+    "id": "f488ca82e27",
     "label": "الموديل",
     "type": "number",
     "hint": "",
@@ -13615,7 +14871,7 @@
     ]
    },
    {
-    "id": "f08493c0f67",
+    "id": "f683f3ae464",
     "label": "اللون",
     "type": "choice",
     "hint": "",
@@ -13666,7 +14922,7 @@
   "max": 24,
   "items": [
    {
-    "id": "tc11cbc7b29",
+    "id": "tda13cd5789",
     "label": "سيارات اليوم",
     "place": "home",
     "target": "category",
@@ -15554,7 +16810,7 @@
  "/api/admin/support/:id": {
   "ok": true,
   "ticket": {
-   "id": "Te1bc3bada7e096da",
+   "id": "T306c7fcc0c5e367b",
    "number": 100001,
    "status": "waiting",
    "subject": "الشحنة ما وصلت حتى الآن",
@@ -15566,27 +16822,27 @@
    "userId": "uaa8d9c752cc5fb35177b",
    "userName": "مستخدم تجريبي 2",
    "phone": "+966558100002",
-   "createdAt": "2026-12-23T17:02:04.868Z",
-   "updatedAt": "2026-12-23T17:02:04.868Z",
+   "createdAt": "2026-12-23T19:45:19.120Z",
+   "updatedAt": "2026-12-23T19:45:19.120Z",
    "unread": 1,
    "lastMessage": {
-    "id": "S6bacef836601adc3",
+    "id": "Se0f7676822abad9b",
     "from": "user",
     "text": "الشحنة ما وصلت حتى الآن",
-    "at": "2026-12-23T17:02:04.868Z"
+    "at": "2026-12-23T19:45:19.120Z"
    },
    "messages": [
     {
-     "id": "S1f7a15af00d9bf3d",
+     "id": "S638b9e5794d38688",
      "from": "system",
      "text": "تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.",
-     "at": "2026-12-23T17:02:04.868Z"
+     "at": "2026-12-23T19:45:19.120Z"
     },
     {
-     "id": "S6bacef836601adc3",
+     "id": "Se0f7676822abad9b",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-23T17:02:04.868Z"
+     "at": "2026-12-23T19:45:19.120Z"
     }
    ]
   },
@@ -15596,9 +16852,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-23T17:02:04.834Z",
-    "verifiedAt": "2026-12-23T17:02:04.834Z",
-    "lastSeenAt": "2026-12-23T17:02:04.868Z",
+    "createdAt": "2026-12-23T19:45:19.071Z",
+    "verifiedAt": "2026-12-23T19:45:19.071Z",
+    "lastSeenAt": "2026-12-23T19:45:19.119Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
