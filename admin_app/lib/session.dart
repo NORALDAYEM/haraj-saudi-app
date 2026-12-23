@@ -14,18 +14,23 @@ const Map<String, String> kPermissionLabels = {
   'users.phone': 'رؤية أرقام جوالات المستخدمين كاملة',
   'users.phoneEdit': 'تغيير رقم جوال المستخدم (حساس)',
   'users.ban': 'حظر وفك حظر المستخدمين',
+  'users.sessions': 'إنهاء جلسات المستخدم وإخراجه من كل أجهزته',
   'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
   'kyc.review': 'مراجعة توثيق الهوية',
   'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
   'badges.manage': 'الشارات والمستويات والأوسمة',
+  'badges.grant': 'منح الشارات للمستخدمين وسحبها',
   'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
   'listings.feature': 'تمييز الإعلانات مجاناً',
   'listings.edit': 'تعديل أي إعلان وتحويله لمزاد أو إلغاء مزاده',
   'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
   'jobs.manage': 'إدارة قسم الوظائف (إخفاء وتمييز وحذف)',
+  'cvs.view': 'الاطلاع على السير الذاتية للمستخدمين',
   'requests.view': 'عرض طلبات الشراء والشحن',
   'requests.manage': 'إدارة حالات الطلبات والسائقين',
   'users.location': 'المواقع المباشرة للمستخدمين والسائقين',
+  'ridePricing.edit': 'تسعير المشاوير وعمولة التطبيق',
+  'dues.settle': 'تسجيل سداد مستحقات السائقين (حساس)',
   'support.chat': 'الرد على دردشات الدعم الفني',
   'reports.manage': 'مراجعة البلاغات والشكاوى',
   'chats.monitor': 'مراقبة دردشات المستخدمين (بدون علم الأطراف)',
@@ -34,11 +39,20 @@ const Map<String, String> kPermissionLabels = {
   'coins.deduct': 'خصم العملات من المستخدمين',
   'store.manage': 'متجر تزيين البروفايل وأسعاره',
   'ids.manage': 'الأرقام المميزة (ID) وأسعارها',
+  'ids.grant': 'منح الأرقام المميزة للمستخدمين وسحبها',
+  'pricing.edit': 'الأسعار والرسوم وباقات العملات (حساس)',
   'notifications.send': 'إرسال الإشعارات',
+  'notifications.broadcast': 'الإرسال لجميع المستخدمين دفعة واحدة',
   'popups.manage': 'الإشعارات المنبثقة: إنشاؤها وشكلها ونغمتها وجمهورها',
   'messages.edit': 'رسائل التطبيق القصيرة: نصوصها وإيقافها وطريقة ظهورها',
   'features.toggle': 'تشغيل وإيقاف خصائص التطبيق',
-  'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
+  'settings.edit': 'إعدادات التطبيق العامة',
+  'limits.manage': 'الحدود الرقمية: الإعلانات والصور والمدد',
+  'app.critical': 'المفاتيح الحرجة: وضع الصيانة والتسجيل والشراء (حساس)',
+  'security.tune': 'ضبط إعدادات الأمان والدخول (حساس)',
+  'control.history': 'سجل التغييرات والتراجع عنها',
+  'control.schedule': 'جدولة التغييرات بوقت محدد',
+  'control.transfer': 'تصدير واستيراد نسخ الإعدادات (حساس)',
   'maps.manage': 'إعدادات الخرائط ومزوّدها',
   'appPermissions.manage': 'أذونات الجهاز: متى وكيف يطلبها التطبيق',
   'ambience.manage': 'الخلفيات الحية: الموسيقى والفيديو والتأثيرات',
@@ -47,6 +61,8 @@ const Map<String, String> kPermissionLabels = {
   'appearance.edit': 'المظهر: الثيم والخلفية والشفافية',
   'content.edit': 'المحتوى: الأقسام والبنرات ومعلومات الدعم',
   'texts.edit': 'النصوص وإظهار وإخفاء عناصر التطبيق',
+  'layout.edit': 'ترتيب الشاشات وإظهار أقسامها',
+  'options.edit': 'قوائم الاختيار (أسباب البلاغ وفئات الدعم وغيرها)',
   'geo.edit': 'تعديل المناطق والمدن والأحياء',
   'storage.view': 'المخازن: عرض الصور والملفات',
   'storage.manage': 'المخازن: رفع وتعديل وحذف الملفات',
@@ -59,20 +75,21 @@ const Map<String, String> kPermissionLabels = {
 /// مجموعات الصلاحيات بنفس ترتيب أقسام الإدارة، وكل صلاحية في مجموعة واحدة.
 const Map<String, List<String>> kPermissionGroups = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.names', 'kyc.review', 'partners.manage', 'badges.manage'],
-  'السوق والإعلانات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'jobs.manage'],
-  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'users.location'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.sessions', 'users.names', 'kyc.review', 'partners.manage', 'badges.manage', 'badges.grant'],
+  'السوق والإعلانات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'jobs.manage', 'cvs.view'],
+  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.chat', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage'],
-  'الإشعارات والرسائل': ['notifications.send', 'popups.manage', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage'],
-  'المحتوى والتصميم': ['appearance.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المال والمتاجر': ['payments.view', 'coins.grant', 'coins.deduct', 'pricing.edit', 'store.manage', 'ids.manage', 'ids.grant'],
+  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'popups.manage', 'messages.edit'],
+  'التحكم بالتطبيق': ['features.toggle', 'app.critical', 'settings.edit', 'limits.manage', 'security.tune', 'control.history', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage'],
+  'المحتوى والتصميم': ['appearance.edit', 'content.edit', 'texts.edit', 'layout.edit', 'options.edit', 'geo.edit'],
   'المخازن': ['storage.view', 'storage.manage'],
   'الأمان والصلاحيات': ['admins.manage', 'keys.view', 'keys.manage', 'audit.view'],
 };
 
 const Set<String> kSensitivePermissions = {
   'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
+  'pricing.edit', 'ridePricing.edit', 'app.critical', 'security.tune', 'control.transfer', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
 };
 
 /// الكتالوج الحالي من السيرفر (أو الاحتياطي أعلاه).
@@ -171,6 +188,9 @@ class AdminSession extends ChangeNotifier {
     if (p == null) return false;
     return p.isOwner || p.permissions.contains(permission);
   }
+
+  /// يملك واحدة على الأقل من الصلاحيات.
+  bool canAny(Iterable<String> permissions) => permissions.any(can);
 
   Future<void> restore() async {
     try {

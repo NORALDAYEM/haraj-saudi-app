@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../control_kit.dart' show matchesArabic;
 import '../session.dart';
 import '../ui.dart';
+import 'users.dart' show readNumber;
 
 const _shippingStatus = {
   'pending': 'بانتظار سائق',
@@ -63,7 +65,7 @@ class RequestsPage extends StatelessWidget {
       length: 2,
       child: Column(
         children: [
-          const TabBar(tabs: [Tab(text: 'عربيات الشحن'), Tab(text: 'طلبات الشراء')]),
+          const TabBar(tabs: [Tab(text: 'طلبات النقل'), Tab(text: 'طلبات الشراء')]),
           Expanded(
             child: TabBarView(
               children: [
@@ -166,8 +168,8 @@ class _RequestListState extends State<_RequestList> {
                           ? '${_vehicles[r['vehicle']] ?? ''} • ${r['itemTitle'] ?? ''}'
                           : '${r['listingTitle'] ?? ''}'),
                       subtitle: Text(isShip
-                          ? '${r['pickupLabel'] ?? '—'} ← ${_place(r['dropoff'])} • ${fmtNum(r['finalCost'] ?? r['estimatedCost'])} ر.س كاش\n${r['userName'] ?? ''} ${r['phone'] ?? ''} • ${fmtDate(r['createdAt'])}'
-                          : 'عرض ${fmtNum(r['offerPrice'])} ر.س من ${fmtNum(r['listedPrice'])} • البائع ${r['sellerName'] ?? ''}\n${r['userName'] ?? ''} ${r['phone'] ?? ''} • ${fmtDate(r['createdAt'])}'),
+                          ? '${r['pickupLabel'] ?? '—'} ← ${_place(r['dropoff'])} • ${fmtNum(r['finalCost'] ?? r['estimatedCost'])} ر.س كاش\n${r['userName'] ?? ''} ${ltr(r['phone'])} • ${fmtDate(r['createdAt'])}'
+                          : 'عرض ${fmtNum(r['offerPrice'])} ر.س من ${fmtNum(r['listedPrice'])} • البائع ${r['sellerName'] ?? ''}\n${r['userName'] ?? ''} ${ltr(r['phone'])} • ${fmtDate(r['createdAt'])}'),
                       isThreeLine: true,
                       trailing: Pill(_labels[status] ?? status, color: _statusColor(status)),
                       onTap: () async {
@@ -204,8 +206,8 @@ class _RequestSheet extends StatefulWidget {
 
 class _RequestSheetState extends State<_RequestSheet> {
   late String _status = widget.request['status']?.toString() ?? 'pending';
-  late final driverCtrl = TextEditingController(text: widget.request['driverName']?.toString() ?? '');
-  late final driverPhoneCtrl = TextEditingController(text: widget.request['driverPhone']?.toString() ?? '');
+  late String _driverId = '${widget.request['driverId'] ?? ''}';
+  late String _driverName = '${widget.request['driverName'] ?? ''}';
   late final costCtrl = TextEditingController(
       text: widget.request['finalCost'] == null ? '' : widget.request['finalCost'].toString());
   late final noteCtrl = TextEditingController(text: widget.request['adminNote']?.toString() ?? '');
@@ -213,40 +215,96 @@ class _RequestSheetState extends State<_RequestSheet> {
 
   @override
   void dispose() {
-    driverCtrl.dispose();
-    driverPhoneCtrl.dispose();
     costCtrl.dispose();
     noteCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    final isShip = widget.kind == 'shipping';
-    final body = <String, dynamic>{'status': _status, 'adminNote': noteCtrl.text.trim()};
-    if (isShip) {
-      body['driverName'] = driverCtrl.text.trim();
-      body['driverPhone'] = driverPhoneCtrl.text.trim();
+    if (_saving) return;
+    final r = widget.request;
+    // يُرسل ما تغيّر فقط، فلا تُمسح قيمة حدّثها السائق أو مسؤول آخر.
+    final body = <String, dynamic>{};
+    if (_status != (r['status'] ?? 'pending')) body['status'] = _status;
+    final note = noteCtrl.text.trim();
+    if (note != '${r['adminNote'] ?? ''}'.trim()) body['adminNote'] = note;
+    if (widget.kind == 'shipping') {
+      if (_driverId != '${r['driverId'] ?? ''}') body['driverId'] = _driverId.isEmpty ? null : _driverId;
       final cost = costCtrl.text.trim();
-      if (cost.isEmpty) {
-        body['finalCost'] = null;
-      } else {
-        final v = double.tryParse(cost);
-        if (v == null || v < 0) {
-          showMsg(context, 'التكلفة النهائية غير صحيحة', error: true);
-          return;
+      if (cost != '${r['finalCost'] ?? ''}') {
+        if (cost.isEmpty) {
+          body['finalCost'] = null;
+        } else {
+          final v = readNumber(context, 'التكلفة النهائية', cost, max: 10000000, decimal: true);
+          if (v == null) return;
+          body['finalCost'] = v;
         }
-        body['finalCost'] = v;
       }
     }
+    if (body.isEmpty) return showMsg(context, 'لا توجد تغييرات');
+    if (body['status'] == 'cancelled' &&
+        !await confirm(context, 'إلغاء الطلب؟', 'سيصل إشعار الإلغاء إلى «${r['userName'] ?? 'العميل'}».', ok: 'إلغاء الطلب', danger: true)) {
+      return;
+    }
+    if (!mounted) return;
     setState(() => _saving = true);
     final ok = await runAction(
       context,
       widget.session,
       () => widget.session.api.patch('/api/admin/requests/${widget.kind}/${widget.request['id']}', body),
-      success: 'تم الحفظ وإشعار المستخدم',
+      success: body.containsKey('status') || body['driverId'] != null ? 'تم الحفظ وإشعار العميل' : 'تم الحفظ',
     );
     if (mounted) setState(() => _saving = false);
     if (ok && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _pickDriver() async {
+    final d = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AdminColors.surface,
+      builder: (_) => _DriverPicker(session: widget.session),
+    );
+    if (d == null || !mounted) return;
+    setState(() {
+      _driverId = '${d['userId']}';
+      _driverName = '${d['businessName'] ?? d['name'] ?? 'سائق'}';
+    });
+  }
+
+  Widget _driverField() {
+    final status = widget.request['status'];
+    final ended = const ['delivered', 'cancelled'].contains(status);
+    final has = _driverId.isNotEmpty || _driverName.isNotEmpty;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.local_shipping_rounded, color: AdminColors.info),
+            const SizedBox(width: 10),
+            Expanded(child: Text(has ? 'السائق: $_driverName' : 'لم يُعيَّن سائق', style: const TextStyle(fontWeight: FontWeight.w700))),
+            // السيرفر يرفض إزالة السائق والشحنة في الطريق.
+            if (_driverId.isNotEmpty && !ended && status != 'onTheWay')
+              IconButton(
+                tooltip: 'إزالة السائق',
+                onPressed: () => setState(() {
+                  _driverId = '';
+                  _driverName = '';
+                }),
+                icon: const Icon(Icons.close_rounded, color: AdminColors.danger),
+              ),
+          ]),
+          if (!ended) ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(onPressed: _pickDriver, icon: const Icon(Icons.person_search_rounded), label: Text(has ? 'تغيير السائق' : 'اختيار سائق معتمد')),
+          ],
+        ]),
+      ),
+    );
   }
 
   Widget _photos(String title, Object? raw) {
@@ -297,7 +355,7 @@ class _RequestSheetState extends State<_RequestSheet> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 110, child: Text(k, style: const TextStyle(color: AdminColors.muted))),
+              SizedBox(width: 96, child: Text(k, style: const TextStyle(color: AdminColors.muted))),
               Expanded(child: SelectableText(v)),
             ],
           ),
@@ -318,15 +376,15 @@ class _RequestSheetState extends State<_RequestSheet> {
                     : 'طلب شراء',
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
-            row('العميل', '${r['userName'] ?? ''}  ${r['phone'] ?? ''}'),
+            row('العميل', '${r['userName'] ?? ''}  ${ltr(r['phone'])}'),
             if (isShip) ...[
               row('الحمولة', '${r['itemTitle'] ?? ''}'),
               row('الدفع', 'كاش عند الاستلام • العمولة ${r['commissionPercent'] ?? '—'}%'),
-              if (r['driverName'] != null && '${r['driverName']}'.isNotEmpty) row('السائق', '${r['driverName']} ${r['driverPhone'] ?? ''}'),
+              if (r['driverName'] != null && '${r['driverName']}'.isNotEmpty) row('السائق', '${r['driverName']} ${ltr(r['driverPhone'])}'),
               // الطرد: الإفصاح والصور قبل وبعد التوصيل (أكواد التسليم سرية ولا تظهر للإدارة).
               if (r['parcel'] is Map) ...[
                 row('محتوى الطرد', '${(r['parcel'] as Map)['contents'] ?? ''}'),
-                row('المستلم', '${(r['parcel'] as Map)['recipientName'] ?? ''} ${(r['parcel'] as Map)['recipientPhone'] ?? ''}'),
+                row('المستلم', '${(r['parcel'] as Map)['recipientName'] ?? ''} ${ltr((r['parcel'] as Map)['recipientPhone'])}'),
                 row('قابل للكسر', (r['parcel'] as Map)['fragile'] == true ? 'نعم' : 'لا'),
                 if (((r['parcel'] as Map)['declaredValue'] as num? ?? 0) > 0)
                   row('القيمة المعلنة', '${fmtNum((r['parcel'] as Map)['declaredValue'])} ر.س'),
@@ -334,7 +392,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                 _photos('صور السائق عند الاستلام', r['pickupPhotos']),
                 _photos('صور السائق عند التسليم', r['deliveryPhotos']),
               ],
-              row('العربية', _vehicles[r['vehicle']] ?? '${r['vehicle']}'),
+              row('المركبة', _vehicles[r['vehicle']] ?? '${r['vehicle']}'),
               row('الاستلام', '${r['pickupLabel'] ?? '—'}'),
               row('التسليم', _place(r['dropoff'])),
               row('المسافة', r['distanceKm'] == null ? '—' : '${(r['distanceKm'] as num).toStringAsFixed(1)} كم'),
@@ -355,7 +413,7 @@ class _RequestSheetState extends State<_RequestSheet> {
             if ((r['note']?.toString() ?? '').isNotEmpty) row('ملاحظة العميل', r['note'].toString()),
             row('التاريخ', fmtDate(r['createdAt'])),
             const SizedBox(height: 6),
-            OutlinedButton.icon(
+            if (asMap(isShip ? r['dropoff'] : r['location'])['lat'] != null) OutlinedButton.icon(
               onPressed: () => _openMap(context, isShip ? r['dropoff'] : r['location']),
               icon: const Icon(Icons.map_outlined),
               label: Text(isShip ? 'موقع التسليم على الخريطة' : 'موقع المشتري على الخريطة'),
@@ -372,14 +430,7 @@ class _RequestSheetState extends State<_RequestSheet> {
               ),
               if (isShip) ...[
                 const SizedBox(height: 10),
-                TextField(controller: driverCtrl, decoration: const InputDecoration(labelText: 'اسم السائق')),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: driverPhoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: 'جوال السائق'),
-                ),
+                _driverField(),
                 const SizedBox(height: 10),
                 TextField(
                   controller: costCtrl,
@@ -391,17 +442,87 @@ class _RequestSheetState extends State<_RequestSheet> {
               TextField(
                 controller: noteCtrl,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'ملاحظة للعميل (تظهر في الإشعار)'),
+                decoration: const InputDecoration(labelText: 'ملاحظة للعميل (تصله مع تغيير الحالة)'),
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
                 onPressed: _saving ? null : _save,
                 icon: const Icon(Icons.save_rounded),
-                label: Text(_saving ? 'جاري الحفظ...' : 'حفظ وإشعار العميل'),
+                label: Text(_saving ? 'جاري الحفظ...' : 'حفظ التحديث'),
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// اختيار سائق معتمد. من يملك «حسابات الأعمال» يرى قائمة المعتمدين،
+/// وغيره يبحث بالاسم أو الرقم ويتحقق السيرفر من اعتماد السائق عند الحفظ.
+class _DriverPicker extends StatefulWidget {
+  final AdminSession session;
+  const _DriverPicker({required this.session});
+
+  @override
+  State<_DriverPicker> createState() => _DriverPickerState();
+}
+
+class _DriverPickerState extends State<_DriverPicker> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + MediaQuery.of(context).viewInsets.bottom),
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.6,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('اختيار سائق معتمد', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          const SizedBox(height: 10),
+          if (!s.can('partners.manage'))
+            Expanded(
+              child: SingleChildScrollView(
+                child: UserPickerField(
+                  session: s,
+                  label: 'ابحث عن السائق',
+                  onSelected: (u) {
+                    if (u != null) Navigator.pop(context, u);
+                  },
+                ),
+              ),
+            )
+          else ...[
+            TextField(
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'الاسم أو المدينة أو الجوال'),
+              onChanged: (v) => setState(() => _q = v.trim()),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Loader(
+                session: s,
+                load: () => s.api.get('/api/admin/partners?status=approved&type=driver'),
+                builder: (context, d, _) {
+                  final list = asMapList(d['partners']).where((p) => matchesArabic('${p['businessName']} ${p['city']} ${p['phone']}', _q)).toList();
+                  if (list.isEmpty) return const EmptyView('لا يوجد سائقون معتمدون مطابقون', icon: Icons.local_shipping_outlined);
+                  return ListView.builder(
+                    itemCount: list.length,
+                    itemBuilder: (_, i) {
+                      final p = list[i];
+                      return ListTile(
+                        leading: Icon(Icons.local_shipping_rounded, color: p['online'] == true ? AdminColors.primary : AdminColors.muted),
+                        title: Text('${p['businessName'] ?? 'سائق'}'),
+                        subtitle: Text(['${p['city'] ?? ''}', ltr(p['phone']), p['online'] == true ? 'متصل الآن' : ''].where((x) => x.isNotEmpty).join(' • ')),
+                        onTap: () => Navigator.pop(context, p),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ]),
       ),
     );
   }

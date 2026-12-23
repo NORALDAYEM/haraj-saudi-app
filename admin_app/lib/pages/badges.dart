@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
-import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'storage.dart' show pickMedia;
+import 'users.dart' show readNumber, userName;
 
 const _icons = {
   'award': Icons.military_tech_rounded,
@@ -64,7 +64,7 @@ class _BadgesPageState extends State<BadgesPage> {
                 for (final b in list) _tile(b, d),
               ],
             ),
-            PositionedDirectional(
+            if (widget.session.can('badges.manage')) PositionedDirectional(
               end: 16,
               bottom: 16,
               child: FloatingActionButton.extended(
@@ -214,24 +214,12 @@ class _BadgeEditorState extends State<_BadgeEditor> {
     super.dispose();
   }
 
-  Future<void> _uploadIcon() async {
-    try {
-      final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 512, maxHeight: 512, imageQuality: 90);
-      if (f == null) return;
-      final bytes = await f.readAsBytes();
-      final type = bytes.length > 3 && bytes[0] == 0x89
-          ? 'image/png'
-          : bytes.length > 11 && bytes[8] == 0x57
-              ? 'image/webp'
-              : 'image/jpeg';
-      setState(() => _busy = true);
-      final data = await widget.session.guard(() => widget.session.api.postBytes('/api/admin/uploads', bytes, type));
-      setState(() => _iconUrl = data['url']?.toString() ?? '');
-    } catch (e) {
-      if (mounted) showMsg(context, adminError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  bool get _canManage => widget.session.can('badges.manage') && (_kind != 'staff' || widget.session.profile?.isOwner == true);
+  bool get _canGrant => widget.session.can('badges.grant') && (_kind != 'staff' || widget.session.profile?.isOwner == true);
+
+  Future<void> _pickIcon() async {
+    final url = await pickMedia(context, widget.session, square: true, title: 'صورة الوسام');
+    if (url != null && url.isNotEmpty && mounted) setState(() => _iconUrl = url);
   }
 
   Future<void> _save() async {
@@ -243,6 +231,24 @@ class _BadgeEditorState extends State<_BadgeEditor> {
     if (_kind == 'auto' && _metric.isEmpty) {
       showMsg(context, 'اختر معيار الحساب للشارة التلقائية', error: true);
       return;
+    }
+    if (nameCtrl.text.trim().isEmpty) {
+      showMsg(context, 'اكتب اسم الشارة', error: true);
+      return;
+    }
+    final levels = <Map<String, dynamic>>[];
+    num last = -1;
+    for (final l in _levels) {
+      final name = l.name.text.trim();
+      if (name.isEmpty) return showMsg(context, 'اكتب اسم كل مستوى', error: true);
+      num at = levels.length;
+      if (_kind == 'auto') {
+        final v = readNumber(context, 'عدد مستوى «$name»', l.threshold.text);
+        if (v == null) return;
+        if (v <= last) return showMsg(context, 'عدد «$name» يجب أن يكون أكبر من المستوى الذي قبله', error: true);
+        at = last = v;
+      }
+      levels.add({'name': name, 'threshold': at, 'color': l.color});
     }
     setState(() => _busy = true);
     final ok = await runAction(
@@ -256,10 +262,7 @@ class _BadgeEditorState extends State<_BadgeEditor> {
         'icon': _icon,
         'iconUrl': _iconUrl,
         'active': _active,
-        'levels': [
-          for (final l in _levels)
-            {'name': l.name.text.trim(), 'threshold': int.tryParse(l.threshold.text.trim()) ?? 0, 'color': l.color},
-        ],
+        'levels': levels,
       }),
       success: 'تم حفظ الشارة',
     );
@@ -268,58 +271,52 @@ class _BadgeEditorState extends State<_BadgeEditor> {
   }
 
   Future<void> _delete() async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('حذف شارة «${nameCtrl.text}»؟'),
-        content: const Text('ستُسحب من كل من يحملها.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AdminColors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حذف'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
+    if (_busy || !await confirm(context, 'حذف شارة «${nameCtrl.text}»؟', 'ستُسحب من كل من يحملها.', ok: 'حذف', danger: true) || !mounted) return;
+    setState(() => _busy = true);
     final ok = await runAction(context, widget.session,
         () => widget.session.api.delete('/api/admin/badges/${idCtrl.text.trim()}'),
         success: 'تم حذف الشارة');
+    if (mounted) setState(() => _busy = false);
     if (ok && mounted) Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
     final metrics = widget.meta['metrics'] is Map ? Map<String, dynamic>.from(widget.meta['metrics'] as Map) : const <String, dynamic>{};
+    final canManage = _canManage;
+    final canGrant = !_isNew && _canGrant;
+    if (!canManage && !canGrant) {
+      return Scaffold(appBar: AppBar(title: Text(nameCtrl.text)), body: const EmptyView('شارات فريق العمل يديرها المالك فقط', icon: Icons.lock_outline_rounded));
+    }
     return DefaultTabController(
-      length: _isNew ? 1 : 2,
+      length: (canManage ? 1 : 0) + (canGrant ? 1 : 0),
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_isNew ? 'شارة جديدة' : 'تعديل ${nameCtrl.text}'),
-          bottom: _isNew ? null : const TabBar(tabs: [Tab(text: 'الإعدادات'), Tab(text: 'منح وسحب')]),
+          title: Text(_isNew ? 'شارة جديدة' : canManage ? 'تعديل ${nameCtrl.text}' : 'منح «${nameCtrl.text}»'),
+          bottom: canManage && canGrant ? const TabBar(tabs: [Tab(text: 'الإعدادات'), Tab(text: 'منح وسحب')]) : null,
           actions: [
-            if (!_isNew)
-              IconButton(onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger)),
+            if (!_isNew && canManage)
+              IconButton(tooltip: 'حذف الشارة', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger)),
           ],
         ),
         body: TabBarView(
           children: [
-            _settings(metrics),
-            if (!_isNew) _GrantTab(session: widget.session, badgeId: idCtrl.text, levels: [for (final l in _levels) l.name.text]),
+            if (canManage) _settings(metrics),
+            if (canGrant) _GrantTab(session: widget.session, badgeId: idCtrl.text, badgeName: nameCtrl.text, levels: [for (final l in _levels) l.name.text]),
           ],
         ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-            child: FilledButton.icon(
-              onPressed: _busy ? null : _save,
-              icon: const Icon(Icons.save_rounded),
-              label: Text(_busy ? 'جاري الحفظ...' : 'حفظ الشارة'),
-            ),
-          ),
-        ),
+        bottomNavigationBar: !canManage
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _save,
+                    icon: const Icon(Icons.save_rounded),
+                    label: Text(_busy ? 'جاري الحفظ...' : 'حفظ الشارة'),
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -331,19 +328,19 @@ class _BadgeEditorState extends State<_BadgeEditor> {
       children: [
         Center(child: _Medal(color: topColor, icon: _icon, iconUrl: _iconUrl, session: widget.session, size: 84)),
         const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
           children: [
             TextButton.icon(
-              onPressed: _busy ? null : _uploadIcon,
-              icon: const Icon(Icons.upload_rounded),
-              label: const Text('رفع صورة الوسام'),
+              onPressed: _busy ? null : _pickIcon,
+              icon: const Icon(Icons.inventory_2_rounded),
+              label: const Text('صورة الوسام'),
             ),
             if (_iconUrl.isNotEmpty)
               TextButton(onPressed: () => setState(() => _iconUrl = ''), child: const Text('استخدام أيقونة')),
           ],
         ),
-        const Text('الصورة تُحفظ على السيرفر نفسه (PNG بخلفية شفافة أفضل).',
+        const Text('من المخازن أو رفع جديد (PNG بخلفية شفافة أفضل).',
             textAlign: TextAlign.center, style: TextStyle(color: AdminColors.muted, fontSize: 12)),
         if (_iconUrl.isEmpty) ...[
           const SizedBox(height: 8),
@@ -383,14 +380,15 @@ class _BadgeEditorState extends State<_BadgeEditor> {
           onChanged: (v) => setState(() => _active = v),
         ),
         const SectionHeader('النوع'),
-        SegmentedButton<String>(
-          segments: [for (final e in _kindLabels.entries) ButtonSegment(value: e.key, label: Text(e.value, style: const TextStyle(fontSize: 12)))],
-          selected: {_kind},
-          onSelectionChanged: (v) => setState(() => _kind = v.first),
-        ),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final e in _kindLabels.entries)
+            if (e.key != 'staff' || widget.session.profile?.isOwner == true)
+              ChoiceChip(label: Text(e.value), selected: _kind == e.key, onSelected: (_) => setState(() => _kind = e.key)),
+        ]),
         if (_kind == 'auto') ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: metrics.containsKey(_metric) ? _metric : null,
             decoration: const InputDecoration(labelText: 'تُحسب حسب'),
             items: [for (final e in metrics.entries) DropdownMenuItem(value: e.key, child: Text('${e.value}'))],
@@ -423,7 +421,7 @@ class _BadgeEditorState extends State<_BadgeEditor> {
                       if (_kind == 'auto') ...[
                         const SizedBox(width: 8),
                         SizedBox(
-                          width: 90,
+                          width: 76,
                           child: TextField(
                             controller: _levels[i].threshold,
                             keyboardType: TextInputType.number,
@@ -433,6 +431,7 @@ class _BadgeEditorState extends State<_BadgeEditor> {
                       ],
                       if (_levels.length > 1)
                         IconButton(
+                          tooltip: 'حذف المستوى',
                           onPressed: () => setState(() => _levels.removeAt(i).dispose()),
                           icon: const Icon(Icons.close_rounded, color: AdminColors.danger),
                         ),
@@ -440,18 +439,23 @@ class _BadgeEditorState extends State<_BadgeEditor> {
                   ),
                   const SizedBox(height: 8),
                   Wrap(
-                    spacing: 6,
                     children: [
                       for (final c in _palette)
-                        GestureDetector(
-                          onTap: () => setState(() => _levels[i].color = c),
-                          child: Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: _hex(c),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: _levels[i].color == c ? Colors.white : Colors.transparent, width: 2.5),
+                        Semantics(
+                          button: true,
+                          selected: _levels[i].color == c,
+                          label: 'لون ${ltr(c)}',
+                          child: InkResponse(
+                            onTap: () => setState(() => _levels[i].color = c),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              margin: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: _hex(c),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: _levels[i].color == c ? Colors.white : Colors.transparent, width: 2.5),
+                              ),
                             ),
                           ),
                         ),
@@ -466,84 +470,38 @@ class _BadgeEditorState extends State<_BadgeEditor> {
   }
 }
 
-/// منح الشارة لمستخدم (بالبحث برقم الجوال أو الاسم) أو سحبها.
+/// منح الشارة لمستخدم أو سحبها منه.
 class _GrantTab extends StatefulWidget {
   final AdminSession session;
   final String badgeId;
+  final String badgeName;
   final List<String> levels;
-  const _GrantTab({required this.session, required this.badgeId, required this.levels});
+  const _GrantTab({required this.session, required this.badgeId, required this.badgeName, required this.levels});
 
   @override
   State<_GrantTab> createState() => _GrantTabState();
 }
 
 class _GrantTabState extends State<_GrantTab> {
-  final _q = TextEditingController();
-  List<Map<String, dynamic>> _users = const [];
-  bool _searching = false;
+  Map<String, dynamic>? _user;
+  int _level = 0;
+  bool _hidden = false;
 
-  @override
-  void dispose() {
-    _q.dispose();
-    super.dispose();
-  }
-
-  Future<void> _search() async {
-    final q = _q.text.trim();
-    if (q.isEmpty) return;
-    setState(() => _searching = true);
-    try {
-      final d = await widget.session.guard(() => widget.session.api.get('/api/admin/users?limit=30&q=${Uri.encodeQueryComponent(q)}'));
-      setState(() => _users = asMapList(d['users']));
-    } catch (e) {
-      if (mounted) showMsg(context, adminError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _searching = false);
-    }
-  }
-
-  Future<void> _grant(Map<String, dynamic> u) async {
-    var level = 0;
-    var hidden = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text('منح الشارة لـ ${u['name'] ?? u['phone']}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<int>(
-                initialValue: level,
-                decoration: const InputDecoration(labelText: 'المستوى'),
-                items: [for (var i = 0; i < widget.levels.length; i++) DropdownMenuItem(value: i, child: Text(widget.levels[i]))],
-                onChanged: (v) => set(() => level = v ?? 0),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('مخفية عن العامة'),
-                value: hidden,
-                onChanged: (v) => set(() => hidden = v),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('منح')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
+  Future<void> _grant() async {
+    final u = _user!;
+    final level = widget.levels[_level];
+    if (!await confirm(context, 'منح الشارة؟', 'تُمنح شارة «${widget.badgeName}» بمستوى «$level» إلى «${userName(u)}».', ok: 'منح') || !mounted) return;
     await runAction(context, widget.session,
-        () => widget.session.api.post('/api/admin/badges/${widget.badgeId}/grant', {'userId': u['userId'], 'level': level, 'hidden': hidden}),
-        success: 'تم منح الشارة');
+        () => widget.session.api.post('/api/admin/badges/${widget.badgeId}/grant', {'userId': u['userId'], 'level': _level, 'hidden': _hidden}),
+        success: 'مُنحت الشارة إلى ${userName(u)}');
   }
 
-  Future<void> _revoke(Map<String, dynamic> u) async {
+  Future<void> _revoke() async {
+    final u = _user!;
+    if (!await confirm(context, 'سحب الشارة؟', 'تُسحب شارة «${widget.badgeName}» من «${userName(u)}». الشارات التلقائية تعود حسب النشاط.', ok: 'سحب', danger: true) || !mounted) return;
     await runAction(context, widget.session,
-        () => widget.session.api.delete('/api/admin/badges/${widget.badgeId}/grant/${u['userId']}'),
-        success: 'تم سحب الشارة (الشارات التلقائية تعود حسب النشاط)');
+        () => widget.session.api.delete('/api/admin/badges/${widget.badgeId}/grant/${Uri.encodeComponent('${u['userId']}')}'),
+        success: 'سُحبت الشارة من ${userName(u)}');
   }
 
   @override
@@ -551,30 +509,25 @@ class _GrantTabState extends State<_GrantTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        TextField(
-          controller: _q,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _search(),
-          decoration: InputDecoration(
-            labelText: 'ابحث برقم الجوال أو الاسم',
-            suffixIcon: IconButton(onPressed: _searching ? null : _search, icon: const Icon(Icons.search_rounded)),
-          ),
+        UserPickerField(session: widget.session, onSelected: (u) => setState(() => _user = u)),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          isExpanded: true,
+          initialValue: _level,
+          decoration: const InputDecoration(labelText: 'المستوى'),
+          items: [for (var i = 0; i < widget.levels.length; i++) DropdownMenuItem(value: i, child: Text(widget.levels[i], overflow: TextOverflow.ellipsis))],
+          onChanged: (v) => setState(() => _level = v ?? 0),
         ),
-        const SizedBox(height: 10),
-        for (final u in _users)
-          Card(
-            child: ListTile(
-              title: Text('${u['name'] ?? ''}'),
-              subtitle: Text('${u['phone']}', textDirection: TextDirection.ltr, textAlign: TextAlign.right),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(tooltip: 'منح', onPressed: () => _grant(u), icon: const Icon(Icons.military_tech_rounded, color: AdminColors.gold)),
-                  IconButton(tooltip: 'سحب', onPressed: () => _revoke(u), icon: const Icon(Icons.remove_circle_outline_rounded, color: AdminColors.danger)),
-                ],
-              ),
-            ),
-          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('مخفية عن العامة'),
+          value: _hidden,
+          onChanged: (v) => setState(() => _hidden = v),
+        ),
+        const SizedBox(height: 8),
+        ActionButton(label: 'منح الشارة', icon: Icons.military_tech_rounded, onPressed: _user == null ? null : _grant),
+        const SizedBox(height: 8),
+        ActionButton(label: 'سحب الشارة', icon: Icons.remove_circle_outline_rounded, outlined: true, danger: true, onPressed: _user == null ? null : _revoke),
       ],
     );
   }

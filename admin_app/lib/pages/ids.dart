@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
+import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'users.dart' show readNumber, userName;
 
 /// الأرقام المميزة: أسعار ومدد كل درجة، الأرقام المحجوزة، المالكون، ومنح رقم أو لون دور لمستخدم.
 class IdsAdminPage extends StatelessWidget {
@@ -13,7 +17,7 @@ class IdsAdminPage extends StatelessWidget {
     return Loader(
       session: session,
       load: () => session.api.get('/api/admin/ids'),
-      builder: (context, d, reload) => _IdsView(key: ValueKey(d.hashCode), session: session, data: d, onReload: reload),
+      builder: (context, d, reload) => _IdsView(key: ValueKey(jsonEncode([d['tiers'], d['reserved']])), session: session, data: d, onReload: reload),
     );
   }
 }
@@ -58,7 +62,9 @@ class _IdsViewState extends State<_IdsView> {
   Map<String, dynamic>? _user;
   final _grantId = TextEditingController();
   final _grantDays = TextEditingController(text: '0');
-  String _role = '';
+  /// null = لا يتغير لون الدور، والفارغ = تلقائي حسب الحساب.
+  String? _role;
+  int _pickerKey = 0;
 
   @override
   void dispose() {
@@ -68,25 +74,44 @@ class _IdsViewState extends State<_IdsView> {
     super.dispose();
   }
 
+  late final String _before = _snapshot;
+  String get _snapshot => jsonEncode([
+        for (final t in _tiers) [_price[t['id']]!.text, _days[t['id']]!.text, _active[t['id']]],
+        _reserved.text,
+      ]);
+  bool get _dirty => _snapshot != _before;
+
+  @override
+  void initState() {
+    super.initState();
+    _before;
+    for (final c in [..._price.values, ..._days.values, _reserved]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
+
   Future<void> _save() async {
+    final tiers = <String, Map<String, dynamic>>{};
+    for (final t in _tiers) {
+      final id = '${t['id']}';
+      final price = readNumber(context, 'سعر «${t['label']}»', _price[id]!.text);
+      if (price == null) return;
+      final days = readNumber(context, 'مدة «${t['label']}»', _days[id]!.text, max: 3650);
+      if (days == null) return;
+      tiers[id] = {'price': price, 'durationDays': days, 'active': _active[id] ?? true};
+    }
     setState(() => _saving = true);
     final ok = await runAction(
       context,
       widget.session,
       () => widget.session.api.put('/api/admin/ids/settings', {
-        'tiers': {
-          for (final t in _tiers)
-            t['id'].toString(): {
-              'price': int.tryParse(_price[t['id']]!.text.trim()) ?? 0,
-              'durationDays': int.tryParse(_days[t['id']]!.text.trim()) ?? 0,
-              'active': _active[t['id']] ?? true,
-            },
-        },
+        'tiers': tiers,
         'reserved': _reserved.text.split(RegExp(r'[\s,،]+')).where((x) => x.trim().isNotEmpty).toList(),
       }),
       success: 'تم حفظ إعدادات الأرقام المميزة',
     );
-    if (mounted) setState(() => _saving = false);
+    if (!mounted) return;
+    setState(() => _saving = false);
     if (ok) widget.onReload();
   }
 
@@ -96,23 +121,43 @@ class _IdsViewState extends State<_IdsView> {
       showMsg(context, 'اختر المستخدم أولاً', error: true);
       return;
     }
-    final id = _grantId.text.replaceAll(RegExp(r'\D'), '');
-    if (!revoke && id.isEmpty && _role.isEmpty) {
-      showMsg(context, 'اكتب الرقم أو اختر لون الدور', error: true);
+    final name = userName(u);
+    final uid = '${u['userId'] ?? u['id']}';
+    final id = toLatinDigits(_grantId.text).replaceAll(RegExp(r'\D'), '');
+    final body = <String, dynamic>{'userId': uid};
+    final String ask;
+    if (revoke) {
+      body['id'] = null;
+      ask = 'سيفقد «$name» رقمه المميز ويعود لرقمه الأساسي.';
+    } else if (id.isNotEmpty) {
+      final days = readNumber(context, 'المدة بالأيام', _grantDays.text, max: 3650);
+      if (days == null) return;
+      body
+        ..['id'] = id
+        ..['durationDays'] = days;
+      if (_role != null) body['role'] = _role;
+      ask = 'منح الرقم ${ltr(id)} لـ «$name» ${days == 0 ? 'بشكل دائم' : 'لمدة ${fmtNum(days)} يوم'}؟';
+    } else {
+      // السيرفر يشترط الرقم حتى مع تغيير اللون وحده.
+      showMsg(context, _role == null ? 'اكتب الرقم المميز' : 'اكتب رقم المستخدم مع لون الدور', error: true);
       return;
     }
+    if (!await confirm(context, revoke ? 'سحب الرقم المميز' : 'منح رقم مميز', ask, ok: revoke ? 'سحب' : 'حفظ', danger: revoke) || !mounted) return;
     final ok = await runAction(
       context,
       widget.session,
-      () => widget.session.api.post('/api/admin/ids/assign', {
-        'userId': u['userId'] ?? u['id'],
-        if (revoke) 'id': null else if (id.isNotEmpty) 'id': id,
-        if (id.isNotEmpty && !revoke) 'durationDays': int.tryParse(_grantDays.text.trim()) ?? 0,
-        'role': _role,
-      }),
+      () => widget.session.api.post('/api/admin/ids/assign', body),
       success: revoke ? 'سُحب الرقم المميز وعاد المستخدم لرقمه الأساسي' : 'تم الحفظ للمستخدم',
     );
-    if (ok) widget.onReload();
+    if (!ok || !mounted) return;
+    setState(() {
+      _user = null;
+      _role = null;
+      _grantId.clear();
+      _grantDays.text = '0';
+      _pickerKey++;
+    });
+    widget.onReload();
   }
 
   @override
@@ -121,7 +166,12 @@ class _IdsViewState extends State<_IdsView> {
     final owners = asMapList(d['owners']);
     final sales = asMapList(d['sales']);
     final roles = asMapList(d['roles']);
-    return ListView(
+    final canManage = widget.session.can('ids.manage');
+    final canGrant = widget.session.can('ids.grant');
+    return UnsavedScope(
+      count: canManage && _dirty ? 1 : 0,
+      onDiscard: () {},
+      child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Wrap(
@@ -136,6 +186,7 @@ class _IdsViewState extends State<_IdsView> {
             ),
           ],
         ),
+        if (canManage) ...[
         const SectionHeader('الدرجات: السعر والمدة (0 = دائم)'),
         for (final t in _tiers)
           Card(
@@ -194,18 +245,19 @@ class _IdsViewState extends State<_IdsView> {
         ),
         const SizedBox(height: 10),
         FilledButton.icon(
-          onPressed: _saving ? null : _save,
+          onPressed: _saving || !_dirty ? null : _save,
           icon: const Icon(Icons.save_rounded),
-          label: const Text('حفظ الدرجات والأسعار'),
+          label: Text(_saving ? 'جاري الحفظ...' : 'حفظ الدرجات والأسعار'),
         ),
-        const SectionHeader('منح رقم أو لون دور لمستخدم'),
-        Card(
+        ],
+        if (canGrant) const SectionHeader('منح رقم لمستخدم'),
+        if (canGrant) Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                UserPickerField(session: widget.session, onSelected: (u) => setState(() => _user = u)),
+                UserPickerField(key: ValueKey(_pickerKey), session: widget.session, onSelected: (u) => setState(() => _user = u)),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -215,7 +267,7 @@ class _IdsViewState extends State<_IdsView> {
                         controller: _grantId,
                         keyboardType: TextInputType.number,
                         textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(labelText: 'الرقم (حتى المحجوز أو القصير)'),
+                        decoration: const InputDecoration(labelText: 'الرقم', helperText: 'حتى المحجوز أو القصير', helperMaxLines: 2),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -229,13 +281,14 @@ class _IdsViewState extends State<_IdsView> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Text('لون الدور بجانب الرقم', style: TextStyle(fontWeight: FontWeight.w700)),
+                const Text('لون الدور بجانب الرقم (اختياري)', style: TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    ChoiceChip(label: const Text('تلقائي حسب الحساب'), selected: _role.isEmpty, onSelected: (_) => setState(() => _role = '')),
+                    ChoiceChip(label: const Text('دون تغيير'), selected: _role == null, onSelected: (_) => setState(() => _role = null)),
+                    ChoiceChip(label: const Text('تلقائي حسب الحساب'), selected: _role == '', onSelected: (_) => setState(() => _role = '')),
                     for (final r in roles)
                       ChoiceChip(
                         avatar: CircleAvatar(backgroundColor: _roleColors[r['id']] ?? Colors.grey, radius: 7),
@@ -246,20 +299,9 @@ class _IdsViewState extends State<_IdsView> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(onPressed: _grant, icon: const Icon(Icons.card_giftcard_rounded), label: const Text('منح / حفظ')),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: AdminColors.danger),
-                      onPressed: () => _grant(revoke: true),
-                      icon: const Icon(Icons.undo_rounded),
-                      label: const Text('سحب الرقم'),
-                    ),
-                  ],
-                ),
+                ActionButton(label: 'منح الرقم', icon: Icons.card_giftcard_rounded, onPressed: _grant),
+                const SizedBox(height: 8),
+                ActionButton(label: 'سحب الرقم المميز', icon: Icons.undo_rounded, outlined: true, danger: true, onPressed: () => _grant(revoke: true)),
               ],
             ),
           ),
@@ -295,6 +337,7 @@ class _IdsViewState extends State<_IdsView> {
           ),
         ],
       ],
+      ),
     );
   }
 }

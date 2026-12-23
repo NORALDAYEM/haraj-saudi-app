@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'color_picker.dart';
+import 'control_center.dart';
 import 'storage.dart' show MediaField;
 
 Color? _hex(Object? v) {
@@ -39,22 +41,22 @@ class _AmbienceEditor extends StatefulWidget {
   final String part;
   final Map<String, dynamic> data;
   final VoidCallback onSaved;
-  const _AmbienceEditor({super.key, required this.session, required this.part, required this.data, required this.onSaved});
+  final VoidCallback onReset;
+  const _AmbienceEditor({super.key, required this.session, required this.part, required this.data, required this.onSaved, required this.onReset});
 
   @override
   State<_AmbienceEditor> createState() => _AmbienceEditorState();
 }
 
-class _AmbienceEditorState extends State<_AmbienceEditor> {
+class _AmbienceEditorState extends State<_AmbienceEditor> with DraftState {
   late final Map<String, dynamic> _v = Map<String, dynamic>.from(asMap(widget.data[widget.part]));
-  bool _busy = false;
+
+  @override
+  Map<String, dynamic> body() => _v;
 
   Future<void> _save() async {
-    setState(() => _busy = true);
-    final ok = await runAction(context, widget.session, () => widget.session.api.put('/api/admin/ambience', {widget.part: _v}), success: 'تم الحفظ والتطبيق على المستخدمين');
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (ok) widget.onSaved();
+    final ok = await sendDraft(widget.session, (c) => widget.session.api.put('/api/admin/ambience', {widget.part: c}), success: 'تم الحفظ والتطبيق على المستخدمين');
+    if (ok && mounted) widget.onSaved();
   }
 
   Widget _places(String key, {Map<String, String> options = _placeOptions}) {
@@ -148,7 +150,7 @@ class _AmbienceEditorState extends State<_AmbienceEditor> {
               title: Text(k == 'startAt' ? 'من' : 'إلى'),
               subtitle: Text('${_v[k] ?? ''}'.isEmpty ? (k == 'startAt' ? 'الآن' : 'بدون انتهاء') : fmtDate(_v[k])),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                if ('${_v[k] ?? ''}'.isNotEmpty) IconButton(onPressed: () => setState(() => _v[k] = ''), icon: const Icon(Icons.close_rounded)),
+                if ('${_v[k] ?? ''}'.isNotEmpty) IconButton(tooltip: 'مسح التاريخ', onPressed: () => setState(() => _v[k] = ''), icon: const Icon(Icons.close_rounded)),
                 TextButton(
                   onPressed: () async {
                     final d = await showDatePicker(context: context, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime.now().add(const Duration(days: 365)));
@@ -160,13 +162,13 @@ class _AmbienceEditorState extends State<_AmbienceEditor> {
             ),
         ],
     };
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-      children: [
-        ...children,
-        const SizedBox(height: 16),
-        FilledButton.icon(onPressed: _busy ? null : _save, icon: const Icon(Icons.save_rounded), label: const Text('حفظ وتطبيق')),
-      ],
+    return UnsavedScope(
+      count: changed.length,
+      onDiscard: widget.onReset,
+      child: Column(children: [
+        Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 30), children: children)),
+        SaveBar(count: changed.length, busy: busy, onDiscard: widget.onReset, onSave: _save),
+      ]),
     );
   }
 }
@@ -181,7 +183,9 @@ class AmbiencePartPage extends StatelessWidget {
     return Loader(
       session: session,
       load: () => session.api.get('/api/admin/ambience'),
-      builder: (context, d, reload) => _AmbienceEditor(key: ValueKey('$part-${d.hashCode}'), session: session, part: part, data: asMap(d['ambience']), onSaved: reload),
+      builder: (context, d, reload) => Resettable(
+        builder: (key, reset) => _AmbienceEditor(key: key, session: session, part: part, data: asMap(d['ambience']), onSaved: reload, onReset: reset),
+      ),
     );
   }
 }
@@ -206,7 +210,9 @@ class AppPermissionsPage extends StatelessWidget {
     return Loader(
       session: session,
       load: () => session.api.get('/api/admin/app-permissions'),
-      builder: (context, d, reload) => _PermsEditor(key: ValueKey(d.hashCode), session: session, data: asMap(d['appPermissions']), onSaved: reload),
+      builder: (context, d, reload) => Resettable(
+        builder: (key, reset) => _PermsEditor(key: key, session: session, data: asMap(d['appPermissions']), onSaved: reload, onReset: reset),
+      ),
     );
   }
 }
@@ -215,35 +221,40 @@ class _PermsEditor extends StatefulWidget {
   final AdminSession session;
   final Map<String, dynamic> data;
   final VoidCallback onSaved;
-  const _PermsEditor({super.key, required this.session, required this.data, required this.onSaved});
+  final VoidCallback onReset;
+  const _PermsEditor({super.key, required this.session, required this.data, required this.onSaved, required this.onReset});
 
   @override
   State<_PermsEditor> createState() => _PermsEditorState();
 }
 
-class _PermsEditorState extends State<_PermsEditor> {
+class _PermsEditorState extends State<_PermsEditor> with DraftState {
   late final Map<String, dynamic> _v = {
     ...widget.data,
     'style': Map<String, dynamic>.from(asMap(widget.data['style'])),
     'intro': Map<String, dynamic>.from(asMap(widget.data['intro'])),
     'items': [for (final x in asMapList(widget.data['items'])) Map<String, dynamic>.from(x)],
   };
-  bool _busy = false;
+
+  @override
+  Map<String, dynamic> body() => {
+        ..._v,
+        'items': [for (var i = 0; i < _items.length; i++) {..._items[i], 'order': i}],
+      };
 
   Map<String, dynamic> get _style => _v['style'] as Map<String, dynamic>;
   Map<String, dynamic> get _intro => _v['intro'] as Map<String, dynamic>;
   List<Map<String, dynamic>> get _items => (_v['items'] as List).cast<Map<String, dynamic>>();
 
-  Future<void> _save({bool reask = false}) async {
-    for (var i = 0; i < _items.length; i++) {
-      _items[i]['order'] = i;
-    }
-    setState(() => _busy = true);
-    final ok = await runAction(context, widget.session, () => widget.session.api.put('/api/admin/app-permissions', {..._v, if (reask) 'reaskAll': true}),
-        success: reask ? 'سيُعرض طلب الأذونات من جديد على كل الأجهزة' : 'تم الحفظ');
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (ok) widget.onSaved();
+  Future<void> _save() async {
+    final ok = await sendDraft(widget.session, (c) => widget.session.api.put('/api/admin/app-permissions', c));
+    if (ok && mounted) widget.onSaved();
+  }
+
+  Future<void> _reask() async {
+    if (!await confirm(context, 'إعادة طلب الأذونات؟', 'ستظهر شاشة الأذونات من جديد لكل المستخدمين عند فتح التطبيق.', ok: 'إعادة الطلب') || !mounted) return;
+    final ok = await sendDraft(widget.session, (c) => widget.session.api.put('/api/admin/app-permissions', {...c, 'reaskAll': true}), success: 'سيُعرض طلب الأذونات من جديد على كل الأجهزة');
+    if (ok && mounted) widget.onSaved();
   }
 
   Future<void> _editItem(Map<String, dynamic> it) async {
@@ -291,6 +302,17 @@ class _PermsEditorState extends State<_PermsEditor> {
 
   @override
   Widget build(BuildContext context) {
+    return UnsavedScope(
+      count: changed.length,
+      onDiscard: widget.onReset,
+      child: Column(children: [
+        Expanded(child: _form()),
+        SaveBar(count: changed.length, busy: busy, onDiscard: widget.onReset, onSave: _save),
+      ]),
+    );
+  }
+
+  Widget _form() {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
       children: [
@@ -324,8 +346,8 @@ class _PermsEditorState extends State<_PermsEditor> {
         MediaField(session: widget.session, label: 'صورة أعلى الشاشة (اختياري)', value: '${_style['imageUrl'] ?? ''}', onChanged: (x) => setState(() => _style['imageUrl'] = x)),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _style['showSkip'] != false, onChanged: (x) => setState(() => _style['showSkip'] = x), title: const Text('زر «تخطي الكل»')),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _style['stepIndicator'] != false, onChanged: (x) => setState(() => _style['stepIndicator'] = x), title: const Text('مؤشر الخطوات (1 من 3)')),
-        TextFormField(initialValue: '${_intro['title'] ?? ''}', maxLength: 60, decoration: const InputDecoration(labelText: 'عنوان الترحيب'), onChanged: (x) => _intro['title'] = x),
-        TextFormField(initialValue: '${_intro['message'] ?? ''}', maxLength: 300, maxLines: 2, decoration: const InputDecoration(labelText: 'نص الترحيب'), onChanged: (x) => _intro['message'] = x),
+        TextFormField(initialValue: '${_intro['title'] ?? ''}', maxLength: 60, decoration: const InputDecoration(labelText: 'عنوان الترحيب'), onChanged: (x) => setState(() => _intro['title'] = x)),
+        TextFormField(initialValue: '${_intro['message'] ?? ''}', maxLength: 300, maxLines: 2, decoration: const InputDecoration(labelText: 'نص الترحيب'), onChanged: (x) => setState(() => _intro['message'] = x)),
         const LuxDivider(label: 'الأذونات (اسحب للترتيب)', icon: Icons.verified_user_rounded),
         ReorderableListView(
           shrinkWrap: true,
@@ -364,12 +386,10 @@ class _PermsEditorState extends State<_PermsEditor> {
           ],
         ),
         const LuxDivider(label: 'عند الرفض', icon: Icons.block_rounded),
-        TextFormField(initialValue: '${_v['deniedMessage'] ?? ''}', maxLength: 200, decoration: const InputDecoration(labelText: 'رسالة عند رفض إذن إلزامي'), onChanged: (x) => _v['deniedMessage'] = x),
-        TextFormField(initialValue: '${_v['settingsButtonText'] ?? ''}', maxLength: 30, decoration: const InputDecoration(labelText: 'زر فتح إعدادات الجهاز'), onChanged: (x) => _v['settingsButtonText'] = x),
+        TextFormField(initialValue: '${_v['deniedMessage'] ?? ''}', maxLength: 200, decoration: const InputDecoration(labelText: 'رسالة عند رفض إذن إلزامي'), onChanged: (x) => setState(() => _v['deniedMessage'] = x)),
+        TextFormField(initialValue: '${_v['settingsButtonText'] ?? ''}', maxLength: 30, decoration: const InputDecoration(labelText: 'زر فتح إعدادات الجهاز'), onChanged: (x) => setState(() => _v['settingsButtonText'] = x)),
         const SizedBox(height: 14),
-        FilledButton.icon(onPressed: _busy ? null : () => _save(), icon: const Icon(Icons.save_rounded), label: const Text('حفظ')),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(onPressed: _busy ? null : () => _save(reask: true), icon: const Icon(Icons.replay_rounded), label: const Text('حفظ وإعادة الطلب من كل الأجهزة')),
+        ActionButton(label: 'إعادة الطلب من كل الأجهزة', icon: Icons.replay_rounded, outlined: true, onPressed: _reask),
       ],
     );
   }
@@ -386,7 +406,9 @@ class BrandingPage extends StatelessWidget {
     return Loader(
       session: session,
       load: () => session.api.get('/api/admin/branding'),
-      builder: (context, d, reload) => _BrandingEditor(key: ValueKey(d.hashCode), session: session, data: asMap(d['branding']), inAppName: '${d['inAppName'] ?? ''}', onSaved: reload),
+      builder: (context, d, reload) => Resettable(
+        builder: (key, reset) => _BrandingEditor(key: key, session: session, data: asMap(d['branding']), inAppName: '${d['inAppName'] ?? ''}', onSaved: reload, onReset: reset),
+      ),
     );
   }
 }
@@ -396,17 +418,25 @@ class _BrandingEditor extends StatefulWidget {
   final Map<String, dynamic> data;
   final String inAppName;
   final VoidCallback onSaved;
-  const _BrandingEditor({super.key, required this.session, required this.data, required this.inAppName, required this.onSaved});
+  final VoidCallback onReset;
+  const _BrandingEditor({super.key, required this.session, required this.data, required this.inAppName, required this.onSaved, required this.onReset});
 
   @override
   State<_BrandingEditor> createState() => _BrandingEditorState();
 }
 
-class _BrandingEditorState extends State<_BrandingEditor> {
+class _BrandingEditorState extends State<_BrandingEditor> with DraftState {
   late final Map<String, dynamic> _v = Map<String, dynamic>.from(widget.data);
   late final _name = TextEditingController(text: '${_v['appName'] ?? ''}');
   bool _sync = true;
-  bool _busy = false;
+
+  @override
+  Map<String, dynamic> body() => {..._v, 'appName': _name.text.trim()};
+
+  Future<void> _save() async {
+    final ok = await sendDraft(widget.session, (c) => widget.session.api.put('/api/admin/branding', {...c, if (_sync && c.containsKey('appName')) 'syncInApp': true}));
+    if (ok && mounted) widget.onSaved();
+  }
 
   @override
   void dispose() {
@@ -418,6 +448,17 @@ class _BrandingEditorState extends State<_BrandingEditor> {
   Widget build(BuildContext context) {
     final bg = _hex(_v['iconBg']) ?? Colors.white;
     final icon = '${_v['iconUrl'] ?? ''}';
+    return UnsavedScope(
+      count: changed.length,
+      onDiscard: widget.onReset,
+      child: Column(children: [
+        Expanded(child: _form(bg, icon)),
+        SaveBar(count: changed.length, busy: busy, onDiscard: widget.onReset, onSave: _save),
+      ]),
+    );
+  }
+
+  Widget _form(Color bg, String icon) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
       children: [
@@ -441,7 +482,7 @@ class _BrandingEditorState extends State<_BrandingEditor> {
           contentPadding: EdgeInsets.zero,
           value: _sync,
           onChanged: (x) => setState(() => _sync = x == true),
-          title: const Text('نفس الاسم داخل التطبيق'),
+          title: const Text('طبّق الاسم الجديد داخل التطبيق أيضاً'),
           subtitle: Text('الاسم الحالي داخل التطبيق: ${widget.inAppName}'),
         ),
         const LuxDivider(label: 'الأيقونة', icon: Icons.apps_rounded),
@@ -458,25 +499,6 @@ class _BrandingEditorState extends State<_BrandingEditor> {
             subtitle: Text('نظام أندرويد يثبّتهما داخل ملف التطبيق. بعد الحفظ اضغط «بناء إصدار جديد» من «التثبيت والإصدارات ← البناء والنشر».'),
           ),
         ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _busy
-              ? null
-              : () async {
-                  setState(() => _busy = true);
-                  final ok = await runAction(
-                    context,
-                    widget.session,
-                    () => widget.session.api.put('/api/admin/branding', {..._v, 'appName': _name.text.trim(), 'syncInApp': _sync}),
-                    success: 'تم الحفظ',
-                  );
-                  if (!mounted) return;
-                  setState(() => _busy = false);
-                  if (ok) widget.onSaved();
-                },
-          icon: const Icon(Icons.save_rounded),
-          label: const Text('حفظ الهوية'),
-        ),
       ],
     );
   }
@@ -484,106 +506,28 @@ class _BrandingEditorState extends State<_BrandingEditor> {
 
 // ═══════════════════════ بيانات التحديث (حساسة) ═══════════════════════
 
+/// أرقام ورسائل التحديث. هذا مكانها الوحيد خارج مركز التحكم.
 class ReleaseDataPage extends StatelessWidget {
   final AdminSession session;
   const ReleaseDataPage({super.key, required this.session});
 
   @override
-  Widget build(BuildContext context) {
-    return Loader(
-      session: session,
-      load: () => session.api.get('/api/admin/overview'),
-      builder: (context, d, reload) => _ReleaseEditor(key: ValueKey(d.hashCode), session: session, cfg: asMap(d['appConfig']), onSaved: reload),
-    );
-  }
+  Widget build(BuildContext context) => ControlCenterPage(session: session, sections: _release);
 }
 
-class _ReleaseEditor extends StatefulWidget {
-  final AdminSession session;
-  final Map<String, dynamic> cfg;
-  final VoidCallback onSaved;
-  const _ReleaseEditor({super.key, required this.session, required this.cfg, required this.onSaved});
-
-  @override
-  State<_ReleaseEditor> createState() => _ReleaseEditorState();
-}
-
-class _ReleaseEditorState extends State<_ReleaseEditor> {
-  late final _c = {
-    for (final k in const ['latestBuild', 'minBuild', 'latestVersionName', 'updateTitle', 'updateMessage', 'releaseNotes', 'updateUrl'])
-      k: TextEditingController(text: '${widget.cfg[k] ?? ''}'.replaceAll('null', '')),
-  };
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    for (final c in _c.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final latest = int.tryParse(_c['latestBuild']!.text.trim()) ?? 0;
-    final min = int.tryParse(_c['minBuild']!.text.trim()) ?? 0;
-    if (min > latest && latest > 0) {
-      showMsg(context, 'الحد الأدنى لا يكون أكبر من أحدث إصدار', error: true);
-      return;
-    }
-    if (!await confirm(context, 'حفظ بيانات التحديث؟', min > 0 ? 'الأجهزة الأقدم من البناء $min ستُجبر على التحديث.' : 'سيظهر إشعار التحديث للأجهزة الأقدم.')) return;
-    if (!mounted) return;
-    setState(() => _busy = true);
-    final ok = await runAction(
-      context,
-      widget.session,
-      () => widget.session.api.put('/api/admin/app-config', {
-        'latestBuild': latest,
-        'minBuild': min,
-        'latestVersionName': _c['latestVersionName']!.text.trim(),
-        'updateTitle': _c['updateTitle']!.text.trim(),
-        'updateMessage': _c['updateMessage']!.text.trim(),
-        'releaseNotes': _c['releaseNotes']!.text.trim(),
-        'updateUrl': _c['updateUrl']!.text.trim(),
-      }),
-      success: 'تم حفظ بيانات التحديث',
-    );
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (ok) widget.onSaved();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-      children: [
-        Card(
-          color: AdminColors.danger.withValues(alpha: 0.08),
-          child: const ListTile(
-            leading: Icon(Icons.shield_rounded, color: AdminColors.danger),
-            title: Text('بيانات حساسة'),
-            subtitle: Text('الحفظ يطلب تأكيد كلمة المرور، ويُسجَّل في سجل العمليات.'),
-          ),
-        ),
-        const LuxDivider(label: 'أرقام البناء', icon: Icons.numbers_rounded),
-        Row(children: [
-          Expanded(child: TextField(controller: _c['latestBuild'], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'أحدث رقم بناء'))),
-          const SizedBox(width: 8),
-          Expanded(child: TextField(controller: _c['minBuild'], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الحد الأدنى (تحديث إجباري)'))),
-        ]),
-        const SizedBox(height: 10),
-        TextField(controller: _c['latestVersionName'], maxLength: 30, decoration: const InputDecoration(labelText: 'اسم الإصدار الظاهر', hintText: 'مثل 2.4 أو «إصدار رمضان»')),
-        const LuxDivider(label: 'رسالة التحديث', icon: Icons.system_update_rounded),
-        TextField(controller: _c['updateTitle'], maxLength: 60, decoration: const InputDecoration(labelText: 'العنوان', hintText: 'تحديث جديد متاح')),
-        TextField(controller: _c['updateMessage'], maxLength: 300, maxLines: 2, decoration: const InputDecoration(labelText: 'الرسالة')),
-        TextField(controller: _c['releaseNotes'], maxLength: 2000, minLines: 4, maxLines: 10, decoration: const InputDecoration(labelText: 'ما الجديد (كل سطر نقطة)', alignLabelWithHint: true)),
-        TextField(controller: _c['updateUrl'], textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رابط التحميل (اتركه فارغاً لصفحة الإصدارات)', hintText: 'https://')),
-        const SizedBox(height: 14),
-        FilledButton.icon(onPressed: _busy ? null : _save, icon: const Icon(Icons.save_rounded), label: const Text('حفظ')),
-      ],
-    );
-  }
-}
+const _release = [
+  ControlSection('أرقام البناء', Icons.numbers_rounded, {
+    'appConfig.latestBuild': 'من لديه نسخة أقدم يرى «تحديث متاح».',
+    'appConfig.minBuild': 'النسخ الأقدم منه تُجبر على التحديث (0 = بلا إجبار).',
+    'appConfig.latestVersionName': 'الاسم الظاهر للمستخدم، مثل 2.4.',
+  }),
+  ControlSection('رسالة التحديث', Icons.system_update_rounded, {
+    'appConfig.updateTitle': '',
+    'appConfig.updateMessage': '',
+    'appConfig.releaseNotes': 'ما الجديد: كل سطر نقطة.',
+    'appConfig.updateUrl': 'اتركه فارغاً لصفحة آخر إصدار.',
+  }),
+];
 
 // ═══════════════════════ البناء والنشر ═══════════════════════
 
@@ -613,17 +557,15 @@ class BuildsPage extends StatelessWidget {
                   const Text('يُطبَّق في البناء الجديد: أيقونة واسم التطبيق من «هوية التطبيق» وكل التحديثات الأخيرة.', style: TextStyle(color: AdminColors.muted)),
                 if ('${d['error'] ?? ''}'.isNotEmpty) Text('${d['error']}', style: const TextStyle(color: AdminColors.danger)),
                 const SizedBox(height: 10),
-                FilledButton.icon(
+                ActionButton(
+                  label: 'بناء ونشر الآن',
+                  icon: Icons.rocket_launch_rounded,
                   onPressed: !configured
                       ? null
                       : () async {
-                          if (!await confirm(context, 'بناء إصدار جديد؟', 'سيُبنى التطبيقان من آخر نسخة وتُنشر روابط جديدة.')) return;
-                          if (!context.mounted) return;
-                          final ok = await runAction(context, session, () => session.api.post('/api/admin/versions/build'), success: 'بدأ البناء ✅');
-                          if (ok) reload();
+                          if (!await confirm(context, 'بناء إصدار جديد؟', 'سيُبنى التطبيقان من آخر نسخة وتُنشر روابط جديدة.') || !context.mounted) return;
+                          if (await runAction(context, session, () => session.api.post('/api/admin/versions/build'), success: 'بدأ البناء')) reload();
                         },
-                  icon: const Icon(Icons.rocket_launch_rounded),
-                  label: const Text('بناء ونشر الآن'),
                 ),
               ],
             ),
@@ -646,7 +588,7 @@ class BuildsPage extends StatelessWidget {
                   ),
                   title: Text('بناء #${r['number']} — ${r['title'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text('${r['status'] == 'completed' ? (r['conclusion'] == 'success' ? 'نجح' : 'فشل') : 'جارٍ'} • ${fmtDate(r['createdAt'])}'),
-                  trailing: IconButton(icon: const Icon(Icons.open_in_new_rounded), onPressed: () => launchUrl(Uri.parse('${r['url']}'), mode: LaunchMode.externalApplication)),
+                  trailing: IconButton(tooltip: 'فتح تفاصيل البناء', icon: const Icon(Icons.open_in_new_rounded), onPressed: () => launchUrl(Uri.parse('${r['url']}'), mode: LaunchMode.externalApplication)),
                 ),
               ),
           ],

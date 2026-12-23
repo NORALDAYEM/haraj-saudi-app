@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'control_kit.dart';
 import 'session.dart';
 import 'ui.dart';
 
@@ -11,16 +12,23 @@ class AdminNode {
   final IconData icon;
   /// الصلاحية المطلوبة: null للجميع، '#owner' للمالك فقط، '#app' في تطبيق الإدارة فقط (لا في بوابة المشرفين).
   final String? permission;
+  /// «أيّ منها»: تظهر العقدة لمن يملك صلاحية واحدة على الأقل من القائمة (بديل عن permission).
+  final List<String> anyOf;
   final Color? color;
+  /// كلمات إضافية للبحث الشامل (الأسماء القديمة والمرادفات).
   final String? hint;
   final Widget Function(AdminSession s)? page;
   final List<AdminNode> children;
 
-  const AdminNode(this.id, this.title, this.icon, {this.permission, this.color, this.hint, this.page, this.children = const []});
+  const AdminNode(this.id, this.title, this.icon, {this.permission, this.anyOf = const [], this.color, this.hint, this.page, this.children = const []});
 
   bool get isLeaf => children.isEmpty;
 
+  /// كل الصلاحيات التي تفتح العقدة (الأولى هي الأساسية).
+  List<String> get permissions => anyOf.isNotEmpty ? anyOf : [if (permission != null) permission!];
+
   bool _allowed(AdminSession s) => switch (permission) {
+        _ when anyOf.isNotEmpty => s.canAny(anyOf),
         null => true,
         '#owner' => s.profile?.isOwner ?? false,
         '#app' => !s.staffPortal,
@@ -51,11 +59,14 @@ class NavMemory {
   static final Map<String, String> selected = {};
   static final ValueNotifier<int> changes = ValueNotifier(0);
 
-  static void select(List<AdminNode> path) {
+  /// ينتقل إلى المسار. إن كانت هناك تغييرات غير محفوظة يُسأل المستخدم أولاً، ويعيد false إن اختار البقاء.
+  static Future<bool> select(List<AdminNode> path) async {
+    if (UnsavedGuard.dirty && !await UnsavedGuard.canLeave()) return false;
     for (var i = 0; i < path.length - 1; i++) {
       selected[path[i].id] = path[i + 1].id;
     }
     changes.value++;
+    return true;
   }
 
   /// المسار الحالي من العقدة إلى صفحتها المختارة.
@@ -101,8 +112,7 @@ class NodeView extends StatelessWidget {
               depth: depth,
               accent: node.color,
               onSelect: (k) {
-                NavMemory.selected[node.id] = k.id;
-                NavMemory.changes.value++;
+                if (k.id != current.id) NavMemory.select([node, k]);
               },
             ),
             Expanded(child: NodeView(key: ValueKey('node-${current.id}'), node: current, session: session, depth: depth + 1)),
@@ -138,10 +148,10 @@ class SubNavBar extends StatelessWidget {
             : null,
       ),
       child: SizedBox(
-        height: big ? 62 : (mid ? 50 : 44),
+        height: big ? 64 : (mid ? 56 : 48), // أهداف لمس 48 على الأقل
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: big ? 10 : 7),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: big ? 8 : (mid ? 4 : 0)),
           itemCount: items.length,
           separatorBuilder: (_, __) => SizedBox(width: big ? 8 : 6),
           itemBuilder: (context, i) {

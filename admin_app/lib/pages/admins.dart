@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'access_fields.dart';
 import 'dashboard.dart';
-import 'storage.dart' show pickMedia;
+import 'storage.dart' show uploadMyAvatar;
 import 'users.dart' show ModeratorEditPage;
 
 const _roleLabels = {
@@ -16,6 +18,22 @@ const _roleLabels = {
   'custom': 'مخصص',
 };
 
+/// الأدوار المخصصة لاختيارها في محرر الحساب (قائمة فارغة إن تعذر تحميلها).
+Future<List<Map<String, dynamic>>> loadRoles(AdminSession s) async {
+  try {
+    return asMapList((await s.api.get('/api/admin/roles'))['roles']);
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// ما يستطيع هذا المسؤول منحه: المالك كل شيء، وغيره ما يملكه فقط عدا إدارة المسؤولين.
+Set<String> grantablePermissions(AdminSession s) {
+  final p = s.profile;
+  if (p == null || p.isOwner) return const {};
+  return {...p.permissions}..remove('admins.manage');
+}
+
 // ─────────────────────── المسؤولون والصلاحيات ───────────────────────
 
 class AdminsPage extends StatelessWidget {
@@ -26,9 +44,14 @@ class AdminsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Loader(
       session: session,
-      load: () => session.api.get('/api/admin/admins'),
+      load: () async {
+        final d = await session.api.get('/api/admin/admins');
+        return {...d, 'roles': await loadRoles(session)};
+      },
       builder: (context, d, reload) {
         final admins = asMapList(d['admins']);
+        final roles = asMapList(d['roles']);
+        final roleNames = {for (final r in roles) '${r['id']}': '${r['name']}'};
         final catalog = asMap(d['permissionCatalog']).map((k, v) => MapEntry(k, v.toString()));
         final perms = catalog.isEmpty ? kPermissionLabels : catalog;
         return ListView(
@@ -41,7 +64,7 @@ class AdminsPage extends StatelessWidget {
                   isScrollControlled: true,
                   useSafeArea: true,
                   backgroundColor: AdminColors.surface,
-                  builder: (_) => _AdminEditor(session: session, permissions: perms),
+                  builder: (_) => _AdminEditor(session: session, permissions: perms, roles: roles),
                 );
                 if (changed == true) reload();
               },
@@ -75,7 +98,7 @@ class AdminsPage extends StatelessWidget {
                     children: [
                       Flexible(child: Text(a['username']?.toString() ?? '')),
                       const SizedBox(width: 6),
-                      Pill(_roleLabels[a['role']] ?? '${a['role']}',
+                      Pill(roleNames['${a['roleId']}'] ?? _roleLabels[a['role']] ?? 'مخصص',
                           color: a['role'] == 'owner' ? AdminColors.gold : AdminColors.info),
                       if (a['active'] == false) ...[
                         const SizedBox(width: 4),
@@ -84,7 +107,7 @@ class AdminsPage extends StatelessWidget {
                     ],
                   ),
                   subtitle: Text(
-                      '${(a['permissions'] as List? ?? const []).length} صلاحية • آخر دخول: ${fmtDate(a['lastLoginAt'])}'),
+                      '${(a['permissions'] as List? ?? const []).length} صلاحية • آخر دخول: ${fmtDate(a['lastLoginAt'])}${a['accessExpiresAt'] == null ? '' : '\nتنتهي صلاحيته ${fmtRiyadh(a['accessExpiresAt'])}'}'),
                   trailing: const Icon(Icons.chevron_left_rounded),
                   onTap: () async {
                     final changed = await showModalBottomSheet<bool>(
@@ -92,7 +115,7 @@ class AdminsPage extends StatelessWidget {
                       isScrollControlled: true,
                       useSafeArea: true,
                       backgroundColor: AdminColors.surface,
-                      builder: (_) => _AdminEditor(session: session, permissions: perms, existing: a),
+                      builder: (_) => _AdminEditor(session: session, permissions: perms, roles: roles, existing: a),
                     );
                     if (changed == true) reload();
                   },
@@ -108,8 +131,9 @@ class AdminsPage extends StatelessWidget {
 class _AdminEditor extends StatefulWidget {
   final AdminSession session;
   final Map<String, String> permissions;
+  final List<Map<String, dynamic>> roles;
   final Map<String, dynamic>? existing;
-  const _AdminEditor({required this.session, required this.permissions, this.existing});
+  const _AdminEditor({required this.session, required this.permissions, required this.roles, this.existing});
 
   @override
   State<_AdminEditor> createState() => _AdminEditorState();
@@ -126,8 +150,13 @@ class _AdminEditorState extends State<_AdminEditor> {
   late bool _active = widget.existing?['active'] != false;
   bool _saving = false;
 
+  /// الدور المخصص المختار (فارغ = دور ثابت أو صلاحيات يدوية).
+  late String _roleId = '${widget.existing?['roleId'] ?? ''}';
+  late final AccessLimits _limits = AccessLimits.from(widget.existing ?? const {});
+
   @override
   void dispose() {
+    _limits.dispose();
     userCtrl.dispose();
     passCtrl.dispose();
     super.dispose();
@@ -150,26 +179,46 @@ class _AdminEditorState extends State<_AdminEditor> {
       showMsg(context, 'كلمة المرور 6 خانات على الأقل', error: true);
       return;
     }
+    final owner = _role == 'owner' && _roleId.isEmpty;
+    if (!owner && _limits.error != null) return showMsg(context, _limits.error!, error: true);
+    if (_roleId.isEmpty && _role == 'custom' && _perms.isEmpty) return showMsg(context, 'اختر صلاحية واحدة على الأقل', error: true);
+    final oldRoleId = '${widget.existing?['roleId'] ?? ''}';
+    final oldPerms = {for (final p in (widget.existing?['permissions'] as List? ?? const [])) '$p'};
+    final manual = _roleId.isEmpty && _role == 'custom';
+    final permsChanged = manual && (oldRoleId.isNotEmpty || _role != widget.existing?['role'] || oldPerms.length != _perms.length || !oldPerms.containsAll(_perms));
+    // المتغير فقط: لا نعيد إرسال ما لم يلمسه المستخدم.
+    final patch = <String, dynamic>{
+      if (_roleId.isNotEmpty && _roleId != oldRoleId) 'roleId': _roleId,
+      if (_roleId.isEmpty && oldRoleId.isNotEmpty) 'roleId': null,
+      if (_roleId.isEmpty && (_role != widget.existing?['role'] || oldRoleId.isNotEmpty)) 'role': _role,
+      if (permsChanged) 'permissions': _perms.toList(),
+      if (!owner) ..._limits.body(),
+      if (!_isSelf && _active != (widget.existing?['active'] != false)) 'active': _active,
+      if (password.isNotEmpty) 'password': password,
+    };
+    if (!_isNew && patch.isEmpty) return Navigator.pop(context, false);
     setState(() => _saving = true);
     final ok = await runAction(context, s, () async {
       if (_isNew) {
         await s.api.post('/api/admin/admins', {
           'username': username,
           'password': password,
-          'role': _role,
-          'permissions': _perms.toList(),
+          if (_roleId.isNotEmpty) 'roleId': _roleId else ...{'role': _role, 'permissions': _perms.toList()},
+          if (!owner) ..._limits.body(),
         });
       } else {
-        await s.api.patch('/api/admin/admins/${Uri.encodeComponent(widget.existing!['username'].toString())}', {
-          'role': _role,
-          if (_role == 'custom') 'permissions': _perms.toList(),
-          if (!_isSelf) 'active': _active,
-          if (password.isNotEmpty) 'password': password,
-        });
+        await s.api.patch('/api/admin/admins/${Uri.encodeComponent(widget.existing!['username'].toString())}', patch);
       }
     }, success: _isNew ? 'تمت إضافة المسؤول' : 'تم حفظ التعديلات');
     if (mounted) setState(() => _saving = false);
     if (ok && mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _revoke() async {
+    final name = widget.existing!['username'].toString();
+    if (!await confirm(context, 'إنهاء الجلسات', 'سيخرج «$name» من كل أجهزته ويحتاج لتسجيل الدخول من جديد.', ok: 'إنهاء الجلسات', danger: true)) return;
+    if (!mounted) return;
+    await runAction(context, widget.session, () => widget.session.api.post('/api/admin/admins/${Uri.encodeComponent(name)}/sessions/revoke'), success: 'أُنهيت كل جلسات «$name»');
   }
 
   Future<void> _delete() async {
@@ -222,24 +271,38 @@ class _AdminEditorState extends State<_AdminEditor> {
                 for (final r in roles)
                   ChoiceChip(
                     label: Text(_roleLabels[r]!),
-                    selected: _role == r,
-                    onSelected: (_) => setState(() => _role = r),
+                    selected: _roleId.isEmpty && _role == r,
+                    onSelected: (_) => setState(() {
+                      _role = r;
+                      _roleId = '';
+                    }),
+                  ),
+                for (final r in widget.roles)
+                  ChoiceChip(
+                    avatar: const Icon(Icons.badge_rounded, size: 16),
+                    label: Text('${r['name']}'),
+                    selected: _roleId == '${r['id']}',
+                    onSelected: (_) => setState(() => _roleId = '${r['id']}'),
                   ),
               ],
             ),
             const SizedBox(height: 6),
             Text(
-              _role == 'custom'
+              _roleId.isNotEmpty
+                  ? 'صلاحياته من الدور المختار، وتتغير تلقائياً عند تعديل الدور من صفحة «الأدوار».'
+                  : _role == 'custom'
                   ? 'اختر الصلاحيات بدقة من القائمة:'
                   : 'صلاحيات هذا الدور محددة تلقائياً. اختر «مخصص» لتحديدها بنفسك.',
               style: const TextStyle(color: AdminColors.muted, fontSize: 12.5),
             ),
-            if (_role == 'custom')
+            if (_roleId.isEmpty && _role == 'custom')
               PermissionGroupsEditor(
                 labels: widget.permissions,
                 selected: _perms,
+                allowed: grantablePermissions(widget.session),
                 onChanged: () => setState(() {}),
               ),
+            if (_roleId.isNotEmpty || _role != 'owner') AccessLimitsFields(value: _limits, onChanged: () => setState(() {})),
             if (!_isNew && !_isSelf)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -256,11 +319,9 @@ class _AdminEditorState extends State<_AdminEditor> {
             ),
             if (!_isNew && !_isSelf) ...[
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _delete,
-                icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger),
-                label: const Text('حذف الحساب', style: TextStyle(color: AdminColors.danger)),
-              ),
+              ActionButton(label: 'إنهاء كل جلساته', icon: Icons.phonelink_erase_rounded, outlined: true, onPressed: _revoke),
+              const SizedBox(height: 8),
+              ActionButton(label: 'حذف الحساب', icon: Icons.delete_outline_rounded, outlined: true, danger: true, onPressed: _delete),
             ],
           ],
         ),
@@ -302,6 +363,7 @@ class _AuditPageState extends State<AuditPage> {
   int _total = 0;
   bool _hasMore = false;
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -312,7 +374,10 @@ class _AuditPageState extends State<AuditPage> {
   String _d(DateTime t) => '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
   Future<void> _load({bool reset = false}) async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     final qs = {
       'limit': '60',
       'offset': '${reset ? 0 : _items.length}',
@@ -334,7 +399,12 @@ class _AuditPageState extends State<AuditPage> {
         _hasMore = d['hasMore'] == true;
       });
     } catch (e) {
-      if (mounted) showMsg(context, adminError(e), error: true);
+      if (mounted) {
+        setState(() {
+          if (reset) _items.clear();
+          _error = adminError(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -429,6 +499,7 @@ class _AuditPageState extends State<AuditPage> {
             ),
             if (_range != null)
               IconButton(
+                tooltip: 'كل التواريخ',
                 onPressed: () {
                   _range = null;
                   _load(reset: true);
@@ -438,10 +509,13 @@ class _AuditPageState extends State<AuditPage> {
           ]),
           const SizedBox(height: 8),
           Text('$_total عملية', style: const TextStyle(color: AdminColors.muted, fontWeight: FontWeight.w700)),
-          if (_items.isEmpty && !_loading) const EmptyView('لا توجد عمليات مطابقة', icon: Icons.history_rounded),
+          if (_error != null)
+            ErrorView(_error!, onRetry: () => _load(reset: _items.isEmpty))
+          else if (_items.isEmpty && !_loading)
+            const EmptyView('لا توجد عمليات مطابقة', icon: Icons.history_rounded),
           ...rows,
           if (_loading) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
-          if (_hasMore && !_loading)
+          if (_hasMore && !_loading && _error == null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.expand_more_rounded), label: const Text('عرض المزيد')),
@@ -556,7 +630,7 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _avatar() async {
-    final url = await pickMedia(context, widget.session, kind: 'image', square: true, title: 'صورتك الشخصية');
+    final url = await uploadMyAvatar(context, widget.session);
     if (url == null || !mounted) return;
     await runAction(context, widget.session, () => widget.session.updateMyProfile(avatarUrl: url), success: 'تم تحديث الصورة');
     if (mounted) setState(() {});
@@ -725,7 +799,7 @@ class _PermissionGroupsEditorState extends State<PermissionGroupsEditor> {
     final rest = labels.keys.where((k) => !placed.contains(k) && ok(k)).toList();
     if (rest.isNotEmpty) groups['أخرى'] = rest;
     final all = groups.values.expand((x) => x).toList();
-    bool match(String k) => _q.isEmpty || (labels[k] ?? k).contains(_q) || k.contains(_q);
+    bool match(String k) => matchesArabic('${labels[k] ?? k} $k', _q);
     final c = Theme.of(context).colorScheme.primary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

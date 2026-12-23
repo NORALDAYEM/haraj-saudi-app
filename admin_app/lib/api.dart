@@ -8,7 +8,9 @@ class AdminApiException implements Exception {
   final String message;
   final int? status;
   final String? code;
-  const AdminApiException(this.message, {this.status, this.code});
+  /// رد السيرفر الكامل (مثل المفتاح المرفوض أو الحد المستهلك).
+  final Map<String, dynamic> data;
+  const AdminApiException(this.message, {this.status, this.code, this.data = const {}});
 
   bool get isSessionExpired => status == 401 && code != 'BAD_CREDENTIALS';
 
@@ -78,7 +80,7 @@ class AdminApi {
     final data = await _decode(text);
     if (status < 200 || status >= 300) {
       final code = data['code']?.toString();
-      throw AdminApiException(_message(status, code, data), status: status, code: code);
+      throw AdminApiException(_message(status, code, data), status: status, code: code, data: data);
     }
     return data;
   }
@@ -193,11 +195,21 @@ class AdminApi {
     'Title is required.': 'العنوان مطلوب.',
     'At least one #RRGGBB color.': 'اختر لوناً واحداً على الأقل.',
     'Invalid vehicle type.': 'نوع السيارة غير صحيح.',
+    'Invalid amount.': 'المبلغ غير صحيح أو أكبر من المستحق.',
+    'Invalid featuredDays.': 'مدة التمييز غير صحيحة.',
+    'Keep at least one vehicle type active.': 'أبقِ نوع سيارة واحداً على الأقل مفعّلاً.',
   };
 
   static String _detail(Map<String, dynamic> data) {
     final e = data['error']?.toString() ?? '';
-    return _en[e] ?? e;
+    // نص إنجليزي غير معروف لا يُعرض لصاحب التطبيق.
+    return _en[e] ?? _arabic(data) ?? 'راجع الحقول ثم أعد المحاولة.';
+  }
+
+  /// رسالة السيرفر إن كانت بالعربية.
+  static String? _arabic(Map<String, dynamic> data) {
+    final e = data['error']?.toString() ?? '';
+    return RegExp(r'[\u0600-\u06FF]').hasMatch(e) ? e : null;
   }
 
   static String _message(int status, String? code, Map<String, dynamic> data) {
@@ -211,6 +223,8 @@ class AdminApi {
               ? 'تم قفل الحساب مؤقتاً بسبب محاولات كثيرة.'
               : 'تم قفل الحساب مؤقتاً. حاول بعد ${(wait / 60).ceil()} دقيقة.';
         }
+      case 'ADMIN_ACCESS_EXPIRED':
+        return 'انتهت المدة المحددة لصلاحيتك. تواصل مع المالك لتمديدها.';
       case 'ADMIN_DISABLED':
         return 'هذا الحساب الإداري معطّل.';
       case 'ADMIN_NOT_CONFIGURED':
@@ -220,7 +234,21 @@ class AdminApi {
       case 'SETUP_DONE':
         return 'تم إنشاء حساب المالك مسبقاً. سجّل الدخول.';
       case 'FORBIDDEN':
-        return 'ليست لديك صلاحية لهذه العملية.';
+        return _arabic(data) ?? 'ليست لديك صلاحية لهذه العملية.';
+      case 'INVALID_CONTROL':
+        return _arabic(data) ?? 'قيمة غير صحيحة في الخيار (${data['key'] ?? ''}).';
+      case 'CONTROL_CONFLICT':
+        return 'عدّل مسؤول آخر الإعدادات قبلك. حُدّثت القيم وبقيت تغييراتك كما هي، راجعها ثم احفظ.';
+      case 'SCHEDULE_CONFLICT':
+        return _arabic(data) ?? 'لأحد هذه الخيارات تغيير مجدول آخر في الفترة نفسها. ألغه أو اختر وقتاً آخر.';
+      case 'PASSWORD_REQUIRED':
+        return _arabic(data) ?? 'أدخل كلمة المرور الحالية لإكمال العملية.';
+      case 'REAUTH_REQUIRED':
+        return 'هذه العملية تحتاج تأكيد كلمة مرورك.';
+      case 'ROLE_IN_USE':
+        return _arabic(data) ?? 'لا يمكن حذف دور يحمله مسؤولون أو مشرفون. انقلهم لدور آخر أولاً.';
+      case 'GRANT_LIMIT':
+        return _arabic(data) ?? 'تجاوزت حد العملات المسموح لك: الحد ${data['limit'] ?? '-'}، والمستخدم منه ${data['used'] ?? 0}.';
       case 'UNAUTHORIZED':
         return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
       case 'WEAK_PASSWORD':
@@ -228,9 +256,9 @@ class AdminApi {
       case 'LAST_OWNER':
         return 'يجب أن يبقى مالك واحد على الأقل.';
       case 'CONFLICT':
-        return 'العملية غير ممكنة: ${data['error'] ?? 'تعارض في البيانات'}';
+        return _arabic(data) ?? 'العملية غير ممكنة الآن. حدّث الصفحة ثم أعد المحاولة.';
       case 'NOT_FOUND':
-        return 'العنصر غير موجود.';
+        return _arabic(data) ?? 'العنصر غير موجود.';
       case 'RATE_LIMITED':
         return 'طلبات كثيرة، انتظر قليلاً.';
       case 'INVALID_CONFIG':
@@ -252,8 +280,8 @@ class AdminApi {
         return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
     }
     // رسالة السيرفر بالعربية تظهر كما هي.
-    final err = data['error']?.toString() ?? '';
-    if (RegExp(r'[\u0600-\u06FF]').hasMatch(err)) return err;
+    final err = _arabic(data);
+    if (err != null) return err;
     if (status == 401) return 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
     if (status == 403) return 'ليست لديك صلاحية لهذه العملية.';
     // Render المجاني ينام ثم يستيقظ خلال ثوانٍ.

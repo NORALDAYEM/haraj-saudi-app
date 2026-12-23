@@ -14,12 +14,15 @@ import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-final Map<String, dynamic> _fx =
-    jsonDecode(File('test/fixtures/admin_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
+Map<String, dynamic> _read(String name) => jsonDecode(File('test/fixtures/$name').readAsStringSync()) as Map<String, dynamic>;
+
+// ردود حقيقية مولّدة من السيرفر. اليدوي: ترتيب الشاشات (كتالوجه يُبنى من تطبيق المستخدم) ومراجعات الدفع (تنشأ من إشعار PayPal موقّع).
+final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('manual_fixtures.json')};
 
 Object? _fixtureFor(String path) {
   final p = path.split('?').first;
   if (_fx.containsKey(p)) return _fx[p];
+  if (p == '/api/admin/users/lookup') return _fx['/api/admin/users/lookup?q=055'];
   if (RegExp(r'^/api/admin/support/[^/]+$').hasMatch(p)) return _fx['/api/admin/support/:id'];
   if (RegExp(r'^/api/admin/users/[^/]+/profile$').hasMatch(p)) return _fx['/api/admin/users/:id/profile'];
   if (p.startsWith('/api/admin/geo/')) return _fx['/api/admin/geo/SA'];
@@ -85,7 +88,7 @@ void main() {
   final leaves = [for (final g in adminTree) ...g.leaves(session)];
 
   test('every page of the tree is reachable for the owner', () {
-    expect(leaves.length, greaterThan(40));
+    expect(leaves.length, greaterThan(48));
     expect(leaves.map((p) => p.last.id).toSet().length, leaves.length, reason: 'duplicate page ids');
   });
 
