@@ -21,7 +21,58 @@ class ThemePreset {
     required this.primaryLight,
     required this.primaryDark,
     required this.accent,
+    this.light = const {},
+    this.dark = const {},
+    this.buttonStyle,
+    this.buttonRadius,
+    this.cardRadius,
+    this.fontFamily,
   });
+
+  /// ألوان إضافية من مكتبة الثيمات في الإدارة؛ الغائب يُشتق تلقائياً.
+  final Map<String, Color> light;
+  final Map<String, Color> dark;
+  final String? buttonStyle;
+  final double? buttonRadius;
+  final double? cardRadius;
+  final String? fontFamily;
+
+  /// ثيم من `/api/config`. اللون الأساسي وحده يكفي، وتُشتق منه البقية.
+  static ThemePreset? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final light = _colors(raw['light']);
+    final id = '${raw['id'] ?? ''}';
+    final primary = light['primary'];
+    if (id.isEmpty || primary == null) return null;
+    Color shift(double by) {
+      final hsl = HSLColor.fromColor(primary);
+      return hsl.withLightness((hsl.lightness + by).clamp(0.0, 1.0)).toColor();
+    }
+
+    final style = raw['style'] is Map ? raw['style'] as Map : const {};
+    double? radius(Object? v) => v is num ? v.toDouble().clamp(0.0, 60.0) : null;
+    return ThemePreset(
+      id: id,
+      name: '${raw['name'] ?? id}',
+      tagline: '${raw['tagline'] ?? ''}',
+      primary: primary,
+      primaryLight: light['primaryLight'] ?? shift(0.14),
+      primaryDark: light['primaryDark'] ?? shift(-0.08),
+      accent: light['accent'] ?? shift(0.22),
+      light: light,
+      dark: _colors(raw['dark']),
+      buttonStyle: const ['filled', 'soft', 'outlined'].contains(style['buttonStyle']) ? style['buttonStyle'] as String : null,
+      buttonRadius: radius(style['buttonRadius']),
+      cardRadius: radius(style['cardRadius']),
+      fontFamily: TypographySpec.fonts.contains(style['fontFamily']) ? style['fontFamily'] as String : null,
+    );
+  }
+
+  static Map<String, Color> _colors(Object? raw) => {
+        if (raw is Map)
+          for (final e in raw.entries)
+            if (TypographySpec._hex(e.value) != null) '${e.key}': TypographySpec._hex(e.value)!,
+      };
 
   static const ThemePreset emerald = ThemePreset(
     id: 'emerald',
@@ -73,13 +124,46 @@ class ThemePreset {
     accent: Color(0xFF14B8A6),
   );
 
-  static const List<ThemePreset> all = [emerald, royal, desert, burgundy, slate];
+  /// ما يعرضه التطبيق قبل وصول مكتبة الإدارة أو مع خادم أقدم.
+  static const List<ThemePreset> builtIn = [emerald, royal, desert, burgundy, slate];
+
+  static List<ThemePreset> get all => ThemeLibrary.items;
 
   static ThemePreset byId(String? id) {
     for (final p in all) {
       if (p.id == id) return p;
     }
+    for (final p in all) {
+      if (p.id == ThemeLibrary.defaultId) return p;
+    }
     return emerald;
+  }
+}
+
+/// ثيم موسمي سارٍ الآن. [force]: يظهر حتى لمن اختار ثيماً آخر.
+class ThemeSeason {
+  final String id;
+  final bool force;
+  final DateTime until;
+  const ThemeSeason(this.id, this.force, this.until);
+}
+
+/// مكتبة الثيمات كما نشرتها الإدارة.
+abstract final class ThemeLibrary {
+  static List<ThemePreset> items = ThemePreset.builtIn;
+  static String defaultId = ThemePreset.emerald.id;
+  static ThemeSeason? _season;
+
+  static ThemeSeason? get season => _season != null && _season!.until.isAfter(DateTime.now()) ? _season : null;
+
+  static void apply(Object? raw) {
+    final data = raw is Map ? raw : const {};
+    final list = data['items'] is List ? (data['items'] as List).map(ThemePreset.fromJson).whereType<ThemePreset>().toList() : <ThemePreset>[];
+    items = list.isEmpty ? ThemePreset.builtIn : list;
+    defaultId = list.isEmpty ? ThemePreset.emerald.id : '${data['defaultId'] ?? ThemePreset.emerald.id}';
+    final s = data['season'];
+    final until = s is Map ? DateTime.tryParse('${s['to']}') : null;
+    _season = s is Map && until != null && items.any((t) => t.id == s['id']) ? ThemeSeason('${s['id']}', s['force'] == true, until) : null;
   }
 }
 
@@ -144,6 +228,24 @@ class HarajPalette extends ThemeExtension<HarajPalette> {
   );
 
   factory HarajPalette.from(ThemePreset preset, Brightness brightness) {
+    final c = brightness == Brightness.dark ? preset.dark : preset.light;
+    final base = HarajPalette._base(preset, brightness);
+    return base.copyWith(
+      primary: c['primary'],
+      primaryLight: c['primaryLight'],
+      primaryDark: c['primaryDark'],
+      accent: c['accent'],
+      gold: c['gold'],
+      surface: c['surface'],
+      card: c['card'],
+      inputFill: c['inputFill'],
+      ink: c['ink'],
+      muted: c['muted'],
+      border: c['border'],
+    );
+  }
+
+  factory HarajPalette._base(ThemePreset preset, Brightness brightness) {
     if (brightness == Brightness.dark) {
       return HarajPalette(
         // في الوضع الداكن نرفع درجة اللون الأساسي ليبقى مقروءاً.
@@ -307,6 +409,23 @@ class TypographySpec {
     this.boxMotion = 'press',
     this.navHideOnScroll = false,
   });
+
+  /// خط الثيم المختار بدل خط التطبيق.
+  TypographySpec withFamily(String f) => TypographySpec(
+        family: f,
+        headingFamily: f,
+        weightDelta: weightDelta,
+        roles: roles,
+        density: density,
+        buttonHeight: buttonHeight,
+        inputPadding: inputPadding,
+        listTilePadding: listTilePadding,
+        cardMargin: cardMargin,
+        dialogRadius: dialogRadius,
+        sheetRadius: sheetRadius,
+        boxMotion: boxMotion,
+        navHideOnScroll: navHideOnScroll,
+      );
 
   double size(String role) => roles[role]?.size ?? defaults[role] ?? 14;
   /// نسبة تكبير نوع النص عن حجمه الافتراضي.

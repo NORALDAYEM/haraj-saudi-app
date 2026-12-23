@@ -22,6 +22,7 @@ import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
+import 'core/push.dart';
 import 'core/remote_control.dart';
 import 'features/badges_ui.dart';
 import 'features/jobs_page.dart' show JobsPage;
@@ -83,13 +84,20 @@ Future<void> main() async {
   await state.attachStore(store);
   // إذن الإشعارات يُطلب من شاشة الأذونات المخصصة (أو بالطريقة الافتراضية إن لم تُضبط).
   await LocalNotify.instance.init(requestPermission: false);
-  LocalNotify.instance.onTap = (_) {
-    final nav = appNavigatorKey.currentState;
-    if (nav != null && state.isLoggedIn) {
-      nav.push(MaterialPageRoute(builder: (_) => NotificationsPage(state)));
-    }
-  };
+  void openPayload(String? payload) {
+    final cut = payload?.indexOf('|') ?? -1;
+    openFromNotification(state, cut < 0 ? '' : payload!.substring(0, cut), cut < 0 ? '' : payload!.substring(cut + 1));
+  }
+
+  LocalNotify.instance.onTap = openPayload;
   runApp(HarajSaudiApp(state: state));
+  unawaited(PushService.instance.start(
+    onOpen: (kind, ref) => openFromNotification(state, kind, ref),
+    onReceived: () => unawaited(state.fetchNotifications()),
+    onTokenChanged: () => unawaited(state.syncPush()),
+  ));
+  final launched = await LocalNotify.instance.launchPayload();
+  if (launched != null) openPayload(launched);
 }
 
 class _FriendlyErrorBox extends StatelessWidget {
@@ -473,20 +481,29 @@ class HarajState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.light;
   String themePresetId = ThemePreset.emerald.id;
 
-  ThemePreset get themePreset => ThemePreset.byId(themePresetId);
+  /// الثيم المطبّق الآن: الموسمي إن كان سارياً (ويتقدم على اختيار المستخدم إن ألزمته الإدارة)، وإلا المختار.
+  ThemePreset get themePreset {
+    final season = ThemeLibrary.season;
+    if (season != null && (season.force || !allowUserThemeChange || !themeChosenByUser)) return ThemePreset.byId(season.id);
+    return ThemePreset.byId(themePresetId);
+  }
 
-  ThemeData buildTheme(ThemePreset preset, Brightness b) => AppTheme.build(
-        preset,
-        b,
-        primary: brandPrimary,
-        accent: brandAccent,
-        buttonStyle: buttonStyle,
-        buttonRadius: buttonRadius,
-        cardRadius: cardRadius,
-        colorOverrides: colorOverrides,
-        surfaces: surfaces,
-        typo: typography,
-      );
+  /// ألوان الاستوديو تخص الثيم الافتراضي؛ بقية الثيمات تظهر بألوانها هي وإلا بدا اختيارها بلا أثر.
+  ThemeData buildTheme(ThemePreset preset, Brightness b) {
+    final studio = preset.id == ThemeLibrary.defaultId;
+    return AppTheme.build(
+      preset,
+      b,
+      primary: studio ? brandPrimary : null,
+      accent: studio ? brandAccent : null,
+      buttonStyle: preset.buttonStyle ?? buttonStyle,
+      buttonRadius: preset.buttonRadius ?? buttonRadius,
+      cardRadius: preset.cardRadius ?? cardRadius,
+      colorOverrides: studio ? colorOverrides : const {},
+      surfaces: surfaces,
+      typo: preset.fontFamily == null ? typography : typography.withFamily(preset.fontFamily!),
+    );
+  }
 
   /// الخطوط وأحجام المربعات وحركتها من «الخطوط والنصوص» في الإدارة.
   TypographySpec typography = const TypographySpec();
@@ -500,10 +517,29 @@ class HarajState extends ChangeNotifier {
 
   void setThemePreset(String id) {
     final preset = ThemePreset.byId(id);
-    if (themePresetId == preset.id) return;
+    if (themePresetId == preset.id && themeChosenByUser) return;
     themePresetId = preset.id;
     themeChosenByUser = true;
     notifyListeners();
+  }
+
+  /// العودة لثيم الإدارة: يتبع ما تختاره الإدارة لاحقاً، ومنه الثيمات الموسمية.
+  void followAppTheme() {
+    themeChosenByUser = false;
+    _applyDefaultTheme(lastRemoteConfig['appearance']);
+    notifyListeners();
+  }
+
+  void _applyDefaultTheme(Object? look) {
+    if (look is! Map) return;
+    final preset = look['defaultPreset']?.toString();
+    if (preset != null) themePresetId = ThemePreset.byId(preset).id;
+    themeMode = switch (look['defaultMode']) {
+      'dark' => ThemeMode.dark,
+      'light' => ThemeMode.light,
+      'system' => ThemeMode.system,
+      _ => themeMode,
+    };
   }
 
   // ─────────────────── الاتصال بالسيرفر ───────────────────
@@ -1525,7 +1561,7 @@ class HarajState extends ChangeNotifier {
 
   /// ما يُحفظ على الجهاز من `/api/config` ليعمل التطبيق بآخر إعدادات الإدارة دون اتصال.
   static const _cachedConfigKeys = [
-    'appConfig', 'appearance', 'content', 'control', 'messages', 'ambience', 'appPermissions', //
+    'appConfig', 'appearance', 'content', 'control', 'messages', 'ambience', 'appPermissions', 'themes', 'push', //
   ];
 
   /// يحوّل باقات السيرفر ({"50": {coins, amount, currency}}) إلى باقات التطبيق.
@@ -1764,6 +1800,8 @@ class HarajState extends ChangeNotifier {
     if (data.containsKey('messages')) AppMessages.apply(data['messages']);
     // خادم أقدم بلا هذا الحقل، أو تحكم أُعيد للافتراضي: نعود لقيم التطبيق.
     if (!preview) RemoteControl.current = control = RemoteControl.fromJson(data['control']);
+    if (!preview && PushService.instance.applyConfig(data['push'])) unawaited(syncPush());
+    if (!preview) ThemeLibrary.apply(data['themes']);
     if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
     if (data['appPermissions'] is Map) appPermissionsCfg = Map<String, dynamic>.from(data['appPermissions'] as Map);
     final cfg = data['appConfig'];
@@ -1916,14 +1954,7 @@ class HarajState extends ChangeNotifier {
       }
       _loginImageOverride = _httpsOrEmpty(look['loginImageUrl']);
       if (!allowUserThemeChange || !themeChosenByUser) {
-        final preset = look['defaultPreset']?.toString();
-        if (preset != null) themePresetId = ThemePreset.byId(preset).id;
-        themeMode = switch (look['defaultMode']) {
-          'dark' => ThemeMode.dark,
-          'light' => ThemeMode.light,
-          'system' => ThemeMode.system,
-          _ => themeMode,
-        };
+        _applyDefaultTheme(look);
       }
     }
 
@@ -2136,6 +2167,7 @@ class HarajState extends ChangeNotifier {
       await refreshWallet();
       await Future.wait([fetchKyc(), fetchNotifications(), fetchChats(), fetchMyProfile(), _fetchAuthStatus(), fetchMyBadges()]);
       unawaited(reportDevice());
+      unawaited(syncPush());
       unawaited(resumeLiveTrackingIfEnabled());
       lastSyncAt = DateTime.now();
       notifyListeners();
@@ -2625,18 +2657,28 @@ class HarajState extends ChangeNotifier {
     if (fresh.isEmpty) return;
     _lastPushedAt = newest;
     notifyListeners();
+    // إشعارات Firebase وصلت لشاشة الجوال من الخادم مباشرة.
+    final push = PushService.instance;
+    if (push.active) return;
+    fresh.removeWhere((n) => push.prefs.muted.contains(n.category) || (n.kind == 'chat' && n.ref != null && n.ref == push.openThreadId));
     for (final n in fresh.length > 3 ? fresh.sublist(fresh.length - 3) : fresh) {
       await LocalNotify.instance.show(
         id: n.id.hashCode & 0x7fffffff,
         title: n.title,
         body: n.body,
         imageUrl: n.imageUrl,
-        largeIconUrl: logoUrl.isNotEmpty ? logoUrl : notificationIconUrl,
+        largeIconUrl: n.iconUrl.isNotEmpty ? n.iconUrl : (logoUrl.isNotEmpty ? logoUrl : notificationIconUrl),
         payload: '${n.kind}|${n.ref ?? ''}',
         sound: notifySound,
         color: brandPrimary ?? const Color(0xFF059669),
+        category: push.category(n.category),
       );
     }
+  }
+
+  /// يسجل الجوال لاستقبال إشعارات هذا الحساب والتطبيق مغلق.
+  Future<void> syncPush() async {
+    if (canSyncWithServer) await PushService.instance.sync(api, verifiedUserId ?? '');
   }
 
   void markNotificationsSeen() {
@@ -3036,7 +3078,8 @@ class HarajState extends ChangeNotifier {
       (m) => m.name == mode,
       orElse: () => themeMode,
     );
-    themePresetId = ThemePreset.byId(store.getString(_Keys.themePreset)).id;
+    // المعرّف كما حُفظ: ثيمات الإدارة تُحمّل بعده من آخر إعدادات محفوظة.
+    themePresetId = store.getString(_Keys.themePreset) ?? themePresetId;
     themeChosenByUser = store.getBool(_Keys.themeChosen) ?? false;
     // الرابط المحفوظ يُستخدم فقط إذا لم يُثبّت رابط في نسخة البناء.
     final url = hasBuiltInBackend ? '' : (store.getString(_Keys.backendUrl) ?? '');
@@ -3499,6 +3542,7 @@ class HarajState extends ChangeNotifier {
   }
 
   void logout() {
+    if (canSyncWithServer) unawaited(PushService.instance.detach(api));
     moderator = null;
     modPermissions = const {};
     partnerInfo = null;
@@ -3790,6 +3834,22 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       },
     );
   }
+}
+
+/// يفتح ما يخص الإشعار مباشرة عند الضغط عليه من شاشة الجوال (المحادثة أو المزاد أو الطلب).
+void openFromNotification(HarajState st, String kind, String ref) {
+  // التطبيق قد يكون في بداية تشغيله: ننتظر أول رسم.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final nav = appNavigatorKey.currentState;
+    if (nav == null || !st.isLoggedIn || st.isGuest || st.mustSetPassword) return;
+    final open = notificationTarget(nav.context, st, kind, ref);
+    if (open != null) {
+      unawaited(open());
+    } else {
+      nav.push(stateRoute(st, () => NotificationsPage(st)));
+    }
+  });
+  WidgetsBinding.instance.scheduleFrame();
 }
 
 /// فتح شاشة من زر في إشعار منبثق (المعرّفات نفسها في `SCREENS` على الخادم).

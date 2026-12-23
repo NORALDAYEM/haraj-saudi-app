@@ -22,12 +22,14 @@ import 'pages/payment_reviews.dart';
 import 'pages/payments.dart';
 import 'pages/popups.dart';
 import 'pages/prices.dart';
+import 'pages/push_settings.dart';
 import 'pages/requests.dart';
 import 'pages/rides.dart';
 import 'pages/roles.dart';
 import 'pages/settings.dart';
 import 'pages/storage.dart';
 import 'pages/studio.dart';
+import 'pages/themes.dart';
 import 'pages/users.dart';
 import 'pages/versions.dart';
 import 'session.dart';
@@ -76,7 +78,8 @@ final List<AdminNode> adminTree = [
   ]),
   const AdminNode('notify', 'التواصل', Icons.notifications_active_rounded, color: Color(0xFFEC4899), hint: 'الإشعارات والرسائل', children: [
     AdminNode('popups', 'الإشعارات المنبثقة', Icons.campaign_rounded, permission: 'popups.manage', page: _popups),
-    AdminNode('push', 'إشعارات الجوال', Icons.notification_add_rounded, permission: 'notifications.send', page: _push),
+    AdminNode('push', 'إرسال إشعار', Icons.notification_add_rounded, permission: 'notifications.send', page: _push),
+    AdminNode('pushSettings', 'تنبيهات شاشة الجوال', Icons.phonelink_ring_rounded, hint: 'صوت الإشعار Firebase والتطبيق مغلق', permission: 'push.manage', page: _pushSettings),
     AdminNode('messages', 'رسائل التطبيق القصيرة', Icons.chat_bubble_outline_rounded, permission: 'messages.edit', page: _messages),
   ]),
   const AdminNode('control', 'التحكم بالتطبيق', Icons.tune_rounded, color: Color(0xFFF97316), children: [
@@ -96,6 +99,7 @@ final List<AdminNode> adminTree = [
   ]),
   const AdminNode('design', 'المظهر والمحتوى', Icons.palette_rounded, color: Color(0xFFA855F7), hint: 'المحتوى والتصميم الألوان الثيم', children: [
     AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, permission: 'appearance.edit', page: _studio),
+    AdminNode('themes', 'مكتبة الثيمات', Icons.color_lens_rounded, hint: 'الألوان ثيم موسمي اليوم الوطني رمضان', permission: 'themes.manage', page: _themes),
     AdminNode('branding', 'هوية التطبيق (الاسم والأيقونة)', Icons.app_shortcut_rounded, permission: 'branding.manage', page: _branding),
     AdminNode('content', 'البنرات وبيانات التواصل', Icons.view_carousel_rounded, hint: 'المحتوى والأقسام رقم الدعم واتساب الشروط', permission: 'content.edit', page: _content),
     AdminNode('textsGroup', 'النصوص', Icons.text_fields_rounded, children: [
@@ -163,6 +167,8 @@ Widget _payments(AdminSession s) => PaymentsPage(session: s);
 Widget _cosmetics(AdminSession s) => CosmeticsPage(session: s);
 Widget _ids(AdminSession s) => IdsAdminPage(session: s);
 Widget _popups(AdminSession s) => PopupsPage(session: s);
+Widget _pushSettings(AdminSession s) => PushSettingsPage(session: s);
+Widget _themes(AdminSession s) => ThemesPage(session: s);
 Widget _push(AdminSession s) => NotificationsPage(session: s);
 Widget _messages(AdminSession s) => PopupMessagesPage(session: s);
 Widget _features(AdminSession s) => FeaturesPage(session: s);

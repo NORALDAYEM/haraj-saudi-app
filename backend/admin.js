@@ -78,6 +78,8 @@ const PERMISSIONS = {
   'ids.grant': 'منح وسحب الأرقام المميزة (حساس)',
   'badges.grant': 'منح وسحب الشارات للمستخدمين',
   'notifications.broadcast': 'إرسال إشعار لكل المستخدمين (حساس)',
+  'push.manage': 'تنبيهات شاشة الجوال: صوت كل نوع ولونه وصورته وتجربته',
+  'themes.manage': 'مكتبة الثيمات: إنشاؤها وتعديلها وجدولتها واختيار الافتراضي',
   'cvs.view': 'عرض السير الذاتية وملفاتها',
   'users.sessions': 'إنهاء جلسات المستخدمين',
   // الإصدار 5: صلاحيات «عرض فقط»، وفصل الحذف والعمليات المؤثرة عن الإدارة اليومية.
@@ -112,9 +114,9 @@ const PERMISSION_GROUPS = {
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.view', 'support.chat', 'reports.view', 'reports.manage', 'chats.monitor'],
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
-  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'popups.manage', 'messages.edit'],
+  'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'popups.manage', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'versions.build'],
-  'المحتوى والتصميم': ['appearance.edit', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المحتوى والتصميم': ['appearance.edit', 'themes.manage', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
 };
@@ -277,6 +279,7 @@ const {
   newHandoverCode,
 } = require('./ride_pricing');
 const appearanceSchema = require('./appearance_schema');
+const { createPush } = require('./push');
 const { DEFS, validate } = require('./control_schema');
 const VEHICLES = RIDE_VEHICLES;
 const SCHEDULES = ['now', 'today', 'tomorrow'];
@@ -722,6 +725,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   const startedAt = Date.now();
   const loginFailures = new Map();
+  const push = createPush({ store, saveStore, keys, events });
 
   function audit(req, action, details) {
     store.auditLog.push({
@@ -734,10 +738,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
   }
 
-  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '' }) {
+  function notify({ title, body, audience, kind = 'admin', ref = null, by = 'system', imageUrl = '', iconUrl = '', category = '' }) {
     // بلا مستلم محدد لا يُرسل شيء: الإرسال للجميع يُطلب صراحة بقيمة all.
     if (typeof audience !== 'string' || !audience) return;
-    store.notifications.push({
+    const link = (v) => (/^https:\/\//.test(String(v || '')) ? String(v).slice(0, 300) : '');
+    const n = {
       id: 'n' + crypto.randomBytes(8).toString('hex'),
       title: str(title, 120),
       body: str(body, 500),
@@ -745,9 +750,13 @@ function registerAdminAndRequestRoutes(app, deps) {
       kind,
       ref,
       by,
-      imageUrl: /^https:\/\//.test(String(imageUrl || '')) ? String(imageUrl).slice(0, 300) : '',
+      imageUrl: link(imageUrl),
+      iconUrl: link(iconUrl),
       createdAt: new Date().toISOString(),
-    });
+    };
+    n.category = push.categoryOf({ ...n, category });
+    store.notifications.push(n);
+    push.send(n);
     if (store.notifications.length > 5000) store.notifications.splice(0, store.notifications.length - 5000);
   }
 
@@ -941,6 +950,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   function endSessions(user) {
     user.sessionVersion = (Number(user.sessionVersion) || 0) + 1;
     user.keptSessions = [];
+    push.dropUser(user.userId);
   }
 
   /** حظر أو فك حظر مستخدم بكل فحوصه. يعيد سبب الرفض أو null. */
@@ -2610,7 +2620,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView };
+  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, actorCan, setBanned, endSessions, forbidden, phoneMatches, adminRequestView, push };
 }
 
 module.exports = {

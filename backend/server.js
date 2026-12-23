@@ -37,6 +37,8 @@ const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
 const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
 const { createControl } = require('./control');
+const { registerThemeRoutes } = require('./themes');
+const appearanceSchema = require('./appearance_schema');
 const { DEFS, ORDERED, validate } = require('./control_schema');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -284,6 +286,9 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   control,
 });
 control.register(app, adminApi);
+adminApi.push.register(app, { requireAppKey, requireUser: adminApi.requireUser, requirePerm: adminApi.requirePerm, audit: adminApi.audit });
+const themes = registerThemeRoutes(app, { store, saveStore, adminApi, events });
+appearanceSchema.setPresets(themes.options);
 const marketplace = registerMarketplaceRoutes(app, {
   store,
   saveStore,
@@ -577,6 +582,8 @@ app.get('/api/config', requireAppKey, (req, res) => {
     pricingRules: store.pricingRules,
     appConfig: store.appConfig,
     appearance: store.appearance,
+    themes: themes.publicConfig(),
+    push: adminApi.push.publicConfig(),
     content: store.content,
     messages: publicMessages(store),
     ...adminV3.publicConfig(),
@@ -2009,4 +2016,5 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+module.exports = {
+  marketplace, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

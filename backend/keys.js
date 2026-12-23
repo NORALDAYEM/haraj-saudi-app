@@ -1,11 +1,13 @@
 'use strict';
 // مفاتيح التطبيق: متغيرات البيئة أولاً، وإلا المحفوظة من تطبيق الإدارة (مشفرة AES-256-GCM).
 const crypto = require('crypto');
+const { checkServiceAccount, checkAndroidConfig } = require('./push');
 
 const KEY_GROUPS = [
   { id: 'wallet', label: 'المحفظة والدفع (PayPal)', icon: 'wallet' },
   { id: 'sms', label: 'رسائل التحقق SMS', icon: 'sms' },
   { id: 'storage', label: 'التخزين السحابي للصور والفيديو (iDrive e2)', icon: 'cloud' },
+  { id: 'push', label: 'إشعارات الجوال (Firebase)', icon: 'notifications' },
   { id: 'maps', label: 'الخرائط: TomTom أو Google (القمر الصناعي والبحث)', icon: 'map' },
   { id: 'build', label: 'البناء والنشر (GitHub)', icon: 'build' },
   { id: 'server', label: 'السيرفر وقاعدة البيانات', icon: 'server' },
@@ -32,10 +34,13 @@ const KEY_DEFS = [
   { id: 'e2.accessKeyId', group: 'storage', env: 'E2_ACCESS_KEY_ID', label: 'Access Key ID', help: 'من iDrive e2 ← Access Keys ← Create Access Key (صلاحية قراءة وكتابة على الـ Bucket).', pattern: /^[A-Za-z0-9]{10,128}$/ },
   { id: 'e2.secretAccessKey', group: 'storage', env: 'E2_SECRET_ACCESS_KEY', label: 'Secret Access Key', secret: true, help: 'يظهر مرة واحدة عند إنشاء المفتاح في iDrive e2. لا تشاركه مع أحد.', pattern: /^\S{20,128}$/ },
 
+  { id: 'firebase.serviceAccount', group: 'push', env: 'FIREBASE_SERVICE_ACCOUNT', label: 'ملف حساب الخدمة (JSON)', secret: true, file: 'json', check: checkServiceAccount, help: 'من console.firebase.google.com ← إعدادات المشروع ← حسابات الخدمة ← إنشاء مفتاح خاص جديد. لا تشاركه مع أحد.' },
+  { id: 'firebase.androidConfig', group: 'push', env: 'FIREBASE_ANDROID_CONFIG', label: 'ملف google-services.json', secret: true, file: 'json', check: checkAndroidConfig, help: 'من Firebase ← إضافة تطبيق أندرويد باسم الحزمة sa.haraj.haraj_saudi_app ← تنزيل الملف. يُدمج في التطبيق عند البناء التالي.' },
+
   { id: 'tomtom.apiKey', group: 'maps', env: 'TOMTOM_API_KEY', label: 'مفتاح TomTom (بديل Google للأفراد)', secret: true, help: 'من developer.tomtom.com ← سجّل بالبريد (بدون بطاقة ولا سجل تجاري) ← Dashboard ← Keys. يعطي خرائط وقمراً صناعياً وبحثاً عن الأماكن، مع حصة يومية مجانية.', pattern: /^[A-Za-z0-9]{20,64}$/ },
   { id: 'google.mapsKey', group: 'maps', env: 'GOOGLE_MAPS_API_KEY', label: 'مفتاح Google Maps (API Key)', secret: true, help: 'من console.cloud.google.com ← APIs & Services ← Credentials ← Create API key. فعّل في المشروع: Map Tiles API و Places API (New) و Geocoding API، واربط المشروع بحساب فوترة. يبدأ عادة بـ AIza.', pattern: /^AIza[0-9A-Za-z_-]{30,45}$/ },
 
-  { id: 'github.token', group: 'build', env: 'GITHUB_TOKEN', label: 'مفتاح GitHub (Fine-grained token)', secret: true, help: 'من github.com ← Settings ← Developer settings ← Fine-grained tokens ← Generate. اختر مستودع التطبيق فقط وامنحه صلاحية Actions: Read and write. يُستخدم لزر «بناء إصدار جديد» في الإصدارات.', pattern: /^(github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,255}$/ },
+  { id: 'github.token', group: 'build', env: 'GITHUB_TOKEN', label: 'مفتاح GitHub (Fine-grained token)', secret: true, help: 'من github.com ← Settings ← Developer settings ← Fine-grained tokens ← Generate. اختر مستودع التطبيق فقط وامنحه صلاحيتي Actions وSecrets: Read and write. يُستخدم لزر «بناء إصدار جديد» ولحفظ مفتاح توقيع التطبيق.', pattern: /^(github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,255}$/ },
   { id: 'github.repo', group: 'build', env: 'GITHUB_RELEASES_REPO', label: 'مستودع التطبيق', help: 'بالصيغة owner/repo، مثل NORALDAYEM/haraj-saudi-app.', pattern: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ },
   { id: 'server.publicBaseUrl', group: 'server', env: 'PUBLIC_BASE_URL', label: 'رابط السيرفر العام', help: 'رابط السيرفر على Render مثل https://haraj-saudi-backend.onrender.com. يُستخدم في روابط الدفع والصور.', pattern: /^https:\/\/[a-z0-9.-]+(:\d+)?$/i },
   { id: 'server.sessionSecret', group: 'server', env: 'SESSION_SECRET', label: 'مفتاح تشفير الجلسات', secret: true, readOnly: true, help: 'يولده Render تلقائياً ويشفر كل الجلسات والمفاتيح. لا يُعدّل من هنا حتى لا تنقطع كل الحسابات.' },
@@ -107,6 +112,8 @@ function createKeyStore(store, secret) {
     }
     if (def.options && !def.options.includes(v)) return { error: `${def.label}: invalid value.` };
     if (def.pattern && !def.pattern.test(v)) return { error: `${def.label}: invalid format.` };
+    const problem = def.check ? def.check(v) : null;
+    if (problem) return { error: `${def.label}: ${problem}` };
     bag()[id] = encrypt(v);
     return { ok: true };
   }
@@ -125,11 +132,12 @@ function createKeyStore(store, secret) {
           help: d.help,
           secret: Boolean(d.secret),
           options: d.options || null,
+          file: d.file || '',
           configured: Boolean(value),
           source: src,
           editable: !d.readOnly && src !== 'env',
           value: d.secret ? '' : value,
-          hint: d.secret ? hint(value) : '',
+          hint: d.file ? (value ? 'ملف محفوظ' : '') : d.secret ? hint(value) : '',
         };
       }),
     }));

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/local_notify.dart';
+import '../../core/push.dart';
 import '../../main.dart';
 import '../shared/uia_widgets.dart';
 
@@ -561,7 +562,8 @@ class PopupCenter {
   Future<void> _present(BuildContext context, HarajState st, Map<String, dynamic> p) async {
     final style = _map(p['style']);
     final snd = _map(p['sound']);
-    final tray = _map(p['delivery'])['tray'] == true;
+    // مع إشعارات الجوال يصل الشريط من الخادم وقت النشر، فلا يكرره التطبيق.
+    final tray = _map(p['delivery'])['tray'] == true && !PushService.instance.active;
     // مع إشعار الشريط تُعزف النغمة من الإشعار نفسه، فلا نكررها داخل التطبيق.
     if (!tray) {
       unawaited(_playSound(snd));

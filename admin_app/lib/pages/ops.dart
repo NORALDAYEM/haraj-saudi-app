@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'signing_card.dart';
 
 // ─────────────────────────── صفحة المفاتيح (المالك فقط) ───────────────────────────
 
@@ -82,12 +84,31 @@ class _KeysPageState extends State<KeysPage> {
     }
   }
 
+  /// ملف JSON من Firebase: يُرسل للخادم فور اختياره، ولا يُحفظ على الجوال.
+  Future<void> _pickFile(Map<String, dynamic> k) async {
+    final String text;
+    try {
+      final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['json'], withData: true);
+      final bytes = r == null || r.files.isEmpty ? null : r.files.first.bytes;
+      if (bytes == null) return;
+      text = utf8.decode(bytes);
+    } catch (_) {
+      if (mounted) showMsg(context, 'تعذرت قراءة الملف', error: true);
+      return;
+    }
+    if (!mounted) return;
+    final ok = await runAction(context, widget.session, () => widget.session.api.put('/api/admin/keys', {'values': {k['id']: text}}),
+        success: 'تم فحص الملف وحفظه مشفراً');
+    if (ok) _key.currentState?.reload();
+  }
+
   static const _groupIcons = {
     'wallet': Icons.account_balance_wallet_rounded,
     'sms': Icons.sms_rounded,
     'server': Icons.dns_rounded,
     'storage': Icons.cloud_rounded,
     'maps': Icons.map_rounded,
+    'push': Icons.phonelink_ring_rounded,
     'build': Icons.rocket_launch_rounded,
   };
 
@@ -148,6 +169,10 @@ class _KeysPageState extends State<KeysPage> {
                               Expanded(child: Text(g['label'].toString(), style: const TextStyle(fontWeight: FontWeight.w800))),
                             ]),
                             for (final k in asMapList(g['keys'])) _keyField(k),
+                            if (g['id'] == 'build') ...[
+                              const Divider(height: 32),
+                              SigningCard(session: widget.session),
+                            ],
                             if (g['id'] == 'storage') ...[
                               const SizedBox(height: 12),
                               OutlinedButton.icon(
@@ -206,6 +231,13 @@ class _KeysPageState extends State<KeysPage> {
         segments: [for (final o in opts) ButtonSegment(value: o, label: Text(o))],
         selected: {current},
         onSelectionChanged: editable ? (v) => setState(() => _options[id] = v.first) : null,
+      );
+    } else if (k['file'] == 'json') {
+      input = ActionButton(
+        label: configured ? 'استبدال الملف' : 'اختيار الملف من الجوال',
+        icon: Icons.upload_file_rounded,
+        outlined: true,
+        onPressed: editable ? () => _pickFile(k) : null,
       );
     } else {
       final secret = k['secret'] == true;

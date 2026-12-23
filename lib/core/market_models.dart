@@ -223,6 +223,10 @@ class AppNotification {
   final String? ref;
   final DateTime at;
   final String imageUrl;
+  /// صورة صاحب الحدث (مرسل الرسالة أو طلب الصداقة).
+  final String iconUrl;
+  /// نوع التنبيه الذي يحدد صوته ولونه في الإدارة.
+  final String category;
 
   const AppNotification({
     required this.id,
@@ -232,6 +236,8 @@ class AppNotification {
     required this.at,
     this.ref,
     this.imageUrl = '',
+    this.iconUrl = '',
+    this.category = '',
   });
 
   static AppNotification? fromJson(Object? raw) {
@@ -246,6 +252,8 @@ class AppNotification {
       ref: raw['ref']?.toString(),
       at: _date(raw['createdAt']) ?? DateTime.now(),
       imageUrl: raw['imageUrl']?.toString() ?? '',
+      iconUrl: raw['iconUrl']?.toString() ?? '',
+      category: raw['category']?.toString() ?? '',
     );
   }
 }

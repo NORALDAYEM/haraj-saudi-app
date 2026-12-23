@@ -6,6 +6,7 @@ import 'chats_page.dart';
 import 'jobs/cv_pages.dart' show CvLibraryPage;
 import 'jobs_page.dart' show JobDetailPage;
 import 'kyc_page.dart';
+import 'notification_settings_page.dart';
 import 'requests_pages.dart' show PurchaseRequestsPage, ShippingRequestsPage;
 import 'shared/uib_widgets.dart';
 import 'support_page.dart';
@@ -88,47 +89,6 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
         _ => Icons.campaign_rounded,
       };
 
-  /// وجهة الإشعار حسب نوعه في الخادم، أو null لإشعار عام بلا شاشة.
-  VoidCallback? _target(AppNotification n) {
-    final st = widget.st;
-    final id = n.ref ?? '';
-    VoidCallback go(Widget Function() page) => () => Navigator.push(context, stateRoute(st, page));
-    switch (n.kind) {
-      case 'chat':
-        return go(() => ChatsPage(st));
-      case 'kyc':
-        return go(() => KycPage(st));
-      case 'support':
-        return go(() => SupportChatPage(st));
-      case 'wallet':
-        return () => openAppScreen(st, 'coins');
-      case 'badge' || 'profile':
-        return () => openAppScreen(st, 'profile');
-      case 'jobs':
-        return go(() => CvLibraryPage(st));
-      case 'partner':
-        return go(() => BusinessModePage(st));
-      // «job» يستعمله الخادم للوظائف (معرّفها يبدأ بـ J) ولطلبات السائق.
-      case 'job':
-        return id.startsWith('J') ? go(() => JobDetailPage(st, jobId: id)) : go(() => BusinessModePage(st));
-      case 'purchase':
-        return go(() => PurchaseRequestsPage(st));
-      case 'request' || 'shipping':
-        final mine = st.shippingRequests.any((r) => r.id == id);
-        if (!mine && st.purchaseRequests.any((r) => r.id == id)) return go(() => PurchaseRequestsPage(st));
-        // السائق يصله إلغاء مشوار ليس من طلباته.
-        if (!mine && st.partnerStatus == 'approved') return go(() => BusinessModePage(st));
-        return go(() => ShippingRequestsPage(st));
-      case 'follow' || 'friend' || 'poke' || 'jobInvite':
-        return id.isEmpty ? null : () => openUserProfile(context, st, id);
-      case 'auction' || 'listing' || 'comment' || 'reaction':
-        final post = n.kind == 'comment' || n.kind == 'reaction';
-        return id.isEmpty ? null : () => guarded(() => openListingById(context, st, id, post: post));
-      default:
-        return null;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
@@ -147,7 +107,8 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
         separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
         itemBuilder: (_, i) {
           final n = st.notifications[i];
-          final target = _target(n);
+          final open = notificationTarget(context, st, n.kind, n.ref ?? '');
+          final target = open == null ? null : () => guarded(open);
           return InkWell(
             onTap: target,
             child: Padding(
@@ -180,8 +141,60 @@ class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('الإشعارات')),
+      appBar: AppBar(
+        title: const Text('الإشعارات'),
+        actions: [
+          if (st.canSyncWithServer)
+            IconButton(
+              tooltip: 'إعدادات الإشعارات',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: () => Navigator.push(context, stateRoute(st, () => NotificationSettingsPage(st))),
+            ),
+        ],
+      ),
       body: st.liveMode ? RefreshIndicator(onRefresh: _load, child: body) : body,
     );
+  }
+}
+
+/// وجهة الإشعار حسب نوعه في الخادم، أو null لإشعار عام بلا شاشة.
+/// يستعملها ضغط الإشعار داخل الصفحة ومن شاشة الجوال معاً.
+Future<void> Function()? notificationTarget(BuildContext context, HarajState st, String kind, String id) {
+  Future<void> Function() go(Widget Function() page) => () => Navigator.push(context, stateRoute(st, page));
+  switch (kind) {
+    case 'chat':
+      if (id.isEmpty) return go(() => ChatsPage(st));
+      final known = st.chats.where((t) => t.id == id);
+      return go(() => ChatThreadPage(st, threadId: id, title: known.isEmpty ? 'محادثة' : known.first.otherName));
+    case 'kyc':
+      return go(() => KycPage(st));
+    case 'support':
+      return go(() => SupportChatPage(st));
+    case 'wallet':
+      return () async => openAppScreen(st, 'coins');
+    case 'badge' || 'profile':
+      return () async => openAppScreen(st, 'profile');
+    case 'jobs':
+      return go(() => CvLibraryPage(st));
+    case 'partner':
+      return go(() => BusinessModePage(st));
+    // «job» يستعمله الخادم للوظائف (معرّفها يبدأ بـ J) ولطلبات السائق.
+    case 'job':
+      return id.startsWith('J') ? go(() => JobDetailPage(st, jobId: id)) : go(() => BusinessModePage(st));
+    case 'purchase':
+      return go(() => PurchaseRequestsPage(st));
+    case 'request' || 'shipping':
+      final mine = st.shippingRequests.any((r) => r.id == id);
+      if (!mine && st.purchaseRequests.any((r) => r.id == id)) return go(() => PurchaseRequestsPage(st));
+      // السائق يصله إلغاء مشوار ليس من طلباته.
+      if (!mine && st.partnerStatus == 'approved') return go(() => BusinessModePage(st));
+      return go(() => ShippingRequestsPage(st));
+    case 'follow' || 'friend' || 'poke' || 'jobInvite':
+      return id.isEmpty ? null : () async => openUserProfile(context, st, id);
+    case 'auction' || 'listing' || 'comment' || 'reaction':
+      final post = kind == 'comment' || kind == 'reaction';
+      return id.isEmpty ? null : () => openListingById(context, st, id, post: post);
+    default:
+      return null;
   }
 }

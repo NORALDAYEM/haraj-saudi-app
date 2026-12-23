@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/live_tracker.dart';
 import '../../core/local_notify.dart';
+import '../../core/push.dart';
 import '../../main.dart';
 import '../address_picker.dart' show AddressField;
 import '../chats_page.dart';
@@ -443,7 +444,8 @@ class _DriverHomeState extends State<DriverHome> {
       if (widget.ps.offeredToMe != null) {
         unawaited(_promptIncoming());
       }
-      if (fresh > 0) {
+      // مع إشعارات الجوال يصل تنبيه كل طلب بتفاصيله من الخادم.
+      if (fresh > 0 && !PushService.instance.active) {
         await LocalNotify.instance.show(
           id: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
           title: 'طلب نقل جديد قريب منك 📦',

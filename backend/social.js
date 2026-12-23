@@ -443,13 +443,13 @@ function registerSocialRoutes(app, deps) {
     if (status === 'incoming') {
       // الطرف الآخر أرسل طلباً من قبل: الإضافة تعني القبول.
       makeFriends(me, target);
-      notify({ title: 'تم قبول طلب الصداقة', body: `${meName} قبل طلب صداقتك`, audience: target, kind: 'friend', ref: me });
+      notify({ title: 'تم قبول طلب الصداقة', body: `${meName} قبل طلب صداقتك`, audience: target, kind: 'friend', ref: me, iconUrl: store.users[me].avatarUrl });
     } else if (status === 'none') {
       const outgoing = Object.values(store.friendRequests).filter((r) => r.from === me).length;
       if (outgoing >= 100) return res.status(429).json({ error: 'Too many pending requests.', code: 'LIMIT' });
       const id = 'F' + crypto.randomBytes(8).toString('hex');
       store.friendRequests[id] = { id, from: me, to: target, at: new Date().toISOString() };
-      notify({ title: 'طلب صداقة جديد', body: `${meName} أرسل لك طلب صداقة`, audience: target, kind: 'friend', ref: me });
+      notify({ title: 'طلب صداقة جديد', body: `${meName} أرسل لك طلب صداقة`, audience: target, kind: 'friend', ref: me, iconUrl: store.users[me].avatarUrl });
     }
     saveStore(store);
     res.json({ ok: true, profile: profileView(target, me) });
@@ -490,7 +490,7 @@ function registerSocialRoutes(app, deps) {
     if (req.body && req.body.accept === true) {
       makeFriends(me, r.from);
       const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
-      notify({ title: 'تم قبول طلب الصداقة', body: `${meName} قبل طلب صداقتك`, audience: r.from, kind: 'friend', ref: me });
+      notify({ title: 'تم قبول طلب الصداقة', body: `${meName} قبل طلب صداقتك`, audience: r.from, kind: 'friend', ref: me, iconUrl: store.users[me].avatarUrl });
     } else {
       delete store.friendRequests[r.id];
     }
@@ -558,7 +558,7 @@ function registerSocialRoutes(app, deps) {
     pokes.set(key, Date.now());
     if (pokes.size > 20000) pokes.clear();
     const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
-    notify({ title: 'نكزة 👋', body: `${meName} نكزك`, audience: target, kind: 'poke', ref: me });
+    notify({ title: 'نكزة 👋', body: `${meName} نكزك`, audience: target, kind: 'poke', ref: me, iconUrl: store.users[me].avatarUrl });
     saveStore(store);
     res.json({ ok: true });
   });
@@ -578,7 +578,7 @@ function registerSocialRoutes(app, deps) {
       if (list.length >= control.get('social.maxFollowing')) return res.status(429).json({ error: 'Following limit reached.', code: 'LIMIT' });
       store.follows[me] = [...list, target];
       const meName = (store.users[me] && store.users[me].name) || 'مستخدم';
-      notify({ title: 'متابع جديد', body: `${meName} بدأ متابعتك`, audience: target, kind: 'follow', ref: me });
+      notify({ title: 'متابع جديد', body: `${meName} بدأ متابعتك`, audience: target, kind: 'follow', ref: me, iconUrl: store.users[me].avatarUrl });
       saveStore(store);
     }
     res.json({ ok: true, profile: profileView(target, me) });
