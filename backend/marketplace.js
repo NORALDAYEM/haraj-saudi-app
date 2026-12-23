@@ -959,7 +959,7 @@ function registerMarketplaceRoutes(app, deps) {
 
   // ─────────────────────── إدارة الإعلانات ───────────────────────
 
-  app.get('/api/admin/listings', requirePerm('listings.manage', 'listings.feature'), (req, res) => {
+  app.get('/api/admin/listings', requirePerm('listings.manage', 'listings.feature', 'listings.edit'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     const q = str(req.query.q, 80).toLowerCase();
     const list = Object.values(store.listings)

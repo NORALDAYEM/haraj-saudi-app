@@ -47,7 +47,7 @@ final List<AdminNode> adminTree = [
     AdminNode('badges', 'الشارات والمستويات', Icons.military_tech_rounded, anyOf: ['badges.manage', 'badges.grant'], page: _badges),
   ]),
   const AdminNode('market', 'السوق', Icons.storefront_rounded, color: Color(0xFFF59E0B), hint: 'السوق والإعلانات', children: [
-    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.feature'], page: _listings),
+    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.feature', 'listings.edit'], page: _listings),
     AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, permission: 'comments.moderate', page: _comments),
     AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'cvs.view'], page: _jobs),
     AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'content.edit', page: _categories),
