@@ -148,7 +148,8 @@ class _ControlHistoryPageState extends State<ControlHistoryPage> {
           if ('${it['note'] ?? ''}'.isNotEmpty) Text('ملاحظة: ${it['note']}', style: const TextStyle(color: AdminColors.gold, fontSize: 12.5)),
           for (var i = 0; i < rows.length; i++)
             InkWell(onTap: _key.isEmpty ? () => _filter('${raw[i]['key']}', rows[i].label) : null, child: ChangeTile(rows[i])),
-          Align(
+          // السيرفر يرفض التراجع عن تعديل يشمل خياراً بلا صلاحية.
+          if (!rows.any((r) => r.hidden)) Align(
             alignment: AlignmentDirectional.centerEnd,
             child: ActionButton(label: 'تراجع', icon: Icons.undo_rounded, outlined: true, onPressed: () => _rollback(it)),
           ),

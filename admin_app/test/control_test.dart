@@ -12,6 +12,7 @@ import 'package:haraj_admin/pages/control_center.dart';
 import 'package:haraj_admin/pages/control_content.dart';
 import 'package:haraj_admin/pages/admins.dart';
 import 'package:haraj_admin/pages/control_history.dart';
+import 'package:haraj_admin/pages/payment_reviews.dart';
 import 'package:haraj_admin/pages/prices.dart';
 import 'package:haraj_admin/pages/settings.dart';
 import 'package:haraj_admin/sections.dart';
@@ -20,7 +21,7 @@ import 'package:haraj_admin/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _read(String name) => jsonDecode(File('test/fixtures/$name').readAsStringSync()) as Map<String, dynamic>;
-final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('layouts_fixtures.json')};
+final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('manual_fixtures.json')};
 
 class Call {
   final String method;
@@ -376,5 +377,80 @@ void main() {
     expect(calls.single.method, 'PATCH');
     expect(calls.single.body, {'active': false});
     await t.pump(const Duration(seconds: 6));
+  });
+
+  const review = {'id': 'pr1', 'status': 'open', 'orderId': 'ORDER-T', 'captureId': 'CAP-T', 'userId': 'u1', 'userName': 'مستخدم تجريبي', 'coins': 777, 'amount': '7.77', 'currency': 'USD', 'reason': 'unknown_order', 'at': '2030-01-01T10:00:00.000Z'};
+
+  testWidgets('payment reviews: closing needs a note, sends it once and reloads', (t) async {
+    var open = true;
+    _server(
+      onRead: (p) => p.startsWith('/api/admin/payment-reviews') ? {'ok': true, 'reviews': open ? [review] : []} : null,
+      onWrite: (_) {
+        open = false;
+        return (200, {'ok': true});
+      },
+    );
+    await _pump(t, PaymentReviewsPage(session: _session(['payments.view', 'coins.grant'])));
+    await _tapText(t, 'إغلاق المراجعة');
+    await _tapText(t, 'إغلاق المراجعة');
+    expect(calls, isEmpty, reason: 'بلا ملاحظة لا يُرسل شيء');
+    await t.enterText(find.byType(TextField), 'منحت العملات');
+    await _settle(t);
+    await _tapText(t, 'إغلاق المراجعة');
+    expect(calls.single.path, '/api/admin/payment-reviews/pr1/resolve');
+    expect(calls.single.body, {'note': 'منحت العملات'});
+    expect(find.text('لا توجد مدفوعات تحتاج مراجعة'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('payment reviews: a viewer without coins.grant cannot close', (t) async {
+    _server(onRead: (p) => p.startsWith('/api/admin/payment-reviews') ? {'ok': true, 'reviews': [review]} : null);
+    await _pump(t, PaymentReviewsPage(session: _session(['payments.view'])));
+    expect(find.text('مفتوحة'), findsOneWidget);
+    expect(find.text('إغلاق المراجعة'), findsNothing);
+  });
+
+  testWidgets('history: a hidden value is labelled and cannot be rolled back', (t) async {
+    _server(onRead: (p) => p.startsWith('/api/admin/control/history') ? {
+          'ok': true, 'total': 1,
+          'items': [{'id': 'h1', 'at': '2030-01-01T10:00:00.000Z', 'by': 'x', 'source': 'admin', 'note': '', 'changes': [{'key': 'a.b', 'label': 'خيار', 'from': null, 'to': null, 'hidden': true}]}],
+        } : null);
+    await _pump(t, ControlHistoryPage(session: _session(['control.history'])));
+    expect(find.text('قيمة مخفية: لا تملك صلاحيتها'), findsOneWidget);
+    expect(find.text('تراجع'), findsNothing);
+  });
+
+  testWidgets('schedule conflict: shows the server message, keeps the draft and does not reload', (t) async {
+    var reads = 0;
+    const msg = '«الخيار» له تغيير مجدول آخر في الفترة نفسها.';
+    _server(
+      onRead: (p) {
+        if (p == '/api/admin/control') reads++;
+        return null;
+      },
+      onWrite: (_) => (409, {'error': msg, 'code': 'SCHEDULE_CONFLICT'}),
+    );
+    await _pump(t, ControlCenterPage(session: _session()));
+    await _editPoll(t, '90');
+    final before = reads;
+    await t.tap(find.byTooltip('جدولة هذه التغييرات لوقت لاحق'));
+    await _settle(t);
+    await _tapText(t, 'وقت التنفيذ (بتوقيت الرياض)');
+    await _tapText(t, 'OK');
+    await _tapText(t, 'OK');
+    await _tapText(t, 'جدولة');
+    expect(calls.single.path, '/api/admin/control/schedule');
+    expect(find.text(msg), findsOneWidget);
+    expect(find.text('تغيير واحد غير محفوظ'), findsOneWidget);
+    expect(reads, before);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  test('error codes are shown in arabic', () async {
+    for (final (code, status) in [('SCHEDULE_CONFLICT', 409), ('PASSWORD_REQUIRED', 403)]) {
+      AdminApi.testTransport = (m, p, b) async => (status, jsonEncode({'error': 'english', 'code': code}));
+      final e = await AdminApi(baseUrl: 'https://fixture.test').get('/x').then<Object?>((_) => null, onError: (Object e) => e);
+      expect(adminError(e!), matches(RegExp('^[^a-zA-Z]+\$')));
+    }
   });
 }

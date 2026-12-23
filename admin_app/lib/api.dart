@@ -239,6 +239,10 @@ class AdminApi {
         return _arabic(data) ?? 'قيمة غير صحيحة في الخيار (${data['key'] ?? ''}).';
       case 'CONTROL_CONFLICT':
         return 'عدّل مسؤول آخر الإعدادات قبلك. حُدّثت القيم وبقيت تغييراتك كما هي، راجعها ثم احفظ.';
+      case 'SCHEDULE_CONFLICT':
+        return _arabic(data) ?? 'لأحد هذه الخيارات تغيير مجدول آخر في الفترة نفسها. ألغه أو اختر وقتاً آخر.';
+      case 'PASSWORD_REQUIRED':
+        return _arabic(data) ?? 'أدخل كلمة المرور الحالية لإكمال العملية.';
       case 'REAUTH_REQUIRED':
         return 'هذه العملية تحتاج تأكيد كلمة مرورك.';
       case 'ROLE_IN_USE':

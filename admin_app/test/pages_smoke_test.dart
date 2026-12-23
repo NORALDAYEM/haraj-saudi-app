@@ -16,8 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _read(String name) => jsonDecode(File('test/fixtures/$name').readAsStringSync()) as Map<String, dynamic>;
 
-// ردود حقيقية مولّدة من السيرفر. ترتيب الشاشات وحده يدوي لأن كتالوجه يُبنى من كود تطبيق المستخدم.
-final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('layouts_fixtures.json')};
+// ردود حقيقية مولّدة من السيرفر. اليدوي: ترتيب الشاشات (كتالوجه يُبنى من تطبيق المستخدم) ومراجعات الدفع (تنشأ من إشعار PayPal موقّع).
+final Map<String, dynamic> _fx = {..._read('admin_fixtures.json'), ..._read('manual_fixtures.json')};
 
 Object? _fixtureFor(String path) {
   final p = path.split('?').first;
