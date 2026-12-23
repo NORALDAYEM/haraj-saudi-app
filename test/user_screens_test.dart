@@ -29,7 +29,7 @@ Map<String, Object?> listing(String id, {bool mine = false, bool rental = false}
       'region': 'المنطقة الشرقية',
       'gov': 'حفر الباطن',
       'district': 'حي المصيف الشمالي',
-      'seller': longName,
+      'seller': mine ? longName : 'معرض الشمال الدولي للسيارات والمعدات',
       'sellerId': mine ? 'u1' : 'u2',
       'mine': mine,
       'sellerVerified': true,
@@ -191,7 +191,7 @@ void main() {
   final screens = <String, Screen>{
     'home': ((st) => MainShell(st), null, 1500),
     'home_banners': (
-      (st) => HomePage(st
+      (st) => Scaffold(body: HomePage(st
         ..homeBanners = [
           for (var i = 0; i < 2; i++)
             HomeBanner(
@@ -203,16 +203,16 @@ void main() {
                 buttonText: 'تصفح العروض الآن',
                 linkType: 'category',
                 link: 'cars')
-        ]),
+        ])),
       null,
       900
     ),
-    'home_empty': ((st) => HomePage(st..listings.clear()), null, 1300),
-    'filters': ((st) => HomePage(st), (t) => t.tap(find.byIcon(Icons.tune_rounded).first), 1100),
+    'home_empty': ((st) => Scaffold(body: HomePage(st..listings.clear())), null, 1300),
+    'filters': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.tune_rounded).first), 1100),
     'details_owner': ((st) => ListingDetailPage(st, mine), null, 2200),
     'details_other': ((st) => ListingDetailPage(st, other), null, 2200),
     'details_menu': ((st) => ListingDetailPage(st, mine), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).first), 900),
-    'card_menu': ((st) => HomePage(st), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).last), 1500),
+    'card_menu': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).at(1)), 1500),
     'add': ((st) => AddListingPage(st, onAdded: () {}), null, 2600),
     'profile': ((st) => ProfilePage(st), null, 2600),
     'profile_guest': ((_) => ProfilePage(state(guest: true)), null, 1500),

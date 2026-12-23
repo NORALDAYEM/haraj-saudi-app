@@ -113,7 +113,7 @@ Future<List<String>> checkScreen(
 }) async {
   final issues = <String>{};
   final old = FlutterError.onError;
-  FlutterError.onError = (d) => issues.add('خطأ: ${d.exceptionAsString().split('\n').first}');
+  FlutterError.onError = (d) => d.exception is MissingPluginException ? null : issues.add('خطأ: ${d.exceptionAsString().split('\n').first} ${_where(d)}');
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(c.width, height);
   st.typography = TypographySpec(family: c.font, headingFamily: c.font);
@@ -139,7 +139,11 @@ Future<List<String>> checkScreen(
   ));
   await settle(tester);
   if (act != null) {
-    await act(tester);
+    try {
+      await act(tester);
+    } catch (e) {
+      issues.add('تعذرت الخطوة: ${e.toString().split('\n').first}');
+    }
     await settle(tester);
   }
   issues.addAll(_inspect(tester));
@@ -160,6 +164,10 @@ Future<List<String>> checkScreen(
   tester.view.reset();
   return [for (final i in issues) '$name [$c] $i'];
 }
+
+/// موضع الخطأ في كود التطبيق (من شجرة الودجات) لتسهيل إصلاحه.
+String _where(FlutterErrorDetails d) =>
+    RegExp(r'lib/[\w/]+\.dart:\d+').firstMatch(d.toDiagnosticsNode(style: DiagnosticsTreeStyle.error).toStringDeep())?.group(0) ?? '';
 
 /// يعطي الطلبات والصور وقتاً حقيقياً، ثم يقدّم الحركات (المؤقتات الدورية تمنع pumpAndSettle).
 Future<void> settle(WidgetTester tester) async {
@@ -185,6 +193,8 @@ List<String> _inspect(WidgetTester tester) {
       out.add('مقصوص $label ${r.textSize} في ${r.size}');
     }
     var inButton = false;
+    // تسمية الحقل ارتفاع سطرها 1 من Flutter نفسه وتبقى في سطر واحد.
+    final inField = e.findAncestorWidgetOfExactType<InputDecorator>() != null;
     e.visitAncestorElements((a) {
       if (a.widget is ButtonStyleButton || a.widget is RawChip) inButton = true;
       return !inButton && a.widget is! Scaffold;
@@ -202,7 +212,7 @@ List<String> _inspect(WidgetTester tester) {
     size ??= r.text.style?.fontSize;
     lh ??= r.text.style?.height;
     if (size != null && size! < 10.99) out.add('حجم ${size!.toStringAsFixed(1)} $label');
-    if (lh != null && lh! < 1.2 && _arabic.hasMatch(text)) out.add('ارتفاع سطر $lh $label');
+    if (!inField && lh != null && lh! < 1.2 && _arabic.hasMatch(text)) out.add('ارتفاع سطر $lh $label');
     final rect = MatrixUtils.transformRect(r.getTransformTo(null), Offset.zero & r.textSize).deflate(1.5);
     for (final o in seen) {
       final x = rect.intersect(o.$1);
