@@ -695,6 +695,9 @@ function registerMarketplaceRoutes(app, deps) {
 
   // ───────────────────────────── المحادثات ─────────────────────────────
 
+  // بطاقة الإعلان في المحادثة: ليعرف الطرفان أي إعلان يقصدان.
+  const listingCard = (l) => ({ id: l.id, title: l.title, imageUrl: l.imageUrl || '', price: Number((l.isAuction && l.auction && l.auction.currentBid) || l.priceSar) || 0, isAuction: Boolean(l.isAuction), place: [l.region, l.gov].filter(Boolean).join(' • ') });
+
   function threadView(t, me) {
     const other = me === t.buyerId ? t.sellerId : t.buyerId;
     const last = t.messages[t.messages.length - 1] || null;
@@ -714,6 +717,7 @@ function registerMarketplaceRoutes(app, deps) {
         return Boolean(o && !o.hideOnline && o.lastSeenAt && Date.now() - Date.parse(o.lastSeenAt) <= control.get('presence.onlineSec') * 1000);
       })(),
       iAmSeller: !direct && me === t.sellerId,
+      listing: listing && listing.status !== 'deleted' && listing.status !== 'hidden' ? listingCard(listing) : null,
       listingActive: direct || Boolean(listing && isLive(listing)),
       listingStatus: direct ? 'active' : listing ? (isLive(listing) ? 'active' : listing.status === 'active' ? 'expired' : listing.status) : 'deleted',
       lastMessage: last
@@ -750,6 +754,10 @@ function registerMarketplaceRoutes(app, deps) {
 
   function pushMessage(t, from, text, location, attachment) {
     const msg = { id: id('M'), from, text, at: iso(), readBy: [from] };
+    const l = t.direct ? null : own(store.listings, t.listingId);
+    // بداية الحديث، أو عودة إليه بعد يوم: الرسالة تحمل الإعلان المقصود.
+    const last = t.messages[t.messages.length - 1];
+    if (l && control.get('chat.listingCard') && (!last || Date.now() - Date.parse(last.at) > 86400000)) msg.listing = listingCard(l);
     if (location) msg.location = location;
     if (attachment) msg.attachment = attachment;
     t.messages.push(msg);
@@ -759,13 +767,13 @@ function registerMarketplaceRoutes(app, deps) {
     const to = from === t.buyerId ? t.sellerId : t.buyerId;
     const fromName = (store.users[from] && store.users[from].name) || 'مستخدم';
     notify({
-      title: `رسالة من ${fromName}`,
+      title: l ? `${fromName} بخصوص «${l.title}»` : `رسالة من ${fromName}`,
       body: (text || (attachment ? attachmentLabel[attachment.type] : '')).slice(0, 120),
       raw: 'body',
       audience: to,
       kind: 'chat',
       ref: t.id,
-      imageUrl: attachment && attachment.type === 'image' ? attachment.url : '',
+      imageUrl: attachment && attachment.type === 'image' ? attachment.url : l ? l.imageUrl : '',
       iconUrl: (own(store.users, from) || {}).avatarUrl,
     });
     return msg;
@@ -871,6 +879,7 @@ function registerMarketplaceRoutes(app, deps) {
         mine: m.from === me,
         location: m.location || null,
         attachment: m.attachment || null,
+        listing: m.listing || null,
       })),
     });
   });
@@ -892,7 +901,7 @@ function registerMarketplaceRoutes(app, deps) {
     saveStore(store);
     res.status(201).json({
       ok: true,
-      message: { id: msg.id, text: msg.text, at: msg.at, mine: true, location: msg.location || null, attachment: msg.attachment || null },
+      message: { id: msg.id, text: msg.text, at: msg.at, mine: true, location: msg.location || null, attachment: msg.attachment || null, listing: msg.listing || null },
     });
   });
 

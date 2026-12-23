@@ -194,3 +194,77 @@ test('auction end tells the winner, the seller and the other bidders exactly onc
   assert.equal(got.filter((n) => n.ref === 'Lold').length, 0, 'old auctions stay silent');
   assert.ok(got.every((n) => n.category === 'auction'));
 });
+
+test('sounds: tones, app events, and a tone in use cannot be deleted', async () => {
+  const o = await owner();
+  const viewer = await makeAdmin('nosound', ['push.manage']);
+  assert.equal((await call('GET', '/api/admin/sounds')).status, 401);
+  assert.equal((await call('GET', '/api/admin/sounds', undefined, viewer)).status, 403);
+  assert.equal((await call('POST', '/api/admin/sounds/tones', { label: 'س', url: 'x' }, viewer)).status, 403);
+  const id = 'a'.repeat(32);
+  const big = 'b'.repeat(32);
+  store.mediaLibrary[id] = { id, kind: 'audio', bytes: 5000, url: `https://h.example/api/media/${id}` };
+  store.mediaLibrary[big] = { id: big, kind: 'audio', bytes: 5e6, url: `https://h.example/api/media/${big}` };
+  const add = (body) => call('POST', '/api/admin/sounds/tones', body, o);
+  assert.equal((await add({ label: 'نغمة', url: 'https://evil.example/a.mp3' })).status, 400);
+  assert.equal((await add({ label: 'نغمة', url: `https://h.example/api/media/${big}` })).status, 400);
+  assert.equal((await add({ label: '', url: `https://h.example/api/media/${id}` })).status, 400);
+  const r = await add({ label: 'نغمة خاصة', url: `https://h.example/api/media/${id}` });
+  assert.equal(r.status, 201);
+  const tone = r.data.id;
+  assert.deepEqual((await call('GET', '/api/public/push-tones')).data.tones.map((t) => t.id), [tone]);
+  assert.equal((await call('PUT', '/api/admin/push', { categories: { chat: { tone } } }, o)).status, 200);
+  assert.equal((await call('DELETE', `/api/admin/sounds/tones/${tone}`, undefined, o)).data.code, 'IN_USE');
+  await call('PUT', '/api/admin/push', { categories: { chat: { tone: 'pop' } } }, o);
+  const events = (v) => call('PUT', '/api/admin/sounds/events', { events: v }, o);
+  assert.equal((await events({ nope: { tone: 'pop' } })).status, 400);
+  assert.equal((await events({ chatOut: { tone: 'constructor' } })).status, 400);
+  assert.equal((await events({ chatOut: { volume: 3 } })).status, 400);
+  assert.equal((await events({ chatOut: { tone, volume: 0.5 } })).status, 200);
+  const cfg = (await call('GET', '/api/config')).data.sounds;
+  assert.deepEqual(cfg.events.find((e) => e.id === 'chatOut'), { id: 'chatOut', tone, volume: 0.5, url: `https://h.example/api/media/${id}` });
+  await events({ chatOut: { tone: 'none' } });
+  assert.equal((await call('DELETE', `/api/admin/sounds/tones/${tone}`, undefined, o)).status, 200);
+});
+
+test('admin notice: bell only stays in the app, and extras reach the right people', async () => {
+  const [b, c] = [await user(30), await user(31)];
+  await call('POST', '/api/me/push/device', { token: token(30), tones: ['none', 'zz'] }, b.token);
+  await register(c, 31);
+  store.partners[b.userId] = { userId: b.userId, type: 'driver', status: 'approved' };
+  const o = await owner();
+  const post = (body, t = o) => call('POST', '/api/admin/notifications', { title: 'خبر', ...body }, t);
+  assert.equal((await post({ audience: b.userId, scope: 'bell' })).status, 200);
+  await settle();
+  assert.equal(sent.length, 0);
+  assert.ok((await call('GET', '/api/notifications', undefined, b.token)).data.notifications.some((n) => n.scope === 'bell'));
+  for (const bad of [{ scope: 'x' }, { tone: 'x' }, { color: 'red' }, { effect: 'constructor' }, { buttons: [{ text: '' }] }, { buttons: [{ text: 'ز', action: 'url', value: 'http://a' }] }, { buttons: [{ text: 'ز', action: 'screen', value: 'toString' }] }]) {
+    assert.equal((await post({ audience: b.userId, ...bad })).status, 400, JSON.stringify(bad));
+  }
+  const limited = await makeAdmin('onesend', ['notifications.send']);
+  assert.equal((await post({ audience: 'group:driver' }, limited)).status, 403);
+  assert.equal((await post({ audience: 'group:driver' }, aged(o))).status, 428);
+  assert.equal((await post({ audience: 'group:nope' })).status, 404);
+  const r = await post({ audience: 'group:driver', layout: 'ad', tone: 'bell', color: '#FF0000', effect: 'confetti', buttons: [{ text: 'المزادات', action: 'screen', value: 'auctions' }] });
+  assert.equal(r.status, 200);
+  await settle();
+  assert.deepEqual(sent.map((m) => m.token), [token(30)]);
+  assert.equal(sent[0].android.notification.channel_id, 'haraj_tone_bell_v1');
+  assert.equal(sent[0].android.notification.color, '#FF0000');
+  assert.equal(sent[0].data.ref, r.data.notification.id);
+  const sees = async (u) => (await call('GET', '/api/notifications', undefined, u.token)).data.notifications.some((n) => n.id === r.data.notification.id);
+  assert.deepEqual([await sees(b), await sees(c)], [true, false]);
+  assert.equal((await call('GET', '/api/notifications')).data.notifications.some((n) => n.id === r.data.notification.id), false);
+  assert.equal((await call('GET', '/api/admin/notifications/options', undefined, limited)).data.effects.confetti.length > 0, true);
+});
+
+test('device permissions: direct request, forced block and repeat are saved and validated', async () => {
+  const o = await owner();
+  const r = await call('PUT', '/api/admin/app-permissions', { mode: 'system', repeatDays: 500, block: { title: 'لازم', message: '' } }, o);
+  assert.equal(r.status, 200);
+  const p = r.data.appPermissions;
+  assert.deepEqual([p.mode, p.repeatDays, p.block.title, p.block.buttonText], ['system', 90, 'لازم', 'منح الأذونات']);
+  assert.ok(p.block.message.length > 5);
+  assert.equal((await call('PUT', '/api/admin/app-permissions', { enabled: true }, o)).data.appPermissions.mode, 'system');
+  assert.equal((await call('GET', '/api/config')).data.appPermissions.block.title, 'لازم');
+});

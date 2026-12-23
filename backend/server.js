@@ -34,6 +34,7 @@ const { registerMessageRoutes, publicMessages } = require('./messages');
 const { registerBlockRoutes } = require('./blocks');
 const { registerSharePages } = require('./share_pages');
 const { registerAccountRoutes } = require('./accounts');
+const { registerSoundRoutes } = require('./sounds');
 const { createReleases } = require('./releases');
 const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
 const { registerMapRoutes } = require('./maps');
@@ -307,6 +308,7 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   control,
 });
 control.register(app, adminApi);
+registerSoundRoutes(app, { store, saveStore, adminApi, sounds: adminApi.sounds });
 adminApi.push.register(app, { requireAppKey, requireUser: adminApi.requireUser, requirePerm: adminApi.requirePerm, audit: adminApi.audit });
 const themes = registerThemeRoutes(app, { store, saveStore, adminApi, events });
 appearanceSchema.setPresets(themes.options);
@@ -608,6 +610,7 @@ const publicConfig = () => ({
     appearance: store.appearance,
     themes: themes.publicConfig(),
     push: adminApi.push.publicConfig(),
+    sounds: adminApi.sounds.publicConfig(),
     content: store.content,
     messages: publicMessages(store),
     ...adminV3.publicConfig(),
