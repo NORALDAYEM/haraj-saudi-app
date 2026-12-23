@@ -24,6 +24,31 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
   events.on('store.loaded', ensure);
   const latest = () => ensure().list[0] || null;
 
+  /**
+   * بديل واجهة GitHub البرمجية: حدّها يُحسب على عنوان الشبكة، والخطة المجانية تشارك عنوانها مع خوادم أخرى.
+   * صفحة الإصدارات العامة تذكرها بتواريخها، ويُتأكد من وجود ملف كل إصدار جديد قبل اعتماده.
+   */
+  async function fromPage(status) {
+    const site = `https://github.com/${repo()}/releases`;
+    const res = await net.fetch(site, { headers: { 'User-Agent': 'haraj-backend' }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`GitHub ${status}, page ${res.status}`);
+    const known = ensure().list;
+    const out = [];
+    for (const entry of (await res.text()).split('<section').slice(1)) {
+      const tag = (/\/releases\/tag\/(v[\w.-]*demo\.\d+)"/.exec(entry) || [])[1];
+      const at = (/datetime="(\d{4}-\d\d-\d\dT[^"]+)"/.exec(entry) || [])[1];
+      if (!tag || !at) continue;
+      const old = known.find((r) => r.tag === tag);
+      const url = `${site}/download/${tag}/app-release.apk`;
+      if (!old) {
+        const file = await net.fetch(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(8000) });
+        if (file.status !== 302 && file.status !== 200) continue;
+      }
+      out.push({ tag_name: tag, published_at: old ? old.publishedAt : at, assets: [{ name: 'app-release.apk', browser_download_url: url, size: old ? old.size : 0 }] });
+    }
+    return out;
+  }
+
   async function load() {
     const token = keys().get('github.token');
     const ask = (auth) => net.fetch(`https://api.github.com/repos/${repo()}/releases?per_page=15`, {
@@ -33,8 +58,7 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
     let res = await ask(token);
     // المفتاح منتهٍ أو بلا صلاحية: الإصدارات عامة فتُقرأ بدونه.
     if (token && (res.status === 401 || res.status === 403)) res = await ask('');
-    if (!res.ok) throw new Error(`GitHub ${res.status}`);
-    const body = await res.json();
+    const body = res.ok ? await res.json() : await fromPage(res.status);
     const list = (Array.isArray(body) ? body : [])
       .map((r) => {
         const m = /demo\.(\d+)$/.exec(String(r.tag_name || ''));
@@ -126,7 +150,7 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
       const store_ = ios ? control.get('share.iosUrl') : control.get('share.androidUrl');
       res.set({ 'Cache-Control': 'no-store', Vary: 'User-Agent', 'X-Robots-Tag': 'noindex' });
       if (store_) return res.redirect(302, store_);
-      if (!latest()) await refresh().catch(() => {});
+      if (!latest()) await refresh().catch((e) => console.warn('releases:', e && e.message));
       else touch(true);
       const to = (latest() || {}).apkUrl || (/^https:\/\//.test(custom) ? custom : '');
       if (to && !ios) return res.redirect(302, to);
