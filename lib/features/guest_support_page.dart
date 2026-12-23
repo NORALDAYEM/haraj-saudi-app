@@ -10,16 +10,6 @@ import 'shared/uic_widgets.dart';
 
 const _kGuestTickets = 'guest_support_tickets';
 
-const _categoryIcons = <String, IconData>{
-  'account': Icons.manage_accounts_rounded,
-  'payment': Icons.payments_rounded,
-  'listing': Icons.storefront_rounded,
-  'fraud': Icons.gpp_maybe_rounded,
-  'shipping': Icons.local_shipping_rounded,
-  'technical': Icons.build_circle_rounded,
-  'other': Icons.help_center_rounded,
-};
-
 /// تذاكر الزائر محفوظة على جهازه (رقم التذكرة + رمز المتابعة).
 Future<List<Map<String, dynamic>>> _loadSaved() async {
   try {
@@ -188,7 +178,6 @@ class _GuestSupportPageState extends State<GuestSupportPage> {
             children: [
               for (final o in widget.st.control.activeOptions('support.categories'))
                 PickChip(
-                  icon: _categoryIcons[o.id] ?? Icons.help_center_rounded,
                   label: o.label,
                   selected: _category == o.id,
                   onSelected: (_) => setState(() => _category = o.id),

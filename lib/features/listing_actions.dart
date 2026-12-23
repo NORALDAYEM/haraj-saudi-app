@@ -91,27 +91,21 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
   ];
 }
 
-/// إعلانات عليها عملية جارية: يمنع تنفيذها مرتين من القائمة أو من صفحة التفاصيل.
+/// إعلانات عليها طلب جارٍ للسيرفر: يمنع تنفيذ العملية مرتين من القائمة أو من صفحة التفاصيل.
 final _running = <String>{};
 
 Future<void> runListingAction(BuildContext context, HarajState st, ListingItem item, String action, {VoidCallback? onChanged}) async {
-  if (!_running.add(item.id)) return;
-  try {
-    await _runAction(context, st, item, action, onChanged);
-  } finally {
-    _running.remove(item.id);
-  }
-}
-
-Future<void> _runAction(BuildContext context, HarajState st, ListingItem item, String action, VoidCallback? onChanged) async {
   final paused = item.status == 'paused';
   Future<void> run(Future<void> Function() fn, String ok) async {
+    if (!_running.add(item.id)) return;
     try {
       await fn();
       if (context.mounted) showAppSnack(context, ok);
       onChanged?.call();
     } catch (e) {
       if (context.mounted) showCoinError(context, st, e);
+    } finally {
+      _running.remove(item.id);
     }
   }
 

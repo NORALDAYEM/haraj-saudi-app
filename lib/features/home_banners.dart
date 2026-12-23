@@ -239,7 +239,7 @@ class _BannerText extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (b.badge.isNotEmpty) ...[
-          TagChip(b.badge, solid: true, color: p.gold, ink: Colors.black87),
+          TagChip(b.badge, solid: true, color: p.gold, ink: p.gold.computeLuminance() > 0.35 ? Colors.black87 : Colors.white),
           const SizedBox(height: 4),
         ],
         if (b.title.isNotEmpty)
@@ -487,14 +487,30 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
     );
   }
 
+  /// ارتفاع أطول اسم (سطر أو سطران) بخط الإدارة، فلا يُقص ولا يبقى فراغ تحت الأسماء القصيرة.
+  double _labelHeight(BuildContext context, double width) {
+    final painter = TextPainter(
+        textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 2);
+    final style = DefaultTextStyle.of(context).style.merge(categoryLabelStyle(context)).copyWith(fontWeight: FontWeight.w900);
+    var h = 0.0;
+    for (final e in widget.entries) {
+      painter
+        ..text = TextSpan(text: uiText(e.label), style: style)
+        ..layout(maxWidth: width);
+      if (painter.height > h) h = painter.height;
+    }
+    painter.dispose();
+    return h.ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final size = widget.size;
     final scaler = MediaQuery.textScalerOf(context);
     // يتسع المربع مع تكبير الخط فلا ينكسر اسم القسم وسط الكلمة.
-    final label = scaler.scale(categoryLabelStyle(context).fontSize ?? 11) * 1.3 * 2;
     final width = size * scaler.scale(1).clamp(1.0, 1.4);
+    final label = _labelHeight(context, width);
     final r = BorderRadius.circular(widget.radius);
     return Container(
       margin: widget.margin,
@@ -513,7 +529,7 @@ class _CategoriesPanelState extends State<CategoriesPanel> {
         surfaceKey: 'homeCategories',
         borderRadius: r,
         child: SizedBox(
-        height: size * 0.78 + 8 + label.ceilToDouble() + widget.padding * 2,
+        height: size * 0.78 + 8 + label + widget.padding * 2,
         child: Stack(
           children: [
             ListView.builder(

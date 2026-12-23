@@ -264,9 +264,15 @@ class _BlockedUsersPageState extends State<BlockedUsersPage> {
                             ListTile(
                               leading: AppAvatar(source: '${u['avatarUrl'] ?? ''}', name: '${u['name'] ?? ''}'),
                               title: RawText('${u['name'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
-                              trailing: OutlinedButton(
-                                  onPressed: _busy.contains('${u['id']}') ? null : () => _unblock(u),
-                                  child: const Text('إلغاء الحظر')),
+                              subtitle: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: OutlinedButton(
+                                      onPressed: _busy.contains('${u['id']}') ? null : () => _unblock(u),
+                                      child: const Text('إلغاء الحظر')),
+                                ),
+                              ),
                             ),
                         ]),
                       ],
@@ -509,7 +515,7 @@ class ProfilePage extends StatelessWidget {
                   ? null
                   : IdChip(
                       pid: st.myPid!,
-                      size: 11,
+                      size: 14.2,
                       onTap: st.enableIdStore && st.enableCosmeticStore
                           ? () => Navigator.push(context, stateRoute(st, () => CosmeticStorePage(st, initialTab: 'ids')))
                           : null,
