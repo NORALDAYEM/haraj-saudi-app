@@ -1,14 +1,13 @@
-import 'package:flutter/material.dart';
+import '../../core/ui_text.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../main.dart';
-import '../ui_kit.dart' show imageMimeOf;
+import '../shared/uia_widgets.dart';
+import '../ui_kit.dart' show imageMimeOf, pickImageBytes;
 
 // ─────────────────────────── الخدمات ───────────────────────────
-
-const kRideServices = ['ride', 'parcel', 'transport'];
 
 /// السيارات المناسبة لكل خدمة (السيرفر يرسل القائمة الفعلية ويتحقق منها).
 const Map<String, List<String>> kServiceVehicles = {
@@ -23,17 +22,51 @@ String serviceLabel(String id) => switch (id) {
       _ => 'مشوار',
     };
 
-String serviceHint(String id) => switch (id) {
-      'parcel' => 'صوّر الطرد واذكر محتواه، والتسليم بكود',
-      'transport' => 'ونيت، دينا، لوري، سطحة',
-      _ => 'سيارة صغيرة لمشوارك',
-    };
-
 IconData serviceIcon(String id) => switch (id) {
       'parcel' => Icons.inventory_2_rounded,
       'transport' => Icons.local_shipping_rounded,
       _ => Icons.local_taxi_rounded,
     };
+
+IconData vehicleIcon(String id) => switch (id) {
+      'sedan' => Icons.directions_car_rounded,
+      'comfort' => Icons.local_taxi_rounded,
+      'family' => Icons.airport_shuttle_rounded,
+      'pickup' => Icons.local_shipping_outlined,
+      'lorry' => Icons.fire_truck_rounded,
+      'carCarrier' => Icons.car_repair_rounded,
+      _ => Icons.local_shipping_rounded,
+    };
+
+/// اسم نقطة الاستلام أو التسليم حسب الخدمة.
+String pointTitle(String service, bool pickup) => switch (service) {
+      'ride' => pickup ? 'موقع الالتقاء' : 'موقع الذهاب',
+      'parcel' => pickup ? 'موقع استلام الطرد' : 'موقع تسليم الطرد',
+      _ => pickup ? 'موقع الاستلام' : 'موقع التوصيل',
+    };
+
+/// يتحقق من نقطتي المشوار ويعيد رسالة الخطأ، أو null إن كانتا صالحتين.
+String? checkRoute(GeoPoint? pickup, GeoPoint? dropoff, String service) {
+  if (pickup == null || dropoff == null) {
+    return service == 'ride' ? 'حدد موقع الالتقاء وموقع الذهاب بدقة' : 'حدد موقع الاستلام وموقع التوصيل بدقة';
+  }
+  if (pickup.distanceTo(dropoff) < 50) return 'الموقعان متطابقان تقريباً. حدد الوجهة بدقة على الخريطة';
+  return null;
+}
+
+/// يرسل الطلب وينتظر تأكيد السيرفر. عند الفشل يُحذف محلياً حتى لا يُرسل مرتين إن أعاد المستخدم المحاولة.
+Future<bool> sendShippingRequest(BuildContext context, HarajState st, ShippingRequest Function() create) async {
+  ShippingRequest? req;
+  try {
+    req = create();
+    await st.confirmShippingRequest(req);
+    return true;
+  } catch (e) {
+    if (req != null) st.shippingRequests.removeWhere((x) => x.id == req!.id && !x.synced);
+    if (context.mounted) showAppSnack(context, e is AppValidationException ? e.message : friendlyError(e), error: true);
+    return false;
+  }
+}
 
 const kParcelCategories = <String, String>{
   'documents': 'مستندات وأوراق',
@@ -50,64 +83,6 @@ const kParcelSizes = <String, String>{
   'medium': 'متوسط حتى 20 كجم',
   'large': 'كبير حتى 50 كجم',
 };
-
-/// اختيار الخدمة: ثلاث بطاقات متساوية ونصوصها كاملة بلا قص.
-class ServiceSelector extends StatelessWidget {
-  final String selected;
-  final ValueChanged<String> onChanged;
-  final List<String> services;
-  const ServiceSelector({super.key, required this.selected, required this.onChanged, this.services = kRideServices});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final s in services) ...[
-          if (s != services.first) const SizedBox(width: 8),
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => onChanged(s),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  gradient: s == selected ? LinearGradient(colors: [p.primaryDark, p.primary]) : null,
-                  color: s == selected ? null : p.card,
-                  border: Border.all(color: s == selected ? p.primary : p.border, width: s == selected ? 1.8 : 1),
-                  boxShadow: s == selected
-                      ? [BoxShadow(color: p.primary.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))]
-                      : null,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(serviceIcon(s), color: s == selected ? Colors.white : p.primary, size: 28),
-                    const SizedBox(height: 6),
-                    Text(
-                      serviceLabel(s),
-                      textAlign: TextAlign.center,
-                      softWrap: true,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13.5,
-                        height: 1.25,
-                        color: s == selected ? Colors.white : p.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
 
 // ─────────────────────────── رفع الصور ───────────────────────────
 
@@ -160,35 +135,12 @@ class _PhotoUploadStripState extends State<PhotoUploadStrip> {
       showAppSnack(context, 'الحد الأقصى ${widget.max} صور', error: true);
       return;
     }
-    ImageSource? source = ImageSource.camera;
-    if (!widget.cameraOnly) {
-      source = await showModalBottomSheet<ImageSource>(
-        context: context,
-        showDragHandle: true,
-        useSafeArea: true,
-        builder: (ctx) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('تصوير بالكاميرا'),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('اختيار من المعرض'),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      );
-    }
-    if (source == null) return;
     try {
-      final f = await ImagePicker().pickImage(source: source, maxWidth: 1400, maxHeight: 1400, imageQuality: 80);
-      if (f == null || !mounted) return;
-      final shot = _Shot(await f.readAsBytes());
+      final bytes = widget.cameraOnly
+          ? await (await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1400, maxHeight: 1400, imageQuality: 80))?.readAsBytes()
+          : await pickImageBytes(context, document: true);
+      if (bytes == null || bytes.isEmpty || !mounted) return;
+      final shot = _Shot(bytes);
       setState(() => _shots.add(shot));
       await _upload(shot);
     } catch (_) {
@@ -202,28 +154,25 @@ class _PhotoUploadStripState extends State<PhotoUploadStrip> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.label, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+        Text(widget.label, style: context.txStrong),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 92,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
+        Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               for (final s in _shots)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: Stack(
+                Stack(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.memory(Uint8List.fromList(s.bytes), width: 92, height: 92, fit: BoxFit.cover),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.memory(Uint8List.fromList(s.bytes), width: 96, height: 96, fit: BoxFit.cover),
                       ),
                       if (s.url == null)
                         Positioned.fill(
                           child: Container(
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.45),
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(16),
                             ),
                             child: Center(
                               child: s.error == null
@@ -238,49 +187,50 @@ class _PhotoUploadStripState extends State<PhotoUploadStrip> {
                           ),
                         ),
                       PositionedDirectional(
-                        top: 4,
-                        end: 4,
-                        child: InkWell(
-                          onTap: () {
+                        top: 0,
+                        end: 0,
+                        child: IconButton(
+                          tooltip: 'إزالة الصورة',
+                          visualDensity: VisualDensity.compact,
+                          style: const ButtonStyle(
+                            backgroundColor: WidgetStatePropertyAll(Colors.black54),
+                            foregroundColor: WidgetStatePropertyAll(Colors.white),
+                          ),
+                          onPressed: () {
                             setState(() => _shots.remove(s));
                             _emit();
                           },
-                          child: const CircleAvatar(
-                            radius: 12,
-                            backgroundColor: Colors.black54,
-                            child: Icon(Icons.close_rounded, size: 15, color: Colors.white),
-                          ),
+                          icon: const Icon(Icons.close_rounded, size: 16),
                         ),
                       ),
                     ],
                   ),
-                ),
               if (_shots.length < widget.max)
                 InkWell(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   onTap: _add,
                   child: Container(
-                    width: 92,
-                    height: 92,
+                    constraints: const BoxConstraints(minWidth: 96, maxWidth: 96, minHeight: 96),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       color: p.primary.withValues(alpha: 0.06),
                       border: Border.all(color: p.primary.withValues(alpha: 0.5), width: 1.4),
                     ),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
+                        const SizedBox(height: 12),
                         Icon(widget.cameraOnly ? Icons.photo_camera_rounded : Icons.add_a_photo_rounded, color: p.primary),
                         const SizedBox(height: 4),
                         Text(widget.cameraOnly ? 'صوّر' : 'أضف صورة',
-                            textAlign: TextAlign.center, style: TextStyle(color: p.primary, fontSize: 12, fontWeight: FontWeight.w800)),
+                            textAlign: TextAlign.center, style: context.txTiny.copyWith(color: p.primary)),
                       ],
                     ),
                   ),
                 ),
             ],
           ),
-        ),
       ],
     );
   }
@@ -296,11 +246,17 @@ void openPhotoViewer(BuildContext context, String url) {
       backgroundColor: Colors.black,
       child: Stack(
         children: [
-          InteractiveViewer(child: Center(child: Image.network(url, fit: BoxFit.contain))),
+          InteractiveViewer(
+            child: Center(
+              child: Image.network(url,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 48)),
+            ),
+          ),
           PositionedDirectional(
             top: 6,
             end: 6,
-            child: IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded, color: Colors.white)),
+            child: IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded, color: Colors.white)),
           ),
         ],
       ),
@@ -322,8 +278,8 @@ class NetPhotosRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink, fontSize: 13)),
-        const SizedBox(height: 6),
+        Text(title, style: context.txStrong),
+        const SizedBox(height: 8),
         SizedBox(
           height: size,
           child: ListView(
@@ -331,7 +287,7 @@ class NetPhotosRow extends StatelessWidget {
             children: [
               for (final u in urls)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  padding: const EdgeInsetsDirectional.only(end: 8),
                   child: InkWell(
                     onTap: () => openPhotoViewer(context, u),
                     child: ClipRRect(
@@ -373,20 +329,8 @@ class ParcelSummary extends StatelessWidget {
     final value = (parcel['declaredValue'] as num?)?.toInt() ?? 0;
     final rName = parcel['recipientName']?.toString() ?? '';
     final rPhone = parcel['recipientPhone']?.toString() ?? '';
-    Widget chip(IconData icon, String text, Color color) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: color),
-              const SizedBox(width: 4),
-              Flexible(child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12))),
-            ],
-          ),
-        );
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         color: p.gold.withValues(alpha: 0.07),
@@ -395,24 +339,17 @@ class ParcelSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.inventory_2_rounded, color: p.gold),
-              const SizedBox(width: 6),
-              Text('محتوى الطرد (إفصاح المرسل)', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text('${parcel['contents'] ?? ''}', style: TextStyle(color: p.ink, fontSize: 14.5, height: 1.45)),
+          SectionTitle('محتوى الطرد (إفصاح المرسل)', icon: Icons.inventory_2_rounded),
+          RawText('${parcel['contents'] ?? ''}', style: context.txBody),
           const SizedBox(height: 8),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              if (cat.isNotEmpty) chip(Icons.category_rounded, cat, p.primary),
-              if (size.isNotEmpty) chip(Icons.straighten_rounded, size, p.primary),
-              if (parcel['fragile'] == true) chip(Icons.warning_amber_rounded, 'قابل للكسر', p.danger),
-              if (value > 0) chip(Icons.payments_outlined, 'القيمة $value ر.س', p.success),
+              if (cat.isNotEmpty) TagChip(cat, icon: Icons.category_rounded, color: p.primary),
+              if (size.isNotEmpty) TagChip(size, icon: Icons.straighten_rounded, color: p.primary),
+              if (parcel['fragile'] == true) TagChip('قابل للكسر', icon: Icons.warning_amber_rounded, color: p.danger),
+              if (value > 0) TagChip('القيمة ${sarText(value)}', icon: Icons.payments_outlined, color: p.success),
             ],
           ),
           if (photos.isNotEmpty) ...[
@@ -421,18 +358,16 @@ class ParcelSummary extends StatelessWidget {
           ],
           if (rName.isNotEmpty || rPhone.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(Icons.person_pin_circle_rounded, color: p.primary, size: 20),
-                const SizedBox(width: 6),
-                Expanded(child: Text('المستلم: $rName${rPhone.isNotEmpty ? ' • $rPhone' : ''}', style: TextStyle(color: p.ink))),
-                if (rPhone.isNotEmpty)
-                  IconButton.filledTonal(
-                    tooltip: 'اتصال بالمستلم',
-                    onPressed: () => launchUrl(Uri(scheme: 'tel', path: rPhone)),
-                    icon: const Icon(Icons.call_rounded, size: 20),
-                  ),
-              ],
+            IconLine(
+              Icons.person_pin_circle_rounded,
+              'المستلم: $rName${rPhone.isNotEmpty ? ' • $rPhone' : ''}',
+              trailing: rPhone.isEmpty
+                  ? null
+                  : IconButton.filledTonal(
+                      tooltip: 'اتصال بالمستلم',
+                      onPressed: () => contactPhone(context, rPhone),
+                      icon: const Icon(Icons.call_rounded, size: 20),
+                    ),
             ),
           ],
         ],
@@ -461,7 +396,11 @@ class HandoverCodesCard extends StatelessWidget {
     final msg = 'مرحباً ${recipientName.isEmpty ? '' : recipientName}، ستصلك طلبية عبر تطبيق حراج السعودية. '
         'كود التسليم: $deliveryCode — أعطه للمندوب فقط بعد استلام الطلبية والتأكد منها.';
     final uri = Uri.parse('sms:$recipientPhone?body=${Uri.encodeComponent(msg)}');
-    if (!await launchUrl(uri)) {
+    var sent = false;
+    try {
+      sent = await launchUrl(uri);
+    } catch (_) {}
+    if (!sent) {
       await Clipboard.setData(ClipboardData(text: msg));
       if (context.mounted) showAppSnack(context, 'نسخنا الرسالة، أرسلها للمستلم');
     }
@@ -472,7 +411,7 @@ class HandoverCodesCard extends StatelessWidget {
     final p = context.palette;
     Widget box(String title, String hint, String code, Color color, bool done) => Expanded(
           child: Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               color: color.withValues(alpha: 0.08),
@@ -480,10 +419,10 @@ class HandoverCodesCard extends StatelessWidget {
             ),
             child: Column(
               children: [
-                Text(title, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, color: color)),
+                Text(title, textAlign: TextAlign.center, style: context.txStrong.copyWith(color: color)),
                 const SizedBox(height: 4),
                 InkWell(
-                  onTap: code.isEmpty
+                  onTap: code.isEmpty || done
                       ? null
                       : () {
                           Clipboard.setData(ClipboardData(text: code));
@@ -493,12 +432,12 @@ class HandoverCodesCard extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       done ? '✓' : (code.isEmpty ? '----' : code),
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 6, color: p.ink),
+                      style: context.txTitle.copyWith(fontSize: 28, letterSpacing: 4),
                     ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(hint, textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 11.5, height: 1.3)),
+                const SizedBox(height: 4),
+                Text(hint, textAlign: TextAlign.center, style: context.txSub),
               ],
             ),
           ),
@@ -536,21 +475,16 @@ class HandoverProof {
 }
 
 /// نافذة السائق لإثبات الاستلام أو التسليم: إدخال الكود وتصوير الطرد.
-Future<HandoverProof?> showHandoverSheet(BuildContext context, HarajState st, {required bool pickup, bool needsCode = true}) {
-  return showModalBottomSheet<HandoverProof>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => _HandoverSheet(st: st, pickup: pickup, needsCode: needsCode),
-  );
-}
+/// تبقى مفتوحة بما أُدخل فيها حتى يؤكد السيرفر عبر [onSubmit]، وتعيد true عند النجاح.
+Future<bool> showHandoverSheet(BuildContext context, HarajState st,
+        {required bool pickup, required Future<void> Function(HandoverProof) onSubmit}) async =>
+    await showUiaSheet<bool>(context, builder: (_) => _HandoverSheet(st: st, pickup: pickup, onSubmit: onSubmit)) ?? false;
 
 class _HandoverSheet extends StatefulWidget {
   final HarajState st;
   final bool pickup;
-  final bool needsCode;
-  const _HandoverSheet({required this.st, required this.pickup, required this.needsCode});
+  final Future<void> Function(HandoverProof) onSubmit;
+  const _HandoverSheet({required this.st, required this.pickup, required this.onSubmit});
 
   @override
   State<_HandoverSheet> createState() => _HandoverSheetState();
@@ -559,6 +493,8 @@ class _HandoverSheet extends StatefulWidget {
 class _HandoverSheetState extends State<_HandoverSheet> {
   final _code = TextEditingController();
   List<String> _photos = const [];
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -566,87 +502,161 @@ class _HandoverSheetState extends State<_HandoverSheet> {
     super.dispose();
   }
 
-  bool get _ready => (!widget.needsCode || normalizeDigits(_code.text).trim().length == 4) && _photos.isNotEmpty;
+  bool get _ready => normalizeDigits(_code.text).trim().length == 4 && _photos.isNotEmpty;
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubmit(HandoverProof(normalizeDigits(_code.text).trim(), _photos));
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.pickup ? 'استلام الطلبية' : 'تسليم الطلبية للمستلم',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: p.ink)),
-            const SizedBox(height: 4),
-            Text(
-              widget.pickup
-                  ? 'اطلب كود الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.'
-                  : 'اطلب من المستلم كود التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
-              style: TextStyle(color: p.muted, height: 1.4),
-            ),
-            const SizedBox(height: 14),
-            if (widget.needsCode) ...[
-              TextField(
-                controller: _code,
-                keyboardType: TextInputType.number,
-                maxLength: 4,
-                textAlign: TextAlign.center,
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 12),
-                decoration: InputDecoration(
-                  labelText: widget.pickup ? 'كود الاستلام' : 'كود التسليم',
-                  counterText: '',
-                  prefixIcon: const Icon(Icons.pin_rounded),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            PhotoUploadStrip(
-              st: widget.st,
-              max: 4,
-              cameraOnly: true,
-              label: widget.pickup ? 'صور الطلبية عند الاستلام (إجباري)' : 'صور الطلبية عند التسليم (إجباري)',
-              onChanged: (v) => setState(() => _photos = v),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-              onPressed: _ready
-                  ? () => Navigator.pop(context, HandoverProof(normalizeDigits(_code.text).trim(), _photos))
-                  : null,
-              icon: Icon(widget.pickup ? Icons.inventory_rounded : Icons.check_circle_rounded),
-              label: Text(widget.pickup ? 'تأكيد الاستلام والانطلاق' : 'تأكيد التسليم'),
-            ),
-          ],
+    return SheetBody(
+      title: widget.pickup ? 'استلام الطلبية' : 'تسليم الطلبية للمستلم',
+      subtitle: widget.pickup
+          ? 'اطلب كود الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.'
+          : 'اطلب من المستلم كود التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
+      children: [
+        TextField(
+          controller: _code,
+          keyboardType: TextInputType.number,
+          maxLength: 4,
+          textAlign: TextAlign.center,
+          onChanged: (_) => setState(() => _error = null),
+          style: context.txTitle.copyWith(fontSize: 28, letterSpacing: 12),
+          decoration: InputDecoration(
+            labelText: widget.pickup ? 'كود الاستلام' : 'كود التسليم',
+            counterText: '',
+            prefixIcon: const Icon(Icons.pin_rounded),
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        PhotoUploadStrip(
+          st: widget.st,
+          max: 4,
+          cameraOnly: true,
+          label: widget.pickup ? 'صور الطلبية عند الاستلام (إجباري)' : 'صور الطلبية عند التسليم (إجباري)',
+          onChanged: (v) => setState(() => _photos = v),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          InfoNote(Icons.error_outline_rounded, _error!, color: context.palette.danger),
+        ],
+        const SizedBox(height: 16),
+        BusyButton(
+          busy: _busy,
+          onPressed: _ready ? _submit : null,
+          icon: widget.pickup ? Icons.inventory_rounded : Icons.check_circle_rounded,
+          label: widget.pickup ? 'تأكيد الاستلام والانطلاق' : 'تأكيد التسليم',
+        ),
+      ],
     );
   }
 }
 
 // ─────────────────────────── عروض النقل ───────────────────────────
 
-/// عروض السيارات والنقل بأسعار السيرفر (تظهر مباشرة عند شراء عفش).
+/// بطاقة سيارة بسعرها من السيرفر: تُستعمل للمشاوير والطرود ونقل العفش.
+class VehicleOfferTile extends StatelessWidget {
+  final Map<String, dynamic> quote;
+  final bool selected;
+  final VoidCallback? onTap;
+  final VoidCallback? onOrder;
+  const VehicleOfferTile({super.key, required this.quote, this.selected = false, this.onTap, this.onOrder});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final online = (quote['driversOnline'] as num?)?.toInt() ?? 0;
+    final hint = '${quote['hint'] ?? ''}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: selected ? Color.alphaBlend(p.primary.withValues(alpha: 0.1), p.card) : p.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: selected ? p.primary : p.border, width: selected ? 2 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: p.primary.withValues(alpha: 0.12),
+                      child: Icon(vehicleIcon('${quote['vehicle']}'), color: p.primary),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text('${quote['label']}', style: context.txCard)),
+                    const SizedBox(width: 8),
+                    Text(formatSar((quote['price'] as num? ?? 0).toDouble()), style: context.txCard.copyWith(color: p.primary)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (hint.isNotEmpty) Text(hint, style: context.txSub),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        online > 0 ? 'سائقون متاحون الآن: $online' : 'يصل الطلب لأقرب سائق عند اتصاله',
+                        style: context.txSub.copyWith(color: online > 0 ? p.success : null),
+                      ),
+                    ),
+                    if (onOrder != null) ...[
+                      const SizedBox(width: 8),
+                      FilledButton(onPressed: onOrder, child: const Text('اطلب')),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// عروض السيارات والنقل بأسعار السيرفر، مع اختيار سيارة ([onSelect]) أو طلبها مباشرة ([onOrder]).
 class TransportOffers extends StatefulWidget {
   final HarajState st;
   final GeoPoint? pickup;
   final GeoPoint? dropoff;
+  final int helpers;
   final List<String> vehicles;
   final String? selected;
   final ValueChanged<String>? onSelect;
   final void Function(String vehicle)? onOrder;
+
+  /// كل تسعيرة تصل من السيرفر (لعرض تفاصيل سعر السيارة المختارة).
+  final ValueChanged<List<Map<String, dynamic>>>? onQuotes;
   const TransportOffers({
     super.key,
     required this.st,
     this.pickup,
     this.dropoff,
+    this.helpers = 0,
     this.vehicles = const ['pickup', 'dyna', 'lorry'],
     this.selected,
     this.onSelect,
     this.onOrder,
+    this.onQuotes,
   });
 
   @override
@@ -655,7 +665,8 @@ class TransportOffers extends StatefulWidget {
 
 class _TransportOffersState extends State<TransportOffers> {
   List<Map<String, dynamic>>? _quotes;
-  bool _failed = false;
+  String? _error;
+  int _seq = 0;
 
   @override
   void initState() {
@@ -663,142 +674,63 @@ class _TransportOffersState extends State<TransportOffers> {
     _load();
   }
 
+  static (double?, double?) _at(GeoPoint? g) => (g?.latitude, g?.longitude);
+
   @override
   void didUpdateWidget(covariant TransportOffers old) {
     super.didUpdateWidget(old);
-    if (old.dropoff?.latitude != widget.dropoff?.latitude || old.pickup?.latitude != widget.pickup?.latitude) _load();
+    if (_at(old.dropoff) != _at(widget.dropoff) || _at(old.pickup) != _at(widget.pickup) || old.helpers != widget.helpers) _load();
   }
 
   Future<void> _load() async {
+    final seq = ++_seq;
     try {
       final d = await widget.st.api.post('/api/rides/quotes', {
         'vehicles': widget.vehicles,
+        'helpers': widget.helpers,
         if (widget.pickup != null) 'pickup': widget.pickup!.toJson(),
         if (widget.dropoff != null) 'dropoff': widget.dropoff!.toJson(),
       });
-      if (!mounted) return;
+      if (!mounted || seq != _seq) return;
       setState(() {
         _quotes = [for (final q in (d['quotes'] as List? ?? const [])) if (q is Map) Map<String, dynamic>.from(q)];
-        _failed = false;
+        _error = null;
       });
-    } catch (_) {
-      if (!mounted) return;
-      // بدون اتصال: أسعار تقديرية من التطبيق.
-      setState(() {
-        _failed = true;
-        _quotes = [
-          for (final id in widget.vehicles)
-            for (final v in VehicleType.values)
-              if (v.name == id)
-                {
-                  'vehicle': id,
-                  'label': v.info.name,
-                  'hint': v.info.fits,
-                  'price': ShippingPricing.estimate(
-                    vehicle: v,
-                    distanceKm: widget.pickup != null && widget.dropoff != null
-                        ? widget.pickup!.distanceTo(widget.dropoff!) / 1000
-                        : null,
-                  ),
-                  'measured': false,
-                },
-        ];
-      });
+      widget.onQuotes?.call(_quotes!);
+    } catch (e) {
+      if (!mounted || seq != _seq) return;
+      // لا نعرض أسعاراً مخمّنة: السعر من السيرفر فقط.
+      setState(() => _error = friendlyError(e));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final quotes = _quotes;
-    if (quotes == null) {
-      return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)));
+    if (_error != null) {
+      return InfoNote(Icons.cloud_off_rounded, _error!,
+          color: context.palette.danger, trailing: TextButton(onPressed: _load, child: const Text('إعادة المحاولة')));
     }
+    if (quotes == null) {
+      return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+    }
+    if (quotes.isEmpty) return const InfoNote(Icons.no_crash_outlined, 'لا توجد سيارات نقل متاحة حالياً.');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final q in quotes)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Material(
-              color: widget.selected == q['vehicle'] ? p.primary.withValues(alpha: 0.1) : p.card,
-              borderRadius: BorderRadius.circular(16),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: widget.onSelect == null ? null : () => widget.onSelect!(q['vehicle'].toString()),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: widget.selected == q['vehicle'] ? p.primary : p.border,
-                      width: widget.selected == q['vehicle'] ? 1.8 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: p.primary.withValues(alpha: 0.12),
-                        child: Icon(
-                          switch (q['vehicle']) {
-                            'sedan' || 'comfort' => Icons.directions_car_rounded,
-                            'family' => Icons.airport_shuttle_rounded,
-                            'carCarrier' => Icons.car_repair_rounded,
-                            'lorry' => Icons.fire_truck_rounded,
-                            _ => Icons.local_shipping_rounded,
-                          },
-                          color: p.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${q['label']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink, fontSize: 15)),
-                            Text('${q['hint'] ?? ''}', style: TextStyle(color: p.muted, fontSize: 12, height: 1.3)),
-                            if (q['driversOnline'] != null)
-                              Text(
-                                (q['driversOnline'] as num) > 0 ? '${q['driversOnline']} سائق متاح الآن' : 'يصل الطلب لأقرب سائق عند اتصاله',
-                                style: TextStyle(color: (q['driversOnline'] as num) > 0 ? p.success : p.muted, fontSize: 11.5, fontWeight: FontWeight.w700),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(formatSar((q['price'] as num? ?? 0).toDouble()),
-                              style: TextStyle(color: p.gold, fontWeight: FontWeight.w900, fontSize: 15)),
-                          Text(q['measured'] == true ? '${q['distanceKm']} كم • كاش' : 'تقديري • كاش',
-                              style: TextStyle(color: p.muted, fontSize: 11)),
-                          if (widget.onOrder != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: FilledButton(
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                                  minimumSize: const Size(0, 34),
-                                ),
-                                onPressed: () => widget.onOrder!(q['vehicle'].toString()),
-                                child: const Text('اطلب'),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          VehicleOfferTile(
+            quote: q,
+            selected: widget.selected == q['vehicle'],
+            onTap: widget.onSelect == null ? null : () => widget.onSelect!(q['vehicle'].toString()),
+            onOrder: widget.onOrder == null ? null : () => widget.onOrder!(q['vehicle'].toString()),
           ),
-        if (_failed || quotes.any((q) => q['measured'] != true))
-          Text(
-            widget.dropoff == null ? 'السعر الدقيق يُحسب بعد تحديد موقع التسليم.' : 'أسعار تقديرية، والسعر النهائي من السيرفر عند الطلب.',
-            style: TextStyle(color: p.muted, fontSize: 11.5),
-          ),
+        Text(
+          quotes.any((q) => q['measured'] != true)
+              ? 'السعر الدقيق يُحسب بعد تحديد موقع الاستلام والتسليم • الدفع كاش'
+              : 'المسافة ${quotes.first['distanceKm']} كم • الدفع كاش',
+          style: context.txSub,
+        ),
       ],
     );
   }

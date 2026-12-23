@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
@@ -322,7 +322,7 @@ shape: CircleBorder(side: BorderSide(color: p.surface, width: 2)),
             children: [
               if (bio.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(bio, style: TextStyle(color: p.muted, height: 1.4)),
+                RawText(bio, style: TextStyle(color: p.muted, height: 1.4)),
               ],
               const SizedBox(height: 8),
               // مستطيل الإحصاءات: صغير وبارز (خلفية داكنة بإطار ذهبي)، وكل رقم قابل للضغط.
@@ -617,7 +617,7 @@ class ListingGrid extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      RawText(l.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
                       const SizedBox(height: 2),
                       Text(formatSar(l.displayPrice),
@@ -960,7 +960,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
     final pr = profile;
     if (pr != null && pr.blockedByMe) {
       return Scaffold(
-        appBar: AppBar(title: Text(pr.name)),
+        appBar: AppBar(title: RawText(pr.name)),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(28),
@@ -1127,7 +1127,7 @@ class _FollowListPageState extends State<FollowListPage> {
                         return ListTile(
                           leading: AppAvatar(source: u.avatarUrl, name: u.name),
                           title: Row(children: [
-                            Flexible(child: Text(u.name)),
+                            Flexible(child: RawText(u.name)),
                             if (u.verified) ...[
                               const SizedBox(width: 4),
                               Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue),

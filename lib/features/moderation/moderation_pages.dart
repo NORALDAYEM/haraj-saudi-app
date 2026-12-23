@@ -98,6 +98,12 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
   }
 
   // أقسام تطبيق الإدارة التي لها صفحة مخصصة في لوحة الإشراف (لا نكررها).
+  /// معرّفات أقسام الإدارة التي لها صفحة أصلية هنا. المعرّف ثابت ولو تغيّر عنوان القسم.
+  static const _nativeIds = {
+    'tickets', 'users', 'comments', 'names', 'reports', 'listings', 'kyc', 'partners', 'chats', 'push', 'stats', //
+  };
+
+  /// العناوين القديمة احتياطاً إن تغيّر المعرّف.
   static const _nativeTitles = {
     'الدعم الفني',
     'المستخدمون',
@@ -147,7 +153,7 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                         Row(children: [
                           Icon(_groupIcons[g.key] ?? Icons.folder_rounded, color: p.gold, size: 20),
                           const SizedBox(width: 6),
-                          Text(g.key, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                          Expanded(child: Text(g.key, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink))),
                         ]),
                         const SizedBox(height: 6),
                         // الممنوحة فقط: لا يظهر للمشرف ما ليس من صلاحياته.
@@ -198,7 +204,7 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(color: p.gold.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8)),
-                      child: Text('متقدم', style: TextStyle(color: p.gold, fontSize: 10, fontWeight: FontWeight.w800)),
+                      child: Text('متقدم', style: TextStyle(color: p.gold, fontSize: 11, fontWeight: FontWeight.w800)),
                     ),
                 ],
               ),
@@ -229,12 +235,18 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
     String groupOf(String perm) =>
         groups.entries.firstWhere((g) => g.value.contains(perm), orElse: () => const MapEntry('أخرى', [])).key;
     final native = _sections.where((s) => perms.contains(s.perm)).toList();
+    final nativeTitles = {
+      ..._nativeTitles,
+      for (final g in admin.adminTree)
+        for (final n in g.children)
+          if (_nativeIds.contains(n.id)) n.title,
+    };
     final advanced = admin.adminSections
         .where((s) =>
             s.permission != null &&
             s.permission != '#owner' &&
             perms.contains(s.permission) &&
-            !_nativeTitles.contains(s.title))
+            !nativeTitles.contains(s.title))
         .toList();
     final groupOrder = [...groups.keys, 'أخرى'];
     return Scaffold(
@@ -327,16 +339,19 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                         child: Row(children: [
                           Icon(_groupIcons[g] ?? Icons.folder_rounded, color: p.gold, size: 20),
                           const SizedBox(width: 6),
-                          Text(g, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
+                          Expanded(child: Text(g, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink))),
                         ]),
                       ),
-                      GridView.count(
-                        crossAxisCount: 2,
+                      GridView(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 1.25,
+                        // ارتفاع البطاقة يتبع حجم الخط لا عرض الشاشة، فلا يُقص الوصف.
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          mainAxisExtent: 84 + MediaQuery.textScalerOf(context).scale(48),
+                        ),
                         children: [
                           for (final s in native.where((s) => groupOf(s.perm) == g))
                             _tile(
@@ -835,7 +850,7 @@ class _SupportTicketModPageState extends State<SupportTicketModPage> {
                                     style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w700)),
                               Text(m['text']?.toString() ?? '', style: TextStyle(color: mine ? Colors.white : p.ink)),
                               Text(_shortDate(m['at']),
-                                  style: TextStyle(fontSize: 10, color: mine ? Colors.white60 : p.muted)),
+                                  style: TextStyle(fontSize: 11, color: mine ? Colors.white60 : p.muted)),
                             ],
                           ),
                         ),
@@ -1323,7 +1338,7 @@ class _ChatReadPageState extends State<_ChatReadPage> {
                               if (!system)
                                 Text(buyer ? 'المشتري' : 'البائع', style: TextStyle(fontSize: 11, color: p.muted, fontWeight: FontWeight.w700)),
                               Text(m['text']?.toString() ?? (m['location'] != null ? '📍 موقع' : '')),
-                              Text(_shortDate(m['at']), style: TextStyle(fontSize: 10, color: p.muted)),
+                              Text(_shortDate(m['at']), style: TextStyle(fontSize: 11, color: p.muted)),
                             ],
                           ),
                         ),

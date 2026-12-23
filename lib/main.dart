@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'core/ui_text.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -22,9 +22,10 @@ import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
 import 'core/orders.dart';
+import 'core/remote_control.dart';
 import 'features/badges_ui.dart';
 import 'features/jobs_page.dart' show JobsPage;
-import 'features/listing_actions.dart' show ListingActionsButton;
+import 'features/listing_actions.dart' show ListingActionsButton, runListingAction;
 import 'features/share_qr.dart' show shareListing;
 import 'features/business/business_pages.dart' show BusinessModePage;
 import 'features/home_banners.dart';
@@ -52,6 +53,7 @@ export 'core/geo.dart';
 export 'core/location_service.dart';
 export 'core/market_models.dart';
 export 'core/orders.dart';
+export 'core/remote_control.dart';
 export 'theme/app_theme.dart';
 
 /// مفتاح التنقل العام (لفتح صفحة عند الضغط على إشعار الجوال).
@@ -240,9 +242,8 @@ enum KycStatus { unverified, pendingReview, verified, rejected }
 class CategoryItem {
   final String id, name;
   final IconData icon;
-  final List<String> fields;
   final String iconUrl;
-  const CategoryItem(this.id, this.name, this.icon, this.fields, {this.iconUrl = ''});
+  const CategoryItem(this.id, this.name, this.icon, {this.iconUrl = ''});
 }
 
 class ListingItem {
@@ -318,6 +319,14 @@ class ListingItem {
   }) : bumpedAt = bumpedAt ?? DateTime.now();
 
   bool get isActive => status == 'active';
+
+  /// الاسم المعروض للحالة ومدة الإيجار (المخزّن معرّف ثابت، والاسم من الإدارة).
+  String get conditionLabel => RemoteControl.current.optionLabel('listing.conditions', condition);
+  String get rentalLabel => RemoteControl.current.optionLabel('listing.rentalPeriods', rentalPeriod);
+
+  /// السعر مع مدة الإيجار إن وُجدت.
+  String priceLabel(double price) =>
+      isRental && rentalPeriod.isNotEmpty ? '${formatSar(price)} / $rentalLabel' : formatSar(price);
 
   /// السعر المعروض: أعلى مزايدة للمزاد، وإلا سعر الإعلان.
   double get displayPrice => auction?.displayPrice ?? priceSar;
@@ -536,7 +545,17 @@ class HarajState extends ChangeNotifier {
         baseUrl: paypalBackendUrl,
         appKey: appApiKey,
         userToken: sessionToken ?? '',
+        onMaintenance: _onMaintenance,
       );
+
+  /// الخادم في وضع الصيانة: شاشة الصيانة فوراً بدل رسالة خطأ عامة، وتزول مع أول جلب إعدادات ناجح.
+  void _onMaintenance(String message) {
+    final note = RegExp(r'[\u0600-\u06FF]').hasMatch(message) ? message : maintenanceMessage;
+    if (maintenanceMode && note == maintenanceMessage) return;
+    maintenanceMode = true;
+    maintenanceMessage = note;
+    notifyListeners();
+  }
 
   /// يحفظ رابط السيرفر بعد التحقق منه. يعيد رسالة خطأ أو null عند النجاح.
   String? setPaypalBackendUrl(String url) {
@@ -801,7 +820,11 @@ class HarajState extends ChangeNotifier {
       : listings.where((l) => l.createdByMe).toList();
 
   bool isOwnListing(ListingItem l) =>
-      l.createdByMe || (!isGuest && l.seller == userName);
+      l.createdByMe ||
+      (liveMode
+          // تشابه الأسماء لا يعني الملكية: الخادم يحددها بالمعرّف.
+          ? l.sellerId.isNotEmpty && l.sellerId == verifiedUserId
+          : !isGuest && l.seller == userName);
 
   /// المسافة بين المستخدم والإعلان بالمتر (null إن لم يتوفر أحد الموقعين).
   double? distanceToListing(ListingItem l) {
@@ -1184,10 +1207,13 @@ class HarajState extends ChangeNotifier {
   Future<void> setPassword(String password, {String? currentPassword}) async {
     if (password.length < 6) throw const AppValidationException('كلمة المرور 6 خانات على الأقل');
     _requireLiveSession();
-    await api.post('/api/auth/password', {
+    final data = await api.post('/api/auth/password', {
       'password': password,
       if (currentPassword != null && currentPassword.isNotEmpty) 'currentPassword': currentPassword,
     });
+    // تغيير كلمة المرور يُنهي الجلسات الأخرى، وقد يعيد الخادم رمز جلسة جديداً لهذا الجهاز.
+    final t = data['token']?.toString();
+    if (t != null && t.isNotEmpty) sessionToken = t;
     hasPassword = true;
     passwordResetPending = false;
     notifyListeners();
@@ -1446,14 +1472,30 @@ class HarajState extends ChangeNotifier {
   // ─────────────────── مزامنة الإعدادات ───────────────────
   static const double usdToSar = 3.75;
 
-  Future<bool> syncConfigFromBackend() async {
+  DateTime? _lastConfigAttempt;
+  bool _configSyncing = false;
+
+  /// جلب إعدادات الإدارة إن مضى [minAge] على آخر محاولة (عند الرجوع للتطبيق ومع المؤقت الدوري).
+  /// يفشل بصمت: تبقى آخر إعدادات سارية. ولا يعمل أثناء «التحرير المباشر» حتى لا تضيع المعاينة.
+  Future<bool> refreshConfigIfStale({Duration minAge = const Duration(seconds: 60)}) async {
+    if (!liveMode || _configSyncing || LiveEdit.instance.enabled) return false;
+    final last = _lastConfigAttempt;
+    if (last != null && DateTime.now().difference(last) < minAge) return false;
+    return syncConfigFromBackend(silent: true);
+  }
+
+  Future<bool> syncConfigFromBackend({bool silent = false}) async {
     if (paypalBackendUrl.isEmpty) {
       lastBackendError = 'لم يتم ضبط رابط السيرفر بعد';
       notifyListeners();
       return false;
     }
+    _lastConfigAttempt = DateTime.now();
+    _configSyncing = true;
     try {
       final data = await api.get('/api/config');
+      // بدأ مشرف «التحرير المباشر» أثناء الجلب: لا نمسح معاينته.
+      if (silent && LiveEdit.instance.enabled) return false;
       final rules = data['pricingRules'];
       if (rules is Map<String, dynamic>) {
         updatePricingRules(
@@ -1467,6 +1509,8 @@ class HarajState extends ChangeNotifier {
         coinPriceHalalas = (rules['coinPriceHalalas'] as num?)?.toInt() ?? coinPriceHalalas;
         customMinCoins = (rules['customMinCoins'] as num?)?.toInt() ?? customMinCoins;
         customMaxCoins = (rules['customMaxCoins'] as num?)?.toInt() ?? customMaxCoins;
+        nameChangeCostCoins = (rules['nameChangeCostCoins'] as num?)?.toInt() ?? nameChangeCostCoins;
+        chatMediaCostCoins = (rules['chatMediaCostCoins'] as num?)?.toInt() ?? chatMediaCostCoins;
       }
       final next = parsePackagesFromServer(data['packages']);
       if (next.isNotEmpty) {
@@ -1476,20 +1520,27 @@ class HarajState extends ChangeNotifier {
       }
       applyRemoteConfig(data, notify: false);
       _remoteConfigJson = jsonEncode({
-        'appConfig': data['appConfig'],
-        'appearance': data['appearance'],
-        'content': data['content'],
+        for (final k in _cachedConfigKeys)
+          if (data[k] != null) k: data[k],
       });
       lastSyncAt = DateTime.now();
       lastBackendError = null;
       notifyListeners();
       return true;
     } catch (e) {
+      if (silent) return false;
       lastBackendError = friendlyError(e);
       notifyListeners();
       return false;
+    } finally {
+      _configSyncing = false;
     }
   }
+
+  /// ما يُحفظ على الجهاز من `/api/config` ليعمل التطبيق بآخر إعدادات الإدارة دون اتصال.
+  static const _cachedConfigKeys = [
+    'appConfig', 'appearance', 'content', 'control', 'messages', 'ambience', 'appPermissions', //
+  ];
 
   /// يحوّل باقات السيرفر ({"50": {coins, amount, currency}}) إلى باقات التطبيق.
   static List<CoinPkg> parsePackagesFromServer(Object? raw) {
@@ -1529,6 +1580,9 @@ class HarajState extends ChangeNotifier {
   int jobPostCostCoins = 0;
   int rideSearchTimeoutSec = 180;
   bool themeChosenByUser = false;
+
+  /// التحكم الموحّد من الإدارة: إعدادات ونصوص وترتيب وقوائم.
+  RemoteControl control = const RemoteControl();
   bool allowUserThemeChange = true;
   String maintenanceMessage = '';
   // الإصدارات: الأحدث والأقل المسموح، ورابط التحديث ورسالته (من تطبيق الإدارة).
@@ -1552,7 +1606,10 @@ class HarajState extends ChangeNotifier {
   String backgroundStyle = 'gradient';
   String backgroundImageUrl = '';
   double glassOpacity = 0.72;
-  double blurSigma = 14;
+  double get blurSigma => glassBlur;
+  set blurSigma(double v) => glassBlur = v;
+  /// قوة الضبابية الحالية لكل الألواح الزجاجية (يقرؤها GlassBox وGlassBar بلا تمرير الحالة).
+  static double glassBlur = 14;
   bool homeBannerActive = true;
   List<HomeBanner> homeBanners = const [];
 
@@ -1565,6 +1622,13 @@ class HarajState extends ChangeNotifier {
   }
 
   bool shows(String section) => !uiHidden.contains(section);
+
+  /// طلب فتح تبويب من الشريط السفلي بمعرّفه (من إشعار منبثق مثلاً)، تنفّذه [MainShell].
+  final ValueNotifier<String?> tabRequest = ValueNotifier(null);
+  void openTab(String id) {
+    tabRequest.value = null;
+    tabRequest.value = id;
+  }
   int bannerIntervalSec = 5;
   String categoryIconShape = 'rounded';
   String homeBannerBadge = 'عروض مميزة اليوم';
@@ -1682,14 +1746,6 @@ class HarajState extends ChangeNotifier {
     'gift': Icons.card_giftcard_rounded,
   };
 
-  static const Map<String, List<String>> _categoryFields = {
-    'furniture': ['جديد/مستعمل', 'الأبعاد', 'التوصيل'],
-    'rentals': ['سنوي/شهري/يومي', 'عدد الغرف', 'مؤثثة'],
-    'cars': ['الموديل', 'الممشى', 'الفحص'],
-    'phones': ['السعة', 'البطارية', 'الضمان'],
-    'auctions': ['سعر البداية', 'الزيادة', 'المدة'],
-  };
-
   static String _httpsOrEmpty(Object? value) {
     final v = value?.toString().trim() ?? '';
     return v.startsWith('https://') ? v : '';
@@ -1720,6 +1776,8 @@ class HarajState extends ChangeNotifier {
   void applyRemoteConfig(Map<String, dynamic> data, {bool notify = true, bool preview = false}) {
     if (!preview) lastRemoteConfig = data;
     if (data.containsKey('messages')) AppMessages.apply(data['messages']);
+    // خادم أقدم بلا هذا الحقل، أو تحكم أُعيد للافتراضي: نعود لقيم التطبيق.
+    if (!preview) RemoteControl.current = control = RemoteControl.fromJson(data['control']);
     if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
     if (data['appPermissions'] is Map) appPermissionsCfg = Map<String, dynamic>.from(data['appPermissions'] as Map);
     final cfg = data['appConfig'];
@@ -1897,7 +1955,6 @@ class HarajState extends ChangeNotifier {
             id,
             name,
             categoryIcons[c['icon']] ?? Icons.label_rounded,
-            _categoryFields[id] ?? const ['الحالة'],
             iconUrl: _httpsOrEmpty(c['iconUrl']),
           ));
         }
@@ -3149,6 +3206,8 @@ class HarajState extends ChangeNotifier {
       requireKycToBid = false,
       maintenanceMode = false;
   int bumpCostCoins = 5, goldCoins = 1250;
+  // رسوم من الإدارة تُعرض للمستخدم قبل الخصم (0 = مجاناً).
+  int nameChangeCostCoins = 0, chatMediaCostCoins = 0;
   // شحن عدد يكتبه المستخدم (من الإدارة): سعر العملة بالهللة والحد الأدنى والأعلى.
   int coinPriceHalalas = 38, customMinCoins = 20, customMaxCoins = 100000;
   bool get customCoinsEnabled => coinPriceHalalas > 0;
@@ -3260,16 +3319,11 @@ class HarajState extends ChangeNotifier {
       conditionFilter = 'الكل';
 
   final List<CategoryItem> categories = [
-    const CategoryItem('furniture', 'أثاث', Icons.chair_rounded,
-        ['جديد/مستعمل', 'الأبعاد', 'التوصيل']),
-    const CategoryItem('rentals', 'شقق وغرف', Icons.apartment_rounded,
-        ['سنوي/شهري/يومي', 'عدد الغرف', 'مؤثثة']),
-    const CategoryItem('cars', 'سيارات', Icons.directions_car_rounded,
-        ['الموديل', 'الممشى', 'الفحص']),
-    const CategoryItem('phones', 'هواتف', Icons.smartphone_rounded,
-        ['السعة', 'البطارية', 'الضمان']),
-    const CategoryItem('auctions', 'مزاد', Icons.gavel_rounded,
-        ['سعر البداية', 'الزيادة', 'المدة']),
+    const CategoryItem('furniture', 'أثاث', Icons.chair_rounded),
+    const CategoryItem('rentals', 'شقق وغرف', Icons.apartment_rounded),
+    const CategoryItem('cars', 'سيارات', Icons.directions_car_rounded),
+    const CategoryItem('phones', 'هواتف', Icons.smartphone_rounded),
+    const CategoryItem('auctions', 'مزاد', Icons.gavel_rounded),
   ];
 
   final List<ListingItem> listings = [
@@ -3644,45 +3698,27 @@ class HarajSaudiApp extends StatefulWidget {
 class _HarajSaudiAppState extends State<HarajSaudiApp>
     with WidgetsBindingObserver {
   late final HarajState state = widget.state ?? HarajState();
+  Timer? _configTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // الإشعارات المنبثقة (للمسجلين والزوار) بعد تحميل الإعدادات.
-    PopupCenter.openScreen = _openScreen;
+    PopupCenter.openScreen = (s) => openAppScreen(state, s);
+    // إعدادات الإدارة: كل 5 دقائق، وكل دقيقة أثناء الصيانة حتى يعود التطبيق وحده.
+    _configTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
+      unawaited(state.refreshConfigIfStale(
+        minAge: state.maintenanceMode ? const Duration(seconds: 55) : const Duration(minutes: 5),
+      ));
+    });
     Future.delayed(const Duration(seconds: 4), () => PopupCenter.instance.check(state, force: true));
-  }
-
-  /// فتح شاشة من زر في إشعار منبثق.
-  void _openScreen(String screen) {
-    final nav = appNavigatorKey.currentState;
-    if (nav == null) return;
-    final st = state;
-    Widget? page;
-    switch (screen) {
-      case 'jobs':
-        page = JobsPage(st);
-      case 'coins':
-        page = CoinStorePage(st);
-      case 'store':
-        page = CosmeticStorePage(st);
-      case 'notifications':
-        if (!st.isGuest) page = NotificationsPage(st);
-      case 'support':
-        page = SupportHubPage(st);
-      default:
-        page = null;
-    }
-    if (page != null) {
-      nav.push(stateRoute(st, () => page!));
-    } else {
-      nav.popUntil((r) => r.isFirst);
-    }
   }
 
   @override
   void dispose() {
+    _configTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -3699,6 +3735,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       unawaited(state.checkPendingPayment(tryCapture: true));
     }
     // الإشعارات المنبثقة الجديدة عند الرجوع للتطبيق، والموسيقى تتوقف في الخلفية.
+    if (lifecycle == AppLifecycleState.resumed) unawaited(state.refreshConfigIfStale());
     if (lifecycle == AppLifecycleState.resumed) unawaited(PopupCenter.instance.check(state));
     AmbienceMusic.instance.lifecycle(lifecycle);
   }
@@ -3709,7 +3746,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       animation: state,
       builder: (context, _) {
         final preset = state.themePreset;
-        return MaterialApp(
+        return UiTextScope(texts: state.control.texts, child: MaterialApp(
           navigatorKey: appNavigatorKey,
           scrollBehavior: const AppScrollBehavior(),
           debugShowCheckedModeBanner: false,
@@ -3754,9 +3791,47 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
               : state.mustSetPassword
                   ? SetPasswordPage(state)
                   : MainShell(state),
-        );
+        ));
       },
     );
+  }
+}
+
+/// فتح شاشة من زر في إشعار منبثق (المعرّفات نفسها في `SCREENS` على الخادم).
+void openAppScreen(HarajState st, String screen) {
+  final nav = appNavigatorKey.currentState;
+  if (nav == null) return;
+  Widget Function()? page;
+  switch (screen) {
+    case 'jobs':
+      page = () => JobsPage(st);
+    case 'coins':
+      page = () => CoinStorePage(st);
+    case 'store':
+      page = () => CosmeticStorePage(st);
+    case 'notifications':
+      if (!st.isGuest) page = () => NotificationsPage(st);
+    case 'support':
+      page = () => SupportHubPage(st);
+  }
+  if (page != null) {
+    nav.push(stateRoute(st, page));
+    return;
+  }
+  nav.popUntil((r) => r.isFirst);
+  switch (screen) {
+    case 'home' || 'profile':
+      st.openTab(screen);
+    case 'add_listing':
+      // قد تخفي الإدارة تبويب الإضافة من الشريط، فتُفتح كصفحة مستقلة.
+      if (st.control.visibleIds('nav.tabs').contains('add')) {
+        st.openTab('add');
+      } else {
+        nav.push(stateRoute(st, () => AddListingPage(st, onAdded: () => nav.popUntil((r) => r.isFirst))));
+      }
+    case 'rides':
+      st.openTab('home');
+      showRideChooser(nav.context, st);
   }
 }
 
@@ -3925,9 +4000,16 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  int idx = 0;
+  String tab = 'home';
+
+  void _select(String id) => setState(() => tab = id);
+
+  void _onTabRequest() {
+    final id = widget.st.tabRequest.value;
+    if (id != null && mounted) _select(id);
+  }
   bool _navVisible = true;
-  Timer? _poll;
+  RemotePoller? _poll;
 
   @override
   void initState() {
@@ -3944,10 +4026,11 @@ class _MainShellState extends State<MainShell> {
       // أذونات الجهاز بالأسلوب المحدد من الإدارة (أو الطلب الافتراضي إن لم تُضبط).
       await PermissionsFlow.run(context, st, fallback: () => requestStartupPermissions(context));
     });
+    widget.st.tabRequest.addListener(_onTabRequest);
     // تحديث اختياري متاح: تنبيه مرة واحدة لكل إصدار جديد.
     widget.st.addListener(_maybeOfferUpdate);
     // تحديث دوري خفيف: الإشعارات والمحادثات وحالة الطلبات.
-    _poll = Timer.periodic(const Duration(seconds: 45), (_) {
+    _poll = RemotePoller('client.homePollSec', 45, () {
       final st = widget.st;
       if (!st.liveMode) return;
       st.fetchNotifications();
@@ -4004,18 +4087,34 @@ class _MainShellState extends State<MainShell> {
   void dispose() {
     _poll?.cancel();
     widget.st.removeListener(_maybeOfferUpdate);
+    widget.st.tabRequest.removeListener(_onTabRequest);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomePage(widget.st, onOpenProfile: () => setState(() => idx = 4)),
-      AuctionsPage(widget.st),
-      AddListingPage(widget.st, onAdded: () => setState(() => idx = 0)),
-      ChatsPage(widget.st),
-      ProfilePage(widget.st),
-    ];
+    // ترتيب التبويبات وظهورها من الإدارة؛ «الرئيسية» و«حسابي» لا يُخفيان.
+    final tabs = widget.st.control.visibleIds('nav.tabs');
+    if (!tabs.contains(tab)) tab = 'home';
+    Widget page() => switch (tab) {
+          'auctions' => AuctionsPage(widget.st),
+          'add' => AddListingPage(widget.st, onAdded: () => _select('home')),
+          'chats' => ChatsPage(widget.st),
+          'profile' => ProfilePage(widget.st),
+          _ => HomePage(widget.st, onOpenProfile: () => _select('profile')),
+        };
+    _NavItem item(String id) => switch (id) {
+          'auctions' => _NavItem(Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
+              color: const Color(0xFFF59E0B)),
+          'add' => _NavItem(Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'),
+              center: true, color: const Color(0xFF2563EB)),
+          'chats' => _NavItem(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
+              badge: widget.st.unreadChats, color: const Color(0xFF3B82F6)),
+          'profile' => _NavItem(Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
+              color: const Color(0xFF8B5CF6)),
+          _ => _NavItem(Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية'),
+              color: const Color(0xFF10B981)),
+        };
     // نسخة أقدم من المسموح: شاشة تحديث إلزامي بدل التطبيق.
     if (widget.st.updateRequired) return ForcedUpdatePage(st: widget.st);
     // للمشرفين: زر «تحرير الواجهة مباشرة» يحوّل كل جزء لقابل للتعديل بالضغط عليه.
@@ -4058,7 +4157,7 @@ class _MainShellState extends State<MainShell> {
                 if (n.direction != ScrollDirection.idle && show != _navVisible) setState(() => _navVisible = show);
                 return false;
               },
-              child: pages[idx],
+              child: page(),
             ),
       bottomNavigationBar: AnimatedSize(
         duration: const Duration(milliseconds: 220),
@@ -4070,20 +4169,9 @@ class _MainShellState extends State<MainShell> {
         spec: EditSpecs.bottomNav,
         child: _LuxNavBar(
         st: widget.st,
-        index: idx,
-        onSelect: (i) => setState(() => idx = i),
-        items: [
-          _NavItem(Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية'),
-              color: const Color(0xFF10B981)),
-          _NavItem(Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
-              color: const Color(0xFFF59E0B)),
-          _NavItem(Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'),
-              center: true, color: const Color(0xFF2563EB)),
-          _NavItem(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
-              badge: widget.st.unreadChats, color: const Color(0xFF3B82F6)),
-          _NavItem(Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
-              color: const Color(0xFF8B5CF6)),
-        ],
+        index: tabs.indexOf(tab),
+        onSelect: (i) => _select(tabs[i]),
+        items: [for (final id in tabs) item(id)],
       ),
       ),
       ),
@@ -4115,10 +4203,14 @@ class _LuxNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final h = st.navBarHeight;
+    // يرتفع الشريط مع تكبير خط الجهاز حتى لا تُقص أسماء التبويبات.
+    final h = st.navBarHeight + max(0.0, (MediaQuery.textScalerOf(context).scale(_navLabelSize) - 10.5) * 1.6);
+    final center = items.indexWhere((e) => e.center);
+    // الدائرة فوق اسمها دائماً: لا تنزل عليه مهما كان حجمها أو حجم الخط.
+    final lift = max(h - st.addButtonSize * 0.62, 10 + MediaQuery.textScalerOf(context).scale(_navLabelSize) * 1.5);
     return SizedBox(
-      height: h + bottom + 8 + st.addButtonSize * 0.32,
-      child: Stack(
+      height: bottom + 8 + (center < 0 ? h : max(h, lift + st.addButtonSize)),
+      child: LayoutBuilder(builder: (context, box) => Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.bottomCenter,
         children: [
@@ -4172,20 +4264,26 @@ class _LuxNavBar extends StatelessWidget {
               ),
             ),
           ),
-          // زر الإضافة: دائرة مرتفعة فوق الشريط.
-          Positioned(
-            bottom: bottom + 8 + h - st.addButtonSize * 0.62,
-            child: _AddNavButton(
-              size: st.addButtonSize,
-              selected: index == items.indexWhere((e) => e.center),
-              onTap: () => onSelect(items.indexWhere((e) => e.center)),
+          // زر الإضافة: دائرة مرتفعة فوق خانتها في الشريط أينما وضعتها الإدارة.
+          if (center >= 0)
+            PositionedDirectional(
+              bottom: bottom + 8 + lift,
+              start: (12 + (box.maxWidth - 24) * (center + 0.5) / items.length - st.addButtonSize / 2)
+                  .clamp(0.0, max(0.0, box.maxWidth - st.addButtonSize)),
+              child: _AddNavButton(
+                size: st.addButtonSize,
+                selected: index == center,
+                onTap: () => onSelect(center),
+              ),
             ),
-          ),
         ],
-      ),
+      )),
     );
   }
 }
+
+/// حجم اسم التبويب مع تحكم الإدارة بخط التنقل.
+double get _navLabelSize => 11 * TypographySpec.current.factor('nav');
 
 class _LuxNavTile extends StatelessWidget {
   final _NavItem item;
@@ -4241,7 +4339,7 @@ class _LuxNavTile extends StatelessWidget {
               item.label,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 10.5 * TypographySpec.current.factor('nav'),
+                fontSize: _navLabelSize,
                 fontWeight: TypographySpec.current.roles['nav']?.weight ?? (selected ? FontWeight.w900 : FontWeight.w600),
                 color: selected ? c : (TypographySpec.current.roles['nav']?.color ?? p.muted),
               ),
@@ -4273,7 +4371,7 @@ class _AddNavLabel extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(label,
                 maxLines: 1,
-                style: TextStyle(fontSize: 10.5 * TypographySpec.current.factor('nav'), fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
+                style: TextStyle(fontSize: _navLabelSize, fontWeight: FontWeight.w900, color: selected ? p.primary : p.ink)),
           ),
         ),
       ),
@@ -4368,23 +4466,12 @@ class HomePage extends StatelessWidget {
           }
 
           return Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 28 + MediaQuery.viewInsetsOf(ctx).bottom),
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 28 + MediaQuery.viewInsetsOf(ctx).bottom),
             child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: context.palette.border,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
                 const Text('تصفية النتائج',
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -4522,9 +4609,11 @@ class HomePage extends StatelessWidget {
                 DropdownButtonFormField<String>(
                   initialValue: cond,
                   decoration: const InputDecoration(labelText: 'الحالة'),
-                  items: ['الكل', 'جديد', 'مستعمل نظيف', 'مستعمل', 'يحتاج صيانة']
-                      .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                      .toList(),
+                  items: [
+                    const DropdownMenuItem(value: 'الكل', child: Text('الكل')),
+                    for (final o in st.control.activeOptions('listing.conditions', keep: cond == 'الكل' ? null : cond))
+                      DropdownMenuItem(value: o.id, child: Text(o.label)),
+                  ],
                   onChanged: (v) => setS(() => cond = v ?? cond),
                 ),
                 SwitchListTile(
@@ -4587,9 +4676,9 @@ class HomePage extends StatelessWidget {
       }
     }
 
-    // الجزء العلوي: البحث، الإعلان، البنر، الأقسام.
-    final topSlivers = <Widget>[
-        SliverToBoxAdapter(
+    // الجزء العلوي: ترتيبه وظهوره من الإدارة (home.sections)، وأعلام الإخفاء القديمة تبقى سارية فوقه.
+    final sections = <String, Widget? Function()>{
+        'search': () => SliverToBoxAdapter(
           child: EditableRegion(
             st: st,
             spec: EditSpecs.homeHeader,
@@ -4626,7 +4715,7 @@ class HomePage extends StatelessWidget {
                       AppLogo(st: st, size: 30),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(st.appName,
+                        child: RawText(st.appName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
@@ -4700,7 +4789,7 @@ class HomePage extends StatelessWidget {
           ),
           ),
         ),
-        if (st.announcement.isNotEmpty)
+        'announcement': () => st.announcement.isEmpty ? null :
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -4717,7 +4806,7 @@ class HomePage extends StatelessWidget {
                     Icon(Icons.campaign_rounded, color: context.palette.gold),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(st.announcement,
+                      child: RawText(st.announcement,
                           style: TextStyle(
                               color: context.palette.ink,
                               fontWeight: FontWeight.w600)),
@@ -4727,7 +4816,7 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-        if (st.homeBanners.isNotEmpty && st.shows('home.banner'))
+        'banner': () => !st.shows('home.banner') ? null : st.homeBanners.isNotEmpty ?
           SliverToBoxAdapter(
             child: EditableRegion(
               st: st,
@@ -4738,7 +4827,7 @@ class HomePage extends StatelessWidget {
               ),
             ),
           )
-        else if (st.homeBannerActive && st.shows('home.banner'))
+        : !st.homeBannerActive ? null :
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
@@ -4814,7 +4903,7 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
-        if (st.shows('home.categories'))
+        'categories': () => !st.shows('home.categories') ? null :
         SliverToBoxAdapter(
           // الأقسام في مستطيل بارز مع «عرض الكل» وطلب السيارة ضمنها.
           child: EditableRegion(
@@ -4851,6 +4940,15 @@ class HomePage extends StatelessWidget {
           ),
           ),
         ),
+        // «انضم كشريك»: يفتح صفحة تقديم حساب الأعمال. مخفية حتى تُظهرها الإدارة، ولا تظهر لمن قدّم.
+        'partners': () => !st.liveMode || !st.shows('home.partners') || st.partnerStatus != 'none' ? null :
+        SliverToBoxAdapter(
+          child: EditableRegion(st: st, spec: EditSpecs.partners, child: _PartnersCard(st: st)),
+        ),
+    };
+    final topSlivers = [
+      for (final id in st.control.visibleIds('home.sections'))
+        if (sections[id]?.call() case final sliver?) sliver,
     ];
     // الإعلانات.
     final listSlivers = <Widget>[
@@ -4954,7 +5052,9 @@ class HomePage extends StatelessWidget {
             height: barH,
             child: Stack(
               children: [
-                const Positioned.fill(child: GlassBar()),
+                // بلا const حتى تتغير الضبابية فور وصول إعداد جديد.
+                // ignore: prefer_const_constructors
+                Positioned.fill(child: GlassBar()),
                 Padding(
                   padding: EdgeInsets.fromLTRB(12, mq.padding.top, 12, 0),
                   child: Align(
@@ -4997,7 +5097,8 @@ class HomePage extends StatelessWidget {
           systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark,
-          flexibleSpace: const GlassBar(),
+          // ignore: prefer_const_constructors
+          flexibleSpace: GlassBar(),
           // شريط علوي فاخر ثابت: يمتد قليلاً أعلى وأسفل دائرة الصورة الشخصية،
           // وفيه الاسم والجرس والمحفظة، مع شارة التوثيق على الصورة.
           title: _HomeTopPill(st: st, onOpenProfile: onOpenProfile),
@@ -5005,6 +5106,41 @@ class HomePage extends StatelessWidget {
           ...topSlivers,
           ...listSlivers,
         ],
+      ),
+    );
+  }
+}
+
+class _PartnersCard extends StatelessWidget {
+  final HarajState st;
+  const _PartnersCard({required this.st});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
+      child: Material(
+        color: p.gold.withValues(alpha: 0.12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: p.gold.withValues(alpha: 0.5)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          minTileHeight: 56,
+          leading: Icon(Icons.handshake_rounded, color: p.gold),
+          title: Text(
+            st.tx('home.partnersCta', 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق'),
+            style: TextStyle(color: p.ink, fontWeight: FontWeight.w800, height: 1.4),
+          ),
+          trailing: Icon(Icons.chevron_left_rounded, color: p.muted),
+          onTap: () async {
+            if (!await ensureSignedIn(context, st) || !context.mounted) return;
+            await Navigator.push(context, stateRoute(st, () => BusinessModePage(st)));
+            await st.refreshAccountStatus();
+          },
+        ),
       ),
     );
   }
@@ -5083,9 +5219,7 @@ class ListingCard extends StatelessWidget {
         ? me.distanceTo(item.location!) / 1000
         : null;
     final auction = item.auction;
-    final price = item.isRental && item.rentalPeriod.isNotEmpty
-        ? '${formatSar(item.displayPrice)} / ${item.rentalPeriod}'
-        : formatSar(item.displayPrice);
+    final price = item.priceLabel(item.displayPrice);
     Widget badge(String label, Color color, IconData icon) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
@@ -5164,7 +5298,7 @@ class ListingCard extends StatelessWidget {
                               if (item.status == 'hidden') badge('أخفاه المشرف', p.danger, Icons.block_rounded),
                               if (item.isFeatured) badge('مميز', p.gold, Icons.workspace_premium_rounded),
                               if (item.isAuction) badge('مزاد', p.danger, Icons.gavel_rounded),
-                              if (item.isRental) badge(item.rentalPeriod.isNotEmpty ? 'إيجار ${item.rentalPeriod}' : 'إيجار', p.primaryLight, Icons.key_rounded),
+                              if (item.isRental) badge(item.rentalPeriod.isNotEmpty ? 'إيجار ${item.rentalLabel}' : 'إيجار', p.primaryLight, Icons.key_rounded),
                             ]),
                           ),
                           if (item.videoUrl.isNotEmpty)
@@ -5203,14 +5337,14 @@ class ListingCard extends StatelessWidget {
                           children: [
                             if (auction != null)
                               Text(auction.bidCount > 0 ? 'أعلى مزايدة' : 'يبدأ من',
-                                  style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w700)),
+                                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
                             Text(price, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
                           ],
                         ),
                       ),
                     ),
                     if (item.condition.isNotEmpty)
-                      PositionedDirectional(bottom: 12, end: 10, child: glass(Text(item.condition))),
+                      PositionedDirectional(bottom: 12, end: 10, child: glass(Text(item.conditionLabel))),
                   ],
                 ),
               ),
@@ -5219,7 +5353,7 @@ class ListingCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    RawText(
                       item.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -5254,7 +5388,7 @@ class ListingCard extends StatelessWidget {
                             AppAvatar(source: item.sellerAvatar, name: item.seller, radius: 12),
                             const SizedBox(width: 6),
                             Flexible(
-                              child: Text(item.seller,
+                              child: RawText(item.seller,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w700)),
@@ -5352,7 +5486,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(color: ctx.palette.gold, borderRadius: BorderRadius.circular(8)),
-                                  child: const Text('الحالي', style: TextStyle(color: Colors.white, fontSize: 10)),
+                                  child: const Text('الحالي', style: TextStyle(color: Colors.white, fontSize: 11)),
                                 ),
                               ),
                           ],
@@ -5383,6 +5517,91 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     }
   }
 
+  /// عملية من قائمة الإعلان نفسها (بتأكيدها وتكلفتها) مع منع الضغط المزدوج.
+  Future<void> _listingAction(ListingItem item, String action, {VoidCallback? onDone}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await runListingAction(context, widget.st, item, action, onChanged: onDone);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// أزرار «إدارة إعلانك» بترتيب الإدارة (listing.ownerActions): زران في كل صف، والغلاف في صف مستقل.
+  List<Widget> _ownerButtons(ListingItem item) {
+    final st = widget.st;
+    final p = context.palette;
+    final off = _busy || !item.isActive;
+    final buttons = <String, Widget? Function()>{
+      'bump': () => !st.shows('listing.bumpAction')
+          ? null
+          : OutlinedButton.icon(
+              onPressed: off ? null : () => _listingAction(item, 'bump'),
+              icon: const Icon(Icons.arrow_upward_rounded),
+              label: Text('رفع (${st.bumpCostCoins} عملة)'),
+            ),
+      'feature': () => !st.shows('listing.featureAction')
+          ? null
+          : OutlinedButton.icon(
+              onPressed: off ? null : () => _listingAction(item, 'feature'),
+              icon: Icon(Icons.star_outline_rounded, color: p.gold),
+              label: Text('${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${st.featuredAdCostCoins} عملة)'),
+            ),
+      'cover': () => !st.liveMode || item.gallery.length < 2
+          ? null
+          : OutlinedButton.icon(
+              onPressed: _busy ? null : () => _pickCover(item),
+              icon: const Icon(Icons.photo_rounded),
+              label: const Text('تغيير صورة الغلاف'),
+            ),
+      'sold': () => item.isAuction
+          ? null
+          : OutlinedButton.icon(
+              onPressed: off ? null : () => _ownerAction(() => st.markSold(item), 'تم تعليم الإعلان كمباع'),
+              icon: const Icon(Icons.sell_outlined),
+              label: const Text('تم البيع'),
+            ),
+      'delete': () => OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _listingAction(item, 'delete', onDone: () {
+                      if (mounted) Navigator.pop(context);
+                    }),
+            icon: Icon(Icons.delete_outline_rounded, color: p.danger),
+            label: Text('حذف', style: TextStyle(color: p.danger)),
+          ),
+    };
+    final rows = <Widget>[];
+    Widget? half;
+    void flush([Widget? second]) {
+      final first = half;
+      if (first == null) return;
+      half = null;
+      rows.add(Row(children: [
+        Expanded(child: first),
+        if (second != null) ...[const SizedBox(width: 10), Expanded(child: second)],
+      ]));
+    }
+
+    for (final id in st.control.visibleIds('listing.ownerActions')) {
+      final b = buttons[id]?.call();
+      if (b == null) continue;
+      if (id == 'cover') {
+        flush();
+        rows.add(b);
+      } else if (half == null) {
+        half = b;
+      } else {
+        flush(b);
+      }
+    }
+    flush();
+    return [
+      for (final r in rows) Padding(padding: const EdgeInsets.only(bottom: 8), child: r),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.st.resolveListing(widget.item);
@@ -5404,6 +5623,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             ListingActionsButton(
               st: widget.st,
               item: item,
+              inDetails: true,
               onChanged: () {
                 if (!mounted) return;
                 final gone = !widget.st.listings.any((l) => l.id == item.id) && !widget.st.myListings.any((l) => l.id == item.id);
@@ -5453,7 +5673,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     if (item.isRental)
                       _Badge(
                           label: item.rentalPeriod.isNotEmpty
-                              ? 'إيجار ${item.rentalPeriod}'
+                              ? 'إيجار ${item.rentalLabel}'
                               : 'إيجار',
                           color: context.palette.primaryLight,
                           icon: Icons.apartment_rounded),
@@ -5515,7 +5735,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                RawText(
                   item.title,
                   style: TextStyle(
                     fontSize: 21,
@@ -5538,14 +5758,14 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       Icon(Icons.payments_outlined,
                           color: context.palette.primary),
                       const SizedBox(width: 8),
-                      Text(
-                        item.isRental && item.rentalPeriod.isNotEmpty
-                            ? '${formatSar(item.priceSar)} / ${item.rentalPeriod}'
-                            : formatSar(item.priceSar),
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.primary,
+                      Flexible(
+                        child: Text(
+                          item.priceLabel(item.priceSar),
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: context.palette.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -5588,7 +5808,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                               Row(
                                 children: [
                                   Flexible(
-                                    child: Text(item.seller,
+                                    child: RawText(item.seller,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold,
@@ -5639,7 +5859,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     style:
                         TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                Text(
+                RawText(
                   item.description,
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
@@ -5693,83 +5913,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   Text('إدارة إعلانك',
                       style: TextStyle(fontWeight: FontWeight.w800, color: context.palette.ink)),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _busy || !item.isActive
-                              ? null
-                              : () => _ownerAction(
-                                  () => widget.st.bumpMyListing(item), 'تم رفع الإعلان للأعلى'),
-                          icon: const Icon(Icons.arrow_upward_rounded),
-                          label: Text('رفع (${widget.st.bumpCostCoins})'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _busy || !item.isActive
-                              ? null
-                              : () => _ownerAction(() => widget.st.featureMyListing(item),
-                                  'تم تمييز الإعلان ${widget.st.featuredDurationDays} أيام'),
-                          icon: Icon(Icons.star_outline_rounded, color: context.palette.gold),
-                          label: Text('${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${widget.st.featuredAdCostCoins})'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (widget.st.liveMode && item.gallery.length > 1) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _pickCover(item),
-                      icon: const Icon(Icons.photo_rounded),
-                      label: const Text('تغيير صورة الغلاف'),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      if (!item.isAuction)
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _busy || !item.isActive
-                                ? null
-                                : () => _ownerAction(() => widget.st.markSold(item), 'تم تعليم الإعلان كمباع'),
-                            icon: const Icon(Icons.sell_outlined),
-                            label: const Text('تم البيع'),
-                          ),
-                        ),
-                      if (!item.isAuction) const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () async {
-                                  final ok = await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text('حذف الإعلان'),
-                                      content: const Text('سيُحذف الإعلان نهائياً ولا تُسترد العملات المدفوعة.'),
-                                      actions: [
-                                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                                        FilledButton(
-                                          style: FilledButton.styleFrom(backgroundColor: context.palette.danger),
-                                          onPressed: () => Navigator.pop(ctx, true),
-                                          child: const Text('حذف'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                  if (ok != true || !context.mounted) return;
-                                  await _ownerAction(() => widget.st.deleteMyListing(item), 'تم حذف الإعلان');
-                                  if (context.mounted) Navigator.pop(context);
-                                },
-                          icon: Icon(Icons.delete_outline_rounded, color: context.palette.danger),
-                          label: Text('حذف', style: TextStyle(color: context.palette.danger)),
-                        ),
-                      ),
-                    ],
-                  ),
+                  ..._ownerButtons(item),
                 ],
                 // مثل منشور فيسبوك: التفاعلات والتعليقات مباشرة تحت الإعلان.
                 if (widget.st.liveMode) ...[
@@ -5854,6 +5998,19 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   }
 }
 
+/// مدد المزاد المتاحة بالساعات ضمن أقصى مدة حددتها الإدارة (`auction.maxHours`).
+Map<int, String> auctionDurations([Map<int, String> base = const {6: '6 ساعات', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع'}]) {
+  const defaultMax = 336;
+  final max = setting('auction.maxHours', defaultMax);
+  final out = {for (final e in base.entries) if (e.key <= max) e.key: e.value};
+  // مدة أقصى عدّلتها الإدارة وليست في القائمة تُضاف كخيار، وإلا بقي الإعداد بلا أثر.
+  if (max != defaultMax && !out.containsKey(max)) {
+    final days = max ~/ 24;
+    out[max] = max % 24 != 0 ? '$max ساعة' : (days >= 3 && days <= 10 ? '$days أيام' : '$days يوم');
+  }
+  return out;
+}
+
 class AddListingPage extends StatefulWidget {
   final HarajState st;
   final VoidCallback onAdded;
@@ -5890,8 +6047,6 @@ class _AddListingPageState extends State<AddListingPage> {
   String _city = '';
   String _district = '';
 
-  static const _conditions = ['جديد', 'مستعمل نظيف', 'مستعمل', 'يحتاج صيانة'];
-  static const _durations = {6: '6 ساعات', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع'};
 
   @override
   void dispose() {
@@ -5918,8 +6073,9 @@ class _AddListingPageState extends State<AddListingPage> {
       showAppSnack(context, 'سعر الإغلاق الفوري يجب أن يكون أعلى من سعر البداية', error: true);
       return;
     }
-    if (title.length < 4) {
-      showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان (4 أحرف على الأقل)', error: true);
+    final titleMin = setting('listings.titleMin', 3);
+    if (title.length < titleMin) {
+      showAppSnack(context, 'اكتب عنواناً واضحاً للإعلان ($titleMin أحرف على الأقل)', error: true);
       return;
     }
     if (price <= 0 || price > 100000000) {
@@ -6004,6 +6160,13 @@ class _AddListingPageState extends State<AddListingPage> {
     final st = widget.st;
     final cats = st.categories.where((c) => c.id != 'auctions').toList();
     if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
+    final durations = auctionDurations();
+    // عطّلت الإدارة الخيار المحدد أثناء الكتابة: ننتقل لأول خيار متاح.
+    final conditions = st.control.activeOptions('listing.conditions');
+    if (!conditions.any((o) => o.id == cond)) cond = conditions.first.id;
+    final periods = st.control.activeOptions('listing.rentalPeriods');
+    if (!periods.any((o) => o.id == rentalPeriod)) rentalPeriod = periods.first.id;
+    if (!durations.containsKey(auctionHours)) auctionHours = durations.keys.last;
     return Scaffold(
       appBar: AppBar(title: Text(widget.sections.isEmpty ? 'إضافة إعلان جديد' : 'إضافة منتج لمتجرك')),
       body: ListView(
@@ -6011,14 +6174,14 @@ class _AddListingPageState extends State<AddListingPage> {
         children: [
           TextField(
             controller: titleCtrl,
-            maxLength: 100,
+            maxLength: setting('listings.titleMax', 100),
             decoration: const InputDecoration(labelText: 'عنوان الإعلان'),
           ),
           if (widget.sections.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               initialValue: widget.sections.contains(_section) ? _section : null,
               decoration: const InputDecoration(labelText: 'قسم المتجر', prefixIcon: Icon(Icons.storefront_rounded)),
-              items: [for (final x in widget.sections) DropdownMenuItem(value: x, child: Text(x))],
+              items: [for (final x in widget.sections) DropdownMenuItem(value: x, child: RawText(x))],
               onChanged: (v) => setState(() => _section = v ?? ''),
             ),
             const SizedBox(height: 12),
@@ -6040,11 +6203,10 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            key: ValueKey('cond-$cond'),
             initialValue: cond,
             decoration: const InputDecoration(labelText: 'الحالة'),
-            items: _conditions
-                .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                .toList(),
+            items: [for (final o in conditions) DropdownMenuItem(value: o.id, child: Text(o.label))],
             onChanged: (v) => setState(() => cond = v ?? cond),
           ),
           if (st.geo.isNotEmpty) ...[
@@ -6066,7 +6228,7 @@ class _AddListingPageState extends State<AddListingPage> {
             controller: descCtrl,
             minLines: 3,
             maxLines: 6,
-            maxLength: 2000,
+            maxLength: setting('listings.descMax', 2000),
             decoration: const InputDecoration(
               labelText: 'الوصف',
               hintText: 'المواصفات، سبب البيع، العيوب إن وجدت...',
@@ -6082,12 +6244,11 @@ class _AddListingPageState extends State<AddListingPage> {
           if (cat == 'rentals' && !isAuction) ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+              key: ValueKey('period-$rentalPeriod'),
               initialValue: rentalPeriod,
               decoration: const InputDecoration(labelText: 'مدة الإيجار'),
-              items: ['يومي', 'شهري', 'سنوي']
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                  .toList(),
-              onChanged: (v) => setState(() => rentalPeriod = v ?? 'شهري'),
+              items: [for (final o in periods) DropdownMenuItem(value: o.id, child: Text(o.label))],
+              onChanged: (v) => setState(() => rentalPeriod = v ?? rentalPeriod),
             ),
           ],
           if (st.enableAuctions)
@@ -6099,9 +6260,10 @@ class _AddListingPageState extends State<AddListingPage> {
             ),
           if (isAuction) ...[
             DropdownButtonFormField<int>(
+              key: ValueKey('auction-$auctionHours'),
               initialValue: auctionHours,
               decoration: const InputDecoration(labelText: 'مدة المزاد'),
-              items: _durations.entries
+              items: durations.entries
                   .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                   .toList(),
               onChanged: (v) => setState(() => auctionHours = v ?? auctionHours),
@@ -6334,7 +6496,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
                         pkg.badge,
                         style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -6450,15 +6612,15 @@ class _HomeTopPill extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  Text('أهلاً بك', style: TextStyle(color: p.goldLight, fontSize: 11, height: 1.25, fontWeight: FontWeight.w700)),
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: RawText(
                           st.isGuest ? 'زائر' : st.userName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15, height: 1.3),
                         ),
                       ),
                       const SizedBox(width: 4),

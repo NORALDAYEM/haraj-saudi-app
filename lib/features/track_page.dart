@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'maps/app_map.dart';
 import 'rides/parcel_widgets.dart';
 import 'rides/uber_ride_page.dart' show RoutePath;
+import 'shared/uia_widgets.dart';
+import 'ui_kit.dart' show AppAvatar;
 
 /// متابعة الرحلة بأسلوب أوبر: خريطة كاملة بالمسار وسيارة الكابتن،
 /// البحث عن كابتن مع رادار، بطاقة الكابتن والسيارة واللوحة، الإلغاء، ثم التقييم.
@@ -29,12 +30,13 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
   final _started = DateTime.now();
   Map<String, dynamic>? _data;
   String? _error;
-  Timer? _timer;
+  RemotePoller? _timer;
   Timer? _clock;
   bool _follow = true;
   bool _busy = false;
   bool _mapReady = false;
   bool _ratingAsked = false;
+  bool _loading = false;
   RoutePath? _route;
   String _routeFor = '';
 
@@ -45,7 +47,10 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    _timer = RemotePoller('client.trackPollSec', 5, () {
+      // لا نكدّس طلبات فوق بعضها على الشبكة البطيئة.
+      if (!_loading) _load();
+    });
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _data?['status'] == 'pending') setState(() {});
     });
@@ -60,6 +65,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
   }
 
   Future<void> _load() async {
+    _loading = true;
     try {
       final d = await st.api.get('$_base/track');
       if (!mounted) return;
@@ -97,6 +103,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       if (status == 'delivered' || status == 'cancelled') _timer?.cancel();
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      _loading = false;
     }
   }
 
@@ -138,27 +146,11 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
 
   Future<void> _cancel() async {
     const reasons = ['تأخر الكابتن', 'غيّرت خطتي', 'طلبت بالخطأ', 'وجدت وسيلة أخرى', 'سبب آخر'];
-    final reason = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('لماذا تريد الإلغاء؟', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-            ),
-            for (final r in reasons)
-              ListTile(leading: const Icon(Icons.radio_button_off_rounded), title: Text(r), onTap: () => Navigator.pop(ctx, r)),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('الرجوع دون إلغاء')),
-            ),
-          ],
-        ),
-      ),
+    final reason = await pickOption<String>(
+      context,
+      title: 'لماذا تريد الإلغاء؟',
+      options: [for (final r in reasons) (r, r)],
+      dismiss: 'الرجوع دون إلغاء',
     );
     if (reason == null || !mounted) return;
     setState(() => _busy = true);
@@ -180,57 +172,48 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
     final d = _data;
     var stars = 5;
     final comment = TextEditingController();
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
+    final ok = await showUiaSheet<bool>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) {
-          final p = ctx.palette;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.of(ctx).viewInsets.bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _avatar(d?['driverAvatar']?.toString() ?? '', 34),
-                const SizedBox(height: 8),
-                Text('كيف كانت رحلتك مع ${d?['driverName'] ?? 'الكابتن'}؟',
-                    textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: p.ink)),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 1; i <= 5; i++)
-                      IconButton(
-                        iconSize: 38,
-                        onPressed: () => set(() => stars = i),
-                        icon: Icon(i <= stars ? Icons.star_rounded : Icons.star_outline_rounded, color: const Color(0xFFF59E0B)),
-                      ),
-                  ],
-                ),
-                Text(const ['', 'سيئة', 'مقبولة', 'جيدة', 'ممتازة', 'رائعة جداً'][stars], style: TextStyle(color: p.muted)),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: comment,
-                  maxLength: 300,
-                  maxLines: 2,
-                  decoration: const InputDecoration(hintText: 'تعليق اختياري للكابتن'),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('إرسال التقييم'),
-                ),
-                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً')),
-              ],
+        builder: (ctx, set) => SheetBody(
+          children: [
+            Center(child: _avatar(d, 32)),
+            const SizedBox(height: 8),
+            Text('كيف كانت رحلتك مع ${d?['driverName'] ?? 'الكابتن'}؟', textAlign: TextAlign.center, style: ctx.txTitle),
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                children: [
+                  for (var i = 1; i <= 5; i++)
+                    IconButton(
+                      tooltip: '$i من 5',
+                      iconSize: 36,
+                      onPressed: () => set(() => stars = i),
+                      icon: Icon(i <= stars ? Icons.star_rounded : Icons.star_outline_rounded, color: ctx.palette.gold),
+                    ),
+                ],
+              ),
             ),
-          );
-        },
+            Text(const ['', 'سيئة', 'مقبولة', 'جيدة', 'ممتازة', 'رائعة جداً'][stars], textAlign: TextAlign.center, style: ctx.txSub),
+            const SizedBox(height: 12),
+            TextField(
+              controller: comment,
+              maxLength: 300,
+              maxLines: 2,
+              decoration: const InputDecoration(hintText: 'تعليق اختياري للكابتن'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إرسال التقييم')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً')),
+          ],
+        ),
       ),
     );
     final text = comment.text.trim();
     comment.dispose();
     if (ok != true || !mounted) return;
+    setState(() => _busy = true);
     try {
       await st.api.post('$_base/rate', {'stars': stars, 'comment': text});
       if (!mounted) return;
@@ -238,15 +221,13 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       await _load();
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Widget _avatar(String url, double r) => CircleAvatar(
-        radius: r,
-        backgroundColor: const Color(0xFFE5E7EB),
-        backgroundImage: url.startsWith('https://') ? NetworkImage(url) : null,
-        child: url.startsWith('https://') ? null : Icon(Icons.person_rounded, size: r, color: const Color(0xFF6B7280)),
-      );
+  Widget _avatar(Map<String, dynamic>? d, double r) =>
+      AppAvatar(source: '${d?['driverAvatar'] ?? ''}', name: '${d?['driverName'] ?? 'الكابتن'}', radius: r);
 
   // ───────────────────────── الواجهة ─────────────────────────
 
@@ -266,7 +247,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           FlutterMap(
             mapController: _map,
             options: MapOptions(
-              initialCenter: car ?? pickup ?? const LatLng(24.7136, 46.6753),
+              initialCenter: car ?? pickup ?? kDefaultMapCenter,
               initialZoom: 14,
               onMapReady: () {
                 _mapReady = true;
@@ -283,7 +264,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                   Polyline(
                     points: _route!.points,
                     strokeWidth: 5,
-                    color: p.ink.withValues(alpha: 0.75),
+                    color: kMapInk.withValues(alpha: 0.75),
                     borderStrokeWidth: 2,
                     borderColor: Colors.white,
                   ),
@@ -302,8 +283,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                         builder: (_, __) => CustomPaint(painter: _RadarPainter(_pulse.value, p.primary)),
                       ),
                     ),
-                  if (pickup != null) Marker(point: pickup, width: 24, height: 24, child: _pin(false)),
-                  if (dropoff != null) Marker(point: dropoff, width: 24, height: 24, child: _pin(true)),
+                  if (pickup != null) Marker(point: pickup, width: 28, height: 28, child: const RouteDot(end: false, onMap: true)),
+                  if (dropoff != null) Marker(point: dropoff, width: 28, height: 28, child: const RouteDot(end: true, onMap: true)),
                   if (car != null)
                     Marker(
                       point: car,
@@ -315,10 +296,10 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: p.ink,
-                            border: Border.all(color: Colors.white, width: 3),
-                            boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 10, spreadRadius: 2)],
+                            border: Border.all(color: p.card, width: 3),
+                            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 10, spreadRadius: 2)],
                           ),
-                          child: Icon(isRide ? Icons.local_taxi_rounded : Icons.local_shipping_rounded, color: Colors.white, size: 24),
+                          child: Icon(isRide ? Icons.local_taxi_rounded : Icons.local_shipping_rounded, color: p.card, size: 24),
                         ),
                       ),
                     ),
@@ -332,12 +313,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Row(
                 children: [
-                  Material(
-                    color: p.card,
-                    shape: const CircleBorder(),
-                    elevation: 4,
-                    child: IconButton(onPressed: () => Navigator.maybePop(context), icon: Icon(Icons.arrow_forward_rounded, color: p.ink)),
-                  ),
+                  MapButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context), icon: Icons.arrow_back_rounded),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Material(
@@ -345,29 +321,26 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                       elevation: 4,
                       borderRadius: BorderRadius.circular(24),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         child: Text(
                           _headline(status, isRide, d),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontWeight: FontWeight.w900, color: p.ink),
+                          style: context.txStrong,
                         ),
                       ),
                     ),
                   ),
                   if (!_follow && car != null) ...[
                     const SizedBox(width: 8),
-                    Material(
-                      color: p.card,
-                      shape: const CircleBorder(),
-                      elevation: 4,
-                      child: IconButton(
-                        onPressed: () {
-                          setState(() => _follow = true);
-                          _map.move(car, 16);
-                        },
-                        icon: Icon(Icons.my_location_rounded, color: p.primary),
-                      ),
+                    MapButton(
+                      tooltip: 'متابعة الكابتن',
+                      icon: Icons.my_location_rounded,
+                      color: p.primary,
+                      onPressed: () {
+                        setState(() => _follow = true);
+                        _map.move(car, 16);
+                      },
                     ),
                   ],
                 ],
@@ -379,53 +352,25 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
             minChildSize: 0.2,
             maxChildSize: 0.88,
             snap: true,
-            builder: (context, scroll) => DecoratedBox(
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-                boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, -4))],
-              ),
-              child: ListView(
-                controller: scroll,
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 18 + MediaQuery.of(context).padding.bottom),
-                children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 5,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(color: p.border, borderRadius: BorderRadius.circular(3)),
-                    ),
-                  ),
-                  if (_error != null && d == null) ...[
-                    Text(_error!, style: TextStyle(color: p.danger)),
-                    TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
+            builder: (context, scroll) => MapPanel(
+              scroll: scroll,
+              children: [
+                if (d == null)
+                  _error == null ? const StateView.loading() : StateView.error(_error!, _load)
+                else ...[
+                  if (_error != null) ...[
+                    InfoNote(Icons.cloud_off_rounded, 'تعذر تحديث الحالة الآن. نحاول تلقائياً. $_error', color: p.gold),
+                    const SizedBox(height: 12),
                   ],
-                  if (d == null && _error == null) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
-                  if (d != null) ..._sheet(p, d, status, isRide),
+                  ..._sheet(p, d, status, isRide),
                 ],
-              ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
-
-  Widget _pin(bool square) => Container(
-        decoration: BoxDecoration(
-          color: Colors.black,
-          shape: square ? BoxShape.rectangle : BoxShape.circle,
-          borderRadius: square ? BorderRadius.circular(4) : null,
-          boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 6)],
-        ),
-        alignment: Alignment.center,
-        child: Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: Colors.white, shape: square ? BoxShape.rectangle : BoxShape.circle),
-        ),
-      );
 
   String _headline(String status, bool isRide, Map<String, dynamic>? d) {
     final eta = d?['etaMinutes'];
@@ -450,18 +395,10 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       if (status == 'pending') ..._searching(p, d, offers),
       if (status == 'assigned' || status == 'onTheWay' || status == 'delivered') ...[
         _steps(p, status, isRide),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _driverCard(p, d, status),
       ],
-      if (status == 'cancelled')
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(children: [
-            Icon(Icons.cancel_rounded, color: p.danger, size: 44),
-            const SizedBox(height: 6),
-            Text('أُلغي هذا الطلب', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: p.ink)),
-          ]),
-        ),
+      if (status == 'cancelled') InfoNote(Icons.cancel_rounded, 'أُلغي هذا الطلب', color: p.danger),
       const SizedBox(height: 12),
       // ملخص الرحلة: من وإلى، والسعر، وطريقة الدفع.
       Container(
@@ -469,27 +406,17 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: p.border)),
         child: Column(
           children: [
-            Row(children: [
-              _pin(false),
-              const SizedBox(width: 10),
-              Expanded(child: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontWeight: FontWeight.w700))),
-            ]),
-            if (_route != null) ...[
-              const SizedBox(height: 6),
-              Row(children: [
-                Icon(Icons.route_rounded, size: 18, color: p.muted),
-                const SizedBox(width: 8),
-                Text('${_route!.km.toStringAsFixed(1)} كم • نحو ${_route!.minutes} دقيقة', style: TextStyle(color: p.muted, fontSize: 12.5)),
-              ]),
-            ],
-            const Divider(height: 18),
-            Row(children: [
-              Icon(Icons.payments_rounded, color: p.success),
-              const SizedBox(width: 8),
-              Expanded(child: Text('الدفع كاش للكابتن', style: TextStyle(color: p.ink, fontWeight: FontWeight.w700))),
-              Text(price == null ? '—' : formatSar((price as num).toDouble()),
-                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: p.ink)),
-            ]),
+            IconLine(isRide ? Icons.local_taxi_rounded : Icons.inventory_2_rounded, widget.title, style: context.txStrong, raw: true),
+            if (_route != null)
+              IconLine(Icons.route_rounded, '${_route!.km.toStringAsFixed(1)} كم • نحو ${_route!.minutes} دقيقة', style: context.txSub),
+            const Divider(height: 16),
+            IconLine(
+              Icons.payments_rounded,
+              'الدفع كاش للكابتن',
+              color: p.success,
+              style: context.txStrong,
+              trailing: Text(price == null ? '—' : formatSar((price as num).toDouble()), style: context.txCard),
+            ),
           ],
         ),
       ),
@@ -515,29 +442,24 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       ],
       if (status == 'delivered' && d['rated'] != true && d['driverId'] != null) ...[
         const SizedBox(height: 12),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-          onPressed: _rate,
-          icon: const Icon(Icons.star_rounded),
-          label: const Text('قيّم الكابتن'),
-        ),
+        BusyButton(onPressed: _rate, busy: _busy, icon: Icons.star_rounded, label: 'قيّم الكابتن'),
       ],
       if (status == 'delivered' && d['myRating'] is Map) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text('تقييمك: ', style: TextStyle(color: p.muted)),
+          Text('تقييمك: ', style: context.txSub),
           for (var i = 1; i <= 5; i++)
             Icon(i <= ((d['myRating'] as Map)['stars'] as num? ?? 0) ? Icons.star_rounded : Icons.star_outline_rounded,
-                color: const Color(0xFFF59E0B), size: 20),
+                color: p.gold, size: 20),
         ]),
       ],
       if (d['cancelable'] == true) ...[
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: p.danger,
             side: BorderSide(color: p.danger.withValues(alpha: 0.5)),
-            minimumSize: const Size.fromHeight(48),
+            minimumSize: const Size(48, 48),
           ),
           onPressed: _busy ? null : _cancel,
           icon: const Icon(Icons.close_rounded),
@@ -565,52 +487,49 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(st.tx('ride.searching', 'نبحث لك عن كابتن'), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: p.ink)),
-                Text(hint, style: TextStyle(color: p.muted, fontSize: 12.5)),
+                Text(st.tx('ride.searching', 'نبحث لك عن كابتن'), style: context.txTitle),
+                Text(hint, style: context.txSub),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(color: p.border.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(20)),
-            child: Text('$mm:$ss', textDirection: TextDirection.ltr, style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-          ),
+          const SizedBox(width: 8),
+          Text('$mm:$ss', textDirection: TextDirection.ltr, style: context.txCard.copyWith(color: p.primary)),
         ],
       ),
       const SizedBox(height: 12),
-      ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(minHeight: 4, color: p.ink, backgroundColor: p.border)),
+      ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(minHeight: 4, color: p.primary, backgroundColor: p.border)),
       if (slow) ...[
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: p.gold.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-          child: Row(children: [
-            Icon(Icons.hourglass_bottom_rounded, color: p.gold),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text('الكباتن مشغولون حالياً. يمكنك الانتظار أكثر أو إلغاء الطلب والمحاولة لاحقاً.',
-                  style: TextStyle(color: p.ink, fontSize: 12.5)),
-            ),
-          ]),
-        ),
+        const SizedBox(height: 12),
+        InfoNote(Icons.hourglass_bottom_rounded, 'الكباتن مشغولون حالياً. يمكنك الانتظار أكثر أو إلغاء الطلب والمحاولة لاحقاً.', color: p.gold),
       ],
       for (final o in offers)
         Card(
-          margin: const EdgeInsets.only(top: 10),
+          margin: const EdgeInsets.only(top: 12),
           child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
+            padding: const EdgeInsets.all(12),
+            child: Column(
               children: [
-                const CircleAvatar(child: Icon(Icons.local_taxi_rounded)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${o['driverName']}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-                    Text('يعرض ${o['price']} ر.س • كاش', style: TextStyle(color: p.muted, fontSize: 12.5)),
-                  ]),
+                Row(
+                  children: [
+                    Expanded(child: RawText('${o['driverName']}', style: context.txCard)),
+                    const SizedBox(width: 8),
+                    Text(formatSar((o['price'] as num? ?? 0).toDouble()), style: context.txCard.copyWith(color: p.primary)),
+                  ],
                 ),
-                TextButton(onPressed: _busy ? null : () => _offer(o, false), child: Text('رفض', style: TextStyle(color: p.danger))),
-                FilledButton(onPressed: _busy ? null : () => _offer(o, true), child: const Text('قبول')),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(foregroundColor: p.danger),
+                        onPressed: _busy ? null : () => _offer(o, false),
+                        child: const Text('رفض'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: FilledButton(onPressed: _busy ? null : () => _offer(o, true), child: const Text('قبول'))),
+                  ],
+                ),
               ],
             ),
           ),
@@ -624,23 +543,23 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
         : const ['تم القبول', 'في الطريق للاستلام', 'في الطريق للتسليم', 'تم التسليم'];
     final at = switch (status) { 'assigned' => 1, 'onTheWay' => 2, 'delivered' => 3, _ => 0 };
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < labels.length; i++) ...[
           Expanded(
             child: Column(
               children: [
                 Container(
-                  height: 5,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: i <= at ? p.ink : p.border,
-                    borderRadius: BorderRadius.circular(3),
+                    color: i <= at ? p.primary : p.border,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 Text(labels[i],
                     textAlign: TextAlign.center,
-                    maxLines: 2,
-                    style: TextStyle(fontSize: 10.5, fontWeight: i == at ? FontWeight.w900 : FontWeight.w600, color: i <= at ? p.ink : p.muted)),
+                    style: context.txTiny.copyWith(color: i <= at ? p.ink : p.muted)),
               ],
             ),
           ),
@@ -660,75 +579,61 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       (v['model'] ?? '').toString(),
       (d['vehicleLabel'] ?? '').toString(),
     ].where((x) => x.trim().isNotEmpty).join(' • ');
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final reviews = (rating['count'] as num?)?.toInt() ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Stack(
-          clipBehavior: Clip.none,
+        Row(
           children: [
-            _avatar(d['driverAvatar']?.toString() ?? '', 30),
-            if (rating['avg'] != null)
-              PositionedDirectional(
-                bottom: -8,
-                start: 6,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: p.card,
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 4)],
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.star_rounded, size: 13, color: Color(0xFFF59E0B)),
-                    Text('${rating['avg']}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: p.ink)),
-                  ]),
-                ),
+            _avatar(d, 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RawText('${d['driverName'] ?? uiText('الكابتن')}', style: context.txCard),
+                  if (carLine.isNotEmpty) RawText(carLine, style: context.txSub),
+                  if (rating['avg'] != null && reviews > 0)
+                    Text('★ ${rating['avg']} • $reviews تقييم', style: context.txSub.copyWith(color: p.gold)),
+                ],
               ),
+            ),
           ],
         ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${d['driverName'] ?? 'الكابتن'}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5, color: p.ink)),
-              if (carLine.isNotEmpty) Text(carLine, style: TextStyle(color: p.muted, fontSize: 12.5)),
-              if ((rating['count'] ?? 0) is num && (rating['count'] as num) > 0)
-                Text('${rating['count']} تقييم', style: TextStyle(color: p.muted, fontSize: 11.5)),
-              if (d['remainingKm'] != null && status != 'delivered')
-                Text('على بعد ${d['remainingKm']} كم', style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w700)),
-              if (d['stale'] == true)
-                Text('لم يصل تحديث من الكابتن منذ دقيقتين', style: TextStyle(color: p.gold, fontSize: 11.5)),
-            ],
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        if (phone.isNotEmpty && status != 'delivered') ...[
+          const SizedBox(height: 12),
+          EvenGrid(columns: 2, children: [
+            FilledButton.icon(
+              onPressed: () => contactPhone(context, phone),
+              icon: const Icon(Icons.call_rounded, size: 20),
+              label: const Text('اتصال'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => contactPhone(context, phone, sms: true),
+              icon: const Icon(Icons.sms_rounded, size: 20),
+              label: const Text('رسالة'),
+            ),
+          ]),
+        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            // اللوحة سوداء على أبيض كاللوحات الحقيقية ليسهل التعرف على السيارة.
             if (plate.isNotEmpty)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.black87, width: 1.6),
+                  border: Border.all(color: Colors.black87, width: 1.5),
                 ),
-                child: Text(plate, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                child: RawText(plate, style: context.txCard.copyWith(color: Colors.black)),
               ),
-            const SizedBox(height: 8),
-            if (phone.isNotEmpty && status != 'delivered')
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton.filledTonal(
-                  tooltip: 'رسالة نصية',
-                  onPressed: () => launchUrl(Uri(scheme: 'sms', path: phone)),
-                  icon: const Icon(Icons.sms_rounded, size: 20),
-                ),
-                IconButton.filled(
-                  tooltip: 'اتصال',
-                  onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
-                  icon: const Icon(Icons.call_rounded, size: 20),
-                ),
-              ]),
+            if (d['remainingKm'] != null && status != 'delivered') TagChip('على بعد ${d['remainingKm']} كم', icon: Icons.near_me_rounded),
+            if (d['stale'] == true) TagChip('لم يصل تحديث من الكابتن منذ دقيقتين', icon: Icons.wifi_off_rounded, color: p.gold),
           ],
         ),
       ],

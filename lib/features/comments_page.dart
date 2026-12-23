@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
 import '../main.dart';
@@ -504,7 +504,7 @@ class CommentTile extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Flexible(
-                                      child: Text(
+                                      child: RawText(
                                         a['name']?.toString() ?? '',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -532,7 +532,7 @@ class CommentTile extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text.rich(
+                              RawText.rich(
                                 TextSpan(children: [
                                   if (replyTo != null && !hidden)
                                     TextSpan(
@@ -565,7 +565,7 @@ class CommentTile extends StatelessWidget {
                         spacing: 4,
                         children: [
                           if (when != null) Text(formatAgo(when), style: TextStyle(fontSize: 11.5, color: p.muted)),
-                          if (!hidden)
+                          if (!hidden && st.enableReactions)
                             ReactionButton(
                               compact: true,
                               mine: reaction.mine,
@@ -574,7 +574,7 @@ class CommentTile extends StatelessWidget {
                                 await run(() => ctrl.react(c, t));
                               },
                             ),
-                          if (!hidden && ctrl.canComment && onReply != null)
+                          if (!hidden && ctrl.canComment && st.enableComments && onReply != null)
                             InkWell(
                               borderRadius: BorderRadius.circular(8),
                               onTap: onReply,
@@ -715,6 +715,8 @@ class _CommentComposerState extends State<CommentComposer> {
     final p = context.palette;
     final st = widget.ctrl.st;
     final ctrl = widget.ctrl;
+    // أوقفت الإدارة التعليقات: لا خانة كتابة، وتبقى التعليقات السابقة للقراءة.
+    if (!st.enableComments) return const SizedBox.shrink();
     if (ctrl.data != null && !ctrl.canComment) {
       return Container(
         width: double.infinity,
@@ -1045,7 +1047,7 @@ class _ListingPostSectionState extends State<ListingPostSection> {
               if (_reaction.total > 0) ReactionSummary(state: _reaction, size: 20) else const SizedBox(height: 20),
               const Spacer(),
               GestureDetector(
-                onTap: () => _focus.requestFocus(),
+                onTap: widget.st.enableComments ? () => _focus.requestFocus() : null,
                 child: Text('$count تعليق', style: TextStyle(color: p.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
               ),
             ],
@@ -1054,9 +1056,9 @@ class _ListingPostSectionState extends State<ListingPostSection> {
           Divider(height: 1, color: p.border),
           Row(
             children: [
-              Expanded(child: ReactionButton(mine: _reaction.mine, onReact: _react)),
-              action(Icons.mode_comment_outlined, 'تعليق', () => _focus.requestFocus()),
-              action(Icons.share_outlined, 'مشاركة', _share),
+              if (widget.st.enableReactions) Expanded(child: ReactionButton(mine: _reaction.mine, onReact: _react)),
+              if (widget.st.enableComments) action(Icons.mode_comment_outlined, 'تعليق', () => _focus.requestFocus()),
+              if (widget.st.shows('listing.share')) action(Icons.share_outlined, 'مشاركة', _share),
             ],
           ),
           Divider(height: 1, color: p.border),
@@ -1068,7 +1070,7 @@ class _ListingPostSectionState extends State<ListingPostSection> {
               if (ctrl.loading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
               const Spacer(),
               _sortChip(context, ctrl),
-              if (ctrl.isOwner)
+              if (ctrl.isOwner && widget.st.enableComments)
                 IconButton(
                   tooltip: 'من يعلّق على إعلاني',
                   visualDensity: VisualDensity.compact,
@@ -1147,7 +1149,7 @@ class _ListingCommentsPageState extends State<ListingCommentsPage> {
         title: Text('التعليقات (${ctrl.data == null ? widget.item.commentsCount : ctrl.count})'),
         actions: [
           Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: _sortChip(context, ctrl)),
-          if (ctrl.isOwner)
+          if (ctrl.isOwner && widget.st.enableComments)
             IconButton(tooltip: 'من يعلّق على إعلاني', onPressed: () => pickCommentMode(context, ctrl), icon: const Icon(Icons.tune_rounded)),
         ],
       ),

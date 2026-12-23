@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'address_picker.dart' show AddressField;
@@ -7,6 +6,7 @@ import 'chats_page.dart' show ChatThreadPage;
 import 'jobs/cv_pages.dart';
 import 'promote.dart';
 import 'requests_pages.dart' show ensureSignedIn;
+import 'shared/uia_widgets.dart';
 import 'ui_kit.dart';
 import 'user_profile_page.dart';
 
@@ -92,15 +92,15 @@ IconData jobCategoryIcon(String id) => switch (id) {
 String salaryText(Map j) {
   if (j['kind'] == 'seeker') {
     final want = (j['salaryMin'] as num?)?.toInt() ?? 0;
-    return want > 0 ? 'الراتب المتوقع: $want ر.س' : 'الراتب قابل للتفاوض';
+    return want > 0 ? 'الراتب المتوقع: ${sarText(want)}' : 'الراتب قابل للتفاوض';
   }
   if (j['salaryHidden'] == true) return 'الراتب حسب الخبرة';
   final min = (j['salaryMin'] as num?)?.toInt() ?? 0;
   final max = (j['salaryMax'] as num?)?.toInt() ?? 0;
   if (min == 0 && max == 0) return 'الراتب يحدد بالمقابلة';
-  if (max == 0) return 'من $min ر.س';
-  if (min == 0) return 'حتى $max ر.س';
-  return '$min – $max ر.س';
+  if (max == 0) return 'من ${sarText(min)}';
+  if (min == 0) return 'حتى ${sarText(max)}';
+  return '${sarText(min).replaceAll(' ر.س', '')} – ${sarText(max)}';
 }
 
 String _ago(Object? iso) {
@@ -137,27 +137,23 @@ class _JobsPageState extends State<JobsPage> {
     final meta = JobsMeta.instance;
     final kind = !st.shows('jobs.seekers')
         ? 'offer'
-        : await showModalBottomSheet<String>(
-            context: context,
-            showDragHandle: true,
+        : await showUiaSheet<String>(
+            context,
             builder: (ctx) {
               final p = ctx.palette;
-              Widget tile(String k, IconData icon, String title, String sub, int cost) => ListTile(
-                    leading: CircleAvatar(backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(icon, color: p.primary)),
-                    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
-                    subtitle: Text(sub),
-                    trailing: cost > 0
-                        ? Text('$cost عملة', style: TextStyle(color: p.gold, fontWeight: FontWeight.w900))
-                        : Text('مجاناً', style: TextStyle(color: p.success, fontWeight: FontWeight.w800)),
-                    onTap: () => Navigator.pop(ctx, k),
+              Widget tile(String k, IconData icon, String title, String sub, int cost) => Card(
+                    child: ListTile(
+                      leading: CircleAvatar(backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(icon, color: p.primary)),
+                      title: Text(title, style: ctx.txStrong),
+                      subtitle: Text('$sub • ${cost > 0 ? '$cost عملة' : 'مجاناً'}', style: ctx.txSub),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.pop(ctx, k),
+                    ),
                   );
-              return SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  tile('offer', Icons.campaign_rounded, 'أعلن عن وظيفة شاغرة', 'لأصحاب العمل والشركات', meta.postCost),
-                  tile('seeker', Icons.person_search_rounded, 'أعلن أنك تبحث عن عمل', 'يراك أصحاب العمل ويتواصلون معك', meta.seekerPostCost),
-                  const SizedBox(height: 8),
-                ]),
-              );
+              return SheetBody(title: 'أضف إعلاناً', children: [
+                tile('offer', Icons.campaign_rounded, 'أعلن عن وظيفة شاغرة', 'لأصحاب العمل والشركات', meta.postCost),
+                tile('seeker', Icons.person_search_rounded, 'أعلن أنك تبحث عن عمل', 'يراك أصحاب العمل ويتواصلون معك', meta.seekerPostCost),
+              ]);
             },
           );
     if (kind == null || !mounted) return;
@@ -173,17 +169,17 @@ class _JobsPageState extends State<JobsPage> {
     final withCandidates = st.enableCandidates && st.shows('jobs.candidates');
     final tabs = <(Tab, Widget)>[
       (
-        const Tab(icon: Icon(Icons.work_outline_rounded, size: 20), text: 'وظائف شاغرة', iconMargin: EdgeInsets.only(bottom: 2)),
+        const Tab(text: 'وظائف شاغرة'),
         _JobsFeed(key: _offers, st: st, kind: 'offer'),
       ),
       if (withSeekers)
         (
-          const Tab(icon: Icon(Icons.person_search_rounded, size: 20), text: 'باحثون عن عمل', iconMargin: EdgeInsets.only(bottom: 2)),
+          const Tab(text: 'باحثون عن عمل'),
           _JobsFeed(key: _seekers, st: st, kind: 'seeker'),
         ),
       if (withCandidates)
         (
-          const Tab(icon: Icon(Icons.description_rounded, size: 20), text: 'السير الذاتية', iconMargin: EdgeInsets.only(bottom: 2)),
+          const Tab(text: 'السير الذاتية'),
           CandidatesView(st),
         ),
     ];
@@ -192,20 +188,14 @@ class _JobsPageState extends State<JobsPage> {
         title: const Text('الوظائف'),
         actions: [
           if (!st.isGuest) CoinBalanceChip(st),
-          if (!st.isGuest && st.shows('jobs.cvs'))
-            IconButton(
-              tooltip: 'سيري الذاتية',
-              onPressed: () => Navigator.push(context, stateRoute(st, () => CvLibraryPage(st))),
-              icon: const Icon(Icons.description_rounded),
-            ),
           if (!st.isGuest)
             IconButton(
-              tooltip: 'إعلاناتي وطلباتي',
+              tooltip: 'إعلاناتي وطلباتي وسيري الذاتية',
               onPressed: () => Navigator.push(context, stateRoute(st, () => MyJobsPage(st))),
               icon: const Icon(Icons.folder_shared_rounded),
             ),
         ],
-        bottom: tabs.length > 1 ? TabBar(tabs: [for (final t in tabs) t.$1]) : null,
+        bottom: tabs.length > 1 ? TabBar(isScrollable: true, tabAlignment: TabAlignment.center, tabs: [for (final t in tabs) t.$1]) : null,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
@@ -233,6 +223,9 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
   JobsMeta _meta = JobsMeta.instance;
   List<Map<String, dynamic>> _jobs = const [];
   bool _loading = true;
+  bool _more = false;
+  int _page = 0; // تبدأ صفحات السيرفر من الصفر
+  int _total = 0;
   String? _error;
   String _cat = '';
   String _type = '';
@@ -262,8 +255,11 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
 
   Future<void> reload() => _load();
 
-  Future<void> _load() async {
+  /// [next] يضيف الصفحة التالية، وإلا تبدأ القائمة من جديد.
+  Future<void> _load({bool next = false}) async {
+    if (next && _loading) return;
     final seq = ++_seq;
+    final page = next ? _page + 1 : 0;
     setState(() {
       _loading = true;
       _error = null;
@@ -276,10 +272,18 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
         if (_cat.isNotEmpty) 'category': _cat,
         if (_type.isNotEmpty) 'type': _type,
         if (_myCity && city.isNotEmpty) 'city': city,
+        if (page > 0) 'page': '$page',
       };
       final d = await st.api.get(Uri(path: '/api/jobs', queryParameters: qs.isEmpty ? null : qs).toString());
       if (!mounted || seq != _seq) return;
-      setState(() => _jobs = (d['jobs'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+      final list = _maps(d['jobs']);
+      setState(() {
+        final seen = {for (final j in _jobs) j['id']};
+        _jobs = next ? [..._jobs, ...list.where((j) => !seen.contains(j['id']))] : list;
+        _page = page;
+        _more = d['hasMore'] == true;
+        _total = (d['total'] as num?)?.toInt() ?? _jobs.length;
+      });
     } catch (e) {
       if (mounted && seq == _seq) setState(() => _error = friendlyError(e));
     } finally {
@@ -290,10 +294,6 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return _jobsBody(context);
-  }
-
-  Widget _jobsBody(BuildContext context) {
     final p = context.palette;
     final city = st.userLocation?.city ?? '';
     return RefreshIndicator(
@@ -302,7 +302,7 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: TextField(
                   controller: _q,
                   textInputAction: TextInputAction.search,
@@ -313,24 +313,24 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
                     suffixIcon: _q.text.isEmpty
                         ? null
                         : IconButton(
+                            tooltip: 'مسح البحث',
                             onPressed: () {
                               _q.clear();
                               _load();
                             },
                             icon: const Icon(Icons.close_rounded),
                           ),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
             ),
             SliverToBoxAdapter(
-              child: SizedBox(
-                height: 92,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _catTile(p, '', 'الكل', Icons.apps_rounded),
                     for (final e in _meta.categories.entries) _catTile(p, e.key, e.value, jobCategoryIcon(e.key)),
@@ -341,15 +341,15 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
             SliverToBoxAdapter(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
                     if (city.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: FilterChip(
-                          avatar: const Icon(Icons.place_rounded, size: 16),
-                          label: Text('في $city'),
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: PickChip(
+                          icon: Icons.place_rounded,
+                          label: 'في $city',
                           selected: _myCity,
                           onSelected: (v) {
                             setState(() => _myCity = v);
@@ -359,9 +359,9 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
                       ),
                     for (final e in _meta.types.entries)
                       Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: ChoiceChip(
-                          label: Text(e.value),
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: PickChip(
+                          label: e.value,
                           selected: _type == e.key,
                           onSelected: (v) {
                             setState(() => _type = v ? e.key : '');
@@ -374,40 +374,34 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
               ),
             ),
             if (_loading && _jobs.isEmpty)
-              const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
+              const SliverFillRemaining(hasScrollBody: false, child: StateView.loading())
             else if (_error != null && _jobs.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-                    TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
-                  ]),
-                ),
-              )
+              SliverFillRemaining(hasScrollBody: false, child: StateView.error(_error!, _load))
             else if (_jobs.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(_seekers ? Icons.person_off_rounded : Icons.work_off_rounded, size: 56, color: p.muted),
-                    const SizedBox(height: 8),
-                    Text(_seekers ? st.tx('jobs.seekersEmpty', 'لا توجد إعلانات باحثين عن عمل حالياً') : st.tx('jobs.empty', 'لا توجد وظائف مطابقة حالياً'),
-                        style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
-                  ]),
+                child: StateView.empty(
+                  _seekers ? Icons.person_off_rounded : Icons.work_off_rounded,
+                  _seekers
+                      ? st.tx('jobs.seekersEmpty', 'لا توجد إعلانات باحثين عن عمل حالياً')
+                      : st.tx('jobs.empty', 'لا توجد وظائف مطابقة حالياً'),
                 ),
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                 sliver: SliverList.separated(
-                  itemCount: _jobs.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) => JobCard(
+                  itemCount: _jobs.length + 1,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (_, i) => i == _jobs.length
+                      ? _footer()
+                      : JobCard(
                     job: _jobs[i],
                     onTap: () async {
-                      await Navigator.push(context, stateRoute(st, () => JobDetailPage(st, jobId: _jobs[i]['id'].toString())));
-                      _load();
+                      final changed = await Navigator.push<bool>(
+                          context, stateRoute(st, () => JobDetailPage(st, jobId: _jobs[i]['id'].toString())));
+                      // نعيد التحميل عند التغيير فقط، حتى لا يفقد المستخدم موضعه في القائمة.
+                      if (changed == true) _load();
                     },
                   ),
                 ),
@@ -417,41 +411,52 @@ class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin
     );
   }
 
+  Widget _footer() {
+    if (_error != null) {
+      return InfoNote(Icons.cloud_off_rounded, _error!,
+          color: context.palette.danger, trailing: TextButton(onPressed: () => _load(next: _more), child: const Text('إعادة المحاولة')));
+    }
+    if (!_more) return const SizedBox.shrink();
+    return OutlinedButton(
+      onPressed: _loading ? null : () => _load(next: true),
+      child: Text(_loading ? 'جاري التحميل...' : 'عرض المزيد (${_jobs.length} من $_total)'),
+    );
+  }
+
   Widget _catTile(HarajPalette p, String id, String label, IconData icon) {
     final on = _cat == id;
-    return GestureDetector(
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
       onTap: () {
         setState(() => _cat = id);
         _load();
       },
       child: Container(
-        width: 78,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
+        width: 80,
+        padding: const EdgeInsets.all(4),
         child: Column(
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 50,
-              height: 50,
+            Container(
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                gradient: on ? LinearGradient(colors: [p.primaryLight, p.primary]) : null,
-                color: on ? null : p.card,
-                border: Border.all(color: on ? Colors.transparent : p.border),
+                color: on ? p.primary : p.card,
+                border: Border.all(color: on ? p.primary : p.border),
               ),
               child: Icon(icon, color: on ? Colors.white : p.primary),
             ),
             const SizedBox(height: 4),
-            Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w900 : FontWeight.w600, color: on ? p.primary : p.ink)),
+            Text(label, textAlign: TextAlign.center, style: context.txTiny.copyWith(color: on ? p.primary : p.ink)),
           ],
         ),
       ),
     );
   }
 }
+
+List<Map<String, dynamic>> _maps(Object? raw) =>
+    (raw as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 
 /// بطاقة وظيفة: الشعار، المسمى، الجهة، الراتب، النوع والمدينة والخبرة، والوقت.
 class JobCard extends StatelessWidget {
@@ -468,133 +473,117 @@ class JobCard extends StatelessWidget {
     final seeker = job['kind'] == 'seeker';
     final applied = job['applied'] is Map ? job['applied'] as Map : null;
     final status = job['status']?.toString() ?? 'active';
-    Widget chip(IconData icon, String text) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(color: p.primary.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(10)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 13, color: p.primary),
-            const SizedBox(width: 3),
-            Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.ink)),
-          ]),
-        );
+    final statusText = switch (status) {
+      'active' => null,
+      'expired' => 'منتهية',
+      'closed' => 'مغلقة',
+      _ => 'مخفية',
+    };
     return MotionBox(
-      child: Material(
-      color: p.card,
-      borderRadius: BorderRadius.circular(18),
-      elevation: featured ? 3 : 0.5,
-      shadowColor: featured ? p.gold.withValues(alpha: 0.4) : Colors.black26,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: featured ? p.gold : p.border, width: featured ? 1.6 : 1),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (seeker)
-                    AppAvatar(source: (emp['avatarUrl'] ?? '').toString(), name: (emp['name'] ?? '').toString(), radius: 26)
-                  else
-                    _Logo(url: (job['logoUrl'] ?? '').toString(), name: (job['company'] ?? '').toString(), category: (job['category'] ?? '').toString()),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Expanded(
-                            child: Text('${job['title']}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink, height: 1.25)),
-                          ),
-                          if (featured)
-                            Container(
-                              margin: const EdgeInsetsDirectional.only(start: 6),
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(color: p.gold, borderRadius: BorderRadius.circular(8)),
-                              child: const Text('مميز', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900)),
-                            ),
-                        ]),
-                        const SizedBox(height: 2),
-                        Row(children: [
-                          if (seeker) ...[
-                            Icon(Icons.person_search_rounded, size: 14, color: p.primary),
-                            const SizedBox(width: 3),
-                          ],
-                          Flexible(
-                            child: Text(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${job['company']}',
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontWeight: FontWeight.w700, fontSize: 12.5)),
-                          ),
-                          if (emp['verified'] == true) ...[
-                            const SizedBox(width: 3),
-                            Icon(Icons.verified_rounded, size: 14, color: p.verifiedBlue),
-                          ],
-                        ]),
-                      ],
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: featured ? p.gold : p.border, width: featured ? 1.5 : 1),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (seeker)
+                      AppAvatar(source: '${emp['avatarUrl'] ?? ''}', name: '${emp['name'] ?? ''}', radius: 24)
+                    else
+                      _Logo(url: '${job['logoUrl'] ?? ''}', category: '${job['category'] ?? ''}'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          RawText('${job['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txCard),
+                          _EmployerLine(job, emp),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (trailing != null) trailing!,
-                ],
-              ),
-              const SizedBox(height: 10),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                if ((job['typeLabel'] ?? '').toString().isNotEmpty) chip(Icons.schedule_rounded, job['typeLabel'].toString()),
-                if ((job['city'] ?? '').toString().isNotEmpty) chip(Icons.place_rounded, job['city'].toString()),
-                if ((job['experienceLabel'] ?? '').toString().isNotEmpty) chip(Icons.timeline_rounded, job['experienceLabel'].toString()),
-              ]),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(Icons.payments_rounded, size: 17, color: p.success),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(salaryText(job), style: TextStyle(fontWeight: FontWeight.w900, color: p.success, fontSize: 13.5)),
-                  ),
+                    if (trailing != null) trailing!,
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (featured) TagChip('مميز', icon: Icons.star_rounded, color: p.gold, solid: true),
+                  if ('${job['typeLabel'] ?? ''}'.isNotEmpty) TagChip('${job['typeLabel']}', icon: Icons.schedule_rounded, ink: p.ink),
+                  if ('${job['city'] ?? ''}'.isNotEmpty) TagChip('${job['city']}', icon: Icons.place_rounded, ink: p.ink, raw: true),
+                  if ('${job['experienceLabel'] ?? ''}'.isNotEmpty)
+                    TagChip('${job['experienceLabel']}', icon: Icons.timeline_rounded, ink: p.ink),
                   if (applied != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: p.primary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-                      child: Text('تقدمت • ${applied['statusLabel'] ?? ''}',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.primary)),
-                    )
-                  else if (status != 'active')
-                    Text(status == 'expired' ? 'منتهية' : status == 'closed' ? 'مغلقة' : 'مخفية',
-                        style: TextStyle(color: p.danger, fontSize: 11.5, fontWeight: FontWeight.w800))
-                  else
-                    Text(_ago(job['createdAt']), style: TextStyle(color: p.muted, fontSize: 11.5)),
-                ],
-              ),
-            ],
+                    TagChip('تقدمت • ${applied['statusLabel'] ?? ''}', icon: Icons.check_rounded)
+                  else if (statusText != null)
+                    TagChip(statusText, color: p.danger),
+                ]),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(Icons.payments_rounded, size: 20, color: p.success),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(salaryText(job), style: context.txStrong.copyWith(color: p.success))),
+                    const SizedBox(width: 8),
+                    Text(_ago(job['createdAt']), style: context.txSub),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }
 
+/// اسم الجهة، أو اسم الباحث عن عمل، مع علامة التوثيق.
+class _EmployerLine extends StatelessWidget {
+  final Map job;
+  final Map emp;
+  const _EmployerLine(this.job, this.emp);
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Flexible(
+            child: RawText(
+              job['kind'] == 'seeker' ? '${emp['name'] ?? ''} • ${uiText('باحث عن عمل')}' : '${job['company'] ?? ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.txSub,
+            ),
+          ),
+          if (emp['verified'] == true) ...[
+            const SizedBox(width: 4),
+            Icon(Icons.verified_rounded, size: 16, color: context.palette.verifiedBlue),
+          ],
+        ],
+      );
+}
+
 class _Logo extends StatelessWidget {
   final String url;
-  final String name;
   final String category;
-  const _Logo({required this.url, required this.name, required this.category});
+  const _Logo({required this.url, required this.category});
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(gradient: LinearGradient(colors: [p.primaryLight.withValues(alpha: 0.3), p.primary.withValues(alpha: 0.15)])),
+        width: 48,
+        height: 48,
+        color: p.primary.withValues(alpha: 0.12),
         child: url.startsWith('https://')
             ? Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(jobCategoryIcon(category), color: p.primary))
             : Icon(jobCategoryIcon(category), color: p.primary, size: 26),
@@ -617,6 +606,8 @@ class _JobDetailPageState extends State<JobDetailPage> {
   Map<String, dynamic>? _job;
   String? _error;
   bool _busy = false;
+  // تعيد القائمة تحميل نفسها عند الرجوع إن تغيّر الإعلان هنا.
+  bool _changed = false;
 
   HarajState get st => widget.st;
 
@@ -627,6 +618,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
   }
 
   Future<void> _load() async {
+    if (_error != null) setState(() => _error = null);
     try {
       final d = await st.api.get('/api/jobs/${Uri.encodeComponent(widget.jobId)}');
       if (mounted) setState(() => _job = Map<String, dynamic>.from(d['job'] as Map));
@@ -644,46 +636,38 @@ class _JobDetailPageState extends State<JobDetailPage> {
     final meta = JobsMeta.instance;
     final msg = TextEditingController();
     var exp = 'none';
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('التقديم على «${_job?['title']}»', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5)),
-              const SizedBox(height: 4),
-              Text('يصل طلبك لصاحب العمل مع رقم جوالك ليتواصل معك.', style: TextStyle(color: ctx.palette.muted, fontSize: 12.5)),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: exp,
-                decoration: const InputDecoration(labelText: 'سنوات الخبرة'),
-                items: [for (final e in meta.experience.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                onChanged: (v) => set(() => exp = v ?? 'none'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: msg,
-                maxLines: 4,
-                maxLength: 1500,
-                decoration: const InputDecoration(
-                  labelText: 'نبذة عنك ولماذا تناسب الوظيفة',
-                  hintText: 'مثال: خبرة سنتين في المبيعات الميدانية، ولدي رخصة قيادة',
-                ),
-              ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                onPressed: () => Navigator.pop(ctx, true),
-                icon: const Icon(Icons.send_rounded),
-                label: const Text('إرسال الطلب'),
-              ),
-            ],
+    final ok = await showUiaSheet<bool>(
+      context,
+      builder: (ctx) => SheetBody(
+        title: 'التقديم على الوظيفة',
+        subtitle: 'يصل طلبك لصاحب العمل مع رقم جوالك ليتواصل معك.',
+        children: [
+          RawText('${_job?['title']}', style: ctx.txStrong),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: exp,
+            decoration: const InputDecoration(labelText: 'سنوات الخبرة'),
+            items: _items(meta.experience),
+            onChanged: (v) => exp = v ?? 'none',
           ),
-        ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: msg,
+            maxLines: 4,
+            maxLength: 1500,
+            decoration: const InputDecoration(
+              labelText: 'نبذة عنك ولماذا تناسب الوظيفة',
+              hintText: 'مثال: خبرة سنتين في المبيعات الميدانية، ولدي رخصة قيادة',
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.send_rounded),
+            label: const Text('إرسال الطلب'),
+          ),
+        ],
       ),
     );
     final text = msg.text.trim();
@@ -693,6 +677,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
     try {
       await st.api.post('/api/jobs/${Uri.encodeComponent(widget.jobId)}/apply', {'message': text, 'experience': exp, 'cvId': cvId});
       if (!mounted) return;
+      _changed = true;
       showAppSnack(context, 'تم إرسال طلبك لصاحب العمل ✅');
       await _load();
     } catch (e) {
@@ -745,6 +730,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
       final d = await st.api.post('/api/jobs/${Uri.encodeComponent(widget.jobId)}/$what', {});
       st.applyCoinBalance(d);
       if (!mounted) return;
+      _changed = true;
       showAppSnack(context, feature ? 'تم تمييز إعلانك ⭐' : 'رُفع إعلانك لأعلى القائمة ⬆️');
       await _load();
     } catch (e) {
@@ -755,17 +741,24 @@ class _JobDetailPageState extends State<JobDetailPage> {
   }
 
   Future<void> _setStatus(String status) async {
+    if (status == 'deleted' &&
+        !await confirmAction(context,
+            title: 'حذف الإعلان', body: 'يُحذف الإعلان نهائياً ولا يمكن استعادته.', ok: 'حذف', danger: true)) {
+      return;
+    }
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       if (status == 'deleted') {
         await st.api.delete('/api/jobs/${Uri.encodeComponent(widget.jobId)}');
         if (mounted) {
           showAppSnack(context, 'حُذفت الوظيفة');
-          Navigator.pop(context);
+          Navigator.pop(context, true);
         }
         return;
       }
       await st.api.patch('/api/jobs/${Uri.encodeComponent(widget.jobId)}', {'status': status});
+      _changed = true;
       if (mounted) showAppSnack(context, status == 'closed' ? 'أُغلقت الوظيفة' : 'أُعيد نشر الوظيفة');
       await _load();
     } catch (e) {
@@ -782,14 +775,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
     if (j == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: Center(
-          child: _error == null
-              ? const CircularProgressIndicator()
-              : Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_error!, style: TextStyle(color: p.muted)),
-                  TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
-                ]),
-        ),
+        body: _error == null ? const StateView.loading() : StateView.error(_error!, _load),
       );
     }
     final emp = j['employer'] is Map ? j['employer'] as Map : const {};
@@ -801,23 +787,9 @@ class _JobDetailPageState extends State<JobDetailPage> {
     final reqs = [for (final x in (j['requirements'] as List? ?? const [])) x.toString()];
     final bens = [for (final x in (j['benefits'] as List? ?? const [])) x.toString()];
     final phone = (j['contactPhone'] ?? '').toString();
-    Widget section(String title, Widget child) => Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink)),
-            const SizedBox(height: 6),
-            child,
-          ]),
-        );
-    Widget bullet(String t, IconData icon) => Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 18, color: p.primary),
-            const SizedBox(width: 8),
-            Expanded(child: Text(t, style: TextStyle(color: p.ink, height: 1.4))),
-          ]),
-        );
-    return Scaffold(
+    Widget section(String title, List<Widget> children) =>
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SectionTitle(title), ...children]);
+    final page = Scaffold(
       appBar: AppBar(
         title: Text(seeker ? 'إعلان باحث عن عمل' : 'تفاصيل الوظيفة'),
         actions: [
@@ -826,19 +798,16 @@ class _JobDetailPageState extends State<JobDetailPage> {
               onSelected: (v) async {
                 if (v == 'edit') {
                   final ok = await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st, job: j, kind: seeker ? 'seeker' : 'offer')));
-                  if (ok == true) _load();
-                } else if (v == 'feature' || v == 'bump') {
-                  _promote(v);
+                  if (ok == true) {
+                    _changed = true;
+                    _load();
+                  }
                 } else {
                   _setStatus(v);
                 }
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                if (status == 'active' && st.shows('jobs.promote')) ...[
-                  PopupMenuItem(value: 'feature', child: Text('${j['featured'] == true ? 'تمديد التمييز' : 'تمييز الإعلان'} (${JobsMeta.instance.featureCost} عملة)')),
-                  PopupMenuItem(value: 'bump', child: Text('رفع لأعلى القائمة (${JobsMeta.instance.bumpCost} عملة)')),
-                ],
                 if (status == 'active') PopupMenuItem(value: 'closed', child: Text(seeker ? 'إيقاف الإعلان' : 'إغلاق التقديم')),
                 if (status == 'closed' || status == 'expired') const PopupMenuItem(value: 'active', child: Text('إعادة النشر')),
                 PopupMenuItem(value: 'deleted', child: Text(seeker ? 'حذف الإعلان' : 'حذف الوظيفة')),
@@ -847,46 +816,41 @@ class _JobDetailPageState extends State<JobDetailPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (seeker)
-                AppAvatar(source: (emp['avatarUrl'] ?? '').toString(), name: (emp['name'] ?? '').toString(), radius: 26)
+                AppAvatar(source: '${emp['avatarUrl'] ?? ''}', name: '${emp['name'] ?? ''}', radius: 24)
               else
-                _Logo(url: (j['logoUrl'] ?? '').toString(), name: (j['company'] ?? '').toString(), category: (j['category'] ?? '').toString()),
+                _Logo(url: '${j['logoUrl'] ?? ''}', category: '${j['category'] ?? ''}'),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${j['title']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: p.ink, height: 1.25)),
-                  Text(seeker ? '${emp['name'] ?? ''} • باحث عن عمل' : '${j['company']}', style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 2),
+                  RawText('${j['title']}', style: context.txTitle),
+                  _EmployerLine(j, emp),
+                  const SizedBox(height: 4),
                   Text(seeker ? '${_ago(j['createdAt'])} • ${j['views'] ?? 0} مشاهدة' : '${_ago(j['createdAt'])} • ${j['views'] ?? 0} مشاهدة • ${j['applicants'] ?? 0} متقدم',
-                      style: TextStyle(color: p.muted, fontSize: 12)),
+                      style: context.txSub),
                 ]),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               gradient: LinearGradient(colors: [p.primaryDark, p.primary]),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(seeker ? 'الراتب المتوقع' : 'الراتب', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-              Text(salaryText(j), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20)),
+              Text(seeker ? 'الراتب المتوقع' : 'الراتب', style: context.txSub.copyWith(color: Colors.white)),
+              Text(salaryText(j).replaceFirst('الراتب المتوقع: ', ''), style: context.txTitle.copyWith(color: Colors.white)),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 6, children: [
+              Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final t in [j['typeLabel'], j['categoryLabel'], j['experienceLabel'], j['city']])
-                  if ((t ?? '').toString().isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-                      child: Text(t.toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
-                    ),
+                  if ('${t ?? ''}'.isNotEmpty) TagChip('$t', color: Colors.white, ink: Colors.white, raw: true),
               ]),
             ]),
           ),
@@ -894,62 +858,55 @@ class _JobDetailPageState extends State<JobDetailPage> {
           if (mine && status == 'active' && st.shows('jobs.promote'))
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Row(children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: p.gold, side: BorderSide(color: p.gold)),
-                    onPressed: _busy ? null : () => _promote('feature'),
-                    icon: const Icon(Icons.workspace_premium_rounded, size: 18),
-                    label: Text('${j['featured'] == true ? 'تمديد' : 'تمييز'} • ${JobsMeta.instance.featureCost}'),
-                  ),
+              child: EvenGrid(columns: 2, children: [
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _promote('feature'),
+                  icon: Icon(Icons.workspace_premium_rounded, size: 20, color: p.gold),
+                  label: Text('${j['featured'] == true ? 'تمديد التمييز' : 'تمييز الإعلان'} • ${JobsMeta.instance.featureCost} عملة'),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: p.gold, side: BorderSide(color: p.gold)),
-                    onPressed: _busy ? null : () => _promote('bump'),
-                    icon: const Icon(Icons.keyboard_double_arrow_up_rounded, size: 18),
-                    label: Text('رفع لأعلى • ${JobsMeta.instance.bumpCost}'),
-                  ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _promote('bump'),
+                  icon: Icon(Icons.keyboard_double_arrow_up_rounded, size: 20, color: p.gold),
+                  label: Text('رفع لأعلى • ${JobsMeta.instance.bumpCost} عملة'),
                 ),
               ]),
             ),
-          section(seeker ? 'نبذة عني وخبراتي' : 'وصف الوظيفة', Text('${j['description']}', style: TextStyle(color: p.ink, height: 1.55))),
+          section(seeker ? 'نبذة عني وخبراتي' : 'وصف الوظيفة', [RawText('${j['description']}', style: context.txBody)]),
           if (seeker && cv != null)
             section(
               'السيرة الذاتية',
-              Card(
+              [Card(
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   leading: Icon(Icons.description_rounded, color: p.primary),
                   title: Text('${cv['headline'] ?? cv['title'] ?? ''}'.trim().isEmpty ? 'السيرة الذاتية' : '${cv['headline'] ?? cv['title']}',
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                      style: context.txStrong),
                   subtitle: Text([
                     if ((cv['years'] ?? 0) != 0) '${cv['years']} سنوات خبرة',
                     ...[for (final x in (cv['skills'] as List? ?? const [])) x.toString()].take(4),
                   ].join(' • ')),
-                  trailing: st.enableCandidates ? const Icon(Icons.chevron_left_rounded) : null,
+                  trailing: st.enableCandidates && !mine ? const Icon(Icons.chevron_right_rounded) : null,
                   onTap: st.enableCandidates && !mine
                       ? () => Navigator.push(context, stateRoute(st, () => CandidateDetailPage(st, id: cv['id'].toString())))
                       : null,
                 ),
-              ),
+              )],
             ),
-          if (reqs.isNotEmpty) section('المتطلبات', Column(children: [for (final r in reqs) bullet(r, Icons.check_circle_outline_rounded)])),
-          if (bens.isNotEmpty) section('المزايا', Column(children: [for (final b in bens) bullet(b, Icons.card_giftcard_rounded)])),
+          if (reqs.isNotEmpty) section('المتطلبات', [for (final r in reqs) IconLine(Icons.check_circle_outline_rounded, r, raw: true)]),
+          if (bens.isNotEmpty) section('المزايا', [for (final b in bens) IconLine(Icons.card_giftcard_rounded, b, raw: true)]),
           section(
             seeker ? 'صاحب الإعلان' : 'صاحب العمل',
-            ListTile(
+            [ListTile(
               contentPadding: EdgeInsets.zero,
               leading: AppAvatar(source: (emp['avatarUrl'] ?? '').toString(), name: (emp['name'] ?? '').toString()),
               title: Row(children: [
-                Flexible(child: Text('${emp['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800))),
+                Flexible(child: RawText('${emp['name'] ?? ''}', style: context.txStrong)),
                 if (emp['verified'] == true) ...[
                   const SizedBox(width: 4),
                   Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue),
                 ],
               ]),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: emp['id'] == null
                   ? null
                   : () => Navigator.push(
@@ -957,56 +914,65 @@ class _JobDetailPageState extends State<JobDetailPage> {
                         stateRoute(st, () => UserProfilePage(st,
                             userId: emp['id'].toString(), name: (emp['name'] ?? '').toString(), avatar: (emp['avatarUrl'] ?? '').toString())),
                       ),
-            ),
+            )],
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: seeker && mine ? null : SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: seeker
-              ? (mine
-                  ? const SizedBox.shrink()
-                  : FilledButton.icon(
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                      onPressed: _busy || status != 'active' ? null : _contact,
-                      icon: const Icon(Icons.chat_rounded),
-                      label: Text(status != 'active' ? 'الإعلان متوقف' : 'راسله الآن'),
-                    ))
-              : mine
-              ? FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          child: mine
+              ? BusyButton(
                   onPressed: () => Navigator.push(
                       context, stateRoute(st, () => ApplicantsPage(st, jobId: widget.jobId, title: '${j['title']}'))),
-                  icon: const Icon(Icons.groups_rounded),
-                  label: Text('المتقدمون (${j['applicants'] ?? 0})'),
+                  icon: Icons.groups_rounded,
+                  label: 'المتقدمون (${j['applicants'] ?? 0})',
                 )
-              : Row(children: [
-                  if (phone.isNotEmpty) ...[
-                    IconButton.filledTonal(
-                      onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
-                      icon: const Icon(Icons.call_rounded),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                      onPressed: _busy || applied != null || status != 'active' ? null : _apply,
-                      icon: Icon(applied != null ? Icons.check_circle_rounded : Icons.send_rounded),
-                      label: Text(applied != null
-                          ? 'تقدمت • ${applied['statusLabel'] ?? ''}'
-                          : status != 'active'
-                              ? 'التقديم مغلق'
-                              : 'تقدّم الآن'),
-                    ),
-                  ),
-                ]),
+              : seeker
+                  ? BusyButton(
+                      onPressed: status != 'active' ? null : _contact,
+                      busy: _busy,
+                      icon: Icons.chat_rounded,
+                      label: status != 'active' ? 'الإعلان متوقف' : 'راسله الآن',
+                    )
+                  : Row(children: [
+                      if (phone.isNotEmpty) ...[
+                        IconButton.filledTonal(
+                          tooltip: 'اتصال بصاحب العمل',
+                          onPressed: () => contactPhone(context, phone),
+                          icon: const Icon(Icons.call_rounded),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: BusyButton(
+                          onPressed: applied != null || status != 'active' ? null : _apply,
+                          busy: _busy,
+                          icon: applied != null ? Icons.check_circle_rounded : Icons.send_rounded,
+                          label: applied != null
+                              ? 'تقدمت • ${applied['statusLabel'] ?? ''}'
+                              : status != 'active'
+                                  ? 'التقديم مغلق'
+                                  : 'تقدّم الآن',
+                        ),
+                      ),
+                    ]),
         ),
       ),
     );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) Navigator.pop(context, _changed);
+      },
+      child: page,
+    );
   }
 }
+
+/// عناصر قائمة منسدلة من خريطة معرّف ← اسم.
+List<DropdownMenuItem<String>> _items(Map<String, String> m) =>
+    [for (final e in m.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))];
 
 /// نشر إعلان وظيفة شاغرة أو إعلان باحث عن عمل، أو تعديله.
 class JobEditorPage extends StatefulWidget {
@@ -1034,7 +1000,8 @@ class _JobEditorPageState extends State<JobEditorPage> {
   late String _type = (_j['type'] ?? 'full').toString();
   late String _exp = (_j['experience'] ?? 'none').toString();
   late bool _hidden = _j['salaryHidden'] == true;
-  bool _byPhone = false;
+  // السيرفر يعيد رقم التواصل لصاحب الوظيفة فقط إن كان الاتصال مسموحاً.
+  late bool _byPhone = _j['applyByPhone'] == true || '${_j['contactPhone'] ?? ''}'.isNotEmpty;
   bool _busy = false;
   late final bool _seeker = (widget.job?['kind'] ?? widget.kind) == 'seeker';
   late String _cvId = ((_j['cv'] is Map ? (_j['cv'] as Map)['id'] : null) ?? '').toString();
@@ -1049,7 +1016,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
   Future<void> _loadCvs() async {
     try {
       final d = await widget.st.api.get('/api/me/cvs');
-      final list = (d['cvs'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final list = _maps(d['cvs']);
       if (!mounted) return;
       setState(() {
         _cvs = list;
@@ -1115,7 +1082,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
       appBar: AppBar(
           title: Text(widget.job == null ? (_seeker ? 'إعلان: أبحث عن عمل' : 'إعلان وظيفة شاغرة') : (_seeker ? 'تعديل إعلاني' : 'تعديل الوظيفة'))),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         children: [
           TextField(
               controller: _title,
@@ -1125,42 +1092,47 @@ class _JobEditorPageState extends State<JobEditorPage> {
                 hintText: _seeker ? 'مثال: محاسب، سائق خاص، مصمم جرافيك' : null,
                 prefixIcon: const Icon(Icons.work_rounded),
               )),
-          if (!_seeker)
+          const SizedBox(height: 12),
+          if (!_seeker) ...[
             TextField(controller: _company, maxLength: 80, decoration: const InputDecoration(labelText: 'اسم الجهة أو الشركة', prefixIcon: Icon(Icons.apartment_rounded))),
+            const SizedBox(height: 12),
+          ],
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: meta.categories.containsKey(_cat) ? _cat : 'other',
             decoration: const InputDecoration(labelText: 'التصنيف'),
-            items: [for (final e in meta.categories.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+            items: _items(meta.categories),
             onChanged: (v) => setState(() => _cat = v ?? 'other'),
           ),
-          const SizedBox(height: 10),
-          Text(_seeker ? 'نوع الدوام الذي تفضله' : 'نوع الدوام', style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final e in meta.types.entries)
-              ChoiceChip(label: Text(e.value), selected: _type == e.key, onSelected: (_) => setState(() => _type = e.key)),
-          ]),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+          ChoiceWrap(
+            label: _seeker ? 'نوع الدوام الذي تفضله' : 'نوع الدوام',
+            options: meta.types,
+            value: _type,
+            onChanged: (v) => setState(() => _type = v),
+          ),
+          const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: meta.experience.containsKey(_exp) ? _exp : 'none',
             decoration: InputDecoration(labelText: _seeker ? 'سنوات خبرتك' : 'الخبرة المطلوبة'),
-            items: [for (final e in meta.experience.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+            items: _items(meta.experience),
             onChanged: (v) => setState(() => _exp = v ?? 'none'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           AddressField(
             st: widget.st,
             label: _seeker ? 'المدينة التي تريد العمل فيها' : 'مدينة الوظيفة',
             city: _city.text,
             onPicked: (a) => setState(() => _city.text = a.city.isNotEmpty ? a.city : a.region),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           if (_seeker)
-            TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب المتوقع (ر.س) — اتركه فارغاً للتفاوض'))
+            TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب المتوقع (ر.س)', helperText: 'اتركه فارغاً للتفاوض'))
           else ...[
             Row(children: [
               Expanded(child: TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب من (ر.س)'))),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(child: TextField(controller: _max, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'إلى (ر.س)'))),
             ]),
             SwitchListTile(
@@ -1181,19 +1153,21 @@ class _JobEditorPageState extends State<JobEditorPage> {
               alignLabelWithHint: true,
             ),
           ),
+          const SizedBox(height: 12),
           if (_seeker) ...[
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _cvs.any((c) => c['id'] == _cvId) ? _cvId : '',
               decoration: const InputDecoration(labelText: 'إرفاق سيرة ذاتية (اختياري)', prefixIcon: Icon(Icons.description_rounded)),
               items: [
                 const DropdownMenuItem(value: '', child: Text('بدون سيرة')),
-                for (final c in _cvs) DropdownMenuItem(value: c['id'].toString(), child: Text('${c['title'] ?? 'سيرتي'}', overflow: TextOverflow.ellipsis)),
+                for (final c in _cvs) DropdownMenuItem(value: c['id'].toString(), child: RawText('${c['title'] ?? 'سيرتي'}', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() => _cvId = v ?? ''),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 8),
-              child: Text('تظهر السيرة لأصحاب العمل إذا كانت «علنية» في سيرك الذاتية.', style: TextStyle(color: p.muted, fontSize: 12)),
+              child: Text('تظهر السيرة لأصحاب العمل إذا كانت «علنية» في سيرك الذاتية.', style: context.txSub),
             ),
           ],
           if (!_seeker) ...[
@@ -1202,7 +1176,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
             maxLines: 4,
             decoration: const InputDecoration(labelText: 'المتطلبات (كل متطلب في سطر)', alignLabelWithHint: true),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(
             controller: _bens,
             maxLines: 3,
@@ -1219,20 +1193,18 @@ class _JobEditorPageState extends State<JobEditorPage> {
           if (widget.job == null && (_seeker ? meta.seekerPostCost : meta.postCost) > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Row(children: [
-                Icon(Icons.monetization_on_rounded, color: p.gold, size: 20),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('تكلفة النشر: ${_seeker ? meta.seekerPostCost : meta.postCost} عملة ذهبية • رصيدك ${widget.st.goldCoins}',
-                      style: TextStyle(color: p.gold, fontWeight: FontWeight.w800)),
-                ),
-              ]),
+              child: InfoNote(
+                Icons.monetization_on_rounded,
+                'تكلفة النشر: ${_seeker ? meta.seekerPostCost : meta.postCost} عملة ذهبية • رصيدك ${widget.st.goldCoins}',
+                color: p.gold,
+              ),
             ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            onPressed: _busy ? null : _save,
-            icon: const Icon(Icons.check_rounded),
-            label: Text(widget.job == null ? (_seeker ? 'نشر إعلاني' : 'نشر الوظيفة') : 'حفظ'),
+          const SizedBox(height: 8),
+          BusyButton(
+            onPressed: _save,
+            busy: _busy,
+            icon: Icons.check_rounded,
+            label: widget.job == null ? (_seeker ? 'نشر إعلاني' : 'نشر الوظيفة') : 'حفظ',
           ),
         ],
       ),
@@ -1253,6 +1225,7 @@ class _MyJobsPageState extends State<MyJobsPage> {
   List<Map<String, dynamic>> _jobs = const [];
   List<Map<String, dynamic>> _apps = const [];
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -1261,19 +1234,17 @@ class _MyJobsPageState extends State<MyJobsPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() => _error = null);
     try {
       final r = await Future.wait([widget.st.api.get('/api/me/jobs'), widget.st.api.get('/api/me/applications')]);
-      List<Map<String, dynamic>> list(Object? raw) =>
-          (raw as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       if (mounted) {
         setState(() {
-          _jobs = list(r[0]['jobs']);
-          _apps = list(r[1]['applications']);
+          _jobs = _maps(r[0]['jobs']);
+          _apps = _maps(r[1]['applications']);
         });
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1281,79 +1252,71 @@ class _MyJobsPageState extends State<MyJobsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final st = widget.st;
-    Widget empty(String t) => ListView(children: [
-          const SizedBox(height: 120),
-          Center(child: Text(t, style: TextStyle(color: p.muted))),
-        ]);
+    final withCvs = st.shows('jobs.cvs');
+    Widget list(int count, IconData icon, String empty, Widget Function(int) item) => RefreshIndicator(
+          onRefresh: _load,
+          child: _loading
+              ? const StateView.loading(scrollable: true)
+              : _error != null
+                  ? StateView.error(_error!, _load, scrollable: true)
+                  : count == 0
+                      ? StateView.empty(icon, empty, scrollable: true)
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          itemCount: count,
+                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          itemBuilder: (_, i) => item(i),
+                        ),
+        );
+    Future<void> open(Object? id) async {
+      final changed = await Navigator.push<bool>(context, stateRoute(st, () => JobDetailPage(st, jobId: '$id')));
+      if (changed == true) _load();
+    }
+
     return DefaultTabController(
-      length: 3,
+      length: withCvs ? 3 : 2,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('وظائفي وطلباتي'),
           bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
             Tab(text: 'إعلاناتي (${_jobs.length})'),
             Tab(text: 'طلبات تقديمي (${_apps.length})'),
-            const Tab(text: 'سيري الذاتية'),
+            if (withCvs) const Tab(text: 'سيري الذاتية'),
           ]),
         ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : TabBarView(children: [
-                RefreshIndicator(
-                  onRefresh: _load,
-                  child: _jobs.isEmpty
-                      ? empty('لم تنشر إعلانات بعد')
-                      : ListView.separated(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: _jobs.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
-                          itemBuilder: (_, i) {
-                            final j = _jobs[i];
-                            return JobCard(
-                              job: j,
-                              trailing: j['kind'] == 'seeker' ? null : Badge(
-                                isLabelVisible: (j['applicants'] ?? 0) != 0,
-                                label: Text('${j['applicants']}'),
-                                child: IconButton(
-                                  tooltip: 'المتقدمون',
-                                  onPressed: () => Navigator.push(
-                                      context, stateRoute(st, () => ApplicantsPage(st, jobId: j['id'].toString(), title: '${j['title']}'))),
-                                  icon: const Icon(Icons.groups_rounded),
-                                ),
-                              ),
-                              onTap: () async {
-                                await Navigator.push(context, stateRoute(st, () => JobDetailPage(st, jobId: j['id'].toString())));
-                                _load();
-                              },
-                            );
-                          },
-                        ),
-                ),
-                RefreshIndicator(
-                  onRefresh: _load,
-                  child: _apps.isEmpty
-                      ? empty('لم تتقدم على وظائف بعد')
-                      : ListView.separated(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: _apps.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
-                          itemBuilder: (_, i) {
-                            final a = _apps[i];
-                            final job = a['job'] is Map ? Map<String, dynamic>.from(a['job'] as Map) : null;
-                            if (job == null) {
-                              return ListTile(title: const Text('وظيفة محذوفة'), subtitle: Text('${a['statusLabel']}'));
-                            }
-                            return JobCard(
-                              job: {...job, 'applied': {'statusLabel': a['statusLabel'], 'status': a['status']}},
-                              onTap: () => Navigator.push(context, stateRoute(st, () => JobDetailPage(st, jobId: job['id'].toString()))),
-                            );
-                          },
-                        ),
-                ),
-                CvLibraryPage(st, embedded: true),
-              ]),
+        body: TabBarView(children: [
+          list(_jobs.length, Icons.campaign_rounded, 'لم تنشر إعلانات بعد', (i) {
+            final j = _jobs[i];
+            return JobCard(
+              job: j,
+              onTap: () => open(j['id']),
+              trailing: j['kind'] == 'seeker'
+                  ? null
+                  : Badge(
+                      isLabelVisible: (j['applicants'] ?? 0) != 0,
+                      label: Text('${j['applicants']}'),
+                      child: IconButton(
+                        tooltip: 'المتقدمون',
+                        onPressed: () => Navigator.push(
+                            context, stateRoute(st, () => ApplicantsPage(st, jobId: '${j['id']}', title: '${j['title']}'))),
+                        icon: const Icon(Icons.groups_rounded),
+                      ),
+                    ),
+            );
+          }),
+          list(_apps.length, Icons.send_rounded, 'لم تتقدم على وظائف بعد', (i) {
+            final a = _apps[i];
+            final job = a['job'];
+            if (job is! Map) return InfoNote(Icons.work_off_rounded, 'وظيفة محذوفة • ${a['statusLabel']}');
+            return JobCard(
+              job: {...Map<String, dynamic>.from(job), 'applied': {'statusLabel': a['statusLabel'], 'status': a['status']}},
+              onTap: () => open(job['id']),
+            );
+          }),
+          if (withCvs) CvLibraryPage(st, embedded: true),
+        ]),
       ),
     );
   }
@@ -1374,6 +1337,8 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
   List<Map<String, dynamic>> _list = const [];
   bool _loading = true;
   String? _error;
+  // رقم الطلب الذي ننتظر رد السيرفر عليه.
+  String? _saving;
 
   @override
   void initState() {
@@ -1386,7 +1351,7 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
       final d = await widget.st.api.get('/api/jobs/${Uri.encodeComponent(widget.jobId)}/applications');
       if (mounted) {
         setState(() {
-          _list = (d['applications'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _list = _maps(d['applications']);
           _error = null;
         });
       }
@@ -1398,155 +1363,132 @@ class _ApplicantsPageState extends State<ApplicantsPage> {
   }
 
   Future<void> _set(Map a, String status) async {
+    if (_saving != null) return;
+    setState(() => _saving = '${a['id']}');
     try {
       await widget.st.api.patch('/api/job-applications/${Uri.encodeComponent(a['id'].toString())}', {'status': status});
       if (mounted) showAppSnack(context, 'تم تحديث حالة المتقدم وإشعاره');
       await _load();
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = null);
     }
   }
 
-  void _showCv(Map<String, dynamic> cv) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.8,
-        maxChildSize: 0.95,
-        builder: (ctx, scroll) => ListView(
-          controller: scroll,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+  void _showCv(Map<String, dynamic> cv) => showUiaSheet<void>(
+        context,
+        builder: (ctx) => SheetBody(
           children: [
             Row(children: [
-              AppAvatar(source: '${cv['photoUrl'] ?? ''}', name: '${cv['fullName'] ?? ''}', radius: 26),
-              const SizedBox(width: 10),
+              AppAvatar(source: '${cv['photoUrl'] ?? ''}', name: '${cv['fullName'] ?? ''}', radius: 24),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${cv['fullName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-                  if ('${cv['headline'] ?? ''}'.isNotEmpty) Text('${cv['headline']}', style: TextStyle(color: ctx.palette.muted)),
+                  RawText('${cv['fullName'] ?? ''}', style: ctx.txTitle),
+                  if ('${cv['headline'] ?? ''}'.isNotEmpty) RawText('${cv['headline']}', style: ctx.txSub),
                 ]),
               ),
             ]),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             CvDetailsView(cv: cv),
           ],
         ),
-      ),
-    );
-  }
+      );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('المتقدمون')),
+        body: RefreshIndicator(
+          onRefresh: _load,
+          child: _loading
+              ? const StateView.loading(scrollable: true)
+              : _error != null && _list.isEmpty
+                  ? StateView.error(_error!, _load, scrollable: true)
+                  : _list.isEmpty
+                      ? const StateView.empty(Icons.groups_rounded, 'لا يوجد متقدمون بعد', scrollable: true)
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          itemCount: _list.length + 1,
+                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          itemBuilder: (_, i) => i == 0 ? RawText(widget.title, style: context.txCard) : _card(_list[i - 1]),
+                        ),
+        ),
+      );
+
+  Widget _card(Map<String, dynamic> a) {
     final p = context.palette;
-    final st = widget.st;
-    Color statusColor(String s) => switch (s) {
-          'accepted' => p.success,
-          'rejected' => p.danger,
-          'shortlisted' => p.gold,
-          _ => p.primary,
-        };
-    return Scaffold(
-      appBar: AppBar(title: Text('المتقدمون: ${widget.title}', overflow: TextOverflow.ellipsis)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Text(_error!, style: TextStyle(color: p.muted)))
-              : _list.isEmpty
-                  ? Center(child: Text('لا يوجد متقدمون بعد', style: TextStyle(color: p.muted)))
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: _list.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (_, i) {
-                          final a = _list[i];
-                          final u = a['applicant'] is Map ? a['applicant'] as Map : const {};
-                          final s = a['status']?.toString() ?? 'new';
-                          final phone = (u['phone'] ?? '').toString();
-                          final cv = a['cv'] is Map ? Map<String, dynamic>.from(a['cv'] as Map) : null;
-                          final cvUrl = (a['cvUrl'] ?? '').toString();
-                          return Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(children: [
-                                    GestureDetector(
-                                      onTap: () => Navigator.push(
-                                        context,
-                                        stateRoute(st, () => UserProfilePage(st,
-                                            userId: u['id'].toString(), name: (u['name'] ?? '').toString(), avatar: (u['avatarUrl'] ?? '').toString())),
-                                      ),
-                                      child: AppAvatar(source: (u['avatarUrl'] ?? '').toString(), name: (u['name'] ?? '').toString()),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                        Text('${u['name'] ?? ''}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-                                        Text('${a['experienceLabel'] ?? ''} • ${_ago(a['createdAt'])}',
-                                            style: TextStyle(color: p.muted, fontSize: 12)),
-                                      ]),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(color: statusColor(s).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-                                      child: Text('${a['statusLabel']}',
-                                          style: TextStyle(color: statusColor(s), fontWeight: FontWeight.w800, fontSize: 11.5)),
-                                    ),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Text('${a['message']}', style: TextStyle(color: p.ink, height: 1.45)),
-                                  const SizedBox(height: 8),
-                                  Wrap(spacing: 6, runSpacing: 6, children: [
-                                    if (cv != null)
-                                      ActionChip(
-                                        avatar: Icon(Icons.description_rounded, size: 16, color: p.primary),
-                                        label: const Text('السيرة الذاتية'),
-                                        onPressed: () => _showCv(cv),
-                                      ),
-                                    if (cvUrl.isNotEmpty)
-                                      ActionChip(
-                                        avatar: Icon(Icons.picture_as_pdf_rounded, size: 16, color: p.danger),
-                                        label: const Text('ملف PDF'),
-                                        onPressed: () => openCvFile(context, cvUrl),
-                                      ),
-                                    if (phone.isNotEmpty)
-                                      ActionChip(
-                                        avatar: const Icon(Icons.call_rounded, size: 16),
-                                        label: const Text('اتصال'),
-                                        onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
-                                      ),
-                                    if (s != 'shortlisted')
-                                      ActionChip(
-                                        avatar: const Icon(Icons.star_rounded, size: 16),
-                                        label: const Text('قائمة مختصرة'),
-                                        onPressed: () => _set(a, 'shortlisted'),
-                                      ),
-                                    if (s != 'accepted')
-                                      ActionChip(
-                                        avatar: Icon(Icons.check_circle_rounded, size: 16, color: p.success),
-                                        label: const Text('قبول'),
-                                        onPressed: () => _set(a, 'accepted'),
-                                      ),
-                                    if (s != 'rejected')
-                                      ActionChip(
-                                        avatar: Icon(Icons.cancel_rounded, size: 16, color: p.danger),
-                                        label: const Text('رفض'),
-                                        onPressed: () => _set(a, 'rejected'),
-                                      ),
-                                  ]),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
+    final u = a['applicant'] is Map ? a['applicant'] as Map : const {};
+    final s = a['status']?.toString() ?? 'new';
+    final phone = (u['phone'] ?? '').toString();
+    final cv = a['cv'] is Map ? Map<String, dynamic>.from(a['cv'] as Map) : null;
+    final cvUrl = (a['cvUrl'] ?? '').toString();
+    final saving = _saving == '${a['id']}';
+    final tone = switch (s) {
+      'accepted' => p.success,
+      'rejected' => p.danger,
+      'shortlisted' => p.gold,
+      _ => p.primary,
+    };
+    Widget contact(IconData icon, String label, VoidCallback onPressed) =>
+        ActionChip(avatar: Icon(icon, size: 16, color: p.primary), label: Text(label), onPressed: onPressed);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: u['id'] == null
+                  ? null
+                  : () => Navigator.push(
+                        context,
+                        stateRoute(
+                            widget.st,
+                            () => UserProfilePage(widget.st,
+                                userId: '${u['id']}', name: '${u['name'] ?? ''}', avatar: '${u['avatarUrl'] ?? ''}')),
                       ),
-                    ),
+              child: Row(children: [
+                AppAvatar(source: '${u['avatarUrl'] ?? ''}', name: '${u['name'] ?? ''}'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    RawText('${u['name'] ?? ''}', style: context.txStrong),
+                    Text('${a['experienceLabel'] ?? ''} • ${_ago(a['createdAt'])}', style: context.txSub),
+                  ]),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 8),
+            Align(alignment: AlignmentDirectional.centerStart, child: TagChip('${a['statusLabel']}', color: tone)),
+            if ('${a['message'] ?? ''}'.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              RawText('${a['message']}', style: context.txBody),
+            ],
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              if (cv != null) contact(Icons.description_rounded, 'السيرة الذاتية', () => _showCv(cv)),
+              if (cvUrl.isNotEmpty) contact(Icons.picture_as_pdf_rounded, 'ملف PDF', () => openCvFile(context, cvUrl)),
+              if (phone.isNotEmpty) contact(Icons.call_rounded, 'اتصال', () => contactPhone(context, phone)),
+            ]),
+            const Divider(height: 24),
+            if (saving)
+              const LinearProgressIndicator()
+            else
+              ChoiceWrap(
+                label: 'قرارك',
+                options: const {'shortlisted': 'قائمة مختصرة', 'accepted': 'قبول', 'rejected': 'رفض'},
+                value: s,
+                onChanged: (v) {
+                  if (v != s) _set(a, v);
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

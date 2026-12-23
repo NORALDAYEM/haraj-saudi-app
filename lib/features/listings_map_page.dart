@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../main.dart';
 import 'location_gate.dart';
 import 'maps/app_map.dart';
+import 'shared/uia_widgets.dart';
 
 /// خريطة الإعلانات: صورة المنتج وسعره على موقعه، مع موقعي والإعلانات القريبة.
 class ListingsMapPage extends StatefulWidget {
@@ -19,6 +19,12 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
   final _map = MapController();
   ListingItem? _selected;
 
+  Future<void> _toMe() async {
+    final pt = widget.st.userLocation ??
+        await requireLocation(context, widget.st, reason: 'نحتاج موقعك لعرض الإعلانات القريبة منك.');
+    if (pt != null && mounted) _map.move(pt.latLng, 13);
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
@@ -28,26 +34,9 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
       builder: (context, _) {
         final items = st.filtered.where((l) => l.location != null).toList();
         final me = st.userLocation;
-        final center = me != null
-            ? LatLng(me.latitude, me.longitude)
-            : items.isNotEmpty
-                ? LatLng(items.first.location!.latitude, items.first.location!.longitude)
-                : const LatLng(24.7136, 46.6753);
+        final center = me?.latLng ?? items.firstOrNull?.location!.latLng ?? kDefaultMapCenter;
         return Scaffold(
-          appBar: AppBar(
-            title: Text('الإعلانات على الخريطة (${items.length})'),
-            actions: [
-              IconButton(
-                tooltip: 'موقعي',
-                icon: const Icon(Icons.my_location_rounded),
-                onPressed: () async {
-                  final pt = st.userLocation ??
-                      await requireLocation(context, st, reason: 'نحتاج موقعك لعرض الإعلانات القريبة منك.');
-                  if (pt != null) _map.move(LatLng(pt.latitude, pt.longitude), 13);
-                },
-              ),
-            ],
-          ),
+          appBar: AppBar(title: Text('الإعلانات على الخريطة (${items.length})')),
           body: Stack(
             children: [
               FlutterMap(
@@ -63,23 +52,23 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
                     markers: [
                       if (me != null)
                         Marker(
-                          point: LatLng(me.latitude, me.longitude),
-                          width: 26,
-                          height: 26,
+                          point: me.latLng,
+                          width: 28,
+                          height: 28,
                           child: Container(
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB),
+                              color: p.verifiedBlue,
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.white, width: 3),
-                              boxShadow: const [BoxShadow(color: Color(0x662563EB), blurRadius: 10, spreadRadius: 4)],
+                              boxShadow: [BoxShadow(color: p.verifiedBlue.withValues(alpha: 0.4), blurRadius: 10, spreadRadius: 4)],
                             ),
                           ),
                         ),
                       for (final l in items)
                         Marker(
-                          point: LatLng(l.location!.latitude, l.location!.longitude),
-                          width: 74,
-                          height: 82,
+                          point: l.location!.latLng,
+                          width: 104,
+                          height: 96,
                           alignment: Alignment.topCenter,
                           child: GestureDetector(
                             onTap: () => setState(() => _selected = l),
@@ -93,8 +82,24 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
               ),
               PositionedDirectional(
                 end: 12,
-                top: items.isEmpty ? 76 : 12,
-                child: MapLayerToggle(st: st),
+                top: 12,
+                start: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (items.isEmpty) ...[
+                      Material(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(16),
+                        child: const InfoNote(Icons.search_off_rounded, 'لا توجد إعلانات بموقع ضمن التصفية الحالية'),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    MapButton(tooltip: 'موقعي', icon: Icons.my_location_rounded, color: p.primary, onPressed: _toMe),
+                    const SizedBox(height: 8),
+                    MapLayerToggle(st: st),
+                  ],
+                ),
               ),
               if (_selected != null)
                 Positioned(
@@ -102,19 +107,6 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
                   right: 12,
                   bottom: 16,
                   child: _SelectedCard(st: st, item: _selected!),
-                ),
-              if (items.isEmpty)
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  right: 12,
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text('لا توجد إعلانات بموقع ضمن التصفية الحالية',
-                          textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-                    ),
-                  ),
                 ),
             ],
           ),
@@ -151,18 +143,16 @@ class _ProductPin extends StatelessWidget {
             child: NetworkPhoto(url: item.primaryImage, width: size, height: size),
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 4),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: BoxDecoration(
             color: selected ? p.gold : p.primary,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Text(
-            formatSar(item.displayPrice),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(formatSar(item.displayPrice), maxLines: 1, style: context.txTiny.copyWith(color: Colors.white)),
           ),
         ),
       ],
@@ -187,31 +177,31 @@ class _SelectedCard extends StatelessWidget {
         child: Row(
           children: [
             NetworkPhoto(url: item.primaryImage, width: 96, height: 96),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                    RawText(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: context.txStrong),
                     const SizedBox(height: 4),
-                    Text(formatSar(item.displayPrice), style: TextStyle(color: p.primary, fontWeight: FontWeight.w900)),
+                    Text(formatSar(item.displayPrice), style: context.txCard.copyWith(color: p.primary)),
                     Text(
                       [
                         if (item.district.isNotEmpty) item.district,
                         if (item.gov.isNotEmpty) item.gov,
                         if (km != null) km < 1 ? '${(km * 1000).round()} م' : '${km.toStringAsFixed(1)} كم',
                       ].join(' • '),
-                      style: TextStyle(color: p.muted, fontSize: 12),
+                      style: context.txSub,
                     ),
                   ],
                 ),
               ),
             ),
-            const Icon(Icons.chevron_left_rounded),
-            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right_rounded),
+            const SizedBox(width: 8),
           ],
         ),
       ),

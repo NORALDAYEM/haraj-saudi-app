@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'auctions_page.dart';
@@ -128,8 +128,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
                             backgroundColor: p.primary.withValues(alpha: 0.12),
                             child: Icon(_icon(n.kind), color: p.primary),
                           ),
-                          title: Text(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: Text(n.body.isEmpty ? formatAgo(n.at) : '${n.body}\n${formatAgo(n.at)}'),
+                          title: RawText(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: RawText(n.body.isEmpty ? formatAgo(n.at) : '${n.body}\n${formatAgo(n.at)}'),
                           isThreeLine: n.body.isNotEmpty,
                           onTap: () => _open(n),
                         );

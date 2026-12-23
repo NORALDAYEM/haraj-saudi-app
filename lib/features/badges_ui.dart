@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'cosmetic_fx.dart';
@@ -529,14 +529,14 @@ class _StyledNameState extends State<StyledName> with SingleTickerProviderStateM
       animation: _c,
       builder: (context, _) {
         final t = _c.value;
-        Widget text = Text(widget.name, overflow: TextOverflow.ellipsis, style: widget.textStyle);
+        Widget text = RawText(widget.name, overflow: TextOverflow.ellipsis, style: widget.textStyle);
         if (cols.isNotEmpty) {
           final colors = cols.length == 1 ? [cols.first, Color.lerp(cols.first, Colors.white, 0.45)!] : cols;
           final effect = widget.style!.effect;
           if (effect == 'neon') {
             // أنبوب نيون: قلب فاتح وتوهج متعدد الطبقات مع وميض خاطف.
             final flicker = (t > 0.42 && t < 0.445) || (t > 0.47 && t < 0.49) ? 0.3 : 1.0;
-            text = Text(
+            text = RawText(
               widget.name,
               overflow: TextOverflow.ellipsis,
               style: widget.textStyle.copyWith(
@@ -584,7 +584,7 @@ class _StyledNameState extends State<StyledName> with SingleTickerProviderStateM
             text = ShaderMask(
               blendMode: BlendMode.srcIn,
               shaderCallback: gradient.createShader,
-              child: Text(
+              child: RawText(
                 widget.name,
                 overflow: TextOverflow.ellipsis,
                 style: glowing

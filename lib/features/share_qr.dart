@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -103,7 +103,7 @@ class ProfileQrSheet extends StatelessWidget {
             const SizedBox(height: 14),
             AppAvatar(source: avatar, name: name, radius: 30, ring: true),
             const SizedBox(height: 8),
-            Text(name,
+            RawText(name,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 19)),
             if (pid != null) ...[

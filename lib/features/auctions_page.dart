@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'kyc_page.dart';
@@ -95,7 +95,7 @@ class _AuctionsPageState extends State<AuctionsPage> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(l.title,
+                                        RawText(l.title,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -153,7 +153,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
   bool _bidding = false;
   String? _error;
   Timer? _tick;
-  Timer? _poll;
+  RemotePoller? _poll;
   final amountCtrl = TextEditingController();
 
   @override
@@ -162,7 +162,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) => _load(silent: true));
+    _poll = RemotePoller('client.auctionPollSec', 10, () => _load(silent: true));
     _load();
   }
 
@@ -269,9 +269,9 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
               child: NetworkPhoto(url: item.primaryImage, height: 200, width: double.infinity),
             ),
             const SizedBox(height: 12),
-            Text(item.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            RawText(item.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('${item.seller} • ${item.locationLabel}', style: TextStyle(color: p.muted)),
+            RawText('${item.seller} • ${item.locationLabel}', style: TextStyle(color: p.muted)),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(14),
@@ -398,10 +398,10 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
             else
               ...bids.map((b) => Card(
                     child: ListTile(
-                      leading: CircleAvatar(child: Text(b.name.isEmpty ? '؟' : b.name.characters.first)),
+                      leading: CircleAvatar(child: RawText(b.name.isEmpty ? '؟' : b.name.characters.first)),
                       title: Row(
                         children: [
-                          Flexible(child: Text(b.name)),
+                          Flexible(child: RawText(b.name)),
                           if (b.verified) ...[
                             const SizedBox(width: 4),
                             Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue),

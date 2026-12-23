@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
 import '../features/guest_support_page.dart';
@@ -227,7 +227,6 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             child: GlassBox(
                         radius: 24,
-                        blur: 24,
                         opacity: widget.st.loginCardOpacity,
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                         child: Theme(
