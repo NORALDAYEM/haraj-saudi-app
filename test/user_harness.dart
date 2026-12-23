@@ -85,6 +85,19 @@ class _Response extends StreamView<List<int>> implements HttpClientResponse {
   dynamic noSuchMethod(Invocation i) => null;
 }
 
+/// قنوات الصوت لا وجود لها في الاختبار، فتجيب بلا شيء بدل خطأ يغطي على المشكلات الحقيقية.
+void mockPlugins() {
+  final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  for (final n in ['xyz.luan/audioplayers', 'xyz.luan/audioplayers.global', 'com.llfbandit.record/messages']) {
+    m.setMockMethodCallHandler(MethodChannel(n), (call) async {
+      final id = (call.arguments as Map?)?['playerId'];
+      if (call.method == 'create') m.setMockMethodCallHandler(MethodChannel('$n/events/$id'), (_) async => null);
+      return null;
+    });
+  }
+  m.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
+}
+
 Future<void> loadUiFonts() async {
   Future<void> family(String name, List<String> files) async {
     final loader = FontLoader(name);
@@ -211,7 +224,8 @@ List<String> _inspect(WidgetTester tester) {
     });
     size ??= r.text.style?.fontSize;
     lh ??= r.text.style?.height;
-    if (size != null && size! < 10.99) out.add('حجم ${size!.toStringAsFixed(1)} $label');
+    // الحرف داخل الصورة الرمزية والشارة رمز لا نص يُقرأ.
+    if (size != null && size! < 10.99 && text.trim().length > 2) out.add('حجم ${size!.toStringAsFixed(1)} $label');
     if (!inField && lh != null && lh! < 1.2 && _arabic.hasMatch(text)) out.add('ارتفاع سطر $lh $label');
     final rect = MatrixUtils.transformRect(r.getTransformTo(null), Offset.zero & r.textSize).deflate(1.5);
     for (final o in seen) {
