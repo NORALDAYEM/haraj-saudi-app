@@ -22,13 +22,17 @@
 ### تطبيق المستخدم `lib/`
 - `main.dart`: الحالة المركزية `HarajState` والرئيسية وتفاصيل الإعلان وإضافة إعلان وشحن العملات. ملف كبير، فضع الصفحات الجديدة في `lib/features/`.
 - `auth/phone_auth_pages.dart`: الدخول برمز SMS وكلمة المرور.
+- `core/ui_text.dart`: **استورده بدل `material.dart`**؛ نصوصه الثابتة تُعدّل من الإدارة. محتوى المستخدمين يُعرض بـ`RawText`.
+- `core/remote_control.dart` و`core/control_layouts.dart`: قراءة القيم والقوائم والترتيب من الإدارة. كل `ControlItem` في سطر واحد لأن المولّد يقرؤه نصيًا.
+- `features/shared/`: العناصر المشتركة، ابحث فيها قبل إنشاء عنصر جديد.
 - `core/`: عميل الخادم `api_client.dart` (يحوّل أكواد الخطأ إلى رسائل عربية)، والنماذج والموقع والحفظ المحلي.
 - `features/`: صفحات الميزات، ومنها `rides/` و`jobs/` و`business/` و`moderation/`.
 - `theme/`: الثيمات والألوان.
 - بدون `BACKEND_URL` يعمل التطبيق في **وضع تجريبي محلي** (`liveMode` غير مفعّل). هذا سلوك قديم للعرض، فلا توسّعه ولا تجعل أي ميزة جديدة تعتمد عليه.
 
 ### تطبيق الإدارة `admin_app/lib/`
-- `sections.dart`: شجرة الأقسام `adminTree`، وكل صفحة مربوطة بصلاحية.
+- `sections.dart`: شجرة الأقسام `adminTree`، وكل صفحة مربوطة بصلاحية (`permission` أو `anyOf`).
+- `control_kit.dart`: المسودة وشريط الحفظ وحارس الخروج لكل صفحة إعدادات.
 - `nav.dart`: التنقل، و`session.dart`: الجلسة و`can()` و`guard()` وتأكيد كلمة المرور.
 - `api.dart`: عميل الخادم، و`ui.dart`: العناصر المشتركة مثل `runAction` و`confirm` و`Loader` و`showMsg`.
 - `pages/`: صفحات الأقسام.
@@ -36,6 +40,8 @@
 ### الخادم `backend/`
 - `server.js`: نقطة البداية، والدخول وOTP وكلمة المرور، وPayPal، وتسجيل بقية الوحدات.
 - `admin.js`: قائمة الصلاحيات `PERMISSIONS` والأدوار، و`requirePerm` و`requireReauth` و`requireUser`، والمحفظة (`ledgerFor` و`spend`)، وسجل العمليات `audit`.
+- `control.js` و`control_schema.js`: التحكم الموحد (قيم ونصوص وترتيب شاشات وقوائم اختيار) مع سجل وتراجع وجدولة ونقل. `control_catalog.json` **ملف مولّد**.
+- `safe.js`: ‏`own(map, id)` لكل بحث بمعرّف قادم من الطلب، بدل `map[id]` المباشر.
 - `admin_v3.js`: المكتبة والنوافذ المنبثقة والهوية والإصدارات. `ops.js`: الإحصاءات والدعم ومراقبة الدردشات.
 - `marketplace.js`: الإعلانات والمزادات والمحادثات وتوثيق الهوية. `partners.js` و`ride_pricing.js`: السائقون والمشاوير والأسعار.
 - `social.js`: الملفات الشخصية والمتابعة ورفع الملفات وعرضها. ثم `comments.js` و`jobs.js` و`badges.js` و`extras.js` و`ids.js` و`blocks.js` و`maps.js` و`share_pages.js`.
@@ -98,6 +104,8 @@ flutter create --org sa.haraj --project-name haraj_admin --platforms=android . &
 ```bash
 # بعد تغيير نصوص showAppSnack أو رسائل api_client.dart (يفشل اختبار الخادم إن لم تُحدّث)
 node backend/scripts/build_messages.js
+# بعد تغيير أي نص ثابت في lib/ أو control_layouts.dart (يفشل اختبار الخادم إن لم تُحدّث)
+node backend/scripts/build_control_catalog.js
 # بعد تغيير ردود مسارات الإدارة المستخدمة في الصفحات
 node backend/scripts/admin_fixtures.js admin_app/test/fixtures/admin_fixtures.json
 ```
@@ -111,6 +119,7 @@ node backend/scripts/admin_fixtures.js admin_app/test/fixtures/admin_fixtures.js
 
 1. ابدأ من الخادم: المسار، ثم الصلاحية أو الملكية، ثم التحقق من المدخلات، ثم `saveStore`، ثم `audit` لعمليات الإدارة.
 2. صلاحية جديدة: أضفها إلى `PERMISSIONS` و`PERMISSION_GROUPS` في `backend/admin.js` (وإلى `SENSITIVE_PERMISSIONS` إن كانت حساسة)، ثم اربط صفحتها في `sections.dart`.
+   أي حد أو رقم أو مفتاح قابل للضبط: عرّفه في `control_schema.js` واقرأه بـ`control.get()` عند كل استخدام، فيظهر في «مركز التحكم» تلقائيًا.
 3. العمليات الحساسة (المفاتيح، المشرفون، العملات، أرقام الجوال) تحتاج `requireReauth` أيضًا، وتُستدعى في الواجهة عبر `runAction` أو `session.guard`.
 4. الأسعار والأرصدة تُحسب في الخادم فقط. الخصم عبر `spend()` والرصيد عبر `ledgerFor()`.
 5. الخطأ يرجع بصيغة `{ error, code }`. الرسالة العربية تظهر كما هي، وإن كانت إنجليزية فأضف ترجمة `code` في `lib/core/api_client.dart` أو `admin_app/lib/api.dart`.
