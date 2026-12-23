@@ -33,6 +33,9 @@ final uiCases = [
 class FakeServer extends HttpOverrides {
   static Map<String, Object> routes = {};
   static final List<String> calls = [];
+
+  /// أجسام الطلبات المرسلة بالترتيب نفسه.
+  static final List<String> bodies = [];
   static List<int> photo = const [];
 
   @override
@@ -59,10 +62,16 @@ class _Request implements HttpClientRequest {
   _Request(this.method_, this.url);
   @override
   final HttpHeaders headers = _Headers();
+  final _body = StringBuffer();
+  @override
+  void write(Object? o) => _body.write(o);
+  @override
+  void add(List<int> data) => _body.write(utf8.decode(data, allowMalformed: true));
   @override
   Future<HttpClientResponse> close() async {
     if (url.host != 'server.test') return _Response(200, FakeServer.photo);
     FakeServer.calls.add('$method_ ${url.path}');
+    FakeServer.bodies.add('$_body');
     final body = FakeServer.routes['$method_ ${url.path}'] ?? FakeServer.routes[url.path] ?? const {};
     final status = body is Map && body['_status'] is int ? body['_status'] as int : 200;
     return _Response(status, utf8.encode(jsonEncode(body)));
@@ -83,6 +92,19 @@ class _Response extends StreamView<List<int>> implements HttpClientResponse {
   HttpClientResponseCompressionState get compressionState => HttpClientResponseCompressionState.notCompressed;
   @override
   dynamic noSuchMethod(Invocation i) => null;
+}
+
+/// قنوات الصوت لا وجود لها في الاختبار، فتجيب بلا شيء بدل خطأ يغطي على المشكلات الحقيقية.
+void mockPlugins() {
+  final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  for (final n in ['xyz.luan/audioplayers', 'xyz.luan/audioplayers.global', 'com.llfbandit.record/messages']) {
+    m.setMockMethodCallHandler(MethodChannel(n), (call) async {
+      final id = (call.arguments as Map?)?['playerId'];
+      if (call.method == 'create') m.setMockMethodCallHandler(MethodChannel('$n/events/$id'), (_) async => null);
+      return null;
+    });
+  }
+  m.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
 }
 
 Future<void> loadUiFonts() async {

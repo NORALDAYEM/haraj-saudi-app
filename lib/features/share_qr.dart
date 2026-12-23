@@ -69,6 +69,7 @@ Future<void> showProfileQr(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    showDragHandle: false, // المقبض مرسوم داخل البطاقة
     builder: (ctx) => ProfileQrSheet(st: st, userId: userId, name: name, avatar: avatar, pid: pid),
   );
 }
