@@ -416,7 +416,10 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: 6,
+              overflowAlignment: OverflowBarAlignment.end,
               children: [
                 if (widget.allowEmpty)
                   TextButton.icon(
@@ -424,9 +427,7 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
                     icon: const Icon(Icons.restart_alt_rounded),
                     label: const Text('الافتراضي'),
                   ),
-                const Spacer(),
                 TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-                const SizedBox(width: 6),
                 FilledButton.icon(
                   onPressed: () => Navigator.pop(context, colorToHex(color)),
                   icon: const Icon(Icons.check_rounded),

@@ -166,7 +166,7 @@ class _CvLibraryPageState extends State<CvLibraryPage> {
                   ],
                 ),
               );
-    final fab = FloatingActionButton.extended(
+    final fab = !widget.st.may('addCv') ? null : FloatingActionButton.extended(
       heroTag: 'cv-add',
       onPressed: () => _edit(),
       icon: const Icon(Icons.note_add_rounded),
@@ -175,7 +175,7 @@ class _CvLibraryPageState extends State<CvLibraryPage> {
     if (widget.embedded) {
       return Stack(children: [
         Positioned.fill(child: body),
-        PositionedDirectional(end: 16, bottom: 16, child: fab),
+        if (fab != null) PositionedDirectional(end: 16, bottom: 16, child: fab),
       ]);
     }
     return Scaffold(appBar: AppBar(title: const Text('سيري الذاتية')), floatingActionButton: fab, body: body);
@@ -1022,7 +1022,7 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  Expanded(
+                  if (widget.st.may('inviteCandidate')) Expanded(
                     child: BusyButton(onPressed: _invite, busy: _busy, icon: Icons.mark_email_unread_rounded, label: 'دعوة للتقديم'),
                   ),
                 ]),

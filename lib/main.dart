@@ -1641,8 +1641,12 @@ class HarajState extends ChangeNotifier {
         'coins' => enablePayPal,
         'store' || 'cosmetics' => enableCosmeticStore,
         'kyc' => kycEnabled,
+        'add' || 'add_listing' => may('publish'),
+        'business' => may('becomePartner') || partnerStatus != 'none',
         _ => true,
       };
+  /// هل الإجراء مشغّل من الإدارة («من يستطيع ماذا»)؟ شرط التوثيق يفرضه الخادم برسالة توضحه.
+  bool may(String action) => setting('act.$action', 'everyone') != 'off';
   bool get ridesOn => enableShipping && (enableRides || enableParcels);
 
   /// عناصر الترتيب الظاهرة بعد استبعاد الأقسام الموقوفة.
@@ -3708,6 +3712,21 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _registerRequested = false;
+
+  /// يفتح شاشة الدخول من داخل التطبيق، على «مستخدم جديد» عند [register].
+  void openLogin({bool register = false}) {
+    logout();
+    _registerRequested = register;
+  }
+
+  /// يُقرأ مرة واحدة عند بناء شاشة الدخول.
+  bool takeRegisterRequest() {
+    final r = _registerRequested;
+    _registerRequested = false;
+    return r;
+  }
+
   void logout() {
     outbox.clear();
     if (canSyncWithServer) unawaited(PushService.instance.detach(api));
@@ -4266,7 +4285,12 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   late String tab = widget.initialTab;
 
-  void _select(String id) => setState(() => tab = id);
+  Future<void> _select(String id) async {
+    // الزائر يرى نافذة الدخول بدل صفحة لا يستطيع إكمالها.
+    final st = widget.st;
+    if (st.isGuest && st.previewFocus == null && const {'add', 'chats'}.contains(id) && !await ensureSignedIn(context, st)) return;
+    if (mounted) setState(() => tab = id);
+  }
 
   void _onTabRequest() {
     final id = widget.st.tabRequest.value;
@@ -5238,7 +5262,7 @@ class HomePage extends StatelessWidget {
                 );
         },
         // «انضم كشريك»: يفتح صفحة تقديم حساب الأعمال. مخفية حتى تُظهرها الإدارة، ولا تظهر لمن قدّم.
-        'partners': () => !st.liveMode || !st.shows('home.partners') || st.partnerStatus != 'none' ? null :
+        'partners': () => !st.liveMode || !st.shows('home.partners') || !st.may('becomePartner') || st.partnerStatus != 'none' ? null :
         SliverToBoxAdapter(
           child: EditableRegion(st: st, spec: EditSpecs.partners, child: _PartnersCard(st: st)),
         ),
@@ -5934,8 +5958,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   List<String> _actions(ListingItem item) => [
         for (final id in widget.st.control.visibleIds('details.actions'))
           // العفش والسيارات لها «عروض النقل» داخل الإعلان، فلا نكرر الزر هنا.
-          if (id != 'transport' ||
-              (!item.isRental && widget.st.enableShipping && item.categoryId != 'furniture' && item.categoryId != 'cars'))
+          if (switch (id) {
+            'request' => item.isAuction || widget.st.may('buy'),
+            'chat' => widget.st.may('askSeller'),
+            _ => true,
+          } && (id != 'transport' ||
+              (!item.isRental && widget.st.enableShipping && item.categoryId != 'furniture' && item.categoryId != 'cars')))
             id,
       ];
 

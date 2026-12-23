@@ -2,13 +2,16 @@ import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'coin_store_page.dart';
+import 'requests_pages.dart' show ensureSignedIn;
 import 'shared/uib_widgets.dart';
 
 /// متجر شحن العملات.
 ///
 /// يفتح للرصيد وسجل العمليات حتى مع إيقاف الشحن، وعندها تختفي باقات الشراء كلياً.
-void openCoinStore(BuildContext context, HarajState st) =>
-    Navigator.push(context, stateRoute(st, () => CoinStorePage(st)));
+Future<void> openCoinStore(BuildContext context, HarajState st) async {
+  if (st.isGuest && !await ensureSignedIn(context, st)) return;
+  if (context.mounted) await Navigator.push(context, stateRoute(st, () => CoinStorePage(st)));
+}
 
 /// شراء ميزة بالعملات الذهبية (تمييز، رفع لأعلى، نشر...): السعر والرصيد واضحان،
 /// ومع رصيد غير كافٍ يظهر زر «اشحن العملات» بدل التأكيد. يعيد true عند التأكيد.
@@ -21,6 +24,8 @@ Future<bool> confirmCoinPurchase(
   IconData icon = Icons.workspace_premium_rounded,
   String confirmLabel = 'تأكيد',
 }) async {
+  if (st.isGuest && !await ensureSignedIn(context, st)) return false;
+  if (!context.mounted) return false;
   final r = await showUiaSheet<bool>(
     context,
     builder: (ctx) {

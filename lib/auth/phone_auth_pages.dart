@@ -29,7 +29,7 @@ class _LoginPageState extends State<LoginPage> {
   String? _phoneError;
 
   /// الدخول بكلمة المرور هو الافتراضي (يقلل رسائل SMS) إن فعّلته الإدارة.
-  late bool _usePassword = widget.st.passwordLogin && !widget.st.passwordResetPending;
+  late bool _usePassword = widget.st.passwordLogin && !widget.st.passwordResetPending && !widget.st.takeRegisterRequest();
 
   @override
   void dispose() {

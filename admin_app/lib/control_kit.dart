@@ -224,10 +224,11 @@ class ControlCatalog {
 /// الصلاحيات التي تفتح خياراً واحداً على الأقل في مركز التحكم (السيرفر يعيد المسموح فقط).
 const kControlPermissions = [
   'settings.edit', 'limits.manage', 'features.toggle', 'app.critical', 'pricing.edit', 'ridePricing.edit', 'maps.manage', 'versions.manage', 'security.tune', //
-  'updates.auto', 'privacy.tune', 'auctions.tune', 'adminApp.security', 'adminApp.identity', 'geo.edit', //
+  'updates.auto', 'privacy.tune', 'auctions.tune', 'adminApp.security', 'adminApp.identity', 'geo.edit', ...kActionPermissions, //
 ];
 
 IconData controlIcon(String name) => switch (name) {
+      'admin_panel_settings' => Icons.admin_panel_settings_rounded,
       'features' || 'toggle' || 'toggle_on' || 'services' => Icons.toggle_on_rounded,
       'critical' || 'warning' || 'app' || 'power' => Icons.power_settings_new_rounded,
       'pricing' || 'money' || 'coins' || 'prices' || 'payments' => Icons.payments_rounded,

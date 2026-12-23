@@ -3,6 +3,8 @@
 // المفاتيح القائمة تحمل path فتبقى قيمتها في مكانها الأصلي (appConfig وpricingRules وridePricing)،
 // والجديدة تُحفظ في store.control.values. هذا الملف هو المصدر الوحيد للحدود.
 
+const { ACTIONS, WHO } = require('./user_actions');
+
 const FLAG = ['features.toggle', 'settings.edit'];
 const MODES = [
   { id: 'required', label: 'إجباري' },
@@ -13,6 +15,7 @@ const MODES = [
 const GROUPS = [
   { id: 'critical', title: 'التشغيل الحرج', icon: 'warning' },
   { id: 'features', title: 'تشغيل وإيقاف الخصائص', icon: 'toggle_on' },
+  { id: 'actions', title: 'من يستطيع ماذا', icon: 'admin_panel_settings' },
   { id: 'pricing', title: 'الأسعار والعملات', icon: 'payments' },
   { id: 'listings', title: 'الإعلانات والوسائط', icon: 'sell' },
   { id: 'auctions', title: 'المزادات', icon: 'gavel' },
@@ -291,6 +294,8 @@ add('auctions', 'auctions.tune', { public: true }, [
   ['auction.hammer', 'bool', true, 'حركة المطرقة عند وجود مزاد يعمل'],
   ['auction.hammerMs', 'int', 1400, 'مدة ضربة المطرقة', r(500, 5000, 'جزء من الثانية', 'الأصغر أسرع.')],
 ]);
+// إجراءات المستخدمين: كل صلاحية تعدّل مجموعتها فقط.
+for (const a of ACTIONS) add('actions', a.perm, { public: true }, [[`act.${a.id}`, 'enum', 'everyone', a.label, { options: WHO, help: a.help }]]);
 const AUDIENCE = [{ id: 'everyone', label: 'الجميع' }, { id: 'followers', label: 'المتابعون والأصدقاء' }, { id: 'friends', label: 'الأصدقاء فقط' }, { id: 'nobody', label: 'لا أحد' }];
 const OPEN = [{ id: 'everyone', label: 'مفتوح' }, { id: 'nobody', label: 'مغلق' }];
 add('privacy', 'privacy.tune', {}, [

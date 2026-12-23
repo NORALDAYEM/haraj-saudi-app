@@ -21,6 +21,7 @@ const Map<String, String> kPermissionLabels = {
   'users.password': 'توليد كلمة مرور جديدة لأي مستخدم (حساس)',
   'users.ban': 'حظر وفك حظر المستخدمين',
   'users.unban': 'فك حظر المستخدمين',
+  'users.restrict': 'تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه',
   'users.sessions': 'إنهاء جلسات المستخدمين',
   'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
   'users.dossier': 'الملف الكامل للمستخدم: طلباته ومدفوعاته ودردشاته حسب صلاحياتها',
@@ -91,6 +92,10 @@ const Map<String, String> kPermissionLabels = {
   'popups.delete': 'حذف الإشعارات المنبثقة',
   'messages.edit': 'رسائل التطبيق القصيرة: نصوصها وإيقافها وطريقة ظهورها',
   'features.toggle': 'تشغيل وإيقاف خصائص التطبيق',
+  'actions.listings': 'إجراءات الإعلانات: من ينشر ويعدّل ويحذف ويرفع ويميّز ويشتري',
+  'actions.social': 'إجراءات التواصل: من يتابع ويرسل الوسائط ويعدّل تعليقه ويحذفه',
+  'actions.account': 'إجراءات الحساب: من يغيّر اسمه وصورته ورقمه ونبذته',
+  'actions.jobs': 'إجراءات الوظائف: من ينشر ويتقدم ويضيف سيرته ويدعو المرشحين',
   'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
   'app.critical': 'الإعدادات الحرجة: الصيانة والدفع والدخول والتوثيق (حساس)',
   'limits.manage': 'حدود الاستخدام وسرعة التحديث',
@@ -149,13 +154,13 @@ const Map<String, String> kPermissionLabels = {
 /// مجموعات الصلاحيات بنفس ترتيب أقسام الإدارة، وكل صلاحية في مجموعة واحدة.
 const Map<String, List<String>> kPermissionGroups = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
+  'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
@@ -165,6 +170,12 @@ const Map<String, List<String>> kPermissionGroups = {
 
 /// أي واحدة منها تفتح الاستوديو، ويعرض ما تسمح به.
 const List<String> kStudioPermissions = ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login'];
+/// من يملك أي عملية على المستخدمين يفتح قائمتهم (تطابق USER_LIST_PERMS في الخادم).
+const List<String> kUserPagePermissions = [
+  'users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', //
+  'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.dossier', 'moderators.manage',
+];
+const List<String> kActionPermissions = ['actions.listings', 'actions.social', 'actions.account', 'actions.jobs'];
 const List<String> kCountryPermissions = ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'];
 
 const Set<String> kSensitivePermissions = {

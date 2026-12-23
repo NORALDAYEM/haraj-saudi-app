@@ -91,13 +91,6 @@
   "file": "lib/core/api_client.dart"
  },
  {
-  "id": "7589cf67b4f8",
-  "text": "المزايدة تتطلب توثيق الهوية أولاً.",
-  "kind": "error",
-  "group": "أخطاء الاتصال والتحقق",
-  "file": "lib/core/api_client.dart"
- },
- {
   "id": "dfbe5691e272",
   "text": "الملف كبير جداً. اختر صورة أصغر.",
   "kind": "error",
@@ -380,13 +373,6 @@
  {
   "id": "0f459a97ccf4",
   "text": "هذه الباقة لم تعد متوفرة. حدّث الصفحة وحاول مجدداً.",
-  "kind": "error",
-  "group": "أخطاء الاتصال والتحقق",
-  "file": "lib/core/api_client.dart"
- },
- {
-  "id": "36a126099c69",
-  "text": "هذه الخدمة متوقفة مؤقتاً من الإدارة.",
   "kind": "error",
   "group": "أخطاء الاتصال والتحقق",
   "file": "lib/core/api_client.dart"

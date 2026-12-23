@@ -827,7 +827,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   Widget _composer(HarajPalette p) {
     final st = widget.st;
     final location = st.shows('chat.location');
-    final media = st.shows('chat.media');
+    final media = st.shows('chat.media') && st.may('chatMedia');
     final icon = fine('chatIcon');
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -880,7 +880,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
             ),
           ),
         ),
-        if (st.shows('chat.voice'))
+        if (st.shows('chat.voice') && st.may('chatMedia'))
           IconButton(
             tooltip: 'رسالة صوتية',
             onPressed: _sending ? null : _startVoice,

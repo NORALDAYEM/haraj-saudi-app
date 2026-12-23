@@ -35,6 +35,7 @@ import 'pages/sounds.dart';
 import 'pages/storage.dart';
 import 'pages/studio.dart';
 import 'pages/themes.dart';
+import 'pages/user_actions.dart';
 import 'pages/users.dart';
 import 'pages/versions.dart';
 import 'session.dart';
@@ -47,7 +48,7 @@ final List<AdminNode> adminTree = [
     AdminNode('stats', 'التثبيت والمتصلون', Icons.query_stats_rounded, permission: 'stats.view', page: _stats),
   ]),
   const AdminNode('people', 'المستخدمون والحسابات', Icons.people_alt_rounded, color: Color(0xFF3B82F6), children: [
-    AdminNode('users', 'المستخدمون', Icons.groups_rounded, permission: 'users.view', page: _users),
+    AdminNode('users', 'المستخدمون', Icons.groups_rounded, anyOf: kUserPagePermissions, page: _users),
     AdminNode('names', 'طلبات تغيير الأسماء', Icons.badge_rounded, permission: 'users.names', page: _names),
     AdminNode('kyc', 'توثيق الهوية', Icons.verified_user_rounded, anyOf: ['kyc.review', 'kyc.view', 'kyc.documents', 'kyc.revoke'], page: _kyc),
     AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, anyOf: ['partners.manage', 'partners.view', 'partners.suspend', 'partners.create', 'partners.documents'], page: _partners),
@@ -56,12 +57,12 @@ final List<AdminNode> adminTree = [
   const AdminNode('market', 'السوق', Icons.storefront_rounded, color: Color(0xFFF59E0B), hint: 'السوق والإعلانات', children: [
     AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.view', 'listings.feature', 'listings.edit', 'listings.delete', 'listings.restore', 'listings.notes', 'listings.price', 'auctions.bidders', 'auctions.cancel'], page: _listings),
     AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, anyOf: ['comments.moderate', 'comments.restore', 'comments.delete'], page: _comments),
-    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore', 'cvs.view'], page: _jobs),
+    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore', 'cvs.view', 'cvs.manage'], page: _jobs),
     AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'categories.edit', page: _categories),
     AdminNode('listingFields', 'خانات الإعلان', Icons.dynamic_form_rounded, hint: 'إضافة خانة الموديل عدد الغرف نموذج', permission: 'fields.edit', page: _listingFields),
   ]),
   const AdminNode('rides', 'النقل والمشاوير', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), hint: 'المشاوير والطلبات التوصيل', children: [
-    AdminNode('requests', 'الطلبات والشحن', Icons.local_shipping_rounded, permission: 'requests.view', page: _requests),
+    AdminNode('requests', 'الطلبات والشحن', Icons.local_shipping_rounded, anyOf: ['requests.view', 'requests.manage', 'requests.price', 'requests.assign'], page: _requests),
     AdminNode('live', 'المواقع المباشرة', Icons.my_location_rounded, permission: 'users.location', page: _live),
     AdminNode('trips', 'أسعار المشاوير والعمولة', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
   ]),
@@ -93,6 +94,7 @@ final List<AdminNode> adminTree = [
   const AdminNode('control', 'التحكم بالتطبيق', Icons.tune_rounded, color: Color(0xFFF97316), children: [
     AdminNode('controlCenter', 'مركز التحكم', Icons.dashboard_customize_rounded, anyOf: kControlPermissions, page: _controlCenter),
     AdminNode('features', 'تشغيل وإيقاف الخصائص', Icons.toggle_on_rounded, anyOf: ['features.toggle', 'settings.edit', 'app.critical'], page: _features),
+    AdminNode('actions', 'من يستطيع ماذا', Icons.how_to_reg_rounded, hint: 'إيقاف إجراء الموثقون فقط نشر تعديل حذف تعليق متابعة', anyOf: kActionPermissions, page: _actions),
     AdminNode('settings', 'إعدادات التطبيق', Icons.settings_rounded, anyOf: ['settings.edit', 'limits.manage', 'app.critical'], page: _settings),
     AdminNode('permissions', 'أذونات الجهاز', Icons.admin_panel_settings_outlined, permission: 'appPermissions.manage', page: _appPerms),
     AdminNode('maps', 'الخرائط والمواقع', Icons.map_rounded, anyOf: ['maps.manage', 'settings.edit'], page: _maps),
@@ -151,6 +153,7 @@ final List<AdminNode> adminTree = [
 Widget _adminDevices(AdminSession s) => AdminDevicesPage(session: s);
 Widget _adminSecurity(AdminSession s) => AdminSecurityPage(session: s);
 Widget _adminIdentity(AdminSession s) => AdminIdentityPage(session: s);
+Widget _actions(AdminSession s) => UserActionsPage(session: s);
 Widget _controlCenter(AdminSession s) => ControlCenterPage(session: s);
 Widget _schedule(AdminSession s) => ControlSchedulePage(session: s);
 Widget _backup(AdminSession s) => ControlBackupPage(session: s);

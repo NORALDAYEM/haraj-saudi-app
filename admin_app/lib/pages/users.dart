@@ -12,6 +12,7 @@ import 'account_forms.dart';
 import 'admins.dart' show PermissionGroupsEditor, grantablePermissions, loadRoles;
 import 'ops.dart' show UserDossierPage;
 import 'storage.dart' show MediaField;
+import 'user_actions.dart' show RestrictSheet, restrictionOf;
 
 class UsersPage extends StatefulWidget {
   final AdminSession session;
@@ -192,7 +193,7 @@ class _UsersPageState extends State<UsersPage> {
                           isScrollControlled: true,
                           useSafeArea: true,
                           backgroundColor: AdminColors.surface,
-                          builder: (_) => UserSheet(session: s, user: u),
+                          builder: (_) => UserSheet(session: s, user: u, limits: asMap(d['limits'])),
                         );
                         reload();
                       },
@@ -211,7 +212,10 @@ class _UsersPageState extends State<UsersPage> {
 class UserSheet extends StatefulWidget {
   final AdminSession session;
   final Map<String, dynamic> user;
-  const UserSheet({super.key, required this.session, required this.user});
+
+  /// الإجراءات التي يمكن منع المستخدم منها، من الخادم.
+  final Map<String, dynamic> limits;
+  const UserSheet({super.key, required this.session, required this.user, this.limits = const {}});
 
   @override
   State<UserSheet> createState() => _UserSheetState();
@@ -327,6 +331,7 @@ class _UserSheetState extends State<UserSheet> {
                 Pill('انضم: ${fmtDate(u['createdAt'])}', color: AdminColors.muted),
                 Pill(u['hasPassword'] == true ? 'لديه كلمة مرور' : 'دخول برمز SMS فقط', color: AdminColors.info),
                 if (banned) Pill('محظور: ${u['bannedReason'] ?? ''}', color: AdminColors.danger),
+                if (restrictionOf(u) case final r?) Pill(r, color: AdminColors.gold),
               ],
             ),
             if (s.canAny(const ['users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phoneEdit'])) ...[
@@ -376,6 +381,24 @@ class _UserSheetState extends State<UserSheet> {
                 icon: banned ? Icons.lock_open_rounded : Icons.block_rounded,
                 danger: !banned,
                 onPressed: _toggleBan,
+              ),
+            ],
+            if (s.can('users.restrict')) ...[
+              const SizedBox(height: 8),
+              ActionButton(
+                label: restrictionOf(u) == null ? 'تقييد عن إجراءات محددة' : 'تعديل القيود أو رفعها',
+                icon: Icons.do_not_disturb_on_rounded,
+                outlined: true,
+                onPressed: () async {
+                  final done = await showModalBottomSheet<bool>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    backgroundColor: AdminColors.surface,
+                    builder: (_) => RestrictSheet(session: s, user: u, limits: widget.limits),
+                  );
+                  if (done == true && context.mounted) Navigator.pop(context);
+                },
               ),
             ],
             if (s.can('users.password')) ...[

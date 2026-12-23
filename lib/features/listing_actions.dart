@@ -71,21 +71,21 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
       );
   final items = <PopupMenuEntry<String>>[
     if (owner) ...[
-      row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
+      if (st.may('editListing')) row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
       // بترتيب الإدارة (listing.ownerActions): التمييز والرفع والغلاف وتم البيع.
       for (final id in shown)
-        if (id == 'feature' && coinAction('feature', 'listing.featureAction'))
+        if (id == 'feature' && st.may('feature') && coinAction('feature', 'listing.featureAction'))
           row(Icons.workspace_premium_rounded, featureByDays ? (item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان') : '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold)
-        else if (id == 'bump' && coinAction('bump', 'listing.bumpAction'))
+        else if (id == 'bump' && st.may('bump') && coinAction('bump', 'listing.bumpAction'))
           row(Icons.keyboard_double_arrow_up_rounded, 'رفع لأعلى القائمة (${st.bumpCostCoins} عملة)', 'bump', color: p.gold)
-        else if (id == 'cover' && st.liveMode && item.gallery.length > 1)
+        else if (id == 'cover' && st.may('editListing') && st.liveMode && item.gallery.length > 1)
           row(Icons.photo_rounded, 'تغيير صورة الغلاف', 'cover')
         else if (id == 'sold' && !item.isAuction && item.status == 'active')
           row(Icons.sell_rounded, 'تم البيع', 'sold', color: p.success),
-      if (!item.isAuction && !item.isRental && st.enableAuctions) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
+      if (!item.isAuction && !item.isRental && st.enableAuctions && st.may('toAuction')) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
       if (cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'cancelAuction'),
       row(paused ? Icons.visibility_rounded : Icons.visibility_off_rounded, paused ? 'إظهار الإعلان' : 'إخفاء الإعلان', 'pause'),
-      row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
+      if (st.may('deleteListing')) row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
       const PopupMenuDivider(),
     ] else if (canHide || canFeature || canEdit || canDelete || canCancelAuction) ...[
       if (canEdit) row(Icons.edit_note_rounded, 'تعديل (إشراف)', 'modEdit'),

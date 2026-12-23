@@ -207,7 +207,7 @@ class _JobsPageState extends State<JobsPage> {
         ],
         bottom: tabs.length > 1 ? TabBar(isScrollable: true, tabAlignment: TabAlignment.center, tabs: [for (final t in tabs) t.$1]) : null,
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: !st.may('postJob') ? null : FloatingActionButton.extended(
         onPressed: _add,
         icon: const Icon(Icons.add_rounded),
         label: const Text('أضف إعلاناً'),
@@ -964,12 +964,12 @@ class _JobDetailPageState extends State<JobDetailPage> {
                       ],
                       Expanded(
                         child: BusyButton(
-                          onPressed: applied != null || status != 'active' ? null : _apply,
+                          onPressed: applied != null || status != 'active' || !st.may('applyJob') ? null : _apply,
                           busy: _busy,
                           icon: applied != null ? Icons.check_circle_rounded : Icons.send_rounded,
                           label: applied != null
                               ? 'تقدمت • ${applied['statusLabel'] ?? ''}'
-                              : status != 'active'
+                              : status != 'active' || !st.may('applyJob')
                                   ? 'التقديم مغلق'
                                   : 'تقدّم الآن',
                         ),
