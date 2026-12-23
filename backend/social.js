@@ -637,7 +637,7 @@ function registerSocialRoutes(app, deps) {
       // صور المظهر تحتاج صلاحية؛ صورة بروفايل المسؤول (purpose=avatar) متاحة لأي مسؤول.
       const a = req.query.purpose === 'avatar'
         ? resolveAdmin(req)
-        : adminWithPerm(req, 'appearance.edit') || adminWithPerm(req, 'content.edit');
+        : adminWithPerm(req, 'appearance.edit') || adminWithPerm(req, 'content.edit') || adminWithPerm(req, 'categories.edit');
       if (!a) return res.status(403).json({ error: 'Not allowed.', code: 'FORBIDDEN' });
       req.adminUser = a;
       next();

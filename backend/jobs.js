@@ -29,7 +29,7 @@ const JOB_KINDS = { offer: 'وظيفة شاغرة', seeker: 'باحث عن عم�
 
 function registerJobRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, isVerified, control, mediaLinks, storage } = deps;
-  const { requireUser, optionalUser, notify, requirePerm, audit, spend, ledgerFor, moderatorPermissions } = adminApi;
+  const { requireUser, optionalUser, notify, requirePerm, audit, spend, ledgerFor, moderatorPermissions, hasPerm, forbidden } = adminApi;
   // optionalUser دالة تعيد المستخدم (أو null) وليست وسيطاً، فنغلّفها.
   const viewerOf = (req, _res, next) => {
     const u = optionalUser(req);
@@ -670,7 +670,7 @@ function registerJobRoutes(app, deps) {
     res.json({ ok: true, total, publicCount: list.filter((c) => c.public).length, cvs: list.slice(0, 200) });
   });
 
-  app.patch('/api/admin/cvs/:id', requirePerm('jobs.manage'), (req, res) => {
+  app.patch('/api/admin/cvs/:id', requirePerm('cvs.manage'), (req, res) => {
     const id = str(req.params.id, 40);
     for (const [uid, cvs] of Object.entries(store.cvs || {})) {
       const c = (Array.isArray(cvs) ? cvs : []).find((x) => x.id === id);
@@ -685,7 +685,7 @@ function registerJobRoutes(app, deps) {
     return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
   });
 
-  app.get('/api/admin/jobs', requirePerm('jobs.manage'), (req, res) => {
+  app.get('/api/admin/jobs', requirePerm('jobs.manage', 'jobs.feature', 'jobs.delete'), (req, res) => {
     const status = str(req.query.status, 20);
     const q = str(req.query.q, 60).toLowerCase();
     let list = jobsList().filter((j) => j.status !== 'deleted');
@@ -710,13 +710,16 @@ function registerJobRoutes(app, deps) {
     });
   });
 
-  app.patch('/api/admin/jobs/:id', requirePerm('jobs.manage'), (req, res) => {
+  app.patch('/api/admin/jobs/:id', requirePerm('jobs.manage', 'jobs.feature', 'jobs.delete'), (req, res) => {
     const j = own(J, str(req.params.id, 40));
     if (!j || j.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
     if (b.status !== undefined && !['active', 'hidden', 'closed', 'deleted'].includes(b.status)) {
       return res.status(400).json({ error: 'حالة الوظيفة غير صحيحة.', code: 'INVALID_INPUT' });
     }
+    const needs = b.status === 'deleted' ? 'jobs.delete' : b.status !== undefined && b.status !== j.status ? 'jobs.manage' : null;
+    if (needs && !hasPerm(req.admin, needs)) return forbidden(res, needs === 'jobs.delete' ? 'لا تملك صلاحية حذف الوظائف.' : 'لا تملك صلاحية إخفاء الوظائف وإظهارها.');
+    if (typeof b.featured === 'boolean' && b.featured !== Boolean(j.featured) && !hasPerm(req.admin, 'jobs.feature')) return forbidden(res, 'لا تملك صلاحية تمييز الوظائف.');
     if (b.status !== undefined) j.status = b.status;
     if (typeof b.featured === 'boolean') j.featured = b.featured;
     j.updatedAt = iso();

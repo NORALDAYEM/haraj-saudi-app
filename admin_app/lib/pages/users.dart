@@ -9,6 +9,7 @@ import '../session.dart';
 import '../ui.dart';
 import 'access_fields.dart';
 import 'admins.dart' show PermissionGroupsEditor, grantablePermissions, loadRoles;
+import 'ops.dart' show UserDossierPage;
 import 'storage.dart' show MediaField;
 
 class UsersPage extends StatefulWidget {
@@ -83,6 +84,7 @@ class _UsersPageState extends State<UsersPage> {
           child: Loader(
             key: _loaderKey,
             session: s,
+            cacheKey: () => 'users|$_q|$_bannedOnly',
             load: () => s.api.get(
                 '/api/admin/users?limit=200&q=${Uri.encodeQueryComponent(_q)}${_bannedOnly ? '&filter=banned' : ''}'),
             builder: (context, d, reload) {
@@ -277,9 +279,17 @@ class _UserSheetState extends State<UserSheet> {
                 label: const Text('تعديل كل بيانات المستخدم'),
               ),
             ],
+            if (s.can('users.dossier')) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserDossierPage(session: s, userId: '$_id', name: userName(u)))),
+                icon: const Icon(Icons.folder_shared_rounded),
+                label: const Text('الملف الكامل: الطلبات والإعلانات والمدفوعات'),
+              ),
+            ],
             const SectionHeader('الجهاز والموقع'),
             _DeviceCard(user: u),
-            if (s.can('admins.manage')) ...[
+            if (s.canAny(const ['admins.manage', 'moderators.manage'])) ...[
               const SectionHeader('الإشراف'),
               if (u['moderator'] is Map)
                 Padding(
@@ -550,8 +560,9 @@ class ModeratorEditPage extends StatefulWidget {
 class _ModeratorEditPageState extends State<ModeratorEditPage> {
   static const _presets = {
     'مشرف دعم': ['support.chat', 'users.view', 'users.phone', 'requests.view'],
-    'مشرف محتوى': ['listings.manage', 'reports.manage', 'comments.moderate', 'users.view', 'users.ban', 'users.names'],
-    'مراجع توثيق': ['kyc.review', 'partners.manage', 'users.view'],
+    'مشرف محتوى': ['listings.view', 'listings.manage', 'reports.view', 'reports.manage', 'comments.moderate', 'comments.delete', 'users.view', 'users.ban', 'users.names'],
+    'مراجع توثيق': ['kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'users.view'],
+    'مراقب (عرض فقط)': ['listings.view', 'reports.view', 'support.view', 'kyc.view', 'partners.view', 'users.view'],
   };
 
   List<Map<String, dynamic>> _grantable = const [];
@@ -756,6 +767,7 @@ class NameRequestsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Loader(
       session: session,
+      cacheKey: () => '/api/admin/name-requests',
       load: () => session.api.get('/api/admin/name-requests'),
       builder: (context, d, reload) {
         final list = asMapList(d['requests']);

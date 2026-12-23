@@ -91,7 +91,7 @@ class _PackagesPageState extends State<PackagesPage> {
     if (mounted) setState(() {});
   }
 
-  bool get _canEdit => widget.session.can('pricing.edit');
+  bool get _canEdit => widget.session.can('packages.edit');
 
   void _fill() {
     final old = _rows ?? const <_Pack>[];

@@ -269,7 +269,7 @@ function registerAdminV3Routes(app, deps) {
 
   const host = (req) => `https://${req.get('host')}`;
   const mediaUrl = (req, id) => `${host(req)}/api/media/${id}`;
-  const PICKER_PERMS = ['storage.view', 'storage.manage', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
+  const PICKER_PERMS = ['storage.view', 'storage.manage', 'storage.delete', 'categories.edit', 'appearance.edit', 'content.edit', 'popups.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
 
   /** أماكن استخدام الملف (المظهر، المحتوى، الإشعارات المنبثقة، الخلفيات...). */
   function usageOf(id) {
@@ -364,7 +364,7 @@ function registerAdminV3Routes(app, deps) {
     res.json({ ok: true, item: libView(x) });
   });
 
-  app.delete('/api/admin/library/:id', requirePerm('storage.manage'), async (req, res, next) => {
+  app.delete('/api/admin/library/:id', requirePerm('storage.delete'), async (req, res, next) => {
     try {
       const id = str(req.params.id, 40);
       const x = own(store.mediaLibrary, id);
@@ -384,7 +384,7 @@ function registerAdminV3Routes(app, deps) {
   });
 
   // ── المخازن: كل الملفات المرفوعة في التطبيق ──
-  app.get('/api/admin/storage/files', requirePerm('storage.view', 'storage.manage'), async (req, res, next) => {
+  app.get('/api/admin/storage/files', requirePerm('storage.view', 'storage.manage', 'storage.delete'), async (req, res, next) => {
     try {
       const type = str(req.query.type, 20);
       const prefixes = { library: 'lib:', kyc: 'kyc:', cv: 'cv:', chat: 'chat:' };
@@ -413,7 +413,7 @@ function registerAdminV3Routes(app, deps) {
     }
   });
 
-  app.delete('/api/admin/storage/files/:id', requirePerm('storage.manage'), requireReauth, async (req, res, next) => {
+  app.delete('/api/admin/storage/files/:id', requirePerm('storage.delete'), requireReauth, async (req, res, next) => {
     try {
       const id = str(req.params.id, 40);
       const ok = await storage.deleteMedia(id);
@@ -600,7 +600,7 @@ function registerAdminV3Routes(app, deps) {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'haraj-backend', Authorization: `Bearer ${keys().get('github.token')}`, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) },
       signal: AbortSignal.timeout(10000),
     });
-  app.get('/api/admin/versions/builds', requirePerm('versions.manage'), async (req, res) => {
+  app.get('/api/admin/versions/builds', requirePerm('versions.manage', 'versions.build'), async (req, res) => {
     if (!keys().get('github.token')) return res.json({ ok: true, configured: false, runs: [] });
     try {
       const r = await gh('/actions/runs?per_page=8&branch=main');
@@ -615,7 +615,7 @@ function registerAdminV3Routes(app, deps) {
       res.json({ ok: true, configured: true, error: 'تعذّر الاتصال بـ GitHub الآن.', runs: [] });
     }
   });
-  app.post('/api/admin/versions/build', requirePerm('versions.manage'), requireReauth, async (req, res) => {
+  app.post('/api/admin/versions/build', requirePerm('versions.build'), requireReauth, async (req, res) => {
     if (!keys().get('github.token')) {
       return res.status(400).json({ error: 'أضف مفتاح GitHub أولاً من «المفاتيح والربط» ← «البناء والنشر».', code: 'NOT_CONFIGURED' });
     }

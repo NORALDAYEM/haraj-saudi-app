@@ -69,7 +69,7 @@ class PopupMessagesPage extends StatelessWidget {
     return Loader(
       session: session,
       load: () => session.api.get('/api/admin/messages'),
-      builder: (context, d, reload) => _MessagesView(key: ValueKey(d.hashCode), session: session, data: d, onReload: reload),
+      builder: (context, d, reload) => _MessagesView(session: session, data: d, onReload: reload),
     );
   }
 }
@@ -78,15 +78,25 @@ class _MessagesView extends StatefulWidget {
   final AdminSession session;
   final Map<String, dynamic> data;
   final VoidCallback onReload;
-  const _MessagesView({super.key, required this.session, required this.data, required this.onReload});
+  const _MessagesView({required this.session, required this.data, required this.onReload});
 
   @override
   State<_MessagesView> createState() => _MessagesViewState();
 }
 
 class _MessagesViewState extends State<_MessagesView> {
-  late final List<Map<String, dynamic>> _all = asMapList(widget.data['messages']);
-  late final Map<String, dynamic> _settings = {...asMap(widget.data['settings'])};
+  late List<Map<String, dynamic>> _all = asMapList(widget.data['messages']);
+  late Map<String, dynamic> _settings = {...asMap(widget.data['settings'])};
+
+  /// بيانات جديدة بعد الحفظ: تتحدث القائمة ويبقى البحث ومكان التمرير كما هما.
+  @override
+  void didUpdateWidget(_MessagesView old) {
+    super.didUpdateWidget(old);
+    if (identical(old.data, widget.data)) return;
+    _all = asMapList(widget.data['messages']);
+    _settings = {...asMap(widget.data['settings'])};
+  }
+
   final _q = TextEditingController();
   String _group = '';
   String _filter = 'all'; // all | edited | muted | error | success
@@ -321,7 +331,7 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
 
   @override
   Widget build(BuildContext context) {
-    final jobs = widget.session.can('jobs.manage');
+    final jobs = widget.session.canAny(const ['jobs.manage', 'jobs.feature', 'jobs.delete']);
     final cvs = widget.session.can('cvs.view');
     if (!jobs) return _CvsAdminTab(session: widget.session);
     if (!cvs) return _jobsTab(context);
@@ -385,6 +395,7 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
           child: Loader(
             key: _key,
             session: widget.session,
+            cacheKey: () => _path,
             load: () => widget.session.api.get(_path),
             builder: (context, d, reload) {
               final stats = asMap(d['stats']);
@@ -435,7 +446,9 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
                               Text('${j['description']}', maxLines: 3, overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 6),
                               Wrap(spacing: 6, runSpacing: 6, children: [
-                                if (j['rawStatus'] != 'hidden')
+                                if (!widget.session.can('jobs.manage'))
+                                  const SizedBox.shrink()
+                                else if (j['rawStatus'] != 'hidden')
                                   ActionChip(
                                     avatar: const Icon(Icons.visibility_off_rounded, size: 16),
                                     label: const Text('إخفاء'),
@@ -447,15 +460,18 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
                                     label: const Text('إظهار'),
                                     onPressed: () => _set(j, {'status': 'active'}, 'أُعيد إظهار الوظيفة'),
                                   ),
-                                ActionChip(
+                                if (widget.session.can('jobs.feature')) ActionChip(
                                   avatar: Icon(j['featured'] == true ? Icons.star_outline_rounded : Icons.star_rounded, size: 16),
                                   label: Text(j['featured'] == true ? 'إلغاء التمييز' : 'تمييز'),
                                   onPressed: () => _set(j, {'featured': j['featured'] != true}, 'تم'),
                                 ),
-                                ActionChip(
+                                if (widget.session.can('jobs.delete')) ActionChip(
                                   avatar: const Icon(Icons.delete_rounded, size: 16, color: AdminColors.danger),
                                   label: const Text('حذف'),
-                                  onPressed: () => _set(j, {'status': 'deleted'}, 'حُذفت الوظيفة'),
+                                  onPressed: () async {
+                                    if (!await confirm(context, 'حذف الوظيفة؟', 'تُحذف «${j['title']}» نهائياً.', ok: 'حذف', danger: true) || !mounted) return;
+                                    await _set(j, {'status': 'deleted'}, 'حُذفت الوظيفة');
+                                  },
                                 ),
                               ]),
                             ],
@@ -517,6 +533,7 @@ class _CvsAdminTabState extends State<_CvsAdminTab> {
         child: Loader(
           key: _key,
           session: widget.session,
+          cacheKey: () => _path,
           load: () => widget.session.api.get(_path),
           builder: (context, d, reload) {
             final cvs = asMapList(d['cvs']);
@@ -541,7 +558,7 @@ class _CvsAdminTabState extends State<_CvsAdminTab> {
                           style: const TextStyle(color: AdminColors.muted, fontSize: 12),
                         ),
                         isThreeLine: true,
-                        trailing: c['public'] == true && widget.session.can('jobs.manage')
+                        trailing: c['public'] == true && widget.session.can('cvs.manage')
                             ? IconButton(
                                 tooltip: 'إخفاء عن أصحاب العمل',
                                 icon: const Icon(Icons.visibility_off_rounded, color: AdminColors.danger),

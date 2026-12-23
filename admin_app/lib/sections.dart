@@ -42,15 +42,15 @@ final List<AdminNode> adminTree = [
   const AdminNode('people', 'المستخدمون والحسابات', Icons.people_alt_rounded, color: Color(0xFF3B82F6), children: [
     AdminNode('users', 'المستخدمون', Icons.groups_rounded, permission: 'users.view', page: _users),
     AdminNode('names', 'طلبات تغيير الأسماء', Icons.badge_rounded, permission: 'users.names', page: _names),
-    AdminNode('kyc', 'توثيق الهوية', Icons.verified_user_rounded, permission: 'kyc.review', page: _kyc),
-    AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, permission: 'partners.manage', page: _partners),
+    AdminNode('kyc', 'توثيق الهوية', Icons.verified_user_rounded, anyOf: ['kyc.review', 'kyc.view'], page: _kyc),
+    AdminNode('partners', 'حسابات الأعمال والسائقون', Icons.business_center_rounded, anyOf: ['partners.manage', 'partners.view', 'partners.suspend'], page: _partners),
     AdminNode('badges', 'الشارات والمستويات', Icons.military_tech_rounded, anyOf: ['badges.manage', 'badges.grant'], page: _badges),
   ]),
   const AdminNode('market', 'السوق', Icons.storefront_rounded, color: Color(0xFFF59E0B), hint: 'السوق والإعلانات', children: [
-    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.feature', 'listings.edit'], page: _listings),
+    AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.view', 'listings.feature', 'listings.edit', 'listings.delete'], page: _listings),
     AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, permission: 'comments.moderate', page: _comments),
-    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'cvs.view'], page: _jobs),
-    AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'content.edit', page: _categories),
+    AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view'], page: _jobs),
+    AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'categories.edit', page: _categories),
   ]),
   const AdminNode('rides', 'النقل والمشاوير', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), hint: 'المشاوير والطلبات التوصيل', children: [
     AdminNode('requests', 'الطلبات والشحن', Icons.local_shipping_rounded, permission: 'requests.view', page: _requests),
@@ -58,17 +58,17 @@ final List<AdminNode> adminTree = [
     AdminNode('trips', 'أسعار المشاوير والعمولة', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
   ]),
   const AdminNode('support', 'الدعم والمراقبة', Icons.support_agent_rounded, color: Color(0xFF06B6D4), children: [
-    AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, permission: 'support.chat', page: _support),
-    AdminNode('reports', 'البلاغات والشكاوى', Icons.flag_rounded, permission: 'reports.manage', page: _reports),
+    AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, anyOf: ['support.chat', 'support.view'], page: _support),
+    AdminNode('reports', 'البلاغات والشكاوى', Icons.flag_rounded, anyOf: ['reports.manage', 'reports.view'], page: _reports),
     AdminNode('chats', 'مراقبة الدردشات', Icons.forum_rounded, permission: 'chats.monitor', page: _chats),
   ]),
   const AdminNode('money', 'المال والمتاجر', Icons.account_balance_wallet_rounded, color: Color(0xFF22C55E), children: [
     AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, anyOf: ['payments.view', 'coins.grant', 'coins.deduct'], page: _payments),
     // المعرّف يطابق معرّف التنبيه في رد /overview.
-    AdminNode('paymentReviews', 'مدفوعات تحتاج مراجعة', Icons.rule_rounded, permission: 'payments.view', page: _paymentReviews),
+    AdminNode('paymentReviews', 'مدفوعات تحتاج مراجعة', Icons.rule_rounded, anyOf: ['payments.view', 'payments.resolve'], page: _paymentReviews),
     AdminNode('prices', 'الأسعار والباقات', Icons.price_change_rounded, children: [
       AdminNode('priceRules', 'الأسعار والرسوم', Icons.sell_rounded, permission: 'pricing.edit', page: _prices),
-      AdminNode('packages', 'باقات الشحن', Icons.toll_rounded, permission: 'pricing.edit', page: _packages),
+      AdminNode('packages', 'باقات الشحن', Icons.toll_rounded, permission: 'packages.edit', page: _packages),
     ]),
     AdminNode('dues', 'مستحقات السائقين', Icons.request_quote_rounded, anyOf: ['dues.settle', 'partners.manage', 'payments.view'], page: _dues),
     AdminNode('cosmetics', 'متجر زينة البروفايل', Icons.auto_awesome_rounded, permission: 'store.manage', page: _cosmetics),
@@ -89,7 +89,7 @@ final List<AdminNode> adminTree = [
     AdminNode('versions', 'التثبيت والإصدارات', Icons.system_update_rounded, children: [
       AdminNode('devices', 'الأجهزة والإصدارات', Icons.devices_rounded, anyOf: ['versions.manage', 'stats.view'], page: _versions),
       AdminNode('release', 'بيانات التحديث', Icons.edit_note_rounded, permission: 'versions.manage', page: _release),
-      AdminNode('build', 'البناء والنشر', Icons.rocket_launch_rounded, permission: 'versions.manage', page: _build),
+      AdminNode('build', 'البناء والنشر', Icons.rocket_launch_rounded, anyOf: ['versions.build', 'versions.manage'], page: _build),
     ]),
     AdminNode('schedule', 'جدولة التغييرات', Icons.schedule_rounded, permission: 'control.schedule', page: _schedule),
     AdminNode('backup', 'نسخ الإعدادات', Icons.save_alt_rounded, permission: 'control.transfer', page: _backup),
@@ -111,16 +111,16 @@ final List<AdminNode> adminTree = [
     ]),
   ]),
   const AdminNode('storage', 'الصور والملفات', Icons.inventory_2_rounded, color: Color(0xFF14B8A6), hint: 'المخازن الوسائط', children: [
-    AdminNode('library', 'مكتبة التطبيق', Icons.photo_library_rounded, anyOf: ['storage.view', 'storage.manage'], page: _library),
-    AdminNode('files', 'كل الملفات المرفوعة', Icons.folder_copy_rounded, anyOf: ['storage.view', 'storage.manage'], page: _files),
-    AdminNode('cloud', 'التخزين السحابي', Icons.cloud_rounded, anyOf: ['storage.view', 'storage.manage'], page: _cloud),
+    AdminNode('library', 'مكتبة التطبيق', Icons.photo_library_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.delete'], page: _library),
+    AdminNode('files', 'كل الملفات المرفوعة', Icons.folder_copy_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.delete'], page: _files),
+    AdminNode('cloud', 'التخزين السحابي', Icons.cloud_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.backup'], page: _cloud),
   ]),
   const AdminNode('security', 'الأمان والصلاحيات', Icons.lock_rounded, color: Color(0xFFEF4444), children: [
     AdminNode('admins', 'المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, permission: 'admins.manage', page: _admins),
     AdminNode('roles', 'الأدوار', Icons.badge_rounded, permission: 'admins.manage', page: _roles),
     AdminNode('keys', 'المفاتيح والربط', Icons.key_rounded, anyOf: ['keys.view', 'keys.manage'], page: _keys),
     AdminNode('audit', 'سجل العمليات', Icons.history_rounded, permission: 'audit.view', page: _audit),
-    AdminNode('history', 'سجل التغييرات', Icons.manage_history_rounded, permission: 'control.history', page: _history),
+    AdminNode('history', 'سجل التغييرات', Icons.manage_history_rounded, anyOf: ['control.history', 'control.rollback'], page: _history),
   ]),
   const AdminNode('me', 'حسابي', Icons.account_circle_rounded, color: Color(0xFF94A3B8), children: [
     AdminNode('account', 'ملفي الشخصي', Icons.person_rounded, page: _account),

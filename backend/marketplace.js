@@ -16,7 +16,7 @@ function id(prefix) {
 
 function registerMarketplaceRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, kycSecret, control } = deps;
-  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions } = adminApi;
+  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions, hasPerm } = adminApi;
 
   store.listings = store.listings && typeof store.listings === 'object' ? store.listings : {};
   store.bids = store.bids && typeof store.bids === 'object' ? store.bids : {};
@@ -910,7 +910,9 @@ function registerMarketplaceRoutes(app, deps) {
     res.status(201).json({ ok: true, kyc: kycView(store.kyc[me]) });
   });
 
-  app.get('/api/admin/kyc', requirePerm('kyc.review'), (req, res) => {
+  app.get('/api/admin/kyc', requirePerm('kyc.review', 'kyc.view'), (req, res) => {
+    // «عرض فقط» لا يشمل صور الهوية ولا فيديو التحقق.
+    const docs = hasPerm(req.admin, 'kyc.review');
     const status = str(req.query.status, 16) || 'pending';
     const list = Object.values(store.kyc)
       .filter((k) => status === 'all' || k.status === status)
@@ -927,9 +929,9 @@ function registerMarketplaceRoutes(app, deps) {
           name: u.name || '',
           phone: phoneFor(req.admin, u.phone),
           duplicate,
-          documentUrl: k.documentUrl || '',
-          selfieVideoUrl: k.selfieVideoUrl || '',
-          livenessCode: k.livenessCode || '',
+          documentUrl: (docs && k.documentUrl) || '',
+          selfieVideoUrl: (docs && k.selfieVideoUrl) || '',
+          livenessCode: (docs && k.livenessCode) || '',
         };
       });
     res.json({ ok: true, items: list });
@@ -959,7 +961,7 @@ function registerMarketplaceRoutes(app, deps) {
 
   // ─────────────────────── إدارة الإعلانات ───────────────────────
 
-  app.get('/api/admin/listings', requirePerm('listings.manage', 'listings.feature', 'listings.edit'), (req, res) => {
+  app.get('/api/admin/listings', requirePerm('listings.view', 'listings.delete', 'listings.manage', 'listings.feature', 'listings.edit'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     const q = str(req.query.q, 80).toLowerCase();
     const list = Object.values(store.listings)
@@ -1035,7 +1037,7 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, listing: { ...publicListing(l), rawStatus: l.status, adminNote: l.adminNote || '' } });
   });
 
-  // المشرف بصلاحية «تعديل الإعلانات»: إلغاء مزاد بلا مزايدات أو حذف إعلان.
+  // المشرف بصلاحية «تعديل الإعلانات»: إلغاء مزاد بلا مزايدات. والحذف بصلاحيته المستقلة.
   app.delete('/api/admin/listings/:id/auction', requirePerm('listings.edit'), (req, res) => {
     const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
@@ -1051,7 +1053,7 @@ function registerMarketplaceRoutes(app, deps) {
     res.json({ ok: true, listing: publicListing(l) });
   });
 
-  app.delete('/api/admin/listings/:id', requirePerm('listings.edit'), (req, res) => {
+  app.delete('/api/admin/listings/:id', requirePerm('listings.delete'), (req, res) => {
     const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (auctionOpen(l) && l.auction.bidCount > 0) {

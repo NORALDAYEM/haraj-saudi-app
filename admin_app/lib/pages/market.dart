@@ -68,6 +68,7 @@ class _ListingsPageState extends State<ListingsPage> {
           child: Loader(
             key: _key,
             session: widget.session,
+            cacheKey: () => 'listings|$_status|$_q',
             load: () => widget.session.api.get(
                 '/api/admin/listings?status=$_status&q=${Uri.encodeQueryComponent(_q)}'),
             builder: (context, d, reload) {
@@ -242,10 +243,10 @@ class _ListingSheetState extends State<_ListingSheet> {
                 const SizedBox(height: 8),
                 ActionButton(label: 'إلغاء المزاد', icon: Icons.gavel_rounded, outlined: true, danger: true, onPressed: _busy ? null : _cancelAuction),
               ],
-              if (!locked) ...[
-                const SizedBox(height: 8),
-                ActionButton(label: 'حذف الإعلان', icon: Icons.delete_outline_rounded, outlined: true, danger: true, onPressed: _busy ? null : _delete),
-              ],
+            ],
+            if (s.can('listings.delete') && !locked) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'حذف الإعلان', icon: Icons.delete_outline_rounded, outlined: true, danger: true, onPressed: _busy ? null : _delete),
             ],
           ],
         ),
@@ -382,6 +383,7 @@ class _KycReviewPageState extends State<KycReviewPage> {
           child: Loader(
             key: _key,
             session: widget.session,
+            cacheKey: () => '/api/admin/kyc?status=$_status',
             load: () => widget.session.api.get('/api/admin/kyc?status=$_status'),
             builder: (context, d, reload) {
               final list = asMapList(d['items']);
@@ -422,8 +424,8 @@ class _KycReviewPageState extends State<KycReviewPage> {
                             ),
                           if ((k['note']?.toString() ?? '').isNotEmpty)
                             Text('ملاحظة: ${k['note']}', style: const TextStyle(color: AdminColors.muted)),
-                          _KycAttachments(session: widget.session, item: k),
-                          if (pending) ...[
+                          if (widget.session.can('kyc.review')) _KycAttachments(session: widget.session, item: k),
+                          if (pending && widget.session.can('kyc.review')) ...[
                             const SizedBox(height: 10),
                             Row(
                               children: [

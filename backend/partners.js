@@ -61,7 +61,7 @@ function distanceKm(a, b) {
 
 function registerPartnerRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, control } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, requireReauth } = adminApi;
+  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, requireReauth, hasPerm, forbidden } = adminApi;
   store.partners = store.partners && typeof store.partners === 'object' ? store.partners : {};
 
   const cfg = () => store.appConfig || {};
@@ -917,23 +917,30 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, due: d.due });
   });
 
-  app.get('/api/admin/partners', requirePerm('partners.manage'), (req, res) => {
+  app.get('/api/admin/partners', requirePerm('partners.manage', 'partners.view', 'partners.suspend'), (req, res) => {
+    // المستندات (الهوية والرخص) لمن يراجعها فقط.
+    const docs = hasPerm(req.admin, 'partners.manage');
     const status = str(req.query.status, 16) || 'pending';
     const type = str(req.query.type, 30);
     const list = Object.values(store.partners)
       .filter((p) => (status === 'all' || p.status === status) && (!type || p.type === type))
       .sort((a, b) => String(b.submittedAt || b.createdAt).localeCompare(String(a.submittedAt || a.createdAt)))
-      .map((p) => ({ ...publicPartner(p, { full: true, admin: req.admin }), balance: ledgerFor(p.userId).balance, docLabels: (PARTNER_TYPES[p.type] || {}).docs || {} }));
+      .map((p) => ({ ...publicPartner(p, { full: true, admin: req.admin }), ...(docs ? {} : { docs: {} }), balance: ledgerFor(p.userId).balance, docLabels: (PARTNER_TYPES[p.type] || {}).docs || {} }));
     const counts = {};
     for (const p of Object.values(store.partners)) counts[p.status] = (counts[p.status] || 0) + 1;
     res.json({ ok: true, partners: list, counts, types: PARTNER_TYPES });
   });
 
-  app.patch('/api/admin/partners/:userId', requirePerm('partners.manage'), (req, res) => {
+  app.patch('/api/admin/partners/:userId', requirePerm('partners.manage', 'partners.suspend'), (req, res) => {
     const p = partnerOf(str(req.params.userId, 64));
     if (!p) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const status = STATUSES.includes(req.body && req.body.status) ? req.body.status : null;
     if (!status) return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
+    // الإيقاف وإعادة تفعيل الموقوف صلاحية، ومراجعة الطلبات صلاحية أخرى.
+    const suspension = status === 'suspended' || p.status === 'suspended';
+    if (!hasPerm(req.admin, suspension ? 'partners.suspend' : 'partners.manage')) {
+      return forbidden(res, suspension ? 'لا تملك صلاحية إيقاف الحسابات أو إعادة تفعيلها.' : 'لا تملك صلاحية مراجعة حسابات الأعمال.');
+    }
     if (status === 'rejected' && p.feePaid > 0) {
       // استرداد رسوم الترقية عند الرفض.
       store.grants.push({
@@ -961,7 +968,7 @@ function registerPartnerRoutes(app, deps) {
     notify({ title: msg[0], body: msg[1], audience: p.userId, kind: 'partner' });
     audit(req, 'partner.review', { userId: p.userId, status });
     saveStore(store);
-    res.json({ ok: true, partner: publicPartner(p, { full: true, admin: req.admin }) });
+    res.json({ ok: true, partner: { ...publicPartner(p, { full: true, admin: req.admin }), ...(hasPerm(req.admin, 'partners.manage') ? {} : { docs: {} }) } });
   });
 
   return { partnerOf, publicPartner, PARTNER_TYPES };

@@ -393,7 +393,7 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
                 ),
               ],
             ]),
-            if (canManage) ...[
+            if (widget.session.can('storage.delete')) ...[
               const SizedBox(height: 8),
               ActionButton(
                 outlined: true,
@@ -424,6 +424,7 @@ class _StorageLibraryPageState extends State<StorageLibraryPage> {
     return Loader(
       key: _key,
       session: widget.session,
+      cacheKey: () => _path,
       load: () => widget.session.api.get(_path),
       builder: (context, d, reload) {
         final items = asMapList(d['items']);
@@ -549,6 +550,7 @@ class _StorageFilesPageState extends State<StorageFilesPage> {
     return Loader(
       key: _key,
       session: widget.session,
+      cacheKey: () => '/api/admin/storage/files?limit=60&offset=$_offset${_type.isEmpty ? '' : '&type=$_type'}',
       load: () => widget.session.api.get('/api/admin/storage/files?limit=60&offset=$_offset${_type.isEmpty ? '' : '&type=$_type'}'),
       builder: (context, d, reload) {
         final items = asMapList(d['items']);
@@ -620,7 +622,7 @@ class _StorageFilesPageState extends State<StorageFilesPage> {
                     },
                     itemBuilder: (_) => [
                       const PopupMenuItem(value: 'copy', child: Text('نسخ الرابط')),
-                      if (widget.session.can('storage.manage')) const PopupMenuItem(value: 'delete', child: Text('حذف نهائي', style: TextStyle(color: AdminColors.danger))),
+                      if (widget.session.can('storage.delete')) const PopupMenuItem(value: 'delete', child: Text('حذف نهائي', style: TextStyle(color: AdminColors.danger))),
                     ],
                   ),
                 ),
@@ -787,7 +789,7 @@ class CloudPanelState extends State<CloudPanel> {
           if ((d['error'] ?? '').toString().isNotEmpty)
             Text('خطأ في الاتصال: ${d['error']}', style: const TextStyle(color: AdminColors.danger, fontSize: 12)),
           const SizedBox(height: 10),
-          if (widget.session.can('storage.manage')) Wrap(spacing: 8, runSpacing: 8, children: [
+          if (widget.session.can('storage.backup')) Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton.icon(
               onPressed: !configured || _busy || migrating || (c['local'] ?? 0) == 0
                   ? null

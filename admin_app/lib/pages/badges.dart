@@ -48,6 +48,7 @@ class _BadgesPageState extends State<BadgesPage> {
     return Loader(
       key: _key,
       session: widget.session,
+      cacheKey: () => '/api/admin/badges',
       load: () => widget.session.api.get('/api/admin/badges'),
       builder: (context, d, reload) {
         final list = asMapList(d['badges']);

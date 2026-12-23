@@ -134,6 +134,7 @@ class _PopupsPageState extends State<PopupsPage> {
       body: Loader(
         key: key,
         session: session,
+        cacheKey: () => '/api/admin/popups',
         load: () => session.api.get('/api/admin/popups'),
         builder: (context, d, reload) {
           final list = asMapList(d['popups']);

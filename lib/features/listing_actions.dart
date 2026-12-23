@@ -52,6 +52,7 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
   final canHide = st.hasModPermission('listings.manage');
   final canFeature = st.hasModPermission('listings.feature');
   final canEdit = st.hasModPermission('listings.edit');
+  final canDelete = st.hasModPermission('listings.delete');
   final shown = st.control.visibleIds('listing.ownerActions');
   // الرفع والتمييز يختفيان هنا أيضاً إن أخفتهما الإدارة، والحذف يبقى متاحاً دائماً في أحد المكانين.
   bool coinAction(String id, String flag) =>
@@ -78,12 +79,12 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
       row(paused ? Icons.visibility_rounded : Icons.visibility_off_rounded, paused ? 'إظهار الإعلان' : 'إخفاء الإعلان', 'pause'),
       if (!inDetails || !shown.contains('delete')) row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
       const PopupMenuDivider(),
-    ] else if (canHide || canFeature || canEdit) ...[
+    ] else if (canHide || canFeature || canEdit || canDelete) ...[
       if (canEdit) row(Icons.edit_note_rounded, 'تعديل (إشراف)', 'modEdit'),
       if (canFeature) row(Icons.workspace_premium_rounded, item.isFeatured ? 'إلغاء التمييز' : 'تمييز 7 أيام', item.isFeatured ? 'modUnfeature' : 'modFeature', color: p.gold),
       if (canEdit && cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'modCancelAuction'),
       if (canHide) row(Icons.visibility_off_rounded, 'إخفاء (إشراف)', 'modHide', color: p.danger),
-      if (canEdit) row(Icons.delete_forever_rounded, 'حذف (إشراف)', 'modDelete', color: p.danger),
+      if (canDelete) row(Icons.delete_forever_rounded, 'حذف (إشراف)', 'modDelete', color: p.danger),
       const PopupMenuDivider(),
     ],
     if (st.shows('listing.share') && !inDetails) row(Icons.ios_share_rounded, 'مشاركة', 'share'),

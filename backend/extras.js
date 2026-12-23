@@ -175,7 +175,7 @@ function registerExtraRoutes(app, deps) {
     return { ...r, reasonLabel: control.optionLabel('report.reasons', r.reason) || r.reason, reporterName: reporter.name || '', reporterPhone: phoneFor(admin, reporter.phone), target, sameTarget };
   };
 
-  app.get('/api/admin/reports', requirePerm('reports.manage'), (req, res) => {
+  app.get('/api/admin/reports', requirePerm('reports.manage', 'reports.view'), (req, res) => {
     const status = str(req.query.status, 16) || 'open';
     let list = Object.values(store.reports);
     if (status !== 'all') list = list.filter((r) => r.status === status || (status === 'closed' && r.status !== 'open'));

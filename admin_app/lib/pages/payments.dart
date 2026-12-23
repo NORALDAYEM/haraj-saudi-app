@@ -30,6 +30,7 @@ class PaymentsPage extends StatelessWidget {
                 if (canGrant) _GrantCoinsForm(session: session),
                 if (canOrders) Loader(
                   session: session,
+                  cacheKey: () => '/api/admin/orders',
                   load: () => session.api.get('/api/admin/orders'),
                   builder: (context, d, reload) {
                     final list = asMapList(d['orders']);
@@ -67,6 +68,7 @@ class PaymentsPage extends StatelessWidget {
                 ),
                 if (canLedger) Loader(
                   session: session,
+                  cacheKey: () => '/api/admin/grants',
                   load: () => session.api.get('/api/admin/grants'),
                   builder: (context, d, reload) {
                     final list = asMapList(d['grants']);

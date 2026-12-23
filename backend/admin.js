@@ -20,14 +20,14 @@ const PERMISSIONS = {
   'coins.grant': 'منح وخصم العملات',
   'payments.view': 'عرض المدفوعات',
   'requests.view': 'عرض طلبات الشراء والشحن',
-  'requests.manage': 'إدارة حالات الطلبات والسائقين',
+  'requests.manage': 'إدارة حالات الطلبات وتكلفتها',
   'settings.edit': 'إعدادات التطبيق والأسعار والباقات',
-  'content.edit': 'المحتوى: الأقسام والبنرات ومعلومات الدعم',
+  'content.edit': 'المحتوى: البنرات ومعلومات الدعم والروابط',
   'appearance.edit': 'المظهر: الثيم والخلفية والشفافية',
   'notifications.send': 'إرسال الإشعارات',
   'admins.manage': 'إدارة حسابات المسؤولين وصلاحياتهم',
   'audit.view': 'عرض سجل العمليات',
-  'listings.manage': 'إدارة الإعلانات والمزادات (إخفاء وتمييز)',
+  'listings.manage': 'إخفاء الإعلانات وإظهارها وملاحظات الإدارة',
   'kyc.review': 'مراجعة توثيق الهوية',
   'stats.view': 'إحصائيات التثبيت والفتح والمتصلين',
   'support.chat': 'الرد على دردشات الدعم الفني',
@@ -35,15 +35,15 @@ const PERMISSIONS = {
   'badges.manage': 'الشارات والمستويات والأوسمة',
   'reports.manage': 'مراجعة البلاغات والشكاوى',
   'store.manage': 'متجر تزيين البروفايل وأسعاره',
-  'partners.manage': 'الجهات والسائقين: مراجعة المستندات والقبول',
+  'partners.manage': 'مراجعة حسابات الأعمال ومستنداتها وقبولها أو رفضها',
   // صلاحيات أدق:
   'users.phone': 'رؤية أرقام جوالات المستخدمين كاملة',
   'users.names': 'اعتماد أو رفض طلبات تغيير الأسماء',
   'coins.deduct': 'خصم العملات من المستخدمين',
   'listings.feature': 'تمييز الإعلانات مجاناً',
-  'comments.moderate': 'مراجعة التعليقات وإخفاؤها وحذفها',
+  'comments.moderate': 'مراجعة التعليقات وإخفاؤها',
   'geo.edit': 'تعديل المناطق والمدن والأحياء',
-  'jobs.manage': 'إدارة قسم الوظائف (إخفاء وتمييز وحذف)',
+  'jobs.manage': 'إدارة قسم الوظائف (إخفاء وإظهار)',
   'listings.edit': 'تعديل أي إعلان وتحويله لمزاد أو إلغاء مزاده',
   'maps.manage': 'إعدادات الخرائط ومزوّدها',
   'messages.edit': 'رسائل التطبيق القصيرة: نصوصها وإيقافها وطريقة ظهورها',
@@ -53,22 +53,22 @@ const PERMISSIONS = {
   'users.location': 'المواقع المباشرة للمستخدمين والسائقين',
   'ids.manage': 'الأرقام المميزة (ID) وأسعارها',
   'features.toggle': 'تشغيل وإيقاف خصائص التطبيق',
-  'versions.manage': 'التثبيت والإصدارات وبيانات التحديث (حساس)',
+  'versions.manage': 'الإصدارات وبيانات التحديث (حساس)',
   'branding.manage': 'هوية التطبيق: الاسم والأيقونة',
   'ambience.manage': 'الخلفيات الحية: الموسيقى والفيديو والتأثيرات',
   'appPermissions.manage': 'أذونات الجهاز: متى وكيف يطلبها التطبيق',
   'popups.manage': 'الإشعارات المنبثقة: إنشاؤها وشكلها ونغمتها وجمهورها',
   'texts.edit': 'النصوص وإظهار وإخفاء عناصر التطبيق',
   'storage.view': 'المخازن: عرض الصور والملفات',
-  'storage.manage': 'المخازن: رفع وتعديل وحذف الملفات',
+  'storage.manage': 'المخازن: رفع الملفات وتعديل بياناتها',
   'keys.view': 'المفاتيح والربط: عرض الحالة فقط (بدون القيم)',
   'keys.manage': 'المفاتيح والربط: إضافة وتعديل وحذف المفاتيح (حساس)',
   // الإصدار 4: فصل الصلاحيات المالية والحرجة والتحكم الموحد.
-  'pricing.edit': 'أسعار العملات والباقات والرسوم (حساس)',
+  'pricing.edit': 'أسعار الخدمات والرسوم (حساس)',
   'ridePricing.edit': 'تسعير المشاوير والعمولة (حساس)',
   'app.critical': 'الإعدادات الحرجة: الصيانة والدفع والدخول والتوثيق (حساس)',
   'limits.manage': 'حدود الاستخدام وسرعة التحديث',
-  'control.history': 'سجل تغييرات الإعدادات والتراجع عنها',
+  'control.history': 'عرض سجل تغييرات الإعدادات',
   'control.schedule': 'جدولة تغييرات الإعدادات',
   'control.transfer': 'تصدير واستيراد الإعدادات (حساس)',
   'security.tune': 'ضبط الأمان: رموز التحقق ومدة الجلسات (حساس)',
@@ -80,27 +80,50 @@ const PERMISSIONS = {
   'notifications.broadcast': 'إرسال إشعار لكل المستخدمين (حساس)',
   'cvs.view': 'عرض السير الذاتية وملفاتها',
   'users.sessions': 'إنهاء جلسات المستخدمين',
+  // الإصدار 5: صلاحيات «عرض فقط»، وفصل الحذف والعمليات المؤثرة عن الإدارة اليومية.
+  'users.dossier': 'الملف الكامل للمستخدم: طلباته ومدفوعاته ودردشاته حسب صلاحياتها',
+  'kyc.view': 'عرض طلبات توثيق الهوية فقط (بدون صور الهوية)',
+  'partners.view': 'عرض حسابات الأعمال فقط (بدون المستندات)',
+  'partners.suspend': 'إيقاف حسابات الأعمال وإعادة تفعيلها',
+  'listings.view': 'عرض الإعلانات والمزادات فقط',
+  'listings.delete': 'حذف الإعلانات نهائياً (حساس)',
+  'comments.delete': 'حذف التعليقات وردودها نهائياً',
+  'jobs.feature': 'تمييز الوظائف مجاناً',
+  'jobs.delete': 'حذف الوظائف نهائياً (حساس)',
+  'cvs.manage': 'إخفاء السير الذاتية المخالفة عن أصحاب العمل',
+  'requests.assign': 'تعيين السائقين للطلبات وتغييرهم',
+  'support.view': 'عرض دردشات الدعم الفني فقط بدون رد',
+  'reports.view': 'عرض البلاغات والشكاوى فقط',
+  'payments.resolve': 'إغلاق المدفوعات التي تحتاج مراجعة (حساس)',
+  'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
+  'categories.edit': 'أقسام السوق: إضافتها وترتيبها وإخفاؤها',
+  'control.rollback': 'التراجع عن تغييرات الإعدادات واستعادة القيم السابقة (حساس)',
+  'versions.build': 'بناء إصدار جديد من التطبيقين ونشره (حساس)',
+  'storage.delete': 'المخازن: حذف الملفات نهائياً (حساس)',
+  'storage.backup': 'النسخ الاحتياطي ونقل الملفات للسحابة (حساس)',
+  'moderators.manage': 'ترقية المستخدمين لمشرفين وتعديل صلاحياتهم (حساس)',
 };
 
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.sessions', 'users.names', 'kyc.review', 'partners.manage', 'badges.manage', 'badges.grant'],
-  'السوق والإعلانات': ['listings.manage', 'listings.feature', 'listings.edit', 'comments.moderate', 'jobs.manage', 'cvs.view'],
-  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'users.location', 'ridePricing.edit', 'dues.settle'],
-  'الدعم والمراقبة': ['support.chat', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'pricing.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.suspend', 'badges.manage', 'badges.grant'],
+  'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.feature', 'listings.edit', 'listings.delete', 'comments.moderate', 'comments.delete', 'jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit'],
+  'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
+  'الدعم والمراقبة': ['support.view', 'support.chat', 'reports.view', 'reports.manage', 'chats.monitor'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'popups.manage', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage'],
+  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'layout.edit', 'content.edit', 'texts.edit', 'geo.edit'],
-  'المخازن': ['storage.view', 'storage.manage'],
-  'الأمان والصلاحيات': ['admins.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
+  'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
+  'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
 };
 // صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
-  'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions'];
+  'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
+  'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
-const PERMS_VERSION = 4;
+const PERMS_VERSION = 5;
 
 // صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
 // (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
@@ -138,6 +161,27 @@ const SPLIT_V4 = {
   'jobs.manage': ['cvs.view'],
   'users.ban': ['users.sessions'],
 };
+// تقسيم الإصدار 5: العمليات المفصولة تبقى لمن كانت متاحة له.
+const SPLIT_V5 = {
+  'users.view': ['users.dossier'],
+  'kyc.review': ['kyc.view'],
+  'partners.manage': ['partners.view', 'partners.suspend'],
+  'listings.manage': ['listings.view'],
+  'listings.feature': ['listings.view'],
+  'listings.edit': ['listings.view', 'listings.delete'],
+  'comments.moderate': ['comments.delete'],
+  'jobs.manage': ['jobs.feature', 'jobs.delete', 'cvs.manage'],
+  'requests.manage': ['requests.assign'],
+  'support.chat': ['support.view'],
+  'reports.manage': ['reports.view'],
+  'coins.grant': ['payments.resolve'],
+  'pricing.edit': ['packages.edit'],
+  'content.edit': ['categories.edit'],
+  'control.history': ['control.rollback'],
+  'versions.manage': ['versions.build'],
+  'storage.manage': ['storage.delete', 'storage.backup'],
+  'admins.manage': ['moderators.manage'],
+};
 function withLegacy(perms, version) {
   const list = Array.isArray(perms) ? perms : [];
   const v = Number(version) || 0;
@@ -145,6 +189,7 @@ function withLegacy(perms, version) {
   if (v < 2) for (const p of list) for (const extra of LEGACY_IMPLIES[p] || []) out.add(extra);
   if (v < 3) for (const p of [...out]) for (const extra of SPLIT_V3[p] || []) out.add(extra);
   if (v < 4) for (const p of [...out]) for (const extra of SPLIT_V4[p] || []) out.add(extra);
+  if (v < 5) for (const p of [...out]) for (const extra of SPLIT_V5[p] || []) out.add(extra);
   return [...out].filter((p) => PERMISSIONS[p]);
 }
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
@@ -159,12 +204,14 @@ const isTopAdmin = (a) => a && (a.role === 'owner' || effectivePermissions(a).in
 const MODERATOR_GRANTABLE = () => ALL_PERMISSIONS;
 // الأدوار المخصصة (store.roles): تُقرأ حيّة فيصل تعديل الدور لكل حامليه فوراً.
 let customRole = () => null;
+// الأدوار المخصصة بدأت مع الإصدار 4 ولم تكن تحفظ رقمه.
+const rolePermissions = (role) => cleanPermissions(withLegacy(role.permissions, role.permsVersion || 4));
 /** الصلاحيات الفعلية: المالك كل شيء، الأدوار الجاهزة من قالبها، والمخصص كما حُدد. */
 function effectivePermissions(a) {
   if (!a) return [];
   if (a.role === 'owner') return ALL_PERMISSIONS;
   const role = a.roleId ? customRole(a.roleId) : null;
-  if (role) return cleanPermissions(role.permissions);
+  if (role) return rolePermissions(role);
   if (a.role && a.role !== 'custom' && ROLE_TEMPLATES[a.role]) return ROLE_TEMPLATES[a.role].permissions;
   return withLegacy(a.permissions, a.permsVersion);
 }
@@ -172,7 +219,7 @@ const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_POR
 
 const ROLE_TEMPLATES = {
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
-  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'security.tune'].includes(p)) },
+  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune'].includes(p)) },
   support: {
     label: 'دعم فني',
     permissions: [
@@ -215,6 +262,8 @@ const ROLE_TEMPLATES = {
   },
   custom: { label: 'مخصص', permissions: [] },
 };
+// الأدوار الجاهزة مكتوبة بصلاحيات الإصدار 4، فتأخذ ما فُصل عنها.
+for (const t of Object.values(ROLE_TEMPLATES)) t.permissions = withLegacy(t.permissions, 4);
 
 const PURCHASE_STATUSES = ['pending', 'accepted', 'rejected', 'cancelled'];
 const SHIPPING_STATUSES = ['pending', 'assigned', 'onTheWay', 'delivered', 'cancelled'];
@@ -842,6 +891,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       : effectivePermissions(target);
     if (current.some((p) => !hasPerm(actor, p))) return 'هذا الحساب يملك صلاحيات لا تملكها.';
     if (nextPerms.includes('admins.manage')) return 'صلاحية إدارة المسؤولين يمنحها المالك فقط.';
+    if (nextPerms.includes('moderators.manage') && !hasPerm(actor, 'admins.manage')) return 'صلاحية ترقية المشرفين يمنحها من يدير المسؤولين فقط.';
     if (nextPerms.some((p) => !hasPerm(actor, p))) return 'لا يمكنك منح صلاحية لا تملكها.';
     if (current.length && widerThan(actor, isUser ? target.moderator : target, current)) return 'هذا الحساب أوسع حدوداً أو أطول مدة من حسابك.';
     return null;
@@ -1429,7 +1479,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     ...Object.values(store.admins).filter((a) => a.roleId === id),
     ...Object.values(store.users).filter((u) => u.moderator && u.moderator.roleId === id),
   ];
-  const roleView = (x) => ({ id: x.id, name: x.name, permissions: cleanPermissions(x.permissions), members: holdersOf(x.id).length, createdAt: x.createdAt, updatedAt: x.updatedAt });
+  const roleView = (x) => ({ id: x.id, name: x.name, permissions: rolePermissions(x), members: holdersOf(x.id).length, createdAt: x.createdAt, updatedAt: x.updatedAt });
   const ownerOnly = (req, res, next) => (req.admin.role === 'owner' ? next() : forbidden(res, 'الأدوار يديرها المالك فقط.'));
   /** يتحقق من بيانات الدور. يعيد { value } أو { error, status }. */
   function sanitizeRole(b, current = null) {
@@ -1445,12 +1495,13 @@ function registerAdminAndRequestRoutes(app, deps) {
         return { error: 'قائمة الصلاحيات غير صحيحة.' };
       }
       value.permissions = cleanPermissions(b.permissions);
+      value.permsVersion = PERMS_VERSION;
       if (!value.permissions.length) return { error: 'اختر صلاحية واحدة على الأقل.' };
     }
     return { value };
   }
 
-  app.get('/api/admin/roles', requirePerm('admins.manage'), (req, res) => {
+  app.get('/api/admin/roles', requirePerm('admins.manage', 'moderators.manage'), (req, res) => {
     res.json({ ok: true, roles: Object.values(store.roles).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(roleView) });
   });
 
@@ -1509,8 +1560,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   const CONFIG_READERS = {
     appConfig: ['settings.edit', 'features.toggle', 'app.critical', 'pricing.edit', 'versions.manage', 'limits.manage', 'maps.manage'],
     pricingRules: ['pricing.edit', 'settings.edit'],
-    packages: ['pricing.edit', 'settings.edit'],
-    content: ['content.edit', 'texts.edit', 'layout.edit'],
+    packages: ['packages.edit', 'pricing.edit', 'settings.edit'],
+    content: ['content.edit', 'categories.edit', 'texts.edit', 'layout.edit'],
     appearance: ['appearance.edit', 'content.edit', 'layout.edit', 'branding.manage'],
   };
   /** ما يحتاج تدخلاً الآن: مدفوعات لم تُضف عملاتها، وتغييرات مجدولة فشلت خلال أسبوع. */
@@ -1546,13 +1597,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     return true;
   }
-  app.get('/api/admin/payment-reviews', requirePerm('payments.view'), (req, res) => {
+  app.get('/api/admin/payment-reviews', requirePerm('payments.view', 'payments.resolve'), (req, res) => {
     const all = req.query.status === 'all';
     const list = store.paymentReviews.filter((x) => all || x.status === 'open').slice(-300).reverse();
     res.json({ ok: true, reviews: list.map((x) => ({ ...x, userName: (own(store.users, x.userId) || {}).name || '' })) });
   });
   // الإغلاق بعد المعالجة (منح العملات من صفحة المنح أو إرجاع المبلغ من PayPal) مع ملاحظة تبقى في السجل.
-  app.post('/api/admin/payment-reviews/:id/resolve', requirePerm('coins.grant'), requireReauth, (req, res) => {
+  app.post('/api/admin/payment-reviews/:id/resolve', requirePerm('payments.resolve'), requireReauth, (req, res) => {
     const x = store.paymentReviews.find((r) => r.id === str(req.params.id, 40));
     if (!x) return res.status(404).json({ error: 'العملية غير موجودة.', code: 'NOT_FOUND' });
     if (x.status !== 'open') return res.status(409).json({ error: 'سبق إغلاق هذه المراجعة.', code: 'CONFLICT' });
@@ -1774,7 +1825,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ───────────── ترقية مستخدم عادي لمشرف (من تطبيق الإدارة العليا فقط) ─────────────
 
-  app.get('/api/admin/moderators', requirePerm('admins.manage'), (req, res) => {
+  app.get('/api/admin/moderators', requirePerm('admins.manage', 'moderators.manage'), (req, res) => {
     const list = Object.values(store.users)
       .filter((u) => u.moderator && u.moderator.active !== false)
       .map((u) => ({ userId: u.userId, name: u.name || '', phone: phoneFor(req.admin, u.phone), ...u.moderator, permissions: MODERATOR_PERMS(u.moderator), permsVersion: PERMS_VERSION, roleId: u.moderator.roleId || null }));
@@ -1789,7 +1840,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     });
   });
 
-  app.put('/api/admin/users/:userId/moderator', requirePerm('admins.manage'), requireReauth, (req, res) => {
+  app.put('/api/admin/users/:userId/moderator', requirePerm('admins.manage', 'moderators.manage'), requireReauth, (req, res) => {
     const user = own(store.users, str(req.params.userId, 64));
     if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     // المشرف المخوّل بإدارة المشرفين لا يعدّل نفسه، ولا يمنح صلاحية لا يملكها.
@@ -2002,7 +2053,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, appearance: store.appearance });
   });
 
-  app.put('/api/admin/content', requirePerm('content.edit'), (req, res) => {
+  app.put('/api/admin/content', requirePerm('content.edit', 'categories.edit'), (req, res) => {
     const body = req.body || {};
     const next = JSON.parse(JSON.stringify(store.content));
     if (body.categories !== undefined) {
@@ -2103,6 +2154,12 @@ function registerAdminAndRequestRoutes(app, deps) {
     for (const key of ['supportPhone', 'supportWhatsapp']) {
       if (body[key] !== undefined) next[key] = str(body[key], 32);
     }
+    // الأقسام بصلاحيتها وبقية المحتوى بصلاحيته. تُقارن القيم لأن النسخ القديمة ترسل ما لم يتغير أيضاً.
+    const catsOf = (c) => JSON.stringify((c.categories || []).map((x) => [x.id, x.name, x.icon || 'label', x.iconUrl || '', x.active !== false, Number(x.order) || 0]));
+    const restOf = (c) => JSON.stringify(Object.keys(DEFAULT_CONTENT).filter((k) => !['categories', 'categoryIconShape'].includes(k)).map((k) => c[k] ?? null));
+    const catsChanged = catsOf(next) !== catsOf(store.content) || next.categoryIconShape !== store.content.categoryIconShape;
+    if (catsChanged && !hasPerm(req.admin, 'categories.edit')) return forbidden(res, 'لا تملك صلاحية تعديل أقسام السوق.');
+    if (restOf(next) !== restOf(store.content) && !hasPerm(req.admin, 'content.edit')) return forbidden(res, 'لا تملك صلاحية تعديل المحتوى.');
     store.content = next;
     audit(req, 'content.update', { keys: Object.keys(body) });
     saveStore(store);
@@ -2384,6 +2441,9 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (body.finalCost !== undefined && body.finalCost !== null && (typeof body.finalCost === 'boolean' || body.finalCost === '' || num(body.finalCost, 0, 1e7) === null)) {
       return res.status(400).json({ error: 'Invalid final cost.', code: 'INVALID_INPUT' });
     }
+    // صفحة الطلب ترسل بيانات السائق كما هي، فلا يُرفض إلا تغييرها فعلاً.
+    const driverKeys = ['driverId', 'driverName', 'driverPhone'].filter((k) => body[k] !== undefined && String(body[k] ?? '') !== String(item[k] ?? ''));
+    if (kind === 'shipping' && driverKeys.length && !hasPerm(req.admin, 'requests.assign')) return forbidden(res, 'لا تملك صلاحية تعيين السائقين.');
     // تعيين سائق معتمد: يربط الطلب بحسابه فتُسجَّل عليه العمولة عند التوصيل.
     let driver;
     if (kind === 'shipping' && body.driverId !== undefined && body.driverId !== (item.driverId || null)) {

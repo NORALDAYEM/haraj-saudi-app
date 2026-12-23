@@ -18,7 +18,7 @@ const MODE_LABELS = {
 
 function registerCommentRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, isVerified, badges, control } = deps;
-  const { requireUser, optionalUser, notify, requirePerm, audit } = adminApi;
+  const { requireUser, optionalUser, notify, requirePerm, audit, hasPerm, forbidden } = adminApi;
   store.comments = store.comments && typeof store.comments === 'object' ? store.comments : {};
 
   const rid = () => 'K' + crypto.randomBytes(8).toString('hex');
@@ -338,6 +338,7 @@ function registerCommentRoutes(app, deps) {
     const c = own(store.comments, str(req.params.id, 40));
     if (!c || c.deleted) return res.status(404).json({ error: 'Comment not found.', code: 'NOT_FOUND' });
     const b = req.body || {};
+    if (b.delete === true && !hasPerm(req.admin, 'comments.delete')) return forbidden(res, 'لا تملك صلاحية حذف التعليقات.');
     if (b.delete === true) {
       c.deleted = true;
       c.deletedBy = req.admin.username;

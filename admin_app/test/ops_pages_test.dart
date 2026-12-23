@@ -280,12 +280,12 @@ void main() {
     expect(calls.single.body, {'userId': 'u-1', 'level': 0, 'hidden': false});
   });
 
-  testWidgets('cloud actions need storage.manage', (t) async {
+  testWidgets('cloud actions need storage.backup', (t) async {
     _server();
     await _pump(t, CloudStoragePage(session: _session(['storage.view'])));
     expect(find.text('نسخة احتياطية الآن'), findsNothing);
     await _pump(t, const SizedBox());
-    await _pump(t, CloudStoragePage(session: _session(['storage.view', 'storage.manage'])));
+    await _pump(t, CloudStoragePage(session: _session(['storage.view', 'storage.backup'])));
     expect(find.text('نسخة احتياطية الآن'), findsOneWidget);
   });
 
