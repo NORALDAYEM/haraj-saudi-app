@@ -172,6 +172,26 @@ Widget opener(void Function(BuildContext c) open) => Scaffold(
 Future<void> tapText(WidgetTester t, String s) => t.tap(find.text(s).hitTestable().first);
 
 /// خانات ومربعات كما تنشئها الإدارة، بأطول أسماء مسموحة.
+/// ترتيب وشكل من الإدارة: خانات وأقسام بمواضع أخرى ونص ملوّن.
+final arranged = RemoteControl.fromJson({
+  'styles': {'وصف الإعلان': {'color': '#D93025', 'scale': 1.3}},
+  'layouts': {
+    'add.fields': [
+      for (final id in ['media', 'title', 'price', 'category', 'geo', 'custom', 'condition', 'rental', 'auction']) {'id': id, 'visible': true},
+      {'id': 'description', 'visible': false},
+      {'id': 'feature', 'visible': false},
+    ],
+    'details.sections': [
+      for (final id in ['price', 'title', 'description', 'location', 'seller']) {'id': id, 'visible': true},
+      {'id': 'post', 'visible': false},
+    ],
+    'details.actions': [
+      {'id': 'chat', 'visible': true},
+      {'id': 'request', 'visible': true},
+    ],
+  },
+});
+
 final custom = RemoteControl.fromJson({
   'listingFields': [
     {'id': 'f1', 'label': 'الموديل', 'type': 'number', 'required': true, 'unit': 'ميلادي', 'hint': 'سنة الصنع كما في الاستمارة'},
@@ -240,6 +260,8 @@ void main() {
     'details_other': ((st) => ListingDetailPage(st, other), null, 2200),
     'details_menu': ((st) => ListingDetailPage(st, mine), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).first), 900),
     'card_menu': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).at(1)), 1500),
+    'add_reordered': ((st) => AddListingPage(st..control = arranged, onAdded: () {}), null, 2600),
+    'details_arranged': ((st) => ListingDetailPage(st..control = arranged, other), null, 2200),
     'add': ((st) => AddListingPage(st, onAdded: () {}), null, 2600),
     'add_fields': ((st) => AddListingPage(st..control = custom, onAdded: () {}), null, 3200),
     'home_tiles': ((st) => Scaffold(body: HomePage(st..control = custom)), null, 1800),

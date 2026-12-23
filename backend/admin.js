@@ -5,12 +5,10 @@
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
 const { own } = require('./safe');
+const { TILE_SCREENS } = require('./control_content');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
-const ADMIN_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
-const LOGIN_LOCK_AFTER = 5;
-const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const MIN_PASSWORD_LENGTH = 6;
 
 const PERMISSIONS = {
@@ -770,7 +768,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   }
 
   function issueAdminToken(admin, staffPortal = false) {
-    const expiresAt = Date.now() + ADMIN_TOKEN_TTL_MS;
+    const expiresAt = Date.now() + control.get('admin.sessionHours') * 3600000;
     return {
       token: signToken({
         role: 'admin',
@@ -1165,7 +1163,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     const password = String((req.body && req.body.password) || '');
     const key = username.toLowerCase();
     const lock = loginFailures.get(key);
-    if (lock && lock.count >= LOGIN_LOCK_AFTER && Date.now() - lock.last < LOGIN_LOCK_MS) {
+    const LOGIN_LOCK_MS = control.get('admin.lockMinutes') * 60000;
+    if (lock && lock.count >= control.get('admin.lockAfter') && Date.now() - lock.last < LOGIN_LOCK_MS) {
       const retryAfterSec = Math.ceil((LOGIN_LOCK_MS - (Date.now() - lock.last)) / 1000);
       return res.status(429).json({ error: 'Account temporarily locked.', code: 'ADMIN_LOCKED', retryAfterSec });
     }
@@ -2134,7 +2133,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         if (!MEDIA_URL.test(imageUrl)) {
           return res.status(400).json({ error: `Banner ${i + 1}: upload an image.`, code: 'MEDIA_REQUIRED' });
         }
-        const linkType = ['none', 'url', 'listing', 'category'].includes(x.linkType) ? x.linkType : 'none';
+        const linkType = ['none', 'url', 'listing', 'category', 'screen'].includes(x.linkType) ? x.linkType : 'none';
         let link = str(x.link, 300).trim();
         if (linkType === 'url' && !/^https:\/\/[^\s]+$/.test(link)) {
           return res.status(400).json({ error: `Banner ${i + 1}: link must start with https://`, code: 'INVALID_CONFIG' });
@@ -2144,6 +2143,9 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
         if (linkType === 'category' && !(next.categories || []).some((c) => c.id === link)) {
           return res.status(400).json({ error: `Banner ${i + 1}: unknown category.`, code: 'INVALID_CONFIG' });
+        }
+        if (linkType === 'screen' && !Object.prototype.hasOwnProperty.call(TILE_SCREENS, link)) {
+          return res.status(400).json({ error: `البنر ${i + 1}: اختر شاشة من القائمة.`, code: 'INVALID_CONFIG' });
         }
         if (linkType === 'none') link = '';
         out.push({

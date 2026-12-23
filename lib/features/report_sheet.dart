@@ -62,7 +62,7 @@ class _ReportSheetState extends State<_ReportSheet> {
             controller: _details,
             minLines: 2,
             maxLines: 4,
-            maxLength: 500,
+            maxLength: setting('reports.detailsMax', 500),
             decoration: const InputDecoration(labelText: 'تفاصيل إضافية (اختياري)', alignLabelWithHint: true),
           ),
           SheetSubmit(

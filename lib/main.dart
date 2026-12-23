@@ -1936,6 +1936,10 @@ class HarajState extends ChangeNotifier {
               for (final e in group.entries)
                 if (_httpsOrEmpty(e.value).isNotEmpty) e.key.toString(): _httpsOrEmpty(e.value),
       };
+      Icon.custom = {
+        for (final e in AppIcon.custom.entries)
+          if (e.key.startsWith('g_')) e.key: e.value,
+      };
       listingImageHeight = dim('listingImageHeight', listingImageHeight, 120, 320);
       listingCardRadius = dim('listingCardRadius', listingCardRadius, 0, 36);
       listingCardSpacing = dim('listingCardSpacing', listingCardSpacing, 4, 30);
@@ -2270,7 +2274,7 @@ class HarajState extends ChangeNotifier {
     notifyListeners();
     try {
       // إعلانات دولة المستخدم فقط.
-      final data = await api.get('/api/listings?limit=60&country=$countryIso');
+      final data = await api.get('/api/listings?limit=${setting('client.listingsCount', 60)}&country=$countryIso');
       final list = data['listings'];
       if (list is List) {
         listings
@@ -3767,7 +3771,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
     _configTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
       unawaited(state.refreshConfigIfStale(
-        minAge: state.maintenanceMode ? const Duration(seconds: 55) : const Duration(minutes: 5),
+        minAge: state.maintenanceMode ? const Duration(seconds: 55) : Duration(minutes: setting('client.configMinutes', 5)) - const Duration(seconds: 5),
       ));
     });
     Future.delayed(const Duration(seconds: 4), () => PopupCenter.instance.check(state, force: true));
@@ -3805,7 +3809,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       animation: state,
       builder: (context, _) {
         final preset = state.themePreset;
-        return UiTextScope(texts: state.control.texts, child: MaterialApp(
+        return UiTextScope(texts: state.control.texts, looks: state.control.looks, icons: Icon.custom, child: MaterialApp(
           navigatorKey: appNavigatorKey,
           scrollBehavior: const AppScrollBehavior(),
           debugShowCheckedModeBanner: false,
@@ -5815,6 +5819,15 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   }
 
   /// أزرار «إدارة إعلانك» بترتيب الإدارة (listing.ownerActions): زران في كل صف، والغلاف في صف مستقل.
+  /// أزرار أسفل الصفحة لغير صاحب الإعلان بترتيب الإدارة.
+  List<String> _actions(ListingItem item) => [
+        for (final id in widget.st.control.visibleIds('details.actions'))
+          // العفش والسيارات لها «عروض النقل» داخل الإعلان، فلا نكرر الزر هنا.
+          if (id != 'transport' ||
+              (!item.isRental && widget.st.enableShipping && item.categoryId != 'furniture' && item.categoryId != 'cars'))
+            id,
+      ];
+
   List<Widget> _ownerButtons(ListingItem item) {
     final st = widget.st;
     final p = context.palette;
@@ -6028,6 +6041,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ..._spaced(14, [
+                  for (final part in widget.st.control.visibleIds('details.sections'))
+                  switch (part) {
+                    'title' => [
                 RawText(
                   item.title,
                   style: TextStyle(
@@ -6037,7 +6054,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     height: 1.35,
                   ),
                 ),
-                const SizedBox(height: 10),
+                      ],
+                    'price' => [
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -6064,11 +6082,13 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     ],
                   ),
                 ),
+                      ],
+                    'video' => [
                 if (item.videoUrl.isNotEmpty) ...[
-                  const SizedBox(height: 16),
                   ListingVideoCard(url: item.videoUrl, cover: item.primaryImage),
                 ],
-                const SizedBox(height: 16),
+                      ],
+                    'seller' => [
                 InkWell(
                   borderRadius: BorderRadius.circular(20),
                   onTap: item.sellerId.isEmpty || !widget.st.liveMode
@@ -6131,7 +6151,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   ),
                 ),
                 ),
-                const SizedBox(height: 12),
+                      ],
+                    'location' => [
                 if (item.location != null)
                   LocationSummaryCard(
                     point: item.location!,
@@ -6147,7 +6168,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       subtitle: const Text('الموقع الدقيق يُحدد مع البائع'),
                     ),
                   ),
-                const SizedBox(height: 16),
+                      ],
+                    'description' => [
                 const Text('وصف الإعلان',
                     style:
                         TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -6157,18 +6179,20 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   style: TextStyle(
                       fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
+                      ],
+                    'attributes' => [
                 if (item.attributes.isNotEmpty) ...[
-                  const SizedBox(height: 16),
                   const Text('المواصفات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   ListingAttributesCard(item.attributes),
                 ],
+                      ],
+                    'transport' => [
                 // عند شراء عفش أو سيارة: عروض النقل تظهر مباشرة بأسعار السيرفر.
                 if (!own &&
                     !item.isRental &&
                     widget.st.enableShipping &&
                     (item.categoryId == 'furniture' || item.categoryId == 'cars')) ...[
-                  const SizedBox(height: 18),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -6207,18 +6231,24 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     ),
                   ),
                 ],
+                      ],
+                    'owner' => [
                 if (own) ...[
-                  const SizedBox(height: 18),
                   Text('إدارة إعلانك',
                       style: TextStyle(fontWeight: FontWeight.w800, color: context.palette.ink)),
                   const SizedBox(height: 8),
                   ..._ownerButtons(item),
                 ],
+                      ],
+                    'post' => [
                 // مثل منشور فيسبوك: التفاعلات والتعليقات مباشرة تحت الإعلان.
                 if (widget.st.liveMode) ...[
-                  const SizedBox(height: 16),
                   ListingPostSection(key: ValueKey('post-${item.id}'), st: widget.st, item: item),
                 ],
+                      ],
+                    _ => const <Widget>[],
+                  },
+                ]),
               ],
             ),
           ),
@@ -6244,6 +6274,10 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                 )
               : Row(
                   children: [
+                    for (final (i, part) in _actions(item).indexed) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      ...switch (part) {
+                        'request' => [
                     Expanded(
                       child: item.isAuction
                           ? FilledButton.icon(
@@ -6265,18 +6299,15 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                                   item.isRental ? 'طلب حجز' : 'طلب شراء'),
                             ),
                     ),
-                    const SizedBox(width: 8),
+                        ],
+                        'chat' => [
                     IconButton.outlined(
                       tooltip: 'مراسلة البائع',
                       onPressed: () => openChatWithSeller(context, widget.st, item),
                       icon: const Icon(Icons.chat_rounded),
                     ),
-                    // العفش والسيارات لها «عروض النقل» داخل الإعلان، فلا نكرر الزر هنا.
-                    if (!item.isRental &&
-                        widget.st.enableShipping &&
-                        item.categoryId != 'furniture' &&
-                        item.categoryId != 'cars') ...[
-                      const SizedBox(width: 6),
+                        ],
+                        _ => [
                       IconButton.outlined(
                         tooltip: 'اطلب سيارة لنقلها',
                         onPressed: () => Navigator.push(
@@ -6288,6 +6319,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                         ),
                         icon: const Icon(Icons.local_shipping_outlined),
                       ),
+                        ],
+                      },
                     ],
                   ],
                 ),
@@ -6297,9 +6330,19 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   }
 }
 
+/// أجزاء صفحة ترتّبها الإدارة بمسافة واحدة بينها، والجزء الفارغ لا يترك فراغاً.
+List<Widget> _spaced(double gap, List<List<Widget>> parts) => [
+      for (final (i, part) in parts.where((p) => p.isNotEmpty).indexed) ...[if (i > 0) SizedBox(height: gap), ...part],
+    ];
+
 /// مدد المزاد المتاحة بالساعات ضمن أقصى مدة حددتها الإدارة (`auction.maxHours`).
-Map<int, String> auctionDurations([Map<int, String> base = const {6: '6 ساعات', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع'}]) {
+Map<int, String> auctionDurations([Map<int, String>? choices]) {
   const defaultMax = 336;
+  final base = choices ??
+      {
+        for (final o in RemoteControl.current.activeOptions('auction.durations'))
+          if (int.tryParse(o.id.replaceFirst('h', '')) case final int hours) hours: o.label,
+      };
   final max = setting('auction.maxHours', defaultMax);
   final out = {for (final e in base.entries) if (e.key <= max) e.key: e.value};
   // مدة أقصى عدّلتها الإدارة وليست في القائمة تُضاف كخيار، وإلا بقي الإعداد بلا أثر.
@@ -6383,6 +6426,11 @@ class _AddListingPageState extends State<AddListingPage> {
       return;
     }
     final fieldProblem = _fieldsKey.currentState?.validate();
+    final descMin = setting('listings.descMin', 0);
+    if (descCtrl.text.trim().length < descMin) {
+      showAppSnack(context, 'اكتب وصفاً للإعلان ($descMin حرفاً على الأقل)', error: true);
+      return;
+    }
     if (fieldProblem != null) {
       showAppSnack(context, fieldProblem, error: true);
       return;
@@ -6475,16 +6523,26 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!periods.any((o) => o.id == rentalPeriod)) rentalPeriod = periods.first.id;
     final fields = [for (final f in st.control.listingFields) if (f.showsIn(cat)) f];
     if (!durations.containsKey(auctionHours)) auctionHours = durations.keys.last;
+    final parts = [...st.control.visibleIds('add.fields')];
+    // الوصف الإلزامي يظهر ولو أُخفيت خانته، وإلا تعذر النشر.
+    if (setting('listings.descMin', 0) > 0 && !parts.contains('description')) parts.insert(parts.indexOf('media'), 'description');
     return Scaffold(
       appBar: AppBar(title: Text(widget.sections.isEmpty ? 'إضافة إعلان جديد' : 'إضافة منتج لمتجرك')),
-      body: ListView(
+      // كل الخانات مبنية دائماً (لا ListView): ما كُتب أو رُفع يبقى مهما كان ترتيبها.
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ..._spaced(12, [
+            for (final part in parts)
+            switch (part) {
+          'title' => [
           TextField(
             controller: titleCtrl,
             maxLength: setting('listings.titleMax', 100),
             decoration: const InputDecoration(labelText: 'عنوان الإعلان'),
           ),
+          ],
+          'category' => [
           if (widget.sections.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               initialValue: widget.sections.contains(_section) ? _section : null,
@@ -6502,14 +6560,16 @@ class _AddListingPageState extends State<AddListingPage> {
                 .toList(),
             onChanged: (v) => setState(() => cat = v ?? cat),
           ),
-          const SizedBox(height: 12),
+          ],
+          'price' => [
           TextField(
             controller: priceCtrl,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
                 labelText: isAuction ? 'سعر بداية المزاد (ر.س)' : 'السعر (ر.س)'),
           ),
-          const SizedBox(height: 12),
+          ],
+          'condition' => [
           DropdownButtonFormField<String>(
             key: ValueKey('cond-$cond'),
             initialValue: cond,
@@ -6517,9 +6577,12 @@ class _AddListingPageState extends State<AddListingPage> {
             items: [for (final o in conditions) DropdownMenuItem(value: o.id, child: Text(o.label))],
             onChanged: (v) => setState(() => cond = v ?? cond),
           ),
+          ],
+          'custom' => [
           if (fields.isNotEmpty) ListingFieldsForm(key: _fieldsKey, fields: fields),
+          ],
+          'geo' => [
           if (st.geo.isNotEmpty) ...[
-            const SizedBox(height: 12),
             _ListingGeoPicker(
               st: st,
               region: _region,
@@ -6532,7 +6595,8 @@ class _AddListingPageState extends State<AddListingPage> {
               }),
             ),
           ],
-          const SizedBox(height: 12),
+          ],
+          'description' => [
           TextField(
             controller: descCtrl,
             minLines: 3,
@@ -6543,15 +6607,17 @@ class _AddListingPageState extends State<AddListingPage> {
               hintText: 'المواصفات، سبب البيع، العيوب إن وجدت...',
             ),
           ),
-          const SizedBox(height: 4),
+          ],
+          'media' => [
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: ListingMediaPicker(key: mediaKey, st: st),
             ),
           ),
+          ],
+          'rental' => [
           if (cat == 'rentals' && !isAuction) ...[
-            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               key: ValueKey('period-$rentalPeriod'),
               initialValue: rentalPeriod,
@@ -6560,6 +6626,8 @@ class _AddListingPageState extends State<AddListingPage> {
               onChanged: (v) => setState(() => rentalPeriod = v ?? rentalPeriod),
             ),
           ],
+          ],
+          'auction' => [
           if (st.enableAuctions)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -6594,6 +6662,8 @@ class _AddListingPageState extends State<AddListingPage> {
               ),
             ),
           ],
+          ],
+          'feature' => [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text('تمييز الإعلان (+${st.featuredAdCostCoins} عملة • ${st.featuredDurationDays} أيام)'),
@@ -6601,6 +6671,10 @@ class _AddListingPageState extends State<AddListingPage> {
             value: isFeatured,
             onChanged: (v) => setState(() => isFeatured = v),
           ),
+          ],
+          _ => const <Widget>[],
+            },
+          ]),
           const SizedBox(height: 8),
           Text(
             'تكلفة النشر: $_cost عملة • رصيدك ${st.goldCoins} عملة',
@@ -6614,7 +6688,7 @@ class _AddListingPageState extends State<AddListingPage> {
             icon: const Icon(Icons.publish_rounded),
             label: Text(_publishing ? _stage : 'نشر الإعلان الآن'),
           ),
-        ],
+        ]),
       ),
     );
   }

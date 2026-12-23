@@ -16,6 +16,11 @@ const LAYOUT_TITLES = {
   'profile.tiles': 'مربعات حسابي',
   'profile.menu': 'قائمة حسابي',
   'listing.ownerActions': 'إجراءات صاحب الإعلان',
+  'details.sections': 'أقسام صفحة الإعلان',
+  'details.actions': 'أزرار أسفل صفحة الإعلان',
+  'add.fields': 'خانات «إضافة إعلان»',
+  'jobs.tabs': 'تبويبات الوظائف',
+  'support.items': 'خيارات الدعم الفني',
 };
 const GROUPS = [
   [/auth|login|phone|password|otp/i, 'الدخول والحساب'],

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'control_layouts.dart';
 import 'custom_content.dart';
@@ -18,6 +19,8 @@ class RemoteControl {
   final Map<String, Object?> values;
   /// النص الأصلي ← بديله. مفتاح فيه {اسم} قالب لجملة فيها قيمة متغيرة (انظر [applyTexts]).
   final Map<String, String> texts;
+  /// النص الأصلي (أو قالبه) ← شكله الذي اختارته الإدارة.
+  final Map<String, TextLook> looks;
   final Map<String, List<ControlSlot>> layouts;
   final Map<String, List<ControlOption>> options;
 
@@ -29,6 +32,7 @@ class RemoteControl {
     this.rev = 0,
     this.values = const {},
     this.texts = const {},
+    this.looks = const {},
     this.layouts = const {},
     this.options = const {},
     this.listingFields = const [],
@@ -50,6 +54,16 @@ class RemoteControl {
     'listings.descMax': (200, 5000),
     'auction.maxHours': (1, 720),
     'payments.sarPerUsd': (3, 5),
+    'listings.descMin': (0, 200),
+    'chat.textMax': (200, 3000),
+    'chat.videoSec': (10, 120),
+    'comments.textMax': (100, 2000),
+    'social.bioMax': (50, 1000),
+    'reports.detailsMax': (100, 2000),
+    'kyc.videoSec': (5, 30),
+    'client.supportPollSec': (5, 60),
+    'client.configMinutes': (1, 60),
+    'client.listingsCount': (20, 120),
   };
 
   factory RemoteControl.fromJson(Object? raw) {
@@ -75,6 +89,7 @@ class RemoteControl {
         for (final box in const ['texts', 'templates'])
           ...mapOf<String, String>(raw[box], (k, v) => v is String && v.isNotEmpty && v != k ? v : null),
       },
+      looks: mapOf<String, TextLook>(raw['styles'], (_, v) => TextLook.from(v)),
       listingFields: ListingField.listFrom(raw['listingFields']),
       tiles: CustomTile.listFrom(raw['tiles']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {
@@ -167,6 +182,21 @@ class RemoteControl {
       ControlOption('technical', 'مشكلة تقنية في التطبيق'),
       ControlOption('other', 'أخرى'),
     ],
+    'rides.cancelReasons': [
+      ControlOption('تأخر الكابتن', 'تأخر الكابتن'),
+      ControlOption('غيّرت خطتي', 'غيّرت خطتي'),
+      ControlOption('طلبت بالخطأ', 'طلبت بالخطأ'),
+      ControlOption('وجدت وسيلة أخرى', 'وجدت وسيلة أخرى'),
+      ControlOption('سبب آخر', 'سبب آخر'),
+    ],
+    'auction.durations': [
+      ControlOption('h6', '6 ساعات'),
+      ControlOption('h12', '12 ساعة'),
+      ControlOption('h24', 'يوم'),
+      ControlOption('h72', '3 أيام'),
+      ControlOption('h168', 'أسبوع'),
+      ControlOption('h336', 'أسبوعان'),
+    ],
     'listing.conditions': [
       ControlOption('جديد', 'جديد'),
       ControlOption('مستعمل نظيف', 'مستعمل نظيف'),
@@ -209,6 +239,47 @@ class RemotePoller {
 
   void cancel() => _timer?.cancel();
 }
+
+/// شكل نص من الإدارة فوق تصميم التطبيق: ما كان فارغاً يبقى كما هو.
+class TextLook {
+  final Color? color;
+  final double scale;
+  final bool? bold;
+  final bool hidden;
+  const TextLook({this.color, this.scale = 1, this.bold, this.hidden = false});
+
+  static TextLook? from(Object? raw) {
+    if (raw is! Map) return null;
+    final hex = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch('${raw['color'] ?? ''}');
+    final scale = raw['scale'];
+    return TextLook(
+      color: hex == null ? null : Color(0xFF000000 | int.parse(hex.group(1)!, radix: 16)),
+      scale: scale is num && scale.isFinite ? scale.toDouble().clamp(0.7, 1.6) : 1,
+      bold: raw['bold'] is bool ? raw['bold'] as bool : null,
+      hidden: raw['hidden'] == true,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextLook && other.color == color && other.scale == scale && other.bold == bold && other.hidden == hidden;
+  @override
+  int get hashCode => Object.hash(color, scale, bold, hidden);
+}
+
+/// شكل النص [s] الأصلي قبل استبداله: المطابق حرفياً أولاً، ثم القالب الأدق.
+TextLook? lookOf(Map<String, TextLook> looks, String s) {
+  if (looks.isEmpty) return null;
+  final exact = looks[s];
+  if (exact != null) return exact;
+  final keys = _lookKeys[looks] ??= {for (final k in looks.keys) k: k};
+  for (final t in _templatesOf(keys)) {
+    if (s.contains(t.fixed) && t.pattern.hasMatch(s)) return looks[t.value];
+  }
+  return null;
+}
+
+final Expando<Map<String, String>> _lookKeys = Expando();
 
 class _TextTemplate {
   final RegExp pattern;

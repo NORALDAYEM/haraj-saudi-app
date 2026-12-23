@@ -227,7 +227,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             ),
           TextField(
             controller: _bio,
-            maxLength: 300,
+            maxLength: setting('social.bioMax', 300),
             minLines: 2,
             maxLines: 4,
             decoration: const InputDecoration(labelText: 'نبذة عنك', hintText: 'مثال: معرض سيارات في الرياض'),

@@ -301,6 +301,24 @@ void main() {
     expect(calls.single.body, {'changes': {((_fx['/api/admin/control/texts'] as Map)['items'] as List).firstWhere((x) => x['modified'] == true)['id']: null}});
   });
 
+  testWidgets('texts: a text style is edited, previewed and saved', (t) async {
+    _server();
+    await _pump(t, AppTextsPage(session: _session()));
+    final it = ((_fx['/api/admin/control/texts'] as Map)['items'] as List).firstWhere((x) => x['app'] == true && x['style'] == null) as Map;
+    await t.tap(find.text('${it['value']}').first);
+    await _settle(t);
+    await t.ensureVisible(find.text('عريض'));
+    await _tapText(t, 'عريض');
+    await t.ensureVisible(find.text('إخفاء هذا النص'));
+    await _tapText(t, 'إخفاء هذا النص');
+    expect(find.text('لن يظهر هذا النص في التطبيق'), findsOneWidget);
+    await _tapText(t, 'إضافة للمسودة');
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    expect(calls.single.body, {'styles': {it['id']: {'bold': true, 'hidden': true}}});
+  });
+
   testWidgets('history: rollback confirms, and a conflict offers forcing it', (t) async {
     _server(onWrite: (c) => c.body!['force'] == true ? (200, {'ok': true, 'rev': 8}) : (409, {'error': 'تغيّر بعد هذا التعديل.', 'code': 'CONTROL_CONFLICT', 'key': 'client.homePollSec'}));
     await _pump(t, ControlHistoryPage(session: _session()));

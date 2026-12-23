@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Icon;
 import 'package:haraj_admin/live_preview.dart' show LivePreview;
 
 import '../auth/phone_auth_pages.dart' show LoginPage;
-import '../core/ui_text.dart' show UiTextScope;
+import '../core/ui_text.dart' show Icon, UiTextScope;
 import '../main.dart';
 import 'ui_kit.dart' show AppBackground, applyGlass;
 
@@ -125,6 +125,8 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
               data: mq.copyWith(textScaler: TextScaler.linear(_st.fontScale)),
               child: UiTextScope(
                 texts: _st.control.texts,
+                looks: _st.control.looks,
+                icons: Icon.custom,
                 child: Theme(
                   data: applyGlass(_st.buildTheme(preset, dark ? Brightness.dark : Brightness.light), _st),
                   child: Directionality(

@@ -316,7 +316,7 @@ class _AuctionSheetState extends State<_AuctionSheet> {
   final _inc = TextEditingController(text: '50');
   final _buyNow = TextEditingController();
   final _durations =
-      auctionDurations(const {6: '6 ساعات', 12: '12 ساعة', 24: 'يوم', 72: '3 أيام', 168: 'أسبوع', 336: 'أسبوعان'});
+      auctionDurations();
   late int _hours = _durations.containsKey(24) ? 24 : _durations.keys.last;
 
   @override

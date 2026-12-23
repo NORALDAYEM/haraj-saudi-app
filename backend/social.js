@@ -374,7 +374,7 @@ function registerSocialRoutes(app, deps) {
     }
     if (body.hideOnline !== undefined) u.hideOnline = body.hideOnline === true;
     if (body.showModeratorBadge !== undefined && u.moderator) u.moderator.showBadge = body.showModeratorBadge === true;
-    if (body.bio !== undefined) u.bio = str(body.bio, 300);
+    if (body.bio !== undefined) u.bio = str(body.bio, control.get('social.bioMax'));
     if (body.city !== undefined) u.city = str(body.city, 60);
     if (body.details !== undefined) {
       const r = sanitizeDetails(body.details);

@@ -126,6 +126,7 @@ add('listings', 'limits.manage', { public: true }, [
   ['listings.titleMin', 'int', 3, 'أقل طول لعنوان الإعلان', r(1, 20, 'حرف')],
   ['listings.titleMax', 'int', 100, 'أقصى طول لعنوان الإعلان', r(20, 100, 'حرف')],
   ['listings.descMax', 'int', 2000, 'أقصى طول لوصف الإعلان', r(200, 5000, 'حرف')],
+  ['listings.descMin', 'int', 0, 'أقل طول لوصف الإعلان', r(0, 200, 'حرف', 'صفر يجعل الوصف اختيارياً. رقم أكبر يجعله إلزامياً ويُظهر خانته ولو أُخفيت من «ترتيب الشاشات».')],
 ]);
 add('auctions', 'limits.manage', { public: true }, [
   ['auction.maxHours', 'int', 336, 'أطول مدة للمزاد', r(1, 720, 'ساعة')],
@@ -161,6 +162,10 @@ add('rides', 'ridePricing.edit', { sensitive: true }, [
 add('social', 'limits.manage', {}, [
   ['chat.maxMessages', 'int', 500, 'الرسائل المحفوظة لكل محادثة', r(200, 1000, 'رسالة', 'تحذير: خفضه يحذف الرسائل الأقدم نهائياً، والتراجع لا يعيدها.', { sensitive: true })],
   ['presence.onlineSec', 'int', 180, 'مدة اعتبار المستخدم متصلاً', r(60, 900, 'ثانية')],
+  ['chat.textMax', 'int', 1000, 'أقصى طول للرسالة', r(200, 3000, 'حرف', 'ما زاد يُقص من النسخ القديمة.', { public: true })],
+  ['chat.videoSec', 'int', 60, 'أقصى مدة لتصوير فيديو في المحادثة', r(10, 120, 'ثانية', 'ويبقى حد حجم الملف سارياً.', { public: true })],
+  ['comments.textMax', 'int', 1000, 'أقصى طول للتعليق', r(100, 2000, 'حرف', '', { public: true })],
+  ['social.bioMax', 'int', 300, 'أقصى طول للنبذة الشخصية', r(50, 1000, 'حرف', '', { public: true })],
   ['comments.perMinute', 'int', 6, 'التعليقات في الدقيقة لكل مستخدم', r(1, 30, 'تعليق')],
   ['social.pokeCooldownMin', 'int', 10, 'المدة بين نكزتين للشخص نفسه', r(1, 1440, 'دقيقة')],
   ['social.maxFollowing', 'int', 2000, 'أقصى عدد متابَعين', r(100, 5000, 'حساب')],
@@ -168,6 +173,8 @@ add('social', 'limits.manage', {}, [
 ]);
 add('support', 'limits.manage', {}, [
   ['reports.perDay', 'int', 20, 'البلاغات في اليوم لكل مستخدم', r(3, 100, 'بلاغ')],
+  ['reports.detailsMax', 'int', 500, 'أقصى طول لتفاصيل البلاغ', r(100, 2000, 'حرف', '', { public: true })],
+  ['kyc.videoSec', 'int', 15, 'مدة فيديو التوثيق', r(5, 30, 'ثانية', '', { public: true })],
   ['support.userPerMinute', 'int', 15, 'رسائل الدعم في الدقيقة لكل مستخدم', r(3, 60, 'رسالة')],
   ['support.guestPerHour', 'int', 30, 'طلبات الدعم للزائر في الساعة', r(5, 100, 'طلب')],
 ]);
@@ -182,6 +189,9 @@ add('client', 'limits.manage', { public: true }, [
   ['client.chatListPollSec', 'int', 20, 'تحديث قائمة المحادثات', r(10, 120, 'ثانية')],
   ['client.trackPollSec', 'int', 5, 'تحديث تتبع السائق', r(5, 60, 'ثانية')],
   ['client.auctionPollSec', 'int', 10, 'تحديث صفحة المزاد', r(5, 60, 'ثانية')],
+  ['client.supportPollSec', 'int', 8, 'تحديث محادثة الدعم', r(5, 60, 'ثانية')],
+  ['client.configMinutes', 'int', 5, 'وصول تعديلات الإدارة للتطبيق المفتوح', r(1, 60, 'دقيقة')],
+  ['client.listingsCount', 'int', 60, 'عدد الإعلانات المحمّلة في الرئيسية', r(20, 120, 'إعلان', 'العدد الأكبر أثقل على الجوال والخادم.')],
 ]);
 add('messages', 'settings.edit', {}, [
   ['appConfig.announcement', 'text', '', 'إعلان عام أعلى التطبيق', { max: 300 }],
@@ -201,6 +211,9 @@ add('security', 'security.tune', { sensitive: true }, [
   ['otp.sendsPerHour', 'int', 5, 'رموز التحقق في الساعة لكل رقم', r(2, 5, 'رمز')],
   ['otp.maxAttempts', 'int', 5, 'محاولات إدخال الرمز', r(3, 5, 'محاولة')],
   ['otp.ttlSec', 'int', 600, 'صلاحية رمز التحقق', r(120, 600, 'ثانية', 'لا يؤثر عند الإرسال عبر Twilio.')],
+  ['admin.sessionHours', 'int', 12, 'مدة جلسة الإدارة', r(1, 24, 'ساعة', 'يُطبّق على عمليات الدخول الجديدة.')],
+  ['admin.lockAfter', 'int', 5, 'محاولات دخول الإدارة قبل القفل', r(3, 10, 'محاولة')],
+  ['admin.lockMinutes', 'int', 15, 'مدة قفل دخول الإدارة', r(5, 120, 'دقيقة')],
   ['session.userDays', 'int', 30, 'مدة جلسة المستخدم', r(1, 30, 'يوم', 'يُطبّق على عمليات الدخول الجديدة.')],
 ]);
 
@@ -276,13 +289,27 @@ const OPTION_LISTS = {
     items: [item('جديد'), item('مستعمل'), item('مستعمل نظيف'), item('يحتاج صيانة')],
   },
   'listing.rentalPeriods': { title: 'فترات الإيجار', items: [item('يومي'), item('شهري'), item('سنوي')] },
+  'rides.cancelReasons': {
+    title: 'أسباب إلغاء المشوار',
+    items: [item('تأخر الكابتن'), item('غيّرت خطتي'), item('طلبت بالخطأ'), item('وجدت وسيلة أخرى'), item('سبب آخر')],
+  },
+  // المعرّف h ثم عدد الساعات.
+  'auction.durations': {
+    title: 'مدد المزاد',
+    fixed: true,
+    items: [
+      { ...item('h1', 'ساعة'), active: false }, { ...item('h3', '3 ساعات'), active: false }, item('h6', '6 ساعات'), item('h12', '12 ساعة'),
+      item('h24', 'يوم'), { ...item('h48', 'يومان'), active: false }, item('h72', '3 أيام'), { ...item('h120', '5 أيام'), active: false },
+      item('h168', 'أسبوع'), item('h336', 'أسبوعان'), { ...item('h720', '30 يوماً'), active: false },
+    ],
+  },
   'kyc.documents': {
     title: 'وثائق الهوية المقبولة',
     items: [item('national_id', 'هوية وطنية'), item('iqama', 'إقامة'), item('passport', 'جواز سفر')],
   },
 };
 // قوائم تُخزَّن فيها التسمية نفسها كقيمة، فمعرّف العنصر الجديد هو نصه.
-const LABEL_IS_ID = new Set(['listing.conditions', 'listing.rentalPeriods']);
+const LABEL_IS_ID = new Set(['rides.cancelReasons', 'listing.conditions', 'listing.rentalPeriods']);
 
 /** رقم من لوحة الإدارة: يرفض null والفارغ وغير الأرقام بدل أن يصيّرها صفراً. الصفر الصريح مقبول. */
 function strictNum(v, min, max, { int = false } = {}) {

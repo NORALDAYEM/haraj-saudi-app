@@ -1038,3 +1038,23 @@ class NetImage extends StatelessWidget {
     });
   }
 }
+
+/// شاشات تطبيق المستخدمين التي يفتحها بنر أو زر منبثق (`TILE_SCREENS` في الخادم).
+const appScreens = {
+  'home': 'الرئيسية',
+  'auctions': 'المزادات',
+  'chats': 'الرسائل',
+  'add_listing': 'إضافة إعلان',
+  'jobs': 'الوظائف',
+  'rides': 'المشاوير',
+  'coins': 'شحن العملات',
+  'store': 'متجر الزينة',
+  'notifications': 'الإشعارات',
+  'support': 'الدعم الفني',
+  'profile': 'حسابي',
+  'my_listings': 'إعلاناتي',
+  'purchases': 'طلبات الشراء',
+  'shipping': 'طلبات السيارة',
+  'business': 'حساب الأعمال',
+  'kyc': 'توثيق الهوية',
+};

@@ -623,7 +623,7 @@ class _MoreMenu extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تعديل التعليق'),
-        content: TextField(controller: field, autofocus: true, minLines: 1, maxLines: 5, maxLength: 1000),
+        content: TextField(controller: field, autofocus: true, minLines: 1, maxLines: 5, maxLength: setting('comments.textMax', 1000)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, field.text), child: const Text('حفظ')),
@@ -720,7 +720,7 @@ class _CommentComposerState extends State<CommentComposer> {
                 focusNode: widget.focus,
                 minLines: 1,
                 maxLines: 5,
-                maxLength: 1000,
+                maxLength: setting('comments.textMax', 1000),
                 textInputAction: TextInputAction.newline,
                 decoration: InputDecoration(
                   hintText: _anonymous ? 'اكتب بهوية مخفية...' : 'اكتب تعليقاً...',

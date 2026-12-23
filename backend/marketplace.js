@@ -137,7 +137,7 @@ function registerMarketplaceRoutes(app, deps) {
     const followed = followedOnly && viewerId && store.follows && Array.isArray(store.follows[viewerId])
       ? store.follows[viewerId]
       : [];
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 60);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 120);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const cfg = store.appConfig || {};
     // إعلانات دولة المستخدم فقط (حسب مفتاح رقم جواله)، أو الدولة المختارة للزائر.
@@ -203,7 +203,11 @@ function registerMarketplaceRoutes(app, deps) {
       if (title.length < min && !(current && title === current.title)) return { error: `Title must be at least ${min} characters.` };
       out.title = title;
     }
-    if (!partial || body.description !== undefined) out.description = str(body.description, control.get('listings.descMax'));
+    if (!partial || body.description !== undefined) {
+      out.description = str(body.description, control.get('listings.descMax'));
+      const min = control.get('listings.descMin');
+      if (out.description.length < min && !(current && out.description === current.description)) return { error: `اكتب وصفاً للإعلان (${min} حرفاً على الأقل).` };
+    }
     if (!partial || body.priceSar !== undefined) {
       const price = num(body.priceSar, 1, 1e9);
       if (price === null) return { error: 'Invalid price.' };
@@ -781,7 +785,7 @@ function registerMarketplaceRoutes(app, deps) {
   app.post('/api/chats', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
     const l = own(store.listings, str(req.body && req.body.listingId, 64));
-    const text = str(req.body && req.body.text, 1000);
+    const text = str(req.body && req.body.text, control.get('chat.textMax'));
     if (!l || l.status === 'deleted' || l.status === 'hidden') {
       return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     }
@@ -839,7 +843,7 @@ function registerMarketplaceRoutes(app, deps) {
       store.chats[threadId] = t;
     }
     if (viaJob) t.listingTitle = str(job.title, 90);
-    const text = str(req.body && req.body.text, 1000);
+    const text = str(req.body && req.body.text, control.get('chat.textMax'));
     if (text) pushMessage(t, me, text);
     saveStore(store);
     res.json({ ok: true, chat: threadView(t, me) });
@@ -874,7 +878,7 @@ function registerMarketplaceRoutes(app, deps) {
   app.post('/api/chats/:id/messages', requireAppKey, requireUser, (req, res) => {
     const t = myThread(req, res);
     if (!t) return;
-    const text = str(req.body && req.body.text, 1000);
+    const text = str(req.body && req.body.text, control.get('chat.textMax'));
     const attachment = attachmentFrom(req.body && req.body.attachment);
     if (attachment === undefined) {
       return res.status(400).json({ error: 'Upload the file first.', code: 'MEDIA_REQUIRED' });

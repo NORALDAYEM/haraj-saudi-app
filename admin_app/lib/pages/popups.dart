@@ -55,17 +55,6 @@ const _audiences = {
 };
 const _frequencies = {'once': 'مرة واحدة لكل جهاز', 'every_open': 'كل مرة يُفتح التطبيق', 'daily': 'مرة كل يوم'};
 const _actions = {'close': 'إغلاق', 'link': 'فتح رابط', 'screen': 'فتح شاشة في التطبيق'};
-const _screens = {
-  'home': 'الرئيسية',
-  'jobs': 'الوظائف',
-  'rides': 'المشاوير',
-  'coins': 'متجر العملات',
-  'store': 'متجر الزينة',
-  'profile': 'حسابي',
-  'notifications': 'الإشعارات',
-  'support': 'الدعم الفني',
-  'add_listing': 'إضافة إعلان',
-};
 const _statusLabels = {'draft': 'مسودة', 'active': 'منشور', 'paused': 'متوقف'};
 
 Color? _hex(Object? v) {
@@ -504,9 +493,9 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                   isExpanded: true,
-                    initialValue: _screens.containsKey(_buttons[i]['value']) ? '${_buttons[i]['value']}' : 'home',
+                    initialValue: appScreens.containsKey(_buttons[i]['value']) ? '${_buttons[i]['value']}' : 'home',
                     decoration: const InputDecoration(labelText: 'الشاشة'),
-                    items: [for (final e in _screens.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
+                    items: [for (final e in appScreens.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
                     onChanged: (v) => setState(() => _buttons[i]['value'] = v ?? 'home'),
                   ),
                 ],

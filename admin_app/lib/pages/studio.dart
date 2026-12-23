@@ -531,10 +531,7 @@ class StudioFieldEditor extends StatelessWidget {
         // الأيقونة الأصلية كما تظهر بالشكل المختار الآن.
         final originals = iconsColorful ? 'imagesColor' : 'images';
         final cur = Map<String, dynamic>.from(v is Map ? v : const {});
-        return Column(
-          children: [
-            for (final e in opts.entries)
-              Padding(
+        Widget row(MapEntry<String, dynamic> e) =>Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
                   children: [
@@ -558,9 +555,9 @@ class StudioFieldEditor extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-          ],
-        );
+              );
+        if (opts.length <= 60) return Column(children: [for (final e in opts.entries) row(e)]);
+        return _SearchableRows(entries: opts.entries.toList(), first: cur.keys.toSet(), row: row);
       case 'surface':
         return SurfaceEditor(
           session: session,
@@ -853,5 +850,48 @@ class SurfaceEditor extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+/// قائمة صور طويلة: بحث بالاسم، والمعدّل أولاً، ودفعة صغيرة في كل مرة حتى لا تُحمّل كل الصور معاً.
+class _SearchableRows extends StatefulWidget {
+  final List<MapEntry<String, dynamic>> entries;
+  final Set<String> first;
+  final Widget Function(MapEntry<String, dynamic> e) row;
+  const _SearchableRows({required this.entries, required this.first, required this.row});
+
+  @override
+  State<_SearchableRows> createState() => _SearchableRowsState();
+}
+
+class _SearchableRowsState extends State<_SearchableRows> {
+  static const _page = 20;
+  String _q = '';
+  int _shown = _page;
+
+  /// المعدّل عند الفتح فقط، حتى لا يقفز الصف من مكانه لحظة تعديله.
+  late final Set<String> _first = {...widget.first};
+
+  @override
+  Widget build(BuildContext context) {
+    final list = [
+      for (final top in const [true, false])
+        for (final e in widget.entries)
+          if (_first.contains(e.key) == top && '${e.value}'.contains(_q)) e,
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(
+        decoration: InputDecoration(isDense: true, prefixIcon: const Icon(Icons.search_rounded), hintText: 'ابحث في ${widget.entries.length} أيقونة، مثل: بحث، إغلاق'),
+        onChanged: (v) => setState(() {
+          _q = v.trim();
+          _shown = _page;
+        }),
+      ),
+      const SizedBox(height: 10),
+      if (list.isEmpty) const Text('لا توجد أيقونة بهذا الاسم', style: TextStyle(color: AdminColors.muted)),
+      for (final e in list.take(_shown)) KeyedSubtree(key: ValueKey(e.key), child: widget.row(e)),
+      if (list.length > _shown)
+        OutlinedButton(onPressed: () => setState(() => _shown += _page), child: Text('عرض المزيد (${list.length - _shown})')),
+    ]);
   }
 }

@@ -599,6 +599,7 @@ class ChangeRow {
 
 /// قيمة عامة من السيرفر بصيغة مفهومة.
 String readableValue(Object? v) {
+  if (v is Map && v.isNotEmpty && v.keys.every(const {'color', 'scale', 'bold', 'hidden'}.contains)) return lookText(v);
   if (v == null) return 'الافتراضي';
   if (v is bool) return v ? 'مفعّل' : 'متوقف';
   if (v is num) return fmtNum(v);
@@ -851,4 +852,15 @@ num? readNum(String text, {num min = 0, num max = double.infinity, bool whole = 
   final v = num.tryParse(toLatinDigits(text.trim()));
   if (v == null || !v.isFinite || v < min || v > max || (whole && v != v.roundToDouble())) return null;
   return whole ? v.toInt() : v;
+}
+
+/// وصف مقروء لشكل نص.
+String lookText(Object? raw) {
+  if (raw is! Map || raw.isEmpty) return 'شكل التطبيق الأصلي';
+  return [
+    if (raw['hidden'] == true) 'مخفي',
+    if (raw['color'] != null) 'لون ${ltr('${raw['color']}')}',
+    if (raw['scale'] is num) 'حجم ${((raw['scale'] as num) * 100).round()}%',
+    if (raw['bold'] is bool) raw['bold'] == true ? 'عريض' : 'عادي',
+  ].join('، ');
 }

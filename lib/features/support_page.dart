@@ -28,7 +28,7 @@ class _SupportChatPageState extends State<SupportChatPage> {
   void initState() {
     super.initState();
     _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _refresh(silent: true));
+    _timer = Timer.periodic(Duration(seconds: setting('client.supportPollSec', 8)), (_) => _refresh(silent: true));
   }
 
   @override

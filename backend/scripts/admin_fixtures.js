@@ -63,8 +63,8 @@ const { app } = require('../server');
 
   // التحكم الموحد والأدوار: تغيير مسجل، ونص وقائمة معدّلان، وتغيير مجدول، ودور مخصص.
   await call('PUT', '/api/admin/control', { changes: { 'listings.maxActive': 40 }, note: 'تجربة' }, owner);
-  const texts = (await call('GET', '/api/admin/control/texts?limit=1', undefined, owner)).data.items || [];
-  if (texts[0]) await call('PUT', '/api/admin/control/texts', { changes: { [texts[0].id]: 'نص بديل' } }, owner);
+  const texts = (await call('GET', '/api/admin/control/texts?limit=9', undefined, owner)).data.items || [];
+  if (texts[0]) await call('PUT', '/api/admin/control/texts', { changes: { [texts[0].id]: 'نص بديل' }, styles: { [texts.find((x, i) => i && x.app).id]: { color: '#1A73E8', scale: 1.2 } } }, owner);
   await call('PUT', '/api/admin/control/options/listing.rentalPeriods', { items: [{ id: 'شهري', label: 'شهري', active: true }, { label: 'أسبوعي', active: true }] }, owner);
   await call('POST', '/api/admin/control/schedule', { at: new Date(Date.now() + 86400000).toISOString(), revertAt: new Date(Date.now() + 2 * 86400000).toISOString(), changes: { 'comments.perMinute': 10 }, note: 'حملة' }, owner);
   await call('PUT', '/api/admin/control/content/listingFields', { items: [

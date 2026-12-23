@@ -103,9 +103,9 @@
     "coinsPerGrant": 0
    },
    "active": true,
-   "createdAt": "2026-12-23T13:32:30.731Z",
+   "createdAt": "2026-12-23T14:33:38.961Z",
    "createdBy": "system",
-   "lastLoginAt": "2026-12-23T13:32:30.820Z",
+   "lastLoginAt": "2026-12-23T14:33:39.092Z",
    "passwordChangedAt": null,
    "staffUserProfile": false,
    "staffPortal": false,
@@ -885,12 +885,12 @@
   "sarPerUsd": 3.75,
   "recentAudit": [
    {
-    "at": "2026-12-23T13:32:30.929Z",
+    "at": "2026-12-23T14:33:39.211Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r74c870ff44af",
+     "id": "r94732be647fa",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -899,7 +899,7 @@
     }
    },
    {
-    "at": "2026-12-23T13:32:30.927Z",
+    "at": "2026-12-23T14:33:39.209Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -914,7 +914,7 @@
     }
    },
    {
-    "at": "2026-12-23T13:32:30.924Z",
+    "at": "2026-12-23T14:33:39.206Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -929,21 +929,21 @@
     }
    },
    {
-    "at": "2026-12-23T13:32:30.919Z",
+    "at": "2026-12-23T14:33:39.201Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s204c6a42f6fae4bd",
-     "at": "2026-12-24T13:32:30.918Z",
-     "revertAt": "2026-12-25T13:32:30.918Z",
+     "id": "sbb5dbd4a4aec9318",
+     "at": "2026-12-24T14:33:39.199Z",
+     "revertAt": "2026-12-25T14:33:39.199Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "at": "2026-12-23T13:32:30.916Z",
+    "at": "2026-12-23T14:33:39.198Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -958,7 +958,7 @@
     }
    },
    {
-    "at": "2026-12-23T13:32:30.913Z",
+    "at": "2026-12-23T14:33:39.195Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -968,12 +968,17 @@
        "key": "text:bfa5342121ca",
        "from": null,
        "to": "نص بديل"
+      },
+      {
+       "key": "style:bb32f6784d2e",
+       "from": null,
+       "to": "…"
       }
      ]
     }
    },
    {
-    "at": "2026-12-23T13:32:30.907Z",
+    "at": "2026-12-23T14:33:39.190Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -989,29 +994,29 @@
     }
    },
    {
-    "at": "2026-12-23T13:32:30.903Z",
+    "at": "2026-12-23T14:33:39.187Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "e84277ab4774fb8eff8f907df9842506",
+     "id": "7e5c177e01ebcdac7421ce5d61f58851",
      "kind": "image",
      "bytes": 72
     }
    },
    {
-    "at": "2026-12-23T13:32:30.899Z",
+    "at": "2026-12-23T14:33:39.183Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "ppccb08fd25f20",
+     "id": "pp104f132c297b",
      "title": "عرض اليوم",
      "status": "active"
     }
    },
    {
-    "at": "2026-12-23T13:32:30.820Z",
+    "at": "2026-12-23T14:33:39.092Z",
     "action": "admin.login",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1055,7 +1060,7 @@
      "role": "owner",
      "active": true,
      "online": true,
-     "lastActiveAt": "2026-12-23T13:32:30.938Z"
+     "lastActiveAt": "2026-12-23T14:33:39.221Z"
     }
    ]
   },
@@ -1146,8 +1151,8 @@
     "name": "مستخدم تجريبي 4",
     "phone": "+966558100004",
     "country": "SA",
-    "createdAt": "2026-12-23T13:32:30.868Z",
-    "verifiedAt": "2026-12-23T13:32:30.868Z",
+    "createdAt": "2026-12-23T14:33:39.148Z",
+    "verifiedAt": "2026-12-23T14:33:39.148Z",
     "hasPassword": false,
     "balance": 50,
     "coinsCredited": 50,
@@ -1159,9 +1164,9 @@
     "name": "مستخدم تجريبي 3",
     "phone": "+966558100003",
     "country": "SA",
-    "createdAt": "2026-12-23T13:32:30.863Z",
-    "verifiedAt": "2026-12-23T13:32:30.863Z",
-    "lastSeenAt": "2026-12-23T13:32:30.895Z",
+    "createdAt": "2026-12-23T14:33:39.142Z",
+    "verifiedAt": "2026-12-23T14:33:39.142Z",
+    "lastSeenAt": "2026-12-23T14:33:39.179Z",
     "hasPassword": false,
     "balance": 20,
     "coinsCredited": 50,
@@ -1173,9 +1178,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-23T13:32:30.858Z",
-    "verifiedAt": "2026-12-23T13:32:30.858Z",
-    "lastSeenAt": "2026-12-23T13:32:30.889Z",
+    "createdAt": "2026-12-23T14:33:39.134Z",
+    "verifiedAt": "2026-12-23T14:33:39.134Z",
+    "lastSeenAt": "2026-12-23T14:33:39.172Z",
     "hasPassword": false,
     "balance": 20,
     "coinsCredited": 50,
@@ -1187,9 +1192,9 @@
     "name": "مستخدم تجريبي 1",
     "phone": "+966558100001",
     "country": "SA",
-    "createdAt": "2026-12-23T13:32:30.851Z",
-    "verifiedAt": "2026-12-23T13:32:30.851Z",
-    "lastSeenAt": "2026-12-23T13:32:30.887Z",
+    "createdAt": "2026-12-23T14:33:39.125Z",
+    "verifiedAt": "2026-12-23T14:33:39.125Z",
+    "lastSeenAt": "2026-12-23T14:33:39.169Z",
     "hasPassword": false,
     "balance": 20,
     "coinsCredited": 50,
@@ -1479,7 +1484,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L9dd90bb4b89807a966",
+    "id": "L6ded79e1bde511238f",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -1515,9 +1520,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T13:32:30.885Z",
-    "createdAt": "2026-12-23T13:32:30.885Z",
-    "expiresAt": "2027-01-22T13:32:30.885Z",
+    "bumpedAt": "2026-12-23T14:33:39.167Z",
+    "createdAt": "2026-12-23T14:33:39.167Z",
+    "expiresAt": "2027-01-22T14:33:39.167Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1535,7 +1540,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L494b68123098fa3275",
+    "id": "L994e4fbbad68f4537a",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -1571,9 +1576,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T13:32:30.883Z",
-    "createdAt": "2026-12-23T13:32:30.883Z",
-    "expiresAt": "2027-01-22T13:32:30.883Z",
+    "bumpedAt": "2026-12-23T14:33:39.165Z",
+    "createdAt": "2026-12-23T14:33:39.165Z",
+    "expiresAt": "2027-01-22T14:33:39.165Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1591,7 +1596,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L8d8cf708c6e7a09c3d",
+    "id": "L01a157511c14337200",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -1627,9 +1632,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T13:32:30.880Z",
-    "createdAt": "2026-12-23T13:32:30.880Z",
-    "expiresAt": "2027-01-22T13:32:30.880Z",
+    "bumpedAt": "2026-12-23T14:33:39.162Z",
+    "createdAt": "2026-12-23T14:33:39.162Z",
+    "expiresAt": "2027-01-22T14:33:39.162Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1647,7 +1652,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lc42b76817ccc14c311",
+    "id": "Lae89d5001b20bb7ea0",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -1683,9 +1688,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T13:32:30.878Z",
-    "createdAt": "2026-12-23T13:32:30.878Z",
-    "expiresAt": "2027-01-22T13:32:30.878Z",
+    "bumpedAt": "2026-12-23T14:33:39.159Z",
+    "createdAt": "2026-12-23T14:33:39.159Z",
+    "expiresAt": "2027-01-22T14:33:39.159Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1703,7 +1708,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Ldad5307efb13a41d65",
+    "id": "L67102d3831f9103b39",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -1739,9 +1744,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T13:32:30.876Z",
-    "createdAt": "2026-12-23T13:32:30.876Z",
-    "expiresAt": "2027-01-22T13:32:30.876Z",
+    "bumpedAt": "2026-12-23T14:33:39.157Z",
+    "createdAt": "2026-12-23T14:33:39.157Z",
+    "expiresAt": "2027-01-22T14:33:39.157Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1759,7 +1764,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L5f2e90c6ee2b07616b",
+    "id": "L4241af447a84024931",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -1795,9 +1800,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T13:32:30.873Z",
-    "createdAt": "2026-12-23T13:32:30.873Z",
-    "expiresAt": "2027-01-22T13:32:30.873Z",
+    "bumpedAt": "2026-12-23T14:33:39.153Z",
+    "createdAt": "2026-12-23T14:33:39.153Z",
+    "expiresAt": "2027-01-22T14:33:39.153Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1811,12 +1816,12 @@
   "ok": true,
   "comments": [
    {
-    "id": "K53094dd25b317696",
-    "listingId": "L5f2e90c6ee2b07616b",
+    "id": "K70d4b3376b6cbd53",
+    "listingId": "L4241af447a84024931",
     "parentId": null,
     "text": "كم آخر سعر؟",
     "hidden": false,
-    "createdAt": "2026-12-23T13:32:30.892Z",
+    "createdAt": "2026-12-23T14:33:39.176Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -1859,7 +1864,7 @@
   },
   "jobs": [
    {
-    "id": "J77afdb8dde58ae86",
+    "id": "Jd354ae9c0405cbcd",
     "kind": "offer",
     "kindLabel": "وظيفة شاغرة",
     "title": "مندوب مبيعات",
@@ -1881,10 +1886,10 @@
     "status": "active",
     "featured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T13:32:30.887Z",
+    "bumpedAt": "2026-12-23T14:33:39.170Z",
     "cv": null,
-    "createdAt": "2026-12-23T13:32:30.887Z",
-    "expiresAt": "2027-01-22T13:32:30.887Z",
+    "createdAt": "2026-12-23T14:33:39.170Z",
+    "expiresAt": "2027-01-22T14:33:39.170Z",
     "views": 0,
     "applicants": 0,
     "mine": false,
@@ -2078,7 +2083,7 @@
   "ok": true,
   "tickets": [
    {
-    "id": "Tb409324aa755df44",
+    "id": "T018a124ee90f11b7",
     "number": 100001,
     "status": "waiting",
     "subject": "الشحنة ما وصلت حتى الآن",
@@ -2090,14 +2095,14 @@
     "userId": "uaa8d9c752cc5fb35177b",
     "userName": "مستخدم تجريبي 2",
     "phone": "+966558100002",
-    "createdAt": "2026-12-23T13:32:30.890Z",
-    "updatedAt": "2026-12-23T13:32:30.890Z",
+    "createdAt": "2026-12-23T14:33:39.173Z",
+    "updatedAt": "2026-12-23T14:33:39.173Z",
     "unread": 1,
     "lastMessage": {
-     "id": "S4669b81b356efabc",
+     "id": "Sa232045a2e62f32f",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-23T13:32:30.890Z"
+     "at": "2026-12-23T14:33:39.173Z"
     }
    }
   ]
@@ -2106,14 +2111,14 @@
   "ok": true,
   "reports": [
    {
-    "id": "R0c9ce726d653",
+    "id": "R3181e656f991",
     "reporterId": "u212a08d1104ceabce7d9",
     "targetType": "listing",
-    "targetId": "L5f2e90c6ee2b07616b",
+    "targetId": "L4241af447a84024931",
     "reason": "spam",
     "details": "إعلان مكرر",
     "status": "open",
-    "createdAt": "2026-12-23T13:32:30.895Z",
+    "createdAt": "2026-12-23T14:33:39.180Z",
     "reasonLabel": "إزعاج أو تكرار",
     "reporterName": "مستخدم تجريبي 3",
     "reporterPhone": "+966558100003",
@@ -2144,100 +2149,100 @@
   "ok": true,
   "grants": [
    {
-    "id": "g6fdb7681904e6fd8",
+    "id": "ga678edd1228e7a06",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L9dd90bb4b89807a966",
-    "recordedAt": "2026-12-23T13:32:30.885Z"
+    "ref": "L6ded79e1bde511238f",
+    "recordedAt": "2026-12-23T14:33:39.167Z"
    },
    {
-    "id": "g18ceadada19b070b",
+    "id": "ge33b4d3e71098f60",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L494b68123098fa3275",
-    "recordedAt": "2026-12-23T13:32:30.883Z"
+    "ref": "L994e4fbbad68f4537a",
+    "recordedAt": "2026-12-23T14:33:39.165Z"
    },
    {
-    "id": "gb06baab763e29901",
+    "id": "gb889a2a7e1b5b87a",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L8d8cf708c6e7a09c3d",
-    "recordedAt": "2026-12-23T13:32:30.880Z"
+    "ref": "L01a157511c14337200",
+    "recordedAt": "2026-12-23T14:33:39.162Z"
    },
    {
-    "id": "gff5509a083d5b6be",
+    "id": "gb9c95fda1f458b5b",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lc42b76817ccc14c311",
-    "recordedAt": "2026-12-23T13:32:30.878Z"
+    "ref": "Lae89d5001b20bb7ea0",
+    "recordedAt": "2026-12-23T14:33:39.159Z"
    },
    {
-    "id": "gd9165ba406a88b69",
+    "id": "gd905e2063778e839",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Ldad5307efb13a41d65",
-    "recordedAt": "2026-12-23T13:32:30.876Z"
+    "ref": "L67102d3831f9103b39",
+    "recordedAt": "2026-12-23T14:33:39.157Z"
    },
    {
-    "id": "gcee3c45e5661fd55",
+    "id": "gf50abf554beba36f",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L5f2e90c6ee2b07616b",
-    "recordedAt": "2026-12-23T13:32:30.873Z"
+    "ref": "L4241af447a84024931",
+    "recordedAt": "2026-12-23T14:33:39.153Z"
    },
    {
-    "id": "gf6e5ec13c40efc04",
+    "id": "g8c4ed9955b5a262e",
     "type": "WELCOME",
     "source": "system",
     "userId": "u2f50df75bc18ad654767",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T13:32:30.869Z"
+    "recordedAt": "2026-12-23T14:33:39.148Z"
    },
    {
-    "id": "ged3911237528562b",
+    "id": "g63431de8a1eb33a0",
     "type": "WELCOME",
     "source": "system",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T13:32:30.863Z"
+    "recordedAt": "2026-12-23T14:33:39.142Z"
    },
    {
-    "id": "gea1a01a2fd7f9fd5",
+    "id": "gc64334bc192c3953",
     "type": "WELCOME",
     "source": "system",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T13:32:30.858Z"
+    "recordedAt": "2026-12-23T14:33:39.134Z"
    },
    {
-    "id": "g23b057e80fa56692",
+    "id": "g567037208a837a67",
     "type": "WELCOME",
     "source": "system",
     "userId": "ua220fec29915f3161012",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T13:32:30.851Z"
+    "recordedAt": "2026-12-23T14:33:39.125Z"
    }
   ]
  },
@@ -2967,7 +2972,7 @@
   "ok": true,
   "popups": [
    {
-    "id": "ppccb08fd25f20",
+    "id": "pp104f132c297b",
     "title": "عرض اليوم",
     "body": "خصم على التمييز",
     "status": "active",
@@ -3011,8 +3016,8 @@
      "inbox": false,
      "tray": false
     },
-    "createdAt": "2026-12-23T13:32:30.899Z",
-    "updatedAt": "2026-12-23T13:32:30.899Z",
+    "createdAt": "2026-12-23T14:33:39.183Z",
+    "updatedAt": "2026-12-23T14:33:39.183Z",
     "by": "owner",
     "trayPending": false,
     "stats": {
@@ -3080,14 +3085,21 @@
    ],
    "screens": [
     "home",
+    "auctions",
+    "chats",
+    "add_listing",
     "jobs",
     "rides",
     "coins",
     "store",
-    "profile",
     "notifications",
     "support",
-    "add_listing"
+    "profile",
+    "my_listings",
+    "purchases",
+    "shipping",
+    "business",
+    "kyc"
    ]
   }
  },
@@ -5874,6 +5886,737 @@
       "preview": "home",
       "section": "عامة",
       "default": null
+     },
+     {
+      "key": "appIcons.glyphs",
+      "type": "imageMap",
+      "label": "أيقونات الأزرار والتفاصيل الصغيرة",
+      "options": {
+       "g_f51f": "بنك",
+       "g_f520": "محفظة",
+       "g_f526": "إضافة صورة",
+       "g_ee3c": "إضافة داخل مربع (مفرغ)",
+       "g_f02d1": "إضافة بطاقة",
+       "g_e050": "إضافة مفرغة",
+       "g_f52c": "إضافة مفرغة 2",
+       "g_f537": "إضافة",
+       "g_f540": "إدارة",
+       "g_f54f": "حافلة",
+       "g_f55f": "إشارة @",
+       "g_f572": "رجوع",
+       "g_f577": "سهم قائمة",
+       "g_f57e": "سهم لأعلى",
+       "g_ee93": "مقال (مفرغ)",
+       "g_f58e": "إرفاق ملف",
+       "g_f59a": "بلا تأثير",
+       "g_f59e": "تجديد",
+       "g_f5a5": "بطاقة تعريف",
+       "g_f5be": "حظر",
+       "g_f5ca": "برق",
+       "g_f5e8": "سطوع تلقائي",
+       "g_eeff": "صورة تالفة (مفرغ)",
+       "g_ef05": "صيانة (مفرغ)",
+       "g_f5f8": "مبنى أعمال",
+       "g_f5fd": "حاسبة",
+       "g_f60b": "كاميرا ممتلئة",
+       "g_f614": "مكبر صوت",
+       "g_f616": "إلغاء",
+       "g_f619": "صيانة سيارة",
+       "g_f624": "تصنيف",
+       "g_f625": "احتفال",
+       "g_f633": "مربع محدد",
+       "g_f634": "دائرة صح مفرغة",
+       "g_f635": "صح داخل دائرة",
+       "g_f636": "علامة صح",
+       "g_f63a": "سهم يسار",
+       "g_f63b": "سهم يمين",
+       "g_f644": "مسح الكل",
+       "g_f647": "إغلاق",
+       "g_f64e": "لا اتصال بالخادم",
+       "g_ef75": "تذكرة (مفرغ)",
+       "g_f67c": "بطاقة بنكية",
+       "g_f68c": "وضع ليلي",
+       "g_f695": "حذف نهائي",
+       "g_f696": "حذف",
+       "g_f697": "حذف ممتلئ",
+       "g_f0306": "ماسة",
+       "g_f6df": "تنزيل",
+       "g_f6e3": "مقبض السحب",
+       "g_f030f": "تعديل ملاحظة",
+       "g_f6fb": "تعديل",
+       "g_f707": "كأس",
+       "g_f70f": "عامل",
+       "g_f712": "تنبيه خطأ",
+       "g_f713": "خطأ",
+       "g_f720": "توسيع",
+       "g_f045": "قائمة تحقق (مفرغ)",
+       "g_f737": "قلب مفرغ",
+       "g_f738": "قلب",
+       "g_f73d": "أنثى",
+       "g_f741": "نقطة",
+       "g_f07fa": "شاحنة",
+       "g_f07b": "بلاغ (مفرغ)",
+       "g_f768": "بلاغ",
+       "g_f76c": "فلاش مقفل",
+       "g_f76d": "فلاش مفعّل",
+       "g_f77f": "مجلد مشترك",
+       "g_f0b0": "محادثات (مفرغ)",
+       "g_f7b3": "درع مرفوض",
+       "g_f7b6": "موقع دقيق",
+       "g_f7c5": "إضافة مجموعة",
+       "g_f7c8": "مجموعة",
+       "g_f7db": "سماعة",
+       "g_f7ef": "السجل",
+       "g_f7f1": "استراحة",
+       "g_f7fc": "ساعة رملية نهاية",
+       "g_f800": "ساعة رملية بداية",
+       "g_f801": "منزل",
+       "g_f804": "تسجيل مقبول",
+       "g_f120": "صورة عامة (مفرغ)",
+       "g_f126": "صندوق الوارد (مفرغ)",
+       "g_f813": "صندوق الوارد",
+       "g_f815": "معلومات",
+       "g_f816": "معلومات ممتلئة",
+       "g_f134": "طرد (مفرغ)",
+       "g_f823": "مخزون",
+       "g_f826": "مشاركة للخارج",
+       "g_f0343": "مفتاح",
+       "g_f0349": "رفع للأعلى",
+       "g_f83f": "لغة",
+       "g_f852": "وضع نهاري",
+       "g_f85a": "رابط",
+       "g_f85d": "قائمة",
+       "g_f875": "عرض سعر",
+       "g_f18e": "شاحنة نقل (مفرغ)",
+       "g_f881": "مدينة",
+       "g_f883": "الموقع مقفل",
+       "g_f193": "موقع (مفرغ)",
+       "g_f884": "موقع",
+       "g_f885": "جاري تحديد الموقع",
+       "g_e3af": "قفل مؤقت",
+       "g_f887": "قفل مفتوح",
+       "g_f888": "قفل مفرغ",
+       "g_f889": "قفل",
+       "g_f88a": "تسجيل الدخول",
+       "g_f89d": "ذكر",
+       "g_f89f": "بحث في السجل",
+       "g_f1ae": "خريطة (مفرغ)",
+       "g_f8a0": "خريطة",
+       "g_f8a7": "رسالة مقروءة",
+       "g_f8a8": "رسالة غير مقروءة",
+       "g_f8b0": "طب",
+       "g_f8b4": "كتاب",
+       "g_f8bd": "ميكروفون",
+       "g_f8bf": "ميدالية",
+       "g_f1d6": "تعليق (مفرغ)",
+       "g_f8c8": "تعليق",
+       "g_f8d9": "المزيد أفقي",
+       "g_f8dc": "المزيد عمودي",
+       "g_f8f6": "توجيه",
+       "g_f8f8": "اتجاه قريب",
+       "g_f0000": "جديد",
+       "g_f0704": "سيارة سليمة (مفرغ)",
+       "g_f0020": "إضافة ملف",
+       "g_f0023": "ملاحظات",
+       "g_f0026": "جرس يرن",
+       "g_f236": "جرس مقفل (مفرغ)",
+       "g_f0028": "جرس مقفل",
+       "g_f0041": "ألوان",
+       "g_f0052": "إيقاف مؤقت",
+       "g_f266": "نقود (مفرغ)",
+       "g_f0058": "نقود",
+       "g_f005c": "أشخاص",
+       "g_f005d": "أشخاص مفرغ",
+       "g_f035e": "نسبة",
+       "g_f0067": "إضافة شخص",
+       "g_f0068": "إضافة متابع",
+       "g_f006a": "إضافة صديق",
+       "g_f006b": "شخص غير متاح",
+       "g_f006d": "موقع شخص",
+       "g_f0072": "بحث عن شخص",
+       "g_f0083": "هاتف",
+       "g_f29b": "كاميرا (مفرغ)",
+       "g_f29d": "ألبوم الصور (مفرغ)",
+       "g_f008f": "ألبوم الصور",
+       "g_f0090": "صورة",
+       "g_f0096": "ملف PDF",
+       "g_f009c": "رمز رقمي",
+       "g_f2ac": "دبوس موقع (مفرغ)",
+       "g_f009e": "دبوس موقع",
+       "g_f00a0": "تشغيل",
+       "g_f00a1": "تشغيل داخل دائرة",
+       "g_f00b2": "لا يوجد بث",
+       "g_f00b4": "إضافة منشور",
+       "g_f00c6": "العالم",
+       "g_f00c7": "نشر",
+       "g_f00c9": "تثبيت",
+       "g_f00ca": "رمز QR",
+       "g_f00cc": "مسح رمز QR",
+       "g_f00d7": "اختيار محدد",
+       "g_f00d8": "اختيار غير محدد",
+       "g_f2ef": "فاتورة طويلة (مفرغ)",
+       "g_f00e1": "فاتورة طويلة",
+       "g_f00e2": "فاتورة",
+       "g_f00e9": "تحديث",
+       "g_e518": "إزالة",
+       "g_f00eb": "إزالة 2",
+       "g_f00f7": "تكرار",
+       "g_f00fe": "رد",
+       "g_f0102": "إبلاغ",
+       "g_f0106": "إعادة ضبط",
+       "g_f0108": "مطعم",
+       "g_f0377": "مسار",
+       "g_f0378": "قمر صناعي",
+       "g_f0126": "حفظ",
+       "g_f012b": "ساعة",
+       "g_f012c": "إرسال مجدول",
+       "g_f012e": "تعليم",
+       "g_f012f": "تجربة",
+       "g_f013c": "لا نتائج",
+       "g_f013d": "بحث",
+       "g_f013e": "حماية",
+       "g_f353": "بطاقة سعر (مفرغ)",
+       "g_f0145": "بطاقة سعر",
+       "g_f0147": "إرسال",
+       "g_f0164": "الإعدادات",
+       "g_f378": "مشاركة (مفرغ)",
+       "g_f379": "درع (مفرغ)",
+       "g_f37d": "حقيبة تسوق (مفرغ)",
+       "g_f037e": "إتمام الشراء",
+       "g_f0198": "فيديو ذكي",
+       "g_f019f": "رسالة نصية",
+       "g_f01cf": "نجمة بإطار",
+       "g_f01d1": "نجمة مفرغة",
+       "g_f01d4": "نجمة",
+       "g_f3e8": "ملصق (مفرغ)",
+       "g_f01df": "معرض تجاري",
+       "g_f3ef": "متجر (مفرغ)",
+       "g_f01e3": "مسافة",
+       "g_f01e9": "رد فرعي",
+       "g_f01fc": "تبديل",
+       "g_f0206": "مشكلة مزامنة",
+       "g_f020c": "تحديث النظام",
+       "g_f0216": "وسم",
+       "g_f021a": "مهمة مكتملة",
+       "g_f021e": "حجم النص",
+       "g_f437": "هوية مخفية (مفرغ)",
+       "g_f0229": "هوية مخفية",
+       "g_f43e": "إعجاب (مفرغ)",
+       "g_f0230": "إعجاب",
+       "g_f0236": "خط زمني",
+       "g_f44a": "مؤقت (مفرغ)",
+       "g_f0242": "عملات معدنية",
+       "g_f0250": "ترجمة",
+       "g_f0251": "بحث في الخريطة",
+       "g_f0254": "ارتفاع",
+       "g_f0255": "نقطة الانطلاق",
+       "g_f0258": "ضبط",
+       "g_f026a": "رفع ملف",
+       "g_f026b": "رفع",
+       "g_f026e": "موثّق",
+       "g_f026f": "درع موثّق",
+       "g_f0276": "مكالمة فيديو",
+       "g_f488": "مكتبة الفيديو (مفرغ)",
+       "g_f027a": "مكتبة الفيديو",
+       "g_f48c": "كاميرا فيديو (مفرغ)",
+       "g_f027e": "كاميرا فيديو",
+       "g_f4a0": "عين مقفلة (مفرغ)",
+       "g_f4a1": "عين ظاهرة (مفرغ)",
+       "g_f0293": "عين ظاهرة",
+       "g_f02a0": "تحذير",
+       "g_f02a1": "تحذير ممتلئ",
+       "g_f03b5": "تلويح",
+       "g_f02bd": "لا يوجد إنترنت",
+       "g_f02c2": "بث مباشر",
+       "g_f0833": "خبرات العمل",
+       "g_f02c5": "لا وظائف",
+       "g_f03c0": "وسام"
+      },
+      "images": {
+       "g_f51f": "/app-icons/glyphs/f51f.webp",
+       "g_f520": "/app-icons/glyphs/f520.webp",
+       "g_f526": "/app-icons/glyphs/f526.webp",
+       "g_ee3c": "/app-icons/glyphs/ee3c.webp",
+       "g_f02d1": "/app-icons/glyphs/f02d1.webp",
+       "g_e050": "/app-icons/glyphs/e050.webp",
+       "g_f52c": "/app-icons/glyphs/f52c.webp",
+       "g_f537": "/app-icons/glyphs/f537.webp",
+       "g_f540": "/app-icons/glyphs/f540.webp",
+       "g_f54f": "/app-icons/glyphs/f54f.webp",
+       "g_f55f": "/app-icons/glyphs/f55f.webp",
+       "g_f572": "/app-icons/glyphs/f572.webp",
+       "g_f577": "/app-icons/glyphs/f577.webp",
+       "g_f57e": "/app-icons/glyphs/f57e.webp",
+       "g_ee93": "/app-icons/glyphs/ee93.webp",
+       "g_f58e": "/app-icons/glyphs/f58e.webp",
+       "g_f59a": "/app-icons/glyphs/f59a.webp",
+       "g_f59e": "/app-icons/glyphs/f59e.webp",
+       "g_f5a5": "/app-icons/glyphs/f5a5.webp",
+       "g_f5be": "/app-icons/glyphs/f5be.webp",
+       "g_f5ca": "/app-icons/glyphs/f5ca.webp",
+       "g_f5e8": "/app-icons/glyphs/f5e8.webp",
+       "g_eeff": "/app-icons/glyphs/eeff.webp",
+       "g_ef05": "/app-icons/glyphs/ef05.webp",
+       "g_f5f8": "/app-icons/glyphs/f5f8.webp",
+       "g_f5fd": "/app-icons/glyphs/f5fd.webp",
+       "g_f60b": "/app-icons/glyphs/f60b.webp",
+       "g_f614": "/app-icons/glyphs/f614.webp",
+       "g_f616": "/app-icons/glyphs/f616.webp",
+       "g_f619": "/app-icons/glyphs/f619.webp",
+       "g_f624": "/app-icons/glyphs/f624.webp",
+       "g_f625": "/app-icons/glyphs/f625.webp",
+       "g_f633": "/app-icons/glyphs/f633.webp",
+       "g_f634": "/app-icons/glyphs/f634.webp",
+       "g_f635": "/app-icons/glyphs/f635.webp",
+       "g_f636": "/app-icons/glyphs/f636.webp",
+       "g_f63a": "/app-icons/glyphs/f63a.webp",
+       "g_f63b": "/app-icons/glyphs/f63b.webp",
+       "g_f644": "/app-icons/glyphs/f644.webp",
+       "g_f647": "/app-icons/glyphs/f647.webp",
+       "g_f64e": "/app-icons/glyphs/f64e.webp",
+       "g_ef75": "/app-icons/glyphs/ef75.webp",
+       "g_f67c": "/app-icons/glyphs/f67c.webp",
+       "g_f68c": "/app-icons/glyphs/f68c.webp",
+       "g_f695": "/app-icons/glyphs/f695.webp",
+       "g_f696": "/app-icons/glyphs/f696.webp",
+       "g_f697": "/app-icons/glyphs/f697.webp",
+       "g_f0306": "/app-icons/glyphs/f0306.webp",
+       "g_f6df": "/app-icons/glyphs/f6df.webp",
+       "g_f6e3": "/app-icons/glyphs/f6e3.webp",
+       "g_f030f": "/app-icons/glyphs/f030f.webp",
+       "g_f6fb": "/app-icons/glyphs/f6fb.webp",
+       "g_f707": "/app-icons/glyphs/f707.webp",
+       "g_f70f": "/app-icons/glyphs/f70f.webp",
+       "g_f712": "/app-icons/glyphs/f712.webp",
+       "g_f713": "/app-icons/glyphs/f713.webp",
+       "g_f720": "/app-icons/glyphs/f720.webp",
+       "g_f045": "/app-icons/glyphs/f045.webp",
+       "g_f737": "/app-icons/glyphs/f737.webp",
+       "g_f738": "/app-icons/glyphs/f738.webp",
+       "g_f73d": "/app-icons/glyphs/f73d.webp",
+       "g_f741": "/app-icons/glyphs/f741.webp",
+       "g_f07fa": "/app-icons/glyphs/f07fa.webp",
+       "g_f07b": "/app-icons/glyphs/f07b.webp",
+       "g_f768": "/app-icons/glyphs/f768.webp",
+       "g_f76c": "/app-icons/glyphs/f76c.webp",
+       "g_f76d": "/app-icons/glyphs/f76d.webp",
+       "g_f77f": "/app-icons/glyphs/f77f.webp",
+       "g_f0b0": "/app-icons/glyphs/f0b0.webp",
+       "g_f7b3": "/app-icons/glyphs/f7b3.webp",
+       "g_f7b6": "/app-icons/glyphs/f7b6.webp",
+       "g_f7c5": "/app-icons/glyphs/f7c5.webp",
+       "g_f7c8": "/app-icons/glyphs/f7c8.webp",
+       "g_f7db": "/app-icons/glyphs/f7db.webp",
+       "g_f7ef": "/app-icons/glyphs/f7ef.webp",
+       "g_f7f1": "/app-icons/glyphs/f7f1.webp",
+       "g_f7fc": "/app-icons/glyphs/f7fc.webp",
+       "g_f800": "/app-icons/glyphs/f800.webp",
+       "g_f801": "/app-icons/glyphs/f801.webp",
+       "g_f804": "/app-icons/glyphs/f804.webp",
+       "g_f120": "/app-icons/glyphs/f120.webp",
+       "g_f126": "/app-icons/glyphs/f126.webp",
+       "g_f813": "/app-icons/glyphs/f813.webp",
+       "g_f815": "/app-icons/glyphs/f815.webp",
+       "g_f816": "/app-icons/glyphs/f816.webp",
+       "g_f134": "/app-icons/glyphs/f134.webp",
+       "g_f823": "/app-icons/glyphs/f823.webp",
+       "g_f826": "/app-icons/glyphs/f826.webp",
+       "g_f0343": "/app-icons/glyphs/f0343.webp",
+       "g_f0349": "/app-icons/glyphs/f0349.webp",
+       "g_f83f": "/app-icons/glyphs/f83f.webp",
+       "g_f852": "/app-icons/glyphs/f852.webp",
+       "g_f85a": "/app-icons/glyphs/f85a.webp",
+       "g_f85d": "/app-icons/glyphs/f85d.webp",
+       "g_f875": "/app-icons/glyphs/f875.webp",
+       "g_f18e": "/app-icons/glyphs/f18e.webp",
+       "g_f881": "/app-icons/glyphs/f881.webp",
+       "g_f883": "/app-icons/glyphs/f883.webp",
+       "g_f193": "/app-icons/glyphs/f193.webp",
+       "g_f884": "/app-icons/glyphs/f884.webp",
+       "g_f885": "/app-icons/glyphs/f885.webp",
+       "g_e3af": "/app-icons/glyphs/e3af.webp",
+       "g_f887": "/app-icons/glyphs/f887.webp",
+       "g_f888": "/app-icons/glyphs/f888.webp",
+       "g_f889": "/app-icons/glyphs/f889.webp",
+       "g_f88a": "/app-icons/glyphs/f88a.webp",
+       "g_f89d": "/app-icons/glyphs/f89d.webp",
+       "g_f89f": "/app-icons/glyphs/f89f.webp",
+       "g_f1ae": "/app-icons/glyphs/f1ae.webp",
+       "g_f8a0": "/app-icons/glyphs/f8a0.webp",
+       "g_f8a7": "/app-icons/glyphs/f8a7.webp",
+       "g_f8a8": "/app-icons/glyphs/f8a8.webp",
+       "g_f8b0": "/app-icons/glyphs/f8b0.webp",
+       "g_f8b4": "/app-icons/glyphs/f8b4.webp",
+       "g_f8bd": "/app-icons/glyphs/f8bd.webp",
+       "g_f8bf": "/app-icons/glyphs/f8bf.webp",
+       "g_f1d6": "/app-icons/glyphs/f1d6.webp",
+       "g_f8c8": "/app-icons/glyphs/f8c8.webp",
+       "g_f8d9": "/app-icons/glyphs/f8d9.webp",
+       "g_f8dc": "/app-icons/glyphs/f8dc.webp",
+       "g_f8f6": "/app-icons/glyphs/f8f6.webp",
+       "g_f8f8": "/app-icons/glyphs/f8f8.webp",
+       "g_f0000": "/app-icons/glyphs/f0000.webp",
+       "g_f0704": "/app-icons/glyphs/f0704.webp",
+       "g_f0020": "/app-icons/glyphs/f0020.webp",
+       "g_f0023": "/app-icons/glyphs/f0023.webp",
+       "g_f0026": "/app-icons/glyphs/f0026.webp",
+       "g_f236": "/app-icons/glyphs/f236.webp",
+       "g_f0028": "/app-icons/glyphs/f0028.webp",
+       "g_f0041": "/app-icons/glyphs/f0041.webp",
+       "g_f0052": "/app-icons/glyphs/f0052.webp",
+       "g_f266": "/app-icons/glyphs/f266.webp",
+       "g_f0058": "/app-icons/glyphs/f0058.webp",
+       "g_f005c": "/app-icons/glyphs/f005c.webp",
+       "g_f005d": "/app-icons/glyphs/f005d.webp",
+       "g_f035e": "/app-icons/glyphs/f035e.webp",
+       "g_f0067": "/app-icons/glyphs/f0067.webp",
+       "g_f0068": "/app-icons/glyphs/f0068.webp",
+       "g_f006a": "/app-icons/glyphs/f006a.webp",
+       "g_f006b": "/app-icons/glyphs/f006b.webp",
+       "g_f006d": "/app-icons/glyphs/f006d.webp",
+       "g_f0072": "/app-icons/glyphs/f0072.webp",
+       "g_f0083": "/app-icons/glyphs/f0083.webp",
+       "g_f29b": "/app-icons/glyphs/f29b.webp",
+       "g_f29d": "/app-icons/glyphs/f29d.webp",
+       "g_f008f": "/app-icons/glyphs/f008f.webp",
+       "g_f0090": "/app-icons/glyphs/f0090.webp",
+       "g_f0096": "/app-icons/glyphs/f0096.webp",
+       "g_f009c": "/app-icons/glyphs/f009c.webp",
+       "g_f2ac": "/app-icons/glyphs/f2ac.webp",
+       "g_f009e": "/app-icons/glyphs/f009e.webp",
+       "g_f00a0": "/app-icons/glyphs/f00a0.webp",
+       "g_f00a1": "/app-icons/glyphs/f00a1.webp",
+       "g_f00b2": "/app-icons/glyphs/f00b2.webp",
+       "g_f00b4": "/app-icons/glyphs/f00b4.webp",
+       "g_f00c6": "/app-icons/glyphs/f00c6.webp",
+       "g_f00c7": "/app-icons/glyphs/f00c7.webp",
+       "g_f00c9": "/app-icons/glyphs/f00c9.webp",
+       "g_f00ca": "/app-icons/glyphs/f00ca.webp",
+       "g_f00cc": "/app-icons/glyphs/f00cc.webp",
+       "g_f00d7": "/app-icons/glyphs/f00d7.webp",
+       "g_f00d8": "/app-icons/glyphs/f00d8.webp",
+       "g_f2ef": "/app-icons/glyphs/f2ef.webp",
+       "g_f00e1": "/app-icons/glyphs/f00e1.webp",
+       "g_f00e2": "/app-icons/glyphs/f00e2.webp",
+       "g_f00e9": "/app-icons/glyphs/f00e9.webp",
+       "g_e518": "/app-icons/glyphs/e518.webp",
+       "g_f00eb": "/app-icons/glyphs/f00eb.webp",
+       "g_f00f7": "/app-icons/glyphs/f00f7.webp",
+       "g_f00fe": "/app-icons/glyphs/f00fe.webp",
+       "g_f0102": "/app-icons/glyphs/f0102.webp",
+       "g_f0106": "/app-icons/glyphs/f0106.webp",
+       "g_f0108": "/app-icons/glyphs/f0108.webp",
+       "g_f0377": "/app-icons/glyphs/f0377.webp",
+       "g_f0378": "/app-icons/glyphs/f0378.webp",
+       "g_f0126": "/app-icons/glyphs/f0126.webp",
+       "g_f012b": "/app-icons/glyphs/f012b.webp",
+       "g_f012c": "/app-icons/glyphs/f012c.webp",
+       "g_f012e": "/app-icons/glyphs/f012e.webp",
+       "g_f012f": "/app-icons/glyphs/f012f.webp",
+       "g_f013c": "/app-icons/glyphs/f013c.webp",
+       "g_f013d": "/app-icons/glyphs/f013d.webp",
+       "g_f013e": "/app-icons/glyphs/f013e.webp",
+       "g_f353": "/app-icons/glyphs/f353.webp",
+       "g_f0145": "/app-icons/glyphs/f0145.webp",
+       "g_f0147": "/app-icons/glyphs/f0147.webp",
+       "g_f0164": "/app-icons/glyphs/f0164.webp",
+       "g_f378": "/app-icons/glyphs/f378.webp",
+       "g_f379": "/app-icons/glyphs/f379.webp",
+       "g_f37d": "/app-icons/glyphs/f37d.webp",
+       "g_f037e": "/app-icons/glyphs/f037e.webp",
+       "g_f0198": "/app-icons/glyphs/f0198.webp",
+       "g_f019f": "/app-icons/glyphs/f019f.webp",
+       "g_f01cf": "/app-icons/glyphs/f01cf.webp",
+       "g_f01d1": "/app-icons/glyphs/f01d1.webp",
+       "g_f01d4": "/app-icons/glyphs/f01d4.webp",
+       "g_f3e8": "/app-icons/glyphs/f3e8.webp",
+       "g_f01df": "/app-icons/glyphs/f01df.webp",
+       "g_f3ef": "/app-icons/glyphs/f3ef.webp",
+       "g_f01e3": "/app-icons/glyphs/f01e3.webp",
+       "g_f01e9": "/app-icons/glyphs/f01e9.webp",
+       "g_f01fc": "/app-icons/glyphs/f01fc.webp",
+       "g_f0206": "/app-icons/glyphs/f0206.webp",
+       "g_f020c": "/app-icons/glyphs/f020c.webp",
+       "g_f0216": "/app-icons/glyphs/f0216.webp",
+       "g_f021a": "/app-icons/glyphs/f021a.webp",
+       "g_f021e": "/app-icons/glyphs/f021e.webp",
+       "g_f437": "/app-icons/glyphs/f437.webp",
+       "g_f0229": "/app-icons/glyphs/f0229.webp",
+       "g_f43e": "/app-icons/glyphs/f43e.webp",
+       "g_f0230": "/app-icons/glyphs/f0230.webp",
+       "g_f0236": "/app-icons/glyphs/f0236.webp",
+       "g_f44a": "/app-icons/glyphs/f44a.webp",
+       "g_f0242": "/app-icons/glyphs/f0242.webp",
+       "g_f0250": "/app-icons/glyphs/f0250.webp",
+       "g_f0251": "/app-icons/glyphs/f0251.webp",
+       "g_f0254": "/app-icons/glyphs/f0254.webp",
+       "g_f0255": "/app-icons/glyphs/f0255.webp",
+       "g_f0258": "/app-icons/glyphs/f0258.webp",
+       "g_f026a": "/app-icons/glyphs/f026a.webp",
+       "g_f026b": "/app-icons/glyphs/f026b.webp",
+       "g_f026e": "/app-icons/glyphs/f026e.webp",
+       "g_f026f": "/app-icons/glyphs/f026f.webp",
+       "g_f0276": "/app-icons/glyphs/f0276.webp",
+       "g_f488": "/app-icons/glyphs/f488.webp",
+       "g_f027a": "/app-icons/glyphs/f027a.webp",
+       "g_f48c": "/app-icons/glyphs/f48c.webp",
+       "g_f027e": "/app-icons/glyphs/f027e.webp",
+       "g_f4a0": "/app-icons/glyphs/f4a0.webp",
+       "g_f4a1": "/app-icons/glyphs/f4a1.webp",
+       "g_f0293": "/app-icons/glyphs/f0293.webp",
+       "g_f02a0": "/app-icons/glyphs/f02a0.webp",
+       "g_f02a1": "/app-icons/glyphs/f02a1.webp",
+       "g_f03b5": "/app-icons/glyphs/f03b5.webp",
+       "g_f02bd": "/app-icons/glyphs/f02bd.webp",
+       "g_f02c2": "/app-icons/glyphs/f02c2.webp",
+       "g_f0833": "/app-icons/glyphs/f0833.webp",
+       "g_f02c5": "/app-icons/glyphs/f02c5.webp",
+       "g_f03c0": "/app-icons/glyphs/f03c0.webp"
+      },
+      "imagesColor": {
+       "g_f51f": "/app-icons/glyphs/f51f.webp",
+       "g_f520": "/app-icons/glyphs/f520.webp",
+       "g_f526": "/app-icons/glyphs/f526.webp",
+       "g_ee3c": "/app-icons/glyphs/ee3c.webp",
+       "g_f02d1": "/app-icons/glyphs/f02d1.webp",
+       "g_e050": "/app-icons/glyphs/e050.webp",
+       "g_f52c": "/app-icons/glyphs/f52c.webp",
+       "g_f537": "/app-icons/glyphs/f537.webp",
+       "g_f540": "/app-icons/glyphs/f540.webp",
+       "g_f54f": "/app-icons/glyphs/f54f.webp",
+       "g_f55f": "/app-icons/glyphs/f55f.webp",
+       "g_f572": "/app-icons/glyphs/f572.webp",
+       "g_f577": "/app-icons/glyphs/f577.webp",
+       "g_f57e": "/app-icons/glyphs/f57e.webp",
+       "g_ee93": "/app-icons/glyphs/ee93.webp",
+       "g_f58e": "/app-icons/glyphs/f58e.webp",
+       "g_f59a": "/app-icons/glyphs/f59a.webp",
+       "g_f59e": "/app-icons/glyphs/f59e.webp",
+       "g_f5a5": "/app-icons/glyphs/f5a5.webp",
+       "g_f5be": "/app-icons/glyphs/f5be.webp",
+       "g_f5ca": "/app-icons/glyphs/f5ca.webp",
+       "g_f5e8": "/app-icons/glyphs/f5e8.webp",
+       "g_eeff": "/app-icons/glyphs/eeff.webp",
+       "g_ef05": "/app-icons/glyphs/ef05.webp",
+       "g_f5f8": "/app-icons/glyphs/f5f8.webp",
+       "g_f5fd": "/app-icons/glyphs/f5fd.webp",
+       "g_f60b": "/app-icons/glyphs/f60b.webp",
+       "g_f614": "/app-icons/glyphs/f614.webp",
+       "g_f616": "/app-icons/glyphs/f616.webp",
+       "g_f619": "/app-icons/glyphs/f619.webp",
+       "g_f624": "/app-icons/glyphs/f624.webp",
+       "g_f625": "/app-icons/glyphs/f625.webp",
+       "g_f633": "/app-icons/glyphs/f633.webp",
+       "g_f634": "/app-icons/glyphs/f634.webp",
+       "g_f635": "/app-icons/glyphs/f635.webp",
+       "g_f636": "/app-icons/glyphs/f636.webp",
+       "g_f63a": "/app-icons/glyphs/f63a.webp",
+       "g_f63b": "/app-icons/glyphs/f63b.webp",
+       "g_f644": "/app-icons/glyphs/f644.webp",
+       "g_f647": "/app-icons/glyphs/f647.webp",
+       "g_f64e": "/app-icons/glyphs/f64e.webp",
+       "g_ef75": "/app-icons/glyphs/ef75.webp",
+       "g_f67c": "/app-icons/glyphs/f67c.webp",
+       "g_f68c": "/app-icons/glyphs/f68c.webp",
+       "g_f695": "/app-icons/glyphs/f695.webp",
+       "g_f696": "/app-icons/glyphs/f696.webp",
+       "g_f697": "/app-icons/glyphs/f697.webp",
+       "g_f0306": "/app-icons/glyphs/f0306.webp",
+       "g_f6df": "/app-icons/glyphs/f6df.webp",
+       "g_f6e3": "/app-icons/glyphs/f6e3.webp",
+       "g_f030f": "/app-icons/glyphs/f030f.webp",
+       "g_f6fb": "/app-icons/glyphs/f6fb.webp",
+       "g_f707": "/app-icons/glyphs/f707.webp",
+       "g_f70f": "/app-icons/glyphs/f70f.webp",
+       "g_f712": "/app-icons/glyphs/f712.webp",
+       "g_f713": "/app-icons/glyphs/f713.webp",
+       "g_f720": "/app-icons/glyphs/f720.webp",
+       "g_f045": "/app-icons/glyphs/f045.webp",
+       "g_f737": "/app-icons/glyphs/f737.webp",
+       "g_f738": "/app-icons/glyphs/f738.webp",
+       "g_f73d": "/app-icons/glyphs/f73d.webp",
+       "g_f741": "/app-icons/glyphs/f741.webp",
+       "g_f07fa": "/app-icons/glyphs/f07fa.webp",
+       "g_f07b": "/app-icons/glyphs/f07b.webp",
+       "g_f768": "/app-icons/glyphs/f768.webp",
+       "g_f76c": "/app-icons/glyphs/f76c.webp",
+       "g_f76d": "/app-icons/glyphs/f76d.webp",
+       "g_f77f": "/app-icons/glyphs/f77f.webp",
+       "g_f0b0": "/app-icons/glyphs/f0b0.webp",
+       "g_f7b3": "/app-icons/glyphs/f7b3.webp",
+       "g_f7b6": "/app-icons/glyphs/f7b6.webp",
+       "g_f7c5": "/app-icons/glyphs/f7c5.webp",
+       "g_f7c8": "/app-icons/glyphs/f7c8.webp",
+       "g_f7db": "/app-icons/glyphs/f7db.webp",
+       "g_f7ef": "/app-icons/glyphs/f7ef.webp",
+       "g_f7f1": "/app-icons/glyphs/f7f1.webp",
+       "g_f7fc": "/app-icons/glyphs/f7fc.webp",
+       "g_f800": "/app-icons/glyphs/f800.webp",
+       "g_f801": "/app-icons/glyphs/f801.webp",
+       "g_f804": "/app-icons/glyphs/f804.webp",
+       "g_f120": "/app-icons/glyphs/f120.webp",
+       "g_f126": "/app-icons/glyphs/f126.webp",
+       "g_f813": "/app-icons/glyphs/f813.webp",
+       "g_f815": "/app-icons/glyphs/f815.webp",
+       "g_f816": "/app-icons/glyphs/f816.webp",
+       "g_f134": "/app-icons/glyphs/f134.webp",
+       "g_f823": "/app-icons/glyphs/f823.webp",
+       "g_f826": "/app-icons/glyphs/f826.webp",
+       "g_f0343": "/app-icons/glyphs/f0343.webp",
+       "g_f0349": "/app-icons/glyphs/f0349.webp",
+       "g_f83f": "/app-icons/glyphs/f83f.webp",
+       "g_f852": "/app-icons/glyphs/f852.webp",
+       "g_f85a": "/app-icons/glyphs/f85a.webp",
+       "g_f85d": "/app-icons/glyphs/f85d.webp",
+       "g_f875": "/app-icons/glyphs/f875.webp",
+       "g_f18e": "/app-icons/glyphs/f18e.webp",
+       "g_f881": "/app-icons/glyphs/f881.webp",
+       "g_f883": "/app-icons/glyphs/f883.webp",
+       "g_f193": "/app-icons/glyphs/f193.webp",
+       "g_f884": "/app-icons/glyphs/f884.webp",
+       "g_f885": "/app-icons/glyphs/f885.webp",
+       "g_e3af": "/app-icons/glyphs/e3af.webp",
+       "g_f887": "/app-icons/glyphs/f887.webp",
+       "g_f888": "/app-icons/glyphs/f888.webp",
+       "g_f889": "/app-icons/glyphs/f889.webp",
+       "g_f88a": "/app-icons/glyphs/f88a.webp",
+       "g_f89d": "/app-icons/glyphs/f89d.webp",
+       "g_f89f": "/app-icons/glyphs/f89f.webp",
+       "g_f1ae": "/app-icons/glyphs/f1ae.webp",
+       "g_f8a0": "/app-icons/glyphs/f8a0.webp",
+       "g_f8a7": "/app-icons/glyphs/f8a7.webp",
+       "g_f8a8": "/app-icons/glyphs/f8a8.webp",
+       "g_f8b0": "/app-icons/glyphs/f8b0.webp",
+       "g_f8b4": "/app-icons/glyphs/f8b4.webp",
+       "g_f8bd": "/app-icons/glyphs/f8bd.webp",
+       "g_f8bf": "/app-icons/glyphs/f8bf.webp",
+       "g_f1d6": "/app-icons/glyphs/f1d6.webp",
+       "g_f8c8": "/app-icons/glyphs/f8c8.webp",
+       "g_f8d9": "/app-icons/glyphs/f8d9.webp",
+       "g_f8dc": "/app-icons/glyphs/f8dc.webp",
+       "g_f8f6": "/app-icons/glyphs/f8f6.webp",
+       "g_f8f8": "/app-icons/glyphs/f8f8.webp",
+       "g_f0000": "/app-icons/glyphs/f0000.webp",
+       "g_f0704": "/app-icons/glyphs/f0704.webp",
+       "g_f0020": "/app-icons/glyphs/f0020.webp",
+       "g_f0023": "/app-icons/glyphs/f0023.webp",
+       "g_f0026": "/app-icons/glyphs/f0026.webp",
+       "g_f236": "/app-icons/glyphs/f236.webp",
+       "g_f0028": "/app-icons/glyphs/f0028.webp",
+       "g_f0041": "/app-icons/glyphs/f0041.webp",
+       "g_f0052": "/app-icons/glyphs/f0052.webp",
+       "g_f266": "/app-icons/glyphs/f266.webp",
+       "g_f0058": "/app-icons/glyphs/f0058.webp",
+       "g_f005c": "/app-icons/glyphs/f005c.webp",
+       "g_f005d": "/app-icons/glyphs/f005d.webp",
+       "g_f035e": "/app-icons/glyphs/f035e.webp",
+       "g_f0067": "/app-icons/glyphs/f0067.webp",
+       "g_f0068": "/app-icons/glyphs/f0068.webp",
+       "g_f006a": "/app-icons/glyphs/f006a.webp",
+       "g_f006b": "/app-icons/glyphs/f006b.webp",
+       "g_f006d": "/app-icons/glyphs/f006d.webp",
+       "g_f0072": "/app-icons/glyphs/f0072.webp",
+       "g_f0083": "/app-icons/glyphs/f0083.webp",
+       "g_f29b": "/app-icons/glyphs/f29b.webp",
+       "g_f29d": "/app-icons/glyphs/f29d.webp",
+       "g_f008f": "/app-icons/glyphs/f008f.webp",
+       "g_f0090": "/app-icons/glyphs/f0090.webp",
+       "g_f0096": "/app-icons/glyphs/f0096.webp",
+       "g_f009c": "/app-icons/glyphs/f009c.webp",
+       "g_f2ac": "/app-icons/glyphs/f2ac.webp",
+       "g_f009e": "/app-icons/glyphs/f009e.webp",
+       "g_f00a0": "/app-icons/glyphs/f00a0.webp",
+       "g_f00a1": "/app-icons/glyphs/f00a1.webp",
+       "g_f00b2": "/app-icons/glyphs/f00b2.webp",
+       "g_f00b4": "/app-icons/glyphs/f00b4.webp",
+       "g_f00c6": "/app-icons/glyphs/f00c6.webp",
+       "g_f00c7": "/app-icons/glyphs/f00c7.webp",
+       "g_f00c9": "/app-icons/glyphs/f00c9.webp",
+       "g_f00ca": "/app-icons/glyphs/f00ca.webp",
+       "g_f00cc": "/app-icons/glyphs/f00cc.webp",
+       "g_f00d7": "/app-icons/glyphs/f00d7.webp",
+       "g_f00d8": "/app-icons/glyphs/f00d8.webp",
+       "g_f2ef": "/app-icons/glyphs/f2ef.webp",
+       "g_f00e1": "/app-icons/glyphs/f00e1.webp",
+       "g_f00e2": "/app-icons/glyphs/f00e2.webp",
+       "g_f00e9": "/app-icons/glyphs/f00e9.webp",
+       "g_e518": "/app-icons/glyphs/e518.webp",
+       "g_f00eb": "/app-icons/glyphs/f00eb.webp",
+       "g_f00f7": "/app-icons/glyphs/f00f7.webp",
+       "g_f00fe": "/app-icons/glyphs/f00fe.webp",
+       "g_f0102": "/app-icons/glyphs/f0102.webp",
+       "g_f0106": "/app-icons/glyphs/f0106.webp",
+       "g_f0108": "/app-icons/glyphs/f0108.webp",
+       "g_f0377": "/app-icons/glyphs/f0377.webp",
+       "g_f0378": "/app-icons/glyphs/f0378.webp",
+       "g_f0126": "/app-icons/glyphs/f0126.webp",
+       "g_f012b": "/app-icons/glyphs/f012b.webp",
+       "g_f012c": "/app-icons/glyphs/f012c.webp",
+       "g_f012e": "/app-icons/glyphs/f012e.webp",
+       "g_f012f": "/app-icons/glyphs/f012f.webp",
+       "g_f013c": "/app-icons/glyphs/f013c.webp",
+       "g_f013d": "/app-icons/glyphs/f013d.webp",
+       "g_f013e": "/app-icons/glyphs/f013e.webp",
+       "g_f353": "/app-icons/glyphs/f353.webp",
+       "g_f0145": "/app-icons/glyphs/f0145.webp",
+       "g_f0147": "/app-icons/glyphs/f0147.webp",
+       "g_f0164": "/app-icons/glyphs/f0164.webp",
+       "g_f378": "/app-icons/glyphs/f378.webp",
+       "g_f379": "/app-icons/glyphs/f379.webp",
+       "g_f37d": "/app-icons/glyphs/f37d.webp",
+       "g_f037e": "/app-icons/glyphs/f037e.webp",
+       "g_f0198": "/app-icons/glyphs/f0198.webp",
+       "g_f019f": "/app-icons/glyphs/f019f.webp",
+       "g_f01cf": "/app-icons/glyphs/f01cf.webp",
+       "g_f01d1": "/app-icons/glyphs/f01d1.webp",
+       "g_f01d4": "/app-icons/glyphs/f01d4.webp",
+       "g_f3e8": "/app-icons/glyphs/f3e8.webp",
+       "g_f01df": "/app-icons/glyphs/f01df.webp",
+       "g_f3ef": "/app-icons/glyphs/f3ef.webp",
+       "g_f01e3": "/app-icons/glyphs/f01e3.webp",
+       "g_f01e9": "/app-icons/glyphs/f01e9.webp",
+       "g_f01fc": "/app-icons/glyphs/f01fc.webp",
+       "g_f0206": "/app-icons/glyphs/f0206.webp",
+       "g_f020c": "/app-icons/glyphs/f020c.webp",
+       "g_f0216": "/app-icons/glyphs/f0216.webp",
+       "g_f021a": "/app-icons/glyphs/f021a.webp",
+       "g_f021e": "/app-icons/glyphs/f021e.webp",
+       "g_f437": "/app-icons/glyphs/f437.webp",
+       "g_f0229": "/app-icons/glyphs/f0229.webp",
+       "g_f43e": "/app-icons/glyphs/f43e.webp",
+       "g_f0230": "/app-icons/glyphs/f0230.webp",
+       "g_f0236": "/app-icons/glyphs/f0236.webp",
+       "g_f44a": "/app-icons/glyphs/f44a.webp",
+       "g_f0242": "/app-icons/glyphs/f0242.webp",
+       "g_f0250": "/app-icons/glyphs/f0250.webp",
+       "g_f0251": "/app-icons/glyphs/f0251.webp",
+       "g_f0254": "/app-icons/glyphs/f0254.webp",
+       "g_f0255": "/app-icons/glyphs/f0255.webp",
+       "g_f0258": "/app-icons/glyphs/f0258.webp",
+       "g_f026a": "/app-icons/glyphs/f026a.webp",
+       "g_f026b": "/app-icons/glyphs/f026b.webp",
+       "g_f026e": "/app-icons/glyphs/f026e.webp",
+       "g_f026f": "/app-icons/glyphs/f026f.webp",
+       "g_f0276": "/app-icons/glyphs/f0276.webp",
+       "g_f488": "/app-icons/glyphs/f488.webp",
+       "g_f027a": "/app-icons/glyphs/f027a.webp",
+       "g_f48c": "/app-icons/glyphs/f48c.webp",
+       "g_f027e": "/app-icons/glyphs/f027e.webp",
+       "g_f4a0": "/app-icons/glyphs/f4a0.webp",
+       "g_f4a1": "/app-icons/glyphs/f4a1.webp",
+       "g_f0293": "/app-icons/glyphs/f0293.webp",
+       "g_f02a0": "/app-icons/glyphs/f02a0.webp",
+       "g_f02a1": "/app-icons/glyphs/f02a1.webp",
+       "g_f03b5": "/app-icons/glyphs/f03b5.webp",
+       "g_f02bd": "/app-icons/glyphs/f02bd.webp",
+       "g_f02c2": "/app-icons/glyphs/f02c2.webp",
+       "g_f0833": "/app-icons/glyphs/f0833.webp",
+       "g_f02c5": "/app-icons/glyphs/f02c5.webp",
+       "g_f03c0": "/app-icons/glyphs/f03c0.webp"
+      },
+      "preview": "home",
+      "section": "الأزرار والتفاصيل الصغيرة",
+      "default": null
      }
     ],
     "sections": [
@@ -5882,7 +6625,8 @@
      "الأقسام",
      "الخدمات والأعمال",
      "صفحة حسابي",
-     "عامة"
+     "عامة",
+     "الأزرار والتفاصيل الصغيرة"
     ]
    },
    {
@@ -7201,8 +7945,8 @@
   "ok": true,
   "items": [
    {
-    "id": "e84277ab4774fb8eff8f907df9842506",
-    "url": "https://127.0.0.1:46653/api/media/e84277ab4774fb8eff8f907df9842506",
+    "id": "7e5c177e01ebcdac7421ce5d61f58851",
+    "url": "https://127.0.0.1:35549/api/media/7e5c177e01ebcdac7421ce5d61f58851",
     "mime": "image/png",
     "kind": "image",
     "bytes": 72,
@@ -7210,8 +7954,8 @@
     "folder": "brand",
     "tags": [],
     "by": "owner",
-    "createdAt": "2026-12-23T13:32:30.903Z",
-    "updatedAt": "2026-12-23T13:32:30.903Z",
+    "createdAt": "2026-12-23T14:33:39.187Z",
+    "updatedAt": "2026-12-23T14:33:39.187Z",
     "usage": []
    }
   ],
@@ -7264,13 +8008,13 @@
   },
   "items": [
    {
-    "id": "e84277ab4774fb8eff8f907df9842506",
+    "id": "7e5c177e01ebcdac7421ce5d61f58851",
     "mime": "image/png",
     "cloud": false,
     "bytes": 72,
-    "createdAt": "2026-12-23T13:32:30.901Z",
+    "createdAt": "2026-12-23T14:33:39.184Z",
     "kind": "image",
-    "url": "https://127.0.0.1:46653/api/media/e84277ab4774fb8eff8f907df9842506",
+    "url": "https://127.0.0.1:35549/api/media/7e5c177e01ebcdac7421ce5d61f58851",
     "type": "library",
     "label": "مكتبة التطبيق",
     "name": "شعار"
@@ -7382,9 +8126,9 @@
      "coinsPerGrant": 0
     },
     "active": true,
-    "createdAt": "2026-12-23T13:32:30.731Z",
+    "createdAt": "2026-12-23T14:33:38.961Z",
     "createdBy": "system",
-    "lastLoginAt": "2026-12-23T13:32:30.820Z",
+    "lastLoginAt": "2026-12-23T14:33:39.092Z",
     "passwordChangedAt": null
    }
   ],
@@ -8730,12 +9474,12 @@
   "total": 10,
   "entries": [
    {
-    "at": "2026-12-23T13:32:30.929Z",
+    "at": "2026-12-23T14:33:39.211Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r74c870ff44af",
+     "id": "r94732be647fa",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -8745,7 +9489,7 @@
     "category": "security"
    },
    {
-    "at": "2026-12-23T13:32:30.927Z",
+    "at": "2026-12-23T14:33:39.209Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -8761,7 +9505,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T13:32:30.924Z",
+    "at": "2026-12-23T14:33:39.206Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -8777,14 +9521,14 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T13:32:30.919Z",
+    "at": "2026-12-23T14:33:39.201Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s204c6a42f6fae4bd",
-     "at": "2026-12-24T13:32:30.918Z",
-     "revertAt": "2026-12-25T13:32:30.918Z",
+     "id": "sbb5dbd4a4aec9318",
+     "at": "2026-12-24T14:33:39.199Z",
+     "revertAt": "2026-12-25T14:33:39.199Z",
      "keys": [
       "comments.perMinute"
      ]
@@ -8792,7 +9536,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T13:32:30.916Z",
+    "at": "2026-12-23T14:33:39.198Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -8808,7 +9552,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T13:32:30.913Z",
+    "at": "2026-12-23T14:33:39.195Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -8818,13 +9562,18 @@
        "key": "text:bfa5342121ca",
        "from": null,
        "to": "نص بديل"
+      },
+      {
+       "key": "style:bb32f6784d2e",
+       "from": null,
+       "to": "…"
       }
      ]
     },
     "category": "app"
    },
    {
-    "at": "2026-12-23T13:32:30.907Z",
+    "at": "2026-12-23T14:33:39.190Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -8841,31 +9590,31 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T13:32:30.903Z",
+    "at": "2026-12-23T14:33:39.187Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "e84277ab4774fb8eff8f907df9842506",
+     "id": "7e5c177e01ebcdac7421ce5d61f58851",
      "kind": "image",
      "bytes": 72
     },
     "category": "content"
    },
    {
-    "at": "2026-12-23T13:32:30.899Z",
+    "at": "2026-12-23T14:33:39.183Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "ppccb08fd25f20",
+     "id": "pp104f132c297b",
      "title": "عرض اليوم",
      "status": "active"
     },
     "category": "app"
    },
    {
-    "at": "2026-12-23T13:32:30.820Z",
+    "at": "2026-12-23T14:33:39.092Z",
     "action": "admin.login",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -9662,6 +10411,19 @@
       "unit": "حرف",
       "sensitive": false,
       "modified": false
+     },
+     {
+      "key": "listings.descMin",
+      "label": "أقل طول لوصف الإعلان",
+      "help": "صفر يجعل الوصف اختيارياً. رقم أكبر يجعله إلزامياً ويُظهر خانته ولو أُخفيت من «ترتيب الشاشات».",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 200,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
      }
     ]
    },
@@ -9965,6 +10727,58 @@
       "modified": false
      },
      {
+      "key": "chat.textMax",
+      "label": "أقصى طول للرسالة",
+      "help": "ما زاد يُقص من النسخ القديمة.",
+      "type": "int",
+      "default": 1000,
+      "value": 1000,
+      "min": 200,
+      "max": 3000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "chat.videoSec",
+      "label": "أقصى مدة لتصوير فيديو في المحادثة",
+      "help": "ويبقى حد حجم الملف سارياً.",
+      "type": "int",
+      "default": 60,
+      "value": 60,
+      "min": 10,
+      "max": 120,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "comments.textMax",
+      "label": "أقصى طول للتعليق",
+      "help": "",
+      "type": "int",
+      "default": 1000,
+      "value": 1000,
+      "min": 100,
+      "max": 2000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "social.bioMax",
+      "label": "أقصى طول للنبذة الشخصية",
+      "help": "",
+      "type": "int",
+      "default": 300,
+      "value": 300,
+      "min": 50,
+      "max": 1000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
       "key": "comments.perMinute",
       "label": "التعليقات في الدقيقة لكل مستخدم",
       "help": "",
@@ -10033,6 +10847,32 @@
       "min": 3,
       "max": 100,
       "unit": "بلاغ",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "reports.detailsMax",
+      "label": "أقصى طول لتفاصيل البلاغ",
+      "help": "",
+      "type": "int",
+      "default": 500,
+      "value": 500,
+      "min": 100,
+      "max": 2000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "kyc.videoSec",
+      "label": "مدة فيديو التوثيق",
+      "help": "",
+      "type": "int",
+      "default": 15,
+      "value": 15,
+      "min": 5,
+      "max": 30,
+      "unit": "ثانية",
       "sensitive": false,
       "modified": false
      },
@@ -10177,6 +11017,45 @@
       "min": 5,
       "max": 60,
       "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "client.supportPollSec",
+      "label": "تحديث محادثة الدعم",
+      "help": "",
+      "type": "int",
+      "default": 8,
+      "value": 8,
+      "min": 5,
+      "max": 60,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "client.configMinutes",
+      "label": "وصول تعديلات الإدارة للتطبيق المفتوح",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 1,
+      "max": 60,
+      "unit": "دقيقة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "client.listingsCount",
+      "label": "عدد الإعلانات المحمّلة في الرئيسية",
+      "help": "العدد الأكبر أثقل على الجوال والخادم.",
+      "type": "int",
+      "default": 60,
+      "value": 60,
+      "min": 20,
+      "max": 120,
+      "unit": "إعلان",
       "sensitive": false,
       "modified": false
      }
@@ -10365,6 +11244,45 @@
       "modified": false
      },
      {
+      "key": "admin.sessionHours",
+      "label": "مدة جلسة الإدارة",
+      "help": "يُطبّق على عمليات الدخول الجديدة.",
+      "type": "int",
+      "default": 12,
+      "value": 12,
+      "min": 1,
+      "max": 24,
+      "unit": "ساعة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "admin.lockAfter",
+      "label": "محاولات دخول الإدارة قبل القفل",
+      "help": "",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 3,
+      "max": 10,
+      "unit": "محاولة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "admin.lockMinutes",
+      "label": "مدة قفل دخول الإدارة",
+      "help": "",
+      "type": "int",
+      "default": 15,
+      "value": 15,
+      "min": 5,
+      "max": 120,
+      "unit": "دقيقة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
       "key": "session.userDays",
       "label": "مدة جلسة المستخدم",
       "help": "يُطبّق على عمليات الدخول الجديدة.",
@@ -10386,8 +11304,8 @@
   "total": 5,
   "items": [
    {
-    "id": "h9bf1568b080375f8",
-    "at": "2026-12-23T13:32:30.926Z",
+    "id": "h0abec116b4d0904f",
+    "at": "2026-12-23T14:33:39.209Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -10398,7 +11316,7 @@
       "from": null,
       "to": [
        {
-        "id": "t86da9ff16f",
+        "id": "taffa24a39f",
         "label": "سيارات اليوم",
         "place": "home",
         "target": "category",
@@ -10411,8 +11329,8 @@
     ]
    },
    {
-    "id": "h95044ca8e6ec883f",
-    "at": "2026-12-23T13:32:30.924Z",
+    "id": "h927ab781542b5733",
+    "at": "2026-12-23T14:33:39.206Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -10423,7 +11341,7 @@
       "from": null,
       "to": [
        {
-        "id": "f552daaf3b7",
+        "id": "f93ac2292d1",
         "label": "الموديل",
         "type": "number",
         "hint": "",
@@ -10436,7 +11354,7 @@
         ]
        },
        {
-        "id": "f94fddbc99d",
+        "id": "f55eb259ef9",
         "label": "اللون",
         "type": "choice",
         "hint": "",
@@ -10454,8 +11372,8 @@
     ]
    },
    {
-    "id": "h9c573e08e1308d59",
-    "at": "2026-12-23T13:32:30.916Z",
+    "id": "h8b875d7613226087",
+    "at": "2026-12-23T14:33:39.198Z",
     "by": "owner",
     "source": "options",
     "note": "",
@@ -10490,8 +11408,8 @@
     ]
    },
    {
-    "id": "h00f8c9f5f175ebd9",
-    "at": "2026-12-23T13:32:30.913Z",
+    "id": "h7c17dcb372db4399",
+    "at": "2026-12-23T14:33:39.195Z",
     "by": "owner",
     "source": "texts",
     "note": "",
@@ -10501,12 +11419,21 @@
       "label": "{قيمة} المحاولات المتبقية: {العدد}",
       "from": null,
       "to": "نص بديل"
+     },
+     {
+      "key": "style:bb32f6784d2e",
+      "label": "شكل: أبلغت عن هذا من قبل، وبلاغك قيد المراجعة.",
+      "from": null,
+      "to": {
+       "color": "#1A73E8",
+       "scale": 1.2
+      }
      }
     ]
    },
    {
-    "id": "h5509e7f0a18b9e5c",
-    "at": "2026-12-23T13:32:30.907Z",
+    "id": "hcad93c7955215e0a",
+    "at": "2026-12-23T14:33:39.190Z",
     "by": "owner",
     "source": "admin",
     "note": "تجربة",
@@ -10525,9 +11452,9 @@
   "ok": true,
   "items": [
    {
-    "id": "s204c6a42f6fae4bd",
-    "at": "2026-12-24T13:32:30.918Z",
-    "revertAt": "2026-12-25T13:32:30.918Z",
+    "id": "sbb5dbd4a4aec9318",
+    "at": "2026-12-24T14:33:39.199Z",
+    "revertAt": "2026-12-25T14:33:39.199Z",
     "changes": [
      {
       "key": "comments.perMinute",
@@ -10540,7 +11467,7 @@
     "by": "owner",
     "status": "pending",
     "error": "",
-    "createdAt": "2026-12-23T13:32:30.919Z",
+    "createdAt": "2026-12-23T14:33:39.201Z",
     "finishedAt": null
    }
   ]
@@ -10549,7 +11476,7 @@
   "ok": true,
   "v": 1,
   "rev": 5,
-  "exportedAt": "2026-12-23T13:32:31.071Z",
+  "exportedAt": "2026-12-23T14:33:39.334Z",
   "values": {
    "appConfig.enableAuctions": true,
    "appConfig.enableRentals": true,
@@ -10579,6 +11506,7 @@
    "listings.titleMin": 3,
    "listings.titleMax": 100,
    "listings.descMax": 2000,
+   "listings.descMin": 0,
    "auction.maxHours": 336,
    "auction.antiSnipeSec": 120,
    "appConfig.jobExpiryDays": 30,
@@ -10590,11 +11518,17 @@
    "appConfig.rideSearchTimeoutSec": 180,
    "rides.maxCandidates": 20,
    "presence.onlineSec": 180,
+   "chat.textMax": 1000,
+   "chat.videoSec": 60,
+   "comments.textMax": 1000,
+   "social.bioMax": 300,
    "comments.perMinute": 6,
    "social.pokeCooldownMin": 10,
    "social.maxFollowing": 2000,
    "blocks.max": 1000,
    "reports.perDay": 20,
+   "reports.detailsMax": 500,
+   "kyc.videoSec": 15,
    "support.userPerMinute": 15,
    "support.guestPerHour": 30,
    "uploads.filesPerDay": 80,
@@ -10605,6 +11539,9 @@
    "client.chatListPollSec": 20,
    "client.trackPollSec": 5,
    "client.auctionPollSec": 10,
+   "client.supportPollSec": 8,
+   "client.configMinutes": 5,
+   "client.listingsCount": 60,
    "appConfig.announcement": "",
    "appConfig.maintenanceMessage": ""
   }
@@ -10612,7 +11549,7 @@
  "/api/admin/control/texts": {
   "ok": true,
   "rev": 5,
-  "total": 2024,
+  "total": 2027,
   "groups": [
    "أخطاء الاتصال والتحقق",
    "الإشعارات",
@@ -10636,6 +11573,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "نص بديل",
     "modified": true,
+    "app": true,
+    "style": null,
     "vars": [
      "قيمة",
      "العدد"
@@ -10646,14 +11585,21 @@
     "text": "أبلغت عن هذا من قبل، وبلاغك قيد المراجعة.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "أبلغت عن هذا من قبل، وبلاغك قيد المراجعة.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": {
+     "color": "#1A73E8",
+     "scale": 1.2
+    }
    },
    {
     "id": "0be927c263cb",
     "text": "أرفق صورة واضحة للهوية أو الجواز.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "أرفق صورة واضحة للهوية أو الجواز.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "de52a15c0974",
@@ -10661,6 +11607,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "أضف {قيمة} صور على الأقل للإعلان.",
     "modified": false,
+    "app": true,
+    "style": null,
     "vars": [
      "قيمة"
     ]
@@ -10670,21 +11618,27 @@
     "text": "أضف صوراً أكثر للإعلان.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "أضف صوراً أكثر للإعلان.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "04d1a28ea8bd",
     "text": "أضف مقطع فيديو للإعلان.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "أضف مقطع فيديو للإعلان.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "02c65e73446f",
     "text": "أغلق صاحب الإعلان التعليقات.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "أغلق صاحب الإعلان التعليقات.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "d5050628a82c",
@@ -10692,6 +11646,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "أقل مزايدة مسموحة الآن {العدد} ريال.",
     "modified": false,
+    "app": true,
+    "style": null,
     "vars": [
      "العدد"
     ]
@@ -10701,77 +11657,99 @@
     "text": "أنت صاحب أعلى مزايدة حالياً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "أنت صاحب أعلى مزايدة حالياً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "d6f73742fd99",
     "text": "ارفع الملف أولاً ثم أعد المحاولة.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "ارفع الملف أولاً ثم أعد المحاولة.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "79d3f738f88e",
     "text": "اشترِ القطعة أولاً من المتجر.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "اشترِ القطعة أولاً من المتجر.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "bb16a860a49e",
     "text": "الاتصال بطيء. تحقق من الإنترنت وحاول مجدداً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "الاتصال بطيء. تحقق من الإنترنت وحاول مجدداً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "35c6572fe826",
     "text": "البيانات المرسلة غير صحيحة.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "البيانات المرسلة غير صحيحة.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "0af91dd834dd",
     "text": "التطبيق في وضع الصيانة حالياً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "التطبيق في وضع الصيانة حالياً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "97e010e9a71d",
     "text": "التعليق متاح للحسابات الموثقة فقط.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "التعليق متاح للحسابات الموثقة فقط.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "2ef6de7e2e45",
     "text": "التعليق متاح لمتابعي صاحب الإعلان فقط.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "التعليق متاح لمتابعي صاحب الإعلان فقط.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "4e60909c3657",
     "text": "الخدمة غير متاحة حالياً. حاول لاحقاً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "الخدمة غير متاحة حالياً. حاول لاحقاً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "9de21b46b72d",
     "text": "الخدمة غير متاحة مؤقتاً. حاول بعد قليل.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "الخدمة غير متاحة مؤقتاً. حاول بعد قليل.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "d42ba865b394",
     "text": "الدفع غير متاح حالياً. حاول لاحقاً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "الدفع غير متاح حالياً. حاول لاحقاً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "52e1da8ed58c",
@@ -10779,6 +11757,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "السعر المسموح بين {العدد} و{العدد 2} ريال.",
     "modified": false,
+    "app": true,
+    "style": null,
     "vars": [
      "العدد",
      "العدد 2"
@@ -10789,42 +11769,54 @@
     "text": "السعر خارج الحد المسموح.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "السعر خارج الحد المسموح.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "92883d3576b1",
     "text": "العنصر غير موجود أو تم حذفه.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "العنصر غير موجود أو تم حذفه.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "037eee2e736f",
     "text": "الكود غير صحيح.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "الكود غير صحيح.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "8bf5116cd2b0",
     "text": "المزايدة أقل من الحد الأدنى.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "المزايدة أقل من الحد الأدنى.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "7589cf67b4f8",
     "text": "المزايدة تتطلب توثيق الهوية أولاً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "المزايدة تتطلب توثيق الهوية أولاً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "dfbe5691e272",
     "text": "الملف كبير جداً. اختر صورة أصغر.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "الملف كبير جداً. اختر صورة أصغر.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "0139e8a0bd3d",
@@ -10832,6 +11824,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "انتظر {قيمة} ثانية قبل طلب رمز جديد.",
     "modified": false,
+    "app": true,
+    "style": null,
     "vars": [
      "قيمة"
     ]
@@ -10841,42 +11835,54 @@
     "text": "انتظر قليلاً قبل طلب رمز جديد.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "انتظر قليلاً قبل طلب رمز جديد.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "c733ab7a67b7",
     "text": "انتهت جلستك. سجّل الدخول برقم جوالك مرة أخرى.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "انتهت جلستك. سجّل الدخول برقم جوالك مرة أخرى.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "78c2f679db26",
     "text": "انتهت صلاحية الرمز. اطلب رمزاً جديداً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "انتهت صلاحية الرمز. اطلب رمزاً جديداً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "f2840db6b663",
     "text": "انتهت مهلة العملية. حاول مرة أخرى.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "انتهت مهلة العملية. حاول مرة أخرى.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "1619f2c01971",
     "text": "انتهى هذا المزاد.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "انتهى هذا المزاد.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "b75532dddbc4",
     "text": "انقطع الاتصال. حاول مرة أخرى.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "انقطع الاتصال. حاول مرة أخرى.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "14c2dc73a1c8",
@@ -10884,6 +11890,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "تحتاج {قيمة} عملة ورصيدك {قيمة 2}. اشحن رصيدك ثم حاول.",
     "modified": false,
+    "app": true,
+    "style": null,
     "vars": [
      "قيمة",
      "قيمة 2"
@@ -10894,7 +11902,9 @@
     "text": "تعارض في البيانات: العملية نُفذت مسبقاً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تعارض في البيانات: العملية نُفذت مسبقاً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "9c6ce3391610",
@@ -10902,6 +11912,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "تعذر إتمام الطلب (رمز {قيمة}).",
     "modified": false,
+    "app": true,
+    "style": null,
     "vars": [
      "قيمة"
     ]
@@ -10911,28 +11923,36 @@
     "text": "تعذر إرسال رسالة التحقق. حاول بعد قليل.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تعذر إرسال رسالة التحقق. حاول بعد قليل.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "d19c3f1a4fbe",
     "text": "تعذر إرسال رمز التحقق حالياً. حاول بعد قليل.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تعذر إرسال رمز التحقق حالياً. حاول بعد قليل.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "0b339cbaf154",
     "text": "تعذر إنشاء اتصال آمن. تحقق من الشبكة وحاول مجدداً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تعذر إنشاء اتصال آمن. تحقق من الشبكة وحاول مجدداً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "c24ac38c32a4",
     "text": "تم إيقاف الدخول مؤقتاً بسبب محاولات كثيرة.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تم إيقاف الدخول مؤقتاً بسبب محاولات كثيرة.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "fb761881b303",
@@ -10940,6 +11960,8 @@
     "group": "أخطاء الاتصال والتحقق",
     "value": "تم إيقاف الدخول مؤقتاً. حاول بعد {قيمة} دقيقة، أو استخدم «نسيت كلمة المرور».",
     "modified": false,
+    "app": true,
+    "style": null,
     "vars": [
      "قيمة"
     ]
@@ -10949,63 +11971,81 @@
     "text": "تم إيقاف حسابك من الإدارة. تواصل مع الدعم.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تم إيقاف حسابك من الإدارة. تواصل مع الدعم.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "0f1161253a66",
     "text": "تم تأكيد هذا الطلب مسبقاً ولا يمكن احتسابه مرتين.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تم تأكيد هذا الطلب مسبقاً ولا يمكن احتسابه مرتين.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "f13c728c61a2",
     "text": "تملك هذه القطعة بالفعل.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "تملك هذه القطعة بالفعل.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "47e7219bf24e",
     "text": "حجم الفيديو أكبر من المسموح. صوّر مقطعاً أقصر.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "حجم الفيديو أكبر من المسموح. صوّر مقطعاً أقصر.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "f518ca2987a0",
     "text": "حدث خطأ غير متوقع. حاول مرة أخرى.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "حدث خطأ غير متوقع. حاول مرة أخرى.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "ea95c81cf7ff",
     "text": "حدث خطأ غير متوقع، حاول مرة أخرى.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "حدث خطأ غير متوقع، حاول مرة أخرى.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "ecfb365c8454",
     "text": "حدث خطأ مؤقت. حاول لاحقاً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "حدث خطأ مؤقت. حاول لاحقاً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "12b2aff9b89f",
     "text": "حدد موقع الإعلان أولاً.",
     "group": "أخطاء الاتصال والتحقق",
     "value": "حدد موقع الإعلان أولاً.",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    },
    {
     "id": "23446f212e9b",
     "text": "رابط السيرفر غير صالح. مثال صحيح: https://your-service.onrender.com",
     "group": "أخطاء الاتصال والتحقق",
     "value": "رابط السيرفر غير صالح. مثال صحيح: https://your-service.onrender.com",
-    "modified": false
+    "modified": false,
+    "app": true,
+    "style": null
    }
   ]
  },
@@ -11251,6 +12291,233 @@
       "visible": true
      }
     ]
+   },
+   {
+    "id": "details.sections",
+    "title": "أقسام صفحة الإعلان",
+    "modified": false,
+    "items": [
+     {
+      "id": "title",
+      "label": "العنوان",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "price",
+      "label": "السعر",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "video",
+      "label": "الفيديو",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "seller",
+      "label": "البائع",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "location",
+      "label": "الموقع",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "description",
+      "label": "الوصف",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "attributes",
+      "label": "المواصفات",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "transport",
+      "label": "عروض النقل",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "owner",
+      "label": "إدارة إعلانك (لصاحب الإعلان)",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "post",
+      "label": "التفاعلات والتعليقات",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "details.actions",
+    "title": "أزرار أسفل صفحة الإعلان",
+    "modified": false,
+    "items": [
+     {
+      "id": "request",
+      "label": "طلب الشراء أو الحجز أو دخول المزاد",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "chat",
+      "label": "مراسلة البائع",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "transport",
+      "label": "طلب سيارة نقل",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "add.fields",
+    "title": "خانات «إضافة إعلان»",
+    "modified": false,
+    "items": [
+     {
+      "id": "title",
+      "label": "العنوان",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "category",
+      "label": "القسم",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "price",
+      "label": "السعر",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "condition",
+      "label": "حالة السلعة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "custom",
+      "label": "خاناتك المضافة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "geo",
+      "label": "المنطقة والمدينة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "description",
+      "label": "الوصف",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "media",
+      "label": "الصور والفيديو",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "rental",
+      "label": "مدة الإيجار (لقسم الإيجار)",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "auction",
+      "label": "المزاد وخاناته",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "feature",
+      "label": "تمييز الإعلان",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "jobs.tabs",
+    "title": "تبويبات الوظائف",
+    "modified": false,
+    "items": [
+     {
+      "id": "offer",
+      "label": "وظائف شاغرة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "seeker",
+      "label": "باحثون عن عمل",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "cv",
+      "label": "السير الذاتية",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "support.items",
+    "title": "خيارات الدعم الفني",
+    "modified": false,
+    "items": [
+     {
+      "id": "chat",
+      "label": "محادثة مباشرة",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "tickets",
+      "label": "تذاكر الدعم",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "phone",
+      "label": "اتصال",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "whatsapp",
+      "label": "واتساب",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "terms",
+      "label": "الشروط والأحكام",
+      "locked": false,
+      "visible": true
+     }
+    ]
    }
   ]
  },
@@ -11261,6 +12528,7 @@
    {
     "id": "report.reasons",
     "title": "أسباب البلاغ",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11304,6 +12572,7 @@
    {
     "id": "support.categories",
     "title": "أنواع مشاكل الدعم الفني",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11353,6 +12622,7 @@
    {
     "id": "listing.conditions",
     "title": "حالات السلعة",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11384,6 +12654,7 @@
    {
     "id": "listing.rentalPeriods",
     "title": "فترات الإيجار",
+    "fixed": false,
     "modified": true,
     "items": [
      {
@@ -11413,8 +12684,121 @@
     ]
    },
    {
+    "id": "rides.cancelReasons",
+    "title": "أسباب إلغاء المشوار",
+    "fixed": false,
+    "modified": false,
+    "items": [
+     {
+      "id": "تأخر الكابتن",
+      "label": "تأخر الكابتن",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "غيّرت خطتي",
+      "label": "غيّرت خطتي",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "طلبت بالخطأ",
+      "label": "طلبت بالخطأ",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "وجدت وسيلة أخرى",
+      "label": "وجدت وسيلة أخرى",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "سبب آخر",
+      "label": "سبب آخر",
+      "active": true,
+      "builtin": true
+     }
+    ]
+   },
+   {
+    "id": "auction.durations",
+    "title": "مدد المزاد",
+    "fixed": true,
+    "modified": false,
+    "items": [
+     {
+      "id": "h1",
+      "label": "ساعة",
+      "active": false,
+      "builtin": true
+     },
+     {
+      "id": "h3",
+      "label": "3 ساعات",
+      "active": false,
+      "builtin": true
+     },
+     {
+      "id": "h6",
+      "label": "6 ساعات",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "h12",
+      "label": "12 ساعة",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "h24",
+      "label": "يوم",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "h48",
+      "label": "يومان",
+      "active": false,
+      "builtin": true
+     },
+     {
+      "id": "h72",
+      "label": "3 أيام",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "h120",
+      "label": "5 أيام",
+      "active": false,
+      "builtin": true
+     },
+     {
+      "id": "h168",
+      "label": "أسبوع",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "h336",
+      "label": "أسبوعان",
+      "active": true,
+      "builtin": true
+     },
+     {
+      "id": "h720",
+      "label": "30 يوماً",
+      "active": false,
+      "builtin": true
+     }
+    ]
+   },
+   {
     "id": "kyc.documents",
     "title": "وثائق الهوية المقبولة",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11440,6 +12824,7 @@
    {
     "id": "jobs.categories",
     "title": "تصنيفات الوظائف",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11525,6 +12910,7 @@
    {
     "id": "jobs.types",
     "title": "أنواع الدوام",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11568,6 +12954,7 @@
    {
     "id": "jobs.experience",
     "title": "سنوات الخبرة",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11599,6 +12986,7 @@
    {
     "id": "parcel.categories",
     "title": "فئات الطرود",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11648,6 +13036,7 @@
    {
     "id": "parcel.sizes",
     "title": "أحجام الطرود",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11673,6 +13062,7 @@
    {
     "id": "partner.types",
     "title": "أنواع حسابات الأعمال",
+    "fixed": false,
     "modified": false,
     "items": [
      {
@@ -11725,15 +13115,15 @@
   "ok": true,
   "roles": [
    {
-    "id": "r74c870ff44af",
+    "id": "r94732be647fa",
     "name": "مراقب محتوى",
     "permissions": [
      "listings.manage",
      "reports.manage"
     ],
     "members": 0,
-    "createdAt": "2026-12-23T13:32:30.929Z",
-    "updatedAt": "2026-12-23T13:32:30.929Z"
+    "createdAt": "2026-12-23T14:33:39.211Z",
+    "updatedAt": "2026-12-23T14:33:39.211Z"
    }
   ]
  },
@@ -11745,7 +13135,7 @@
   "max": 40,
   "items": [
    {
-    "id": "f552daaf3b7",
+    "id": "f93ac2292d1",
     "label": "الموديل",
     "type": "number",
     "hint": "",
@@ -11758,7 +13148,7 @@
     ]
    },
    {
-    "id": "f94fddbc99d",
+    "id": "f55eb259ef9",
     "label": "اللون",
     "type": "choice",
     "hint": "",
@@ -11809,7 +13199,7 @@
   "max": 24,
   "items": [
    {
-    "id": "t86da9ff16f",
+    "id": "taffa24a39f",
     "label": "سيارات اليوم",
     "place": "home",
     "target": "category",
@@ -12194,7 +13584,7 @@
  "/api/admin/support/:id": {
   "ok": true,
   "ticket": {
-   "id": "Tb409324aa755df44",
+   "id": "T018a124ee90f11b7",
    "number": 100001,
    "status": "waiting",
    "subject": "الشحنة ما وصلت حتى الآن",
@@ -12206,27 +13596,27 @@
    "userId": "uaa8d9c752cc5fb35177b",
    "userName": "مستخدم تجريبي 2",
    "phone": "+966558100002",
-   "createdAt": "2026-12-23T13:32:30.890Z",
-   "updatedAt": "2026-12-23T13:32:30.890Z",
+   "createdAt": "2026-12-23T14:33:39.173Z",
+   "updatedAt": "2026-12-23T14:33:39.173Z",
    "unread": 1,
    "lastMessage": {
-    "id": "S4669b81b356efabc",
+    "id": "Sa232045a2e62f32f",
     "from": "user",
     "text": "الشحنة ما وصلت حتى الآن",
-    "at": "2026-12-23T13:32:30.890Z"
+    "at": "2026-12-23T14:33:39.173Z"
    },
    "messages": [
     {
-     "id": "Seb7af4e2319eaad0",
+     "id": "Sdfd4e38d2f56aba8",
      "from": "system",
      "text": "تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.",
-     "at": "2026-12-23T13:32:30.890Z"
+     "at": "2026-12-23T14:33:39.173Z"
     },
     {
-     "id": "S4669b81b356efabc",
+     "id": "Sa232045a2e62f32f",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-23T13:32:30.890Z"
+     "at": "2026-12-23T14:33:39.173Z"
     }
    ]
   },
@@ -12236,9 +13626,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-23T13:32:30.858Z",
-    "verifiedAt": "2026-12-23T13:32:30.858Z",
-    "lastSeenAt": "2026-12-23T13:32:30.889Z",
+    "createdAt": "2026-12-23T14:33:39.134Z",
+    "verifiedAt": "2026-12-23T14:33:39.134Z",
+    "lastSeenAt": "2026-12-23T14:33:39.172Z",
     "hasPassword": false,
     "balance": 20
    },

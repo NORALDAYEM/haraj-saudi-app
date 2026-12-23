@@ -150,7 +150,7 @@ function registerExtraRoutes(app, deps) {
       targetType: type,
       targetId,
       reason,
-      details: str(b.details, 500),
+      details: str(b.details, control.get('reports.detailsMax')),
       status: 'open',
       createdAt: new Date().toISOString(),
     };

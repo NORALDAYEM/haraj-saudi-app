@@ -173,3 +173,48 @@ test('dollar rate: pricing permission, bounds, and public value', async () => {
   assert.equal((await put(3.8, await owner())).status, 200);
   assert.equal((await pub()).values['payments.sarPerUsd'], 3.8);
 });
+
+test('text styles: validated, published by original text, in history with rollback', async () => {
+  const id = textId('إضافة إعلان جديد');
+  const put = async (style) => call('PUT', '/api/admin/control/texts', { styles: { [id]: style } }, await owner());
+  for (const bad of ['x', { color: 'red' }, { scale: 3 }, { bold: 1 }, { hidden: 'yes' }]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await put({ color: '#ff0000', scale: 1.2, hidden: false, other: 1 })).status, 200);
+  assert.deepEqual((await pub()).styles, { 'إضافة إعلان جديد': { color: '#FF0000', scale: 1.2 } });
+  const row = (await call('GET', '/api/admin/control/texts?modified=1&q=' + encodeURIComponent('إضافة إعلان جديد'), undefined, await owner())).data.items[0];
+  assert.deepEqual([row.id, row.style.scale, row.modified], [id, 1.2, false]);
+  assert.equal((await rollbackLast()).status, 200);
+  assert.deepEqual((await pub()).styles, {});
+  // نصوص الإشعارات لا شكل لها، ومن لا يملك الصلاحية يُرفض.
+  const server = catalog.texts.find((t) => t.app === false).id;
+  assert.equal((await call('PUT', '/api/admin/control/texts', { styles: { [server]: { bold: true } } }, await owner())).status, 400);
+  assert.equal((await call('PUT', '/api/admin/control/texts', { styles: { [id]: { bold: true } } }, await makeAdmin('styler', ['layout.edit']))).status, 403);
+  assert.equal((await call('PUT', '/api/admin/control/texts', { styles: { [id]: { bold: true } } })).status, 401);
+});
+
+test('description minimum and message length follow the control center', async () => {
+  const [a, b] = [await user(21), await user(22)];
+  const set = async (changes) => assert.equal((await call('PUT', '/api/admin/control', { changes }, await owner())).status, 200);
+  await set({ 'listings.descMin': 20, 'chat.textMax': 200 });
+  assert.equal((await listing(a.token)).status, 400);
+  const ok = await listing(a.token, { description: 'وصف طويل بما يكفي لهذا الإعلان' });
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  await call('POST', `/api/users/${a.userId}/follow`, {}, b.token);
+  const chat = await call('POST', '/api/chats', { listingId: ok.data.listing.id, text: 'س'.repeat(500) }, b.token);
+  assert.equal(chat.status, 201, JSON.stringify(chat.data));
+  assert.equal(Object.values(store.chats).at(-1).messages.at(-1).text.length, 200);
+  await set({ 'listings.descMin': 0, 'chat.textMax': 1000 });
+});
+
+test('fixed lists accept only their own items; banners can open an app screen', async () => {
+  const token = await owner();
+  const url = '/api/admin/control/options/auction.durations';
+  assert.equal((await call('PUT', url, { items: [{ label: '4 أيام', active: true }] }, token)).status, 400);
+  assert.equal((await call('PUT', url, { items: [{ id: 'h48', label: 'يومان', active: true }] }, token)).status, 200);
+  assert.deepEqual((await pub()).options['auction.durations'].filter((x) => x.active).map((x) => x.id), ['h48']);
+  await rollbackLast();
+  const banner = (link) => call('PUT', '/api/admin/content', { banners: [{ imageUrl: `https://cdn.example.com/api/media/${'a'.repeat(32)}`, linkType: 'screen', link }] }, token);
+  assert.equal((await banner('ghost')).status, 400);
+  const r = await banner('jobs');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(store.appConfig && [store.content.banners[0].linkType, store.content.banners[0].link], ['screen', 'jobs']);
+});

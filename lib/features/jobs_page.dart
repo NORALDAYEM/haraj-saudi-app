@@ -172,21 +172,25 @@ class _JobsPageState extends State<JobsPage> {
   Widget build(BuildContext context) {
     final withSeekers = st.shows('jobs.seekers');
     final withCandidates = st.enableCandidates && st.shows('jobs.candidates');
-    final tabs = <(Tab, Widget)>[
-      (
+    final all = <String, (Tab, Widget)>{
+      'offer': (
         const Tab(text: 'وظائف شاغرة'),
         _JobsFeed(key: _offers, st: st, kind: 'offer'),
       ),
       if (withSeekers)
-        (
+        'seeker': (
           const Tab(text: 'باحثون عن عمل'),
           _JobsFeed(key: _seekers, st: st, kind: 'seeker'),
         ),
       if (withCandidates)
-        (
+        'cv': (
           const Tab(text: 'السير الذاتية'),
           CandidatesView(st),
         ),
+    };
+    final tabs = [
+      for (final id in st.control.visibleIds('jobs.tabs'))
+        if (all[id] case final (Tab, Widget) t) t,
     ];
     final scaffold = Scaffold(
       appBar: AppBar(

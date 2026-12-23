@@ -40,11 +40,46 @@ void main() {
   });
 
   test('مدد المزاد تتبع أقصى مدة من الإدارة', () {
-    expect(auctionDurations().keys, [6, 24, 72, 168]);
+    expect(auctionDurations().keys, [6, 12, 24, 72, 168, 336]);
     RemoteControl.current = RemoteControl.fromJson({
       'values': {'auction.maxHours': 48},
     });
-    expect(auctionDurations().keys, [6, 24, 48]);
+    expect(auctionDurations().keys, [6, 12, 24, 48]);
+  });
+
+  testWidgets('شكل النص من الإدارة: لون وحجم وإخفاء، ومحتوى المستخدم لا يتأثر', (t) async {
+    final c = RemoteControl.fromJson({
+      'texts': {'حفظ': 'احفظ الآن'},
+      'styles': {
+        'حفظ': {'color': '#FF0000', 'scale': 1.5, 'bold': true},
+        'إلغاء': {'hidden': true},
+        'لديك {العدد} رسالة': {'color': '#00FF00', 'scale': 9},
+        'خطأ': 'x',
+      },
+    });
+    await t.pumpWidget(m.MaterialApp(
+      home: UiTextScope(
+        texts: c.texts,
+        looks: c.looks,
+        child: const Column(children: [Text('حفظ', style: TextStyle(fontSize: 10)), RawText('حفظ'), Text('إلغاء'), Text('لديك 5 رسالة')]),
+      ),
+    ));
+    final save = t.widget<m.Text>(find.text('احفظ الآن')).style!;
+    expect((save.color, save.fontSize, save.fontWeight), (const Color(0xFFFF0000), 15.0, FontWeight.w800));
+    expect(t.widget<m.Text>(find.text('حفظ')).style, isNull);
+    expect(find.text('إلغاء'), findsNothing);
+    expect(t.widget<m.Text>(find.text('لديك 5 رسالة')).style!.color, const Color(0xFF00FF00));
+    expect(c.looks['لديك {العدد} رسالة']!.scale, 1.6);
+    expect(c.looks.containsKey('خطأ'), isFalse);
+  });
+
+  testWidgets('رمز اختارت له الإدارة صورة يظهر بها، والباقي رمز', (t) async {
+    addTearDown(() => Icon.custom = const {});
+    Icon.custom = {'g_${Icons.close_rounded.codePoint.toRadixString(16)}': 'https://server.test/api/media/${'a' * 32}'};
+    await t.pumpWidget(const m.MaterialApp(home: Row(children: [Icon(Icons.close_rounded, size: 20), Icon(Icons.search_rounded)])));
+    expect(find.byType(NetworkPhoto), findsOneWidget);
+    expect(t.widget<NetworkPhoto>(find.byType(NetworkPhoto)).width, 20);
+    t.takeException();
   });
 
   group('الترتيب', () {

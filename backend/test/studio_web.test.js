@@ -131,3 +131,12 @@ test('unsafe archives are refused', () => {
   assert.throws(() => untar(entry('/etc/x', Buffer.from('1'))));
   assert.throws(() => untar(entry('x', Buffer.alloc(0), '2')));
 });
+
+test('small interface icons: every icon the user app draws can be replaced', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { GLYPHS } = require('../app_icons');
+  assert.equal(new Set(GLYPHS.map((x) => x.key)).size, GLYPHS.length);
+  assert.equal(new Set(GLYPHS.map((x) => x.label)).size, GLYPHS.length);
+  for (const x of GLYPHS) assert.ok(fs.existsSync(path.join(__dirname, '..', 'app_icons', 'glyphs', `${x.glyph}.webp`)), x.label);
+});

@@ -430,6 +430,7 @@ class _ContentFormState extends State<_ContentForm> with DraftState {
                 DropdownMenuItem(value: 'url', child: Text('فتح رابط موقع')),
                 DropdownMenuItem(value: 'listing', child: Text('فتح إعلان (منتج)')),
                 DropdownMenuItem(value: 'category', child: Text('فتح قسم')),
+                DropdownMenuItem(value: 'screen', child: Text('فتح شاشة في التطبيق')),
               ],
               onChanged: (v) => setState(() {
                 sl.linkType = v ?? 'none';
@@ -445,6 +446,15 @@ class _ContentFormState extends State<_ContentForm> with DraftState {
                   isDense: true,
                   labelText: sl.linkType == 'url' ? 'رابط الموقع (https://...)' : 'رقم الإعلان (من صفحة الإعلانات)',
                 ),
+              ),
+            ],
+            if (sl.linkType == 'screen') ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: appScreens.containsKey(sl.link.text) ? sl.link.text : null,
+                decoration: const InputDecoration(labelText: 'الشاشة', isDense: true),
+                items: [for (final e in appScreens.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                onChanged: (v) => setState(() => sl.link.text = v ?? ''),
               ),
             ],
             if (sl.linkType == 'category') ...[
