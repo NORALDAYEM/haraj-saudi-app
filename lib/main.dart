@@ -5533,10 +5533,13 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     final st = widget.st;
     final p = context.palette;
     final off = _busy || !item.isActive;
+    // حشو أضيق: النص مع التكلفة في سطر واحد على الشاشات المعتادة.
+    final style = OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12));
     final buttons = <String, Widget? Function()>{
       'bump': () => !st.shows('listing.bumpAction')
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: off ? null : () => _listingAction(item, 'bump'),
               icon: const Icon(Icons.arrow_upward_rounded),
               label: Text('رفع (${st.bumpCostCoins} عملة)'),
@@ -5544,6 +5547,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       'feature': () => !st.shows('listing.featureAction')
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: off ? null : () => _listingAction(item, 'feature'),
               icon: Icon(Icons.star_outline_rounded, color: p.gold),
               label: Text('${item.isFeatured ? 'تمديد التمييز' : 'تمييز'} (${st.featuredAdCostCoins} عملة)'),
@@ -5551,6 +5555,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       'cover': () => !st.liveMode || item.gallery.length < 2
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: _busy ? null : () => _pickCover(item),
               icon: const Icon(Icons.photo_rounded),
               label: const Text('تغيير صورة الغلاف'),
@@ -5558,11 +5563,13 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       'sold': () => item.isAuction
           ? null
           : OutlinedButton.icon(
+              style: style,
               onPressed: off ? null : () => _ownerAction(() => st.markSold(item), 'تم تعليم الإعلان كمباع'),
               icon: const Icon(Icons.sell_outlined),
               label: const Text('تم البيع'),
             ),
       'delete': () => OutlinedButton.icon(
+              style: style,
             onPressed: _busy
                 ? null
                 : () => _listingAction(item, 'delete', onDone: () {

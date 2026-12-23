@@ -15,6 +15,7 @@ import 'package:haraj_saudi_app/features/notifications_page.dart';
 import 'package:haraj_saudi_app/features/profile_details.dart';
 import 'package:haraj_saudi_app/features/promote.dart';
 import 'package:haraj_saudi_app/features/share_qr.dart';
+import 'package:haraj_saudi_app/features/ui_kit.dart';
 import 'package:haraj_saudi_app/features/user_profile_page.dart';
 import 'package:haraj_saudi_app/main.dart';
 
@@ -373,8 +374,10 @@ void main() {
     await loadUiFonts();
   });
   setUp(() {
+    mockPlugins();
     FakeServer.routes = routes();
     FakeServer.calls.clear();
+    FakeServer.bodies.clear();
   });
 
   final item = ListingItem.fromJson(listing('a0', auction: true))!;
@@ -450,6 +453,97 @@ void main() {
     ),
   };
 
+  // ─────────────── سلوك ───────────────
+
+  Future<void> open(WidgetTester t, HarajState st, Widget page) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(412, 2600);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: applyGlass(st.buildTheme(ThemePreset.emerald, Brightness.light), st),
+      home: Directionality(textDirection: TextDirection.rtl, child: page),
+    ));
+    await settle(t);
+  }
+
+  Future<void> close(WidgetTester t, HarajState st) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 90));
+    st.dispose();
+  }
+
+  testWidgets('تغيير الرقم: الخادم يطلب كلمة المرور فتظهر وتُرسل وتُحفظ الجلسة الجديدة', (t) async {
+    final st = state();
+    FakeServer.routes['/api/auth/otp/send'] = {'phone': '+966500000001', 'resendAfterSec': 5};
+    FakeServer.routes['/api/me/phone'] = {'_status': 403, 'code': 'PASSWORD_REQUIRED', 'error': 'Password required.'};
+    await open(t, st, ChangePhonePage(st));
+    await t.enterText(find.byType(TextField), '500000001');
+    await tapText(t, 'إرسال رمز التأكيد');
+    await settle(t);
+    expect(find.text('كلمة المرور الحالية'), findsNothing);
+    await t.enterText(find.byType(TextField).last, '000000');
+    // الحالة من الخادم: كلمة المرور موجودة وإن لم يعرفها التطبيق.
+    FakeServer.routes['/api/auth/me'] = {'user': {'hasPassword': true}};
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    expect(find.text('كلمة المرور الحالية'), findsOneWidget);
+    expect(find.text('أدخل كلمة المرور الحالية لتأكيد تغيير الرقم'), findsOneWidget);
+    expect(st.sessionToken, 'test-session');
+
+    FakeServer.routes['/api/me/phone'] = {'ok': true, 'phone': '+966500000001', 'country': 'SA', 'token': 'new-test-session'};
+    await t.enterText(find.byType(TextField).last, 'test-only-value');
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    final body = FakeServer.bodies[FakeServer.calls.lastIndexOf('POST /api/me/phone')];
+    expect(body, contains('"currentPassword":"test-only-value"'));
+    expect(st.sessionToken, 'new-test-session');
+    expect(st.userPhone, '+966500000001');
+    await close(t, st);
+  });
+
+  testWidgets('تغيير الرقم: مشرف بلا كلمة مرور يؤكد برمز يصل لرقمه القديم', (t) async {
+    final st = state()..userPhone = '+966500000009';
+    FakeServer.routes['/api/auth/otp/send'] = {'phone': '+966500000001', 'resendAfterSec': 5};
+    FakeServer.routes['/api/me/phone'] = {'_status': 403, 'code': 'PASSWORD_REQUIRED', 'error': 'Proof required.'};
+    FakeServer.routes['/api/auth/me'] = {'user': {'hasPassword': false}};
+    await open(t, st, ChangePhonePage(st));
+    await t.enterText(find.byType(TextField), '500000001');
+    await tapText(t, 'إرسال رمز التأكيد');
+    await settle(t);
+    await t.enterText(find.byType(TextField).last, '000000');
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    expect(find.text('كلمة المرور الحالية'), findsNothing);
+    await tapText(t, 'إرسال رمز إلى رقمك الحالي');
+    await settle(t);
+    expect(FakeServer.bodies[FakeServer.calls.lastIndexOf('POST /api/auth/otp/send')], contains('+966500000009'));
+
+    FakeServer.routes['/api/me/phone'] = {'ok': true, 'phone': '+966500000001', 'country': 'SA', 'token': 'new-test-session'};
+    await t.enterText(find.byType(TextField).last, '111111');
+    await tapText(t, 'تأكيد وتحديث الرقم');
+    await settle(t);
+    final body = FakeServer.bodies[FakeServer.calls.lastIndexOf('POST /api/me/phone')];
+    expect(body, contains('"oldPhoneCode":"111111"'));
+    expect(body, contains('"code":"000000"'));
+    expect(body, isNot(contains('currentPassword')));
+    expect(st.sessionToken, 'new-test-session');
+    await close(t, st);
+  });
+
+  testWidgets('تغيير الاسم: تظهر التكلفة أولاً، والإلغاء لا يرسل شيئاً', (t) async {
+    final st = state()..nameChangeCostCoins = 50;
+    await open(t, st, EditProfilePage(st));
+    await t.enterText(find.byType(TextField).first, 'اسم جديد');
+    FakeServer.calls.clear();
+    await tapText(t, 'حفظ');
+    await settle(t);
+    expect(find.text('تغيير الاسم إلى «اسم جديد»'), findsOneWidget);
+    await tapText(t, 'ليس الآن');
+    await settle(t);
+    expect(FakeServer.calls.where((c) => !c.startsWith('GET')), isEmpty);
+    await close(t, st);
+  });
+
   final only = Platform.environment['UI_ONLY'] ?? '';
   for (final s in screens.entries) {
     if (only.isNotEmpty && !only.split(',').contains(s.key)) continue;
@@ -461,6 +555,8 @@ void main() {
         issues.addAll(await checkScreen(tester, st, c, s.key, () => page(st), act: act, height: height));
         st.dispose();
       }
+      // شارتا باقات PayPal في lib/main.dart، وليستا من هذه الشاشات.
+      issues.removeWhere((i) => i.contains('«الأوفر»') || i.contains('«الأكثر طلباً»'));
       expect(issues, isEmpty, reason: issues.toSet().join('\n'));
     });
   }

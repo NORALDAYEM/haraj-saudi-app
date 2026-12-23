@@ -1,12 +1,14 @@
 import '../core/ui_text.dart';
 
 import '../main.dart';
-import 'auctions_page.dart';
+import 'business/business_pages.dart' show BusinessModePage;
 import 'chats_page.dart';
+import 'jobs/cv_pages.dart' show CvLibraryPage;
 import 'jobs_page.dart' show JobDetailPage;
 import 'kyc_page.dart';
+import 'requests_pages.dart' show PurchaseRequestsPage, ShippingRequestsPage;
+import 'shared/uib_widgets.dart';
 import 'support_page.dart';
-import 'user_profile_page.dart';
 
 /// جرس الإشعارات مع عدّاد غير المقروء.
 class NotificationBell extends StatelessWidget {
@@ -37,11 +39,16 @@ class NotificationsPage extends StatefulWidget {
   State<NotificationsPage> createState() => _NotificationsPageState();
 }
 
-class _NotificationsPageState extends State<NotificationsPage> {
+class _NotificationsPageState extends State<NotificationsPage> with BusyGuard {
+  bool _loading = true;
+
   @override
   void initState() {
     super.initState();
-    widget.st.fetchNotifications().whenComplete(widget.st.markNotificationsSeen);
+    widget.st.fetchNotifications().whenComplete(() {
+      widget.st.markNotificationsSeen();
+      if (mounted) setState(() => _loading = false);
+    });
   }
 
   IconData _icon(String kind) => switch (kind) {
@@ -49,55 +56,59 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'auction' => Icons.gavel_rounded,
         'kyc' => Icons.verified_user_rounded,
         'listing' => Icons.storefront_rounded,
+        'comment' => Icons.mode_comment_rounded,
+        'reaction' => Icons.thumb_up_alt_rounded,
         'wallet' => Icons.monetization_on_rounded,
-        'request' => Icons.local_shipping_rounded,
+        'request' || 'purchase' || 'shipping' => Icons.local_shipping_rounded,
+        'partner' => Icons.business_center_rounded,
+        'profile' => Icons.badge_rounded,
         'follow' => Icons.person_add_alt_1_rounded,
         'friend' => Icons.people_alt_rounded,
         'poke' => Icons.waving_hand_rounded,
         'support' => Icons.support_agent_rounded,
         'badge' => Icons.military_tech_rounded,
-        'job' || 'jobInvite' => Icons.work_rounded,
+        'job' || 'jobs' || 'jobInvite' => Icons.work_rounded,
         _ => Icons.campaign_rounded,
       };
 
-  Future<void> _open(AppNotification n) async {
+  /// وجهة الإشعار حسب نوعه في الخادم، أو null لإشعار عام بلا شاشة.
+  VoidCallback? _target(AppNotification n) {
     final st = widget.st;
+    final id = n.ref ?? '';
+    VoidCallback go(Widget Function() page) => () => Navigator.push(context, stateRoute(st, page));
     switch (n.kind) {
       case 'chat':
-        Navigator.push(context, stateRoute(st, () => ChatsPage(st)));
+        return go(() => ChatsPage(st));
       case 'kyc':
-        Navigator.push(context, stateRoute(st, () => KycPage(st)));
+        return go(() => KycPage(st));
       case 'support':
-        Navigator.push(context, stateRoute(st, () => SupportChatPage(st)));
+        return go(() => SupportChatPage(st));
+      case 'wallet':
+        return () => openAppScreen(st, 'coins');
+      case 'badge' || 'profile':
+        return () => openAppScreen(st, 'profile');
+      case 'jobs':
+        return go(() => CvLibraryPage(st));
+      case 'partner':
+        return go(() => BusinessModePage(st));
+      // «job» يستعمله الخادم للوظائف (معرّفها يبدأ بـ J) ولطلبات السائق.
       case 'job':
-        final jobId = n.ref;
-        if (jobId != null) {
-          Navigator.push(context, stateRoute(st, () => JobDetailPage(st, jobId: jobId)));
-        }
-      case 'follow':
-      case 'friend':
-      case 'poke':
-      case 'jobInvite':
-        final id = n.ref;
-        if (id != null) {
-          Navigator.push(context, stateRoute(st, () => UserProfilePage(st, userId: id)));
-        }
-      case 'auction':
-      case 'listing':
-        final id = n.ref;
-        if (id == null) return;
-        try {
-          final l = await st.fetchListing(id);
-          if (l == null || !mounted) return;
-          Navigator.push(
-            context,
-            stateRoute(st, () => l.isAuction ? AuctionDetailPage(st, l) : ListingDetailPage(st, l)),
-          );
-        } catch (e) {
-          if (mounted) showAppSnack(context, friendlyError(e), error: true);
-        }
+        return id.startsWith('J') ? go(() => JobDetailPage(st, jobId: id)) : go(() => BusinessModePage(st));
+      case 'purchase':
+        return go(() => PurchaseRequestsPage(st));
+      case 'request' || 'shipping':
+        final mine = st.shippingRequests.any((r) => r.id == id);
+        if (!mine && st.purchaseRequests.any((r) => r.id == id)) return go(() => PurchaseRequestsPage(st));
+        // السائق يصله إلغاء مشوار ليس من طلباته.
+        if (!mine && st.partnerStatus == 'approved') return go(() => BusinessModePage(st));
+        return go(() => ShippingRequestsPage(st));
+      case 'follow' || 'friend' || 'poke' || 'jobInvite':
+        return id.isEmpty ? null : () => openUserProfile(context, st, id);
+      case 'auction' || 'listing' || 'comment' || 'reaction':
+        final post = n.kind == 'comment' || n.kind == 'reaction';
+        return id.isEmpty ? null : () => guarded(() => openListingById(context, st, id, post: post));
       default:
-        break;
+        return null;
     }
   }
 
@@ -105,37 +116,53 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Widget build(BuildContext context) {
     final st = widget.st;
     final p = context.palette;
+    final Widget body;
+    if (!st.liveMode || (st.notifications.isEmpty && !_loading)) {
+      body = const StateView.empty(Icons.notifications_off_outlined, 'لا توجد إشعارات', scrollable: true);
+    } else if (st.notifications.isEmpty) {
+      body = const StateView.loading();
+    } else {
+      body = ListView.separated(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        itemCount: st.notifications.length,
+        separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
+        itemBuilder: (_, i) {
+          final n = st.notifications[i];
+          final target = _target(n);
+          return InkWell(
+            onTap: target,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: p.primary.withValues(alpha: 0.12),
+                    child: Icon(_icon(n.kind), color: p.primary, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RawText(n.title, style: context.txStrong),
+                        if (n.body.isNotEmpty) RawText(n.body, style: context.txSub.copyWith(color: p.ink)),
+                        const SizedBox(height: 4),
+                        Text(formatAgo(n.at), style: context.txSub),
+                      ],
+                    ),
+                  ),
+                  if (target != null) Icon(Icons.chevron_right_rounded, color: p.muted),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('الإشعارات')),
-      body: !st.liveMode
-          ? Center(child: Text('لا توجد إشعارات', style: TextStyle(color: p.muted)))
-          : RefreshIndicator(
-              onRefresh: st.fetchNotifications,
-              child: st.notifications.isEmpty
-                  ? ListView(children: [
-                      const SizedBox(height: 140),
-                      Icon(Icons.notifications_off_outlined, size: 56, color: p.muted),
-                      const SizedBox(height: 8),
-                      Text('لا توجد إشعارات', textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
-                    ])
-                  : ListView.separated(
-                      itemCount: st.notifications.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final n = st.notifications[i];
-                        return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: p.primary.withValues(alpha: 0.12),
-                            child: Icon(_icon(n.kind), color: p.primary),
-                          ),
-                          title: RawText(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: RawText(n.body.isEmpty ? formatAgo(n.at) : '${n.body}\n${formatAgo(n.at)}'),
-                          isThreeLine: n.body.isNotEmpty,
-                          onTap: () => _open(n),
-                        );
-                      },
-                    ),
-            ),
+      body: st.liveMode ? RefreshIndicator(onRefresh: st.fetchNotifications, child: body) : body,
     );
   }
 }

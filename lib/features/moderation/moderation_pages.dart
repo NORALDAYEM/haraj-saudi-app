@@ -292,12 +292,13 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                                 ],
                               ),
                             ),
-                            FilledButton.tonalIcon(
-                              onPressed: () => _showMyPermissions(perms, groups),
-                              icon: const Icon(Icons.verified_user_rounded, size: 18),
-                              label: Text('صلاحياتي ${perms.length}'),
-                            ),
                           ],
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _showMyPermissions(perms, groups),
+                          icon: const Icon(Icons.verified_user_rounded, size: 18),
+                          label: Text('صلاحياتي (${perms.length})'),
                         ),
                         const SizedBox(height: 6),
                         // إظهار أو إخفاء شارة المشرف في البروفايل.

@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../main.dart';
 import 'ids_store.dart' show IdChip;
+import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
 import 'user_profile_page.dart';
 
@@ -47,7 +48,8 @@ Future<void> shareListing(BuildContext context, HarajState st, ListingItem it) =
     );
 
 /// مشاركة ملف شخصي.
-Future<void> shareProfile(BuildContext context, HarajState st, {required String userId, required String name, String pid = ''}) =>
+Future<void> shareProfile(BuildContext context, HarajState st,
+        {required String userId, required String name, String pid = ''}) =>
     _share(
       context,
       'تابع $name على ${st.displayAppName}${pid.isNotEmpty ? ' (ID: $pid)' : ''}\n${profileLink(st, userId)}',
@@ -67,6 +69,7 @@ Future<void> showProfileQr(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    showDragHandle: false, // المقبض مرسوم داخل البطاقة
     builder: (ctx) => ProfileQrSheet(st: st, userId: userId, name: name, avatar: avatar, pid: pid),
   );
 }
@@ -77,7 +80,8 @@ class ProfileQrSheet extends StatelessWidget {
   final String name;
   final String avatar;
   final PublicIdInfo? pid;
-  const ProfileQrSheet({super.key, required this.st, required this.userId, required this.name, this.avatar = '', this.pid});
+  const ProfileQrSheet(
+      {super.key, required this.st, required this.userId, required this.name, this.avatar = '', this.pid});
 
   @override
   Widget build(BuildContext context) {
@@ -85,8 +89,8 @@ class ProfileQrSheet extends StatelessWidget {
     final link = profileLink(st, userId);
     return SafeArea(
       child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(30),
           gradient: LinearGradient(
@@ -96,84 +100,82 @@ class ProfileQrSheet extends StatelessWidget {
           ),
           boxShadow: [BoxShadow(color: p.primary.withValues(alpha: 0.45), blurRadius: 30, offset: const Offset(0, 10))],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(width: 44, height: 5, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(3))),
-            const SizedBox(height: 14),
-            AppAvatar(source: avatar, name: name, radius: 30, ring: true),
-            const SizedBox(height: 8),
-            RawText(name,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 19)),
-            if (pid != null) ...[
-              const SizedBox(height: 4),
-              IdChip(pid: pid!, size: 12),
-            ],
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: p.gold, width: 3),
-              ),
-              child: QrImageView(
-                data: link,
-                version: QrVersions.auto,
-                size: 210,
-                errorCorrectionLevel: QrErrorCorrectLevel.H,
-                eyeStyle: QrEyeStyle(eyeShape: QrEyeShape.circle, color: p.primaryDark),
-                dataModuleStyle: QrDataModuleStyle(dataModuleShape: QrDataModuleShape.circle, color: p.primaryDark),
-                embeddedImage: const AssetImage('assets/icon/app_icon.png'),
-                embeddedImageStyle: const QrEmbeddedImageStyle(size: Size(44, 44)),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(st.tx('profile.qrHint', 'امسح الرمز لفتح الملف الشخصي'),
-                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: p.primaryDark,
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                    onPressed: () => shareProfile(context, st, userId: userId, name: name, pid: pid?.id ?? ''),
-                    icon: const Icon(Icons.ios_share_rounded),
-                    label: const Text('مشاركة'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Colors.white70),
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                    onPressed: () {
-                      Navigator.pop(context);
-                      openQrScanner(context, st);
-                    },
-                    icon: const Icon(Icons.qr_code_scanner_rounded),
-                    label: const Text('مسح رمز'),
-                  ),
-                ),
+        // قابلة للتمرير على الشاشات القصيرة والخط الكبير.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                  width: 44,
+                  height: 5,
+                  decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(3))),
+              const SizedBox(height: 16),
+              AppAvatar(source: avatar, name: name, radius: 30, ring: true),
+              const SizedBox(height: 8),
+              RawText(name, textAlign: TextAlign.center, style: context.txTitle.copyWith(color: Colors.white)),
+              if (pid != null) ...[
+                const SizedBox(height: 4),
+                IdChip(pid: pid!, size: 12),
               ],
-            ),
-            TextButton.icon(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: link));
-                if (context.mounted) showAppSnack(context, 'تم نسخ رابط الملف الشخصي');
-              },
-              icon: const Icon(Icons.link_rounded, color: Colors.white70, size: 18),
-              label: const Text('نسخ الرابط', style: TextStyle(color: Colors.white70)),
-            ),
-          ],
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: p.gold, width: 3),
+                ),
+                child: QrImageView(
+                  data: link,
+                  version: QrVersions.auto,
+                  size: 210,
+                  errorCorrectionLevel: QrErrorCorrectLevel.H,
+                  eyeStyle: QrEyeStyle(eyeShape: QrEyeShape.circle, color: p.primaryDark),
+                  dataModuleStyle: QrDataModuleStyle(dataModuleShape: QrDataModuleShape.circle, color: p.primaryDark),
+                  embeddedImage: const AssetImage('assets/icon/app_icon.png'),
+                  embeddedImageStyle: const QrEmbeddedImageStyle(size: Size(44, 44)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(st.tx('profile.qrHint', 'امسح الرمز لفتح الملف الشخصي'),
+                  textAlign: TextAlign.center, style: context.txSub.copyWith(color: Colors.white)),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: p.primaryDark,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: () => shareProfile(context, st, userId: userId, name: name, pid: pid?.id ?? ''),
+                icon: const Icon(Icons.ios_share_rounded),
+                label: const Text('مشاركة'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white70),
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  openQrScanner(nav.context, st);
+                },
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                label: const Text('مسح رمز'),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: link));
+                  if (context.mounted) showAppSnack(context, 'تم نسخ رابط الملف الشخصي');
+                },
+                icon: const Icon(Icons.link_rounded, color: Colors.white, size: 20),
+                label: const Text('نسخ الرابط', style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -190,7 +192,8 @@ Future<bool> openScannedCode(BuildContext context, HarajState st, String raw) as
   final segs = uri?.pathSegments ?? const <String>[];
   if (segs.length >= 2 && segs[segs.length - 2] == 'u') {
     final id = segs.last;
-    await Navigator.pushReplacement(context, stateRoute(st, () => UserProfilePage(st, userId: id, name: '', avatar: '')));
+    await Navigator.pushReplacement(
+        context, stateRoute(st, () => UserProfilePage(st, userId: id, name: '', avatar: '')));
     return true;
   }
   if (segs.length >= 2 && segs[segs.length - 2] == 'l') {
@@ -210,8 +213,12 @@ Future<bool> openScannedCode(BuildContext context, HarajState st, String raw) as
       if (!context.mounted) return true;
       await Navigator.pushReplacement(
         context,
-        stateRoute(st, () => UserProfilePage(st,
-            userId: d['userId'].toString(), name: d['name']?.toString() ?? '', avatar: d['avatarUrl']?.toString() ?? '')),
+        stateRoute(
+            st,
+            () => UserProfilePage(st,
+                userId: d['userId'].toString(),
+                name: d['name']?.toString() ?? '',
+                avatar: d['avatarUrl']?.toString() ?? '')),
       );
       return true;
     } catch (_) {}
@@ -230,7 +237,8 @@ class QrScanPage extends StatefulWidget {
 }
 
 class _QrScanPageState extends State<QrScanPage> {
-  final _ctrl = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates, formats: const [BarcodeFormat.qrCode]);
+  final _ctrl =
+      MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates, formats: const [BarcodeFormat.qrCode]);
   bool _handling = false;
   bool _torch = false;
 
@@ -321,17 +329,19 @@ class _QrScanPageState extends State<QrScanPage> {
             ),
           ),
           Positioned(
-            left: 20,
-            right: 20,
-            bottom: 40,
+            left: 16,
+            right: 16,
+            bottom: 24,
             child: SafeArea(
               child: Column(
                 children: [
-                  const Text('وجّه الكاميرا نحو رمز QR لملف شخصي أو إعلان',
-                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                  Text('وجّه الكاميرا نحو رمز QR لملف شخصي أو إعلان',
+                      textAlign: TextAlign.center, style: context.txStrong.copyWith(color: Colors.white)),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
                     children: [
                       if (!widget.st.isGuest)
                         FilledButton.tonalIcon(
@@ -343,7 +353,6 @@ class _QrScanPageState extends State<QrScanPage> {
                           icon: const Icon(Icons.qr_code_2_rounded),
                           label: const Text('رمزي'),
                         ),
-                      const SizedBox(width: 10),
                       FilledButton.tonalIcon(
                         onPressed: _byId,
                         icon: const Icon(Icons.tag_rounded),

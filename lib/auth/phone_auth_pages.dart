@@ -4,6 +4,7 @@ import '../core/ui_text.dart';
 import 'package:flutter/services.dart';
 
 import '../features/guest_support_page.dart';
+import '../features/shared/uib_widgets.dart';
 import '../features/ui_kit.dart';
 import '../main.dart';
 import '../features/experience/experience.dart' show AmbienceStage, AmbienceVideo;
@@ -23,7 +24,6 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController phoneCtrl = TextEditingController();
   final TextEditingController passCtrl = TextEditingController();
   bool _sending = false;
-  bool _hidePass = true;
   String? _phoneError;
 
   /// الدخول بكلمة المرور هو الافتراضي (يقلل رسائل SMS) إن فعّلته الإدارة.
@@ -167,21 +167,17 @@ class _LoginPageState extends State<LoginPage> {
                       Text(
                         widget.st.displayAppName,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: context.txTitle.copyWith(color: Colors.white, fontSize: 32),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(
                         widget.st.appTagline.isEmpty
                             ? 'حسابات موثّقة برقم الجوال'
                             : '${widget.st.appTagline} — حسابات موثّقة برقم الجوال',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white70, fontSize: 14),
+                        style: context.txBody.copyWith(color: Colors.white),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24),
                       if (widget.st.passwordLogin && !widget.st.passwordResetPending) ...[
                         Center(
                           child: ConstrainedBox(
@@ -228,19 +224,18 @@ class _LoginPageState extends State<LoginPage> {
                             child: GlassBox(
                         radius: 24,
                         opacity: widget.st.loginCardOpacity,
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                        padding: const EdgeInsets.all(16),
                         child: Theme(
                           data: Theme.of(context).copyWith(
                             // خطوط وأحجام وألوان شاشة الدخول كلها من تطبيق الإدارة.
                             textTheme: Theme.of(context).textTheme.copyWith(
-                                  bodyLarge: TextStyle(
+                                  bodyLarge: context.txBody.copyWith(
                                     fontSize: widget.st.loginFieldFontSize,
                                     fontWeight: widget.st.loginWeight,
                                     color: widget.st.loginFieldTextColor,
-                                    letterSpacing: 0.2,
                                     height: 1.3,
                                   ),
-                                  titleMedium: TextStyle(
+                                  titleMedium: context.txBody.copyWith(
                                     fontSize: widget.st.loginFieldFontSize,
                                     fontWeight: widget.st.loginWeight,
                                     color: widget.st.loginFieldTextColor,
@@ -259,15 +254,15 @@ class _LoginPageState extends State<LoginPage> {
                                     borderRadius: BorderRadius.circular(widget.st.loginFieldRadius),
                                     borderSide: BorderSide(color: p.gold, width: 1.8),
                                   ),
-                                  labelStyle: TextStyle(
+                                  labelStyle: context.txBody.copyWith(
                                       fontSize: widget.st.loginLabelFontSize,
                                       fontWeight: FontWeight.w800,
                                       color: widget.st.loginLabelColor ?? p.primaryDark),
-                                  floatingLabelStyle: TextStyle(
+                                  floatingLabelStyle: context.txBody.copyWith(
                                       fontSize: widget.st.loginLabelFontSize + 0.5,
                                       fontWeight: FontWeight.w900,
                                       color: widget.st.loginLabelColor ?? p.primaryDark),
-                                  hintStyle: TextStyle(fontSize: widget.st.loginLabelFontSize, color: Colors.black38),
+                                  hintStyle: context.txBody.copyWith(fontSize: widget.st.loginLabelFontSize, color: Colors.black54),
                                   prefixIconColor: p.primary,
                                 ),
                             filledButtonTheme: FilledButtonThemeData(
@@ -275,7 +270,7 @@ class _LoginPageState extends State<LoginPage> {
                                 backgroundColor: widget.st.loginButtonColor ?? p.primary,
                                 foregroundColor: Colors.white,
                                 minimumSize: Size.fromHeight(widget.st.loginButtonHeight),
-                                textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
+                                textStyle: context.txCard,
                                 elevation: 8,
                                 shadowColor: p.primary.withValues(alpha: 0.6),
                                 shape: RoundedRectangleBorder(
@@ -303,18 +298,18 @@ class _LoginPageState extends State<LoginPage> {
                                     : widget.st.passwordResetPending
                                         ? 'استعادة كلمة المرور'
                                         : 'إنشاء حساب جديد',
-                                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Colors.white),
+                                style: context.txTitle.copyWith(color: Colors.white),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 4),
                               Text(
                                 _usePassword
                                     ? 'أدخل رقم جوالك وكلمة المرور'
                                     : widget.st.passwordResetPending
                                         ? 'أدخل رقمك وسنرسل لك كود تأكيد، ثم تختار كلمة مرور جديدة'
                                         : 'أدخل اسمك ورقم جوالك وسنرسل لك كود التأكيد',
-                                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                                style: context.txSub.copyWith(color: Colors.white),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 16),
                               if (!_usePassword && !widget.st.passwordResetPending) ...[
                               TextField(
                                 controller: nameCtrl,
@@ -372,20 +367,11 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                               if (_usePassword) ...[
                                 const SizedBox(height: 12),
-                                TextField(
+                                PasswordField(
                                   controller: passCtrl,
-                                  obscureText: _hidePass,
-                                  textDirection: TextDirection.ltr,
+                                  label: 'كلمة المرور',
                                   autofillHints: const [AutofillHints.password],
-                                  onSubmitted: (_) => _loginPassword(),
-                                  decoration: InputDecoration(
-                                    labelText: 'كلمة المرور',
-                                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                                    suffixIcon: IconButton(
-                                      icon: Icon(_hidePass ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                                      onPressed: () => setState(() => _hidePass = !_hidePass),
-                                    ),
-                                  ),
+                                  onSubmitted: _loginPassword,
                                 ),
                                 Align(
                                   alignment: AlignmentDirectional.centerEnd,
@@ -395,31 +381,19 @@ class _LoginPageState extends State<LoginPage> {
                                     child: const Text('نسيت كلمة المرور؟'),
                                   ),
                                 ),
-                                FilledButton.icon(
-                                  onPressed: _sending ? null : _loginPassword,
-                                  icon: _sending
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                        )
-                                      : const Icon(Icons.login_rounded),
-                                  label: Text(_sending ? 'جاري الدخول...' : 'تسجيل الدخول'),
+                                BusyButton(
+                                  busy: _sending,
+                                  onPressed: _loginPassword,
+                                  icon: Icons.login_rounded,
+                                  label: 'تسجيل الدخول',
                                 ),
                               ] else ...[
-                              const SizedBox(height: 18),
-                              FilledButton.icon(
-                                onPressed: _sending ? null : _sendCode,
-                                icon: _sending
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white),
-                                      )
-                                    : const Icon(Icons.sms_outlined),
-                                label: Text(_sending ? 'جاري الإرسال...' : 'إرسال كود التأكيد'),
+                              const SizedBox(height: 16),
+                              BusyButton(
+                                busy: _sending,
+                                onPressed: _sendCode,
+                                icon: Icons.sms_outlined,
+                                label: 'إرسال كود التأكيد',
                               ),
                               if (widget.st.passwordResetPending)
                                 TextButton(
@@ -431,7 +405,6 @@ class _LoginPageState extends State<LoginPage> {
                                   child: const Text('رجوع لتسجيل الدخول بكلمة المرور'),
                                 ),
                               ],
-                              const SizedBox(height: 10),
                               if (widget.st.staffLogin != null)
                                 TextButton.icon(
                                   style: TextButton.styleFrom(foregroundColor: Colors.white),
@@ -447,13 +420,13 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       // خيارات سفلية بأيقونات دائرية بارزة وتحت كل أيقونة اسم صغير.
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 360),
                           child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (widget.st.shows('login.guest') && widget.st.allowGuest)
                                 _LoginQuickAction(
@@ -592,7 +565,7 @@ class _BusinessSignupPageState extends State<BusinessSignupPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('التقديم على حساب أعمال')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           Container(
             padding: const EdgeInsets.all(16),
@@ -603,40 +576,28 @@ class _BusinessSignupPageState extends State<BusinessSignupPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(children: [
-                  Icon(Icons.business_center_rounded, color: Colors.white, size: 30),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text('حساب أعمال موثّق',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 19)),
-                  ),
+                Row(children: [
+                  const Icon(Icons.business_center_rounded, color: Colors.white, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text('حساب أعمال موثّق', style: context.txTitle.copyWith(color: Colors.white))),
                 ]),
-                const SizedBox(height: 6),
-                const Text(
+                const SizedBox(height: 8),
+                Text(
                   'سجّل برقم جوالك، ثم أكمل بيانات نشاطك وأرفق المستندات. يراجع فريق الإدارة طلبك ويصلك القرار في الإشعارات.',
-                  style: TextStyle(color: Colors.white70, height: 1.5, fontSize: 12.5),
+                  style: context.txBody.copyWith(color: Colors.white),
                 ),
-                const SizedBox(height: 10),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final k in _kinds)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(k.$1, size: 15, color: Colors.white),
-                        const SizedBox(width: 4),
-                        Text(k.$2, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                      ]),
-                    ),
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final k in _kinds) TagChip(k.$2, icon: k.$1, color: Colors.white),
                 ]),
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           _StepRow(n: 1, text: 'الاسم ورقم الجوال', active: true),
           _StepRow(n: 2, text: 'رمز التحقق وكلمة المرور', active: false),
           _StepRow(n: 3, text: 'نوع النشاط والمستندات', active: false),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           TextField(
             controller: _name,
             textInputAction: TextInputAction.next,
@@ -665,19 +626,12 @@ class _BusinessSignupPageState extends State<BusinessSignupPage> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            onPressed: _sending ? null : _continue,
-            icon: _sending
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.sms_rounded),
-            label: Text(_sending ? 'جاري الإرسال...' : 'إرسال رمز التحقق'),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
+          BusyButton(busy: _sending, onPressed: _continue, icon: Icons.sms_rounded, label: 'إرسال رمز التحقق'),
+          const SizedBox(height: 8),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('لديك حساب؟ سجّل الدخول ورقِّ حسابك من ملفك الشخصي'),
+            child: const Text('لديك حساب؟ سجّل الدخول ورقِّ حسابك من ملفك الشخصي', textAlign: TextAlign.center),
           ),
         ],
       ),
@@ -702,8 +656,10 @@ class _StepRow extends StatelessWidget {
           backgroundColor: active ? p.primary : p.border,
           child: Text('$n', style: TextStyle(color: active ? Colors.white : p.muted, fontWeight: FontWeight.w900, fontSize: 12.5)),
         ),
-        const SizedBox(width: 10),
-        Text(text, style: TextStyle(fontWeight: active ? FontWeight.w900 : FontWeight.w600, color: active ? p.ink : p.muted)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(text, style: active ? context.txStrong : context.txBody.copyWith(color: p.muted)),
+        ),
       ]),
     );
   }
@@ -719,9 +675,10 @@ class _LoginQuickAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return InkWell(
+    return Expanded(
+      child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(40),
+      borderRadius: BorderRadius.circular(16),
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: Column(
@@ -745,16 +702,17 @@ class _LoginQuickAction extends StatelessWidget {
               ),
               child: Icon(icon, color: Colors.white, size: 26),
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 4),
             Text(label,
-                style: const TextStyle(
+                textAlign: TextAlign.center,
+                style: context.txSub.copyWith(
                   color: Colors.white,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                  fontWeight: FontWeight.w700,
+                  shadows: const [Shadow(color: Colors.black54, blurRadius: 4)],
                 )),
           ],
         ),
+      ),
       ),
     );
   }
@@ -778,8 +736,8 @@ class _CountryButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           child: Container(
-            height: 46,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppTheme.radiusMd),
               border: Border.all(color: p.border),
@@ -788,14 +746,8 @@ class _CountryButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(country.flag, style: const TextStyle(fontSize: 22)),
-                const SizedBox(width: 6),
-                Text(
-                  country.dialWithPlus,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
-                  ),
-                ),
+                const SizedBox(width: 4),
+                Text(country.dialWithPlus, style: context.txStrong),
                 Icon(Icons.arrow_drop_down_rounded, color: p.muted),
               ],
             ),
@@ -812,6 +764,7 @@ Future<Country?> showCountryPicker(BuildContext context, {String? selectedIso}) 
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    showDragHandle: true,
     builder: (ctx) => _CountryPickerSheet(selectedIso: selectedIso),
   );
 }
@@ -836,18 +789,15 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
     final showPopular = query.trim().isEmpty;
 
     final rows = <Widget>[
-      if (showPopular) _header('الأكثر استخداماً', p),
+      if (showPopular) _header('الأكثر استخداماً'),
       if (showPopular) ...popular.map(_tile),
-      if (showPopular) _header('كل الدول (${Countries.all.length})', p),
+      if (showPopular) _header('كل الدول (${Countries.all.length})'),
       ...results.map(_tile),
       if (results.isEmpty)
         Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(
-            'لا توجد دولة مطابقة',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.muted),
-          ),
+          child: Text('لا توجد دولة مطابقة',
+              textAlign: TextAlign.center, style: context.txBody.copyWith(color: p.muted)),
         ),
     ];
 
@@ -858,17 +808,8 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
       maxChildSize: 0.95,
       builder: (context, scrollCtrl) => Column(
         children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 42,
-            height: 4,
-            decoration: BoxDecoration(
-              color: p.border,
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
               autofocus: false,
               onChanged: (v) => setState(() => _query = v),
@@ -890,16 +831,9 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
     );
   }
 
-  Widget _header(String text, HarajPalette p) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: p.muted,
-            fontWeight: FontWeight.w800,
-            fontSize: 12.5,
-          ),
-        ),
+  Widget _header(String text) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: SectionTitle(text),
       );
 
   Widget _tile(Country c) {
@@ -907,7 +841,7 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
     return ListTile(
       leading: Text(c.flag, style: const TextStyle(fontSize: 24)),
       title: Text(c.nameAr),
-      subtitle: Text(c.nameEn, style: const TextStyle(fontSize: 12)),
+      subtitle: Text(c.nameEn, style: context.txSub),
       selected: selected,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -918,7 +852,7 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           if (selected) ...[
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             const Icon(Icons.check_rounded),
           ],
         ],
@@ -1056,40 +990,26 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
           Text(
             'أدخل رمز التحقق',
             textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: 20, fontWeight: FontWeight.w800, color: p.ink),
+            style: context.txTitle,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             'أرسلنا رسالة SMS تحتوي رمزاً من 6 أرقام إلى',
             textAlign: TextAlign.center,
-            style: TextStyle(color: p.muted),
+            style: context.txBody.copyWith(color: p.muted),
           ),
           const SizedBox(height: 4),
           Text(
             _request.phoneE164,
             textAlign: TextAlign.center,
             textDirection: TextDirection.ltr,
-            style: TextStyle(
-                fontWeight: FontWeight.w800, fontSize: 16, color: p.ink),
+            style: context.txCard,
           ),
           if (devCode != null) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.goldLight,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: p.gold.withValues(alpha: 0.4)),
-              ),
-              child: Text(
-                'رمز التجربة: $devCode',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
-              ),
-            ),
+            const SizedBox(height: 16),
+            InfoNote(Icons.science_rounded, 'رمز التجربة: $devCode', color: p.gold),
           ],
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
           Directionality(
             textDirection: TextDirection.ltr,
             child: TextField(
@@ -1102,12 +1022,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]')),
               ],
-              style: TextStyle(
-                fontSize: 28,
-                letterSpacing: 14,
-                fontWeight: FontWeight.w800,
-                color: p.ink,
-              ),
+              style: context.txTitle.copyWith(fontSize: 28, letterSpacing: 10),
               onChanged: (v) {
                 if (_error != null) setState(() => _error = null);
                 if (v.length == 6) _verify();
@@ -1121,24 +1036,14 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _verifying ? null : _verify,
-            icon: _verifying
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.verified_user_rounded),
-            label: Text(_verifying ? 'جاري التحقق...' : 'تأكيد'),
-          ),
+          BusyButton(busy: _verifying, onPressed: _verify, icon: Icons.verified_user_rounded, label: 'تأكيد'),
           const SizedBox(height: 12),
           Center(
             child: _secondsLeft > 0
                 ? Text(
                     'يمكنك طلب رمز جديد بعد $_secondsLeft ثانية',
-                    style: TextStyle(color: p.muted),
+                    textAlign: TextAlign.center,
+                    style: context.txBody.copyWith(color: p.muted),
                   )
                 : TextButton.icon(
                     onPressed: _resending ? null : _resend,
@@ -1175,7 +1080,6 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
   final currentCtrl = TextEditingController();
   final passCtrl = TextEditingController();
   final confirmCtrl = TextEditingController();
-  bool _hide = true;
   bool _saving = false;
 
   @override
@@ -1225,23 +1129,6 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
     final strength = _strength;
     final labels = ['ضعيفة', 'مقبولة', 'جيدة', 'قوية', 'ممتازة'];
     final colors = [p.danger, p.gold, p.gold, p.success, p.success];
-    Widget field(TextEditingController c, String label, {TextInputAction action = TextInputAction.next}) =>
-        TextField(
-          controller: c,
-          obscureText: _hide,
-          textDirection: TextDirection.ltr,
-          textInputAction: action,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: action == TextInputAction.done ? (_) => _save() : null,
-          decoration: InputDecoration(
-            labelText: label,
-            prefixIcon: const Icon(Icons.lock_outline_rounded),
-            suffixIcon: IconButton(
-              icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-              onPressed: () => setState(() => _hide = !_hide),
-            ),
-          ),
-        );
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.change ? 'تغيير كلمة المرور' : 'كلمة مرور حسابك'),
@@ -1250,7 +1137,7 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
           if (!widget.change)
             TextButton(
               onPressed: widget.st.logout,
-              child: const Text('خروج', style: TextStyle(color: Colors.white)),
+              child: Text('خروج', style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor)),
             ),
         ],
       ),
@@ -1276,14 +1163,14 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
                     ? 'تم التحقق من رقمك ✅ اختر كلمة مرور جديدة.'
                     : 'تم التحقق من رقمك ✅\nاختر كلمة مرور ثابتة لتدخل بها لاحقاً بدون رسائل SMS.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: p.ink, fontSize: 15, height: 1.6, fontWeight: FontWeight.w600),
+            style: context.txBody,
           ),
           const SizedBox(height: 20),
           if (widget.change) ...[
-            field(currentCtrl, 'كلمة المرور الحالية'),
+            PasswordField(controller: currentCtrl, label: 'كلمة المرور الحالية'),
             const SizedBox(height: 12),
           ],
-          field(passCtrl, 'كلمة المرور الجديدة'),
+          PasswordField(controller: passCtrl, label: 'كلمة المرور الجديدة', onChanged: () => setState(() {})),
           const SizedBox(height: 8),
           if (passCtrl.text.isNotEmpty)
             Row(
@@ -1299,26 +1186,62 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text(labels[strength], style: TextStyle(color: colors[strength], fontWeight: FontWeight.w800)),
+                const SizedBox(width: 12),
+                Text(labels[strength], style: context.txStrong.copyWith(color: colors[strength])),
               ],
             ),
           const SizedBox(height: 12),
-          field(confirmCtrl, 'تأكيد كلمة المرور', action: TextInputAction.done),
+          PasswordField(controller: confirmCtrl, label: 'تأكيد كلمة المرور', onSubmitted: _save),
           const SizedBox(height: 8),
-          Text('6 خانات على الأقل. يفضّل خلط الحروف والأرقام.', style: TextStyle(color: p.muted, fontSize: 12)),
+          Text('6 خانات على الأقل. يفضّل خلط الحروف والأرقام.', style: context.txSub),
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _saving ? null : _save,
-            icon: const Icon(Icons.check_rounded),
-            label: Text(_saving ? 'جاري الحفظ...' : 'حفظ كلمة المرور'),
-          ),
+          BusyButton(busy: _saving, onPressed: _save, icon: Icons.check_rounded, label: 'حفظ كلمة المرور'),
         ],
       ),
     );
   }
 }
 
+
+/// حقل كلمة مرور مع إظهار/إخفاء، مشترك بين الدخول وتعيين كلمة المرور وتغيير الرقم.
+class PasswordField extends StatefulWidget {
+  final TextEditingController controller;
+  final String label;
+  final Iterable<String>? autofillHints;
+  final VoidCallback? onChanged;
+
+  /// وجوده يعني أنه آخر حقل، فزر «تم» في لوحة المفاتيح ينفذه.
+  final VoidCallback? onSubmitted;
+  const PasswordField(
+      {super.key, required this.controller, required this.label, this.autofillHints, this.onChanged, this.onSubmitted});
+
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool _hide = true;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: widget.controller,
+        obscureText: _hide,
+        textDirection: TextDirection.ltr,
+        autofillHints: widget.autofillHints,
+        textInputAction: widget.onSubmitted == null ? TextInputAction.next : TextInputAction.done,
+        onChanged: (_) => widget.onChanged?.call(),
+        onSubmitted: widget.onSubmitted == null ? null : (_) => widget.onSubmitted!(),
+        decoration: InputDecoration(
+          labelText: widget.label,
+          prefixIcon: const Icon(Icons.lock_outline_rounded),
+          suffixIcon: IconButton(
+            tooltip: _hide ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
+            icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+            onPressed: () => setState(() => _hide = !_hide),
+          ),
+        ),
+      );
+}
 
 /// خياران فوق لوحة الدخول: «تسجيل الدخول» و«مستخدم جديد».
 class _AuthTabs extends StatelessWidget {
@@ -1337,7 +1260,9 @@ class _AuthTabs extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
             decoration: BoxDecoration(
               gradient: selected
                   ? LinearGradient(colors: [Colors.white, Color.lerp(Colors.white, p.goldLight, 0.35)!])
@@ -1348,19 +1273,16 @@ class _AuthTabs extends StatelessWidget {
                   ? [BoxShadow(color: p.gold.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 3))]
                   : null,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            // يلتف الاسم تحت الأيقونة إن ضاق التبويب بدل أن يخرج منه.
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
               children: [
-                Icon(icon, size: 16, color: selected ? p.primaryDark : Colors.white),
-                const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13,
-                    color: selected ? p.primaryDark : Colors.white,
-                  ),
-                ),
+                Icon(icon, size: 18, color: selected ? p.primaryDark : Colors.white),
+                Text(label,
+                    textAlign: TextAlign.center,
+                    style: context.txStrong.copyWith(color: selected ? p.primaryDark : Colors.white)),
               ],
             ),
           ),
