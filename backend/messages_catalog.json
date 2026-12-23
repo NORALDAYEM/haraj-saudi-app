@@ -574,6 +574,13 @@
   "file": "lib/auth/phone_auth_pages.dart"
  },
  {
+  "id": "74ee325f0383",
+  "text": "أدخل الرمز المرسل إلى رقمك الحالي",
+  "kind": "error",
+  "group": "الدخول والحساب",
+  "file": "lib/features/change_phone_page.dart"
+ },
+ {
   "id": "e7233c205c2d",
   "text": "أدخل رقمك وسنرسل رمز تحقق، ثم تختار كلمة مرور جديدة",
   "kind": "success",
@@ -595,8 +602,22 @@
   "file": "lib/auth/phone_auth_pages.dart"
  },
  {
+  "id": "2f31a46d081d",
+  "text": "أدخل كلمة المرور الحالية",
+  "kind": "error",
+  "group": "الدخول والحساب",
+  "file": "lib/features/change_phone_page.dart"
+ },
+ {
   "id": "b9bd18e77c63",
   "text": "أرسلنا رمز التأكيد إلى الرقم الجديد",
+  "kind": "success",
+  "group": "الدخول والحساب",
+  "file": "lib/features/change_phone_page.dart"
+ },
+ {
+  "id": "b928a1ddc2c0",
+  "text": "أرسلنا رمزاً إلى رقمك الحالي",
   "kind": "success",
   "group": "الدخول والحساب",
   "file": "lib/features/change_phone_page.dart"
