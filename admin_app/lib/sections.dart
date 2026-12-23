@@ -18,6 +18,7 @@ import 'pages/ids.dart';
 import 'pages/market.dart';
 import 'pages/notifications.dart';
 import 'pages/ops.dart';
+import 'pages/payment_reviews.dart';
 import 'pages/payments.dart';
 import 'pages/popups.dart';
 import 'pages/prices.dart';
@@ -63,6 +64,8 @@ final List<AdminNode> adminTree = [
   ]),
   const AdminNode('money', 'المال والمتاجر', Icons.account_balance_wallet_rounded, color: Color(0xFF22C55E), children: [
     AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, anyOf: ['payments.view', 'coins.grant', 'coins.deduct'], page: _payments),
+    // المعرّف يطابق معرّف التنبيه في رد /overview.
+    AdminNode('paymentReviews', 'مدفوعات تحتاج مراجعة', Icons.rule_rounded, permission: 'payments.view', page: _paymentReviews),
     AdminNode('prices', 'الأسعار والباقات', Icons.price_change_rounded, children: [
       AdminNode('priceRules', 'الأسعار والرسوم', Icons.sell_rounded, permission: 'pricing.edit', page: _prices),
       AdminNode('packages', 'باقات الشحن', Icons.toll_rounded, permission: 'pricing.edit', page: _packages),
@@ -155,6 +158,7 @@ Widget _live(AdminSession s) => LiveLocationsPage(session: s);
 Widget _support(AdminSession s) => SupportPage(session: s);
 Widget _reports(AdminSession s) => ReportsPage(session: s);
 Widget _chats(AdminSession s) => ChatMonitorPage(session: s);
+Widget _paymentReviews(AdminSession s) => PaymentReviewsPage(session: s);
 Widget _payments(AdminSession s) => PaymentsPage(session: s);
 Widget _cosmetics(AdminSession s) => CosmeticsPage(session: s);
 Widget _ids(AdminSession s) => IdsAdminPage(session: s);

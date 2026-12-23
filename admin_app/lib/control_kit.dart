@@ -577,7 +577,10 @@ class ChangeRow {
   final String from;
   final String to;
   final bool sensitive;
-  const ChangeRow(this.label, this.from, this.to, {this.sensitive = false});
+
+  /// قيمة أخفاها السيرفر لأن القارئ لا يملك صلاحيتها.
+  final bool hidden;
+  const ChangeRow(this.label, this.from, this.to, {this.sensitive = false, this.hidden = false});
 
   /// صفوف من السيرفر؛ تُعرض القيم بوحداتها وأسماء اختياراتها إن كان الخيار معروفاً.
   static List<ChangeRow> fromJson(Object? list) {
@@ -588,6 +591,7 @@ class ChangeRow {
           '${c['label'] ?? c['key']}',
           known['${c['key']}']?.display(c['from']) ?? readableValue(c['from']),
           known['${c['key']}']?.display(c['to']) ?? readableValue(c['to']),
+          hidden: c['hidden'] == true,
         ),
     ];
   }
@@ -625,7 +629,10 @@ class ChangeTile extends StatelessWidget {
           if (row.sensitive) const Pill('حساس', color: AdminColors.danger),
         ]),
         const SizedBox(height: 2),
-        Text.rich(
+        if (row.hidden)
+          const Text('قيمة مخفية: لا تملك صلاحيتها', style: TextStyle(color: AdminColors.muted, fontSize: 12.5))
+        else
+          Text.rich(
           TextSpan(children: [
             const TextSpan(text: 'من ', style: TextStyle(color: AdminColors.muted)),
             TextSpan(text: row.from, style: const TextStyle(color: AdminColors.muted, decoration: TextDecoration.lineThrough)),
