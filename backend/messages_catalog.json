@@ -679,13 +679,6 @@
   "file": "lib/features/chat_media.dart"
  },
  {
-  "id": "93d6c15f4405",
-  "text": "سُحب طلب الصداقة",
-  "kind": "success",
-  "group": "الرسائل والأصدقاء",
-  "file": "lib/features/chats_page.dart"
- },
- {
   "id": "4f7834741240",
   "text": "هذا إعلانك",
   "kind": "error",
@@ -852,6 +845,13 @@
   "kind": "success",
   "group": "الملف الشخصي والمتابعة",
   "file": "lib/features/profile_page.dart"
+ },
+ {
+  "id": "1176fd725375",
+  "text": "تم رفض الطلب",
+  "kind": "success",
+  "group": "الملف الشخصي والمتابعة",
+  "file": "lib/features/user_profile_page.dart"
  },
  {
   "id": "19db45b101d2",
