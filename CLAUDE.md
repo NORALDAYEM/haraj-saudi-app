@@ -114,6 +114,7 @@ node backend/scripts/admin_fixtures.js admin_app/test/fixtures/admin_fixtures.js
 
 ### CI والنشر
 - `build_release.yml` يعمل عند الدفع إلى `main` وعلى كل Pull Request إليه: اختبارات الخادم، ثم التحليل والاختبار والبناء للتطبيقين. الدفع إلى `main` ينشر الإصدارات أيضًا.
+- توقيع التطبيقين بمفتاح ثابت عبر `.github/scripts/android_signing.py` من Secrets: ‏`ANDROID_KEYSTORE_BASE64` و`ANDROID_KEYSTORE_PASSWORD`. لا تغيّر المفتاح: تغييره يمنع تثبيت التحديث فوق النسخ الموجودة.
 - إشعارات الجوال تحتاج ملفي Firebase في «المفاتيح والربط» ثم بناء نسخة جديدة: CI يقرأ `/api/public/push-config` ويكتب `firebase.xml`. وأي صوت أو مورد يُطلب بالاسم يُضاف إلى `branding/user/res/raw/keep.xml`.
 - `render.yaml`: خادم مجاني في فرانكفورت مع `autoDeploy: true`، أي أن **الدمج في `main` يصل للإنتاج**.
 - `keep_alive.yml` والمنشّط الداخلي يطلبان `/health` كل 10 دقائق حتى لا ينام الخادم.
