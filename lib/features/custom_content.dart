@@ -14,6 +14,7 @@ bool _opening = false;
 
 /// يفتح وجهة اختارتها الإدارة لبنر أو مربع: قسم أو إعلان أو رابط أو شاشة.
 Future<void> openContentLink(BuildContext context, HarajState st, String type, String link) async {
+  if (!st.linkOn(type, link)) return;
   switch (type) {
     case 'screen':
       if (_signedInScreens.contains(link) && !await ensureSignedIn(context, st)) return;

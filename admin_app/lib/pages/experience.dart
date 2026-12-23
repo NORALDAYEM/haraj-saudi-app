@@ -525,7 +525,7 @@ const _release = [
     'appConfig.updateTitle': '',
     'appConfig.updateMessage': '',
     'appConfig.releaseNotes': 'ما الجديد: كل سطر نقطة.',
-    'appConfig.updateUrl': 'اتركه فارغاً لصفحة آخر إصدار.',
+    'appConfig.updateUrl': 'اتركه فارغاً لتحميل آخر إصدار مباشرة.',
   }),
 ];
 

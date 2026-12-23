@@ -888,7 +888,7 @@ class _ListingPostSectionState extends State<ListingPostSection> {
   @override
   void initState() {
     super.initState();
-    _ctrl.load();
+    if (widget.st.enableComments) _ctrl.load();
   }
 
   @override
@@ -970,8 +970,8 @@ class _ListingPostSectionState extends State<ListingPostSection> {
             children: [
               if (_reaction.total > 0) ReactionSummary(state: _reaction, size: 20) else const SizedBox(height: 20),
               const Spacer(),
-              GestureDetector(
-                onTap: widget.st.enableComments ? () => _focus.requestFocus() : null,
+              if (widget.st.enableComments) GestureDetector(
+                onTap: () => _focus.requestFocus(),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text('$count تعليق', style: context.txSub),
@@ -987,6 +987,8 @@ class _ListingPostSectionState extends State<ListingPostSection> {
               if (widget.st.shows('listing.share')) action(Icons.share_outlined, 'مشاركة', _share),
             ],
           ),
+          // أوقفت الإدارة التعليقات: يختفي القسم كله لا خانة الكتابة وحدها.
+          if (widget.st.enableComments) ...[
           Divider(height: 1, color: p.border),
           const SizedBox(height: 8),
           Row(
@@ -995,7 +997,7 @@ class _ListingPostSectionState extends State<ListingPostSection> {
               if (ctrl.loading && ctrl.data != null) const BusyDot(size: 16),
               const SizedBox(width: 8),
               _sortChip(context, ctrl),
-              if (ctrl.isOwner && widget.st.enableComments)
+              if (ctrl.isOwner)
                 IconButton(
                   tooltip: 'من يعلّق على إعلاني',
                   onPressed: () => pickCommentMode(context, ctrl),
@@ -1025,6 +1027,7 @@ class _ListingPostSectionState extends State<ListingPostSection> {
               replyTo: _replyTo,
               onCancelReply: () => setState(() => _replyTo = null),
             ),
+          ],
           ],
         ],
       ),

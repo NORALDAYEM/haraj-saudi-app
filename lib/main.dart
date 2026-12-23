@@ -50,6 +50,8 @@ import 'features/user_profile_page.dart';
 import 'features/coin_store_page.dart';
 import 'features/profile_page.dart';
 import 'features/support_hub_page.dart' show SupportHubPage;
+import 'features/promote.dart';
+import 'features/update_prompt.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
 
@@ -1599,6 +1601,36 @@ class HarajState extends ChangeNotifier {
   bool enableCosmeticStore = true;
   bool enableComments = true;
   bool enableReactions = true;
+
+  /// هل القسم أو الشاشة مشغّلة؟ ما توقفه الإدارة من «مركز التحكم» يختفي من كل مكان يوصل إليه.
+  /// المعرّفات: شاشات `openAppScreen` ومعها عناصر الشريط و«حسابي».
+  bool screenOn(String id) => switch (id) {
+        'auctions' => enableAuctions,
+        'jobs' || 'cvs' => enableJobs,
+        'rides' => ridesOn,
+        // من له طلب جارٍ يبقى قادراً على متابعته وإلغائه حتى ينتهي.
+        'shipping' => ridesOn || shippingRequests.any((r) => r.isOpen),
+        'coins' => enablePayPal,
+        'store' || 'cosmetics' => enableCosmeticStore,
+        'kyc' => kycEnabled,
+        _ => true,
+      };
+  bool get ridesOn => enableShipping && (enableRides || enableParcels);
+
+  /// عناصر الترتيب الظاهرة بعد استبعاد الأقسام الموقوفة.
+  List<String> layoutIds(String layout) => [
+        for (final id in control.visibleIds(layout))
+          if (screenOn(id)) id,
+      ];
+
+  /// هل وجهة بنر أو مربع أو نافذة متاحة الآن؟
+  bool linkOn(String type, String link) => switch (type) {
+        'screen' => screenOn(link),
+        'category' => categoryOn(link),
+        _ => true,
+      };
+  bool categoryOn(String id) => (id != 'auctions' || enableAuctions) && (id != 'rentals' || enableRentals);
+  List<CategoryItem> get shownCategories => [for (final c in categories) if (categoryOn(c.id)) c];
   int jobPostCostCoins = 0;
   int rideSearchTimeoutSec = 180;
   bool themeChosenByUser = false;
@@ -1623,7 +1655,7 @@ class HarajState extends ChangeNotifier {
   /// يوجد تحديث أحدث (اختياري).
   bool get updateAvailable => appBuild > 0 && latestBuild > appBuild;
   String get updateLink =>
-      updateUrl.isNotEmpty ? updateUrl : 'https://github.com/NORALDAYEM/haraj-saudi-app/releases/latest';
+      updateUrl.isNotEmpty ? updateUrl : '${publicBase(api.baseUrl)}/download';
   String announcement = '';
   String backgroundStyle = 'gradient';
   String backgroundImageUrl = '';
@@ -3767,6 +3799,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
     installLivePreview(owner: state);
     // الإشعارات المنبثقة (للمسجلين والزوار) بعد تحميل الإعدادات.
     PopupCenter.openScreen = (s) => openAppScreen(state, s);
+    PopupCenter.screenOn = state.screenOn;
     // إعدادات الإدارة: كل 5 دقائق، وكل دقيقة أثناء الصيانة حتى يعود التطبيق وحده.
     _configTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
@@ -3879,7 +3912,7 @@ void openFromNotification(HarajState st, String kind, String ref) {
 /// فتح شاشة من زر في إشعار منبثق (المعرّفات نفسها في `SCREENS` على الخادم).
 void openAppScreen(HarajState st, String screen) {
   final nav = appNavigatorKey.currentState;
-  if (nav == null) return;
+  if (nav == null || !st.screenOn(screen)) return;
   Widget Function()? page;
   switch (screen) {
     case 'jobs':
@@ -3903,9 +3936,9 @@ void openAppScreen(HarajState st, String screen) {
     case 'kyc':
       page = () => KycPage(st);
     // تبويب أخفته الإدارة من الشريط يُفتح كصفحة مستقلة.
-    case 'auctions' when !st.control.visibleIds('nav.tabs').contains('auctions'):
+    case 'auctions' when !st.layoutIds('nav.tabs').contains('auctions'):
       page = () => AuctionsPage(st);
-    case 'chats' when !st.control.visibleIds('nav.tabs').contains('chats'):
+    case 'chats' when !st.layoutIds('nav.tabs').contains('chats'):
       page = () => ChatsPage(st);
   }
   if (page != null) {
@@ -3918,7 +3951,7 @@ void openAppScreen(HarajState st, String screen) {
       st.openTab(screen);
     case 'add_listing':
       // قد تخفي الإدارة تبويب الإضافة من الشريط، فتُفتح كصفحة مستقلة.
-      if (st.control.visibleIds('nav.tabs').contains('add')) {
+      if (st.layoutIds('nav.tabs').contains('add')) {
         st.openTab('add');
       } else {
         nav.push(stateRoute(st, () => AddListingPage(st, onAdded: () => nav.popUntil((r) => r.isFirst))));
@@ -4142,41 +4175,9 @@ class _MainShellState extends State<MainShell> {
     final st = widget.st;
     if (!mounted || !st.updateAvailable || st.updateRequired || _offeredBuild == st.latestBuild) return;
     _offeredBuild = st.latestBuild;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          icon: Icon(Icons.system_update_rounded, color: ctx.palette.primary, size: 40),
-          title: Text(st.updateTitle.isNotEmpty ? st.updateTitle : 'تحديث جديد متاح${st.latestVersionName.isNotEmpty ? ' (${st.latestVersionName})' : ''}'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(st.updateMessage.isNotEmpty ? st.updateMessage : 'نسخة أحدث من التطبيق متاحة بتحسينات وإصلاحات.'),
-              if (st.releaseNotes.trim().isNotEmpty) ...[
-                const SizedBox(height: 10),
-                const Text('الجديد في هذا الإصدار:', style: TextStyle(fontWeight: FontWeight.w800)),
-                for (final line in st.releaseNotes.split('\n'))
-                  if (line.trim().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text('• ${line.trim().replaceFirst(RegExp(r'^[•\-\*]\s*'), '')}'),
-                    ),
-              ],
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لاحقاً')),
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                launchUrl(Uri.parse(st.updateLink), mode: LaunchMode.externalApplication);
-              },
-              icon: const Icon(Icons.download_rounded),
-              label: const Text('تحديث الآن'),
-            ),
-          ],
-        ),
-      );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || st.previewFocus != null) return;
+      if (await updatePromptDue(st.latestBuild) && mounted) await showUpdatePrompt(context, st);
     });
   }
 
@@ -4191,7 +4192,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     // ترتيب التبويبات وظهورها من الإدارة؛ «الرئيسية» و«حسابي» لا يُخفيان.
-    final tabs = widget.st.control.visibleIds('nav.tabs');
+    final tabs = widget.st.layoutIds('nav.tabs');
     if (!tabs.contains(tab)) tab = 'home';
     Widget page() => switch (tab) {
           'auctions' => AuctionsPage(widget.st),
@@ -5026,9 +5027,9 @@ class HomePage extends StatelessWidget {
             // نفس الأقسام وترتيبها، ويُضاف «مشاوير» في آخرها.
             entries: [
               const CategoryEntry(id: 'all', label: 'الكل', icon: Icons.apps_rounded),
-              for (final c in st.categories) CategoryEntry(id: c.id, label: c.name, icon: c.icon, iconUrl: c.iconUrl),
+              for (final c in st.shownCategories) CategoryEntry(id: c.id, label: c.name, icon: c.icon, iconUrl: c.iconUrl),
               // قسم «مشاوير»: يفتح خيارين، توصيل مشوار أو توصيل طرد.
-              if (st.enableShipping && (st.enableRides || st.enableParcels) && st.shows('home.rideRequest'))
+              if (st.ridesOn && st.shows('home.rideRequest'))
                 CategoryEntry(id: '__ride', label: st.tx('home.rideCategory', 'مشاوير'), icon: Icons.local_taxi_rounded),
               // قسم «وظائف»: البحث عن عمل ونشر الوظائف.
               if (st.enableJobs && st.shows('home.jobs'))
@@ -5048,7 +5049,7 @@ class HomePage extends StatelessWidget {
         ),
         // مربعات أضافتها الإدارة بوجهات تختارها.
         'tiles': () {
-          final tiles = [for (final t in st.control.tiles) if (t.place == 'home') t];
+          final tiles = [for (final t in st.control.tiles) if (t.place == 'home' && st.linkOn(t.target, t.value)) t];
           return tiles.isEmpty
               ? null
               : SliverToBoxAdapter(
@@ -6242,7 +6243,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       ],
                     'post' => [
                 // مثل منشور فيسبوك: التفاعلات والتعليقات مباشرة تحت الإعلان.
-                if (widget.st.liveMode) ...[
+                if (widget.st.liveMode && (widget.st.enableComments || widget.st.enableReactions)) ...[
                   ListingPostSection(key: ValueKey('post-${item.id}'), st: widget.st, item: item),
                 ],
                       ],
@@ -6513,7 +6514,7 @@ class _AddListingPageState extends State<AddListingPage> {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final cats = st.categories.where((c) => c.id != 'auctions').toList();
+    final cats = st.shownCategories.where((c) => c.id != 'auctions').toList();
     if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
     final durations = auctionDurations();
     // عطّلت الإدارة الخيار المحدد أثناء الكتابة: ننتقل لأول خيار متاح.
@@ -7018,7 +7019,7 @@ class _HomeTopPill extends StatelessWidget {
           NotificationBell(st, color: const Color(0xFFF5B942)),
           CoinsPill(
             st: st,
-            onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+            onTap: () => openCoinStore(context, st),
           ),
         ],
       ),
@@ -7271,7 +7272,7 @@ class ForcedUpdatePage extends StatelessWidget {
                       style: TextStyle(color: p.muted, fontSize: 12)),
                   const SizedBox(height: 20),
                   FilledButton.icon(
-                    onPressed: () => launchUrl(Uri.parse(st.updateLink), mode: LaunchMode.externalApplication),
+                    onPressed: () => openUpdateDownload(context, st),
                     icon: const Icon(Icons.download_rounded),
                     label: const Text('تحميل التحديث'),
                   ),

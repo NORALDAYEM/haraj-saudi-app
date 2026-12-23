@@ -12,12 +12,7 @@ import 'shared/uib_widgets.dart';
 import 'ui_kit.dart';
 import 'user_profile_page.dart';
 
-const _fallbackBase = 'https://haraj-saudi-backend.onrender.com';
-
-String _base(HarajState st) {
-  final b = st.api.baseUrl.trim();
-  return (b.startsWith('https://') ? b : _fallbackBase).replaceAll(RegExp(r'/+$'), '');
-}
+String _base(HarajState st) => publicBase(st.api.baseUrl);
 
 /// رابط الملف الشخصي العام (يفتح صفحة ويب بها زر تحميل التطبيق، ويقرؤه ماسح التطبيق).
 String profileLink(HarajState st, String userId) => '${_base(st)}/u/${Uri.encodeComponent(userId)}';
@@ -38,12 +33,37 @@ Future<void> _share(BuildContext context, String text, String subject) async {
   }
 }
 
+/// يملأ قالب المشاركة الذي كتبته الإدارة. السطر الذي كل كلماته المتغيرة بلا قيمة يُحذف،
+/// والرابط يُضاف في الآخر إن نسيته الإدارة.
+String fillShareTemplate(String template, Map<String, String> values, String link) {
+  final all = {...values, 'الرابط': link};
+  final out = <String>[];
+  for (final line in template.replaceAll('\r', '').split('\n')) {
+    final vars = [for (final m in RegExp(r'\{([^{}]+)\}').allMatches(line)) m.group(1)!.trim()].where(all.containsKey);
+    if (vars.isNotEmpty && vars.every((v) => all[v]!.trim().isEmpty)) continue;
+    out.add(line.replaceAllMapped(RegExp(r'\{([^{}]+)\}'), (m) => all[m.group(1)!.trim()] ?? m.group(0)!));
+  }
+  final text = out.join('\n').trim();
+  return text.contains(link) ? text : '$text\n$link'.trim();
+}
+
+const _listingText = '✨ {العنوان}\n💰 السعر: {السعر}\n📍 {الموقع}\n\nشاهد الصور والتفاصيل وراسل البائع مباشرة في {التطبيق} 👇\n{الرابط}';
+const _profileText = '🌟 {الاسم} على {التطبيق}\n🆔 {المعرف}\n\nتابع إعلاناته وراسله مباشرة 👇\n{الرابط}';
+
 /// مشاركة إعلان في واتساب وسناب وتويتر وغيرها.
 Future<void> shareListing(BuildContext context, HarajState st, ListingItem it) => _share(
       context,
-      '${it.title}\nالسعر: ${formatSar(it.priceSar)}'
-      '${it.locationLabel.isNotEmpty ? '\n📍 ${it.locationLabel}' : ''}\n'
-      'شاهد الإعلان على ${st.displayAppName}:\n${listingLink(st, it.id)}',
+      fillShareTemplate(
+        setting('share.listingText', _listingText),
+        {
+          'العنوان': it.title,
+          'السعر': it.displayPrice > 0 ? it.priceLabel(it.displayPrice) : '',
+          'الموقع': it.locationLabel,
+          'البائع': it.seller,
+          'التطبيق': st.displayAppName,
+        },
+        listingLink(st, it.id),
+      ),
       it.title,
     );
 
@@ -52,7 +72,11 @@ Future<void> shareProfile(BuildContext context, HarajState st,
         {required String userId, required String name, String pid = ''}) =>
     _share(
       context,
-      'تابع $name على ${st.displayAppName}${pid.isNotEmpty ? ' (ID: $pid)' : ''}\n${profileLink(st, userId)}',
+      fillShareTemplate(
+        setting('share.profileText', _profileText),
+        {'الاسم': name, 'المعرف': pid, 'التطبيق': st.displayAppName},
+        profileLink(st, userId),
+      ),
       name,
     );
 

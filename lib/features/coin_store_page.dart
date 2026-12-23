@@ -120,8 +120,11 @@ class _CoinStorePageState extends State<CoinStorePage> {
                         _Use(icon: Icons.attach_file_rounded, label: 'وسائط الدردشة', coins: st.chatMediaCostCoins),
                     ],
                   ),
-                  const SectionTitle('اشحن رصيدك'),
-                  PayPalTopUpSection(st),
+                  // الشحن موقوف من الإدارة: لا باقات ولا رسالة، إلا لمن له دفعة لم تكتمل.
+                  if (st.enablePayPal || st.pendingOrderId != null) ...[
+                    const SectionTitle('اشحن رصيدك'),
+                    PayPalTopUpSection(st),
+                  ],
                   const SectionTitle('سجل العمليات'),
                   Card(
                     margin: EdgeInsets.zero,

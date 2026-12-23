@@ -5,6 +5,7 @@
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
 const { own } = require('./safe');
+const { createAccounts } = require('./accounts');
 const { TILE_SCREENS } = require('./control_content');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
@@ -83,6 +84,8 @@ const PERMISSIONS = {
   // الإصدار 5: صلاحيات «عرض فقط»، وفصل الحذف والعمليات المؤثرة عن الإدارة اليومية.
   'users.dossier': 'الملف الكامل للمستخدم: طلباته ومدفوعاته ودردشاته حسب صلاحياتها',
   'kyc.view': 'عرض طلبات توثيق الهوية فقط (بدون صور الهوية)',
+  'users.password': 'توليد كلمة مرور جديدة لأي مستخدم (حساس)',
+  'partners.create': 'إنشاء حسابات أعمال جاهزة بكلمة مرور (حساس)',
   'partners.view': 'عرض حسابات الأعمال فقط (بدون المستندات)',
   'partners.suspend': 'إيقاف حسابات الأعمال وإعادة تفعيلها',
   'listings.view': 'عرض الإعلانات والمزادات فقط',
@@ -107,7 +110,7 @@ const PERMISSIONS = {
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.suspend', 'badges.manage', 'badges.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.review', 'partners.view', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.feature', 'listings.edit', 'listings.delete', 'comments.moderate', 'comments.delete', 'jobs.manage', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.view', 'support.chat', 'reports.view', 'reports.manage', 'chats.monitor'],
@@ -121,7 +124,7 @@ const PERMISSION_GROUPS = {
 // صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
-  'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage'];
+  'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
 const PERMS_VERSION = 5;
 
@@ -1741,12 +1744,15 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, users });
   });
 
+  const accounts = createAccounts({ store, control });
   app.get('/api/admin/users', requirePerm('users.view'), (req, res) => {
     const q = str(req.query.q, 64).toLowerCase();
     const limit = num(req.query.limit, 1, 200) || 50;
     const offset = num(req.query.offset, 0, 1e9) || 0;
     const filter = str(req.query.filter, 16);
     let list = Object.values(store.users);
+    const type = str(req.query.type, 30);
+    if (type) list = list.filter((u) => accounts.matches(u, type));
     if (q) {
       // البحث بجزء من الرقم بأي صيغة (05.. أو 9665.. أو +9665..) أو بالاسم أو المعرّف.
       const digits = q.replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
@@ -1773,13 +1779,14 @@ function registerAdminAndRequestRoutes(app, deps) {
       const ledger = ledgerFor(u.userId);
       return {
         ...adminUserRecord(req.admin, u),
+        account: accounts.of(u),
         balance: ledger.balance,
         coinsCredited: ledger.credited,
         purchaseRequests: Object.values(store.purchaseRequests).filter((r) => r.userId === u.userId).length,
         shippingRequests: Object.values(store.shippingRequests).filter((r) => r.userId === u.userId).length,
       };
     });
-    res.json({ ok: true, total: list.length, users: page });
+    res.json({ ok: true, total: list.length, users: page, counts: accounts.counts() });
   });
 
   app.post('/api/admin/users/:userId/ban', requirePerm('users.ban'), (req, res) => {
@@ -1804,7 +1811,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.get('/api/admin/geo/:country', requirePerm('geo.edit'), (req, res) => {
     const cc = str(req.params.country, 2).toUpperCase();
-    res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo[cc]), countries: Object.keys(GEO) });
+    res.json({ ok: true, country: cc, regions: geoFor(cc), custom: Boolean(store.geo[cc]), countries: [...new Set([...Object.keys(GEO), ...Object.keys(store.geo), ...control.content('countries').map((c) => c.id)])] });
   });
 
   app.put('/api/admin/geo/:country', requirePerm('geo.edit'), (req, res) => {

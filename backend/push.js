@@ -28,7 +28,7 @@ const CAT = new Map(CATEGORIES.map((c) => [c.id, c]));
 const KIND_CATEGORY = {
   chat: 'chat', auction: 'auction', friend: 'friends', follow: 'friends', poke: 'friends', support: 'support',
   jobs: 'jobs', jobInvite: 'jobs', listing: 'listings', comment: 'listings', reaction: 'listings',
-  request: 'rides', shipping: 'rides', purchase: 'orders', popup: 'general',
+  request: 'rides', shipping: 'rides', purchase: 'orders', popup: 'general', update: 'general',
 };
 
 const parseJson = (raw) => {

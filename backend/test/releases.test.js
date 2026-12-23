@@ -1,0 +1,148 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraj-releases-'));
+process.env.DATA_FILE_PATH = path.join(tmpDir, 'store.json');
+process.env.APP_API_KEY = 'app-key';
+process.env.SESSION_SECRET = 'releases-secret';
+process.env.OTP_DEV_MODE = 'true';
+process.env.ADMIN_USERNAME = 'boss';
+process.env.ADMIN_PASSWORD = 'S3cure!pass';
+for (const k of ['DATABASE_URL', 'TWILIO_ACCOUNT_SID', 'TEXTBEE_API_KEY', 'GITHUB_TOKEN', 'PUBLIC_BASE_URL']) delete process.env[k];
+
+const { app, releases, store } = require('../server');
+let server;
+let base;
+let owner;
+const HOUR = 3600000;
+const apk = (n) => `https://github.com/NORALDAYEM/haraj-saudi-app/releases/download/v1.0.0-demo.${n}/app-release.apk`;
+const rel = (n, hoursAgo) => ({ tag_name: `v1.0.0-demo.${n}`, published_at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), assets: [{ name: 'app-release.apk', size: 1000, browser_download_url: apk(n) }] });
+let published = [];
+let calls = 0;
+releases.net.fetch = async () => {
+  calls += 1;
+  return { ok: true, status: 200, json: async () => published };
+};
+const req = async (method, p, body, token, headers = {}) => {
+  const res = await fetch(base + p, {
+    method,
+    redirect: 'manual',
+    headers: { 'Content-Type': 'application/json', 'x-app-key': 'app-key', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data = text;
+  try { data = JSON.parse(text); } catch (_) { /* صفحة ويب */ }
+  return { status: res.status, data, headers: res.headers };
+};
+const set = (values, token = owner) => {
+  Object.assign((store.control.values = store.control.values || {}), values);
+  return token;
+};
+const config = async () => (await req('GET', '/api/config')).data.appConfig;
+const ANDROID = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/126 Mobile' };
+const IPHONE = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' };
+
+before(async () => {
+  await new Promise((r) => { server = app.listen(0, r); });
+  base = `http://127.0.0.1:${server.address().port}`;
+  owner = (await req('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data.token;
+});
+after(() => {
+  server.close();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('download link gives the newest file directly, never a GitHub page', async () => {
+  const none = await req('GET', '/download', undefined, undefined, ANDROID);
+  assert.equal(none.status, 503);
+  assert.doesNotMatch(none.data, /github/i);
+  published = [rel(150, 50), rel(152, 1), rel(151, 30), { tag_name: 'admin-app', assets: [] }];
+  const r = await req('GET', '/download', undefined, undefined, ANDROID);
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), apk(152));
+  const before = calls;
+  await req('GET', '/download', undefined, undefined, ANDROID);
+  assert.equal(calls, before, 'cached between downloads');
+  // الآيفون لا يفتح ملف أندرويد.
+  const ios = await req('GET', '/download', undefined, undefined, IPHONE);
+  assert.equal(ios.status, 200);
+  assert.match(ios.data, /نسخة الآيفون قريباً/);
+  set({ 'share.androidUrl': 'https://play.google.com/store/apps/details?id=x' });
+  assert.equal((await req('GET', '/download', undefined, undefined, ANDROID)).headers.get('location'), 'https://play.google.com/store/apps/details?id=x');
+  set({ 'share.androidUrl': '' });
+});
+
+test('installed apps get the direct link even with auto update off', async () => {
+  const c = await config();
+  assert.equal(c.latestBuild, 0);
+  assert.equal(c.updateUrl, `${base}/download`);
+  assert.equal(store.appConfig.updateUrl, '', 'the stored setting is untouched');
+});
+
+test('auto update: waits, offers, then becomes required after the grace period, with one push per release', async () => {
+  const inbox = () => store.notifications.filter((n) => n.kind === 'update');
+  set({ 'update.auto': true, 'update.delayMin': 120, 'update.mode': 'optional' });
+  let c = await config();
+  assert.deepEqual([c.latestBuild, c.minBuild], [151, 0], '152 is younger than the wait');
+  assert.equal(inbox().length, 1);
+  assert.equal(inbox()[0].ref, '151');
+  set({ 'update.delayMin': 0 });
+  c = await config();
+  assert.deepEqual([c.latestBuild, c.minBuild], [152, 0]);
+  await config();
+  assert.equal(inbox().length, 2);
+  set({ 'update.mode': 'grace', 'update.graceHours': 40 });
+  assert.equal((await config()).minBuild, 150);
+  set({ 'update.graceHours': 24 });
+  assert.equal((await config()).minBuild, 151);
+  set({ 'update.mode': 'required' });
+  c = await config();
+  assert.deepEqual([c.latestBuild, c.minBuild], [152, 152]);
+  // رقم أعلى كتبته الإدارة لا يُخفض.
+  store.appConfig.minBuild = 160;
+  assert.deepEqual([(await config()).minBuild, (await config()).latestBuild], [160, 160]);
+  store.appConfig.minBuild = 0;
+  const v = (await req('GET', '/api/admin/versions', undefined, owner)).data;
+  assert.equal(v.auto.enabled, true);
+  assert.equal(v.config.latestBuild, 152);
+  assert.equal(v.releases.length, 3);
+  set({ 'update.auto': false });
+  assert.equal((await config()).latestBuild, 0);
+});
+
+test('update settings need the versions permission', async () => {
+  const w = (token) => req('PUT', '/api/admin/control', { changes: { 'update.auto': true } }, token);
+  assert.equal((await w()).status, 401);
+  await req('POST', '/api/admin/admins', { username: 'editor1', password: 'Ed1tor!pass', name: 'محرر', role: 'support' }, owner);
+  const t = (await req('POST', '/api/admin/login', { username: 'editor1', password: 'Ed1tor!pass' })).data.token;
+  assert.ok(t);
+  assert.equal((await w(t)).status, 403);
+  assert.equal((await config()).latestBuild, 0);
+});
+
+test('share pages: editable invitation, one automatic download per phone, missing items say so', async () => {
+  store.users.uX = { userId: 'uX', name: 'سالم <b>', publicId: '777' };
+  store.listings.LX = { id: 'LX', userId: 'uX', title: 'كامري 2022', priceSar: 85000, gov: 'الرياض', region: 'منطقة الرياض', status: 'active', imageUrl: 'https://c.x/1.jpg' };
+  set({ 'share.pageTitle': 'حمّل <تطبيقنا>', 'share.pageButton': 'نزّل الآن' });
+  const a = await req('GET', '/l/LX', undefined, undefined, ANDROID);
+  assert.equal(a.status, 200);
+  assert.match(a.data, /كامري 2022/);
+  assert.match(a.data, /85,000 ر\.س/);
+  assert.match(a.data, /حمّل &lt;تطبيقنا&gt;/);
+  assert.match(a.data, /href="\/download">نزّل الآن/);
+  assert.match(a.data, /http-equiv="refresh" content="2;url=\/download"/);
+  assert.doesNotMatch(a.data, /github/i);
+  const cookie = a.headers.get('set-cookie').split(';')[0];
+  assert.doesNotMatch((await req('GET', '/l/LX', undefined, undefined, { ...ANDROID, cookie })).data, /http-equiv="refresh"/);
+  assert.doesNotMatch((await req('GET', '/u/uX', undefined, undefined, { 'user-agent': 'WhatsApp/2.24 A' })).data, /http-equiv="refresh"/);
+  const u = await req('GET', '/u/uX', undefined, undefined, IPHONE);
+  assert.match(u.data, /سالم &lt;b&gt;/);
+  assert.match(u.data, /جوالات أندرويد/);
+  for (const p of ['/l/none', '/u/none', '/u/toString']) assert.ok([400, 404].includes((await req('GET', p, undefined, undefined, ANDROID)).status), p);
+  set({ 'share.autoDownload': false });
+  assert.doesNotMatch((await req('GET', '/l/LX', undefined, undefined, ANDROID)).data, /http-equiv="refresh"/);
+});

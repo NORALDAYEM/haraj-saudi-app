@@ -61,7 +61,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   int _index = 0;
   double _page = 0;
 
-  List<HomeBanner> get _items => widget.st.homeBanners;
+  List<HomeBanner> get _items => [for (final b in widget.st.homeBanners) if (widget.st.linkOn(b.linkType, b.link)) b];
 
   @override
   void initState() {

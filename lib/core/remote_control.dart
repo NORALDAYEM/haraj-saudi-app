@@ -64,6 +64,7 @@ class RemoteControl {
     'client.supportPollSec': (5, 60),
     'client.configMinutes': (1, 60),
     'client.listingsCount': (20, 120),
+    'update.remindHours': (1, 720),
   };
 
   factory RemoteControl.fromJson(Object? raw) {

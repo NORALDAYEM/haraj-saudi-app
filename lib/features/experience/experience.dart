@@ -483,6 +483,7 @@ class PopupCenter {
   PopupCenter._();
   static final PopupCenter instance = PopupCenter._();
   static void Function(String screen)? openScreen;
+  static bool Function(String screen) screenOn = (_) => true;
 
   final Set<String> _shownThisRun = {};
   final AudioPlayer _sound = AudioPlayer();
@@ -695,7 +696,14 @@ class _PopupCard extends StatelessWidget {
     final fg = _hex(style['fg']) ?? (bg.computeLuminance() > 0.5 ? const Color(0xFF111827) : Colors.white);
     final accent = _hex(style['accent']) ?? theme.colorScheme.primary;
     final r = ((style['radius'] as num?)?.toDouble() ?? 22).clamp(0, 40).toDouble();
-    final buttons = [for (final b in (p['buttons'] as List? ?? const [])) _map(b)];
+    // زر يفتح شاشة أوقفتها الإدارة يختفي، ويبقى زر إغلاق إن لم يبق غيره.
+    final all = [for (final b in (p['buttons'] as List? ?? const [])) _map(b)];
+    final on = [for (final b in all) if (b['action'] != 'screen' || PopupCenter.screenOn('${b['value']}')) b];
+    final buttons = on.isEmpty && all.isNotEmpty
+        ? [
+            <String, dynamic>{'text': uiText('إغلاق'), 'action': 'close'}
+          ]
+        : on;
     final image = '${style['imageUrl'] ?? ''}';
     Widget? icon;
     switch ('${style['iconType'] ?? 'icon'}') {

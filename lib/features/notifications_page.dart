@@ -9,9 +9,11 @@ import 'jobs_page.dart' show JobDetailPage;
 import 'kyc_page.dart';
 import 'notification_settings_page.dart';
 import 'notify_access_widgets.dart';
+import 'promote.dart';
 import 'requests_pages.dart' show PurchaseRequestsPage, ShippingRequestsPage;
 import 'shared/uib_widgets.dart';
 import 'support_page.dart';
+import 'update_prompt.dart';
 
 /// جرس الإشعارات مع عدّاد غير المقروء.
 class NotificationBell extends StatelessWidget {
@@ -176,7 +178,10 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
     case 'support':
       return go(() => SupportChatPage(st));
     case 'wallet':
-      return () async => openAppScreen(st, 'coins');
+      return () async => openCoinStore(context, st);
+    // إشعار إصدار جديد: من حدّث فعلاً لا وجهة له.
+    case 'update':
+      return st.updateAvailable || st.updateRequired ? () => openUpdateDownload(context, st) : null;
     case 'badge' || 'profile':
       return () async => openAppScreen(st, 'profile');
     case 'jobs':

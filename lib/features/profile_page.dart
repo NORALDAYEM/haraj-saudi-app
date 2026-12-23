@@ -23,12 +23,12 @@ import '../theme/theme_settings_page.dart';
 import 'kyc_page.dart';
 import 'live_edit.dart';
 import 'location_gate.dart';
-import 'coin_store_page.dart';
 import 'ids_store.dart';
 import 'requests_pages.dart';
 import 'share_qr.dart';
 import 'ui_kit.dart';
 import 'listings_map_page.dart';
+import 'promote.dart';
 import 'shared/uia_widgets.dart';
 import 'shared/uic_widgets.dart';
 import 'user_profile_page.dart';
@@ -294,7 +294,7 @@ class ProfilePage extends StatelessWidget {
   /// فيها، والعناصر داخل البطاقة بترتيب الإدارة.
   List<Widget> _menuCards(Map<String, Widget? Function()> menu) {
     final groups = <String, List<Widget>>{};
-    for (final id in st.control.visibleIds('profile.menu')) {
+    for (final id in st.layoutIds('profile.menu')) {
       final w = menu[id]?.call();
       if (w == null) continue;
       final title = id == 'location' ? 'موقعي' : (_appMenu.contains(id) ? 'التطبيق' : 'الحساب والأمان');
@@ -467,8 +467,8 @@ class ProfilePage extends StatelessWidget {
             }, danger: true),
     };
     // تعديل البيانات والإعلانات والمشتريات لها زر واحد: في القائمة أو المربعات، وفي الترويسة إن أخفتها الإدارة منهما.
-    final editInMenu = signedIn && st.control.visibleIds('profile.menu').contains('info');
-    final shownTiles = st.control.visibleIds('profile.tiles');
+    final editInMenu = signedIn && st.layoutIds('profile.menu').contains('info');
+    final shownTiles = st.layoutIds('profile.tiles');
     final columns = math.max(
         1,
         math.min(st.profileTileColumns,
@@ -508,7 +508,7 @@ class ProfilePage extends StatelessWidget {
                   ? null
                   : WalletChip(
                       st: st,
-                      onTap: () => Navigator.push(context, stateRoute(st, () => CoinStorePage(st))),
+                      onTap: () => openCoinStore(context, st),
                     ),
               nameSize: 16.5,
               gender: st.isGuest ? '' : st.myGender,
@@ -612,7 +612,7 @@ class ProfilePage extends StatelessWidget {
                       for (final id in shownTiles)
                         if (tiles[id]?.call() case final tile?) tile,
                       for (final t in st.control.tiles)
-                        if (t.place == 'profile')
+                        if (t.place == 'profile' && st.linkOn(t.target, t.value))
                           _ProfileTile(
                               st: st, tileKey: t.id, icon: customTileIcon(t), title: t.label, image: t.imageUrl, photo: t.imageUrl.isNotEmpty, onTap: () => openContentLink(context, st, t.target, t.value)),
                     ],
