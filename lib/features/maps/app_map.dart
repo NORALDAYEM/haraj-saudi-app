@@ -11,6 +11,9 @@ import '../shared/uia_widgets.dart';
 /// وسط الخريطة حين لا يُعرف موقع المستخدم (الرياض).
 const kDefaultMapCenter = LatLng(24.7136, 46.6753);
 
+/// لون المسار ونقاطه: بلاطات الخريطة فاتحة في الوضعين، فالحبر الداكن ثابت ليبقى واضحاً في الوضع الداكن.
+const kMapInk = Color(0xFF0F172A);
+
 extension GeoPointLatLng on GeoPoint {
   LatLng get latLng => LatLng(latitude, longitude);
 }

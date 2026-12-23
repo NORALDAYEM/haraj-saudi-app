@@ -377,15 +377,15 @@ class _UberRidePageState extends State<UberRidePage> {
                   Polyline(
                     points: route.points,
                     strokeWidth: 6,
-                    color: p.ink.withValues(alpha: 0.88),
+                    color: kMapInk.withValues(alpha: 0.88),
                     borderStrokeWidth: 2,
                     borderColor: Colors.white,
                     pattern: route.real ? const StrokePattern.solid() : StrokePattern.dashed(segments: const [12, 8]),
                   ),
                 ]),
               MarkerLayer(markers: [
-                if (a != null) Marker(point: a, width: 28, height: 28, child: const RouteDot(end: false)),
-                if (b != null) Marker(point: b, width: 28, height: 28, child: const RouteDot(end: true)),
+                if (a != null) Marker(point: a, width: 28, height: 28, child: const RouteDot(end: false, onMap: true)),
+                if (b != null) Marker(point: b, width: 28, height: 28, child: const RouteDot(end: true, onMap: true)),
               ]),
               const AppMapAttribution(),
             ],

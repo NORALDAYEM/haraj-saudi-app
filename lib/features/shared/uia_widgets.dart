@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/ui_text.dart';
 import '../../main.dart';
+import '../maps/app_map.dart' show kMapInk;
 
 /// سلّم الخطوط: 20 عنوان صفحة، 16 عنوان بطاقة، 14 نص، 12.5 ثانوي، 11 أصغر مسموح.
 /// مبني على أنماط الثيم، فيبقى خط وحجم ولون وسماكة الإدارة سارياً.
@@ -543,7 +544,10 @@ class MapPanel extends StatelessWidget {
 class RouteDot extends StatelessWidget {
   final bool end;
   final double size;
-  const RouteDot({super.key, required this.end, this.size = 24});
+
+  /// فوق الخريطة: ألوان ثابتة لأن بلاطاتها فاتحة دائماً.
+  final bool onMap;
+  const RouteDot({super.key, required this.end, this.size = 24, this.onMap = false});
 
   @override
   Widget build(BuildContext context) {
@@ -557,12 +561,12 @@ class RouteDot extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: p.ink,
+          color: onMap ? kMapInk : p.ink,
           shape: shape,
           borderRadius: end ? BorderRadius.circular(size * 0.2) : null,
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: size / 4)],
         ),
-        child: Container(width: size * 0.36, height: size * 0.36, decoration: BoxDecoration(color: p.card, shape: shape)),
+        child: Container(width: size * 0.36, height: size * 0.36, decoration: BoxDecoration(color: onMap ? Colors.white : p.card, shape: shape)),
       ),
     );
   }

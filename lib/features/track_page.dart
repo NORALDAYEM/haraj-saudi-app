@@ -264,7 +264,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                   Polyline(
                     points: _route!.points,
                     strokeWidth: 5,
-                    color: p.ink.withValues(alpha: 0.75),
+                    color: kMapInk.withValues(alpha: 0.75),
                     borderStrokeWidth: 2,
                     borderColor: Colors.white,
                   ),
@@ -283,8 +283,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                         builder: (_, __) => CustomPaint(painter: _RadarPainter(_pulse.value, p.primary)),
                       ),
                     ),
-                  if (pickup != null) Marker(point: pickup, width: 28, height: 28, child: const RouteDot(end: false)),
-                  if (dropoff != null) Marker(point: dropoff, width: 28, height: 28, child: const RouteDot(end: true)),
+                  if (pickup != null) Marker(point: pickup, width: 28, height: 28, child: const RouteDot(end: false, onMap: true)),
+                  if (dropoff != null) Marker(point: dropoff, width: 28, height: 28, child: const RouteDot(end: true, onMap: true)),
                   if (car != null)
                     Marker(
                       point: car,
