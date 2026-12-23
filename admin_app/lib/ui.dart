@@ -412,7 +412,11 @@ class Loader extends StatefulWidget {
   final Future<Map<String, dynamic>> Function() load;
   final Widget Function(BuildContext context, Map<String, dynamic> data, VoidCallback reload) builder;
 
-  const Loader({super.key, required this.session, required this.load, required this.builder});
+  /// صفحات العرض فقط: يعرض آخر بيانات معروفة فوراً عند الرجوع للصفحة ثم يحدّثها بهدوء.
+  /// لا يُستخدم في صفحات التعديل حتى لا يكتب المستخدم فوق قيم قديمة.
+  final String Function()? cacheKey;
+
+  const Loader({super.key, required this.session, required this.load, required this.builder, this.cacheKey});
 
   @override
   State<Loader> createState() => LoaderState();
@@ -426,27 +430,60 @@ class LoaderState extends State<Loader> {
   bool _inFlight = false;
   String _sig = '';
   Timer? _slowTimer;
+  Timer? _barTimer;
+  // المؤشر يتأخر قليلاً: التحميل السريع لا يومض.
+  bool _showBar = false;
+  int _seq = 0;
 
   @override
   void initState() {
     super.initState();
+    final cached = _cached;
+    if (cached != null) {
+      _data = cached.$2;
+      _sig = cached.$1;
+    }
     reload();
   }
 
   @override
   void dispose() {
     _slowTimer?.cancel();
+    _barTimer?.cancel();
     super.dispose();
   }
+
+  static final Map<String, (String, Map<String, dynamic>)> _cache = {};
+  static String? _cacheOwner;
+
+  /// بيانات حساب لا تظهر لحساب آخر: تغيّر رمز الدخول أو السيرفر يمسحها.
+  String? get _cacheId {
+    final key = widget.cacheKey?.call();
+    if (key == null) return null;
+    final api = widget.session.api;
+    final owner = '${api.baseUrl}|${api.token}';
+    if (_cacheOwner != owner) {
+      _cache.clear();
+      _cacheOwner = owner;
+    }
+    return key;
+  }
+
+  (String, Map<String, dynamic>)? get _cached => _cache[_cacheId];
 
   /// [silent]: تحديث دوري بالخلفية بدون مؤشر تحميل، ولا يعيد الرسم إن لم تتغير البيانات.
   Future<void> reload({bool silent = false}) async {
     if (_inFlight && silent) return;
     _inFlight = true;
+    final mine = ++_seq;
     if (!silent) {
       setState(() {
         _loading = true;
         _error = null;
+      });
+      _barTimer?.cancel();
+      _barTimer = Timer(const Duration(milliseconds: 400), () {
+        if (mounted && _loading) setState(() => _showBar = true);
       });
       _slowTimer?.cancel();
       _slowTimer = Timer(const Duration(seconds: 5), () {
@@ -454,8 +491,10 @@ class LoaderState extends State<Loader> {
       });
     }
     try {
+      final id = _cacheId;
       final d = await widget.session.guard(widget.load);
-      if (!mounted) return;
+      // رد متأخر لتصفية سابقة لا يستبدل الأحدث.
+      if (!mounted || mine != _seq) return;
       String sig;
       try {
         sig = jsonEncode(d);
@@ -466,14 +505,22 @@ class LoaderState extends State<Loader> {
         _sig = sig;
         setState(() => _data = d);
       }
+      if (id != null && id == _cacheId) {
+        if (_cache.length > 40) _cache.remove(_cache.keys.first);
+        _cache[id] = (sig, d);
+      }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || mine != _seq) return;
       if (!silent || _data == null) setState(() => _error = adminError(e));
     } finally {
-      _inFlight = false;
-      _slowTimer?.cancel();
-      if (mounted && (_loading || _slow)) {
+      if (mine == _seq) {
+        _inFlight = false;
+        _slowTimer?.cancel();
+        _barTimer?.cancel();
+      }
+      if (mounted && mine == _seq && (_loading || _slow)) {
         setState(() {
+          _showBar = false;
           _loading = false;
           _slow = false;
         });
@@ -486,6 +533,7 @@ class LoaderState extends State<Loader> {
     final data = _data;
     if (data == null) {
       if (_loading) {
+        if (!_showBar) return const SizedBox.expand();
         return Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const CircularProgressIndicator(),
@@ -521,8 +569,8 @@ class LoaderState extends State<Loader> {
       child: Stack(
         children: [
           widget.builder(context, data, reload),
-          if (_loading)
-            const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator()),
+          if (_loading && _showBar)
+            const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator(minHeight: 2)),
         ],
       ),
     );
@@ -971,6 +1019,9 @@ class NetImage extends StatelessWidget {
         cacheWidth: px,
         gaplessPlayback: true,
         filterQuality: FilterQuality.medium,
+        // الصورة المحمّلة سابقاً تظهر فوراً، والجديدة تظهر بتدرج بدل القفز.
+        frameBuilder: (_, child, frame, sync) =>
+            sync ? child : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 180), child: child),
         errorBuilder: (_, __, ___) => error ?? const Center(child: Icon(Icons.broken_image_rounded, color: AdminColors.muted)),
       );
     }

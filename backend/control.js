@@ -448,7 +448,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       res.json({ ok: true, rev: store.control.rev, changed: list.length });
     }));
 
-    app.get('/api/admin/control/history', requirePerm('control.history'), (req, res) => {
+    app.get('/api/admin/control/history', requirePerm('control.history', 'control.rollback'), (req, res) => {
       const { offset, limit } = page(req.query);
       const key = clean(req.query.key, 80);
       const all = store.control.history.filter((h) => !key || h.changes.some((c) => c.key === key)).reverse();
@@ -460,7 +460,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       res.json({ ok: true, total: all.length, items: all.slice(offset, offset + limit).map((h) => ({ ...h, changes: h.changes.map(mask) })) });
     });
 
-    app.post('/api/admin/control/history/:id/rollback', requirePerm('control.history'), route((req, res) => {
+    app.post('/api/admin/control/history/:id/rollback', requirePerm('control.rollback'), route((req, res) => {
       const b = req.body || {};
       checkRev(b);
       const entry = store.control.history.find((h) => h.id === req.params.id);

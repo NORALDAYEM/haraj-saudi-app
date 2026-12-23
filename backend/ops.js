@@ -401,7 +401,7 @@ function registerOpsRoutes(app, deps) {
     res.json({ ok: true, ticket: ticketView(t, false) });
   });
 
-  app.get('/api/admin/support', requirePerm('support.chat'), (req, res) => {
+  app.get('/api/admin/support', requirePerm('support.chat', 'support.view'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     let list = Object.values(store.support);
     if (status === 'mine') list = list.filter((t) => t.agent === req.admin.username && t.status !== 'closed');
@@ -444,7 +444,7 @@ function registerOpsRoutes(app, deps) {
         ...adminUserRecord(admin, u),
         balance: ledger.balance,
       },
-      kyc: k ? { status: k.status, ...(hasPerm(admin, 'kyc.review') ? { docType: k.docType, maskedId: k.maskedId } : {}) } : { status: 'unverified' },
+      kyc: k ? { status: k.status, ...(hasPerm(admin, 'kyc.review') || hasPerm(admin, 'kyc.view') ? { docType: k.docType, maskedId: k.maskedId } : {}) } : { status: 'unverified' },
       pendingPurchases: seeRequests ? pending(store.purchaseRequests, ['pending', 'accepted']).map(request) : [],
       pendingShipping: seeRequests ? pending(store.shippingRequests, ['pending', 'assigned', 'onTheWay']).map(request) : [],
       listings: { active: listings.filter((l) => l.status === 'active').length, total: listings.length },
@@ -462,14 +462,14 @@ function registerOpsRoutes(app, deps) {
     return t;
   }
 
-  app.get('/api/admin/support/:id', requirePerm('support.chat'), (req, res) => {
+  app.get('/api/admin/support/:id', requirePerm('support.chat', 'support.view'), (req, res) => {
     const t = supportTicket(req, res);
     if (!t) return;
     if (t.agent === req.admin.username && t.unreadAgent) {
       t.unreadAgent = 0;
       saveStore(store);
     }
-    res.json({ ok: true, ticket: ticketView(t, req.admin), dossier: t.userId ? userDossier(t.userId, req.admin) : null });
+    res.json({ ok: true, ticket: ticketView(t, req.admin), dossier: t.userId && (hasPerm(req.admin, 'support.chat') || hasPerm(req.admin, 'users.dossier')) ? userDossier(t.userId, req.admin) : null });
   });
 
   app.post('/api/admin/support/:id/claim', requirePerm('support.chat'), (req, res) => {
@@ -520,7 +520,7 @@ function registerOpsRoutes(app, deps) {
     res.json({ ok: true, ticket: ticketView(t, req.admin) });
   });
 
-  app.get('/api/admin/users/:userId/dossier', requirePerm('users.view'), (req, res) => {
+  app.get('/api/admin/users/:userId/dossier', requirePerm('users.dossier'), (req, res) => {
     const d = userDossier(str(req.params.userId, 64), req.admin);
     if (!d) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     res.json({ ok: true, ...d });

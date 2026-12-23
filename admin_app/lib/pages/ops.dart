@@ -290,6 +290,7 @@ class _StatsPageState extends State<StatsPage> {
     return Loader(
       key: _key,
       session: widget.session,
+      cacheKey: () => '/api/admin/stats',
       load: () => widget.session.api.get('/api/admin/stats'),
       builder: (context, d, reload) {
         Map<String, dynamic> m(String k) => d[k] is Map ? Map<String, dynamic>.from(d[k] as Map) : const {};
@@ -465,6 +466,7 @@ class _SupportPageState extends State<SupportPage> {
           child: Loader(
             key: _key,
             session: widget.session,
+            cacheKey: () => '/api/admin/support?status=$_status',
             load: () => widget.session.api.get('/api/admin/support?status=$_status'),
             builder: (context, d, reload) {
               final list = asMapList(d['tickets']);
@@ -533,6 +535,7 @@ class SupportTicketPage extends StatefulWidget {
 class _SupportTicketPageState extends State<SupportTicketPage> {
   Map<String, dynamic>? _ticket;
   Map<String, dynamic>? _dossier;
+  late final bool _noDossier = !widget.session.canAny(const ['support.chat', 'users.dossier']);
   String? _error;
   final _msg = TextEditingController();
   Timer? _timer;
@@ -618,7 +621,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
           title: Text(t == null ? 'محادثة الدعم' : '${t['userName']}'),
           bottom: const TabBar(tabs: [Tab(text: 'المحادثة'), Tab(text: 'بيانات المستخدم')]),
           actions: [
-            if (t != null && t['status'] != 'closed')
+            if (t != null && t['status'] != 'closed' && widget.session.can('support.chat'))
               IconButton(
                 tooltip: 'إغلاق المحادثة',
                 onPressed: _acting ? null : _close,
@@ -628,7 +631,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
         ),
         body: t == null
             ? Center(child: _error == null ? const CircularProgressIndicator() : ErrorView(_error!, onRetry: _load))
-            : TabBarView(children: [_chat(t), _UserDossier(session: widget.session, dossier: _dossier)]),
+            : TabBarView(children: [_chat(t), if (_noDossier) const EmptyView('لا تملك صلاحية ملف المستخدم الكامل', icon: Icons.lock_outline_rounded) else UserDossierView(session: widget.session, dossier: _dossier)]),
       ),
     );
   }
@@ -637,6 +640,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     final msgs = asMapList(t['messages']);
     final waiting = t['status'] == 'waiting';
     final closed = t['status'] == 'closed';
+    final canReply = widget.session.can('support.chat');
     final mine = t['agent'] == widget.session.profile?.username;
     return Column(
       children: [
@@ -647,8 +651,8 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                const Expanded(child: Text('المستخدم بانتظار مشرف. استلم المحادثة للرد عليه.')),
-                ActionButton(label: 'استلام', onPressed: () => _act('/claim', 'استلمت المحادثة')),
+                Expanded(child: Text(canReply ? 'المستخدم بانتظار مشرف. استلم المحادثة للرد عليه.' : 'المستخدم بانتظار مشرف.')),
+                if (canReply) ActionButton(label: 'استلام', onPressed: () => _act('/claim', 'استلمت المحادثة')),
               ],
             ),
           )
@@ -699,7 +703,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
             },
           ),
         ),
-        if (!closed)
+        if (!closed && canReply)
           SafeArea(
             top: false,
             child: Padding(
@@ -727,10 +731,27 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
 }
 
 /// ملف المستخدم الكامل للمشرف: الحساب، الرصيد، الطلبات المعلقة، الدردشات.
-class _UserDossier extends StatelessWidget {
+class UserDossierPage extends StatelessWidget {
+  final AdminSession session;
+  final String userId;
+  final String name;
+  const UserDossierPage({super.key, required this.session, required this.userId, required this.name});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text('ملف $name')),
+        body: Loader(
+          session: session,
+          load: () => session.api.get('/api/admin/users/${Uri.encodeComponent(userId)}/dossier'),
+          builder: (context, d, reload) => UserDossierView(session: session, dossier: d),
+        ),
+      );
+}
+
+class UserDossierView extends StatelessWidget {
   final AdminSession session;
   final Map<String, dynamic>? dossier;
-  const _UserDossier({required this.session, required this.dossier});
+  const UserDossierView({super.key, required this.session, required this.dossier});
 
   @override
   Widget build(BuildContext context) {
@@ -856,6 +877,7 @@ class _ChatMonitorPageState extends State<ChatMonitorPage> {
             child: Loader(
               key: _key,
               session: widget.session,
+              cacheKey: () => '/api/admin/chats?q=${Uri.encodeQueryComponent(_q)}',
               load: () => widget.session.api.get('/api/admin/chats?q=${Uri.encodeQueryComponent(_q)}'),
               builder: (context, d, reload) {
                 final list = asMapList(d['chats']);
@@ -989,6 +1011,7 @@ class _LiveLocationsPageState extends State<LiveLocationsPage> {
     return Loader(
       key: _key,
       session: widget.session,
+      cacheKey: () => '/api/admin/live-locations',
       load: () => widget.session.api.get('/api/admin/live-locations'),
       builder: (context, d, reload) {
         final list = asMapList(d['users']);

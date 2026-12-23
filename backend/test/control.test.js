@@ -106,7 +106,7 @@ test('history lists changes from every route and rolls back safely', async () =>
   assert.equal((await rollback(h.id, { force: true })).status, 200);
   assert.equal(control.get('comments.perMinute'), 6);
   assert.equal((await rollback('nope')).status, 404);
-  const hist = await makeAdmin('historian', ['control.history']);
+  const hist = await makeAdmin('historian', ['control.history', 'control.rollback']);
   code(await rollback(h.id, { force: true }, hist), 403, 'FORBIDDEN');
 
   // المسارات القديمة تسجل في السجل نفسه.

@@ -29,7 +29,7 @@ class _ReportsPageState extends State<ReportsPage> {
     final name = isListing ? '${t['title'] ?? 'إعلان محذوف'}' : '${t['name'] ?? 'مستخدم'}';
     final res = await showDialog<(String, String)>(
       context: context,
-      builder: (_) => _ReportDialog(target: name, canHide: isListing && widget.session.can('listings.manage')),
+      builder: (_) => _ReportDialog(target: name, canHide: isListing && widget.session.can('listings.manage'), canBan: widget.session.can('users.ban')),
     );
     if (res == null || !mounted) return;
     final (choice, note) = res;
@@ -79,6 +79,7 @@ class _ReportsPageState extends State<ReportsPage> {
           child: Loader(
             key: _key,
             session: widget.session,
+            cacheKey: () => '/api/admin/reports?status=$_status',
             load: () => widget.session.api.get('/api/admin/reports?status=$_status'),
             builder: (context, d, reload) {
               final list = asMapList(d['reports']);
@@ -125,7 +126,7 @@ class _ReportsPageState extends State<ReportsPage> {
                               child: Pill('${r['status'] == 'resolved' ? 'تم الإجراء' : 'لا مخالفة'} • ${r['closedBy'] ?? ''}',
                                   color: AdminColors.primary),
                             ),
-                          if (open) ...[
+                          if (open && widget.session.can('reports.manage')) ...[
                             const SizedBox(height: 8),
                             ActionButton(label: 'اتخاذ إجراء', icon: Icons.gavel_rounded, onPressed: () => _close(r)),
                           ],
@@ -146,7 +147,8 @@ class _ReportsPageState extends State<ReportsPage> {
 class _ReportDialog extends StatefulWidget {
   final String target;
   final bool canHide;
-  const _ReportDialog({required this.target, required this.canHide});
+  final bool canBan;
+  const _ReportDialog({required this.target, required this.canHide, required this.canBan});
 
   @override
   State<_ReportDialog> createState() => _ReportDialogState();
@@ -172,7 +174,7 @@ class _ReportDialogState extends State<_ReportDialog> {
           const SizedBox(height: 4),
           OutlinedButton(onPressed: () => _done('dismissed'), child: const Text('لا مخالفة')),
           if (widget.canHide) FilledButton(onPressed: () => _done('hide_listing'), child: const Text('إخفاء الإعلان')),
-          FilledButton(
+          if (widget.canBan) FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AdminColors.danger),
             onPressed: () => _done('ban_user'),
             child: const Text('حظر المستخدم'),
@@ -211,6 +213,7 @@ class _CosmeticsPageState extends State<CosmeticsPage> {
     return Loader(
       key: _key,
       session: widget.session,
+      cacheKey: () => '/api/admin/cosmetics',
       load: () => widget.session.api.get('/api/admin/cosmetics'),
       builder: (context, d, reload) {
         final items = asMapList(d['items']);
@@ -570,6 +573,7 @@ class _PartnersPageState extends State<PartnersPage> {
           child: Loader(
             key: _key,
             session: widget.session,
+            cacheKey: () => '/api/admin/partners?status=$_status${_type.isEmpty ? '' : '&type=$_type'}',
             load: () => widget.session.api.get('/api/admin/partners?status=$_status${_type.isEmpty ? '' : '&type=$_type'}'),
             builder: (context, d, reload) {
               final list = asMapList(d['partners']);
@@ -645,6 +649,8 @@ class _PartnerDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canReview = session.can('partners.manage');
+    final canSuspend = session.can('partners.suspend');
     final docs = asMap(partner['docs']);
     final labels = asMap(partner['docLabels']);
     final vehicle = asMap(partner['vehicle']);
@@ -672,7 +678,7 @@ class _PartnerDetail extends StatelessWidget {
               ),
             ),
           ),
-          const SectionHeader('المستندات'),
+          if (canReview) const SectionHeader('المستندات'),
           for (final e in docs.entries)
             Card(
               clipBehavior: Clip.antiAlias,
@@ -700,16 +706,16 @@ class _PartnerDetail extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 12),
-          if (partner['status'] != 'approved')
+          if (partner['status'] == 'suspended' ? canSuspend : canReview && partner['status'] != 'approved')
             ActionButton(
               label: partner['status'] == 'suspended' ? 'إعادة التفعيل' : 'اعتماد',
               icon: Icons.verified_rounded,
               onPressed: () => _review(context, 'approved'),
             ),
           const SizedBox(height: 8),
-          if (partner['status'] == 'pending')
+          if (canReview && partner['status'] == 'pending')
             ActionButton(label: 'رفض', icon: Icons.close_rounded, outlined: true, danger: true, onPressed: () => _review(context, 'rejected')),
-          if (partner['status'] == 'approved')
+          if (canSuspend && partner['status'] == 'approved')
             ActionButton(label: 'إيقاف الحساب', icon: Icons.block_rounded, outlined: true, danger: true, onPressed: () => _review(context, 'suspended')),
         ],
       ),
@@ -773,6 +779,7 @@ class _CommentsPageState extends State<CommentsPage> {
           child: Loader(
             key: _key,
             session: widget.session,
+            cacheKey: () => '/api/admin/comments?filter=$_filter',
             load: () => widget.session.api.get('/api/admin/comments?filter=$_filter'),
             builder: (context, d, reload) {
               final list = asMapList(d['comments']);
@@ -812,7 +819,7 @@ class _CommentsPageState extends State<CommentsPage> {
                                 outlined: true,
                                 onPressed: () => _act(c, {'hidden': !hidden}, hidden ? 'تم إظهار التعليق' : 'تم إخفاء التعليق'),
                               ),
-                              ActionButton(
+                              if (widget.session.can('comments.delete')) ActionButton(
                                 label: 'حذف',
                                 outlined: true,
                                 danger: true,

@@ -15,6 +15,7 @@ class RolesPage extends StatelessWidget {
     final owner = session.profile?.isOwner ?? false;
     return Loader(
       session: session,
+      cacheKey: () => '/api/admin/roles',
       load: () => session.api.get('/api/admin/roles'),
       builder: (context, d, reload) {
         final roles = asMapList(d['roles']);

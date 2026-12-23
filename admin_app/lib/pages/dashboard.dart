@@ -28,6 +28,7 @@ class DashboardPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Loader(
       session: session,
+      cacheKey: () => '/api/admin/overview',
       load: () => session.api.get('/api/admin/overview'),
       builder: (context, d, reload) {
         final users = asMap(d['users']);

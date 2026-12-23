@@ -243,7 +243,7 @@ test('user records and dossiers show each section only to its permission', async
   store.orders.ORDPRIV = { orderId: 'ORDPRIV', userId: u.userId, coins: 5, amount: '1.00' };
   store.chats.CPRIV = { id: 'CPRIV', listingId: 'x', buyerId: u.userId, sellerId: 'z', messages: [{ from: u.userId, text: 'سر', at: '2026-01-01' }], updatedAt: '2026-01-01' };
   store.shippingRequests.SPRIV = { id: 'SPRIV', userId: u.userId, status: 'pending', phone: '+966557000013', pickupCode: '1111', deliveryCode: '2222', parcel: { recipientPhone: '+966551234567' }, createdAt: '2026-01-01' };
-  const agent = await makeAdmin('agent', ['users.view', 'support.chat', 'users.ban']);
+  const agent = await makeAdmin('agent', ['users.view', 'users.dossier', 'support.chat', 'users.ban']);
   const text = async (p, t) => JSON.stringify((await call('GET', p, undefined, t)).data);
   const d = (await call('GET', `/api/admin/users/${u.userId}/dossier`, undefined, agent)).data;
   assert.deepEqual([d.chats, d.payments, d.pendingShipping], [[], [], []]);
@@ -268,7 +268,7 @@ test('moderators and user lists return effective permissions, so saving them bac
   const m = (await call('GET', '/api/admin/moderators', undefined, await owner())).data.moderators.find((x) => x.userId === u.userId);
   assert.ok(m.permissions.includes('pricing.edit'));
   await call('PUT', `/api/admin/users/${u.userId}/moderator`, { permissions: m.permissions }, await owner());
-  assert.equal(store.users[u.userId].moderator.permsVersion, 4);
+  assert.equal(store.users[u.userId].moderator.permsVersion, 5);
   assert.ok(MODERATOR_PERMS(store.users[u.userId].moderator).includes('pricing.edit'));
 });
 

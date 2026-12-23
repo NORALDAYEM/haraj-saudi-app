@@ -31,7 +31,10 @@ Future<List<Map<String, dynamic>>> loadRoles(AdminSession s) async {
 Set<String> grantablePermissions(AdminSession s) {
   final p = s.profile;
   if (p == null || p.isOwner) return const {};
-  return {...p.permissions}..remove('admins.manage');
+  final mine = {...p.permissions};
+  // ترقية المشرفين يمنحها من يدير المسؤولين فقط.
+  if (!mine.remove('admins.manage')) mine.remove('moderators.manage');
+  return mine;
 }
 
 // ─────────────────────── المسؤولون والصلاحيات ───────────────────────

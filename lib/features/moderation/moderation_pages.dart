@@ -235,17 +235,18 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
     String groupOf(String perm) =>
         groups.entries.firstWhere((g) => g.value.contains(perm), orElse: () => const MapEntry('أخرى', [])).key;
     final native = _sections.where((s) => perms.contains(s.perm)).toList();
+    // القسم المخصص للجوال يحل محل صفحة الإدارة لمن يملك صلاحيته الكاملة؛ وغيره (كالعرض فقط) يفتح صفحة الإدارة.
     final nativeTitles = {
       ..._nativeTitles,
       for (final g in admin.adminTree)
         for (final n in g.children)
           if (_nativeIds.contains(n.id)) n.title,
-    };
+    }.where((t) => !admin.adminSections.any((s) => s.title == t && s.anyOf.any(perms.contains) && !s.anyOf.any((p) => native.any((x) => x.perm == p)))).toSet();
     final advanced = admin.adminSections
         .where((s) =>
             s.permission != null &&
             s.permission != '#owner' &&
-            perms.contains(s.permission) &&
+            s.anyOf.any(perms.contains) &&
             !nativeTitles.contains(s.title))
         .toList();
     final groupOrder = [...groups.keys, 'أخرى'];
@@ -334,7 +335,7 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                           textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
                     ),
                   for (final g in groupOrder) ...[
-                    if (native.any((s) => groupOf(s.perm) == g) || advanced.any((s) => groupOf(s.permission!) == g)) ...[
+                    if (native.any((s) => groupOf(s.perm) == g) || advanced.any((s) => groupOf(s.anyOf.firstWhere(perms.contains)) == g)) ...[
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
                         child: Row(children: [
@@ -361,7 +362,7 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                               subtitle: s.subtitle,
                               onTap: () => Navigator.push(context, stateRoute(widget.st, () => s.page(widget.st, perms))),
                             ),
-                          for (final s in advanced.where((s) => groupOf(s.permission!) == g))
+                          for (final s in advanced.where((s) => groupOf(s.anyOf.firstWhere(perms.contains)) == g))
                             _tile(
                               icon: s.icon,
                               title: s.title,
@@ -1217,11 +1218,11 @@ class PartnersModPage extends StatelessWidget {
                 Wrap(
                   spacing: 6,
                   children: [
-                    if (status != 'approved')
+                    if (status == 'suspended' ? st.hasModPermission('partners.suspend') : status != 'approved')
                       FilledButton(onPressed: () => setStatus('approved', 'تم الاعتماد'), child: const Text('اعتماد')),
                     if (status == 'pending')
                       OutlinedButton(onPressed: () => setStatus('rejected', 'تم الرفض'), child: const Text('رفض')),
-                    if (status == 'approved')
+                    if (status == 'approved' && st.hasModPermission('partners.suspend'))
                       OutlinedButton(
                           onPressed: () => setStatus('suspended', 'تم الإيقاف'),
                           child: Text('إيقاف', style: TextStyle(color: p.danger))),
@@ -1619,7 +1620,7 @@ class CommentsModPage extends StatelessWidget {
                       onPressed: () => act({'hidden': !hidden}, hidden ? 'تم إظهار التعليق' : 'تم إخفاء التعليق'),
                       child: Text(hidden ? 'إظهار' : 'إخفاء'),
                     ),
-                    TextButton(
+                    if (st.hasModPermission('comments.delete')) TextButton(
                       onPressed: () => act({'delete': true}, 'تم حذف التعليق'),
                       child: Text('حذف', style: TextStyle(color: p.danger)),
                     ),

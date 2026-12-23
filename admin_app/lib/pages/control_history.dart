@@ -149,7 +149,7 @@ class _ControlHistoryPageState extends State<ControlHistoryPage> {
           for (var i = 0; i < rows.length; i++)
             InkWell(onTap: _key.isEmpty ? () => _filter('${raw[i]['key']}', rows[i].label) : null, child: ChangeTile(rows[i])),
           // السيرفر يرفض التراجع عن تعديل يشمل خياراً بلا صلاحية.
-          if (!rows.any((r) => r.hidden)) Align(
+          if (widget.session.can('control.rollback') && !rows.any((r) => r.hidden)) Align(
             alignment: AlignmentDirectional.centerEnd,
             child: ActionButton(label: 'تراجع', icon: Icons.undo_rounded, outlined: true, onPressed: () => _rollback(it)),
           ),

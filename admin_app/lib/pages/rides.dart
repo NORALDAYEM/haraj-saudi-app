@@ -277,6 +277,7 @@ class DuesPage extends StatelessWidget {
     final canSettle = session.can('dues.settle');
     return Loader(
       session: session,
+      cacheKey: () => '/api/admin/driver-dues',
       load: () => session.api.get('/api/admin/driver-dues'),
       builder: (context, data, reload) {
         final t = asMap(data['totals']);

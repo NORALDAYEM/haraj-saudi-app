@@ -585,7 +585,7 @@ app.get('/api/config', requireAppKey, (req, res) => {
 });
 
 // نسخ الإدارة المثبتة ترسل الأسعار والباقات مع كل حفظ للإعدادات، فتُفحص صلاحيتها عند تغيّرها فقط.
-app.put('/api/admin/config', adminApi.requirePerm('pricing.edit', 'settings.edit'), (req, res) => {
+app.put('/api/admin/config', adminApi.requirePerm('pricing.edit', 'packages.edit', 'settings.edit'), (req, res) => {
   try {
     const body = req.body || {};
     // يُفحص كل شيء قبل أي كتابة: إما يُحفظ الطلب كاملاً أو لا يُحفظ منه شيء.
@@ -641,7 +641,8 @@ app.put('/api/admin/config', adminApi.requirePerm('pricing.edit', 'settings.edit
     const current = { ...DEFAULT_PRICING_RULES, ...store.pricingRules };
     const rules = Object.keys(nextRules).filter((k) => nextRules[k] !== current[k]);
     if (packagesChanged || rules.length) {
-      if (!adminApi.hasPerm(req.admin, 'pricing.edit')) return adminApi.forbidden(res, 'لا تملك صلاحية تعديل الأسعار والباقات.');
+      if (rules.length && !adminApi.hasPerm(req.admin, 'pricing.edit')) return adminApi.forbidden(res, 'لا تملك صلاحية تعديل الأسعار والرسوم.');
+      if (packagesChanged && !adminApi.hasPerm(req.admin, 'packages.edit')) return adminApi.forbidden(res, 'لا تملك صلاحية تعديل باقات الشحن.');
       if (!adminApi.reauthOk(req)) return adminApi.requireReauth(req, res);
       const before = control.snapshot();
       store.packages = nextPackages;

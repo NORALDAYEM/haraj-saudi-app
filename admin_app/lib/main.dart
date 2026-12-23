@@ -678,7 +678,7 @@ class _AdminShellState extends State<AdminShell> {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          key: PageStorageKey('dg-${g.id}-$selected'),
+          key: ValueKey('dg-${g.id}'),
           initiallyExpanded: selected,
           tilePadding: const EdgeInsets.symmetric(horizontal: 10),
           childrenPadding: const EdgeInsetsDirectional.only(start: 18, end: 6, bottom: 6),

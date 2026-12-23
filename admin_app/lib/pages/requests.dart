@@ -136,6 +136,7 @@ class _RequestListState extends State<_RequestList> {
           child: Loader(
             key: _key,
             session: s,
+            cacheKey: () => '/api/admin/requests?kind=${widget.kind}&status=$_status',
             load: () => s.api.get('/api/admin/requests?kind=${widget.kind}&status=$_status'),
             builder: (context, d, reload) {
               final list = asMapList(d['requests']);
@@ -430,8 +431,7 @@ class _RequestSheetState extends State<_RequestSheet> {
               ),
               if (isShip) ...[
                 const SizedBox(height: 10),
-                _driverField(),
-                const SizedBox(height: 10),
+                if (widget.session.can('requests.assign')) ...[_driverField(), const SizedBox(height: 10)],
                 TextField(
                   controller: costCtrl,
                   keyboardType: TextInputType.number,
@@ -481,7 +481,7 @@ class _DriverPickerState extends State<_DriverPicker> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('اختيار سائق معتمد', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
           const SizedBox(height: 10),
-          if (!s.can('partners.manage'))
+          if (!s.canAny(const ['partners.manage', 'partners.view']))
             Expanded(
               child: SingleChildScrollView(
                 child: UserPickerField(

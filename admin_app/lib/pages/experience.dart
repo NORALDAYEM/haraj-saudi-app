@@ -539,6 +539,7 @@ class BuildsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Loader(
       session: session,
+      cacheKey: () => '/api/admin/versions/builds',
       load: () => session.api.get('/api/admin/versions/builds'),
       builder: (context, d, reload) {
         final runs = asMapList(d['runs']);
@@ -557,7 +558,7 @@ class BuildsPage extends StatelessWidget {
                   const Text('يُطبَّق في البناء الجديد: أيقونة واسم التطبيق من «هوية التطبيق» وكل التحديثات الأخيرة.', style: TextStyle(color: AdminColors.muted)),
                 if ('${d['error'] ?? ''}'.isNotEmpty) Text('${d['error']}', style: const TextStyle(color: AdminColors.danger)),
                 const SizedBox(height: 10),
-                ActionButton(
+                if (session.can('versions.build')) ActionButton(
                   label: 'بناء ونشر الآن',
                   icon: Icons.rocket_launch_rounded,
                   onPressed: !configured

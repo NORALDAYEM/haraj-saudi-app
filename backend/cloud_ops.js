@@ -93,7 +93,7 @@ function registerCloudRoutes(app, { storage, adminApi, ops }) {
   const notConfigured = (res) =>
     res.status(400).json({ error: 'أكمل مفاتيح التخزين السحابي واحفظها أولاً.', code: 'STORAGE_NOT_CONFIGURED' });
 
-  app.get('/api/admin/storage', requirePerm('storage.view', 'storage.manage'), async (req, res) => {
+  app.get('/api/admin/storage', requirePerm('storage.view', 'storage.manage', 'storage.backup'), async (req, res) => {
     const os = storage.objectStore();
     const counts = await storage.mediaCounts().catch(() => ({ local: 0, localBytes: 0, cloud: 0 }));
     let backups = [];
@@ -117,14 +117,14 @@ function registerCloudRoutes(app, { storage, adminApi, ops }) {
     });
   });
 
-  app.post('/api/admin/storage/migrate', requirePerm('storage.manage'), async (req, res) => {
+  app.post('/api/admin/storage/migrate', requirePerm('storage.backup'), async (req, res) => {
     if (!storage.objectStore()) return notConfigured(res);
     const started = await ops.startMigration();
     adminApi.audit(req, 'storage.migrate', { started });
     res.json({ ok: true, started, migration: { ...ops.state } });
   });
 
-  app.post('/api/admin/storage/backup', requirePerm('storage.manage'), async (req, res) => {
+  app.post('/api/admin/storage/backup', requirePerm('storage.backup'), async (req, res) => {
     if (!storage.objectStore()) return notConfigured(res);
     try {
       const r = await ops.backupNow();

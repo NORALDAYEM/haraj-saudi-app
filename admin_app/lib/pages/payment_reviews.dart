@@ -48,6 +48,7 @@ class _PaymentReviewsPageState extends State<PaymentReviewsPage> {
         child: Loader(
           key: _key,
           session: widget.session,
+          cacheKey: () => '/api/admin/payment-reviews${_all ? '?status=all' : ''}',
           load: () => widget.session.api.get('/api/admin/payment-reviews${_all ? '?status=all' : ''}'),
           builder: (context, d, reload) {
             final list = asMapList(d['reviews']);
@@ -93,7 +94,7 @@ class _PaymentReviewsPageState extends State<PaymentReviewsPage> {
           if (!open) ...[
             line('أغلقها', '${ltr(x['resolvedBy'])} • ${fmtDate(x['resolvedAt'])}'),
             line('الملاحظة', '${x['note'] ?? ''}'),
-          ] else if (widget.session.can('coins.grant')) ...[
+          ] else if (widget.session.can('payments.resolve')) ...[
             const SizedBox(height: 8),
             ActionButton(label: 'إغلاق المراجعة', icon: Icons.task_alt_rounded, onPressed: () => _resolve(x)),
           ],

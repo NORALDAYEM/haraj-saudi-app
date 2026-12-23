@@ -390,7 +390,7 @@ void main() {
         return (200, {'ok': true});
       },
     );
-    await _pump(t, PaymentReviewsPage(session: _session(['payments.view', 'coins.grant'])));
+    await _pump(t, PaymentReviewsPage(session: _session(['payments.view', 'payments.resolve'])));
     await _tapText(t, 'إغلاق المراجعة');
     await _tapText(t, 'إغلاق المراجعة');
     expect(calls, isEmpty, reason: 'بلا ملاحظة لا يُرسل شيء');
