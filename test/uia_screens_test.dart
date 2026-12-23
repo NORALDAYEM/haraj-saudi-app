@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/features/address_picker.dart';
 import 'package:haraj_saudi_app/features/business/business_pages.dart';
 import 'package:haraj_saudi_app/features/business/partner_state.dart';
@@ -505,6 +506,34 @@ void main() {
     expect(FakeServer.calls.where((c) => c == 'PATCH /api/jobs/m1'), hasLength(1));
     expect(find.byType(JobEditorPage), findsOneWidget);
     expect(find.text('تم حفظ التعديلات'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('طلب النقل: إعادة تأكيد النقطة نفسها تُبقي السعر والزر', (tester) async {
+    tester.view.physicalSize = const Size(412, 1900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final st = liveState();
+    await tester.pumpWidget(MaterialApp(
+      theme: st.buildTheme(ThemePreset.emerald, Brightness.light),
+      home: RideRequestPage(st, listing: st.listings.first),
+    ));
+    await settle(tester);
+    Future<void> choose(Finder row, GeoPoint point) async {
+      await tester.tap(row);
+      await settle(tester);
+      Navigator.pop(tester.element(find.byType(MapPointPickerPage)), point);
+      await settle(tester);
+    }
+
+    bool enabled() => tester.widget<BusyButton>(find.byType(BusyButton).last).onPressed != null;
+    final rows = find.ancestor(of: find.byType(RouteDot), matching: find.byType(InkWell));
+    await choose(rows.first, here);
+    await choose(rows.last, there);
+    expect(enabled(), isTrue);
+    await choose(rows.first, here);
+    expect(enabled(), isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });

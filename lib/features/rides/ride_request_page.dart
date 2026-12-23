@@ -350,12 +350,14 @@ class _RideRequestPageState extends State<RideRequestPage> {
       });
 
   void _setPoint(bool pickup, GeoPoint point) => setState(() {
+        // إعادة تأكيد النقطة نفسها لا تطلب تسعيرًا جديدًا، فيبقى السعر الحالي.
+        final old = pickup ? _pickup : _dropoff;
+        if (old?.latitude != point.latitude || old?.longitude != point.longitude) _quote = null;
         if (pickup) {
           _pickup = point;
         } else {
           _dropoff = point;
         }
-        _quote = null;
       });
 
   Future<void> _pick(bool pickup) async {

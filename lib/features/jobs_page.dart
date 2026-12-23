@@ -879,7 +879,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   leading: Icon(Icons.description_rounded, color: p.primary),
-                  title: Text('${cv['headline'] ?? cv['title'] ?? ''}'.trim().isEmpty ? 'السيرة الذاتية' : '${cv['headline'] ?? cv['title']}',
+                  title: RawText('${cv['headline'] ?? cv['title'] ?? ''}'.trim().isEmpty ? 'السيرة الذاتية' : '${cv['headline'] ?? cv['title']}',
                       style: context.txStrong),
                   subtitle: Text([
                     if ((cv['years'] ?? 0) != 0) '${cv['years']} سنوات خبرة',

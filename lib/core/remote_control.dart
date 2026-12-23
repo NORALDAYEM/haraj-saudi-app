@@ -40,7 +40,7 @@ class RemoteControl {
     'listings.titleMin': (1, 20),
     'listings.titleMax': (20, 100),
     'listings.descMax': (200, 5000),
-    'auction.maxHours': (1, 8760),
+    'auction.maxHours': (1, 720),
   };
 
   factory RemoteControl.fromJson(Object? raw) {

@@ -211,7 +211,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       ),
     );
     final text = comment.text.trim();
-    comment.dispose();
+    // بعد انتهاء حركة إغلاق النافذة، فالحقل ما زال معروضًا أثناءها.
+    Future.delayed(const Duration(seconds: 1), comment.dispose);
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
     try {

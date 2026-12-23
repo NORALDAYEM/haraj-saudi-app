@@ -287,7 +287,8 @@ class _UberRidePageState extends State<UberRidePage> {
         ],
       ),
     );
-    ctrl.dispose();
+    // بعد انتهاء حركة إغلاق النافذة، فالحقل ما زال معروضًا أثناءها.
+    Future.delayed(const Duration(seconds: 1), ctrl.dispose);
     if (v != null && mounted) setState(() => _note = v);
   }
 

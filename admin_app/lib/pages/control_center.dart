@@ -126,7 +126,7 @@ class _ControlCenterPageState extends State<ControlCenterPage> {
       await widget.session.guard(() => widget.session.api.put('/api/admin/control', {'baseRev': _rev, 'changes': Map.of(_draft.changes), 'note': note}));
       if (!mounted) return;
       _draft.discard();
-      showMsg(context, 'تم حفظ التغييرات، وتصل للمستخدمين خلال لحظات');
+      showMsg(context, 'تم حفظ التغييرات، وتصل للمستخدمين خلال دقائق');
       await _load();
     } on AdminApiException catch (e) {
       if (!mounted) return;

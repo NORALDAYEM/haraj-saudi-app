@@ -713,7 +713,7 @@ class _MyPurchasesViewState extends State<MyPurchasesView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('${h['name'] ?? h['itemId']}', style: context.txBody),
+                          RawText('${h['name'] ?? h['itemId']}', style: context.txBody),
                           Text(_date(h['at']) + (h['expiresAt'] != null ? ' • حتى ${_date(h['expiresAt'])}' : ''),
                               style: context.txSub),
                         ],
