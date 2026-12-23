@@ -576,7 +576,7 @@ class _JobsTab extends StatelessWidget {
         BusyButton(
           busy: busy,
           onPressed: waiting ? null : () => _accept(context, j),
-          label: waiting ? 'بانتظار العميل' : 'قبول ${j['estimatedCost'] ?? ''} ر.س كاش',
+          label: waiting ? 'بانتظار العميل' : 'قبول ${sarText(j['estimatedCost'])} كاش',
         ),
         const SizedBox(height: 8),
         Row(
@@ -666,7 +666,7 @@ class _DuesSheetState extends State<_DuesSheet> {
                   leading: Icon(it['type'] == 'settle' ? Icons.check_circle_rounded : Icons.receipt_rounded,
                       color: it['type'] == 'settle' ? p.success : p.gold),
                   title: Text(
-                    it['type'] == 'settle' ? 'سداد ${it['amount']} ر.س' : 'عمولة ${it['amount']} ر.س من مشوار ${it['cost']} ر.س',
+                    it['type'] == 'settle' ? 'سداد ${it['amount']} ر.س' : 'عمولة ${it['amount']} ر.س من مشوار ${sarText(it['cost'])}',
                     style: context.txStrong,
                   ),
                   subtitle: Text(formatAgo(DateTime.tryParse('${it['at']}')?.toLocal() ?? DateTime.now()), style: context.txSub),
@@ -825,7 +825,7 @@ class _MyTripsTab extends StatelessWidget {
       title: pickedUp ? 'تأكيد الاستلام' : 'تأكيد التوصيل',
       body: pickedUp
           ? 'هل استلمت العميل أو الحمولة وانطلقت؟'
-          : 'هل وصلت وتم استلام الأجرة كاش (${j['finalCost'] ?? j['estimatedCost'] ?? ''} ر.س)؟',
+          : 'هل وصلت وتم استلام الأجرة كاش (${sarText(j['finalCost'] ?? j['estimatedCost'])})؟',
       ok: 'نعم',
       cancel: 'لا',
     );
@@ -866,7 +866,7 @@ class _MyTripsTab extends StatelessWidget {
           icon: Icons.check_circle_rounded,
           label: code ? 'تسليم الطلبية بالكود' : 'تم التوصيل',
         ),
-      'delivered' => InfoNote(Icons.check_circle_rounded, 'تم التوصيل • ${j['finalCost'] ?? j['estimatedCost'] ?? ''} ر.س', color: p.success),
+      'delivered' => InfoNote(Icons.check_circle_rounded, 'تم التوصيل • ${sarText(j['finalCost'] ?? j['estimatedCost'])}', color: p.success),
       _ => InfoNote(
           Icons.info_outline_rounded,
           ShippingStatus.values.where((s) => s.name == j['status']).firstOrNull?.label ?? 'انتهى الطلب',
@@ -1038,7 +1038,7 @@ class _BusinessHomeState extends State<BusinessHome> {
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: [
               const NavigationDestination(icon: Icon(Icons.storefront_rounded), label: 'متجري'),
-              const NavigationDestination(icon: Icon(Icons.add_circle_rounded), label: 'منتج جديد'),
+              const NavigationDestination(icon: Icon(Icons.add_circle_rounded), label: 'إضافة'),
               NavigationDestination(
                 icon: Badge(isLabelVisible: st.unreadChats > 0, label: Text('${st.unreadChats}'), child: const Icon(Icons.chat_rounded)),
                 label: 'الرسائل',
@@ -1121,7 +1121,7 @@ class _StoreTab extends StatelessWidget {
           else if (ps.storeError != null)
             StateView.error(ps.storeError!, ps.loadStore)
           else if (ps.storeListings.isEmpty)
-            const StateView.empty(Icons.storefront_outlined, 'لا توجد منتجات بعد — أضف أول منتج من «منتج جديد»')
+            const StateView.empty(Icons.storefront_outlined, 'لا توجد منتجات بعد — أضف أول منتج من «إضافة»')
           else
             EvenGrid(columns: 2, children: [for (final l in ps.storeListings) _product(context, l)]),
         ],
@@ -1249,8 +1249,9 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
           const SectionTitle('أقسام المتجر'),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
-              for (final s in _sections) InputChip(label: RawText(s), onDeleted: () => setState(() => _sections.remove(s))),
+              for (final s in _sections) RemovableChip(s, onRemove: () => setState(() => _sections.remove(s))),
             ],
           ),
           TextField(
@@ -1282,12 +1283,12 @@ Future<int?> pickCounterPrice(BuildContext context, Map<String, dynamic> j) {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: const Text('عدّل السعر'),
+        title: Text('عدّل السعر', style: ctx.txTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('${value.round()} ر.س', style: ctx.txTitle.copyWith(fontSize: 28, color: ctx.palette.primary)),
-            Text('سعر التطبيق ${base.round()} ر.س • المسموح من ${min.round()} إلى ${max.round()}',
+            Text(sarText(value.round()), style: ctx.txTitle.copyWith(fontSize: 28, color: ctx.palette.primary)),
+            Text('سعر التطبيق ${sarText(base.round())} • المسموح من ${sarText(min.round())} إلى ${sarText(max.round())}',
                 textAlign: TextAlign.center, style: ctx.txSub),
             if (max > min)
               Slider(
@@ -1302,8 +1303,10 @@ Future<int?> pickCounterPrice(BuildContext context, Map<String, dynamic> j) {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, value.round()), child: const Text('إرسال السعر')),
+          _StackedActions([
+            FilledButton(onPressed: () => Navigator.pop(ctx, value.round()), child: const Text('إرسال السعر')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          ]),
         ],
       ),
     ),
@@ -1374,14 +1377,14 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
           Icon(Icons.local_taxi_rounded, color: p.primary, size: 30),
         ],
       ),
-      title: Text('طلب جديد لك${_left > 0 ? ' • $_left ث' : ''}', textAlign: TextAlign.center),
+      title: Text('طلب جديد لك${_left > 0 ? ' • $_left ث' : ''}', textAlign: TextAlign.center, style: context.txTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           RawText('${j['itemTitle'] ?? 'مشوار'}', textAlign: TextAlign.center, style: context.txCard),
           const SizedBox(height: 8),
-          Text('${j['estimatedCost'] ?? ''} ر.س',
+          Text(sarText(j['estimatedCost']),
               textAlign: TextAlign.center, style: context.txTitle.copyWith(fontSize: 28, color: p.success)),
           Text('الدفع كاش من العميل عند الاستلام', textAlign: TextAlign.center, style: context.txSub),
           const Divider(),
@@ -1396,25 +1399,44 @@ class _IncomingJobDialogState extends State<IncomingJobDialog> {
           ),
         ],
       ),
-      actionsAlignment: MainAxisAlignment.spaceBetween,
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop<(String, int?)>(context, ('reject', null)),
-          child: Text('رفض', style: TextStyle(color: p.danger)),
-        ),
-        OutlinedButton(
-          onPressed: () async {
-            final price = await pickCounterPrice(context, j);
-            if (price != null && context.mounted) Navigator.pop<(String, int?)>(context, ('offer', price));
-          },
-          child: const Text('تعديل السعر'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: p.success),
-          onPressed: () => Navigator.pop<(String, int?)>(context, ('accept', null)),
-          child: const Text('قبول'),
-        ),
+        _StackedActions([
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.success),
+            onPressed: () => Navigator.pop<(String, int?)>(context, ('accept', null)),
+            child: const Text('قبول'),
+          ),
+          OutlinedButton(
+            onPressed: () async {
+              final price = await pickCounterPrice(context, j);
+              if (price != null && context.mounted) Navigator.pop<(String, int?)>(context, ('offer', price));
+            },
+            child: const Text('تعديل السعر'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop<(String, int?)>(context, ('reject', null)),
+            child: Text('رفض', style: TextStyle(color: p.danger)),
+          ),
+        ]),
       ],
     );
   }
+}
+
+/// أزرار نافذة بعرضها كاملًا، الأهم أولًا، فلا تتراص بشكل غير منتظم في الشاشات الضيقة.
+class _StackedActions extends StatelessWidget {
+  final List<Widget> children;
+  const _StackedActions(this.children);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.maxFinite,
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: children,
+        ),
+      );
 }

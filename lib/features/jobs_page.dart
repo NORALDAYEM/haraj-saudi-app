@@ -92,15 +92,15 @@ IconData jobCategoryIcon(String id) => switch (id) {
 String salaryText(Map j) {
   if (j['kind'] == 'seeker') {
     final want = (j['salaryMin'] as num?)?.toInt() ?? 0;
-    return want > 0 ? 'الراتب المتوقع: $want ر.س' : 'الراتب قابل للتفاوض';
+    return want > 0 ? 'الراتب المتوقع: ${sarText(want)}' : 'الراتب قابل للتفاوض';
   }
   if (j['salaryHidden'] == true) return 'الراتب حسب الخبرة';
   final min = (j['salaryMin'] as num?)?.toInt() ?? 0;
   final max = (j['salaryMax'] as num?)?.toInt() ?? 0;
   if (min == 0 && max == 0) return 'الراتب يحدد بالمقابلة';
-  if (max == 0) return 'من $min ر.س';
-  if (min == 0) return 'حتى $max ر.س';
-  return '$min – $max ر.س';
+  if (max == 0) return 'من ${sarText(min)}';
+  if (min == 0) return 'حتى ${sarText(max)}';
+  return '${sarText(min).replaceAll(' ر.س', '')} – ${sarText(max)}';
 }
 
 String _ago(Object? iso) {
@@ -846,7 +846,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(seeker ? 'الراتب المتوقع' : 'الراتب', style: context.txSub.copyWith(color: Colors.white)),
-              Text(salaryText(j), style: context.txTitle.copyWith(color: Colors.white)),
+              Text(salaryText(j).replaceFirst('الراتب المتوقع: ', ''), style: context.txTitle.copyWith(color: Colors.white)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final t in [j['typeLabel'], j['categoryLabel'], j['experienceLabel'], j['city']])
@@ -1082,7 +1082,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
       appBar: AppBar(
           title: Text(widget.job == null ? (_seeker ? 'إعلان: أبحث عن عمل' : 'إعلان وظيفة شاغرة') : (_seeker ? 'تعديل إعلاني' : 'تعديل الوظيفة'))),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         children: [
           TextField(
               controller: _title,
@@ -1092,8 +1092,11 @@ class _JobEditorPageState extends State<JobEditorPage> {
                 hintText: _seeker ? 'مثال: محاسب، سائق خاص، مصمم جرافيك' : null,
                 prefixIcon: const Icon(Icons.work_rounded),
               )),
-          if (!_seeker)
+          const SizedBox(height: 12),
+          if (!_seeker) ...[
             TextField(controller: _company, maxLength: 80, decoration: const InputDecoration(labelText: 'اسم الجهة أو الشركة', prefixIcon: Icon(Icons.apartment_rounded))),
+            const SizedBox(height: 12),
+          ],
           DropdownButtonFormField<String>(
             isExpanded: true,
             initialValue: meta.categories.containsKey(_cat) ? _cat : 'other',
@@ -1150,6 +1153,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
               alignLabelWithHint: true,
             ),
           ),
+          const SizedBox(height: 12),
           if (_seeker) ...[
             DropdownButtonFormField<String>(
               isExpanded: true,
