@@ -86,13 +86,15 @@ const inBox = (p, b) => p.lat >= b.south && p.lat <= b.north && (b.west <= b.eas
  * فحص النص آخراً لأنه الأثقل.
  */
 function search(list, f, ctx) {
+  // السعر بعد العرض الساري، كما يظهر للمشتري.
+  const cost = ctx.priceOf || ((l) => l.priceSar);
   const km = new Map();
   const titled = new Set();
   const out = list.filter((l) => {
     if (f.condition && l.condition !== f.condition) return false;
     if (f.verified && !ctx.isVerified(l.userId)) return false;
-    if (f.minPrice !== null && l.priceSar < f.minPrice) return false;
-    if (f.maxPrice !== null && l.priceSar > f.maxPrice) return false;
+    if (f.minPrice !== null && cost(l) < f.minPrice) return false;
+    if (f.maxPrice !== null && cost(l) > f.maxPrice) return false;
     const p = f.located || f.box || f.near ? spot(l) : null;
     if ((f.located || f.box || f.radiusKm !== null) && !p) return false;
     if (f.box && !inBox(p, f.box)) return false;
@@ -119,8 +121,8 @@ function search(list, f, ctx) {
   const flag = (x) => (x ? 1 : 0);
   const order = {
     nearest: (a, b) => (km.has(a) ? km.get(a) : Infinity) - (km.has(b) ? km.get(b) : Infinity) || recent(a, b),
-    priceLow: (a, b) => a.priceSar - b.priceSar || recent(a, b),
-    priceHigh: (a, b) => b.priceSar - a.priceSar || recent(a, b),
+    priceLow: (a, b) => cost(a) - cost(b) || recent(a, b),
+    priceHigh: (a, b) => cost(b) - cost(a) || recent(a, b),
     // المميز أولاً، ثم ما طابق البحث عنوانه، ثم الأحدث.
     newest: (a, b) => flag(ctx.featured(b)) - flag(ctx.featured(a)) || flag(titled.has(b)) - flag(titled.has(a)) || recent(a, b),
   }[f.sort];

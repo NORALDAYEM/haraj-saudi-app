@@ -161,9 +161,23 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'رقم الجوال'), '٠٥٠٠٠٠٠٠٠٠');
     await _tap(t, 'إنشاء الحساب');
     expect(calls.single.$2, '/api/admin/accounts/user');
-    expect(calls.single.$3, {'phone': '0500000000', 'name': ''});
+    expect(calls.single.$3, {'phone': '0500000000', 'country': 'SA', 'name': ''});
     expect(find.text('TestOnly23'), findsOneWidget);
     expect(find.text('سيطلب منه التطبيق تغييرها عند أول دخول.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('إضافة عميل من دولة أخرى: تُختار الدولة بالبحث وتُرسل مع الرقم', (t) async {
+    _reply = {'ok': true, 'password': 'TestOnly23', 'phone': '+249912345678'};
+    await _pump(t, NewAccountPage(session: _session()));
+    await _tap(t, 'دولة رقم الجوال');
+    await t.enterText(find.widgetWithText(TextField, 'ابحث باسم الدولة أو مفتاحها'), '249');
+    await _settle(t);
+    await _tap(t, 'السودان');
+    expect(find.textContaining('+249'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'رقم الجوال'), '0912345678');
+    await _tap(t, 'إنشاء الحساب');
+    expect(calls.single.$3, {'phone': '0912345678', 'country': 'SD', 'name': ''});
     await t.pump(const Duration(seconds: 6));
   });
 
@@ -179,7 +193,7 @@ void main() {
 
   testWidgets('صوت حدث: يُرسل ما تغيّر فقط', (t) async {
     await _pump(t, SoundsPage(session: _session()));
-    await t.tap(find.byType(DropdownButtonFormField<String>).at(1));
+    await t.tap(find.byType(DropdownButtonFormField<String>).at(3));
     await _settle(t);
     await _tap(t, 'فقاعة');
     await _tap(t, 'حفظ');

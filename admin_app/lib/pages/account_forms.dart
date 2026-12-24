@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../control_kit.dart' show toLatinDigits;
 import '../session.dart';
+import '../plate_view.dart';
+import 'country_rules.dart' show pickCountry;
+import 'requests.dart' show vehicleNames;
+import 'users.dart' show flagOf;
 import '../ui.dart';
 
 /// نوع الحساب كما يحسبه السيرفر: عميل، سائق، أو حساب أعمال.
@@ -145,13 +149,17 @@ class _AccountForm extends StatefulWidget {
 }
 
 class _AccountFormState extends State<_AccountForm> {
-  static const _vehicles = {'sedan': 'اقتصادي', 'comfort': 'مريح', 'family': 'عائلي', 'pickup': 'ونيت', 'dyna': 'دينا', 'lorry': 'لوري', 'carCarrier': 'سطحة'};
   final _c = {for (final k in const ['phone', 'businessName', 'name', 'city', 'description', 'password', 'plate', 'model', 'color']) k: TextEditingController()};
   late final List<Map<String, dynamic>> _types = asMapList(widget.options['types']);
   late final List<String> _kinds = [for (final v in widget.options['vehicles'] as List? ?? const []) '$v'];
   late String _type = '${(_types.where((t) => !widget.business || t['id'] != 'customer').firstOrNull ?? _types.firstOrNull)?['id'] ?? ''}';
   bool get _customer => _type == 'customer';
   late String _kind = _kinds.contains('pickup') ? 'pickup' : _kinds.firstOrNull ?? '';
+  late final List<Map<String, dynamic>> _countries = asMapList(widget.options['countries']);
+  late String _country = '${(_countries.where((c) => c['iso'] == 'SA').firstOrNull ?? _countries.firstOrNull)?['iso'] ?? 'SA'}';
+
+  /// دولة اللوحة: من مفتاح الرقم إن كُتب، وإلا الدولة المختارة.
+  String get _plateIso => RegExp(r'^\s*(\+|00)').hasMatch(toLatinDigits(_t('phone'))) ? plateCountryOfPhone(_t('phone')) : _country;
   bool _busy = false;
 
   @override
@@ -172,13 +180,14 @@ class _AccountFormState extends State<_AccountForm> {
     final ok = await runAction(context, widget.session, () async {
       r = await widget.session.api.post(_customer ? '/api/admin/accounts/user' : '/api/admin/accounts/business', {
         'phone': toLatinDigits(_t('phone')),
+        'country': _country,
         'name': _t('name'),
         if (!_customer) ...{
           'type': _type,
           for (final k in const ['businessName', 'city', 'description']) k: _t(k),
         },
         if (_c['password']!.text.isNotEmpty) 'password': _c['password']!.text,
-        if (_type == 'driver') 'vehicle': {'kind': _kind, 'plate': _t('plate'), 'model': _t('model'), 'color': _t('color')},
+        if (_type == 'driver') 'vehicle': {'kind': _kind, 'plate': plateText(_t('plate'), _plateIso), 'model': _t('model'), 'color': _t('color')},
       });
     }, success: _customer ? 'أُنشئ الحساب' : 'أُنشئ الحساب واعتُمد');
     if (!mounted) return;
@@ -212,7 +221,23 @@ class _AccountFormState extends State<_AccountForm> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final t in _types) ChoiceChip(label: Text('${t['label']}'), selected: _type == t['id'], onSelected: (_) => setState(() => _type = '${t['id']}')),
         ]),
-        _field('phone', 'رقم الجوال', ltr: true, keyboard: TextInputType.phone, helper: 'لغير السعودية اكتب الرقم مع مفتاح الدولة، مثل ‎+971'),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            leading: Text(flagOf(_country), style: const TextStyle(fontSize: 26)),
+            title: const Text('دولة رقم الجوال'),
+            subtitle: Text([for (final c in _countries) if (c['iso'] == _country) '${c['name']} ${ltr('+${c['dial']}')}'].firstOrNull ?? _country),
+            trailing: const Icon(Icons.expand_more_rounded),
+            onTap: _countries.isEmpty
+                ? null
+                : () async {
+                    final iso = await pickCountry(context, _countries, _country);
+                    if (iso != null && mounted) setState(() => _country = iso);
+                  },
+          ),
+        ),
+        _field('phone', 'رقم الجوال', ltr: true, keyboard: TextInputType.phone, helper: 'اكتبه كما يكتبه صاحبه، مثل 05xxxxxxxx، أو مع مفتاح الدولة'),
         if (!_customer) _field('businessName', 'اسم النشاط (اختياري)', max: 60, helper: 'إن تُرك فارغاً يُستخدم اسم صاحب الحساب أو نوعه'),
         _field('name', 'اسم صاحب الحساب (اختياري)', max: 40),
         if (!_customer) ...[
@@ -225,10 +250,17 @@ class _AccountFormState extends State<_AccountForm> {
             isExpanded: true,
             initialValue: _kind.isEmpty ? null : _kind,
             decoration: const InputDecoration(labelText: 'نوع السيارة'),
-            items: [for (final k in _kinds) DropdownMenuItem(value: k, child: Text(_vehicles[k] ?? k))],
+            items: [for (final k in _kinds) DropdownMenuItem(value: k, child: Text(vehicleNames[k] ?? k))],
             onChanged: (v) => setState(() => _kind = v ?? _kind),
           ),
-          _field('plate', 'رقم اللوحة (اختياري)'),
+          const SizedBox(height: 12),
+          Center(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([_c['plate'], _c['phone']]),
+              builder: (_, __) => PlateView.known(plate: _t('plate'), iso: _plateIso, kind: _kind, sample: true),
+            ),
+          ),
+          _field('plate', 'رقم اللوحة (اختياري)', max: 20),
           _field('model', 'الموديل (اختياري)'),
           _field('color', 'اللون (اختياري)'),
         ],

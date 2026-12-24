@@ -11,7 +11,7 @@ const _sections = [
     'act.publish': '', 'act.editListing': '', 'act.deleteListing': '', 'act.bump': '', 'act.feature': '', 'act.toAuction': '', 'act.buy': '', 'act.askSeller': '', //
   }),
   ControlSection('التواصل', Icons.forum_rounded, {'act.follow': '', 'act.chatMedia': '', 'act.editComment': '', 'act.deleteComment': '', 'act.pinComment': ''}),
-  ControlSection('الحساب', Icons.manage_accounts_rounded, {'act.changeName': '', 'act.changePhoto': '', 'act.editBio': '', 'act.changePhone': '', 'act.becomePartner': ''}),
+  ControlSection('الحساب', Icons.manage_accounts_rounded, {'act.changeName': '', 'act.changePhoto': '', 'act.editBio': '', 'act.changePhone': '', 'act.becomePartner': '', 'act.manageStaff': ''}),
   ControlSection('الوظائف', Icons.work_rounded, {'act.postJob': '', 'act.applyJob': '', 'act.addCv': '', 'act.inviteCandidate': ''}),
   ControlSection('الخدمة', Icons.support_agent_rounded, {'act.rateRide': '', 'act.askSupport': ''}),
 ];

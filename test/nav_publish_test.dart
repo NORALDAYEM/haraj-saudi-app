@@ -2,11 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/core/remote_control.dart';
 import 'package:haraj_saudi_app/core/ui_text.dart';
-import 'package:haraj_saudi_app/features/jobs/cv_pages.dart';
+import 'package:haraj_saudi_app/features/home_layout.dart';
 import 'package:haraj_saudi_app/features/jobs_page.dart';
+import 'package:haraj_saudi_app/features/main_sections.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
+import 'package:haraj_saudi_app/features/product_grid.dart';
 import 'package:haraj_saudi_app/features/publish_sheet.dart';
 import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
+import 'package:haraj_saudi_app/features/rides/uber_ride_page.dart';
+import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/main.dart';
 
 void main() {
@@ -87,7 +91,7 @@ void main() {
     }
   });
 
-  testWidgets('كل الأنماط والأشكال تُرسم، والزران وسط الشريط', (t) async {
+  testWidgets('كل الأنماط والأشكال تُرسم، والزر وسط الشريط', (t) async {
     final by = {for (final i in fineItems) i.key: i.options.split('|').map((x) => x.split(':').first).toList()};
     for (var i = 0; i < by['topSkin']!.length; i++) {
       String at(String k) => by[k]![i % by[k]!.length];
@@ -100,18 +104,16 @@ void main() {
     await open(t);
     final bar = t.getRect(find.descendant(of: find.byType(LuxNavBar), matching: find.byType(ClipPath)).first);
     expect(t.getCenter(ball('أضف إعلان')).dy, closeTo(bar.center.dy, 0.5));
-    expect(t.getCenter(ball('توصيل')).dy, closeTo(bar.center.dy, 0.5));
+    expect(t.getCenter(ball('أضف إعلان')).dx, closeTo(411 / 2, 0.5));
+    expect(find.byType(NavBall), findsOneWidget);
     await close(t);
   });
 
-  testWidgets('الكرتان في الوسط متجاورتان ومنفصلتان وتنبضان', (t) async {
+  testWidgets('زر الوسط ينبض، ويتوقف إن أوقفته الإدارة', (t) async {
     await open(t);
-    final add = t.getRect(ball('أضف إعلان')), car = t.getRect(ball('توصيل'));
-    expect(add.overlaps(car), isFalse);
-    expect((add.right + car.left) / 2, closeTo(411 / 2, 12));
-    double scale() => t.widget<Transform>(find.descendant(of: ball('توصيل'), matching: find.byType(Transform)).last).transform.getMaxScaleOnAxis();
+    double scale() => t.widget<Transform>(find.descendant(of: ball('أضف إعلان'), matching: find.byType(Transform)).last).transform.getMaxScaleOnAxis();
     final seen = <double>{};
-    for (var i = 0; i < 8; i++) {
+    for (var i = 0; i < 16; i++) {
       await t.pump(const Duration(milliseconds: 170));
       seen.add(double.parse(scale().toStringAsFixed(3)));
     }
@@ -144,11 +146,12 @@ void main() {
     await close(t);
   });
 
-  testWidgets('الوظيفة والسيرة من زر الإضافة نفسه', (t) async {
-    for (final (label, page) in [('أعلن عن وظيفة شاغرة', JobEditorPage), ('أعلن أنك تبحث عن عمل', JobEditorPage), ('سيرة ذاتية', CvEditorPage)]) {
+  testWidgets('الوظيفة من زر الإضافة نفسه، والسيرة ليست نشراً', (t) async {
+    for (final (label, page) in [('أعلن عن وظيفة شاغرة', JobEditorPage), ('أعلن أنك تبحث عن عمل', JobEditorPage)]) {
       await open(t);
       await t.tap(ball('أضف إعلان'));
       await settle(t);
+      expect(find.text('سيرة ذاتية'), findsNothing);
       await t.ensureVisible(find.text(label));
       await t.tap(find.text(label));
       await settle(t);
@@ -157,36 +160,297 @@ void main() {
     }
   });
 
-  testWidgets('«توصيل» يعرض المشوار والطرد ونقل العفش، ولا يتكرر في شريط الأقسام', (t) async {
-    await open(t);
-    expect(find.text('مشاوير'), findsNothing);
-    await t.tap(ball('توصيل'));
+  Map<String, dynamic> section(String id, String label, String kind, List<String> items, String button, String icon) =>
+      {'id': id, 'label': label, 'kind': kind, 'items': items, 'button': button, 'icon': icon, 'buttonIcon': icon};
+  RemoteControl mains([List<Map<String, dynamic>> more = const []]) => RemoteControl.fromJson({
+        'mainSections': [
+          section('m1', 'حراج', 'market', ['furniture', 'cars', 'phones'], 'نشر إعلان', 'add'),
+          section('m2', 'عقارات', 'market', ['rentals'], 'نشر عقار', 'add'),
+          section('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'بحث', 'search'),
+          section('m4', 'وظائف', 'jobs', ['offer', 'seeker'], 'طلب وظيفة', 'jobs'),
+          ...more,
+        ],
+      });
+
+  testWidgets('زر الوسط والأقسام الفرعية يتبعان القسم الرئيسي', (t) async {
+    await open(t, set: (st) => st.control = mains());
+    expect(ball('نشر إعلان'), findsOneWidget);
+    expect(find.descendant(of: find.byType(CategoryStrip), matching: find.text('أثاث')), findsOneWidget);
+    expect(find.text('شقق وغرف'), findsNothing);
+    // المزاد ليس في أي قسم رئيسي، فيبقى في الأول.
+    expect(find.descendant(of: find.byType(CategoryStrip), matching: find.text('مزاد')), findsOneWidget);
+    await t.tap(find.text('عقارات'));
     await settle(t);
-    for (final x in ['مشوار', 'توصيل طرد', 'نقل عفش وبضائع']) {
-      expect(find.text(x), findsOneWidget);
-    }
-    await t.tap(find.text('نقل عفش وبضائع'));
+    expect(ball('نشر عقار'), findsOneWidget);
+    expect(find.descendant(of: find.byType(CategoryStrip), matching: find.text('شقق وغرف')), findsOneWidget);
+    await t.tap(ball('نشر عقار'));
     await settle(t);
-    expect(find.byType(RideRequestPage), findsOneWidget);
+    expect(find.descendant(of: find.byType(SheetBody), matching: find.text('شقق وغرف')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SheetBody), matching: find.text('أثاث')), findsNothing);
+    expect(find.text('أعلن عن وظيفة شاغرة'), findsNothing);
     await close(t);
   });
 
-  testWidgets('إيقاف التوصيل يخفي كرته، وإخفاؤها يعيد القسم', (t) async {
-    await open(t, set: (st) => st.enableShipping = false);
-    expect(ball('توصيل'), findsNothing);
-    expect(ball('أضف إعلان'), findsOneWidget);
-    await close(t);
-    await open(t, set: (st) => st.control = RemoteControl.fromJson(const {
-          'layouts': {'nav.tabs': [{'id': 'deliver', 'visible': false}]},
+  testWidgets('خيارات النشر وشكل الزر من القسم الرئيسي', (t) async {
+    await open(t, set: (st) => st.control = RemoteControl.fromJson({
+          'mainSections': [
+            section('m1', 'حراج', 'market', ['furniture'], 'نشر إعلان', 'add'),
+            {
+              ...section('m2', 'مطاعم', 'market', ['cars'], 'نشر وجبة', 'food'),
+              'buttonColor': '#C2410C',
+              'buttonStyle': 'flat',
+              'buttonSize': 60,
+              'publish': {'mode': 'direct', 'auction': false, 'condition': false, 'minPhotos': 1, 'video': 'off', 'formTitle': 'إضافة وجبة', 'nameLabel': 'اسم الوجبة'},
+            },
+          ],
         }));
-    expect(ball('توصيل'), findsNothing);
+    await t.tap(find.text('مطاعم'));
+    await settle(t);
+    final b = t.widget<NavBall>(ball('نشر وجبة'));
+    expect([b.item.color, b.item.style, b.size], [const Color(0xFFC2410C), 'flat', 60]);
+    await t.tap(ball('نشر وجبة'));
+    await settle(t);
+    // النموذج مباشرة بلا نافذة، وبخاناته الخاصة.
+    expect(find.text('إضافة وجبة'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'اسم الوجبة'), findsOneWidget);
+    expect(find.text('الحالة'), findsNothing);
+    expect(find.text('عرض في المزاد'), findsNothing);
+    expect(find.text('فيديو الإعلان'), findsNothing);
+    expect(find.text('0 / 1 إجباري'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('إيجار سيارة: خدماته شريط يُمرَّر، والخريطة والتفاصيل تحته', (t) async {
+    await open(t, set: (st) => st.control = mains());
+    await t.tap(find.text('إيجار سيارة'));
+    await settle(t);
+    final strip = find.byType(CategoryStrip);
+    Finder chip(String x) => find.descendant(of: strip, matching: find.text(x));
+    for (final x in ['مشوار', 'توصيل طرد', 'نقل عفش وبضائع', 'إيجار سطحة', 'طلباتي']) {
+      expect(chip(x), findsOneWidget);
+    }
+    // ما لا يتسع يصل إليه المستخدم بالسحب.
+    expect(t.getRect(chip('إيجار سطحة')).left, lessThan(0));
+    await t.drag(chip('مشوار'), const Offset(500, 0));
+    await settle(t);
+    await t.tap(chip('إيجار سطحة'));
+    await settle(t);
+    expect(t.widget<UberRidePage>(find.byType(UberRidePage)).service, 'flatbed');
+    // بلا وجهة: زر البحث يطلب تحديدها على الخريطة أولاً.
+    await t.tap(ball('بحث'));
+    await settle(t);
+    expect(find.byType(MapPointPickerPage), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('أقسام رئيسية كثيرة: الصف يُمرَّر والمختار يظهر كاملاً', (t) async {
+    final st = await open(t, set: (st) => st.control = mains([
+          section('m5', 'أجهزة ومعدات', 'market', ['phones'], 'نشر جهاز', 'add'),
+          section('m6', 'قطع الغيار والإكسسوارات', 'market', ['cars'], 'نشر قطعة', 'add'),
+        ]));
+    final last = find.text('قطع الغيار والإكسسوارات');
+    expect(t.getRect(last).left, lessThan(0));
+    st.setMain('m6');
+    await settle(t);
+    await settle(t);
+    expect(t.getRect(last).left, greaterThan(0));
+    expect(ball('نشر قطعة'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('مطاعم: ثلاث بطاقات مربعة في الصف باسم المطعم، واختيار مطعم يحصرها به', (t) async {
+    ListingItem dish(String id, String title, String seller, String business) => ListingItem.fromJson({
+          'id': id, 'title': title, 'categoryId': 'pizza1', 'priceSar': 25, 'sellerId': seller, 'seller': 'بائع $seller', 'businessName': business, 'city': 'الرياض', 'createdAt': DateTime.now().toIso8601String(),
+        })!;
+    final st = await open(t, set: (st) => st
+      ..categories.add(CategoryItem('pizza1', 'بيتزا', Icons.local_pizza_rounded))
+      ..listings.insertAll(0, [dish('d1', 'بيتزا خضار', 's1', 'مطعم البيت'), dish('d2', 'بيتزا جبن', 's1', 'مطعم البيت'), dish('d3', 'بيتزا دجاج', 's2', ''), dish('d4', 'بيتزا لحم', 's2', '')])
+      ..control = mains([
+        {...section('m8', 'مطاعم', 'market', ['pizza1'], 'نشر وجبة', 'food'), 'layout': 'grid', 'columns': 3, 'stores': true, 'allLabel': 'كل المأكولات'},
+      ]));
+    st.setMain('m8');
+    await settle(t);
+    final cards = [for (final x in ['بيتزا خضار', 'بيتزا جبن', 'بيتزا دجاج', 'بيتزا لحم']) t.getRect(find.text(x))];
+    // الأحدث أولاً: ثلاث في الصف الأول والرابعة بعده.
+    expect([cards[3].top, cards[2].top], [cards[1].top, cards[1].top]);
+    expect(cards[0].top, greaterThan(cards[1].top));
+    expect(find.descendant(of: find.byType(ProductGrid), matching: find.text('مطعم البيت')), findsNWidgets(2));
+    expect(find.descendant(of: find.byType(ProductGrid), matching: find.text('بائع s2')), findsNWidgets(2));
+    final strip = find.byType(StoreStrip);
+    await t.tap(find.descendant(of: strip, matching: find.text('مطعم البيت')));
+    await settle(t);
+    expect(st.listingFilters['seller'], 's1');
+    expect(find.text('بيتزا لحم'), findsNothing);
+    expect(find.text('بيتزا جبن'), findsOneWidget);
+    expect(find.text('صفحة البائع'), findsOneWidget);
+    await t.tap(find.descendant(of: strip, matching: find.text('كل المأكولات')));
+    await settle(t);
+    expect(find.text('بيتزا لحم'), findsOneWidget);
+    // الانتقال إلى قسم آخر ينسى المطعم.
+    st.setStore(st.stores.first);
+    st.setMain('m1');
+    expect([st.pickedStore, st.stores], [null, isEmpty]);
+    await close(t);
+  });
+
+  testWidgets('قسم الأكل: زر الوسط سلة بعددها، والنشر من أعلى القائمة', (t) async {
+    final dish = ListingItem.fromJson({'id': 'd1', 'title': 'بيتزا خضار', 'categoryId': 'pizza1', 'priceSar': 25, 'sellerId': 's1', 'seller': 'بائع', 'createdAt': DateTime.now().toIso8601String()})!;
+    final st = await open(t, set: (st) => st
+      ..paypalBackendUrl = 'https://server.test'
+      ..categories.add(CategoryItem('pizza1', 'بيتزا', Icons.local_pizza_rounded))
+      ..listings.insert(0, dish)
+      ..control = mains([
+        {...section('m8', 'مطاعم', 'market', ['pizza1'], 'السلة', 'food'), 'buttonIcon': 'cart', 'layout': 'grid', 'cart': true, 'publish': {'mode': 'direct', 'title': 'نشر وجبة', 'formTitle': 'إضافة وجبة'}},
+      ]));
+    st.setMain('m8');
+    await settle(t);
+    await t.tap(find.byTooltip('أضف إلى السلة').first);
+    await settle(t);
+    expect(find.text('عرض السلة'), findsNothing);
+    expect(find.descendant(of: ball('السلة'), matching: find.text('1')), findsOneWidget);
+    await t.tap(ball('السلة'));
+    await settle(t);
+    expect(find.text('إرسال الطلب'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await settle(t);
+    await t.tap(find.text('نشر وجبة'));
+    await settle(t);
+    // النشر يحتاج حساباً، والجلسة هنا بلا دخول.
+    expect(find.text('إنشاء حساب جديد'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('إخفاء زر لا يحرك بقية الأزرار، أو تتقارب إن اختارت الإدارة ذلك', (t) async {
+    Map<String, Object?> hide(List<String> ids) => {
+          'layouts': {
+            'nav.tabs': [for (final id in ['home', 'auctions', 'add', 'chats', 'profile']) {'id': id, 'visible': !ids.contains(id)}],
+          },
+        };
+    final st = await open(t);
+    Map<String, double> places() => {for (final x in ['الرئيسية', 'الرسائل', 'حسابي']) x: t.getCenter(find.descendant(of: find.byType(LuxNavBar), matching: find.text(x))).dx};
+    final before = places();
+    final middle = t.getCenter(find.byType(NavBall)).dx;
+    st
+      ..control = RemoteControl.fromJson(hide(['auctions']))
+      ..openTab('home');
+    st.setCategory('all');
+    await settle(t);
+    expect(find.descendant(of: find.byType(LuxNavBar), matching: find.text('المزاد')), findsNothing);
+    expect(places(), before);
+    expect(t.getCenter(find.byType(NavBall)).dx, middle);
+    await t.tap(find.descendant(of: find.byType(LuxNavBar), matching: find.text('حسابي')));
+    await settle(t);
+    expect(t.widget<LuxNavBar>(find.byType(LuxNavBar)).index, 4);
+    FineLook.current = FineLook.parse(const {'hideKeep': false});
+    addTearDown(() => FineLook.current = FineLook.parse(const {}));
+    st.setCategory('all');
+    await settle(t);
+    expect(places(), isNot(before));
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets('السلة: شريط أسفل الشاشة عند أول وجبة، وسلة واحدة لكل مطعم', (t) async {
+    FineLook.current = FineLook.parse(const {'cartBarWhen': 'always'});
+    addTearDown(() => FineLook.current = FineLook.parse(const {}));
+    ListingItem dish(String id, String title, String seller, double price) => ListingItem.fromJson({
+          'id': id, 'title': title, 'categoryId': 'pizza1', 'priceSar': price, 'sellerId': seller, 'seller': 'بائع $seller', 'createdAt': DateTime.now().toIso8601String(),
+        })!;
+    final st = await open(t, set: (st) => st
+      ..paypalBackendUrl = 'https://server.test'
+      ..categories.add(CategoryItem('pizza1', 'بيتزا', Icons.local_pizza_rounded))
+      ..listings.insertAll(0, [dish('d1', 'بيتزا خضار', 's1', 25), dish('d2', 'بيتزا جبن', 's1', 30), dish('d3', 'شاورما', 's2', 12)])
+      ..control = mains([
+        {...section('m8', 'مطاعم', 'market', ['pizza1'], 'نشر وجبة', 'food'), 'layout': 'grid', 'columns': 3, 'stores': true, 'cart': true},
+      ]));
+    st.setMain('m8');
+    await settle(t);
+    expect(find.text('عرض السلة'), findsNothing);
+    Finder add(String title) => find.descendant(of: find.ancestor(of: find.text(title), matching: find.byType(InkWell)).first, matching: find.byTooltip('أضف إلى السلة'));
+    await t.tap(add('بيتزا خضار'));
+    await settle(t);
+    await t.tap(add('بيتزا خضار'));
+    await t.tap(add('بيتزا جبن'));
+    await settle(t);
+    expect([st.cart.count, st.cart.total], [3, 80.0]);
+    // الشريط فوق شريط التبويبات وداخل الشاشة.
+    final bar = t.getRect(find.text('عرض السلة'));
+    expect(bar.bottom, lessThan(t.getRect(find.byType(LuxNavBar)).bottom - 50));
+    expect(bar.top, greaterThan(600));
+    // مطعم آخر: سؤال، والرفض يبقي السلة.
+    await t.tap(add('شاورما'));
+    await settle(t);
+    expect(find.text('سلة جديدة؟'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await settle(t);
+    expect([st.cart.sellerId, st.cart.count], ['s1', 3]);
+    await t.tap(find.text('عرض السلة'));
+    await settle(t);
+    expect(find.text('إرسال الطلب'), findsOneWidget);
+    expect(find.text('استلام من المتجر'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    // محفوظة: تعود بعد إعادة الفتح.
+    final again = HarajState()..cart.restore('{"sellerId":"s1","sellerName":"م","lines":[{"id":"d1","title":"x","price":5,"qty":2},{"id":"","qty":1}]}');
+    expect([again.cart.count, again.cart.total], [2, 10.0]);
+    st.cart.clear();
+    await settle(t);
+    expect(find.text('السلة فارغة'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('وظائف: قائمتها في الرئيسية وزرها يعلن عنها', (t) async {
+    await open(t, set: (st) => st.control = mains());
+    await t.ensureVisible(find.text('وظائف'));
+    await t.pump();
+    await t.tap(find.text('وظائف'));
+    await settle(t);
+    expect(t.widget<JobsFeed>(find.byType(JobsFeed)).kind, 'offer');
+    await t.tap(find.text('باحثون عن عمل'));
+    await settle(t);
+    expect(t.widget<JobsFeed>(find.byType(JobsFeed)).kind, 'seeker');
+    expect(find.text('سيرة ذاتية'), findsNothing);
+    await t.tap(ball('طلب وظيفة'));
+    await settle(t);
+    await t.tap(find.text('أعلن أنك تبحث عن عمل'));
+    await settle(t);
+    expect(find.byType(JobEditorPage), findsOneWidget);
+    await close(t);
+  });
+
+  test('الأقسام الموقوفة تختفي من الرئيسية، والإعلانات تُطلب حسب القسم', () {
+    final st = HarajState()..control = mains();
+    List<String> shown() => [for (final m in st.mains) m.label];
+    expect(shown(), ['حراج', 'عقارات', 'إيجار سيارة', 'وظائف']);
+    expect(st.sectionFilters, {'notCategories': 'rentals'});
+    expect(st.hasSearch, isFalse);
+    st.setMain('m2');
+    expect(st.sectionFilters, {'categories': 'rentals'});
+    // قسم فُتح من بنر ينقل إلى قسمه الرئيسي.
+    st.setCategory('cars');
+    expect([st.main!.id, st.sectionFilters, st.listingFilters], ['m1', isEmpty, {'category': 'cars'}]);
+    st.setMain('m3');
+    expect(st.sectionFilters, isEmpty);
+    st.enableShipping = false;
+    st.enableJobs = false;
+    expect([shown(), st.main!.id], [['حراج', 'عقارات'], 'm1']);
+    st.enableRentals = false;
+    expect(shown(), isEmpty);
+    st
+      ..enableRentals = true
+      ..control = RemoteControl.fromJson({'mainSections': const [], 'layouts': {'home.sections': [{'id': 'mains', 'visible': false}]}});
+    expect(st.main, isNull);
+  });
+
+  testWidgets('بلا أقسام رئيسية تبقى المشاوير والوظائف في شريط الأقسام', (t) async {
+    await open(t);
+    expect(find.byType(MainTabs), findsNothing);
     expect(find.text('مشاوير'), findsOneWidget);
     await close(t);
   });
 
   test('ما توقفه الإدارة لا يُعرض للنشر', () {
     final st = HarajState();
-    expect(publishKinds(st), ['auction', 'offer', 'seeker', 'cv']);
+    expect(publishKinds(st), ['auction', 'offer', 'seeker']);
     expect(publishKinds(st, jobsOnly: true), ['offer', 'seeker']);
     st.enableJobs = false;
     expect(publishKinds(st), ['auction']);

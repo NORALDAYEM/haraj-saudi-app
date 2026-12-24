@@ -1,6 +1,8 @@
 /// محتوى تنشئه الإدارة: خانات إضافية في الإعلان، ومربعات بوجهات تختارها (`control.listingFields` و`control.tiles`).
 library;
 
+import 'dart:ui' show Color;
+
 String _s(Object? v) => v?.toString() ?? '';
 List<String> _list(Object? v) => v is List ? [for (final x in v) x.toString()] : const [];
 
@@ -96,4 +98,85 @@ class CountryInfo {
             if (x is Map && RegExp(r'^[A-Z]{2}$').hasMatch('${x['id']}') && '${x['label'] ?? ''}'.isNotEmpty)
               CountryInfo('${x['id']}', '${x['label']}', '${x['imageUrl'] ?? ''}', x['active'] != false),
       ];
+}
+
+/// خيارات النشر في قسم رئيسي من الإدارة. ما لم تحدده يتبع الإعدادات العامة.
+class PublishRules {
+  /// يفتح النموذج مباشرة بدل نافذة الاختيار.
+  final bool direct;
+  final bool auction, condition;
+  final int? minPhotos;
+  final String video;
+
+  /// نصوص هذا القسم بدل المعتادة: عنوان النافذة والنموذج واسم خانتي العنوان والسعر.
+  final String title, formTitle, nameLabel, priceLabel;
+  const PublishRules({this.direct = false, this.auction = true, this.condition = true, this.minPhotos, this.video = '', this.title = '', this.formTitle = '', this.nameLabel = '', this.priceLabel = ''});
+
+  factory PublishRules.from(Object? x) => x is! Map
+      ? const PublishRules()
+      : PublishRules(
+          direct: x['mode'] == 'direct',
+          auction: x['auction'] != false,
+          condition: x['condition'] != false,
+          minPhotos: x['minPhotos'] is int ? x['minPhotos'] as int : null,
+          video: _s(x['video']),
+          title: _s(x['title']),
+          formTitle: _s(x['formTitle']),
+          nameLabel: _s(x['nameLabel']),
+          priceLabel: _s(x['priceLabel']),
+        );
+}
+
+/// قسم رئيسي فوق أقسام السوق، وزر الشريط السفلي يتبعه.
+class MainSection {
+  final String id, label, icon, imageUrl, button, buttonIcon;
+
+  /// market: أقسام السوق، services: خدمات السيارات، jobs: الوظائف.
+  final String kind;
+
+  /// الأقسام الفرعية بمعرّفاتها حسب النوع.
+  final List<String> items;
+
+  /// شكل الزر لهذا القسم. فارغ أو صفر = الشكل العام من الاستوديو.
+  final Color? buttonColor, buttonInk;
+  final String buttonStyle;
+  final double buttonSize;
+  final PublishRules publish;
+
+  /// بطاقات مربعة صغيرة بهذا العدد في الصف بدل القائمة، وشريط المطاعم أو المتاجر فوقها.
+  final bool grid, stores, cart;
+  final int columns;
+  final String allLabel;
+  const MainSection({this.grid = false, this.columns = 3, this.stores = false, this.cart = false, this.allLabel = '', this.buttonColor, this.buttonInk, this.buttonStyle = '', this.buttonSize = 0, this.publish = const PublishRules(), required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
+
+  static List<MainSection> listFrom(Object? raw) => [
+        if (raw is List)
+          for (final x in raw)
+            // نوع أحدث من هذه النسخة لا نعرف عرضه.
+            if (x is Map && _s(x['label']).isNotEmpty && const {'market', 'services', 'jobs'}.contains(x['kind']))
+              MainSection(
+                id: _s(x['id']),
+                label: _s(x['label']),
+                kind: _s(x['kind']),
+                items: _list(x['items']),
+                icon: _s(x['icon']),
+                imageUrl: _s(x['imageUrl']).startsWith('https://') ? _s(x['imageUrl']) : '',
+                button: _s(x['button']),
+                buttonIcon: _s(x['buttonIcon']),
+                buttonColor: _hex(x['buttonColor']),
+                buttonInk: _hex(x['buttonInk']),
+                buttonStyle: _s(x['buttonStyle']),
+                buttonSize: x['buttonSize'] is num ? (x['buttonSize'] as num).toDouble() : 0,
+                publish: PublishRules.from(x['publish']),
+                grid: x['layout'] == 'grid',
+                columns: x['columns'] is int ? (x['columns'] as int).clamp(2, 4) : 3,
+                stores: x['stores'] == true,
+                cart: x['cart'] == true,
+                allLabel: _s(x['allLabel']),
+              ),
+      ];
+
+  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon, buttonColor: buttonColor, buttonInk: buttonInk, buttonStyle: buttonStyle, buttonSize: buttonSize, publish: publish, grid: grid, columns: columns, stores: stores, cart: cart, allLabel: allLabel);
+
+  static Color? _hex(Object? v) => v is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v) ? Color(0xFF000000 | int.parse(v.substring(1), radix: 16)) : null;
 }

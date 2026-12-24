@@ -4,7 +4,10 @@ import '../session.dart';
 import '../ui.dart';
 import 'account_forms.dart';
 import 'settings.dart' show pickAndUploadAdminImage;
+import '../plate_view.dart';
+import 'requests.dart' show vehicleNames;
 import 'users.dart' show askText, readNumber;
+import 'partner_store.dart';
 
 Color _hex(String v, [Color f = AdminColors.gold]) =>
     RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v) ? Color(int.parse('FF${v.substring(1)}', radix: 16)) : f;
@@ -507,6 +510,7 @@ class _PartnersPageState extends State<PartnersPage> {
     'real_estate': Icons.apartment_rounded,
     'hotel': Icons.hotel_rounded,
     'merchant': Icons.store_mall_directory_rounded,
+    'restaurant': Icons.restaurant_rounded,
     'apartment_owner': Icons.house_rounded,
   };
   String _status = 'pending';
@@ -589,6 +593,7 @@ class _PartnersPageState extends State<PartnersPage> {
                       'real_estate': 'مكاتب عقار',
                       'hotel': 'فنادق',
                       'merchant': 'تجار',
+                      'restaurant': 'مطاعم',
                       'apartment_owner': 'أصحاب شقق',
                     }[t]!),
                     selected: _type == t,
@@ -655,6 +660,9 @@ class _PartnersPageState extends State<PartnersPage> {
   }
 }
 
+/// متجر حساب الأعمال: أقسامه وموظفوه، وإيقاف موظف بعينه.
+const _serviceNames = {'ride': 'مشاوير', 'delivery': 'طلبات المطاعم والأغراض', 'parcel': 'طرود', 'transport': 'نقل عفش وسطحة'};
+
 class _PartnerDetail extends StatelessWidget {
   final AdminSession session;
   final Map<String, dynamic> partner;
@@ -703,13 +711,23 @@ class _PartnerDetail extends StatelessWidget {
                   SelectableText('المالك: ${partner['ownerName']} • ${ltr(partner['phone'])}'),
                   Text('الرصيد: ${fmtNum(partner['balance'])} عملة • رحلات/مبيعات: ${partner['completedJobs'] ?? 0}'),
                   if ((partner['description']?.toString() ?? '').isNotEmpty) Text('${partner['description']}'),
-                  if (vehicle.isNotEmpty) Text('السيارة: ${vehicle['kind']} • ${vehicle['plate']} • ${vehicle['model'] ?? ''}'),
+                  if (vehicle.isNotEmpty) ...[
+                    Text('السيارة: ${[vehicleNames[vehicle['kind']] ?? vehicle['kind'], vehicle['model'], vehicle['color']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')}'),
+                    if ('${vehicle['plate'] ?? ''}'.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: PlateView.known(plate: '${vehicle['plate']}', iso: '${vehicle['country'] ?? plateCountryOfPhone('${partner['phone'] ?? ''}')}', kind: '${vehicle['kind']}', width: 190),
+                      ),
+                  ],
+                  if (partner['type'] == 'driver' && partner['services'] is List)
+                    Text('يستقبل: ${(partner['services'] as List).isEmpty ? 'كل ما يناسب سيارته' : (partner['services'] as List).map((x) => _serviceNames[x] ?? x).join('، ')}'),
                   if (loc.isNotEmpty) Text('آخر موقع: ${fmtDate(loc['at'])}${loc['speedKmh'] != null ? ' • ${loc['speedKmh']} كم/س' : ''}'),
                   if ((partner['note']?.toString() ?? '').isNotEmpty) Text('ملاحظة: ${partner['note']}', style: const TextStyle(color: AdminColors.gold)),
                 ],
               ),
             ),
           ),
+          if ('${partner['type']}' != 'driver') PartnerStore(session: session, userId: '${partner['userId']}'),
           if (session.can('partners.documents')) const SectionHeader('المستندات'),
           for (final e in docs.entries)
             Card(

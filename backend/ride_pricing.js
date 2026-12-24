@@ -4,7 +4,7 @@ const { strictNum } = require('./control_schema');
 // أجرة أساسية + سعر الكيلو حسب نوع السيارة، بحد أدنى، والدفع كاش عند الاستلام.
 // التطبيق يأخذ عمولة فقط تُسجَّل مستحقات على السائق بعد التوصيل.
 
-const RIDE_VEHICLES = ['sedan', 'comfort', 'family', 'pickup', 'dyna', 'lorry', 'carCarrier'];
+const RIDE_VEHICLES = ['sedan', 'comfort', 'family', 'pickup', 'dyna', 'lorry', 'carCarrier', 'motorcycle'];
 // فئات المشاوير مثل أوبر: اقتصادي، مريح، عائلي.
 const RIDE_CLASSES = ['sedan', 'comfort', 'family'];
 
@@ -17,6 +17,7 @@ const DEFAULT_RIDE_PRICING = {
     dyna: { label: 'دينا', hint: 'أثاث غرفة أو مجلس، ثلاجة، غسالة', base: 150, perKm: 4, minFare: 170, active: true },
     lorry: { label: 'لوري', hint: 'عفش بيت كامل وحمولات كبيرة', base: 300, perKm: 6, minFare: 330, active: true },
     carCarrier: { label: 'سطحة', hint: 'نقل السيارات والمعدات', base: 200, perKm: 5, minFare: 220, active: true },
+    motorcycle: { label: 'دباب', hint: 'طرود صغيرة وطلبات سريعة', base: 8, perKm: 1.5, minFare: 12, active: true },
   },
   // المسافة على الطريق ≈ المسافة المباشرة × هذا المعامل.
   roadFactor: 1.25,
@@ -150,12 +151,18 @@ function duesOf(store, driverId) {
 }
 
 // ─────────── الخدمات: مشوار، توصيل طرد، نقل عفش وبضائع ───────────
-const RIDE_SERVICES = ['ride', 'parcel', 'transport'];
+const RIDE_SERVICES = ['ride', 'parcel', 'transport', 'delivery'];
 const SERVICE_VEHICLES = {
   ride: RIDE_CLASSES,
-  parcel: ['sedan', 'pickup'],
+  parcel: ['sedan', 'pickup', 'motorcycle'],
   transport: ['pickup', 'dyna', 'lorry', 'carCarrier'],
+  // طلبات المطاعم والمتاجر والأغراض الصغيرة بين بائع ومشترٍ.
+  delivery: ['motorcycle', 'sedan', 'pickup'],
 };
+// سيارات أكبر تؤدي الطلب نفسه. ما ليس هنا يحتاج نوعه بالضبط.
+const ALSO_FITS = { motorcycle: ['sedan', 'comfort', 'family'], sedan: ['comfort', 'family'], comfort: ['family'] };
+const vehicleFits = (kind, wanted) => !kind || kind === wanted || (ALSO_FITS[wanted] || []).includes(kind);
+
 const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 
 /** نوع الخدمة لطلب قديم أو جديد. */
@@ -201,12 +208,25 @@ function sanitizeParcel(raw, control) {
   };
 }
 
+/** لوحة المركبة بأرقام موحدة وبلا رموز، أو فارغة إن لم يكن فيها رقم. */
+function cleanPlate(raw) {
+  const s = text(raw, 40)
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
+    .replace(/[^0-9A-Za-z\u0621-\u064a -]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
+  return /\d/.test(s) ? s : '';
+}
+
 /** كود من 4 أرقام للاستلام أو التسليم. */
 function newHandoverCode() {
   return String(require('crypto').randomInt(1000, 10000));
 }
 
 module.exports = {
+  vehicleFits,
   RIDE_VEHICLES,
   RIDE_CLASSES,
   DEFAULT_RIDE_PRICING,
@@ -221,5 +241,6 @@ module.exports = {
   serviceOf,
   sanitizeParcel,
   newHandoverCode,
+  cleanPlate,
   mediaList,
 };

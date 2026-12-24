@@ -5,6 +5,15 @@ import '../core/fine_look.dart';
 import '../core/ui_text.dart';
 import '../theme/app_theme.dart';
 
+const headNavy = Color(0xFF111A33);
+
+/// لون رموز أعلى الرئيسية والقسم المختار: كحلي مع الشريط الكحلي، ولون الثيم مع غيره وفي الوضع الداكن.
+Color headTone(BuildContext context) =>
+    fineText('topSkin') == 'navy' && Theme.of(context).brightness == Brightness.light ? headNavy : context.palette.primary;
+
+/// إطار خانة البحث وأزرارها: أوضح قليلاً من إطار البطاقات.
+Color fieldLine(BuildContext context) => Color.lerp(context.palette.border, context.palette.muted, 0.3)!;
+
 /// كسوة الشريط العلوي أو السفلي: تدرج وإطار ووهج ولون كتابة يناسبها.
 class BarSkin {
   final List<Color> colors;
@@ -31,6 +40,7 @@ class BarSkin {
     return switch (id) {
       'glass' => BarSkin([p.surface.withValues(alpha: 0.55), p.surface.withValues(alpha: 0.3)], white.withValues(alpha: 0.6), p.ink, Colors.black.withValues(alpha: 0.12), blur: 18, sheen: 0.3),
       'pearl' => const BarSkin([Color(0xFFFFFFFF), Color(0xFFF3EDE4), Color(0xFFFDFBF7)], Color(0xFFE2D3B5), dark, Color(0x33A08C64), sheen: 0.5),
+      'navy' => const BarSkin([headNavy, headNavy], Colors.transparent, white, Color(0x40101A33), sheen: 0),
       'night' => deep(0xFF05070D, 0xFF111827, 0xFF1F2937),
       'royal' => deep(0xFF0B1B3F, 0xFF1D3B7A, 0xFF12295A),
       'emerald' => deep(0xFF03382B, 0xFF0B7A5B, 0xFF05503C),

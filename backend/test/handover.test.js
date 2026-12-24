@@ -175,3 +175,88 @@ test('late: staff who see requests are alerted, reminded, and can take over', as
   handover.checkLate(now);
   assert.equal(S.late.late, undefined);
 });
+
+test('live location: required for drivers, and every party tracks only what concerns it', async () => {
+  const d = await loginUser('+966556320001', 'سائق');
+  const docs = {};
+  for (const k of ['car_photo', 'istimara', 'license', 'id_photo']) docs[k] = await upload(d.token, 'kyc');
+  await call('POST', '/api/partner/apply', { type: 'driver', businessName: 'سائق', docs, vehicle: { kind: 'pickup', plate: '7' } }, d.token);
+  await call('PATCH', `/api/admin/partners/${d.userId}`, { status: 'approved' }, owner);
+  const sender = await loginUser('+966556320002', 'مرسل');
+  const recipient = await loginUser('+966556320003', 'مستلم');
+  const stranger = await loginUser('+966556320004', 'غريب');
+  const online = (body, t = d.token) => call('POST', '/api/partner/online', body, t);
+  const jobs = () => call('GET', '/api/partner/jobs', undefined, d.token);
+  const activeTrips = async () => (await call('GET', '/api/auth/me', undefined, d.token)).data.user.partner.activeTrips;
+  const p = store.partners[d.userId];
+  const old = () => { p.lastLocation.at = new Date(Date.now() - 20 * 60000).toISOString(); };
+
+  // لا اتصال بلا موقع، ولا يُقبل موقع فارغ على أنه 0،0.
+  assert.equal((await online({ online: true })).data.code, 'DRIVER_LOCATION');
+  assert.equal((await online({ online: true, lat: null, lng: null })).data.code, 'DRIVER_LOCATION');
+  assert.ok(!p.online);
+  assert.equal((await online({ online: true, lat: 27.5, lng: 41.7 })).status, 200);
+  await online({ lat: 27.501, lng: 41.7 });
+  assert.equal(p.online, true, 'a location update keeps the driver online');
+
+  const photo = await upload(sender.token);
+  await call('POST', '/api/requests/shipping', {
+    id: 'live-0001', service: 'parcel', vehicle: 'pickup', pickup: { lat: 27.51, lng: 41.7 }, dropoff: { lat: 27.6, lng: 41.8 },
+    parcel: { contents: 'كتب', photos: [photo], declared: true, recipientName: 'مستلم', recipientPhone: '0556320003' },
+  }, sender.token);
+  const r = store.shippingRequests['live-0001'];
+  const track = (t) => call('GET', '/api/requests/shipping/live-0001/track', undefined, t);
+  assert.equal((await track(recipient.token)).status, 404, 'nothing to follow before a driver accepts');
+
+  old();
+  assert.equal((await jobs()).data.locationLive, false);
+  assert.equal((await call('POST', '/api/partner/jobs/live-0001/accept', {}, d.token)).data.code, 'DRIVER_LOCATION');
+  assert.equal((await call('POST', '/api/partner/jobs/live-0001/offer', { price: r.estimatedCost }, d.token)).data.code, 'DRIVER_LOCATION');
+  assert.equal(r.status, 'pending');
+  await online({ lat: 27.501, lng: 41.7 });
+  assert.equal(await activeTrips(), 0);
+  assert.equal((await call('POST', '/api/partner/jobs/live-0001/accept', {}, d.token)).status, 200);
+  assert.equal(await activeTrips(), 1);
+
+  // السيارة قادمة: المرسل يرى موقعها ووقتها، والمستلم يراها بلا عنوان المرسل ولا السعر.
+  const mine = (await track(sender.token)).data;
+  assert.deepEqual([mine.viewer, mine.driver.lat, mine.stale], ['owner', 27.501, false]);
+  assert.ok(mine.etaMinutes >= 1 && mine.locationAgeSec <= 5);
+  const his = (await track(recipient.token)).data;
+  assert.deepEqual([his.viewer, his.driver.lat, his.pickup, his.dropoff.lat, his.pickupCode], ['recipient', 27.501, null, 27.6, '']);
+  assert.ok(!('price' in his) && !('parcel' in his));
+  assert.equal((await track(stranger.token)).status, 404);
+  assert.equal((await call('GET', '/api/requests/shipping/live-0001/track')).status, 401);
+  assert.equal((await incoming(recipient.token)).find((x) => x.id === 'live-0001').trackable, true);
+
+  // انقطاع الموقع أثناء الطلب: تنبيه واحد، ولا بدء للتوصيل حتى يعود.
+  old();
+  const { adminApi } = require('../server');
+  adminApi.checkDriversLive();
+  adminApi.checkDriversLive();
+  assert.equal(notices(d.userId, 'job').filter((n) => n.title.includes('موقعك المباشر متوقف')).length, 1);
+  assert.equal((await track(sender.token)).data.stale, true);
+  const proof = await upload(d.token);
+  const pickup = { status: 'onTheWay', code: r.pickupCode, photos: [proof] };
+  assert.equal((await step('live-0001', pickup, d.token)).data.code, 'DRIVER_LOCATION');
+  assert.equal(r.status, 'assigned');
+
+  // قطع الاتصال لا يوقف التتبع أثناء الطلب.
+  await online({ online: false });
+  const beat = await online({ lat: 27.52, lng: 41.72 });
+  assert.deepEqual([beat.data.online, beat.data.activeTrips], [false, 1]);
+  assert.equal((await step('live-0001', pickup, d.token)).status, 200);
+  assert.ok((await track(recipient.token)).data.etaMinutes >= 1);
+
+  assert.equal((await step('live-0001', { status: 'delivered', code: r.deliveryCode, photos: [proof] }, d.token)).status, 200);
+  assert.equal((await track(recipient.token)).data.driver, null, 'the location is hidden once delivered');
+  assert.equal((await online({ lat: 27.6, lng: 41.8 })).data.activeTrips, 0);
+
+  // المالك يستطيع إيقاف الإلزام وتتبع الأطراف.
+  assert.equal((await call('PUT', '/api/admin/control', { changes: { 'rides.liveRequired': false, 'rides.partiesTrack': false } }, owner)).status, 200);
+  assert.equal((await online({ online: true })).status, 200);
+  assert.equal((await track(recipient.token)).status, 404);
+  assert.equal((await track(sender.token)).status, 200);
+  await call('PUT', '/api/admin/control', { changes: { 'rides.liveRequired': true, 'rides.partiesTrack': true } }, owner);
+  await online({ online: false });
+});

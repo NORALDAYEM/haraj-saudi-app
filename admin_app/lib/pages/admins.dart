@@ -13,6 +13,8 @@ const _roleLabels = {
   'owner': 'المالك',
   'manager': 'مدير',
   'support': 'دعم فني',
+  'supportOrders': 'دعم الطلبات',
+  'supportListings': 'دعم الإعلانات',
   'finance': 'مالية',
   'content': 'محتوى وتسويق',
   'custom': 'مخصص',

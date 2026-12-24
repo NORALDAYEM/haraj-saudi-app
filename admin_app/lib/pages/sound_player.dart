@@ -4,7 +4,7 @@ import 'package:video_player/video_player.dart';
 import '../ui.dart';
 
 /// النغمات المدمجة داخل التطبيق وملفاتها.
-const kToneAssets = {'haraj': 'assets/sounds/haraj_notify.wav', 'chime': 'assets/sounds/chime.wav', 'bell': 'assets/sounds/bell.wav', 'pop': 'assets/sounds/pop.wav'};
+const kToneAssets = {'haraj': 'assets/sounds/haraj_notify.wav', 'chime': 'assets/sounds/chime.wav', 'bell': 'assets/sounds/bell.wav', 'pop': 'assets/sounds/pop.wav', 'ring': 'assets/sounds/ring.wav'};
 
 /// زر تشغيل وإيقاف لأي ملف صوتي: رابط من المخازن أو نغمة مدمجة. تشغيل صوت يوقف ما قبله.
 class SoundPlayButton extends StatefulWidget {

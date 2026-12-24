@@ -1,10 +1,15 @@
+import '../core/orders.dart';
+import '../core/remote_control.dart' show RemotePoller;
 import '../core/ui_text.dart';
 
 import '../main.dart';
-import 'rides/parcel_widgets.dart' show IncomingHandoverCard;
+import 'cart.dart';
+import 'business/order_parts.dart';
+import 'rides/parcel_widgets.dart' show IncomingHandoverCard, kServiceVehicles;
 import 'rides/ride_request_page.dart';
 import 'location_gate.dart';
 import 'shared/uia_widgets.dart';
+import 'support_link.dart';
 import 'track_page.dart';
 
 /// يطلب تسجيل الدخول من الزائر قبل العمليات التي تحتاج حساباً.
@@ -90,13 +95,17 @@ class _PurchaseSheet extends StatefulWidget {
 
 class _PurchaseSheetState extends State<_PurchaseSheet> {
   late final TextEditingController offerCtrl = TextEditingController(
-      text: widget.listing.priceSar.round().toString());
+      text: widget.listing.displayPrice.round().toString());
   final noteCtrl = TextEditingController();
   late bool _needsShipping = widget.st.enableShipping &&
       (widget.listing.categoryId == 'furniture' ||
           widget.listing.categoryId == 'cars');
   late VehicleType _vehicle =
-      ShippingPricing.suggestFor(widget.listing.categoryId);
+      _small ? VehicleType.motorcycle : ShippingPricing.suggestFor(widget.listing.categoryId);
+
+  /// غير الأثاث والسيارات غرض صغير يوصله مندوب بالدباب أو السيارة.
+  bool get _small => !const {'cars', 'furniture'}.contains(widget.listing.categoryId);
+  List<String> get _vehicles => _small ? kServiceVehicles['delivery']! : widget.listing.categoryId == 'cars' ? const ['carCarrier', 'lorry'] : const ['pickup', 'dyna', 'lorry'];
   bool _busy = false;
   // آخر سعر نقل من السيرفر للسيارة المختارة.
   List<Map<String, dynamic>> _quotes = const [];
@@ -137,7 +146,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
               vehicle: _vehicle,
               dropoff: point,
               listing: widget.listing,
-              service: 'transport',
+              service: _small ? 'delivery' : 'transport',
               push: false,
             );
       PurchaseRequest? purchase;
@@ -233,8 +242,8 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
             contentPadding: EdgeInsets.zero,
             value: _needsShipping,
             onChanged: (v) => setState(() => _needsShipping = v),
-            title: const Text('أحتاج سيارة لنقل المنتج'),
-            subtitle: const Text('اختر من عروض النقل: من موقع البائع إلى موقعك'),
+            title: Text(_small ? 'توصيل بالمندوب' : 'أحتاج سيارة لنقل المنتج'),
+            subtitle: const Text('من موقع البائع إلى موقعك، ويستلمه أقرب من يناسبه'),
             secondary: const Icon(Icons.local_shipping_outlined),
           ),
         if (_needsShipping) ...[
@@ -243,7 +252,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
             st: widget.st,
             pickup: listing.location,
             dropoff: widget.st.userLocation,
-            vehicles: listing.categoryId == 'cars' ? const ['carCarrier', 'lorry'] : const ['pickup', 'dyna', 'lorry'],
+            vehicles: _vehicles,
             selected: _vehicle.name,
             onQuotes: (q) => setState(() => _quotes = q),
             onSelect: (v) => setState(() => _vehicle = VehicleType.values.firstWhere((x) => x.name == v, orElse: () => _vehicle)),
@@ -331,8 +340,10 @@ class _RequestList extends StatelessWidget {
   final String emptyText;
   final double bottom;
   final IndexedWidgetBuilder itemBuilder;
+  final Future<void> Function()? onRefresh;
   const _RequestList(
       {required this.st,
+      this.onRefresh,
       required this.count,
       required this.emptyIcon,
       required this.emptyText,
@@ -343,7 +354,7 @@ class _RequestList extends StatelessWidget {
   Widget build(BuildContext context) => AppRefresh(
         onRefresh: () async {
           try {
-            await st.syncUserData();
+            await (onRefresh ?? st.syncUserData)();
           } catch (e) {
             if (context.mounted) showAppSnack(context, friendlyError(e), error: true);
           }
@@ -394,22 +405,79 @@ class _RequestHeader extends StatelessWidget {
   }
 }
 
-class PurchaseRequestsPage extends StatelessWidget {
+class PurchaseRequestsPage extends StatefulWidget {
   final HarajState st;
-  const PurchaseRequestsPage(this.st, {super.key});
+
+  /// التبويب المفتوح: purchase | cart | incoming. و[orderId] يفتح تبويب ذلك الطلب.
+  final String tab, orderId;
+  const PurchaseRequestsPage(this.st, {super.key, this.tab = 'purchase', this.orderId = ''});
 
   @override
-  Widget build(BuildContext context) {
+  State<PurchaseRequestsPage> createState() => _PurchaseRequestsPageState();
+}
+
+class _PurchaseRequestsPageState extends State<PurchaseRequestsPage> with SingleTickerProviderStateMixin {
+  static const _tabs = ['purchase', 'cart', 'incoming'];
+  HarajState get st => widget.st;
+  late final _tab = TabController(length: _tabs.length, vsync: this, initialIndex: _tabs.indexOf(widget.tab));
+  RemotePoller? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = RemotePoller('client.homePollSec', 45, st.cart.load);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await st.cart.load();
+      if (mounted && widget.orderId.isNotEmpty) _tab.index = st.cart.incoming.any((o) => o.id == widget.orderId) ? 2 : 1;
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _tab.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: st.cart,
+        builder: (context, _) {
+          final cart = st.cart;
+          // بلا سلة في التطبيق ولا طلبات سابقة تبقى الصفحة قائمة واحدة.
+          final orders = cart.available || cart.mine.isNotEmpty || cart.incoming.isNotEmpty;
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('طلبات الشراء'),
+              bottom: !orders ? null : TabBar(controller: _tab, tabs: const [Tab(text: 'العروض'), Tab(text: 'السلة'), Tab(text: 'الواردة')]),
+            ),
+            body: !orders ? _offers(context) : TabBarView(controller: _tab, children: [_offers(context), _orders(cart.mine, false), _orders(cart.incoming, true)]),
+          );
+        },
+      );
+
+  Widget _orders(List<CartOrder> list, bool selling) {
+    final cart = st.cart;
+    if (!cart.loaded && cart.error != null) return StateView.error(cart.error!, cart.load);
+    if (!cart.loaded && st.canSyncWithServer) return const StateView.loading();
+    return _RequestList(
+      st: st,
+      count: list.length,
+      onRefresh: cart.load,
+      emptyIcon: Icons.shopping_bag_outlined,
+      emptyText: selling ? 'لا توجد طلبات واردة إليك.' : 'لا توجد طلبات من السلة بعد.',
+      itemBuilder: (context, i) => _OrderCard(key: ValueKey(list[i].id), st: st, order: list[i], selling: selling),
+    );
+  }
+
+  Widget _offers(BuildContext context) {
     final items = st.purchaseRequests;
-    return Scaffold(
-      appBar: AppBar(title: const Text('طلبات الشراء')),
-      body: _RequestList(
-        st: st,
-        count: items.length,
-        emptyIcon: Icons.shopping_bag_outlined,
-        emptyText: 'لا توجد طلبات شراء بعد.\nافتح أي إعلان واضغط «طلب شراء».',
-        itemBuilder: (context, i) => _card(context, items[i]),
-      ),
+    return _RequestList(
+      st: st,
+      count: items.length,
+      emptyIcon: Icons.shopping_bag_outlined,
+      emptyText: 'لا توجد طلبات شراء بعد.\nافتح أي إعلان واضغط «طلب شراء».',
+      itemBuilder: (context, i) => _card(context, items[i]),
     );
   }
 
@@ -441,10 +509,107 @@ class PurchaseRequestsPage extends StatelessWidget {
                   child: _CancelButton(
                       () => _cancelRequest(context, st, kind: 'purchase', id: r.id, synced: r.synced, what: 'طلب الشراء')),
                 ),
+              if (r.synced) SupportButton(st, kind: 'purchase', id: r.id, title: r.listingTitle),
             ],
           ),
         ),
       );
+}
+
+/// طلب سلة: أصنافه وحالته، وأزرار البائع (قبول، جاهز، اكتمل) أو إلغاء المشتري قبل القبول.
+class _OrderCard extends StatefulWidget {
+  final HarajState st;
+  final CartOrder order;
+  final bool selling;
+  const _OrderCard({super.key, required this.st, required this.order, required this.selling});
+
+  @override
+  State<_OrderCard> createState() => _OrderCardState();
+}
+
+class _OrderCardState extends State<_OrderCard> {
+  bool _busy = false;
+
+  Future<void> _set(String status) async {
+    if (status == 'cancelled') {
+      if (!await confirmAction(context, title: 'إلغاء الطلب', body: 'لا يمكن التراجع بعد التأكيد.', ok: 'إلغاء الطلب', danger: true)) return;
+    }
+    final reply = switch (status) {
+      'accepted' => await askAccept(context),
+      'rejected' => await askDecline(context),
+      _ => OrderReply(status),
+    };
+    if (reply == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.st.cart.setStatus(widget.order.id, reply.status, reason: reply.reason, prep: reply.prep);
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e), error: true);
+      await widget.st.cart.load();
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final o = widget.order;
+    final delivery = o.mode != 'pickup';
+    Widget act(String label, String to, {bool danger = false}) => danger
+        ? TextButton(style: TextButton.styleFrom(foregroundColor: p.danger), onPressed: _busy ? null : () => _set(to), child: Text(label))
+        : FilledButton(onPressed: _busy ? null : () => _set(to), child: Text(label));
+    final actions = [
+      if (widget.selling) ...switch (o.status) {
+        'pending' => [act('قبول الطلب', 'accepted'), act('اعتذار', 'rejected', danger: true)],
+        'accepted' => [act('الطلب جاهز', 'ready')],
+        // المندوب يكمله برمز التسليم.
+        'ready' => [if (!o.courierBusy) act('سُلّم الطلب', 'delivered')],
+        _ => const <Widget>[],
+      },
+      if (!widget.selling && o.status == 'pending') act('إلغاء الطلب', 'cancelled', danger: true),
+      if (widget.selling && o.phone.isNotEmpty)
+        OutlinedButton.icon(onPressed: () => contactPhone(context, o.phone), icon: const Icon(Icons.phone_rounded, size: 18), label: const Text('اتصال')),
+      if (widget.selling && delivery && o.isOpen && o.location != null)
+        OutlinedButton.icon(onPressed: () => openExternal(context, o.location!.mapsUri), icon: const Icon(Icons.map_rounded, size: 18), label: const Text('موقع التوصيل')),
+      if (!widget.selling && o.shippingId.isNotEmpty && o.courierStatus != 'cancelled')
+        FilledButton.tonalIcon(
+          onPressed: () => Navigator.push(context, stateRoute(widget.st, () => TrackShipmentPage(widget.st, requestId: o.shippingId, title: o.sellerName))),
+          icon: const Icon(Icons.near_me_rounded, size: 18),
+          label: const Text('تتبع المندوب'),
+        ),
+    ];
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _RequestHeader(
+            leading: NetworkPhoto(url: o.items.firstOrNull?.imageUrl ?? '', width: 56, height: 56, borderRadius: BorderRadius.circular(12)),
+            title: widget.selling ? o.userName : o.sellerName,
+            subtitle: '${o.no > 0 ? '#${o.no} • ' : ''}${delivery ? uiText('توصيل') : uiText('استلام من المتجر')} • ${formatAgo(o.createdAt)}',
+            status: orderStatusLabel(o),
+            open: o.isOpen,
+          ),
+          const Divider(height: 20),
+          OrderItems(o),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(child: Text(o.deliveryFee > 0 ? 'المجموع مع التوصيل (${formatSar(o.deliveryFee)})' : 'المجموع', style: context.txStrong)),
+            RawText(formatSar(o.total + o.deliveryFee), style: context.txStrong.copyWith(color: p.primary)),
+          ]),
+          if (o.readyAt != null && o.status == 'accepted') IconLine(Icons.schedule_rounded, 'يجهز تقريباً الساعة ${TimeOfDay.fromDateTime(o.readyAt!).format(context)}', color: p.gold),
+          if (o.reason.isNotEmpty) IconLine(Icons.info_outline_rounded, 'السبب: ${o.reason}', color: p.danger),
+          if (o.byCourier && o.isOpen) CourierBox(o, selling: widget.selling),
+          if (o.address.isNotEmpty) IconLine(Icons.place_rounded, o.address, raw: true),
+          if (o.note.isNotEmpty) IconLine(Icons.notes_rounded, o.note, raw: true),
+          if (widget.selling && o.handledBy.isNotEmpty) IconLine(Icons.badge_rounded, o.handledBy, raw: true),
+          if (o.adminNote.isNotEmpty) _AdminNote(o.adminNote),
+          if (actions.isNotEmpty) ...[const SizedBox(height: 10), Wrap(spacing: 8, runSpacing: 4, children: actions)],
+          SupportButton(widget.st, kind: 'cart', id: o.id, title: widget.selling ? o.userName : o.sellerName),
+        ]),
+      ),
+    );
+  }
 }
 
 class ShippingRequestsPage extends StatefulWidget {
@@ -484,7 +649,12 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
         bottom: 96,
         emptyIcon: Icons.local_shipping_outlined,
         emptyText: 'لا توجد طلبات بعد.\nاطلب مشواراً أو توصيل طرد أو سيارة لنقل مشترياتك.',
-        itemBuilder: (context, i) => i < incoming.length ? IncomingHandoverCard(incoming[i]) : _card(context, items[i - incoming.length]),
+        itemBuilder: (context, i) => i < incoming.length ? IncomingHandoverCard(
+                incoming[i],
+                onTrack: incoming[i]['trackable'] != true
+                    ? null
+                    : () => Navigator.push(context, stateRoute(st, () => TrackShipmentPage(st, requestId: '${incoming[i]['id']}', title: '${incoming[i]['itemTitle']}'))),
+              ) : _card(context, items[i - incoming.length]),
       ),
     );
   }
@@ -561,6 +731,7 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
                       () => _cancelRequest(context, st, kind: 'shipping', id: r.id, synced: r.synced, what: 'طلب السيارة')),
               ],
             ),
+            if (r.synced) SupportButton(st, kind: 'shipping', id: r.id, title: r.itemTitle),
           ],
         ),
       ),

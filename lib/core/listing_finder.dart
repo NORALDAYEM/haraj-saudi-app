@@ -8,7 +8,10 @@ import 'geo.dart';
 import 'remote_control.dart';
 
 /// دفعة إعلانات من الخادم مع العدد الكلي المطابق.
-typedef ListingBatch = ({List<ListingItem> items, int total});
+typedef ListingBatch = ({List<ListingItem> items, int total, List<ListingStore>? stores});
+
+/// صاحب إعلانات في القسم المفتوح: مطعم أو متجر.
+typedef ListingStore = ({String id, String name, String avatar, List<({String name, String imageUrl})> sections});
 
 /// البحث والتصفية والقرب من الخادم، فتشمل كل الإعلانات لا المحمّلة فقط.
 ///
@@ -23,6 +26,12 @@ mixin ListingFinder on ChangeNotifier {
 
   /// معايير البحث الحالية كما يفهمها الخادم، بلا الموقع. فارغة = كل الإعلانات.
   Map<String, String> get listingFilters;
+
+  /// أقسام القسم الرئيسي المفتوح. ليست تصفية اختارها المستخدم، فلا تظهر معها «مسح التصفية».
+  Map<String, String> get sectionFilters;
+
+  /// القسم المفتوح يعرض شريط أصحاب الإعلانات.
+  bool get wantsStores;
 
   /// نصف القطر بالكيلومتر (0 = بلا حد)، والترتيب.
   double get nearbyKm;
@@ -41,6 +50,20 @@ mixin ListingFinder on ChangeNotifier {
   int _run = 0;
   bool _gone = false;
 
+  List<ListingStore> _stores = const [];
+
+  /// أصحاب إعلانات القسم من آخر رد. في المعاينة بلا خادم تُجمع من المحمّل.
+  List<ListingStore> get stores {
+    if (_online || !wantsStores) return wantsStores ? _stores : const [];
+    final seen = <String>{};
+    return [for (final l in loadedInSection) if (l.sellerId.isNotEmpty && seen.add(l.sellerId)) (id: l.sellerId, name: l.storeName, avatar: l.sellerAvatar, sections: const [])];
+  }
+
+  Iterable<ListingItem> get loadedInSection;
+
+  @protected
+  void clearStores() => _stores = const [];
+
   bool searching = false;
   bool loadingMore = false;
   String? searchError;
@@ -49,18 +72,19 @@ mixin ListingFinder on ChangeNotifier {
   int get _page => setting('client.listingsCount', 60);
 
   bool get hasSearch => listingFilters.isNotEmpty || nearbyKm > 0 || sortMode != 'newest';
-  String get _key => Uri(queryParameters: {...listingFilters, 'km': '$nearbyKm', 'sort': sortMode, 'c': countryIso}).query;
+  bool get _asks => hasSearch || sectionFilters.isNotEmpty || wantsStores;
+  String get _key => Uri(queryParameters: {...sectionFilters, ...listingFilters, 'km': '$nearbyKm', 'sort': sortMode, 'c': countryIso}).query;
 
   /// نتائج الخادم للمعايير الحالية، أو null إن لم تصل بعد.
-  List<ListingItem>? get serverResults => _online && hasSearch && _foundFor == _key ? [for (final id in _found) if (knownListing(id) case final l?) l] : null;
+  List<ListingItem>? get serverResults => _online && _asks && _foundFor == _key ? [for (final id in _found) if (knownListing(id) case final l?) l] : null;
 
   /// عدد كل المطابق في الخادم، لا المحمّل فقط.
   int resultCount(int shown) {
-    final total = !_online ? 0 : hasSearch ? (_foundFor == _key ? _foundTotal : 0) : _feedTotal;
+    final total = !_online ? 0 : _asks ? (_foundFor == _key ? _foundTotal : 0) : _feedTotal;
     return total > shown ? total : shown;
   }
 
-  bool get hasMore => _online && (hasSearch ? _foundFor == _key && _foundLoaded < _foundTotal : _feedLoaded < _feedTotal);
+  bool get hasMore => _online && (_asks ? _foundFor == _key && _foundLoaded < _foundTotal : _feedLoaded < _feedTotal);
 
   ListingItem? knownListing(String id) {
     for (final l in listings) {
@@ -93,6 +117,7 @@ mixin ListingFinder on ChangeNotifier {
     _known.clear();
     _found = const [];
     _auctions = const [];
+    _stores = const [];
     _foundFor = null;
     _foundTotal = _foundLoaded = _feedTotal = _feedLoaded = 0;
     searching = loadingMore = false;
@@ -103,7 +128,16 @@ mixin ListingFinder on ChangeNotifier {
     final data = await api.get('/api/listings?${Uri(queryParameters: {...query, 'country': countryIso}).query}');
     final raw = data['listings'];
     final items = [for (final r in raw is List ? raw : const []) if (ListingItem.fromJson(r) case final ListingItem l) l];
-    return (items: items, total: (data['total'] as num?)?.toInt() ?? items.length);
+    final stores = data['stores'];
+    return (
+      items: items,
+      total: (data['total'] as num?)?.toInt() ?? items.length,
+      stores: stores is! List
+          ? null
+          : [for (final s in stores) if (s is Map && '${s['id'] ?? ''}'.isNotEmpty) (id: '${s['id']}', name: '${s['name'] ?? ''}', avatar: '${s['avatarUrl'] ?? ''}', sections: [
+                if (s['sections'] case final List all) for (final x in all) if (x is Map) (name: '${x['name']}', imageUrl: '${x['imageUrl'] ?? ''}'),
+              ])],
+    );
   }
 
   void _remember(Iterable<ListingItem> items) {
@@ -124,7 +158,9 @@ mixin ListingFinder on ChangeNotifier {
   }
 
   Map<String, String> _searchQuery() => {
+        ...sectionFilters,
         ...listingFilters,
+        if (wantsStores) 'stores': '1',
         if (sortMode != 'newest') 'sort': sortMode,
         if (nearbyKm > 0 || sortMode == 'nearest') ..._me(),
         if (nearbyKm > 0 && userLocation != null) 'radiusKm': '$nearbyKm',
@@ -141,7 +177,7 @@ mixin ListingFinder on ChangeNotifier {
       ..addAll(b.items);
     _feedLoaded = b.items.length;
     _feedTotal = b.total;
-    if (hasSearch) searchNow();
+    if (_asks) searchNow();
   }
 
   /// يُستدعى عند تغير أي معيار؛ الكتابة المتتابعة ترسل طلباً واحداً.
@@ -151,13 +187,13 @@ mixin ListingFinder on ChangeNotifier {
     _run++;
     searchError = null;
     loadingMore = false;
-    searching = _online && hasSearch && _foundFor != _key;
+    searching = _online && _asks && _foundFor != _key;
     if (searching) _timer = Timer(_wait, searchNow);
   }
 
   Future<void> searchNow() async {
     _timer?.cancel();
-    if (!_online || !hasSearch) return;
+    if (!_online || !_asks) return;
     final run = ++_run;
     final key = _key;
     searching = true;
@@ -168,6 +204,7 @@ mixin ListingFinder on ChangeNotifier {
       if (run != _run) return;
       _remember(b.items);
       _found = [for (final l in b.items) l.id];
+      if (b.stores != null) _stores = b.stores!;
       _foundFor = key;
       _foundLoaded = b.items.length;
       _foundTotal = b.total;
@@ -185,7 +222,7 @@ mixin ListingFinder on ChangeNotifier {
   Future<void> loadMore() async {
     if (loadingMore || searching || !hasMore) return;
     final run = _run;
-    final search = hasSearch;
+    final search = _asks;
     loadingMore = true;
     searchError = null;
     notifyListeners();
@@ -227,9 +264,10 @@ mixin ListingFinder on ChangeNotifier {
   }
 
   /// إعلانات الخريطة بالتصفية الحالية: داخل [box] (جنوب، غرب، شمال، شرق) أو ضمن [km] من موقعي.
-  Future<ListingBatch> findOnMap({List<double>? box, double km = 0}) async {
+  Future<ListingBatch> findOnMap({List<double>? box, double km = 0, bool section = false}) async {
     final near = km > 0 && userLocation != null;
     final b = await _ask({
+      if (section) ...sectionFilters,
       ...listingFilters,
       'located': '1',
       'limit': '${setting('client.mapPins', 100)}',

@@ -10,10 +10,11 @@ import 'ui_kit.dart';
 import 'experience/experience.dart' show PermissionsFlow;
 
 class _Photo {
-  final Uint8List bytes;
+  /// فارغة لصورة مرفوعة من قبل.
+  final Uint8List? bytes;
   String? url;
   String? error;
-  _Photo(this.bytes);
+  _Photo(this.bytes, [this.url]);
   bool get uploading => url == null && error == null;
 }
 
@@ -21,14 +22,22 @@ class _Photo {
 /// (أقل عدد صور، أقصى عدد، الفيديو إجباري/اختياري/معطّل).
 class ListingMediaPicker extends StatefulWidget {
   final HarajState st;
-  const ListingMediaPicker({super.key, required this.st});
+  /// قواعد القسم المختار: أقل عدد صور، والفيديو.
+  final int minPhotos;
+  final String videoMode;
+
+  /// صور مرفوعة من قبل، عند تعديل صنف.
+  final List<String> initial;
+  ListingMediaPicker({super.key, required this.st, int? minPhotos, String? videoMode, this.initial = const []})
+      : minPhotos = minPhotos ?? st.minPhotos,
+        videoMode = videoMode ?? st.videoMode;
 
   @override
   State<ListingMediaPicker> createState() => ListingMediaPickerState();
 }
 
 class ListingMediaPickerState extends State<ListingMediaPicker> {
-  final List<_Photo> _photos = [];
+  late final List<_Photo> _photos = [for (final u in widget.initial) _Photo(null, u)];
   Uint8List? _videoBytes;
   String? _videoUrl;
   String? _videoError;
@@ -40,12 +49,11 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
 
   /// رسالة توضح الناقص قبل النشر، أو null إذا كل شيء مكتمل.
   String? validate() {
-    final st = widget.st;
     if (busy) return 'انتظر حتى يكتمل رفع الصور والفيديو';
-    if (photoUrls.length < st.minPhotos) {
-      return 'أضف ${st.minPhotos} صور على الأقل (أضفت ${photoUrls.length})';
+    if (photoUrls.length < widget.minPhotos) {
+      return 'أضف ${widget.minPhotos} صور على الأقل (أضفت ${photoUrls.length})';
     }
-    if (st.videoMode == 'required' && videoUrl.isEmpty) return 'أضف مقطع فيديو للإعلان';
+    if (widget.videoMode == 'required' && videoUrl.isEmpty) return 'أضف مقطع فيديو للإعلان';
     return null;
   }
 
@@ -58,7 +66,7 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
 
   Future<void> _upload(_Photo p) async {
     try {
-      final url = await widget.st.uploadImage(p.bytes, contentType: imageMimeOf(p.bytes));
+      final url = await widget.st.uploadImage(p.bytes!, contentType: imageMimeOf(p.bytes!));
       if (mounted) setState(() => p.url = url);
     } catch (e) {
       if (mounted) setState(() => p.error = friendlyError(e));
@@ -156,14 +164,14 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
     final st = widget.st;
     final p = context.palette;
     final done = photoUrls.length;
-    final enough = done >= st.minPhotos;
+    final enough = done >= widget.minPhotos;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _heading(
           Icons.photo_library_rounded,
           'صور الإعلان',
-          TagChip(st.minPhotos > 0 ? '$done / ${st.minPhotos} إجباري' : '$done / ${st.maxPhotos}',
+          TagChip(widget.minPhotos > 0 ? '$done / ${widget.minPhotos} إجباري' : '$done / ${st.maxPhotos}',
               color: enough ? p.success : p.danger),
         ),
         const SizedBox(height: 4),
@@ -180,13 +188,13 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
             ],
           ),
         ),
-        if (st.videoMode != 'off') ...[
+        if (widget.videoMode != 'off') ...[
           const SizedBox(height: 16),
           _heading(
             Icons.videocam_rounded,
             'فيديو الإعلان',
-            TagChip(st.videoMode == 'required' ? 'إجباري' : 'اختياري',
-                color: st.videoMode == 'required' ? p.danger : p.muted),
+            TagChip(widget.videoMode == 'required' ? 'إجباري' : 'اختياري',
+                color: widget.videoMode == 'required' ? p.danger : p.muted),
           ),
           const SizedBox(height: 4),
           Text('حتى ${st.maxVideoSeconds} ث • ${st.maxVideoMB} ميجا', style: context.txSub),
@@ -299,7 +307,7 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.memory(photo.bytes, fit: BoxFit.cover),
+              photo.bytes == null ? NetworkPhoto(url: photo.url!, borderRadius: BorderRadius.zero) : Image.memory(photo.bytes!, fit: BoxFit.cover),
               if (photo.uploading)
                 const ColoredBox(
                   color: Color(0x66000000),

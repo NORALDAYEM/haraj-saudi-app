@@ -102,7 +102,7 @@ const PERMISSIONS = {
   'reports.view': 'عرض البلاغات والشكاوى فقط',
   'payments.resolve': 'إغلاق المدفوعات التي تحتاج مراجعة (حساس)',
   'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
-  'categories.edit': 'أقسام السوق: إضافتها وترتيبها وإخفاؤها',
+  'categories.edit': 'الأقسام الرئيسية والفرعية: إضافتها وترتيبها وإخفاؤها',
   'control.rollback': 'التراجع عن تغييرات الإعدادات واستعادة القيم السابقة (حساس)',
   'versions.build': 'بناء إصدار جديد من التطبيقين ونشره (حساس)',
   'storage.delete': 'المخازن: حذف الملفات نهائياً (حساس)',
@@ -360,6 +360,16 @@ const ROLE_TEMPLATES = {
       'notifications.broadcast',
     ],
   },
+  supportOrders: {
+    label: 'دعم الطلبات والتوصيل',
+    support: ['orders', 'shipping'],
+    permissions: ['dashboard.view', 'support.chat', 'support.close', 'requests.view', 'requests.manage', 'requests.assign', 'users.view', 'users.phone', 'partners.view'],
+  },
+  supportListings: {
+    label: 'دعم الإعلانات',
+    support: ['listing', 'fraud'],
+    permissions: ['dashboard.view', 'support.chat', 'support.close', 'listings.view', 'listings.manage', 'reports.view', 'reports.manage', 'comments.moderate', 'users.view'],
+  },
   finance: {
     label: 'مالية',
     permissions: ['dashboard.view', 'users.view', 'users.phone', 'payments.view', 'coins.grant', 'coins.deduct', 'dues.settle'],
@@ -385,6 +395,15 @@ const ROLE_TEMPLATES = {
 for (const id of ['support', 'finance', 'content']) ROLE_TEMPLATES[id].permissions = withLegacy(ROLE_TEMPLATES[id].permissions, 5);
 // الأدوار الجاهزة مكتوبة بصلاحيات الإصدار 4، فتأخذ ما فُصل عنها.
 for (const t of Object.values(ROLE_TEMPLATES)) t.permissions = withLegacy(t.permissions, 4);
+
+/** أقسام الدعم التي يعالجها الحساب، أو null لكلها. */
+function supportCats(a) {
+  if (!a || a.role === 'owner') return null;
+  const own_ = a.limits && Array.isArray(a.limits.support) ? a.limits.support : [];
+  if (own_.length) return own_;
+  const t = !a.roleId && ROLE_TEMPLATES[a.role];
+  return (t && t.support) || null;
+}
 
 const PURCHASE_STATUSES = ['pending', 'accepted', 'rejected', 'cancelled'];
 const SHIPPING_STATUSES = ['pending', 'assigned', 'onTheWay', 'delivered', 'cancelled'];
@@ -527,7 +546,7 @@ const DEFAULT_APPEARANCE = {
   navBarHeight: 60,
   navIconSize: 22,
   navColorful: true,
-  addButtonSize: 62,
+  addButtonSize: 74,
   profileCoverHeight: 240,
   profileAvatarRadius: 52,
   profileStatsScale: 0.9,
@@ -584,7 +603,7 @@ const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 const DEFAULT_CONTENT = {
   categories: [
     { id: 'furniture', name: 'أثاث', icon: 'chair', active: true, order: 1 },
-    { id: 'rentals', name: 'شقق وغرف', icon: 'apartment', active: true, order: 2 },
+    { id: 'rentals', name: 'شقق وغرف', icon: 'apartment', active: true, rental: true, order: 2 },
     { id: 'cars', name: 'سيارات', icon: 'car', active: true, order: 3 },
     { id: 'phones', name: 'هواتف', icon: 'phone', active: true, order: 4 },
     { id: 'auctions', name: 'مزاد', icon: 'gavel', active: true, order: 5 },
@@ -609,7 +628,7 @@ const UI_TEXTS = {
   'nav.home': { label: 'شريط التنقل: الرئيسية', def: 'الرئيسية' },
   'nav.auctions': { label: 'شريط التنقل: المزاد', def: 'المزاد' },
   'nav.add': { label: 'شريط التنقل: أضف إعلان', def: 'أضف إعلان' },
-  'nav.deliver': { label: 'شريط التنقل: توصيل', def: 'توصيل' },
+  'nav.deliver': { label: 'نافذة طلب السيارة: العنوان', def: 'توصيل' },
   'nav.chats': { label: 'شريط التنقل: الرسائل', def: 'الرسائل' },
   'nav.profile': { label: 'شريط التنقل: حسابي', def: 'حسابي' },
   'home.partnersCta': { label: 'الرئيسية: نص شريط الانضمام كشريك', def: 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق' },
@@ -654,7 +673,7 @@ const UI_SECTIONS = {
   'maps.satellite': 'الخرائط: زر القمر الصناعي',
 };
 
-const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
+const { ICONS, CATEGORIES_MAX } = require('./control_content');
 
 // أحداث داخلية بين الوحدات (مثل: طلب شحن جديد ← تنبيه السائقين القريبين).
 const events = new (require('events').EventEmitter)();
@@ -754,7 +773,7 @@ function sanitizeConstraints(b) {
     for (const k of ['coinsPerDay', 'coinsPerGrant']) {
       const v = l[k] === undefined || l[k] === null ? 0 : l[k];
       if (!Number.isInteger(v) || v < 0 || v > 1e8) return { error: 'حد المنح رقم صحيح من 0 فأكثر.' };
-      if (l[k] !== undefined || !['countries', 'readOnly', 'actionsPerDay', 'hours'].some((x) => l[x] !== undefined)) value.limits[k] = v;
+      if (l[k] !== undefined || !['countries', 'support', 'readOnly', 'actionsPerDay', 'hours'].some((x) => l[x] !== undefined)) value.limits[k] = v;
     }
     const extra = scope.readLimits(l);
     if (extra.error) return extra;
@@ -1158,7 +1177,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     // من عليه حدود (دول، ساعات، عمليات) يورثها كما هي لمن يمنحه، ما لم تكن حدوده أضيق.
     if (scope.looser(next.limits, actor.limits)) {
-      for (const k of ['countries', 'readOnly', 'actionsPerDay', 'hours']) next.limits[k] = (actor.limits || {})[k];
+      for (const k of ['countries', 'support', 'readOnly', 'actionsPerDay', 'hours']) next.limits[k] = (actor.limits || {})[k];
     }
     return { value: next };
   }
@@ -1816,7 +1835,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   }
 
   app.get('/api/admin/roles', requirePerm('admins.manage', 'moderators.manage'), (req, res) => {
-    res.json({ ok: true, roles: Object.values(store.roles).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(roleView) });
+    res.json({ ok: true, roles: Object.values(store.roles).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(roleView), supportCategories: control.optionMap('support.categories') });
   });
 
   app.post('/api/admin/roles', requirePerm('admins.manage'), ownerOnly, requireReauth, (req, res) => {
@@ -2398,8 +2417,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     const body = req.body || {};
     const next = JSON.parse(JSON.stringify(store.content));
     if (body.categories !== undefined) {
-      if (!Array.isArray(body.categories) || body.categories.length > 40) {
-        return res.status(400).json({ error: 'categories must be a list (max 40).', code: 'INVALID_CONFIG' });
+      if (!Array.isArray(body.categories) || body.categories.length > CATEGORIES_MAX) {
+        return res.status(400).json({ error: `categories must be a list (max ${CATEGORIES_MAX}).`, code: 'INVALID_CONFIG' });
       }
       const seen = new Set();
       const cats = [];
@@ -2420,6 +2439,8 @@ function registerAdminAndRequestRoutes(app, deps) {
           icon: ICONS.includes(c.icon) ? c.icon : 'label',
           iconUrl,
           active: c.active !== false,
+          // إعلاناته إيجار بمدة. نسخة إدارة قديمة لا ترسلها، فتبقى كما هي.
+          rental: typeof c.rental === 'boolean' ? c.rental : ((store.content.categories || []).find((x) => x.id === id) || { rental: id === 'rentals' }).rental === true || id === 'rentals',
           order: num(c.order, 0, 1000) ?? i + 1,
         });
       }
@@ -2593,8 +2614,15 @@ function registerAdminAndRequestRoutes(app, deps) {
   const handover = createHandover({ store, saveStore, control, notify, moderatorOf, hasPerm, inScope, normalizePhone: deps.normalizePhone, userIdForPhone: deps.userIdForPhone, serviceOf });
   handover.register(app, { requireAppKey, requireUser, requirePerm, audit, adminRequestView });
 
+  // تُحمَّل هنا لأن blocks.js يعتمد على هذا الملف.
+  const business = require('./business_store').createBusinessStore({ store, saveStore, control, notify });
+  const cart = require('./cart_orders').createCartOrders({ store, saveStore, control, notify, geo, str, business, handover, newShipping: (s) => events.emit('shipping.created', s), returnAcceptFee });
+  cart.register(app, { requireAppKey, requireUser });
+  require('./order_screens').createOrderScreens({ store, saveStore, control, business, cart, signToken, verifyToken }).register(app, { requireAppKey, requireUser, requirePerm, audit, inScope, notify });
+
   function collection(kind) {
     if (kind === 'purchase') return store.purchaseRequests;
+    if (kind === 'cart') return cart.all();
     if (kind === 'shipping') return store.shippingRequests;
     return null;
   }
@@ -2696,7 +2724,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.post('/api/requests/:kind', requireAppKey, requireUser, (req, res) => {
     const kind = req.params.kind;
-    const coll = collection(kind);
+    const coll = kind === 'cart' ? null : collection(kind);
     if (!coll) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const result = sanitizeRequest(kind, req.body || {}, req.user);
     if (result.error) return res.status(400).json({ error: result.error, code: 'INVALID_INPUT' });
@@ -2718,7 +2746,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.post('/api/requests/:kind/:id/cancel', requireAppKey, requireUser, (req, res) => {
-    const coll = collection(req.params.kind);
+    // طلب السلة يُلغى من مساره، لأن البائع قد يكون بدأ تحضيره.
+    const coll = req.params.kind === 'cart' ? null : collection(req.params.kind);
     const item = coll && own(coll, str(req.params.id, 64));
     if (!item || item.userId !== req.user.userId) {
       return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
@@ -2727,6 +2756,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(409).json({ error: 'Request can no longer be cancelled.', code: 'CONFLICT' });
     }
     // مثل أوبر: بعد استلام العميل أو الطلبية لا يُلغى المشوار من التطبيق.
+    if (item.cartOrderId) return res.status(409).json({ error: 'هذا توصيل طلب من مطعم أو متجر. تواصل مع البائع أو الدعم لإلغائه.', code: 'CONFLICT' });
     if (req.params.kind === 'shipping' && item.status === 'onTheWay') {
       return res.status(409).json({ error: 'بدأت الرحلة، لا يمكن الإلغاء الآن. تواصل مع السائق.', code: 'CONFLICT' });
     }
@@ -2784,7 +2814,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.get('/api/admin/requests', requirePerm('requests.view', 'requests.manage', 'requests.price', 'requests.assign'), (req, res) => {
     const kind = str(req.query.kind, 16) || 'shipping';
     const coll = collection(kind);
-    if (!coll) return res.status(400).json({ error: 'kind must be purchase or shipping.', code: 'INVALID_INPUT' });
+    if (!coll) return res.status(400).json({ error: 'kind must be purchase, cart or shipping.', code: 'INVALID_INPUT' });
     const status = str(req.query.status, 16);
     let list = Object.values(coll).filter((r) => inScope(req.admin, r.userId));
     if (status === 'late') list = list.filter((r) => r.late);
@@ -2810,7 +2840,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const item = coll && own(coll, str(req.params.id, 64));
     if (!item) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
-    const allowed = kind === 'purchase' ? PURCHASE_STATUSES : SHIPPING_STATUSES;
+    const allowed = kind === 'purchase' ? PURCHASE_STATUSES : kind === 'cart' ? cart.STATUSES : SHIPPING_STATUSES;
     const before = item.status;
     if (body.status !== undefined && !allowed.includes(body.status)) {
       return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
@@ -2885,7 +2915,11 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (body.adminNote !== undefined) item.adminNote = str(body.adminNote, 300);
     item.updatedAt = new Date().toISOString();
-    if (item.status !== before && STATUS_TEXT[item.status]) {
+    if (kind === 'cart' && item.status !== before) {
+      item.reason = '';
+      cart.announce(item);
+      cart.closeCourier(item);
+    } else if (item.status !== before && STATUS_TEXT[item.status]) {
       const title = item.listingTitle || item.itemTitle || '';
       notify({
         title: STATUS_TEXT[item.status],
@@ -2896,7 +2930,10 @@ function registerAdminAndRequestRoutes(app, deps) {
         by: req.admin.username,
       });
     }
-    if (kind === 'shipping' && (item.status !== before || driver)) handover.announce(item);
+    if (kind === 'shipping' && (item.status !== before || driver)) {
+      handover.announce(item);
+      cart.followCourier(item);
+    }
     audit(req, `request.${kind}.update`, { id: item.id, status: item.status, driverId: item.driverId || undefined });
     saveStore(store);
     return res.json({ ok: true, request: adminRequestView(req.admin, item) });
@@ -2977,7 +3014,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds };
+  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
 }
 
 module.exports = {

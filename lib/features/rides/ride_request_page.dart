@@ -14,15 +14,21 @@ import '../track_page.dart';
 import 'parcel_widgets.dart';
 import 'uber_ride_page.dart';
 
-export 'parcel_widgets.dart' show TransportOffers, serviceLabel, serviceIcon;
+export 'parcel_widgets.dart' show TransportOffers, serviceHint, serviceLabel, serviceIcon;
 
-/// زر «توصيل»: مشوار أو طرد أو نقل عفش وبضائع (حسب ما تفعّله الإدارة).
+/// يفتح نموذج الخدمة المختارة.
+Future<void> openRideService(BuildContext context, HarajState st, String id) => Navigator.push(
+      context,
+      stateRoute(st, () => switch (id) {
+            'transport' => RideRequestPage(st),
+            'flatbed' => RideRequestPage(st, initialVehicle: 'carCarrier'),
+            _ => UberRidePage(st, service: id),
+          }),
+    );
+
+/// طلب سيارة: مشوار أو طرد أو نقل عفش أو سطحة (حسب ما تفعّله الإدارة).
 Future<void> showRideChooser(BuildContext context, HarajState st) async {
-  final services = [
-    if (st.enableShipping && st.enableRides) 'ride',
-    if (st.enableShipping && st.enableParcels) 'parcel',
-    if (st.enableShipping) 'transport',
-  ];
+  final services = st.rideServices;
   if (services.isEmpty) {
     showAppSnack(context, 'خدمة المشاوير متوقفة مؤقتاً', error: true);
     return;
@@ -46,11 +52,7 @@ Future<void> showRideChooser(BuildContext context, HarajState st) async {
                     ),
                     title: Text(serviceLabel(s), style: ctx.txCard),
                     subtitle: Text(
-                      switch (s) {
-                        'parcel' => 'استلام وتسليم بكود مع صور الطرد',
-                        'transport' => 'ونيت، دينا، لوري، سطحة',
-                        _ => 'سيارة توصلك لوجهتك',
-                      },
+                      serviceHint(s),
                       style: ctx.txSub,
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
@@ -61,10 +63,7 @@ Future<void> showRideChooser(BuildContext context, HarajState st) async {
           ),
         );
   if (picked == null || !context.mounted) return;
-  await Navigator.push(
-    context,
-    stateRoute(st, () => picked == 'transport' ? RideRequestPage(st) : UberRidePage(st, service: picked)),
-  );
+  await openRideService(context, st, picked);
 }
 
 /// اختيار نقطة على الخريطة: الدبوس ثابت في الوسط، والمستخدم يحرك الخريطة.
@@ -450,36 +449,6 @@ class _RideRequestPageState extends State<RideRequestPage> {
     );
   }
 
-  Widget _helpersCard(num fee) => Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('عمال تحميل وتنزيل', style: context.txStrong),
-                    Text('${formatSar(fee.toDouble())} للعامل', style: context.txSub),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'إنقاص عامل',
-                onPressed: _helpers > 0 ? () => setState(() => _helpers--) : null,
-                icon: const Icon(Icons.remove_circle_outline),
-              ),
-              Text('$_helpers', style: context.txCard),
-              IconButton(
-                tooltip: 'إضافة عامل',
-                onPressed: _helpers < 4 ? () => setState(() => _helpers++) : null,
-                icon: const Icon(Icons.add_circle_outline),
-              ),
-            ],
-          ),
-        ),
-      );
-
   Widget _priceCard(Map<String, dynamic> q) {
     final p = context.palette;
     return Container(
@@ -551,7 +520,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
             onChanged: (v) => setState(() => _schedule = ShippingSchedule.values.byName(v)),
           ),
           const SizedBox(height: 8),
-          if (fee != null) _helpersCard(fee),
+          if (fee != null) HelpersCard(fee: fee, count: _helpers, onChanged: (v) => setState(() => _helpers = v)),
           const SizedBox(height: 8),
           TextField(
             controller: _note,

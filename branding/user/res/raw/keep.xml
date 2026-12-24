@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- تُطلب هذه الموارد بالاسم وقت التشغيل، فلا يحذفها ضغط الموارد في نسخة الإصدار. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/haraj_notify,@raw/chime,@raw/bell,@raw/pop,@raw/tone_*,@drawable/ic_stat_haraj,@string/google_app_id,@string/google_api_key,@string/gcm_defaultSenderId,@string/project_id" />
+    tools:keep="@raw/haraj_notify,@raw/chime,@raw/bell,@raw/pop,@raw/ring,@raw/tone_*,@drawable/ic_stat_haraj,@string/google_app_id,@string/google_api_key,@string/gcm_defaultSenderId,@string/project_id" />

@@ -4,19 +4,25 @@ import '../../core/app_icons.dart';
 import '../../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/live_tracker.dart';
+import '../../core/location_service.dart' show LocationFailure;
 import '../../core/local_notify.dart';
 import '../../core/push.dart';
 import '../../main.dart';
+import '../../core/fine_look.dart';
+import 'order_alerts.dart';
+import 'order_board.dart';
 import '../address_picker.dart' show AddressField;
 import '../chats_page.dart';
 import '../coin_store_page.dart';
 import '../notifications_page.dart';
 import '../rides/parcel_widgets.dart';
 import '../shared/uia_widgets.dart';
+import '../support_link.dart';
 import '../support_page.dart';
 import '../ui_kit.dart';
+import '../shared/vehicle_plate.dart';
 import 'partner_state.dart';
+import 'store_manager.dart';
 
 /// وضع الأعمال داخل تطبيق المستخدمين: التسجيل كجهة، ثم واجهة السائق أو المتجر.
 class BusinessModePage extends StatefulWidget {
@@ -47,6 +53,7 @@ const _typeIcons = {
   'real_estate': Icons.apartment_rounded,
   'hotel': Icons.hotel_rounded,
   'merchant': Icons.store_mall_directory_rounded,
+  'restaurant': Icons.restaurant_rounded,
   'apartment_owner': Icons.house_rounded,
 };
 
@@ -59,6 +66,7 @@ const _driverVehicles = {
   'dyna': 'دينا',
   'lorry': 'لوري',
   'carCarrier': 'سطحة',
+  'motorcycle': 'دباب: توصيل الطرود الصغيرة',
 };
 
 /// ينفذ عملية مرة واحدة حتى يرد السيرفر، ويعرض خطأها إن فشلت.
@@ -245,8 +253,9 @@ class _ApplyPageState extends State<ApplyPage> {
       showAppSnack(context, 'أرفق: ${_required[missing.first]}', error: true);
       return;
     }
-    if (type == 'driver' && plateCtrl.text.trim().isEmpty) {
-      showAppSnack(context, 'اكتب رقم لوحة السيارة', error: true);
+    final iso = widget.st.countryIso;
+    if (type == 'driver' && !plateComplete(plateCtrl.text, iso)) {
+      showAppSnack(context, iso == 'SA' ? 'اكتب حروف اللوحة وأرقامها' : 'اكتب رقم اللوحة كما هو على المركبة', error: true);
       return;
     }
     setState(() => _sending = true);
@@ -257,7 +266,7 @@ class _ApplyPageState extends State<ApplyPage> {
         city: cityCtrl.text.trim(),
         description: descCtrl.text.trim(),
         docs: Map.of(_docs)..removeWhere((k, _) => !_required.containsKey(k)),
-        vehicle: type == 'driver' ? {'kind': _vehicle, 'plate': plateCtrl.text.trim(), 'model': modelCtrl.text.trim(), 'color': colorCtrl.text.trim()} : null,
+        vehicle: type == 'driver' ? {'kind': _vehicle, 'plate': plateText(plateCtrl.text, iso), 'model': modelCtrl.text.trim(), 'color': colorCtrl.text.trim()} : null,
       );
       if (mounted) showAppSnack(context, 'تم إرسال طلبك للمراجعة ✅');
     } catch (e) {
@@ -324,15 +333,27 @@ class _ApplyPageState extends State<ApplyPage> {
                 onChanged: (v) => setState(() => _vehicle = v ?? 'pickup'),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: plateCtrl, decoration: const InputDecoration(labelText: 'رقم اللوحة'))),
-                  const SizedBox(width: 12),
-                  Expanded(child: TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'الموديل'))),
-                ],
+              // لوحة دولة المستخدم تمتلئ أثناء الكتابة، وشكلها حسب نوع المركبة.
+              Center(
+                child: ValueListenableBuilder(
+                  valueListenable: plateCtrl,
+                  builder: (_, v, __) => VehiclePlate(plate: v.text, iso: widget.st.countryIso, kind: _vehicle, sample: true),
+                ),
               ),
               const SizedBox(height: 12),
-              TextField(controller: colorCtrl, decoration: const InputDecoration(labelText: 'لون السيارة (يظهر للعميل)')),
+              TextField(
+                controller: plateCtrl,
+                inputFormatters: [PlateFormatter(widget.st.countryIso)],
+                decoration: InputDecoration(labelText: 'رقم اللوحة', helperText: widget.st.countryIso == 'SA' ? 'ثلاثة حروف وحتى أربعة أرقام' : 'اكتبه كما هو على المركبة'),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'الموديل'))),
+                  const SizedBox(width: 12),
+                  Expanded(child: TextField(controller: colorCtrl, decoration: const InputDecoration(labelText: 'اللون'))),
+                ],
+              ),
             ],
             const SectionTitle('المستندات المطلوبة'),
             Text('تُحفظ بشكل خاص ولا يراها إلا فريق المراجعة.', style: context.txSub),
@@ -389,8 +410,6 @@ class DriverHome extends StatefulWidget {
 class _DriverHomeState extends State<DriverHome> {
   int _tab = 0;
   Timer? _poll;
-  final LiveTracker _tracker = LiveTracker();
-  DateTime _lastSent = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -398,53 +417,23 @@ class _DriverHomeState extends State<DriverHome> {
     _refresh();
     // تحديث سريع ليصل الطلب لأقرب سائق خلال ثوانٍ.
     _poll = Timer.periodic(const Duration(seconds: 8), (_) => _refresh());
-    if (widget.ps.online) _startTracking();
+    if (widget.ps.online) unawaited(widget.st.driver.resume());
   }
 
   @override
   void dispose() {
     _poll?.cancel();
-    _tracker.stop();
-    // الخروج من وضع الأعمال يوقف استقبال الطلبات حتى لا تُسند طلبات لسائق لا يراها.
-    if (widget.ps.online) unawaited(widget.ps.setOnline(false).catchError((_) {}));
+    // يبقى متصلاً خارج هذه الصفحة لأن الطلب يظهر فوق أي صفحة، إلا إن أوقفت الإدارة ذلك التنبيه.
+    if (widget.ps.online && !setting('rides.jobAlert', true)) unawaited(widget.ps.setOnline(false).catchError((_) {}));
     super.dispose();
-  }
-
-  final Set<String> _prompted = {};
-
-  /// نافذة الطلب الجديد: قبول أو رفض أو تعديل السعر ضمن الحد، مع عدّاد المهلة.
-  Future<void> _promptIncoming() async {
-    final j = widget.ps.offeredToMe;
-    if (j == null || !mounted) return;
-    final id = j['id'].toString();
-    if (_prompted.contains(id)) return;
-    _prompted.add(id);
-    final action = await showDialog<(String, int?)>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => IncomingJobDialog(job: j),
-    );
-    if (action == null || !mounted) return;
-    await _guarded(context, widget.ps, id, () async {
-      switch (action.$1) {
-        case 'accept':
-          await widget.ps.accept(id);
-          if (mounted) showAppSnack(context, 'تم قبول الطلب ✅ تجده في «رحلاتي» • الدفع كاش من العميل');
-        case 'offer':
-          await widget.ps.offer(id, action.$2!);
-          if (mounted) showAppSnack(context, 'أُرسل سعرك للعميل، سنبلغك بقراره');
-        case 'reject':
-          await widget.ps.reject(id);
-      }
-    });
   }
 
   Future<void> _refresh() async {
     try {
       final fresh = await widget.ps.loadJobs();
-      if (widget.ps.offeredToMe != null) {
-        unawaited(_promptIncoming());
-      }
+      if (mounted && widget.ps.needsLocation) unawaited(widget.st.driver.resume());
+      final offer = widget.ps.offeredToMe;
+      if (offer != null) unawaited(widget.st.alerts.showJob(widget.ps, offer));
       // مع إشعارات الجوال يصل تنبيه كل طلب بتفاصيله من الخادم.
       if (fresh > 0 && !PushService.instance.active) {
         await LocalNotify.instance.show(
@@ -457,24 +446,17 @@ class _DriverHomeState extends State<DriverHome> {
     } catch (_) {}
   }
 
-  Future<void> _startTracking() async {
-    // موقع السيارة يُرسل باستمرار ليتابعه العميل مباشرة (يستمر بعد إغلاق التطبيق مع إشعار دائم).
-    await _tracker.start((pos) {
-      final now = DateTime.now();
-      if (now.difference(_lastSent).inSeconds < 8) return;
-      _lastSent = now;
-      widget.ps.sendLocation(pos.latitude, pos.longitude, speed: pos.speed, heading: pos.heading);
-    });
-  }
-
   Future<void> _toggleOnline(bool on) => _guarded(context, widget.ps, 'online', () async {
         await widget.ps.setOnline(on);
-        if (on) {
-          await _startTracking();
-        } else {
-          await _tracker.stop();
-        }
-        if (mounted) showAppSnack(context, on ? 'أنت متصل الآن وتصلك الطلبات القريبة' : 'أنت غير متصل');
+        if (!mounted) return;
+        showAppSnack(
+          context,
+          on
+              ? 'أنت متصل الآن وتصلك الطلبات القريبة'
+              : widget.ps.hasActiveTrip
+                  ? 'لن تصلك طلبات جديدة، ويستمر موقعك حتى تنهي الطلب الجاري'
+                  : 'أنت غير متصل',
+        );
       });
 
   @override
@@ -482,7 +464,7 @@ class _DriverHomeState extends State<DriverHome> {
     final st = widget.st;
     final ps = widget.ps;
     return AnimatedBuilder(
-      animation: Listenable.merge([st, ps]),
+      animation: Listenable.merge([st, ps, st.driver]),
       builder: (context, _) {
         final pages = [
           _JobsTab(st: st, ps: ps, onToggle: _toggleOnline),
@@ -495,7 +477,10 @@ class _DriverHomeState extends State<DriverHome> {
             title: RawText(ps.partner?['businessName']?.toString() ?? uiText('حساب الأعمال')!),
             actions: [NotificationBell(st)],
           ),
-          body: pages[_tab],
+          body: Column(children: [
+            if (_tab < 2 && ps.locationRequired && ps.needsLocation && !st.driver.live) _LocationStopped(st: st, ps: ps),
+            Expanded(child: pages[_tab]),
+          ]),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
@@ -511,6 +496,57 @@ class _DriverHomeState extends State<DriverHome> {
           ),
         );
       },
+    );
+  }
+}
+
+/// الموقع المباشر إجباري ومتوقف الآن: السبب وزر تشغيله.
+class _LocationStopped extends StatelessWidget {
+  final HarajState st;
+  final PartnerState ps;
+  const _LocationStopped({required this.st, required this.ps});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final problem = st.driver.problem;
+    final gps = problem?.failure == LocationFailure.serviceDisabled;
+    final app = problem?.failure == LocationFailure.deniedForever;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: p.danger.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: p.danger.withValues(alpha: 0.4)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.location_off_rounded, color: p.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('الموقع المباشر متوقف', style: context.txStrong),
+                Text(ps.hasActiveTrip ? 'العميل لا يرى موقعك الآن. شغّله لتكمل الطلب.' : 'الموقع إجباري لاستقبال الطلبات وتوصيلها.', style: context.txSub),
+                if (problem != null) Text(problem.message, style: context.txSub.copyWith(color: p.danger)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          BusyButton(
+            busy: ps.busy('location'),
+            icon: Icons.my_location_rounded,
+            label: 'تشغيل الموقع المباشر',
+            onPressed: () => _guarded(context, ps, 'location', st.driver.ensure),
+          ),
+          if (gps || app)
+            TextButton(
+              onPressed: () => gps ? st.locationService.openLocationSettings() : st.locationService.openAppSettings(),
+              child: Text(gps ? 'فتح إعدادات الموقع' : 'فتح إعدادات التطبيق'),
+            ),
+        ]),
+      ),
     );
   }
 }
@@ -550,19 +586,12 @@ class _JobsTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            child: SwitchListTile(
-              secondary: Icon(ps.online ? Icons.wifi_tethering_rounded : Icons.portable_wifi_off_rounded,
-                  color: ps.online ? p.success : p.muted),
-              title: Text(ps.online ? 'متصل — يصلك أقرب طلب أولاً' : 'غير متصل'),
-              subtitle: Text(
-                'الدفع كاش من العميل • عمولة التطبيق ${ps.commissionPercent.toStringAsFixed(0)}%'
-                '${ps.acceptFee > 0 ? ' • رسوم القبول ${ps.acceptFee} عملة' : ''}',
-              ),
-              value: ps.online,
-              onChanged: ps.busy('online') ? null : onToggle,
+          _Reception(st: st, ps: ps, onToggle: onToggle),
+          if (st.driver.live)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: IconLine(Icons.my_location_rounded, 'موقعك المباشر يعمل • آخر إرسال ${TimeOfDay.fromDateTime(st.driver.lastSent!).format(context)}', color: p.success),
             ),
-          ),
           if (ps.dues > 0) _DuesCard(ps),
           if (ps.available.isEmpty) const StateView.empty(Icons.inbox_outlined, 'لا توجد طلبات قريبة الآن'),
           for (final j in ps.available) _JobCard(job: j, footer: _actions(context, j)),
@@ -601,6 +630,88 @@ class _JobsTab extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// استقبال الطلبات: خريطة الطلبات القريبة، وزر التشغيل، وأنواع ما يستقبله.
+class _Reception extends StatelessWidget {
+  final HarajState st;
+  final PartnerState ps;
+  final ValueChanged<bool> onToggle;
+  const _Reception({required this.st, required this.ps, required this.onToggle});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final on = ps.online;
+    final fits = [if (ps.partner?['ableServices'] case final List l) for (final x in l) '$x'];
+    final picked = [if (ps.partner?['services'] case final List l) for (final x in l) '$x'];
+    bool takes(String id) => picked.isEmpty || picked.contains(id);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          height: fineValue('driverMap'),
+          child: Stack(children: [
+            Positioned.fill(child: JobMap(st, jobs: ps.available)),
+            if (!on) Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: 0.35))),
+            PositionedDirectional(
+              top: 8,
+              end: 8,
+              child: Material(
+                color: p.card,
+                shape: const CircleBorder(),
+                elevation: 3,
+                child: IconButton(tooltip: 'ضبط استقبال الطلبات', onPressed: () => showAlertSettings(context, event: 'jobIn'), icon: const Icon(Icons.tune_rounded)),
+              ),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.circle, size: 12, color: on ? p.success : p.muted),
+              const SizedBox(width: 8),
+              Expanded(child: Text(on ? 'أنت متصل، ويصلك أقرب طلب أولاً' : 'أنت غير متصل', style: context.txStrong.copyWith(color: on ? p.success : p.muted))),
+            ]),
+            const SizedBox(height: 10),
+            BusyButton(
+              busy: ps.busy('online'),
+              color: on ? (fineColor('jobNo') ?? p.danger) : (fineColor('jobYes') ?? p.success),
+              icon: Icons.power_settings_new_rounded,
+              label: on ? 'إيقاف الاستقبال' : 'ابدأ استقبال الطلبات',
+              onPressed: () => onToggle(!on),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'الدفع كاش من العميل • عمولة التطبيق ${ps.commissionPercent.toStringAsFixed(0)}%'
+              '${ps.acceptFee > 0 ? ' • رسوم القبول ${ps.acceptFee} عملة' : ''}',
+              style: context.txSub,
+            ),
+            if (setting('rides.pickServices', true) && fits.length > 1) ...[
+              const SizedBox(height: 12),
+              Text('الطلبات التي أستقبلها', style: context.txStrong),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final id in fits)
+                  PickChip(
+                    label: serviceLabel(id),
+                    icon: serviceIcon(id),
+                    selected: takes(id),
+                    onSelected: (_) {
+                      final next = [for (final x in fits) if (x == id ? !takes(x) : takes(x)) x];
+                      if (next.isEmpty) return showAppSnack(context, 'اختر نوعاً واحداً على الأقل، أو أوقف الاستقبال', error: true);
+                      _guarded(context, ps, 'services', () => ps.updateProfile({'services': next}));
+                    },
+                  ),
+              ]),
+            ],
+          ]),
+        ),
+      ]),
     );
   }
 }
@@ -690,10 +801,10 @@ String _placeOf(Map<String, dynamic> job, String side) {
 }
 
 /// نقطتا الرحلة. مع [navigate] يفتح الضغط الملاحة إليها.
-class _JobRoute extends StatelessWidget {
+class JobRoute extends StatelessWidget {
   final Map<String, dynamic> job;
   final bool navigate;
-  const _JobRoute(this.job, {this.navigate = false});
+  const JobRoute(this.job, {this.navigate = false});
 
   Future<void> _maps(BuildContext context, Object? point) async {
     if (point is! Map) return;
@@ -738,7 +849,10 @@ class _JobRoute extends StatelessWidget {
 class _JobCard extends StatelessWidget {
   final Map<String, dynamic> job;
   final Widget footer;
-  const _JobCard({required this.job, required this.footer});
+
+  /// رحلة هو طرف فيها: زر الدعم الخاص بها.
+  final HarajState? support;
+  const _JobCard({required this.job, required this.footer, this.support});
 
   @override
   Widget build(BuildContext context) {
@@ -772,7 +886,7 @@ class _JobCard extends StatelessWidget {
               if (job['needsCode'] == true) TagChip(job['needsPhotos'] == false ? 'برمز من الراكب' : 'التسليم برمز وصور', icon: Icons.pin_rounded),
             ]),
             const SizedBox(height: 8),
-            _JobRoute(job, navigate: true),
+            JobRoute(job, navigate: true),
             Text(
               [
                 if (job['distanceKm'] != null) 'مسافة الرحلة ${job['distanceKm']} كم',
@@ -794,6 +908,19 @@ class _JobCard extends StatelessWidget {
                   icon: const Icon(Icons.call_rounded, size: 20),
                 ),
               ),
+            if (job['cart'] case final Map cart)
+              InfoNote(
+                Icons.payments_rounded,
+                'ادفع للمتجر ${sarText(cart['goods'])} عند الاستلام، واستلم من العميل ${sarText(cart['collect'])}',
+                color: p.gold,
+              ),
+            if (job['cart'] case final Map cart when '${cart['sellerPhone'] ?? ''}'.isNotEmpty)
+              IconLine(
+                Icons.storefront_rounded,
+                '${cart['sellerName']}',
+                raw: true,
+                trailing: IconButton.filledTonal(tooltip: 'اتصال بالمتجر', onPressed: () => contactPhone(context, '${cart['sellerPhone']}'), icon: const Icon(Icons.call_rounded, size: 20)),
+              ),
             if (job['parcel'] is Map) ...[
               const SizedBox(height: 8),
               ParcelSummary(parcel: Map<String, dynamic>.from(job['parcel'] as Map)),
@@ -807,6 +934,7 @@ class _JobCard extends StatelessWidget {
             if (codeHint != null) IconLine(Icons.pin_rounded, codeHint, style: context.txSub),
             const SizedBox(height: 12),
             footer,
+            if (support != null) SupportButton(support!, kind: 'shipping', id: '${job['id']}', title: '${job['itemTitle'] ?? ''}'),
           ],
         ),
       ),
@@ -858,7 +986,7 @@ class _MyTripsTab extends StatelessWidget {
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
-                children: [for (final j in ps.mine) _JobCard(job: j, footer: _footer(context, j))],
+                children: [for (final j in ps.mine) _JobCard(job: j, footer: _footer(context, j), support: st)],
               ),
       );
 
@@ -964,7 +1092,10 @@ class _AccountTab extends StatelessWidget {
           Card(
             child: ListTile(
               leading: AppIcon(Icons.local_shipping_rounded),
-              title: RawText('${vehicle['plate']}'),
+              title: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: VehiclePlate(plate: '${vehicle['plate'] ?? ''}', iso: '${vehicle['country'] ?? st.countryIso}', kind: '${vehicle['kind'] ?? ''}', scale: 0.6),
+              ),
               subtitle: Text([_driverVehicles[vehicle['kind']], vehicle['model'], vehicle['color']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
             ),
           ),
@@ -1032,7 +1163,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       builder: (context, _) {
         final pages = [
           _StoreTab(st: st, ps: ps),
-          AddListingPage(st, sections: ps.sections, onAdded: () {
+          AddListingPage(st, sections: ps.sections, store: ps.store, onAdded: () {
             ps.loadStore();
             setState(() => _tab = 0);
           }),
@@ -1126,6 +1257,33 @@ class _StoreTab extends StatelessWidget {
               ],
             ),
           ),
+          if (st.cart.available) ...[
+            const SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: Icon(Icons.shopping_bag_rounded, color: p.primary),
+                title: const Text('الطلبات الواردة'),
+                subtitle: const Text('اقبل الطلب وحدّث حالته حتى يصل لصاحبه'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.push(context, stateRoute(st, () => OrderBoardPage(st, ownerId: st.verifiedUserId ?? ''))),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(Icons.restaurant_menu_rounded, color: p.primary),
+              title: const Text('إدارة المتجر'),
+              subtitle: const Text('الأصناف والأسعار والمقبلات والأقسام والموظفون'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await Navigator.push(context, stateRoute(st, () => StoreManagerPage(st, ownerId: st.currentUserId)));
+                await Future.wait([ps.load(), ps.loadStore()]);
+              },
+            ),
+          ),
           if (ps.sections.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [for (final s in ps.sections) TagChip(s, raw: true)]),
@@ -1183,8 +1341,6 @@ class _StoreEditSheet extends StatefulWidget {
 class _StoreEditSheetState extends State<_StoreEditSheet> {
   late final _name = TextEditingController(text: '${widget.ps.partner?['businessName'] ?? ''}');
   late final _desc = TextEditingController(text: '${widget.ps.partner?['description'] ?? ''}');
-  late final _sections = [...widget.ps.sections];
-  final _section = TextEditingController();
   late String _logo = '${widget.ps.partner?['logoUrl'] ?? ''}';
   bool _uploading = false;
   bool _saving = false;
@@ -1194,7 +1350,6 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
   void dispose() {
     _name.dispose();
     _desc.dispose();
-    _section.dispose();
     super.dispose();
   }
 
@@ -1215,21 +1370,14 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
     }
   }
 
-  void _addSection() {
-    final v = _section.text.trim();
-    if (v.isNotEmpty && !_sections.contains(v)) setState(() => _sections.add(v));
-    _section.clear();
-  }
-
   Future<void> _save() async {
-    _addSection();
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
       await widget.ps.updateProfile(
-          {'businessName': _name.text.trim(), 'description': _desc.text.trim(), 'sections': _sections, 'logoUrl': _logo});
+          {'businessName': _name.text.trim(), 'description': _desc.text.trim(), 'logoUrl': _logo});
       if (!mounted) return;
       showAppSnack(context, 'تم حفظ المتجر');
       Navigator.pop(context);
@@ -1261,23 +1409,6 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
           TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المتجر')),
           const SizedBox(height: 12),
           TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'وصف المتجر')),
-          const SectionTitle('أقسام المتجر'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final s in _sections) RemovableChip(s, onRemove: () => setState(() => _sections.remove(s))),
-            ],
-          ),
-          TextField(
-            controller: _section,
-            onSubmitted: (_) => _addSection(),
-            decoration: InputDecoration(
-              labelText: 'قسم جديد',
-              hintText: 'مثل: كنب، غرف نوم',
-              suffixIcon: IconButton(tooltip: 'إضافة القسم', onPressed: _addSection, icon: const Icon(Icons.add_circle_rounded)),
-            ),
-          ),
           if (_error != null) ...[
             const SizedBox(height: 12),
             InfoNote(Icons.error_outline_rounded, _error!, color: context.palette.danger),
@@ -1326,116 +1457,6 @@ Future<int?> pickCounterPrice(BuildContext context, Map<String, dynamic> j) {
       ),
     ),
   );
-}
-
-/// نافذة الطلب الجديد للسائق الأقرب: قبول أو رفض أو تعديل السعر، مع عدّاد المهلة.
-class IncomingJobDialog extends StatefulWidget {
-  final Map<String, dynamic> job;
-  const IncomingJobDialog({super.key, required this.job});
-
-  @override
-  State<IncomingJobDialog> createState() => _IncomingJobDialogState();
-}
-
-class _IncomingJobDialogState extends State<IncomingJobDialog> {
-  Timer? _timer;
-  int _left = 0;
-  int _total = 0;
-
-  DateTime? get _until => DateTime.tryParse(widget.job['offerExpiresAt']?.toString() ?? '');
-  int _remaining() => _until == null ? 0 : _until!.difference(DateTime.now()).inSeconds;
-
-  @override
-  void initState() {
-    super.initState();
-    _left = _remaining();
-    _total = _left;
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-  }
-
-  void _tick() {
-    if (!mounted) return;
-    final left = _remaining();
-    if (_until != null && left <= 0) {
-      // انتهت المهلة: ينتقل الطلب للسائق التالي تلقائياً.
-      _timer?.cancel();
-      Navigator.of(context).pop();
-      return;
-    }
-    setState(() => _left = left);
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final j = widget.job;
-    return AlertDialog(
-      scrollable: true,
-      icon: Stack(
-        alignment: Alignment.center,
-        children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: CircularProgressIndicator(
-              value: _left <= 0 || _total <= 0 ? null : (_left / _total).clamp(0.0, 1.0),
-              strokeWidth: 4,
-              color: p.success,
-            ),
-          ),
-          Icon(Icons.local_taxi_rounded, color: p.primary, size: 30),
-        ],
-      ),
-      title: Text('طلب جديد لك${_left > 0 ? ' • $_left ث' : ''}', textAlign: TextAlign.center, style: context.txTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          RawText('${j['itemTitle'] ?? 'مشوار'}', textAlign: TextAlign.center, style: context.txCard),
-          const SizedBox(height: 8),
-          Text(sarText(j['estimatedCost']),
-              textAlign: TextAlign.center, style: context.txTitle.copyWith(fontSize: 28, color: p.success)),
-          Text('الدفع كاش من العميل عند الاستلام', textAlign: TextAlign.center, style: context.txSub),
-          const Divider(),
-          _JobRoute(j),
-          const SizedBox(height: 4),
-          Text(
-            [
-              if (j['fromMeKm'] != null) 'يبعد عنك ${j['fromMeKm']} كم',
-              if (j['distanceKm'] != null) 'المشوار ${j['distanceKm']} كم',
-            ].join(' • '),
-            style: context.txSub,
-          ),
-        ],
-      ),
-      actions: [
-        _StackedActions([
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: p.success),
-            onPressed: () => Navigator.pop<(String, int?)>(context, ('accept', null)),
-            child: const Text('قبول'),
-          ),
-          OutlinedButton(
-            onPressed: () async {
-              final price = await pickCounterPrice(context, j);
-              if (price != null && context.mounted) Navigator.pop<(String, int?)>(context, ('offer', price));
-            },
-            child: const Text('تعديل السعر'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop<(String, int?)>(context, ('reject', null)),
-            child: Text('رفض', style: TextStyle(color: p.danger)),
-          ),
-        ]),
-      ],
-    );
-  }
 }
 
 /// أزرار نافذة بعرضها كاملًا، الأهم أولًا، فلا تتراص بشكل غير منتظم في الشاشات الضيقة.

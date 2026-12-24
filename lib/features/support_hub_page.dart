@@ -41,6 +41,9 @@ class SupportHubPage extends StatelessWidget {
               MenuRow(Icons.forum_rounded, 'محادثة مباشرة مع الدعم',
                   () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
                   subtitle: 'مشاكل الشحن والدفع والإعلانات في حسابك'),
+            if (st.liveMode && st.canSyncWithServer)
+              MenuRow(Icons.history_rounded, 'محادثاتي مع الدعم', () => Navigator.push(context, stateRoute(st, () => SupportTicketsPage(st))),
+                  subtitle: 'عن طلباتك وإعلاناتك، الجارية والسابقة'),
                 ],
                 'tickets' => [
             // البلاغ الجديد ومتابعة التذكرة برقمها في صفحة واحدة.

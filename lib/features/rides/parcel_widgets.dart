@@ -1,3 +1,4 @@
+import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,20 +13,34 @@ import '../ui_kit.dart' show imageMimeOf, pickImageBytes;
 /// السيارات المناسبة لكل خدمة (السيرفر يرسل القائمة الفعلية ويتحقق منها).
 const Map<String, List<String>> kServiceVehicles = {
   'ride': ['sedan', 'comfort', 'family'],
-  'parcel': ['sedan', 'pickup'],
+  'parcel': ['sedan', 'pickup', 'motorcycle'],
   'transport': ['pickup', 'dyna', 'lorry', 'carCarrier'],
+  'flatbed': ['carCarrier'],
+  'delivery': ['motorcycle', 'sedan', 'pickup'],
 };
 
 String serviceLabel(String id) => switch (id) {
       'parcel' => 'توصيل طرد',
       'transport' => 'نقل عفش وبضائع',
+      'flatbed' => 'إيجار سطحة',
+      'delivery' => 'توصيل طلب',
       _ => 'مشوار',
     };
 
 IconData serviceIcon(String id) => switch (id) {
       'parcel' => Icons.inventory_2_rounded,
       'transport' => Icons.local_shipping_rounded,
+      'flatbed' => Icons.car_repair_rounded,
+      'delivery' => Icons.delivery_dining_rounded,
       _ => Icons.local_taxi_rounded,
+    };
+
+String serviceHint(String id) => switch (id) {
+      'parcel' => 'استلام وتسليم بكود مع صور الطرد',
+      'transport' => 'ونيت، دينا، لوري',
+      'flatbed' => 'نقل السيارات والمعدات',
+      'delivery' => 'من المطعم أو البائع إلى العميل',
+      _ => 'سيارة توصلك لوجهتك',
     };
 
 IconData vehicleIcon(String id) => switch (id) {
@@ -35,6 +50,7 @@ IconData vehicleIcon(String id) => switch (id) {
       'pickup' => Icons.local_shipping_outlined,
       'lorry' => Icons.fire_truck_rounded,
       'carCarrier' => Icons.car_repair_rounded,
+      'motorcycle' => Icons.two_wheeler_rounded,
       _ => Icons.local_shipping_rounded,
     };
 
@@ -523,7 +539,8 @@ class _RemindButtonState extends State<_RemindButton> {
 /// طلبيات أنا طرف فيها ولم أطلبها: بائع يسلّم للمندوب أو مستلم يستلم منه، مع رمزي فقط.
 class IncomingHandoverCard extends StatelessWidget {
   final Map<String, dynamic> data;
-  const IncomingHandoverCard(this.data, {super.key});
+  final VoidCallback? onTrack;
+  const IncomingHandoverCard(this.data, {super.key, this.onTrack});
 
   @override
   Widget build(BuildContext context) {
@@ -578,6 +595,10 @@ class IncomingHandoverCard extends StatelessWidget {
                 ),
               ]),
             ),
+            if (onTrack != null) ...[
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(onPressed: onTrack, icon: const Icon(Icons.near_me_rounded, size: 20), label: const Text('تتبع المندوب مباشرة')),
+            ],
           ],
         ),
       ),
@@ -758,6 +779,79 @@ class VehicleOfferTile extends StatelessWidget {
   }
 }
 
+/// السيارات بطاقات أفقية يُمرَّر بينها، والمختارة ملونة. سيارة واحدة تأخذ العرض كله.
+class VehicleStrip extends StatelessWidget {
+  final List<Map<String, dynamic>> quotes;
+  final String? selected;
+  final ValueChanged<String> onSelect;
+  const VehicleStrip({super.key, required this.quotes, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    final pick = fineColor('rideCardPick');
+    final icon = fine('rideCardIcon');
+    Widget card(Map<String, dynamic> q, double width) {
+      final id = '${q['vehicle']}', on = id == selected;
+      final online = (q['driversOnline'] as num?)?.toInt() ?? 0;
+      final ink = on ? Colors.white : p.ink;
+      return SizedBox(
+        width: width,
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Ink(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: on ? LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: pick == null ? [p.primary, p.primaryDark] : [pick, pick]) : null,
+                color: on ? null : p.card,
+                border: Border.all(color: on ? Colors.transparent : p.border),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => onSelect(id),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(vehicleIcon(id), size: icon, color: on ? Colors.white : p.primary),
+                      const Spacer(),
+                      if (on) const Icon(Icons.check_circle_rounded, size: 20, color: Colors.white),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text('${q['label']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong.copyWith(color: ink)),
+                    Text(formatSar((q['price'] as num? ?? 0).toDouble()), maxLines: 1, style: context.txCard.copyWith(color: on ? Colors.white : p.primary)),
+                    Text(online > 0 ? 'متاح الآن: $online' : 'لأقرب سائق',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txTiny.copyWith(color: on ? Colors.white : online > 0 ? p.success : null)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (quotes.length == 1) {
+      final q = quotes.first;
+      return VehicleOfferTile(quote: q, selected: selected == '${q['vehicle']}', onTap: () => onSelect('${q['vehicle']}'));
+    }
+    return LayoutBuilder(builder: (context, box) {
+      const gap = 10.0;
+      final least = fine('rideCardW') * scale;
+      final even = (box.maxWidth - gap * (quotes.length - 1)) / quotes.length;
+      final width = even >= least ? even : least;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [for (final (i, q) in quotes.indexed) ...[if (i > 0) const SizedBox(width: gap), card(q, width)]]),
+      );
+    });
+  }
+}
+
 /// عروض السيارات والنقل بأسعار السيرفر، مع اختيار سيارة ([onSelect]) أو طلبها مباشرة ([onOrder]).
 class TransportOffers extends StatefulWidget {
   final HarajState st;
@@ -859,4 +953,35 @@ class _TransportOffersState extends State<TransportOffers> {
       ],
     );
   }
+}
+
+/// عدد عمال التحميل والتنزيل في طلب النقل.
+class HelpersCard extends StatelessWidget {
+  final num? fee;
+  final int count;
+  final ValueChanged<int> onChanged;
+  const HelpersCard({super.key, required this.fee, required this.count, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('عمال تحميل وتنزيل', style: context.txStrong),
+                    if (fee != null) Text('${formatSar(fee!.toDouble())} للعامل', style: context.txSub),
+                  ],
+                ),
+              ),
+              IconButton(tooltip: 'إنقاص عامل', onPressed: count > 0 ? () => onChanged(count - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+              Text('$count', style: context.txCard),
+              IconButton(tooltip: 'إضافة عامل', onPressed: count < 4 ? () => onChanged(count + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+            ],
+          ),
+        ),
+      );
 }

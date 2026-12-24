@@ -198,3 +198,14 @@ test('adding users follows its own permission, the admin countries, and the pass
     store.appConfig.passwordLogin = true;
   }
 });
+
+test('an added phone is read with the chosen country, and without one as a Saudi number', async () => {
+  const add = async (phone, country) => (await req('POST', '/api/admin/accounts/user', { phone, country }, owner));
+  assert.equal((await add('0551119901')).data.phone, '+966551119901');
+  assert.equal((await add('0912345678', 'SD')).data.phone, '+249912345678');
+  assert.equal((await add('249912345679', 'SA')).data.phone, '+249912345679');
+  assert.equal((await add('01001234567', 'EG')).data.phone, '+201001234567');
+  assert.equal((await add('123', 'SD')).data.code, 'INVALID_PHONE');
+  const { countries } = (await req('GET', '/api/admin/accounts/options', undefined, owner)).data;
+  assert.ok(countries.some((c) => c.iso === 'SD' && c.dial === '249'));
+});

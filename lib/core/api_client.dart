@@ -427,6 +427,8 @@ class ApiClient {
         }
       case 'HANDOVER_PHOTOS':
         return data['error']?.toString() ?? 'صوّر الطرد أولاً.';
+      case 'DRIVER_LOCATION':
+        return 'شغّل الموقع المباشر أولاً. لا يمكن استلام الطلبات أو توصيلها بدونه.';
       case 'NOT_OFFERED':
         return 'هذا الطلب معروض الآن على سائق أقرب منك.';
       case 'JOB_TAKEN':

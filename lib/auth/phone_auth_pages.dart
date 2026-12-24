@@ -8,6 +8,7 @@ import '../features/guest_support_page.dart';
 import '../features/shared/country_flag.dart';
 import '../features/shared/uib_widgets.dart';
 import '../features/ui_kit.dart';
+import '../features/business/order_board.dart' show ScreenLinkPage;
 import '../main.dart';
 import '../features/experience/experience.dart' show AmbienceStage, AmbienceVideo;
 
@@ -442,6 +443,12 @@ class _LoginPageState extends State<LoginPage> {
                                 onTap: () => Navigator.push(
                                     context, stateRoute(widget.st, () => GuestSupportPage(widget.st))),
                               ),
+                              if (setting('store.screensOn', true))
+                                _LoginQuickAction(
+                                  icon: Icons.point_of_sale_rounded,
+                                  label: 'شاشة طلبات',
+                                  onTap: _sending ? null : () => Navigator.push(context, stateRoute(widget.st, () => ScreenLinkPage(widget.st))),
+                                ),
                               _LoginQuickAction(
                                 icon: Icons.business_center_rounded,
                                 label: 'حساب أعمال',

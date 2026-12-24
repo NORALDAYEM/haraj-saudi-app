@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -79,12 +80,18 @@ Future<void> saveRecentDestination(GeoPoint g) async {
   } catch (_) {}
 }
 
-/// طلب مشوار أو توصيل طرد بأسلوب أوبر: خريطة كاملة، المسار الحقيقي،
+/// الطلب بأسلوب أوبر: خريطة كاملة، المسار الحقيقي،
 /// خيارات السيارات بأسعارها ووقت الوصول، ثم البحث عن كابتن والمتابعة المباشرة.
 class UberRidePage extends StatefulWidget {
   final HarajState st;
-  final String service; // ride | parcel
-  const UberRidePage(this.st, {super.key, this.service = 'ride'});
+  final String service; // ride | parcel، ومعهما transport | flatbed داخل الرئيسية
+
+  /// داخل الرئيسية تحت شريط الخدمات: بلا زر رجوع ولا زر طلب، فالبحث من زر الوسط عبر [HarajState.rideSearch].
+  final bool embedded;
+
+  /// ما يحجبه الشريط السفلي من آخر المساحة.
+  final double bottom;
+  const UberRidePage(this.st, {super.key, this.service = 'ride', this.embedded = false, this.bottom = 0});
 
   @override
   State<UberRidePage> createState() => _UberRidePageState();
@@ -96,7 +103,7 @@ class _UberRidePageState extends State<UberRidePage> {
   /// ارتفاع اللوح السفلي الحالي (لتبقى أزرار الخريطة فوقه دائماً).
   final _sheetExtent = ValueNotifier<double>(0.34);
   bool _mapReady = false;
-  late String _service = widget.service == 'parcel' ? 'parcel' : 'ride';
+  late String _service = kServiceVehicles.containsKey(widget.service) ? widget.service : 'ride';
   GeoPoint? _pickup;
   GeoPoint? _dropoff;
   RoutePath? _route;
@@ -114,12 +121,30 @@ class _UberRidePageState extends State<UberRidePage> {
 
   HarajState get st => widget.st;
   bool get _isParcel => _service == 'parcel';
+  bool get _isTransport => _service == 'transport';
+  bool get _isFlatbed => _service == 'flatbed';
+
+  /// ما يُنقل: أغراض النقل، أو المركبة على السطحة.
+  final _what = TextEditingController();
+  final _car = TextEditingController();
+  int _helpers = 0;
+  bool _carRuns = true;
+
+  /// ارتفاع المساحة الفعلي (الشاشة كلها، أو ما بين الشريطين).
+  double _height = 0;
+
+  /// السطحة خدمة مستقلة في الشريط، فلا تتكرر داخل النقل.
+  List<String> get _vehicles => [
+        for (final v in kServiceVehicles[_service]!)
+          if (!(widget.embedded && _isTransport && v == 'carCarrier' && (st.main?.items.contains('flatbed') ?? false))) v,
+      ];
 
   @override
   void initState() {
     super.initState();
+    if (widget.embedded) st.rideSearch = _search;
     _pickup = st.userLocation;
-    if (_pickup == null) unawaited(_locateMe(silent: true));
+    if (_pickup == null && st.previewFocus == null) unawaited(_locateMe(silent: true));
     loadRecentDestinations().then((v) {
       if (mounted) setState(() => _recent = v);
     });
@@ -127,7 +152,37 @@ class _UberRidePageState extends State<UberRidePage> {
   }
 
   @override
+  void didUpdateWidget(UberRidePage old) {
+    super.didUpdateWidget(old);
+    // خدمة أخرى من الشريط: تبقى النقطتان، وتتغير السيارات والتفاصيل.
+    if (old.service != widget.service) _setService(widget.service);
+  }
+
+  void _setService(String id) {
+    setState(() {
+      _service = id;
+      _vehicle = null;
+      _quotes = const [];
+    });
+    _requote();
+  }
+
+  /// زر الوسط: يكمل الناقص أولاً، ثم يرسل الطلب ويبدأ البحث عن سائق.
+  Future<void> _search() async {
+    if (_busy) return;
+    if (_pickup == null || _dropoff == null) return _pick(_pickup == null);
+    if (_selected == null) {
+      showAppSnack(context, _quoting ? 'لحظة، يُحسب السعر' : 'لا توجد سيارات متاحة لهذه الخدمة حالياً.', error: !_quoting);
+      return;
+    }
+    await _submit();
+  }
+
+  @override
   void dispose() {
+    if (st.rideSearch == _search) st.rideSearch = null;
+    _what.dispose();
+    _car.dispose();
     _sheet.dispose();
     _sheetExtent.dispose();
     super.dispose();
@@ -163,11 +218,14 @@ class _UberRidePageState extends State<UberRidePage> {
       if (pts.length >= 2) {
         _map.fitCamera(CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(pts),
-          padding: EdgeInsets.fromLTRB(50, 210, 50, MediaQuery.of(context).size.height * 0.5),
+          padding: widget.embedded
+              ? EdgeInsets.fromLTRB(40, 150, 40, math.max(40, _height * _sheetExtent.value + 20))
+              : EdgeInsets.fromLTRB(50, 210, 50, _height * 0.5),
           maxZoom: 16,
         ));
       } else if (pts.length == 1) {
-        _map.move(pts.first, 15);
+        // في وسط الظاهر من الخريطة بين بطاقة العناوين ولوح التفاصيل.
+        _map.move(pts.first, 15, offset: widget.embedded ? Offset(0, (130 - _height * _sheetExtent.value) / 2) : Offset.zero);
       }
     } catch (_) {}
   }
@@ -197,12 +255,13 @@ class _UberRidePageState extends State<UberRidePage> {
     setState(() => _quoting = true);
     try {
       final d = await st.api.post('/api/rides/quotes', {
-        'vehicles': kServiceVehicles[_service],
+        'vehicles': _vehicles,
+        if (_isTransport) 'helpers': _helpers,
         if (_pickup != null) 'pickup': _pickup!.toJson(),
         if (_dropoff != null) 'dropoff': _dropoff!.toJson(),
       });
       if (!mounted || seq != _seq) return;
-      final list = (d['quotes'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final list = (d['quotes'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).where((q) => _vehicles.contains(q['vehicle'])).toList();
       setState(() {
         _quotes = list;
         _quoteError = null;
@@ -240,7 +299,7 @@ class _UberRidePageState extends State<UberRidePage> {
     });
     _afterPoints();
     if (!pickup) {
-      if (_sheet.isAttached) {
+      if (_sheet.isAttached && !widget.embedded) {
         unawaited(_sheet.animateTo(0.42, duration: const Duration(milliseconds: 300), curve: Curves.easeOut));
       }
     }
@@ -319,16 +378,21 @@ class _UberRidePageState extends State<UberRidePage> {
       context,
       st,
       () => req = st.createShippingRequest(
-        itemTitle: _isParcel
-            ? 'طرد: ${contents.length > 60 ? contents.substring(0, 60) : contents}'
-            : 'مشوار ${_selected?['label'] ?? ''} إلى ${_dropoff!.label}',
+        itemTitle: switch (_service) {
+          'parcel' => 'طرد: ${contents.length > 60 ? contents.substring(0, 60) : contents}',
+          'transport' => _what.text.trim().isEmpty ? 'نقل أغراض' : _what.text.trim(),
+          'flatbed' => _car.text.trim().isEmpty ? 'نقل سيارة على سطحة' : _car.text.trim(),
+          _ => 'مشوار ${_selected?['label'] ?? ''} إلى ${_dropoff!.label}',
+        },
         vehicle: VehicleType.values.firstWhere((v) => v.name == _vehicle, orElse: () => VehicleType.sedan),
         pickup: _pickup,
         dropoff: _dropoff!,
         pickupLabel: _pickup!.fullLabel,
         schedule: _schedule,
-        note: _note,
-        service: _service,
+        helpers: _isTransport ? _helpers : 0,
+        note: [if (_isFlatbed) _carRuns ? 'المركبة تعمل' : 'المركبة لا تتحرك', if (_note.isNotEmpty) _note].join(' • '),
+        // السطحة في الخادم سيارة من سيارات النقل.
+        service: _isFlatbed ? 'transport' : _service,
         parcel: _isParcel ? _parcel : null,
         push: false,
       ),
@@ -337,7 +401,23 @@ class _UberRidePageState extends State<UberRidePage> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
-    Navigator.pushReplacement(context, stateRoute(st, () => TrackShipmentPage(st, requestId: req.id, title: req.itemTitle)));
+    final track = stateRoute(st, () => TrackShipmentPage(st, requestId: req.id, title: req.itemTitle));
+    if (!widget.embedded) {
+      Navigator.pushReplacement(context, track);
+      return;
+    }
+    // الرئيسية باقية تحت المتابعة، فتعود جاهزة لطلب جديد.
+    setState(() {
+      _dropoff = null;
+      _route = null;
+      _parcel = null;
+      _note = '';
+      _helpers = 0;
+      _what.clear();
+      _car.clear();
+    });
+    _afterPoints();
+    unawaited(Navigator.push(context, track));
   }
 
   Future<void> _pickSchedule() async {
@@ -353,13 +433,21 @@ class _UberRidePageState extends State<UberRidePage> {
   // ───────────────────────── الواجهة ─────────────────────────
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.embedded
+      // تمرير التفاصيل لا يخفي الشريط السفلي، ففيه زر البحث.
+      ? NotificationListener<UserScrollNotification>(onNotification: (_) => true, child: LayoutBuilder(builder: (context, box) => _stage(context, box.maxHeight)))
+      : Scaffold(body: _stage(context, MediaQuery.of(context).size.height));
+
+  Widget _stage(BuildContext context, double height) {
+    _height = height;
+    final low = widget.embedded ? ((widget.bottom + 56) / height).clamp(0.1, 0.4) : 0.14;
+    final open = widget.embedded ? ((widget.bottom + fine('ridePanel')) / height).clamp(low, 0.6) : 0.34;
+    if (widget.embedded && !_sheet.isAttached) _sheetExtent.value = open;
     final p = context.palette;
     final a = _ll(_pickup);
     final b = _ll(_dropoff);
     final route = _route;
-    return Scaffold(
-      body: Stack(
+    return Stack(
         children: [
           FlutterMap(
             mapController: _map,
@@ -398,8 +486,10 @@ class _UberRidePageState extends State<UberRidePage> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  MapButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context), icon: Icons.arrow_back_rounded),
-                  const SizedBox(width: 8),
+                  if (!widget.embedded) ...[
+                    MapButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context), icon: Icons.arrow_back_rounded),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(child: _whereCard(p)),
                 ],
               ),
@@ -409,7 +499,7 @@ class _UberRidePageState extends State<UberRidePage> {
             valueListenable: _sheetExtent,
             builder: (context, extent, child) => PositionedDirectional(
               end: 12,
-              bottom: MediaQuery.of(context).size.height * extent + 10,
+              bottom: height * extent + 10,
               child: child!,
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -426,21 +516,21 @@ class _UberRidePageState extends State<UberRidePage> {
             },
             child: DraggableScrollableSheet(
               controller: _sheet,
-              initialChildSize: 0.34,
-              minChildSize: 0.14,
+              initialChildSize: open,
+              minChildSize: low,
               maxChildSize: 0.85,
               snap: true,
               builder: (context, scroll) => MapPanel(
                 scroll: scroll,
                 children: [
-                  if (st.enableRides && st.enableParcels) ...[_serviceTabs(p), const SizedBox(height: 16)],
-                  if (_dropoff == null) ..._destinationPrompt(p) else ..._options(p),
+                  if (!widget.embedded && st.enableRides && st.enableParcels) ...[_serviceTabs(p), const SizedBox(height: 16)],
+                  if (_dropoff == null && !widget.embedded) ..._destinationPrompt(p) else ..._options(p),
+                  if (widget.embedded) SizedBox(height: widget.bottom),
                 ],
               ),
             ),
           ),
         ],
-      ),
     );
   }
 
@@ -479,9 +569,9 @@ class _UberRidePageState extends State<UberRidePage> {
 
     return Material(
       color: p.card,
-      elevation: 4,
-      shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(16),
+      elevation: 6,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 0, 4),
         child: Row(
@@ -514,11 +604,7 @@ class _UberRidePageState extends State<UberRidePage> {
         child: GestureDetector(
           onTap: () {
             if (on) return;
-            setState(() {
-              _service = id;
-              _vehicle = null;
-            });
-            _requote();
+            _setService(id);
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -569,28 +655,96 @@ class _UberRidePageState extends State<UberRidePage> {
         ],
       ];
 
+  /// خيار سريع: رمزه واسمه وقيمته الحالية.
+  Widget _quick(HarajPalette p, IconData icon, String title, String value, VoidCallback? onTap) => Expanded(
+        child: Material(
+          color: p.border.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(icon, size: 16, color: p.primary),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txTiny)),
+                ]),
+                const SizedBox(height: 2),
+                RawText(value, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: context.txStrong),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  /// ملخص السعر من الخادم للسيارة المختارة.
+  Widget _total(HarajPalette p, Map<String, dynamic> q) {
+    final measured = q['measured'] == true;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: p.primary.withValues(alpha: 0.07),
+        border: Border.all(color: p.primary.withValues(alpha: 0.25)),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(measured ? 'السعر التقديري' : 'السعر يبدأ من', style: context.txStrong),
+            Text(
+              measured ? 'قد يعدّله السائق بين ${sarText(q['minPrice'])} و${sarText(q['maxPrice'])} بموافقتك' : 'حدد الوجهة لحساب السعر الدقيق بالكيلو',
+              style: context.txSub,
+            ),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        Text(formatSar((q['price'] as num? ?? 0).toDouble()), style: context.txTitle.copyWith(color: p.primary)),
+      ]),
+    );
+  }
+
   List<Widget> _options(HarajPalette p) {
     final sel = _selected;
     final route = _route;
     final parcel = _parcel;
     return [
+      if (_dropoff == null && _recent.isNotEmpty) ...[
+        SizedBox(
+          height: 44,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _recent.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => ActionChip(avatar: const Icon(Icons.history_rounded, size: 16), label: RawText(_recent[i].label), onPressed: () => _useRecent(_recent[i])),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
       Row(
         children: [
-          Expanded(child: Text(_isParcel ? 'اختر سيارة التوصيل' : 'اختر رحلتك', style: context.txTitle)),
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), gradient: LinearGradient(colors: [p.primaryDark, p.primary])),
+            child: Icon(serviceIcon(_service), color: Colors.white, size: 24),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(serviceLabel(_service), style: context.txCard),
+              Text(serviceHint(_service), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txSub),
+            ]),
+          ),
           if (_routing || _quoting)
             const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
           else if (route != null)
             TagChip('${route.km.toStringAsFixed(1)} كم • ${route.minutes} د', icon: Icons.route_rounded),
         ],
       ),
-      const SizedBox(height: 12),
-      if (_quoteError != null && !_quoting)
-        InfoNote(Icons.cloud_off_rounded, _quoteError!,
-            color: p.danger, trailing: TextButton(onPressed: _requote, child: const Text('إعادة المحاولة')))
-      else if (_quotes.isEmpty && !_quoting)
-        const InfoNote(Icons.no_crash_outlined, 'لا توجد سيارات متاحة لهذه الخدمة حالياً.'),
-      for (final q in _quotes)
-        VehicleOfferTile(quote: q, selected: q['vehicle'] == _vehicle, onTap: () => setState(() => _vehicle = '${q['vehicle']}')),
+      const SizedBox(height: 14),
       if (_isParcel)
         Card(
           child: ListTile(
@@ -608,28 +762,61 @@ class _UberRidePageState extends State<UberRidePage> {
             onTap: _editParcel,
           ),
         ),
-      const SizedBox(height: 4),
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          ActionChip(avatar: const Icon(Icons.schedule_rounded, size: 16), label: Text(_schedule.label), onPressed: _pickSchedule),
-          ActionChip(
-            avatar: const Icon(Icons.sticky_note_2_outlined, size: 16),
-            label: RawText(_note.isEmpty ? uiText('ملاحظة للكابتن')! : _note, overflow: TextOverflow.ellipsis),
-            onPressed: _editNote,
-          ),
-        ],
+      if (_isTransport) ...[
+        TextField(
+          controller: _what,
+          maxLength: 150,
+          decoration: const InputDecoration(labelText: 'ما الذي سيتم نقله؟', hintText: 'مثال: غرفة نوم وثلاجة', prefixIcon: Icon(Icons.inventory_2_outlined), counterText: ''),
+        ),
+        const SizedBox(height: 8),
+        HelpersCard(
+          fee: (_selected?['breakdown'] as Map?)?['helperFee'] as num?,
+          count: _helpers,
+          onChanged: (v) {
+            setState(() => _helpers = v);
+            _requote();
+          },
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (_isFlatbed) ...[
+        TextField(
+          controller: _car,
+          maxLength: 150,
+          decoration: const InputDecoration(labelText: 'ما المركبة أو المعدة؟', hintText: 'مثال: كامري 2020 بيضاء', prefixIcon: Icon(Icons.directions_car_rounded), counterText: ''),
+        ),
+        const SizedBox(height: 8),
+        ChoiceWrap(label: 'حالة المركبة', options: const {'runs': 'تعمل', 'stuck': 'لا تتحرك'}, value: _carRuns ? 'runs' : 'stuck', onChanged: (v) => setState(() => _carRuns = v == 'runs')),
+        const SizedBox(height: 8),
+      ],
+      if (_quoteError != null && !_quoting)
+        InfoNote(Icons.cloud_off_rounded, _quoteError!,
+            color: p.danger, trailing: TextButton(onPressed: _requote, child: const Text('إعادة المحاولة')))
+      else if (_quotes.isEmpty && !_quoting)
+        const InfoNote(Icons.no_crash_outlined, 'لا توجد سيارات متاحة لهذه الخدمة حالياً.'),
+      if (_quotes.isNotEmpty)
+        VehicleStrip(quotes: _quotes, selected: _vehicle, onSelect: (v) => setState(() => _vehicle = v)),
+      const SizedBox(height: 10),
+      IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _quick(p, Icons.schedule_rounded, 'الموعد', _schedule.label, _pickSchedule),
+          const SizedBox(width: 8),
+          _quick(p, Icons.sticky_note_2_outlined, 'ملاحظة', _note.isEmpty ? uiText('إضافة')! : _note, _editNote),
+          const SizedBox(width: 8),
+          _quick(p, Icons.payments_rounded, 'الدفع', uiText('كاش')!, null),
+        ]),
       ),
+      if (sel != null) ...[const SizedBox(height: 10), _total(p, sel)],
       const SizedBox(height: 12),
-      BusyButton(
-        onPressed: sel == null || _quoting ? null : _submit,
-        busy: _busy,
-        label: sel == null ? 'اختر سيارة' : 'اطلب ${sel['label']} • ${formatSar((sel['price'] as num? ?? 0).toDouble())}',
-      ),
-      const SizedBox(height: 8),
-      Text('السعر تقديري بالكيلو ويُدفع كاش للكابتن • قد يعدّله الكابتن ضمن حد معقول بموافقتك',
-          textAlign: TextAlign.center, style: context.txSub),
+      if (_busy && widget.embedded)
+        const LinearProgressIndicator()
+      // زر الوسط يكفي، إلا إن أخفته الإدارة من الشريط السفلي.
+      else if (!widget.embedded || !st.layoutIds('nav.tabs').contains('add'))
+        BusyButton(
+          onPressed: sel == null || _quoting ? null : (widget.embedded ? _search : _submit),
+          busy: _busy,
+          label: sel == null ? 'اختر سيارة' : 'اطلب ${sel['label']} • ${formatSar((sel['price'] as num? ?? 0).toDouble())}',
+        ),
     ];
   }
 }

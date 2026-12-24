@@ -53,7 +53,7 @@ function ownerLabel(owner) {
 const POPUP_LAYOUTS = ['dialog', 'sheet', 'banner', 'fullscreen', 'toast'];
 const POPUP_ANIMATIONS = ['fade', 'slide', 'zoom', 'bounce'];
 const POPUP_ICONS = ['campaign', 'celebration', 'local_offer', 'info', 'warning', 'new_releases', 'card_giftcard', 'star', 'notifications', 'favorite', 'local_shipping', 'sell', 'gavel', 'work', 'bolt', 'verified', 'emoji_events', 'percent'];
-const POPUP_SOUNDS = ['none', 'default', 'haraj', 'chime', 'bell', 'pop', 'custom'];
+const POPUP_SOUNDS = ['none', 'default', 'haraj', 'chime', 'bell', 'pop', 'ring', 'custom'];
 const AUDIENCES = ['all', 'guests', 'users', 'country', 'user', 'moderators'];
 const FREQUENCIES = ['once', 'every_open', 'daily'];
 const BUTTON_ACTIONS = ['close', 'link', 'screen'];

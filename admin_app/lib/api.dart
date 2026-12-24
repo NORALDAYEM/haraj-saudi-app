@@ -138,7 +138,8 @@ class AdminApi {
   static Future<Map<String, dynamic>> _decode(String text) async {
     if (text.trim().isEmpty) return const {};
     try {
-      final decoded = !kIsWeb && text.length > 60000 ? await compute(jsonDecode, text) : jsonDecode(text);
+      // زمن الاختبارات مصطنع فلا تكتمل فيه القراءة في الخلفية.
+      final decoded = !kIsWeb && testTransport == null && text.length > 60000 ? await compute(jsonDecode, text) : jsonDecode(text);
       return decoded is Map<String, dynamic> ? decoded : const {};
     } on FormatException {
       return const {};

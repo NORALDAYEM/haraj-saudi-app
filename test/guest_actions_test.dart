@@ -79,7 +79,7 @@ void main() {
       expect(find.text('سجّل الدخول أولاً'), findsOneWidget, reason: id);
       expect(find.byType(AddListingPage), findsNothing);
       // قد تكون نافذة الأذونات مفتوحة تحتها.
-      await t.tap(find.descendant(of: find.widgetWithText(AlertDialog, 'سجّل الدخول أولاً'), matching: find.text('لاحقاً')));
+      await t.tap(find.text('لاحقاً').last);
       await t.pump(const Duration(milliseconds: 600));
     }
     await t.pumpWidget(const SizedBox());

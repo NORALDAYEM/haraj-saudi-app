@@ -27,6 +27,11 @@ class RemoteControl {
   /// خانات الإعلان والمربعات التي أضافتها الإدارة.
   final List<ListingField> listingFields;
   final List<CustomTile> tiles;
+  final List<MainSection> mainSections;
+
+  /// خيارات النشر للقسم الفرعي من قسمه الرئيسي.
+  PublishRules publishRules(String category) =>
+      mainSections.where((m) => m.kind == 'market' && m.items.contains(category)).firstOrNull?.publish ?? const PublishRules();
   final List<CountryInfo> countries;
 
   const RemoteControl({
@@ -38,6 +43,7 @@ class RemoteControl {
     this.options = const {},
     this.listingFields = const [],
     this.tiles = const [],
+    this.mainSections = const [],
     this.countries = const [],
   });
 
@@ -50,6 +56,7 @@ class RemoteControl {
     'client.chatPollSec': (3, 30),
     'client.chatListPollSec': (10, 120),
     'client.trackPollSec': (5, 60),
+    'client.driverSendSec': (5, 60),
     'client.auctionPollSec': (5, 60),
     'listings.titleMin': (1, 20),
     'listings.titleMax': (20, 100),
@@ -100,6 +107,7 @@ class RemoteControl {
       looks: mapOf<String, TextLook>(raw['styles'], (_, v) => TextLook.from(v)),
       listingFields: ListingField.listFrom(raw['listingFields']),
       tiles: CustomTile.listFrom(raw['tiles']),
+      mainSections: MainSection.listFrom(raw['mainSections']),
       countries: CountryInfo.listFrom(raw['countries']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {
         if (v is! List) return null;
@@ -136,6 +144,8 @@ class RemoteControl {
   }
 
   /// معرّفات عناصر الترتيب الظاهرة بترتيبها النهائي.
+  /// كل العناصر بترتيبها ومعها المخفي.
+  List<String> allIds(String layoutId) => resolveLayout(layoutId, layouts[layoutId], hidden: true);
   List<String> visibleIds(String layoutId) => resolveLayout(layoutId, layouts[layoutId]);
 
   /// كل خيارات القائمة (المعطّلة أيضاً): ترتيب الإدارة، ثم ما أضافه التطبيق ولم تعرفه بعد.

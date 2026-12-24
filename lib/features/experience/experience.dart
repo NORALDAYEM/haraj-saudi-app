@@ -550,7 +550,7 @@ class PopupCenter {
         case 'custom':
           final url = '${snd['url'] ?? ''}';
           if (url.startsWith('https://')) await _sound.play(UrlSource(url));
-        case 'chime' || 'bell' || 'pop':
+        case 'chime' || 'bell' || 'pop' || 'ring':
           await _sound.play(AssetSource('sounds/$type.wav'));
         case 'haraj':
           await _sound.play(AssetSource('sounds/haraj_notify.wav'));

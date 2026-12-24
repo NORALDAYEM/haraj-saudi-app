@@ -158,12 +158,12 @@ class _JobsPageState extends State<JobsPage> {
     final all = <String, (Tab, Widget)>{
       'offer': (
         const Tab(text: 'وظائف شاغرة'),
-        _JobsFeed(key: _offers, st: st, kind: 'offer'),
+        JobsFeed(key: _offers, st: st, kind: 'offer'),
       ),
       if (withSeekers)
         'seeker': (
           const Tab(text: 'باحثون عن عمل'),
-          _JobsFeed(key: _seekers, st: st, kind: 'seeker'),
+          JobsFeed(key: _seekers, st: st, kind: 'seeker'),
         ),
       if (withCandidates)
         'cv': (
@@ -200,16 +200,16 @@ class _JobsPageState extends State<JobsPage> {
 }
 
 /// قائمة إعلانات نوع واحد (وظائف شاغرة أو باحثون عن عمل) مع البحث والتصفية.
-class _JobsFeed extends StatefulWidget {
+class JobsFeed extends StatefulWidget {
   final HarajState st;
   final String kind;
-  const _JobsFeed({super.key, required this.st, required this.kind});
+  const JobsFeed({super.key, required this.st, required this.kind});
 
   @override
-  State<_JobsFeed> createState() => _JobsFeedState();
+  State<JobsFeed> createState() => _JobsFeedState();
 }
 
-class _JobsFeedState extends State<_JobsFeed> with AutomaticKeepAliveClientMixin {
+class _JobsFeedState extends State<JobsFeed> with AutomaticKeepAliveClientMixin {
   final _q = TextEditingController();
   JobsMeta _meta = JobsMeta.instance;
   List<Map<String, dynamic>> _jobs = const [];

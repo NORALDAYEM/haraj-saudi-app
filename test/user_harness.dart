@@ -96,6 +96,9 @@ void mockPlugins() {
     });
   }
   m.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
+  // الخريطة تحفظ بلاطاتها في مجلد مؤقت.
+  final cache = Directory.systemTemp.createTempSync('haraj_map');
+  m.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => cache.path);
 }
 
 Future<void> loadUiFonts() async {
@@ -131,6 +134,8 @@ Future<List<String>> checkScreen(
   tester.view.physicalSize = Size(c.width, height);
   st.typography = TypographySpec(family: c.font, headingFamily: c.font);
   final shot = GlobalKey();
+  // الظلال الحقيقية في الصور فقط: وضع الاختبار يرسم مكانها إطاراً أسود.
+  debugDisableShadows = (Platform.environment['UI_SHOTS'] ?? '').isEmpty;
   await tester.pumpWidget(RepaintBoundary(
     key: shot,
     child: MaterialApp(
@@ -171,6 +176,7 @@ Future<List<String>> checkScreen(
         ..writeAsBytesSync(png!.buffer.asUint8List());
     });
   }
+  debugDisableShadows = true;
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 6));
   FlutterError.onError = old;

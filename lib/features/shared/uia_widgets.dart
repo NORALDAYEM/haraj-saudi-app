@@ -478,7 +478,10 @@ String sarText(Object? value) => formatSar(num.tryParse('${value ?? ''}')?.toDou
 class SectionTitle extends StatelessWidget {
   final String text;
   final IconData? icon;
-  const SectionTitle(this.text, {super.key, this.icon});
+
+  /// محتوى كتبه مستخدم: لا تستبدله نصوص الإدارة.
+  final bool raw;
+  const SectionTitle(this.text, {super.key, this.icon, this.raw = false});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -486,7 +489,7 @@ class SectionTitle extends StatelessWidget {
         child: Row(
           children: [
             if (icon != null) ...[Icon(icon, size: 20, color: context.palette.primary), const SizedBox(width: 8)],
-            Expanded(child: Text(text, style: context.txCard)),
+            Expanded(child: (raw ? RawText.new : Text.new)(text, style: context.txCard)),
           ],
         ),
       );

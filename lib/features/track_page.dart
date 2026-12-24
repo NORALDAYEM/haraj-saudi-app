@@ -10,6 +10,7 @@ import 'maps/app_map.dart';
 import 'rides/parcel_widgets.dart';
 import 'rides/uber_ride_page.dart' show RoutePath;
 import 'shared/uia_widgets.dart';
+import 'shared/vehicle_plate.dart';
 import 'ui_kit.dart' show AppAvatar;
 
 /// متابعة الرحلة بأسلوب أوبر: خريطة كاملة بالمسار وسيارة الكابتن،
@@ -75,10 +76,15 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       });
       final pickup = _pt(d['pickup']);
       final dropoff = _pt(d['dropoff']);
-      final key = '$pickup$dropoff';
-      if (pickup != null && dropoff != null && key != _routeFor) {
+      // قبل الاستلام نرسم طريق السيارة إلى نقطة الالتقاء، ثم طريق الرحلة إلى الوجهة.
+      final at = _pt(d['driver']);
+      final coming = d['status'] == 'assigned' && at != null && pickup != null;
+      final from = coming ? at : pickup ?? at;
+      final to = coming ? pickup : dropoff;
+      final key = '$coming$pickup$dropoff${pickup == null && at != null}';
+      if (from != null && to != null && key != _routeFor) {
         _routeFor = key;
-        RoutePath.fetch(pickup, dropoff).then((r) {
+        RoutePath.fetch(from, to).then((r) {
           if (!mounted) return;
           setState(() => _route = r);
           _fitAll();
@@ -285,9 +291,16 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                     ),
                   if (pickup != null) Marker(point: pickup, width: 28, height: 28, child: const RouteDot(end: false, onMap: true)),
                   if (dropoff != null) Marker(point: dropoff, width: 28, height: 28, child: const RouteDot(end: true, onMap: true)),
-                  if (car != null)
+                ],
+              ),
+              // تنتقل السيارة بسلاسة بين تحديث وآخر بدل القفز.
+              if (car != null)
+                TweenAnimationBuilder<LatLng>(
+                  tween: _LatLngTween(end: car),
+                  duration: const Duration(milliseconds: 1500),
+                  builder: (context, at, _) => MarkerLayer(markers: [
                     Marker(
-                      point: car,
+                      point: at,
                       width: 50,
                       height: 50,
                       child: Transform.rotate(
@@ -303,8 +316,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ]),
+                ),
               const AppMapAttribution(),
             ],
           ),
@@ -391,6 +404,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
     final pickupPhotos = [for (final x in (d['pickupPhotos'] as List? ?? const [])) x.toString()];
     final deliveryPhotos = [for (final x in (d['deliveryPhotos'] as List? ?? const [])) x.toString()];
     final price = d['price'];
+    // المستلم والبائع يتتبعان المندوب بلا سعر الطلب.
+    final mine = d['viewer'] == null || d['viewer'] == 'owner';
     return [
       if (status == 'pending') ..._searching(p, d, offers),
       if (status == 'assigned' || status == 'onTheWay' || status == 'delivered') ...[
@@ -410,7 +425,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           ride: isRide,
           pickupElsewhere: d['pickupWith'] == 'other',
           deliveryElsewhere: d['deliveryWith'] == 'other',
-          onRemind: () => widget.st.api.post('/api/requests/shipping/${Uri.encodeComponent(widget.requestId)}/remind-code', {}),
+          onRemind: !mine ? null : () => widget.st.api.post('/api/requests/shipping/${Uri.encodeComponent(widget.requestId)}/remind-code', {}),
         ),
       ],
       if (status == 'cancelled') InfoNote(Icons.cancel_rounded, 'أُلغي هذا الطلب', color: p.danger),
@@ -422,16 +437,18 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
         child: Column(
           children: [
             IconLine(isRide ? Icons.local_taxi_rounded : Icons.inventory_2_rounded, widget.title, style: context.txStrong, raw: true),
-            if (_route != null)
+            if (_route != null && status != 'assigned')
               IconLine(Icons.route_rounded, '${_route!.km.toStringAsFixed(1)} كم • نحو ${_route!.minutes} دقيقة', style: context.txSub),
-            const Divider(height: 16),
-            IconLine(
-              Icons.payments_rounded,
-              'الدفع كاش للكابتن',
-              color: p.success,
-              style: context.txStrong,
-              trailing: Text(price == null ? '—' : formatSar((price as num).toDouble()), style: context.txCard),
-            ),
+            if (mine) ...[
+              const Divider(height: 16),
+              IconLine(
+                Icons.payments_rounded,
+                'الدفع كاش للكابتن',
+                color: p.success,
+                style: context.txStrong,
+                trailing: Text(price == null ? '—' : formatSar((price as num).toDouble()), style: context.txCard),
+              ),
+            ],
           ],
         ),
       ),
@@ -626,24 +643,27 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            // اللوحة سوداء على أبيض كاللوحات الحقيقية ليسهل التعرف على السيارة.
+            // بشكل لوحة الدولة ليسهل التعرف على السيارة.
             if (plate.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.black87, width: 1.5),
-                ),
-                child: RawText(plate, style: context.txCard.copyWith(color: Colors.black)),
-              ),
+              VehiclePlate(plate: plate, iso: '${v['country'] ?? widget.st.countryIso}', kind: '${v['kind'] ?? ''}', scale: 0.6),
             if (d['remainingKm'] != null && status != 'delivered') TagChip('على بعد ${d['remainingKm']} كم', icon: Icons.near_me_rounded),
-            if (d['stale'] == true) TagChip('لم يصل تحديث من الكابتن منذ دقيقتين', icon: Icons.wifi_off_rounded, color: p.gold),
+            if (d['driver'] != null && d['stale'] == true)
+              TagChip('انقطع موقع الكابتن منذ ${math.max(1, ((d['locationAgeSec'] as num? ?? 120) / 60).round())} د', icon: Icons.location_off_rounded, color: p.gold)
+            else if (d['driver'] != null)
+              TagChip('الموقع مباشر الآن', icon: Icons.my_location_rounded, color: p.success),
           ],
         ),
       ],
     );
   }
+}
+
+class _LatLngTween extends Tween<LatLng> {
+  _LatLngTween({super.end});
+
+  @override
+  LatLng lerp(double t) =>
+      LatLng(begin!.latitude + (end!.latitude - begin!.latitude) * t, begin!.longitude + (end!.longitude - begin!.longitude) * t);
 }
 
 /// رادار البحث عن كابتن: دوائر تتسع وتتلاشى حول نقطة الالتقاء.

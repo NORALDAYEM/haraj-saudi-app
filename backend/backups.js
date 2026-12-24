@@ -16,7 +16,7 @@ const RIYADH = 3 * HOUR;
 
 const GROUPS = [
   { id: 'accounts', label: 'المستخدمون والمحافظ', hint: 'الحسابات والأرصدة والمشتريات والتوثيق والسائقون',
-    sections: ['users', 'phoneIndex', 'devices', 'ids', 'kyc', 'grants', 'orders', 'capturedOrders', 'purchaseRequests', 'paymentReviews', 'partners', 'driverDues', 'badges', 'cosmetics', 'follows', 'friendships', 'friendRequests', 'blocks'] },
+    sections: ['users', 'phoneIndex', 'devices', 'ids', 'kyc', 'grants', 'orders', 'capturedOrders', 'purchaseRequests', 'cartOrders', 'paymentReviews', 'partners', 'storeStaff', 'orderScreens', 'driverDues', 'badges', 'cosmetics', 'follows', 'friendships', 'friendRequests', 'blocks'] },
   { id: 'market', label: 'الإعلانات والطلبات', hint: 'الإعلانات والمزادات والتعليقات والوظائف والمشاوير والبلاغات',
     sections: ['listings', 'bids', 'comments', 'reports', 'jobs', 'jobApplications', 'cvs', 'jobInvites', 'shippingRequests'] },
   { id: 'chats', label: 'المحادثات والدعم', hint: 'الرسائل والتذاكر والإشعارات', sections: ['chats', 'support', 'supportSeq', 'notifications'] },

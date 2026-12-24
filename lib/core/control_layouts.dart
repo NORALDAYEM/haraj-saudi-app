@@ -25,7 +25,8 @@ class ControlSlot {
 }
 
 const List<ControlItem> controlItems = [
-  ControlItem('home.sections', 'categories', 'الأقسام', locked: false),
+  ControlItem('home.sections', 'mains', 'الأقسام الرئيسية', locked: false),
+  ControlItem('home.sections', 'categories', 'الأقسام الفرعية', locked: false),
   ControlItem('home.sections', 'search', 'البحث والخريطة والتصفية', locked: false),
   ControlItem('home.sections', 'announcement', 'شريط إعلان الإدارة', locked: false),
   ControlItem('home.sections', 'banner', 'البنر الرئيسي', locked: false),
@@ -33,8 +34,7 @@ const List<ControlItem> controlItems = [
   ControlItem('home.sections', 'partners', 'بطاقة «انضم كشريك»', locked: false, visible: false),
   ControlItem('nav.tabs', 'home', 'الرئيسية', locked: true),
   ControlItem('nav.tabs', 'auctions', 'المزاد', locked: false),
-  ControlItem('nav.tabs', 'add', 'أضف إعلان (كل أنواع النشر)', locked: false),
-  ControlItem('nav.tabs', 'deliver', 'توصيل (مشوار، طرد، نقل عفش)', locked: false),
+  ControlItem('nav.tabs', 'add', 'زر الوسط (يتبع القسم الرئيسي)', locked: false),
   ControlItem('nav.tabs', 'chats', 'الرسائل', locked: false),
   ControlItem('nav.tabs', 'profile', 'حسابي', locked: true),
   ControlItem('profile.tiles', 'listings', 'إعلاناتي', locked: false),
@@ -66,6 +66,7 @@ const List<ControlItem> controlItems = [
   ControlItem('details.sections', 'seller', 'البائع', locked: false),
   ControlItem('details.sections', 'location', 'الموقع', locked: false),
   ControlItem('details.sections', 'description', 'الوصف', locked: false),
+  ControlItem('details.sections', 'menu', 'المكونات والمقبلات', locked: false),
   ControlItem('details.sections', 'attributes', 'المواصفات', locked: false),
   ControlItem('details.sections', 'transport', 'عروض النقل', locked: false),
   ControlItem('details.sections', 'post', 'التفاعلات والتعليقات', locked: false),
@@ -95,9 +96,10 @@ const List<ControlItem> controlItems = [
 
 /// الترتيب النهائي للعناصر الظاهرة في [layoutId]:
 /// المجهول يُتجاهل، والناقص يوضع بعد أقرب عنصر يسبقه في الترتيب الافتراضي، والمقفل لا يُخفى.
-List<String> resolveLayout(String layoutId, List<ControlSlot>? saved) {
+/// [hidden]: مع المخفي في مكانه، لما تبقى أماكنه فارغة.
+List<String> resolveLayout(String layoutId, List<ControlSlot>? saved, {bool hidden = false}) {
   final items = [for (final i in controlItems) if (i.layout == layoutId) i];
-  if (saved == null || saved.isEmpty) return [for (final i in items) if (i.visible || i.locked) i.id];
+  if (saved == null || saved.isEmpty) return [for (final i in items) if (hidden || i.visible || i.locked) i.id];
   final byId = {for (final i in items) i.id: i};
   final seen = <String>{};
   final order = <ControlSlot>[
@@ -111,5 +113,5 @@ List<String> resolveLayout(String layoutId, List<ControlSlot>? saved) {
     final at = i == 0 ? 0 : order.indexWhere((s) => s.id == items[i - 1].id) + 1;
     order.insert(at, ControlSlot(item.id, item.visible));
   }
-  return [for (final s in order) if (s.visible || byId[s.id]!.locked) s.id];
+  return [for (final s in order) if (hidden || s.visible || byId[s.id]!.locked) s.id];
 }

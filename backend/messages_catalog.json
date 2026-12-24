@@ -231,6 +231,13 @@
   "file": "lib/core/api_client.dart"
  },
  {
+  "id": "fc7485ff2da5",
+  "text": "شغّل الموقع المباشر أولاً. لا يمكن استلام الطلبات أو توصيلها بدونه.",
+  "kind": "error",
+  "group": "أخطاء الاتصال والتحقق",
+  "file": "lib/core/api_client.dart"
+ },
+ {
   "id": "13397a6a937b",
   "text": "صيغة الفيديو غير مدعومة. استخدم MP4.",
   "kind": "error",
@@ -497,13 +504,6 @@
   "file": "lib/features/listing_actions.dart"
  },
  {
-  "id": "8e2c07a0be35",
-  "text": "تم نشر إعلانك بنجاح",
-  "kind": "success",
-  "group": "الإعلانات والمزادات والرئيسية",
-  "file": "lib/main.dart"
- },
- {
   "id": "065eef49582c",
   "text": "حدد أقل زيادة للمزايدة",
   "kind": "error",
@@ -700,9 +700,9 @@
   "file": "lib/features/chats_page.dart"
  },
  {
-  "id": "cccf672429b3",
-  "text": "أُرسل سعرك للعميل، سنبلغك بقراره",
-  "kind": "success",
+  "id": "431f04e327ea",
+  "text": "اختر نوعاً واحداً على الأقل، أو أوقف الاستقبال",
+  "kind": "error",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/business/business_pages.dart"
  },
@@ -714,18 +714,18 @@
   "file": "lib/features/business/business_pages.dart"
  },
  {
-  "id": "52214f2bb359",
-  "text": "اكتب رقم لوحة السيارة",
-  "kind": "error",
-  "group": "المشاوير والتوصيل وحسابات الأعمال",
-  "file": "lib/features/business/business_pages.dart"
- },
- {
   "id": "352775e41dd8",
   "text": "أُلغي الطلب",
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/requests_pages.dart"
+ },
+ {
+  "id": "2260b4454882",
+  "text": "تعذر الفتح",
+  "kind": "error",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/order_parts.dart"
  },
  {
   "id": "204d6596ee30",
@@ -770,18 +770,18 @@
   "file": "lib/features/business/business_pages.dart"
  },
  {
-  "id": "3ec920f82622",
-  "text": "تم قبول الطلب ✅ تجده في «رحلاتي» • الدفع كاش من العميل",
-  "kind": "success",
-  "group": "المشاوير والتوصيل وحسابات الأعمال",
-  "file": "lib/features/business/business_pages.dart"
- },
- {
   "id": "5d02b24c156e",
   "text": "حرّك الخريطة حتى يكون الدبوس على المكان بالضبط",
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/rides/ride_request_page.dart"
+ },
+ {
+  "id": "e56462a2a187",
+  "text": "حُفظ القسم",
+  "kind": "success",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/store_manager.dart"
  },
  {
   "id": "24cac5219456",
@@ -987,6 +987,13 @@
   "file": "lib/features/jobs_page.dart"
  },
  {
+  "id": "29af077c6b83",
+  "text": "أُرسل طلبك، وسيصلك إشعار عند قبوله",
+  "kind": "success",
+  "group": "عام",
+  "file": "lib/features/cart.dart"
+ },
+ {
   "id": "6c61d87d295d",
   "text": "تعذر الوصول إلى الصور أو الكاميرا. تحقق من أذونات التطبيق.",
   "kind": "error",
@@ -1062,5 +1069,12 @@
   "kind": "error",
   "group": "عام",
   "file": "lib/features/custom_content.dart"
+ },
+ {
+  "id": "bc4fc0cd9e55",
+  "text": "وصلت السلة لأكبر عدد من الأصناف",
+  "kind": "error",
+  "group": "عام",
+  "file": "lib/features/cart.dart"
  }
 ]

@@ -4,6 +4,7 @@ import '../core/app_icons.dart';
 import '../core/fine_look.dart';
 import '../core/ui_text.dart';
 import '../main.dart';
+import 'bar_skins.dart';
 import 'home_banners.dart';
 import 'shared/uia_widgets.dart';
 
@@ -115,6 +116,7 @@ class _CategoryStripState extends State<CategoryStrip> {
     final radius = BorderRadius.circular(fine('catRadius'));
     final line = fine('catLine');
     final gap = fine('catGap');
+    final tone = headTone(context);
 
     Widget chip(CategoryEntry e) {
       final on = e.id == widget.selectedId;
@@ -130,7 +132,7 @@ class _CategoryStripState extends State<CategoryStrip> {
             height: h,
             decoration: BoxDecoration(
               borderRadius: radius,
-              gradient: on ? LinearGradient(colors: pick == null ? [p.primaryDark, p.primary] : [pick, pick]) : null,
+              gradient: on ? LinearGradient(colors: pick != null ? [pick, pick] : tone == headNavy ? [tone, tone] : [p.primaryDark, p.primary]) : null,
               color: on ? null : context.tint('catBg') ?? p.card,
               border: line == 0 ? null : Border.all(color: on ? Colors.transparent : context.tint('catLineInk') ?? p.border, width: line),
             ),
@@ -143,7 +145,7 @@ class _CategoryStripState extends State<CategoryStrip> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (fineOn('catIconShow')) ...[
-                      _EntryIcon(e, fine('catIcon') * scale, on ? ink : context.tint('catInk') ?? p.primary),
+                      _EntryIcon(e, fine('catIcon') * scale, on ? ink : context.tint('catInk') ?? tone),
                       const SizedBox(width: 6),
                     ],
                     Text(e.label, maxLines: 1, style: TextStyle(color: ink, fontSize: fine('catText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700)),
@@ -176,17 +178,17 @@ class _CategoryStripState extends State<CategoryStrip> {
                 ),
               ),
             ),
-            if (fineOn('catAllShow')) ...[
+            if (fineOn('catAllShow') && widget.entries.length > 3) ...[
               SizedBox(width: gap),
               Tooltip(
                 message: 'كل الأقسام',
                 child: Material(
-                  color: p.primary.withValues(alpha: 0.12),
-                  borderRadius: radius,
+                  color: context.tint('catBg') ?? p.card,
+                  shape: RoundedRectangleBorder(borderRadius: radius, side: line == 0 ? BorderSide.none : BorderSide(color: context.tint('catLineInk') ?? p.border, width: line)),
                   child: InkWell(
                     borderRadius: radius,
                     onTap: _showAll,
-                    child: SizedBox(width: h, height: h, child: Icon(Icons.expand_more_rounded, color: p.primary)),
+                    child: SizedBox(width: h, height: h, child: Icon(Icons.expand_more_rounded, color: tone)),
                   ),
                 ),
               ),
@@ -236,3 +238,7 @@ class _AllCategories extends StatelessWidget {
     );
   }
 }
+
+/// ارتفاع البنر حسب مكانه: أقصر وهو ثابت أعلى الصفحة.
+double homeBannerHeight(BuildContext context, HarajState st) =>
+    (fineText('homeBannerSpot') == 'top' ? fine('homeBannerTopHeight') : st.bannerHeight) * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);

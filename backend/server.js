@@ -347,6 +347,9 @@ storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
 const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
+adminApi.business.register(app, {
+  ...adminApi, requireAppKey, phoneFor: adminAccess.phoneFor, geo: adminAccess.geo, normalizePhone, publicListing: marketplace.publicListing, photoUrl: (u) => partners.PRIVATE_MEDIA.test(u),
+});
 const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges, control });
 // روابط السير الذاتية تُفتح في متصفح الجوال بلا ترويسة دخول، فتُوقّع لمدة قصيرة لمن يحق له رؤيتها.
@@ -1790,7 +1793,8 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
     user: {
       ...publicUserRecord(user),
       mustChangePassword: adminApi.mustChangePassword(user),
-      partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '' } : null,
+      business: adminApi.business.workOf(user),
+      partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '', online: partner.online === true, activeTrips: Object.values(store.shippingRequests || {}).filter((r) => r.driverId === user.userId && ['assigned', 'onTheWay'].includes(r.status)).length } : null,
       // صلاحيات الإشراف الفعلية: التطبيق يُظهر فقط الخيارات المسموح بها.
       permissions: adminApi.moderatorPermissions(user),
     },

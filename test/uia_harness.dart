@@ -121,6 +121,8 @@ Future<List<String>> checkScreen(
   tester.view.physicalSize = Size(c.width, height);
   st.typography = TypographySpec(family: c.font, headingFamily: c.font);
   final shot = GlobalKey();
+  // الظلال الحقيقية في الصور فقط: وضع الاختبار يرسم مكانها إطاراً أسود.
+  debugDisableShadows = (Platform.environment['UI_SHOTS'] ?? '').isEmpty;
   await tester.pumpWidget(RepaintBoundary(
     key: shot,
     child: MaterialApp(
@@ -157,6 +159,7 @@ Future<List<String>> checkScreen(
         ..writeAsBytesSync(png!.buffer.asUint8List());
     });
   }
+  debugDisableShadows = true;
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 6));
   FlutterError.onError = old;
@@ -208,7 +211,12 @@ List<String> _inspect(WidgetTester tester) {
     lh ??= r.text.style?.height;
     if (size != null && size! < 10.99) out.add('حجم ${size!.toStringAsFixed(1)} $label');
     if (lh != null && lh! < 1.2 && !fieldLabel && _arabic.hasMatch(text)) out.add('ارتفاع سطر $lh $label');
-    final rect = MatrixUtils.transformRect(r.getTransformTo(null), Offset.zero & r.textSize).deflate(1.5);
+    var rect = MatrixUtils.transformRect(r.getTransformTo(null), Offset.zero & r.textSize).deflate(1.5);
+    // الظاهر فقط: ما يمر تحت شريط ثابت أثناء التمرير يقصّه إطار القائمة ولا يُرى فوقه.
+    for (RenderObject? o = r.parent; o != null; o = o.parent) {
+      if (o is RenderAbstractViewport && o is RenderBox) rect = rect.intersect(MatrixUtils.transformRect(o.getTransformTo(null), o.paintBounds));
+    }
+    if (rect.width <= 0 || rect.height <= 0) continue;
     for (final o in seen) {
       final x = rect.intersect(o.$1);
       if (x.width > 1 && x.height > 1) out.add('تداخل $label مع ${o.$2}');

@@ -121,6 +121,6 @@ void main() {
     expect(l.error, isNotNull);
     l.to = 17;
     expect(l.error, isNull);
-    expect(l.body()['limits'], {'coinsPerDay': 5, 'coinsPerGrant': 0, 'countries': ['SA', 'EG'], 'readOnly': false, 'actionsPerDay': 0, 'hours': {'from': 8, 'to': 17}});
+    expect(l.body()['limits'], {'coinsPerDay': 5, 'coinsPerGrant': 0, 'countries': ['SA', 'EG'], 'support': [], 'readOnly': false, 'actionsPerDay': 0, 'hours': {'from': 8, 'to': 17}});
   });
 }

@@ -307,6 +307,48 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  testWidgets('main sections: a new one takes free sub sections and names the middle button', (t) async {
+    final saved = (_fx['/api/admin/control/content/mainSections'] as Map)['items'] as List;
+    _server(onWrite: (_) => (200, {'items': saved}));
+    await _pump(t, CustomContentPage(session: _session(), id: 'mainSections'));
+    expect(find.text('حراج'), findsWidgets);
+    expect(find.text('إيجار سيارة'), findsWidgets);
+    await t.dragUntilVisible(find.text('إضافة قسم رئيسي'), find.byType(ReorderableListView), const Offset(0, -200));
+    await _settle(t);
+    await _tapText(t, 'إضافة قسم رئيسي');
+    await t.enterText(find.widgetWithText(TextField, 'اسم القسم الرئيسي'), 'طلبات العمل');
+    // ما أخذه قسم رئيسي آخر لا يُختار مرة ثانية.
+    final taken = find.widgetWithText(FilterChip, 'أثاث (في حراج)');
+    expect(t.widget<FilterChip>(taken).onSelected, isNull);
+    await t.ensureVisible(find.text('إضافة للمسودة'));
+    await _tapText(t, 'إضافة للمسودة');
+    expect(find.text('اختر قسماً فرعياً واحداً على الأقل'), findsOneWidget);
+    expect(calls, isEmpty);
+    // قسم فرعي يُنشأ من المكان نفسه، مع خيارات النشر وشكل الزر.
+    await t.ensureVisible(find.text('قسم فرعي جديد'));
+    await _tapText(t, 'قسم فرعي جديد');
+    await t.enterText(find.widgetWithText(TextField, 'اسم القسم الفرعي'), 'مشويات');
+    await _tapText(t, 'إضافة القسم');
+    await t.ensureVisible(find.text('زر الوسط: الاسم والشكل'));
+    await _tapText(t, 'زر الوسط: الاسم والشكل');
+    await t.enterText(find.widgetWithText(TextField, 'اسم زر الوسط'), 'أضف طبق');
+    await t.ensureVisible(find.text('خيارات نشر الإعلان'));
+    await _tapText(t, 'خيارات نشر الإعلان');
+    await t.ensureVisible(find.text('السماح بالمزاد'));
+    await _tapText(t, 'السماح بالمزاد');
+    await t.ensureVisible(find.text('إضافة للمسودة'));
+    await _tapText(t, 'إضافة للمسودة');
+    await t.dragUntilVisible(find.textContaining('مشويات'), find.byType(ReorderableListView), const Offset(0, -200));
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    final sent = (calls.single.body!['items'] as List).last as Map;
+    final fresh = (sent['newItems'] as List).single as Map;
+    expect([sent['id'], sent['label'], sent['button'], fresh['name']], ['', 'طلبات العمل', 'أضف طبق', 'مشويات']);
+    expect(sent['items'], [fresh['id']]);
+    expect(sent['publish'], containsPair('auction', false));
+  });
+
   testWidgets('texts: restoring the original sends null', (t) async {
     _server();
     await _pump(t, AppTextsPage(session: _session()));

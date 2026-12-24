@@ -20,7 +20,7 @@ class LocalNotify {
   static const _channelId = 'haraj_alerts_v1';
 
   /// قنوات النغمات: لكل نغمة قناة (أندرويد يربط الصوت بالقناة).
-  static const tones = {'haraj': 'haraj_notify', 'chime': 'chime', 'bell': 'bell', 'pop': 'pop'};
+  static const tones = {'haraj': 'haraj_notify', 'chime': 'chime', 'bell': 'bell', 'pop': 'pop', 'ring': 'ring'};
   static String _channelFor(String tone) => tone == 'default'
       ? 'haraj_default_v1'
       : tone != 'haraj' && PushCategory.toneReady(tone)

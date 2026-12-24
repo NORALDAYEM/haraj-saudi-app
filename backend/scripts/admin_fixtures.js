@@ -94,7 +94,7 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
     '/api/admin/keys', '/api/admin/integrations', '/api/admin/audit', '/api/admin/promotions', '/api/admin/setup-status',
     '/api/admin/control', '/api/admin/control/history', '/api/admin/control/schedule', '/api/admin/control/export',
     '/api/admin/control/texts', '/api/admin/control/layouts', '/api/admin/control/options', '/api/admin/roles',
-    '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles', '/api/admin/control/content/countries',
+    '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles', '/api/admin/control/content/mainSections', '/api/admin/control/content/countries',
     '/api/admin/sounds', '/api/admin/notifications/options', '/api/admin/countries', '/api/admin/countries/list', '/api/admin/countries/EG/appearance', '/api/admin/accounts/options',
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
     '/api/admin/devices', '/api/public/admin-app', '/api/admin/admin-release',

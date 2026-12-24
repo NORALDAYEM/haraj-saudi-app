@@ -7,7 +7,7 @@
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
-const { readAttributes, attributesView } = require('./control_content');
+const { publishRules, readAttributes, attributesView } = require('./control_content');
 const { reactionSummary } = require('./reactions');
 const { createPrivacy } = require('./privacy');
 const { featurePrice } = require('./feature_price');
@@ -21,7 +21,7 @@ function id(prefix) {
 
 function registerMarketplaceRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, kycSecret, control, events } = deps;
-  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions, hasPerm, moderatorOf, scopeOf, inScope, countries } = adminApi;
+  const { requireUser, optionalUser, requirePerm, audit, notify, ledgerFor, spend, moderatorPermissions, hasPerm, moderatorOf, scopeOf, inScope, countries, business } = adminApi;
 
   store.listings = store.listings && typeof store.listings === 'object' ? store.listings : {};
   store.bids = store.bids && typeof store.bids === 'object' ? store.bids : {};
@@ -85,6 +85,8 @@ function registerMarketplaceRoutes(app, deps) {
       sellerAvatar: (store.users[l.userId] && store.users[l.userId].avatarUrl) || '',
       businessName: l.businessName || '',
       section: l.section || '',
+      menu: l.menu || null,
+      ...business.rules.itemView(l),
       sellerVerified: isVerified(l.userId),
       title: l.title,
       description: l.description,
@@ -147,6 +149,25 @@ function registerMarketplaceRoutes(app, deps) {
 
   // ───────────────────────────── الإعلانات ─────────────────────────────
 
+  /** أصحاب الإعلانات بالاسم الظاهر على بطاقاتهم، الأكثر إعلانات أولاً. */
+  function storesOf(list) {
+    const found = new Map();
+    for (const l of list) {
+      const s = found.get(l.userId);
+      if (s) {
+        s.count += 1;
+        s.used.add(l.section);
+        continue;
+      }
+      const u = store.users[l.userId] || {};
+      const p = own(store.partners || {}, l.userId);
+      const open = p && p.status === 'approved' && p.type !== 'driver';
+      found.set(l.userId, { id: l.userId, name: (open && p.businessName) || l.businessName || u.name || l.sellerName || '', avatarUrl: (open && p.logoUrl) || u.avatarUrl || '', count: 1, used: new Set([l.section]), all: open ? business.sectionsOf(p) : [] });
+    }
+    // أقسام كل متجر التي فيها أصناف ظاهرة فقط.
+    return [...found.values()].sort((a, b) => b.count - a.count).slice(0, 60).map(({ used, all, ...s }) => ({ ...s, sections: all.filter((x) => used.has(x.name)) }));
+  }
+
   app.get('/api/listings', requireAppKey, (req, res) => {
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
@@ -155,6 +176,8 @@ function registerMarketplaceRoutes(app, deps) {
     if (wanted.error) return res.status(400).json({ error: wanted.error, code: 'INVALID_INPUT' });
     const mine = req.query.mine === '1';
     const seller = str(req.query.seller, 64);
+    // قسم داخل المتجر المختار.
+    const section = seller ? str(req.query.section, 30) : '';
     const type = str(req.query.type, 16);
     const followedOnly = req.query.following === '1';
     const followed = followedOnly && viewerId && store.follows && Array.isArray(store.follows[viewerId])
@@ -175,6 +198,12 @@ function registerMarketplaceRoutes(app, deps) {
     const auctionsOff = cfg.enableAuctions === false || (!isMod && countries.off(viewerCountry, 'auctions'));
     const rentalsOff = cfg.enableRentals === false || (!isMod && countries.off(viewerCountry, 'rentals'));
     const hidden = hiddenFor(store, viewerId);
+    // أقسام القسم الرئيسي، أو كل ما ليس في غيره.
+    const idSet = (v) => (typeof v === 'string' && v ? new Set(v.split(',').slice(0, 40)) : null);
+    const among = idSet(req.query.categories);
+    const except = idSet(req.query.notCategories);
+    // أصحاب الإعلانات المطابقة (مطاعم أو متاجر) مع النتائج، قبل حصرها بواحد منهم.
+    const withStores = req.query.stores === '1';
 
     let list = Object.values(store.listings).filter((l) => {
       if (mine) return viewerId && l.userId === viewerId && l.status !== 'deleted';
@@ -183,9 +212,11 @@ function registerMarketplaceRoutes(app, deps) {
       if (visible && !visible.has(listingCountry(l))) return false;
       if (!isLive(l)) return false;
       if (store.users[l.userId] && store.users[l.userId].banned) return false;
-      if (seller && l.userId !== seller) return false;
+      if (seller && !withStores && (l.userId !== seller || (section && l.section !== section))) return false;
       if (followedOnly && !followed.includes(l.userId)) return false;
       if (category && category !== 'all' && l.categoryId !== category) return false;
+      if (among && !among.has(l.categoryId)) return false;
+      if (except && except.has(l.categoryId)) return false;
       if (type === 'auction' && !l.isAuction) return false;
       if (l.isAuction && auctionsOff) return false;
       if (l.isRental && rentalsOff) return false;
@@ -195,19 +226,25 @@ function registerMarketplaceRoutes(app, deps) {
     list = listingSearch.search(list, wanted.value, {
       featured,
       isVerified,
+      priceOf: business.rules.priceOf,
       sellerName: (l) => l.businessName || (store.users[l.userId] || {}).name || l.sellerName || '',
       categoryName: (cid) => categories.get(cid) || '',
     });
+    let stores;
+    if (withStores) {
+      stores = storesOf(list);
+      if (seller) list = list.filter((l) => l.userId === seller && (!section || l.section === section));
+    }
     const total = list.length;
     list = list.slice(offset, offset + limit).map((l) => publicListing(l, viewerId));
-    res.json({ ok: true, total, listings: list });
+    res.json({ ok: true, total, listings: list, stores });
   });
 
   app.get('/api/listings/:id', requireAppKey, (req, res) => {
     const l = own(store.listings, str(req.params.id, 64));
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
-    if (!l || l.status === 'deleted' || (['hidden', 'paused'].includes(l.status) && l.userId !== viewerId) || isBlocked(store, viewerId, l.userId)) {
+    if (!l || l.status === 'deleted' || (['hidden', 'paused'].includes(l.status) && l.userId !== viewerId && !(l.status === 'paused' && viewerId && business.can(l.userId, viewerId, 'items'))) || isBlocked(store, viewerId, l.userId)) {
       return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     }
     if (viewerId !== l.userId) l.views = (l.views || 0) + 1;
@@ -285,19 +322,38 @@ function registerMarketplaceRoutes(app, deps) {
 
   app.post('/api/listings', requireAppKey, requireUser, (req, res) => {
     const body = req.body || {};
-    const user = req.user;
+    // storeId: صنف لمتجر حساب أعمال، من صاحبه أو من موظف يملك الأصناف والأسعار.
+    const shop = body.storeId === undefined ? null : business.open(str(body.storeId, 64));
+    const staff = Boolean(shop) && shop.userId !== req.user.userId;
+    if (body.storeId !== undefined && !(shop && ['items', 'prices'].every((x) => business.can(shop.userId, req.user.userId, x)))) {
+      return res.status(403).json({ error: 'لا تملك صلاحية إضافة صنف وسعره في هذا المتجر.', code: 'FORBIDDEN' });
+    }
+    if (staff && (body.isAuction === true || body.featured === true)) return res.status(403).json({ error: 'المزاد والتمييز لصاحب المتجر فقط.', code: 'FORBIDDEN' });
+    const user = shop ? store.users[shop.userId] : req.user;
+    const menu = business.readMenu(shop ? body.menu : undefined);
+    if (menu.error) return res.status(400).json({ error: menu.error, code: 'INVALID_INPUT' });
+    if (shop && body.section && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
     const cfg = store.appConfig || {};
     const base = validateListing(body);
     if (base.error) return res.status(400).json({ error: base.error, code: 'INVALID_INPUT' });
+    const extra = shop ? business.rules.readItem(body, base.value.priceSar, true) : { value: {} };
+    if (extra.error) return res.status(400).json({ error: extra.error, code: extra.code || 'INVALID_INPUT' });
     const categoryId = str(body.categoryId, 32);
     if (!categoryExists(categoryId)) {
       return res.status(400).json({ error: 'Unknown category.', code: 'INVALID_INPUT' });
     }
+    // خيارات النشر الخاصة بالقسم الرئيسي تحل محل العامة.
+    const own = publishRules(control.content('mainSections'), categoryId) || {};
+    if (own.condition === false) base.value.condition = '';
+    if (own.auction === false && body.isAuction === true) return res.status(403).json({ error: 'المزاد غير متاح في هذا القسم.', code: 'FEATURE_DISABLED' });
     const attributes = readAttributes(control.content('listingFields'), categoryId, body.attributes);
     if (attributes.error) return res.status(400).json({ error: attributes.error, code: 'INVALID_FIELD' });
-    const location = geo(body.location);
+    // موقع المتجر المحفوظ يغني عن تحديده مع كل صنف.
+    const saved = geo(body.location) ? null : shop && shop.location;
+    const place = saved ? shop.place : null;
+    const location = saved || geo(body.location);
     if (!location) return res.status(400).json({ error: 'Location is required.', code: 'LOCATION_REQUIRED' });
-    const media = validateMedia(body, cfg);
+    const media = validateMedia(body, shop ? { ...cfg, minPhotos: control.get('store.minPhotos'), videoMode: cfg.videoMode === 'off' ? 'off' : 'optional' } : { ...cfg, ...(Number.isInteger(own.minPhotos) ? { minPhotos: Math.min(own.minPhotos, Number.isInteger(cfg.maxPhotos) ? cfg.maxPhotos : 10) } : {}), ...(own.video ? { videoMode: own.video } : {}) });
     if (media.error) return res.status(400).json({ error: media.error, code: media.code, ...media.extra });
     const isAuction = body.isAuction === true;
     const isRental = body.isRental === true && !isAuction;
@@ -312,7 +368,7 @@ function registerMarketplaceRoutes(app, deps) {
       return res.status(403).json({ error: 'Rentals are disabled.', code: 'FEATURE_DISABLED' });
     }
     const active = Object.values(store.listings).filter((l) => l.userId === user.userId && isLive(l)).length;
-    if (active >= control.get('listings.maxActive')) {
+    if (active >= (shop ? Math.max(control.get('store.maxItems'), control.get('listings.maxActive')) : control.get('listings.maxActive'))) {
       return res.status(429).json({ error: 'Too many active listings.', code: 'LISTING_LIMIT' });
     }
     let auction = null;
@@ -357,6 +413,7 @@ function registerMarketplaceRoutes(app, deps) {
     const cost = (paid ? baseCost : 0) + boost.cost;
     const listingId = id('L');
     const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId, 'listings');
+    if (!charge && staff) return res.status(402).json({ error: 'رصيد المتجر لا يكفي لإضافة الصنف. أبلغ صاحب المتجر.', code: 'STORE_COINS' });
     if (!charge) return insufficient(res, cost, user.userId);
 
     const t = now();
@@ -372,39 +429,43 @@ function registerMarketplaceRoutes(app, deps) {
       categoryId,
       attributes: attributes.value,
       section: isBusiness ? str(body.section, 30) : '',
+      ...(menu.value ? { menu: menu.value } : {}),
+      ...Object.fromEntries(Object.entries(extra.value).filter(([, v]) => v !== null)),
+      ...(staff ? { addedBy: req.user.userId } : {}),
       businessName: isBusiness ? partner.businessName : '',
       isAuction,
       isRental,
       rentalPeriod: isRental && control.activeOption('listing.rentalPeriods', body.rentalPeriod) ? body.rentalPeriod : '',
       location,
-      region: str(body.region || location.region, 60),
-      gov: str(body.gov || location.city, 60),
-      district: str(body.district || location.district, 60),
+      region: str(body.region || (place && place.region) || location.region, 60),
+      gov: str(body.gov || (place && place.gov) || location.city, 60),
+      district: str(body.district || (place && place.district) || location.district, 60),
       status: 'active',
       createdAt: iso(t),
       bumpedAt: iso(t),
-      expiresAt: iso(t + (Number(r.adDurationDays) || 30) * 86400000),
+      expiresAt: iso(t + (shop && !isAuction ? control.get('store.itemDays') : Number(r.adDurationDays) || 30) * 86400000),
       featuredUntil: wantsFeatured ? iso(t + boost.days * 86400000) : null,
       views: 0,
       auction,
     };
     store.listings[listingId] = listing;
+    if (shop && !staff && !shop.location) Object.assign(shop, { location, place: { region: listing.region, gov: listing.gov, district: listing.district } });
     saveStore(store);
     res.status(201).json({
       ok: true,
       listing: publicListing(listing, user.userId),
-      charged: charge.coins,
-      balance: ledgerFor(user.userId).balance,
+      ...(staff ? {} : { charged: charge.coins, balance: ledgerFor(user.userId).balance }),
     });
   });
 
-  function ownListing(req, res) {
+  /** إعلان صاحب الطلب. ومع [perms] يُسمح لموظف متجره الذي يملك واحدة منها. */
+  function ownListing(req, res, ...perms) {
     const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted') {
       res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
       return null;
     }
-    if (l.userId !== req.user.userId) {
+    if (l.userId !== req.user.userId && !perms.some((x) => business.can(l.userId, req.user.userId, x))) {
       res.status(403).json({ error: 'Not your listing.', code: 'FORBIDDEN' });
       return null;
     }
@@ -412,11 +473,23 @@ function registerMarketplaceRoutes(app, deps) {
   }
 
   app.patch('/api/listings/:id', requireAppKey, requireUser, (req, res) => {
-    const l = ownListing(req, res);
+    const l = ownListing(req, res, 'items', 'prices');
     if (!l) return;
     const body = req.body || {};
+    // الأقسام والمكونات والإضافات وتغيير الصور لحسابات الأعمال.
+    const shop = business.open(l.userId);
+    const menu = business.readMenu(body.menu);
+    if (menu.error) return res.status(400).json({ error: menu.error, code: 'INVALID_INPUT' });
+    if (!shop && ['menu', 'section', 'images', 'stock', 'sale'].some((k) => body[k] !== undefined)) return res.status(403).json({ error: 'هذا التعديل لحسابات الأعمال فقط.', code: 'FORBIDDEN' });
+    const refused = l.userId !== req.user.userId && business.staffEditError(l, req.user.userId, body, menu.value);
+    if (refused) return res.status(403).json(refused);
+    if (body.section !== undefined && body.section !== '' && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
+    const photos = body.images === undefined ? null : validateMedia({ images: body.images }, { ...(store.appConfig || {}), minPhotos: control.get('store.minPhotos'), videoMode: 'off' });
+    if (photos && photos.error) return res.status(400).json({ error: photos.error, code: photos.code, ...photos.extra });
     const v = validateListing(body, { partial: true, current: l });
     if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
+    const extra = shop ? business.rules.readItem(body, v.value.priceSar === undefined ? l.priceSar : v.value.priceSar) : { value: {} };
+    if (extra.error) return res.status(400).json({ error: extra.error, code: extra.code || 'INVALID_INPUT' });
     const attributes = readAttributes(control.content('listingFields'), l.categoryId, body.attributes, l.attributes || {});
     if (attributes.error) return res.status(400).json({ error: attributes.error, code: 'INVALID_FIELD' });
     if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
@@ -437,10 +510,17 @@ function registerMarketplaceRoutes(app, deps) {
       l.images = [cover, ...imgs.filter((u) => u !== cover)];
       l.imageUrl = cover;
     }
+    if (photos) {
+      l.images = photos.images;
+      l.imageUrl = photos.images[0] || '';
+    }
+    if (body.menu !== undefined) l.menu = menu.value;
+    if (body.section !== undefined) l.section = body.section;
     if (v.value.imageUrl !== undefined && body.coverUrl === undefined && Array.isArray(l.images) && l.images.length) {
       delete v.value.imageUrl;
     }
     Object.assign(l, v.value);
+    business.rules.applyItem(l, extra.value);
     if (body.attributes !== undefined) l.attributes = attributes.value;
     if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
     if (body.status !== undefined) {
@@ -464,6 +544,9 @@ function registerMarketplaceRoutes(app, deps) {
     if (!l) return;
     if ((store.appConfig || {}).enableAuctions === false) {
       return res.status(403).json({ error: 'المزادات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    }
+    if ((publishRules(control.content('mainSections'), l.categoryId) || {}).auction === false) {
+      return res.status(403).json({ error: 'المزاد غير متاح في هذا القسم.', code: 'FEATURE_DISABLED' });
     }
     if (!isLive(l)) return res.status(409).json({ error: 'الإعلان غير نشط.', code: 'CONFLICT' });
     if (auctionOpen(l)) return res.status(409).json({ error: 'الإعلان في مزاد بالفعل.', code: 'CONFLICT' });
@@ -519,7 +602,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   app.delete('/api/listings/:id', requireAppKey, requireUser, (req, res) => {
-    const l = ownListing(req, res);
+    const l = ownListing(req, res, 'remove');
     if (!l) return;
     if (auctionOpen(l) && l.auction.bidCount > 0) {
       return res.status(409).json({ error: 'Auction has bids.', code: 'CONFLICT' });
@@ -1246,7 +1329,7 @@ function registerMarketplaceRoutes(app, deps) {
     .sort((a, b) => Number(featured(b)) - Number(featured(a)) || Date.parse(b.bumpedAt) - Date.parse(a.bumpedAt))
     .slice(0, limit)
     .map((l) => publicListing(l, null));
-  return { isVerified, auctionAlerts, guestListings };
+  return { isVerified, auctionAlerts, guestListings, publicListing };
 }
 
 module.exports = { registerMarketplaceRoutes };
