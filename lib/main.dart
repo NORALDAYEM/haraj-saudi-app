@@ -19,6 +19,7 @@ import 'core/custom_content.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
 import 'features/business/driver_tracking.dart';
+import 'features/product_grid.dart';
 import 'package:geolocator/geolocator.dart' show Position;
 import 'core/local_notify.dart';
 import 'core/startup_permissions.dart';
@@ -62,6 +63,7 @@ import 'features/live_preview.dart' show installLivePreview;
 import 'features/comments_page.dart';
 import 'features/rides/ride_request_page.dart';
 import 'features/auctions_page.dart';
+import 'features/cart.dart';
 import 'features/chats_page.dart';
 import 'features/custom_content.dart';
 import 'features/kyc_page.dart' show KycPage;
@@ -305,6 +307,10 @@ class ListingItem {
   /// معرّف البائع على السيرفر (فارغ في الوضع التجريبي).
   final String sellerId;
   final String sellerAvatar;
+
+  /// اسم النشاط لحساب الأعمال، أو فارغ.
+  final String business;
+  String get storeName => business.isEmpty ? seller : business;
   final int views;
 
   /// active | sold | hidden | expired
@@ -347,6 +353,7 @@ class ListingItem {
     DateTime? bumpedAt,
     this.sellerId = '',
     this.sellerAvatar = '',
+    this.business = '',
     this.views = 0,
     this.status = 'active',
     this.auction,
@@ -396,6 +403,7 @@ class ListingItem {
         'bumpedAt': bumpedAt.toIso8601String(),
         if (sellerId.isNotEmpty) 'sellerId': sellerId,
         if (sellerAvatar.isNotEmpty) 'sellerAvatar': sellerAvatar,
+        if (business.isNotEmpty) 'businessName': business,
         if (gallery.isNotEmpty) 'images': gallery,
         if (videoUrl.isNotEmpty) 'videoUrl': videoUrl,
         'views': views,
@@ -433,6 +441,7 @@ class ListingItem {
       bumpedAt: DateTime.tryParse(str('bumpedAt'))?.toLocal(),
       sellerId: str('sellerId'),
       sellerAvatar: str('sellerAvatar'),
+      business: str('businessName'),
       gallery: raw['images'] is List
           ? (raw['images'] as List).map((e) => e.toString()).where((e) => e.startsWith('https://')).toList()
           : const [],
@@ -1344,6 +1353,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
         'car_showroom' || 'furniture_showroom' => 'معرضي',
         'real_estate' => 'مكتبي',
         'hotel' => 'فندقي',
+        'restaurant' => 'مطعمي',
         'apartment_owner' => 'شققي',
         _ => 'حسابي التجاري',
       };
@@ -1755,6 +1765,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
     if (main?.id == id) return;
     _mainId = id;
     catId = 'all';
+    pickedStore = null;
+    clearStores();
     scheduleSearch();
     notifyListeners();
   }
@@ -1953,6 +1965,11 @@ class HarajState extends ChangeNotifier with ListingFinder {
     'camera': Icons.photo_camera_rounded,
     'gift': Icons.card_giftcard_rounded,
     'food': Icons.restaurant_rounded,
+    'shawarma': Icons.kebab_dining_rounded,
+    'pizza': Icons.local_pizza_rounded,
+    'pastry': Icons.bakery_dining_rounded,
+    'dessert': Icons.cake_rounded,
+    'juice': Icons.local_drink_rounded,
     'store': Icons.store_rounded,
     'business': Icons.business_center_rounded,
     'jobs': Icons.work_rounded,
@@ -3368,7 +3385,12 @@ class HarajState extends ChangeNotifier with ListingFinder {
     return list is List ? list.map(UserMini.fromJson).whereType<UserMini>().toList() : const [];
   }
 
+  /// سلة الوجبات.
+  late final Cart cart = Cart(this);
+
   // ─────────────────── الحفظ المحلي ───────────────────
+  Future<void> saveLocal(String key, String? value) async => _store?.writeAll({key: value});
+
   LocalStore? _store;
   Timer? _persistTimer;
 
@@ -3419,6 +3441,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       installId = List.generate(32, (_) => '0123456789abcdef'[r.nextInt(16)]).join();
     }
     verifiedUserId = store.getString(_Keys.verifiedUserId);
+    cart.restore(store.getString('cart'));
     sessionToken = store.getString(_Keys.sessionToken);
     if (!phoneVerified) {
       verifiedUserId = null;
@@ -3817,6 +3840,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
   @override
   Map<String, String> get listingFilters => {
         if (catId == 'auctions') 'type': 'auction' else if (catId != 'all') 'category': catId,
+        if (pickedStore != null) 'seller': pickedStore!.id,
         if (query.trim().isNotEmpty) 'q': query.trim(),
         if (conditionFilter != 'الكل') 'condition': conditionFilter,
         if (verifiedOnly) 'verified': '1',
@@ -3834,6 +3858,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     final scope = _mainScope;
     final list = listings.where((l) {
       if (scope != null && scope.ids.contains(l.categoryId) == scope.except) return false;
+      if (pickedStore != null && l.sellerId != pickedStore!.id) return false;
       if (!enableAuctions && l.isAuction) return false;
       if (!enableRentals && l.isRental) return false;
       if (catId != 'all') {
@@ -3904,6 +3929,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   void logout() {
     resetFinder();
+    // الزائر الذي يسجّل دخوله ليرسل طلبه تبقى سلته.
+    cart.forget(keepLines: isGuest);
     outbox.clear();
     if (canSyncWithServer) unawaited(PushService.instance.detach(api));
     unawaited(driver.stop());
@@ -3951,11 +3978,33 @@ class HarajState extends ChangeNotifier with ListingFinder {
   void setCategory(String id) {
     // قسم فُتح من مربع أو بنر: ينتقل إلى قسمه الرئيسي.
     final home = mains.where((m) => m.kind == 'market' && m.items.contains(id)).firstOrNull;
-    if (home != null) _mainId = home.id;
+    if (home != null) {
+      if (home.id != main?.id) {
+        pickedStore = null;
+        clearStores();
+      }
+      _mainId = home.id;
+    }
     catId = id;
     scheduleSearch();
     notifyListeners();
   }
+
+  /// المطعم أو المتجر المختار في القسم المفتوح، ويبقى عند تغيير الفرعي.
+  ListingStore? pickedStore;
+  void setStore(ListingStore? s) {
+    if (pickedStore?.id == s?.id) return;
+    pickedStore = s;
+    scheduleSearch();
+    notifyListeners();
+  }
+
+  @override
+  bool get wantsStores => main?.kind == 'market' && main?.stores == true;
+
+  /// إعلانات القسم المفتوح المحمّلة، دون حصرها بمطعم.
+  @override
+  Iterable<ListingItem> get loadedInSection => listings.where((l) => main?.items.contains(l.categoryId) == true && (catId == 'all' || l.categoryId == catId));
 
   void setQuery(String v) {
     if (query == v) return;
@@ -3978,6 +4027,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   void clearFilters() {
     catId = 'all';
+    pickedStore = null;
     query = '';
     conditionFilter = 'الكل';
     verifiedOnly = false;
@@ -4697,7 +4747,10 @@ class _MainShellState extends State<MainShell> {
                 child: PageLook(id: tab, child: page()),
               ),
             ),
-      bottomNavigationBar: AnimatedSize(
+      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+        // السلة فوق الشريط، وتبقى إن اختفى عند النزول.
+        if (tab == 'home' && (main == null || main.cart)) CartBar(st: widget.st, aboveNav: _navVisible || !widget.st.typography.navHideOnScroll),
+        AnimatedSize(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
         child: !_navVisible && widget.st.typography.navHideOnScroll
@@ -4713,6 +4766,7 @@ class _MainShellState extends State<MainShell> {
       ),
       ),
       ),
+      ]),
     ));
   }
 }
@@ -5131,11 +5185,11 @@ class HomePage extends StatelessWidget {
                     url: st.homeBannerImageUrl.isNotEmpty
                         ? st.homeBannerImageUrl
                         : AppImages.homeBanner,
-                    height: st.bannerHeight,
+                    height: homeBannerHeight(context, st),
                     width: double.infinity,
                   ),
                   Container(
-                    height: st.bannerHeight,
+                    height: homeBannerHeight(context, st),
                     width: double.infinity,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -5150,8 +5204,8 @@ class HomePage extends StatelessWidget {
                   ),
                   Positioned(
                     right: 18,
-                    top: 22,
-                    bottom: 22,
+                    top: 8,
+                    bottom: 8,
                     left: 90,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -5175,7 +5229,7 @@ class HomePage extends StatelessWidget {
                         ],
                         Text(
                           st.homeBannerTitle,
-                          maxLines: 3,
+                          maxLines: homeBannerHeight(context, st) < 140 ? 2 : 3,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
@@ -5241,10 +5295,12 @@ class HomePage extends StatelessWidget {
     };
     // الثابت: الأقسام والبحث (والبنر إن اختارته الإدارة أعلى الصفحة). والبقية تتحرك مع الإعلانات.
     final bannerOnTop = fineText('homeBannerSpot') == 'top';
-    final order = st.control.visibleIds('home.sections');
+    final order = [...st.control.visibleIds('home.sections')];
+    // البنر العلوي مباشرة تحت الشريط، ويختفي دائماً عند النزول حتى لا يأخذ من مساحة الإعلانات.
+    if (bannerOnTop && order.remove('banner')) order.insert(0, 'banner');
     bool stays(String id) => id == 'mains' || id == 'categories' || id == 'search' || (id == 'banner' && bannerOnTop);
     final fold = fineText('homeFold');
-    bool folds(String id) => id != 'search' ? fold != 'none' : fold == 'all';
+    bool folds(String id) => id == 'banner' || (id != 'search' ? fold != 'none' : fold == 'all');
     List<Widget> build(bool Function(String id) want) => [
           for (final id in order)
             // المفتاح يبقي خانة البحث وما كُتب فيها عند طي ما فوقها.
@@ -5252,7 +5308,9 @@ class HomePage extends StatelessWidget {
         ];
     final bannerSliver = bannerOnTop || !order.contains('banner') ? null : sections['banner']!();
     // في معاينة البنر من الاستوديو يظهر أول القائمة.
-    final bannerAfter = min(items.length, st.previewFocus == 'banner' ? 0 : fine('homeBannerAfter').round());
+    // في الشبكة لا يقطع البنر صفاً في وسطه.
+    final columns = main != null && main.grid ? main.columns : 1;
+    final bannerAfter = min(items.length, st.previewFocus == 'banner' ? 0 : (fine('homeBannerAfter') / columns).ceil() * columns);
     final side = fine('homeListSide');
     // تصل الإعلانات إلى حافة الشريط السفلي حول زر الإضافة، ولا تمر خلف أسماء التبويبات.
     final covered = MediaQuery.paddingOf(context).bottom;
@@ -5260,7 +5318,12 @@ class HomePage extends StatelessWidget {
     final under = covered - bar;
     Widget cards(int from, int to, {bool last = false}) => SliverPadding(
           padding: EdgeInsets.fromLTRB(side, from == 0 ? 4 : st.listingCardSpacing, side, last ? 8 + under : 0),
-          sliver: SliverList.separated(
+          sliver: columns > 1
+              ? SliverMainAxisGroup(slivers: [
+                  ProductGrid(st: st, items: items.sublist(from, to), columns: columns, side: side),
+                  if (last) SliverToBoxAdapter(child: LoadMoreFooter(st: st)),
+                ])
+              : SliverList.separated(
             itemCount: to - from + (last ? 1 : 0),
             separatorBuilder: (_, __) => SizedBox(height: st.listingCardSpacing),
             // التذييل داخل القائمة ليُبنى عند الوصول إليه فقط.
@@ -5277,6 +5340,7 @@ class HomePage extends StatelessWidget {
     final listSlivers = <Widget>[
         ...build((id) => !stays(id) && id != 'banner'),
         if (items.isEmpty && bannerSliver != null) bannerSliver,
+        if (main != null && st.wantsStores) SliverToBoxAdapter(child: StoreStrip(st: st, section: main, side: side)),
         if (fineOn('homeListShow') || st.hasSearch) SliverToBoxAdapter(
           child: EditableRegion(
             st: st,
@@ -6295,6 +6359,15 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                               ),
                               icon: const Icon(Icons.gavel_rounded),
                               label: const Text('دخول المزاد'),
+                            )
+                          : widget.st.cart.allows(item)
+                          ? ListenableBuilder(
+                              listenable: widget.st.cart,
+                              builder: (context, _) => FilledButton.icon(
+                                onPressed: () => widget.st.cart.qtyOf(item.id) == 0 ? addToCart(context, widget.st, item) : openCart(context, widget.st),
+                                icon: const Icon(Icons.shopping_bag_outlined),
+                                label: Text(widget.st.cart.qtyOf(item.id) == 0 ? 'أضف إلى السلة' : 'عرض السلة'),
+                              ),
                             )
                           : FilledButton.icon(
                               onPressed: () => showPurchaseRequestSheet(

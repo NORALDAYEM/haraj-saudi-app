@@ -6,6 +6,7 @@ import 'package:haraj_saudi_app/features/home_layout.dart';
 import 'package:haraj_saudi_app/features/jobs_page.dart';
 import 'package:haraj_saudi_app/features/main_sections.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
+import 'package:haraj_saudi_app/features/product_grid.dart';
 import 'package:haraj_saudi_app/features/publish_sheet.dart';
 import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
 import 'package:haraj_saudi_app/features/rides/uber_ride_page.dart';
@@ -254,6 +255,87 @@ void main() {
     await settle(t);
     expect(t.getRect(last).left, greaterThan(0));
     expect(ball('نشر قطعة'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('مطاعم: ثلاث بطاقات مربعة في الصف باسم المطعم، واختيار مطعم يحصرها به', (t) async {
+    ListingItem dish(String id, String title, String seller, String business) => ListingItem.fromJson({
+          'id': id, 'title': title, 'categoryId': 'pizza1', 'priceSar': 25, 'sellerId': seller, 'seller': 'بائع $seller', 'businessName': business, 'city': 'الرياض', 'createdAt': DateTime.now().toIso8601String(),
+        })!;
+    final st = await open(t, set: (st) => st
+      ..categories.add(CategoryItem('pizza1', 'بيتزا', Icons.local_pizza_rounded))
+      ..listings.insertAll(0, [dish('d1', 'بيتزا خضار', 's1', 'مطعم البيت'), dish('d2', 'بيتزا جبن', 's1', 'مطعم البيت'), dish('d3', 'بيتزا دجاج', 's2', ''), dish('d4', 'بيتزا لحم', 's2', '')])
+      ..control = mains([
+        {...section('m8', 'مطاعم', 'market', ['pizza1'], 'نشر وجبة', 'food'), 'layout': 'grid', 'columns': 3, 'stores': true, 'allLabel': 'كل المأكولات'},
+      ]));
+    st.setMain('m8');
+    await settle(t);
+    final cards = [for (final x in ['بيتزا خضار', 'بيتزا جبن', 'بيتزا دجاج', 'بيتزا لحم']) t.getRect(find.text(x))];
+    // الأحدث أولاً: ثلاث في الصف الأول والرابعة بعده.
+    expect([cards[3].top, cards[2].top], [cards[1].top, cards[1].top]);
+    expect(cards[0].top, greaterThan(cards[1].top));
+    expect(find.descendant(of: find.byType(ProductGrid), matching: find.text('مطعم البيت')), findsNWidgets(2));
+    expect(find.descendant(of: find.byType(ProductGrid), matching: find.text('بائع s2')), findsNWidgets(2));
+    final strip = find.byType(StoreStrip);
+    await t.tap(find.descendant(of: strip, matching: find.text('مطعم البيت')));
+    await settle(t);
+    expect(st.listingFilters['seller'], 's1');
+    expect(find.text('بيتزا لحم'), findsNothing);
+    expect(find.text('بيتزا جبن'), findsOneWidget);
+    expect(find.text('صفحة البائع'), findsOneWidget);
+    await t.tap(find.descendant(of: strip, matching: find.text('كل المأكولات')));
+    await settle(t);
+    expect(find.text('بيتزا لحم'), findsOneWidget);
+    // الانتقال إلى قسم آخر ينسى المطعم.
+    st.setStore(st.stores.first);
+    st.setMain('m1');
+    expect([st.pickedStore, st.stores], [null, isEmpty]);
+    await close(t);
+  });
+
+  testWidgets('السلة: شريط أسفل الشاشة عند أول وجبة، وسلة واحدة لكل مطعم', (t) async {
+    ListingItem dish(String id, String title, String seller, double price) => ListingItem.fromJson({
+          'id': id, 'title': title, 'categoryId': 'pizza1', 'priceSar': price, 'sellerId': seller, 'seller': 'بائع $seller', 'createdAt': DateTime.now().toIso8601String(),
+        })!;
+    final st = await open(t, set: (st) => st
+      ..paypalBackendUrl = 'https://server.test'
+      ..categories.add(CategoryItem('pizza1', 'بيتزا', Icons.local_pizza_rounded))
+      ..listings.insertAll(0, [dish('d1', 'بيتزا خضار', 's1', 25), dish('d2', 'بيتزا جبن', 's1', 30), dish('d3', 'شاورما', 's2', 12)])
+      ..control = mains([
+        {...section('m8', 'مطاعم', 'market', ['pizza1'], 'نشر وجبة', 'food'), 'layout': 'grid', 'columns': 3, 'stores': true, 'cart': true},
+      ]));
+    st.setMain('m8');
+    await settle(t);
+    expect(find.text('عرض السلة'), findsNothing);
+    Finder add(String title) => find.descendant(of: find.ancestor(of: find.text(title), matching: find.byType(InkWell)).first, matching: find.byTooltip('أضف إلى السلة'));
+    await t.tap(add('بيتزا خضار'));
+    await settle(t);
+    await t.tap(add('بيتزا خضار'));
+    await t.tap(add('بيتزا جبن'));
+    await settle(t);
+    expect([st.cart.count, st.cart.total], [3, 80.0]);
+    // الشريط فوق شريط التبويبات وداخل الشاشة.
+    final bar = t.getRect(find.text('عرض السلة'));
+    expect(bar.bottom, lessThan(t.getRect(find.byType(LuxNavBar)).bottom - 50));
+    expect(bar.top, greaterThan(600));
+    // مطعم آخر: سؤال، والرفض يبقي السلة.
+    await t.tap(add('شاورما'));
+    await settle(t);
+    expect(find.text('سلة جديدة؟'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await settle(t);
+    expect([st.cart.sellerId, st.cart.count], ['s1', 3]);
+    await t.tap(find.text('عرض السلة'));
+    await settle(t);
+    expect(find.text('إرسال الطلب'), findsOneWidget);
+    expect(find.text('استلام من المطعم'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    // محفوظة: تعود بعد إعادة الفتح.
+    final again = HarajState()..cart.restore('{"sellerId":"s1","sellerName":"م","lines":[{"id":"d1","title":"x","price":5,"qty":2},{"id":"","qty":1}]}');
+    expect([again.cart.count, again.cart.total], [2, 10.0]);
+    st.cart.clear();
+    await settle(t);
+    expect(find.text('السلة فارغة'), findsOneWidget);
     await close(t);
   });
 

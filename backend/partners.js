@@ -11,6 +11,7 @@ const {
   RIDE_VEHICLES,
   RIDE_SERVICES,
   SERVICE_VEHICLES,
+  cleanPlate,
   serviceOf,
   mediaList,
 } = require('./ride_pricing');
@@ -40,6 +41,10 @@ const PARTNER_TYPES = {
   merchant: {
     label: 'تاجر',
     docs: { commercial_register: 'السجل التجاري أو وثيقة العمل الحر', id_photo: 'الهوية' },
+  },
+  restaurant: {
+    label: 'مطعم أو أسرة منتجة',
+    docs: { commercial_register: 'السجل التجاري أو وثيقة العمل الحر', id_photo: 'هوية المالك', shop_photo: 'صورة المطعم أو المطبخ' },
   },
   apartment_owner: {
     label: 'صاحب شقق',
@@ -313,11 +318,13 @@ function registerPartnerRoutes(app, deps) {
       const v = b.vehicle || {};
       vehicle = {
         kind: RIDE_VEHICLES.includes(v.kind) ? v.kind : 'pickup',
-        plate: str(v.plate, 20),
+        plate: cleanPlate(v.plate),
+        // لوحة كل دولة بشكلها، ودولة السائق من رقم جواله.
+        country: (store.users[req.user.userId] || {}).country || 'SA',
         model: str(v.model, 40),
         color: str(v.color, 20),
       };
-      if (!vehicle.plate) return res.status(400).json({ error: 'Plate number is required.', code: 'INVALID_INPUT' });
+      if (!vehicle.plate) return res.status(400).json({ error: 'اكتب أرقام اللوحة.', code: 'INVALID_INPUT' });
     }
     // رسوم الترقية بالقطع الذهبية تُدفع مرة لكل طلب، وتُسترد إذا رُفض الطلب.
     const fee = Number(cfg().partnerUpgradeCostCoins) || 0;

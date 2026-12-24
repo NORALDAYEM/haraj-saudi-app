@@ -162,6 +162,7 @@ add('rides', 'settings.edit', {}, [
 ]);
 add('rides', 'settings.edit', {}, [
   ['rides.rideCodes', 'bool', true, 'رمز الركوب والوصول في المشاوير', { help: 'لا يبدأ السائق المشوار ولا ينهيه إلا برمز من الراكب. الطرود ونقل البضائع برمز دائماً.' }],
+  ['cart.maxOpen', 'int', 10, 'أقصى طلبات سلة بانتظار القبول للمستخدم', r(1, 100, 'طلب')],
   ['rides.liveRequired', 'bool', true, 'الموقع المباشر إجباري للسائق والمندوب', { help: 'بلا موقع مباشر لا تصله طلبات ولا يقبلها ولا يبدأ التوصيل.' }],
   ['rides.liveMaxAgeSec', 'int', 180, 'أقصى عمر للموقع حتى يُعد مباشراً', r(60, 1800, 'ثانية')],
   ['rides.liveLostAlert', 'bool', true, 'تنبيه السائق إن انقطع موقعه أثناء الطلب'],
@@ -547,6 +548,7 @@ Object.assign(OPTION_LISTS, {
       real_estate: 'مكتب عقار',
       hotel: 'فندق أو شقق فندقية',
       merchant: 'تاجر',
+      restaurant: 'مطعم أو أسرة منتجة',
       apartment_owner: 'صاحب شقق',
     }),
   },

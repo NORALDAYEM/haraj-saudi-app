@@ -109,7 +109,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
       useSafeArea: true,
       showDragHandle: true,
       builder: (ctx) => _mains
-          ? _MainForm(session: widget.session, item: item, others: [for (final i in _items) if (i['id'] != item?['id']) i], kinds: _names('kinds'), subs: _subs, styles: _names('styles'), modes: _names('modes'), video: _names('video'))
+          ? _MainForm(session: widget.session, item: item, others: [for (final i in _items) if (i['id'] != item?['id']) i], kinds: _names('kinds'), subs: _subs, styles: _names('styles'), modes: _names('modes'), video: _names('video'), layouts: _names('layouts'))
           : _tiles
           ? _TileForm(session: widget.session, item: item, places: _names('places'), targets: _names('targets'), screens: _names('screens'), categories: _categories)
           : _FieldForm(item: item, isNew: item == null || '${item['id']}'.startsWith('new-'), types: _names('types'), categories: _categories),
@@ -437,8 +437,8 @@ class _MainForm extends StatefulWidget {
   final List<Map<String, dynamic>> others;
   final Map<String, String> kinds;
   final Map<String, String> Function(Object? kind) subs;
-  final Map<String, String> styles, modes, video;
-  const _MainForm({required this.styles, required this.modes, required this.video, required this.session, required this.item, required this.others, required this.kinds, required this.subs});
+  final Map<String, String> styles, modes, video, layouts;
+  const _MainForm({required this.layouts, required this.styles, required this.modes, required this.video, required this.session, required this.item, required this.others, required this.kinds, required this.subs});
 
   @override
   State<_MainForm> createState() => _MainFormState();
@@ -455,6 +455,11 @@ class _MainFormState extends State<_MainForm> {
   late String _buttonColor = '${widget.item?['buttonColor'] ?? ''}';
   late String _buttonInk = '${widget.item?['buttonInk'] ?? ''}';
   late String _buttonStyle = '${widget.item?['buttonStyle'] ?? ''}';
+  late String _layout = '${widget.item?['layout'] ?? 'list'}';
+  late int _columns = (widget.item?['columns'] as num?)?.toInt() ?? 3;
+  late bool _stores = widget.item?['stores'] == true;
+  late bool _cart = widget.item?['cart'] == true;
+  late final _allLabel = TextEditingController(text: '${widget.item?['allLabel'] ?? ''}');
   late int _buttonSize = (widget.item?['buttonSize'] as num?)?.toInt() ?? 0;
 
   /// خيارات النشر، وتُحفظ معها القيم التي لا يعرضها النموذج.
@@ -477,6 +482,7 @@ class _MainFormState extends State<_MainForm> {
   void dispose() {
     _label.dispose();
     _button.dispose();
+    _allLabel.dispose();
     for (final c in _publishTexts.values) {
       c.dispose();
     }
@@ -501,6 +507,7 @@ class _MainFormState extends State<_MainForm> {
       'buttonStyle': _buttonStyle,
       'buttonSize': _buttonSize,
       'newItems': [for (final n in _fresh) if (_items.contains(n['id'])) n],
+      if (_kind == 'market') ...{'layout': _layout, 'columns': _columns, 'stores': _stores, 'cart': _cart, 'allLabel': _allLabel.text.trim()},
       if (_kind == 'market') 'publish': {..._publish, for (final e in _publishTexts.entries) e.key: e.value.text.trim()},
     });
   }
@@ -551,6 +558,33 @@ class _MainFormState extends State<_MainForm> {
             onChanged: (v) => setState(() => _buttonSize = v ? 74 : 0),
           ),
           if (_buttonSize > 0) Slider(min: 36, max: 110, divisions: 74, label: '$_buttonSize', value: _buttonSize.clamp(36, 110).toDouble(), onChanged: (v) => setState(() => _buttonSize = v.round())),
+        ],
+      );
+
+  Widget _viewSection() => ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8, top: 4),
+        leading: const Icon(Icons.grid_view_rounded),
+        title: const Text('طريقة عرض الإعلانات', style: TextStyle(fontWeight: FontWeight.w800)),
+        children: [
+          _dropdown('الشكل', widget.layouts, _layout, (v) => setState(() => _layout = v ?? 'list')),
+          if (_layout == 'grid') _dropdown('عدد البطاقات في الصف', const {'2': 'بطاقتان', '3': '3 بطاقات', '4': '4 بطاقات'}, '$_columns', (v) => setState(() => _columns = int.tryParse(v ?? '') ?? 3)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('شريط المطاعم أو المتاجر'),
+            subtitle: const Text('يعرض أصحاب الإعلانات ليختار المستخدم واحداً أو الكل'),
+            value: _stores,
+            onChanged: (v) => setState(() => _stores = v),
+          ),
+          if (_stores) TextField(controller: _allLabel, maxLength: 20, decoration: const InputDecoration(labelText: 'اسم زر الكل', hintText: 'مثال: كل المأكولات')),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('سلة الطلبات'),
+            subtitle: const Text('يجمع المستخدم أصنافاً من مطعم أو متجر واحد ويرسلها طلباً واحداً، والدفع عند الاستلام'),
+            value: _cart,
+            onChanged: (v) => setState(() => _cart = v),
+          ),
+          const Text('أحجام البطاقات وشريط السلة وألوانها من الاستوديو: بطاقات الإعلانات.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
         ],
       );
 
@@ -612,6 +646,7 @@ class _MainFormState extends State<_MainForm> {
         ),
         if (_image.isNotEmpty) TextButton(onPressed: () => setState(() => _image = ''), child: const Text('إزالة')),
       ]),
+      if (_kind == 'market') _viewSection(),
       _buttonSection(),
       if (_kind == 'market') _publishSection(),
     ]);

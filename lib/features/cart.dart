@@ -1,0 +1,469 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show listEquals;
+
+import '../core/api_client.dart';
+import '../core/fine_look.dart';
+import '../core/geo.dart';
+import '../core/ui_text.dart';
+import '../main.dart';
+import 'requests_pages.dart' show PurchaseRequestsPage, ensureSignedIn;
+import 'rides/ride_request_page.dart' show MapPointPickerPage;
+import 'shared/uia_widgets.dart';
+
+/// صنف في السلة كما عُرض وقت إضافته. السعر المعتمد يحسبه الخادم.
+class CartLine {
+  final String id, title, imageUrl;
+  final double price;
+  final int qty;
+  const CartLine({required this.id, required this.title, required this.imageUrl, required this.price, this.qty = 1});
+
+  CartLine copy({String? title, double? price, int? qty}) =>
+      CartLine(id: id, title: title ?? this.title, imageUrl: imageUrl, price: price ?? this.price, qty: qty ?? this.qty);
+
+  static CartLine? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = '${raw['id'] ?? raw['listingId'] ?? ''}', qty = raw['qty'], price = raw['price'];
+    if (id.isEmpty || qty is! int || qty < 1 || price is! num) return null;
+    return CartLine(id: id, title: '${raw['title'] ?? ''}', imageUrl: '${raw['imageUrl'] ?? ''}', price: price.toDouble(), qty: qty);
+  }
+
+  Map<String, dynamic> toJson() => {'id': id, 'title': title, 'imageUrl': imageUrl, 'price': price, 'qty': qty};
+}
+
+/// طلب سلة أُرسل: يراه المشتري والمطعم.
+class CartOrder {
+  final String id, userId, userName, sellerId, sellerName, phone, mode, address, note, reason, adminNote, status;
+  final List<CartLine> items;
+  final double total;
+  final GeoPoint? location;
+  final DateTime createdAt;
+  CartOrder._(Map<String, dynamic> j, this.items)
+      : id = '${j['id']}',
+        userId = '${j['userId'] ?? ''}',
+        userName = '${j['userName'] ?? ''}',
+        sellerId = '${j['sellerId'] ?? ''}',
+        sellerName = '${j['sellerName'] ?? ''}',
+        phone = '${j['phone'] ?? ''}',
+        mode = '${j['mode'] ?? ''}',
+        address = '${j['address'] ?? ''}',
+        note = '${j['note'] ?? ''}',
+        reason = '${j['reason'] ?? ''}',
+        adminNote = '${j['adminNote'] ?? ''}',
+        status = '${j['status'] ?? ''}',
+        total = (j['total'] as num? ?? 0).toDouble(),
+        location = GeoPoint.fromJson(j['location']),
+        createdAt = DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal() ?? DateTime.now();
+
+  static CartOrder? fromJson(Object? raw) => raw is Map<String, dynamic> && raw['id'] != null
+      ? CartOrder._(raw, [if (raw['items'] case final List items) for (final x in items) if (CartLine.fromJson(x) case final line?) line])
+      : null;
+
+  bool get isOpen => const {'pending', 'accepted', 'ready'}.contains(status);
+}
+
+/// سلة من مطعم أو متجر واحد، تبقى في الجوال حتى تُرسل. والطلبات المرسلة والواردة من الخادم.
+class Cart extends ChangeNotifier {
+  final HarajState st;
+  Cart(this.st);
+
+  static const maxQty = 50, maxLines = 30, _key = 'cart';
+
+  String sellerId = '', sellerName = '';
+  List<CartLine> lines = [];
+  // رقم الطلب يبقى نفسه عند إعادة الإرسال بعد انقطاع، فلا يصل الطلب مرتين.
+  String? _orderId;
+
+  List<CartOrder> mine = const [], incoming = const [];
+  bool loaded = false;
+  String? error;
+
+  int get count => lines.fold(0, (n, l) => n + l.qty);
+  double get total => lines.fold(0.0, (n, l) => n + l.price * l.qty);
+  int qtyOf(String id) => lines.where((l) => l.id == id).firstOrNull?.qty ?? 0;
+
+  /// الأقسام التي فعّلت لها الإدارة السلة.
+  bool get available => st.liveMode && st.mains.any((m) => m.cart);
+  bool allows(ListingItem l) =>
+      st.liveMode && !l.isAuction && !l.isRental && l.sellerId.isNotEmpty && st.may('buy') && !st.isOwnListing(l) && st.mains.any((m) => m.cart && m.items.contains(l.categoryId));
+
+  void _changed() {
+    _orderId = null;
+    if (lines.isEmpty) sellerId = sellerName = '';
+    unawaited(st.saveLocal(_key, lines.isEmpty ? null : jsonEncode({'sellerId': sellerId, 'sellerName': sellerName, 'lines': [for (final l in lines) l.toJson()]})));
+    notifyListeners();
+  }
+
+  void restore(String? raw) {
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      lines = [for (final x in j['lines'] as List) if (CartLine.fromJson(x) case final line?) line];
+      sellerId = lines.isEmpty ? '' : '${j['sellerId']}';
+      sellerName = lines.isEmpty ? '' : '${j['sellerName']}';
+    } catch (_) {
+      lines = [];
+    }
+    notifyListeners();
+  }
+
+  /// يضيف واحداً. يبدأ سلة جديدة إن كان من مطعم آخر، فاسأل المستخدم قبلها.
+  void add(ListingItem l) {
+    if (sellerId != l.sellerId) {
+      lines = [];
+      sellerId = l.sellerId;
+      sellerName = l.storeName;
+    }
+    if (qtyOf(l.id) > 0) return setQty(l.id, qtyOf(l.id) + 1);
+    lines = [...lines, CartLine(id: l.id, title: l.title, imageUrl: l.primaryImage, price: l.priceSar)];
+    _changed();
+  }
+
+  void setQty(String id, int qty) {
+    lines = [for (final l in lines) if (l.id != id) l else if (qty > 0) l.copy(qty: qty > maxQty ? maxQty : qty)];
+    _changed();
+  }
+
+  void clear() {
+    lines = [];
+    _changed();
+  }
+
+  /// عند الخروج من الحساب.
+  void forget({bool keepLines = false}) {
+    mine = incoming = const [];
+    loaded = false;
+    if (!keepLines) clear();
+  }
+
+  /// يحدّث الأسعار ويحذف ما لم يعد متاحاً. يعيد true إن تغيّر شيء.
+  Future<bool> refresh() async {
+    final fresh = <CartLine>[];
+    for (final l in lines) {
+      try {
+        final item = ListingItem.fromJson((await st.api.get('/api/listings/${Uri.encodeComponent(l.id)}'))['listing']);
+        if (item != null && item.status == 'active' && item.sellerId == sellerId && allows(item)) fresh.add(l.copy(title: item.title, price: item.priceSar));
+      } on ApiException catch (e) {
+        if (e.statusCode != 404) rethrow;
+      }
+    }
+    String look(CartLine l) => jsonEncode(l.toJson());
+    if (listEquals([for (final l in fresh) look(l)], [for (final l in lines) look(l)])) return false;
+    lines = fresh;
+    _changed();
+    return true;
+  }
+
+  Future<void> send({required bool delivery, GeoPoint? location, String address = '', String note = ''}) async {
+    final d = await st.api.post('/api/requests/cart', {
+      'id': _orderId ??= 'ct${DateTime.now().microsecondsSinceEpoch}${st.currentUserId.hashCode.abs() % 10000}',
+      'items': [for (final l in lines) {'id': l.id, 'qty': l.qty}],
+      'total': total,
+      'mode': delivery ? 'delivery' : 'pickup',
+      if (delivery) 'location': location?.toJson(),
+      'address': address,
+      'note': note,
+    });
+    if (CartOrder.fromJson(d['order']) case final o?) mine = [o, ...mine.where((x) => x.id != o.id)];
+    clear();
+  }
+
+  Future<void> load() async {
+    if (!st.canSyncWithServer) return;
+    List<CartOrder> read(Object? raw) => [if (raw is List) for (final x in raw) if (CartOrder.fromJson(x) case final o?) o];
+    try {
+      final d = await st.api.get('/api/requests/cart');
+      mine = read(d['mine']);
+      incoming = read(d['incoming']);
+      error = null;
+      loaded = true;
+    } catch (e) {
+      error = friendlyError(e);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setStatus(String id, String status, {String reason = ''}) async {
+    final o = CartOrder.fromJson((await st.api.post('/api/requests/cart/${Uri.encodeComponent(id)}/status', {'status': status, 'reason': reason}))['order']);
+    if (o == null) return;
+    List<CartOrder> put(List<CartOrder> all) => [for (final x in all) x.id == id ? o : x];
+    mine = put(mine);
+    incoming = put(incoming);
+    notifyListeners();
+  }
+}
+
+/// يضيف الوجبة، ويسأل قبل ترك سلة مطعم آخر.
+Future<void> addToCart(BuildContext context, HarajState st, ListingItem item) async {
+  final cart = st.cart;
+  if (cart.lines.isNotEmpty && cart.sellerId != item.sellerId) {
+    if (!await confirmAction(context,
+        title: 'سلة جديدة؟', body: 'في سلتك أصناف من مطعم آخر، وكل طلب يكون من مطعم واحد. هل تفرغ السلة وتبدأ من جديد؟', ok: 'ابدأ سلة جديدة')) {
+      return;
+    }
+  } else if (cart.lines.length >= Cart.maxLines && cart.qtyOf(item.id) == 0) {
+    showAppSnack(context, 'وصلت السلة لأكبر عدد من الأصناف', error: true);
+    return;
+  }
+  cart.add(item);
+}
+
+/// زر الإضافة على البطاقة، ثم العدد مع زيادة وإنقاص.
+class CartStepper extends StatelessWidget {
+  final HarajState st;
+  final ListingItem item;
+  const CartStepper({super.key, required this.st, required this.item});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: st.cart,
+        builder: (context, _) {
+          final n = st.cart.qtyOf(item.id);
+          return QtyStepper(qty: n, onAdd: () => addToCart(context, st, item), onRemove: () => st.cart.setQty(item.id, n - 1));
+        },
+      );
+}
+
+class QtyStepper extends StatelessWidget {
+  final int qty;
+  final VoidCallback onAdd, onRemove;
+  const QtyStepper({super.key, required this.qty, required this.onAdd, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final size = fine('cartAddSize');
+    final bg = fineColor('cartAddBg') ?? p.primary;
+    Widget tap(IconData icon, String tip, VoidCallback onTap) => Tooltip(
+          message: uiText(tip)!,
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox.square(dimension: size, child: Icon(icon, size: size * 0.62, color: Colors.white))),
+        );
+    return Material(
+      color: bg,
+      elevation: 2,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        tap(Icons.add_rounded, 'أضف إلى السلة', onAdd),
+        if (qty > 0) ...[
+          RawText('$qty', style: TextStyle(color: Colors.white, fontSize: size * 0.46, fontWeight: FontWeight.w900)),
+          tap(qty == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded, 'إنقاص', onRemove),
+        ],
+      ]),
+    );
+  }
+}
+
+/// شريط السلة أسفل الشاشة: يظهر عند اختيار أول وجبة.
+class CartBar extends StatelessWidget {
+  final HarajState st;
+
+  /// تحته شريط التبويبات، وإلا يراعي حافة الجوال بنفسه.
+  final bool aboveNav;
+  const CartBar({super.key, required this.st, this.aboveNav = false});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: st.cart,
+        builder: (context, _) {
+          final cart = st.cart;
+          if (cart.lines.isEmpty) return const SizedBox(width: double.infinity);
+          final p = context.palette;
+          final ink = fineColor('cartBarInk') ?? Colors.white;
+          final size = fine('cartBarText');
+          return Padding(
+            padding: EdgeInsets.fromLTRB(fine('cartBarSide'), 4, fine('cartBarSide'), aboveNav ? 6 : 6 + MediaQuery.viewPaddingOf(context).bottom),
+            child: Material(
+              color: fineColor('cartBarBg') ?? p.primaryDark,
+              elevation: 6,
+              borderRadius: BorderRadius.circular(fine('cartBarRadius')),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => openCart(context, st),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: fine('cartBarHeight')),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Row(children: [
+                      Badge(
+                        label: RawText('${cart.count}'),
+                        backgroundColor: p.gold,
+                        child: Icon(Icons.shopping_bag_rounded, color: ink, size: size * 1.8),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          RawText(cart.lines.last.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: size, fontWeight: FontWeight.w900)),
+                          RawText(cart.sellerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink.withValues(alpha: 0.85), fontSize: size * 0.84)),
+                        ]),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+                        RawText(formatSar(cart.total), style: TextStyle(color: ink, fontSize: size, fontWeight: FontWeight.w900)),
+                        Text('عرض السلة', style: TextStyle(color: ink.withValues(alpha: 0.85), fontSize: size * 0.84, fontWeight: FontWeight.w700)),
+                      ]),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+Future<void> openCart(BuildContext context, HarajState st) async {
+  final sent = await showUiaSheet<bool>(context, builder: (_) => CartSheet(st));
+  if (sent == true && context.mounted) {
+    showAppSnack(context, 'أُرسل طلبك، وسيصلك إشعار عند قبوله');
+    await Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st, tab: 'cart')));
+  }
+}
+
+class CartSheet extends StatefulWidget {
+  final HarajState st;
+  const CartSheet(this.st, {super.key});
+
+  @override
+  State<CartSheet> createState() => _CartSheetState();
+}
+
+class _CartSheetState extends State<CartSheet> {
+  HarajState get st => widget.st;
+  final _address = TextEditingController(), _note = TextEditingController();
+  late GeoPoint? _at = st.userLocation;
+  bool _delivery = true, _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    final point = await Navigator.push<GeoPoint>(
+        context, MaterialPageRoute(builder: (_) => MapPointPickerPage(st: st, initial: _at, title: uiText('موقع التوصيل')!)));
+    if (point != null && mounted) {
+      setState(() {
+        _at = point;
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _send() async {
+    if (!await ensureSignedIn(context, st) || !mounted) return;
+    if (_delivery && _at == null) {
+      setState(() => _error = 'حدد موقع التوصيل');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await st.cart.send(delivery: _delivery, location: _at, address: _address.text.trim(), note: _note.text.trim());
+      if (mounted) Navigator.pop(context, true);
+      return;
+    } catch (e) {
+      var message = friendlyError(e);
+      if (e is ApiException && e.code == 'CART_CHANGED') {
+        try {
+          await st.cart.refresh();
+          message = 'تغيّرت أصناف أو أسعار في السلة وحُدّثت. راجعها ثم أعد الإرسال.';
+        } catch (_) {}
+      }
+      if (mounted) setState(() => _error = message);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: st.cart,
+        builder: (context, _) {
+          final p = context.palette;
+          final cart = st.cart;
+          if (cart.lines.isEmpty) {
+            return SheetBody(title: 'السلة', children: [
+              const StateView.empty(Icons.shopping_bag_outlined, 'السلة فارغة'),
+              if (_error != null) Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.danger)),
+            ]);
+          }
+          return SheetBody(children: [
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('السلة', style: context.txTitle),
+                  RawText(cart.sellerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txSub),
+                ]),
+              ),
+              TextButton.icon(
+                onPressed: _busy ? null : cart.clear,
+                style: TextButton.styleFrom(foregroundColor: p.danger),
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: const Text('إفراغ'),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            for (final l in cart.lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  NetworkPhoto(url: l.imageUrl, width: 52, height: 52, borderRadius: BorderRadius.circular(12)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      RawText(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                      RawText(formatSar(l.price * l.qty), style: context.txSub.copyWith(color: p.primary, fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                  const SizedBox(width: 8),
+                  IgnorePointer(
+                    ignoring: _busy,
+                    child: QtyStepper(qty: l.qty, onAdd: () => cart.setQty(l.id, l.qty + 1), onRemove: () => cart.setQty(l.id, l.qty - 1)),
+                  ),
+                ]),
+              ),
+            const Divider(height: 24),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, icon: Icon(Icons.location_on_rounded), label: Text('توصيل')),
+                ButtonSegment(value: false, icon: Icon(Icons.storefront_rounded), label: Text('استلام من المطعم')),
+              ],
+              selected: {_delivery},
+              onSelectionChanged: _busy ? null : (v) => setState(() => _delivery = v.first),
+            ),
+            if (_delivery) ...[
+              const SizedBox(height: 10),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: Icon(Icons.place_rounded, color: p.primary),
+                  title: Text('موقع التوصيل'),
+                  subtitle: _at == null ? Text('اضغط لتحديده على الخريطة') : RawText(_at!.label),
+                  trailing: const Icon(Icons.map_rounded),
+                  onTap: _busy ? null : _pick,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: _address, maxLength: 150, decoration: InputDecoration(labelText: uiText('رقم المبنى أو الشقة (اختياري)'), counterText: '')),
+            ],
+            const SizedBox(height: 10),
+            TextField(controller: _note, maxLength: 300, minLines: 1, maxLines: 3, decoration: InputDecoration(labelText: uiText('ملاحظة للمطعم (اختياري)'), counterText: '')),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: Text('المجموع', style: context.txStrong)),
+              RawText(formatSar(cart.total), style: context.txTitle.copyWith(color: p.primary)),
+            ]),
+            Text(_delivery ? 'الدفع عند الاستلام، ورسوم التوصيل يحددها المطعم إن وُجدت' : 'الدفع عند الاستلام', style: context.txSub),
+            if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: p.danger, fontWeight: FontWeight.w700))),
+            const SizedBox(height: 12),
+            BusyButton(onPressed: _send, busy: _busy, icon: Icons.send_rounded, label: 'إرسال الطلب'),
+          ]);
+        },
+      );
+}

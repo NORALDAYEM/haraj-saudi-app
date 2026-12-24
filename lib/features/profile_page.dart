@@ -384,6 +384,7 @@ class ProfilePage extends StatelessWidget {
                 'furniture_showroom' => Icons.chair_rounded,
                 'real_estate' => Icons.apartment_rounded,
                 'hotel' => Icons.hotel_rounded,
+                'restaurant' => Icons.restaurant_rounded,
                 'apartment_owner' => Icons.meeting_room_rounded,
                 _ => Icons.business_center_rounded,
               },

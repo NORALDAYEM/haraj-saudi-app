@@ -238,3 +238,7 @@ class _AllCategories extends StatelessWidget {
     );
   }
 }
+
+/// ارتفاع البنر حسب مكانه: أقصر وهو ثابت أعلى الصفحة.
+double homeBannerHeight(BuildContext context, HarajState st) =>
+    (fineText('homeBannerSpot') == 'top' ? fine('homeBannerTopHeight') : st.bannerHeight) * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);

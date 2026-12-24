@@ -10,6 +10,7 @@ import 'maps/app_map.dart';
 import 'rides/parcel_widgets.dart';
 import 'rides/uber_ride_page.dart' show RoutePath;
 import 'shared/uia_widgets.dart';
+import 'shared/vehicle_plate.dart';
 import 'ui_kit.dart' show AppAvatar;
 
 /// متابعة الرحلة بأسلوب أوبر: خريطة كاملة بالمسار وسيارة الكابتن،
@@ -642,17 +643,9 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            // اللوحة سوداء على أبيض كاللوحات الحقيقية ليسهل التعرف على السيارة.
+            // بشكل لوحة الدولة ليسهل التعرف على السيارة.
             if (plate.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.black87, width: 1.5),
-                ),
-                child: RawText(plate, style: context.txCard.copyWith(color: Colors.black)),
-              ),
+              VehiclePlate(plate: plate, iso: '${v['country'] ?? widget.st.countryIso}', kind: '${v['kind'] ?? ''}', scale: 0.6),
             if (d['remainingKm'] != null && status != 'delivered') TagChip('على بعد ${d['remainingKm']} كم', icon: Icons.near_me_rounded),
             if (d['driver'] != null && d['stale'] == true)
               TagChip('انقطع موقع الكابتن منذ ${math.max(1, ((d['locationAgeSec'] as num? ?? 120) / 60).round())} د', icon: Icons.location_off_rounded, color: p.gold)

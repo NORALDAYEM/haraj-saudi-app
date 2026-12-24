@@ -2595,8 +2595,13 @@ function registerAdminAndRequestRoutes(app, deps) {
   const handover = createHandover({ store, saveStore, control, notify, moderatorOf, hasPerm, inScope, normalizePhone: deps.normalizePhone, userIdForPhone: deps.userIdForPhone, serviceOf });
   handover.register(app, { requireAppKey, requireUser, requirePerm, audit, adminRequestView });
 
+  // تُحمَّل هنا لأن blocks.js يعتمد على هذا الملف.
+  const cart = require('./cart_orders').createCartOrders({ store, saveStore, control, notify, geo, str });
+  cart.register(app, { requireAppKey, requireUser });
+
   function collection(kind) {
     if (kind === 'purchase') return store.purchaseRequests;
+    if (kind === 'cart') return cart.all();
     if (kind === 'shipping') return store.shippingRequests;
     return null;
   }
@@ -2698,7 +2703,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.post('/api/requests/:kind', requireAppKey, requireUser, (req, res) => {
     const kind = req.params.kind;
-    const coll = collection(kind);
+    const coll = kind === 'cart' ? null : collection(kind);
     if (!coll) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const result = sanitizeRequest(kind, req.body || {}, req.user);
     if (result.error) return res.status(400).json({ error: result.error, code: 'INVALID_INPUT' });
@@ -2720,7 +2725,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   });
 
   app.post('/api/requests/:kind/:id/cancel', requireAppKey, requireUser, (req, res) => {
-    const coll = collection(req.params.kind);
+    // طلب السلة يُلغى من مساره، لأن البائع قد يكون بدأ تحضيره.
+    const coll = req.params.kind === 'cart' ? null : collection(req.params.kind);
     const item = coll && own(coll, str(req.params.id, 64));
     if (!item || item.userId !== req.user.userId) {
       return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
@@ -2786,7 +2792,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.get('/api/admin/requests', requirePerm('requests.view', 'requests.manage', 'requests.price', 'requests.assign'), (req, res) => {
     const kind = str(req.query.kind, 16) || 'shipping';
     const coll = collection(kind);
-    if (!coll) return res.status(400).json({ error: 'kind must be purchase or shipping.', code: 'INVALID_INPUT' });
+    if (!coll) return res.status(400).json({ error: 'kind must be purchase, cart or shipping.', code: 'INVALID_INPUT' });
     const status = str(req.query.status, 16);
     let list = Object.values(coll).filter((r) => inScope(req.admin, r.userId));
     if (status === 'late') list = list.filter((r) => r.late);
@@ -2812,7 +2818,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const item = coll && own(coll, str(req.params.id, 64));
     if (!item) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     const body = req.body || {};
-    const allowed = kind === 'purchase' ? PURCHASE_STATUSES : SHIPPING_STATUSES;
+    const allowed = kind === 'purchase' ? PURCHASE_STATUSES : kind === 'cart' ? cart.STATUSES : SHIPPING_STATUSES;
     const before = item.status;
     if (body.status !== undefined && !allowed.includes(body.status)) {
       return res.status(400).json({ error: 'Invalid status.', code: 'INVALID_INPUT' });
@@ -2887,7 +2893,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     if (body.adminNote !== undefined) item.adminNote = str(body.adminNote, 300);
     item.updatedAt = new Date().toISOString();
-    if (item.status !== before && STATUS_TEXT[item.status]) {
+    if (kind === 'cart' && item.status !== before) {
+      item.reason = '';
+      cart.announce(item);
+    } else if (item.status !== before && STATUS_TEXT[item.status]) {
       const title = item.listingTitle || item.itemTitle || '';
       notify({
         title: STATUS_TEXT[item.status],

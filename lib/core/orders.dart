@@ -122,7 +122,7 @@ class PurchaseRequest {
 
 // ─────────────────────────── طلبات عربية الشحن ───────────────────────────
 
-enum VehicleType { sedan, comfort, family, pickup, dyna, lorry, carCarrier }
+enum VehicleType { sedan, comfort, family, pickup, dyna, lorry, carCarrier, motorcycle }
 
 class VehicleInfo {
   final String name;
@@ -148,6 +148,8 @@ extension VehicleTypeInfo on VehicleType {
           const VehicleInfo('لوري', 'عفش بيت كامل وحمولات كبيرة', 300, 6),
         VehicleType.carCarrier =>
           const VehicleInfo('سطحة', 'نقل السيارات والمعدات', 200, 5),
+        VehicleType.motorcycle =>
+          const VehicleInfo('دباب', 'طرود صغيرة وطلبات سريعة', 8, 1.5),
       };
 }
 

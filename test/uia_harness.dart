@@ -121,6 +121,8 @@ Future<List<String>> checkScreen(
   tester.view.physicalSize = Size(c.width, height);
   st.typography = TypographySpec(family: c.font, headingFamily: c.font);
   final shot = GlobalKey();
+  // الظلال الحقيقية في الصور فقط: وضع الاختبار يرسم مكانها إطاراً أسود.
+  debugDisableShadows = (Platform.environment['UI_SHOTS'] ?? '').isEmpty;
   await tester.pumpWidget(RepaintBoundary(
     key: shot,
     child: MaterialApp(
@@ -157,6 +159,7 @@ Future<List<String>> checkScreen(
         ..writeAsBytesSync(png!.buffer.asUint8List());
     });
   }
+  debugDisableShadows = true;
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 6));
   FlutterError.onError = old;

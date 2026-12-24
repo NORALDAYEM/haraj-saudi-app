@@ -2,7 +2,7 @@
 // نوع كل حساب (عميل، سائق، حساب أعمال)، وإنشاء حسابات الأعمال وتوليد كلمات المرور من الإدارة.
 const crypto = require('crypto');
 const { own } = require('./safe');
-const { RIDE_VEHICLES } = require('./ride_pricing');
+const { RIDE_VEHICLES, cleanPlate } = require('./ride_pricing');
 const { scopeOf } = require('./admin_scope');
 
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -131,7 +131,7 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
     let vehicle = null;
     if (type === 'driver') {
       const v = b.vehicle && typeof b.vehicle === 'object' ? b.vehicle : {};
-      vehicle = { kind: RIDE_VEHICLES.includes(v.kind) ? v.kind : 'pickup', plate: clean(v.plate, 20), model: clean(v.model, 40), color: clean(v.color, 20) };
+      vehicle = { kind: RIDE_VEHICLES.includes(v.kind) ? v.kind : 'pickup', plate: cleanPlate(v.plate), country: normalized.country || 'SA', model: clean(v.model, 40), color: clean(v.color, 20) };
     }
     const userId = userIdForPhone(normalized.e164);
     const existing = own(store.users, userId);

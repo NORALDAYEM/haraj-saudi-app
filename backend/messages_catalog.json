@@ -721,16 +721,16 @@
   "file": "lib/features/business/business_pages.dart"
  },
  {
-  "id": "52214f2bb359",
-  "text": "اكتب رقم لوحة السيارة",
-  "kind": "error",
-  "group": "المشاوير والتوصيل وحسابات الأعمال",
-  "file": "lib/features/business/business_pages.dart"
- },
- {
   "id": "352775e41dd8",
   "text": "أُلغي الطلب",
   "kind": "success",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/requests_pages.dart"
+ },
+ {
+  "id": "2260b4454882",
+  "text": "تعذر الفتح",
+  "kind": "error",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/requests_pages.dart"
  },
@@ -994,6 +994,13 @@
   "file": "lib/features/jobs_page.dart"
  },
  {
+  "id": "29af077c6b83",
+  "text": "أُرسل طلبك، وسيصلك إشعار عند قبوله",
+  "kind": "success",
+  "group": "عام",
+  "file": "lib/features/cart.dart"
+ },
+ {
   "id": "6c61d87d295d",
   "text": "تعذر الوصول إلى الصور أو الكاميرا. تحقق من أذونات التطبيق.",
   "kind": "error",
@@ -1069,5 +1076,12 @@
   "kind": "error",
   "group": "عام",
   "file": "lib/features/custom_content.dart"
+ },
+ {
+  "id": "bc4fc0cd9e55",
+  "text": "وصلت السلة لأكبر عدد من الأصناف",
+  "kind": "error",
+  "group": "عام",
+  "file": "lib/features/cart.dart"
  }
 ]

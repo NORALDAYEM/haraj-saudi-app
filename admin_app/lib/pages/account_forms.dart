@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../control_kit.dart' show toLatinDigits;
 import '../session.dart';
+import '../plate_view.dart';
+import 'requests.dart' show vehicleNames;
 import '../ui.dart';
 
 /// نوع الحساب كما يحسبه السيرفر: عميل، سائق، أو حساب أعمال.
@@ -145,7 +147,6 @@ class _AccountForm extends StatefulWidget {
 }
 
 class _AccountFormState extends State<_AccountForm> {
-  static const _vehicles = {'sedan': 'اقتصادي', 'comfort': 'مريح', 'family': 'عائلي', 'pickup': 'ونيت', 'dyna': 'دينا', 'lorry': 'لوري', 'carCarrier': 'سطحة'};
   final _c = {for (final k in const ['phone', 'businessName', 'name', 'city', 'description', 'password', 'plate', 'model', 'color']) k: TextEditingController()};
   late final List<Map<String, dynamic>> _types = asMapList(widget.options['types']);
   late final List<String> _kinds = [for (final v in widget.options['vehicles'] as List? ?? const []) '$v'];
@@ -178,7 +179,7 @@ class _AccountFormState extends State<_AccountForm> {
           for (final k in const ['businessName', 'city', 'description']) k: _t(k),
         },
         if (_c['password']!.text.isNotEmpty) 'password': _c['password']!.text,
-        if (_type == 'driver') 'vehicle': {'kind': _kind, 'plate': _t('plate'), 'model': _t('model'), 'color': _t('color')},
+        if (_type == 'driver') 'vehicle': {'kind': _kind, 'plate': plateText(_t('plate'), plateCountryOfPhone(_t('phone'))), 'model': _t('model'), 'color': _t('color')},
       });
     }, success: _customer ? 'أُنشئ الحساب' : 'أُنشئ الحساب واعتُمد');
     if (!mounted) return;
@@ -225,10 +226,17 @@ class _AccountFormState extends State<_AccountForm> {
             isExpanded: true,
             initialValue: _kind.isEmpty ? null : _kind,
             decoration: const InputDecoration(labelText: 'نوع السيارة'),
-            items: [for (final k in _kinds) DropdownMenuItem(value: k, child: Text(_vehicles[k] ?? k))],
+            items: [for (final k in _kinds) DropdownMenuItem(value: k, child: Text(vehicleNames[k] ?? k))],
             onChanged: (v) => setState(() => _kind = v ?? _kind),
           ),
-          _field('plate', 'رقم اللوحة (اختياري)'),
+          const SizedBox(height: 12),
+          Center(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([_c['plate'], _c['phone']]),
+              builder: (_, __) => PlateView.known(plate: _t('plate'), iso: plateCountryOfPhone(_t('phone')), kind: _kind, sample: true),
+            ),
+          ),
+          _field('plate', 'رقم اللوحة (اختياري)', max: 20),
           _field('model', 'الموديل (اختياري)'),
           _field('color', 'اللون (اختياري)'),
         ],

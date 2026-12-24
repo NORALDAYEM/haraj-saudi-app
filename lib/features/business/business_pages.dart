@@ -8,6 +8,7 @@ import '../../core/location_service.dart' show LocationFailure;
 import '../../core/local_notify.dart';
 import '../../core/push.dart';
 import '../../main.dart';
+import '../requests_pages.dart' show PurchaseRequestsPage;
 import '../address_picker.dart' show AddressField;
 import '../chats_page.dart';
 import '../coin_store_page.dart';
@@ -16,6 +17,7 @@ import '../rides/parcel_widgets.dart';
 import '../shared/uia_widgets.dart';
 import '../support_page.dart';
 import '../ui_kit.dart';
+import '../shared/vehicle_plate.dart';
 import 'partner_state.dart';
 
 /// وضع الأعمال داخل تطبيق المستخدمين: التسجيل كجهة، ثم واجهة السائق أو المتجر.
@@ -47,6 +49,7 @@ const _typeIcons = {
   'real_estate': Icons.apartment_rounded,
   'hotel': Icons.hotel_rounded,
   'merchant': Icons.store_mall_directory_rounded,
+  'restaurant': Icons.restaurant_rounded,
   'apartment_owner': Icons.house_rounded,
 };
 
@@ -59,6 +62,7 @@ const _driverVehicles = {
   'dyna': 'دينا',
   'lorry': 'لوري',
   'carCarrier': 'سطحة',
+  'motorcycle': 'دباب: توصيل الطرود الصغيرة',
 };
 
 /// ينفذ عملية مرة واحدة حتى يرد السيرفر، ويعرض خطأها إن فشلت.
@@ -245,8 +249,9 @@ class _ApplyPageState extends State<ApplyPage> {
       showAppSnack(context, 'أرفق: ${_required[missing.first]}', error: true);
       return;
     }
-    if (type == 'driver' && plateCtrl.text.trim().isEmpty) {
-      showAppSnack(context, 'اكتب رقم لوحة السيارة', error: true);
+    final iso = widget.st.countryIso;
+    if (type == 'driver' && !plateComplete(plateCtrl.text, iso)) {
+      showAppSnack(context, iso == 'SA' ? 'اكتب حروف اللوحة وأرقامها' : 'اكتب رقم اللوحة كما هو على المركبة', error: true);
       return;
     }
     setState(() => _sending = true);
@@ -257,7 +262,7 @@ class _ApplyPageState extends State<ApplyPage> {
         city: cityCtrl.text.trim(),
         description: descCtrl.text.trim(),
         docs: Map.of(_docs)..removeWhere((k, _) => !_required.containsKey(k)),
-        vehicle: type == 'driver' ? {'kind': _vehicle, 'plate': plateCtrl.text.trim(), 'model': modelCtrl.text.trim(), 'color': colorCtrl.text.trim()} : null,
+        vehicle: type == 'driver' ? {'kind': _vehicle, 'plate': plateText(plateCtrl.text, iso), 'model': modelCtrl.text.trim(), 'color': colorCtrl.text.trim()} : null,
       );
       if (mounted) showAppSnack(context, 'تم إرسال طلبك للمراجعة ✅');
     } catch (e) {
@@ -324,15 +329,27 @@ class _ApplyPageState extends State<ApplyPage> {
                 onChanged: (v) => setState(() => _vehicle = v ?? 'pickup'),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: plateCtrl, decoration: const InputDecoration(labelText: 'رقم اللوحة'))),
-                  const SizedBox(width: 12),
-                  Expanded(child: TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'الموديل'))),
-                ],
+              // لوحة دولة المستخدم تمتلئ أثناء الكتابة، وشكلها حسب نوع المركبة.
+              Center(
+                child: ValueListenableBuilder(
+                  valueListenable: plateCtrl,
+                  builder: (_, v, __) => VehiclePlate(plate: v.text, iso: widget.st.countryIso, kind: _vehicle, sample: true),
+                ),
               ),
               const SizedBox(height: 12),
-              TextField(controller: colorCtrl, decoration: const InputDecoration(labelText: 'لون السيارة (يظهر للعميل)')),
+              TextField(
+                controller: plateCtrl,
+                inputFormatters: [PlateFormatter(widget.st.countryIso)],
+                decoration: InputDecoration(labelText: 'رقم اللوحة', helperText: widget.st.countryIso == 'SA' ? 'ثلاثة حروف وحتى أربعة أرقام' : 'اكتبه كما هو على المركبة'),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'الموديل'))),
+                  const SizedBox(width: 12),
+                  Expanded(child: TextField(controller: colorCtrl, decoration: const InputDecoration(labelText: 'اللون'))),
+                ],
+              ),
             ],
             const SectionTitle('المستندات المطلوبة'),
             Text('تُحفظ بشكل خاص ولا يراها إلا فريق المراجعة.', style: context.txSub),
@@ -1014,7 +1031,10 @@ class _AccountTab extends StatelessWidget {
           Card(
             child: ListTile(
               leading: AppIcon(Icons.local_shipping_rounded),
-              title: RawText('${vehicle['plate']}'),
+              title: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: VehiclePlate(plate: '${vehicle['plate'] ?? ''}', iso: '${vehicle['country'] ?? st.countryIso}', kind: '${vehicle['kind'] ?? ''}', scale: 0.6),
+              ),
               subtitle: Text([_driverVehicles[vehicle['kind']], vehicle['model'], vehicle['color']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
             ),
           ),
@@ -1176,6 +1196,19 @@ class _StoreTab extends StatelessWidget {
               ],
             ),
           ),
+          if (st.cart.available) ...[
+            const SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: Icon(Icons.shopping_bag_rounded, color: p.primary),
+                title: const Text('الطلبات الواردة'),
+                subtitle: const Text('اقبل الطلب وحدّث حالته حتى يصل لصاحبه'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.push(context, stateRoute(st, () => PurchaseRequestsPage(st, tab: 'incoming'))),
+              ),
+            ),
+          ],
           if (ps.sections.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [for (final s in ps.sections) TagChip(s, raw: true)]),

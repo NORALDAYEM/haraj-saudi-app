@@ -111,7 +111,7 @@ function targetCountry(store, req) {
     case 'reports':
       return reportCountry(store, item('reports'));
     case 'requests': {
-      const r = own(p.kind === 'purchase' ? store.purchaseRequests : p.kind === 'shipping' ? store.shippingRequests : null, id);
+      const r = own(p.kind === 'purchase' ? store.purchaseRequests : p.kind === 'cart' ? store.cartOrders : p.kind === 'shipping' ? store.shippingRequests : null, id);
       return of((r || {}).userId);
     }
     case 'monitor':

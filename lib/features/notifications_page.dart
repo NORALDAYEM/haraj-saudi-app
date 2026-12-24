@@ -163,6 +163,7 @@ IconData noticeIcon(String kind) => switch (kind) {
       'comment' => Icons.mode_comment_rounded,
       'reaction' => Icons.thumb_up_alt_rounded,
       'wallet' => Icons.monetization_on_rounded,
+      'cart' => Icons.shopping_bag_rounded,
       'request' || 'purchase' || 'shipping' => Icons.local_shipping_rounded,
       'partner' => Icons.business_center_rounded,
       'profile' => Icons.badge_rounded,
@@ -205,6 +206,8 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
     // «job» يستعمله الخادم للوظائف (معرّفها يبدأ بـ J) ولطلبات السائق.
     case 'job':
       return id.startsWith('J') ? go(() => JobDetailPage(st, jobId: id)) : go(() => BusinessModePage(st));
+    case 'cart':
+      return go(() => PurchaseRequestsPage(st, tab: 'cart', orderId: id));
     case 'purchase':
       return go(() => PurchaseRequestsPage(st));
     case 'request' || 'shipping':

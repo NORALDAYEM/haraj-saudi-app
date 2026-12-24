@@ -10,7 +10,7 @@ const BASE = Object.fromEntries(Object.entries(SAME).flatMap(([b, all]) => [...a
 const MAX_WORDS = 500;
 
 const PLACES = {
-  chat: { label: 'رسائل المحادثات', fields: ['text'], re: /^\/api\/chats(\/direct|\/[^/]+\/messages)?$/ },
+  chat: { label: 'رسائل المحادثات', fields: ['text', 'note', 'address'], re: /^\/api\/(chats(\/direct|\/[^/]+\/messages)?|requests\/cart)$/ },
   comments: { label: 'التعليقات', fields: ['text'], re: /^\/api\/(listings\/[^/]+\/comments|comments\/[^/]+)$/ },
   listings: { label: 'عناوين الإعلانات وأوصافها', fields: ['title', 'description'], re: /^\/api\/listings(\/[^/]+)?$/ },
   profile: { label: 'أسماء المستخدمين ونبذاتهم', fields: ['name', 'bio'], re: /^\/api\/me\/profile$/ },

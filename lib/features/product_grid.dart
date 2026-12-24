@@ -1,0 +1,161 @@
+import 'dart:math';
+
+import '../core/custom_content.dart';
+import '../core/fine_look.dart';
+import '../core/listing_finder.dart' show ListingStore;
+import '../core/ui_text.dart';
+import '../main.dart';
+import 'shared/uib_widgets.dart' show openUserProfile;
+import 'cart.dart';
+import 'ui_kit.dart' show AppAvatar;
+
+/// بطاقات مربعة صغيرة، عدة في الصف: عرض قسم اختارت له الإدارة «شبكة» مثل المطاعم.
+class ProductGrid extends StatelessWidget {
+  final HarajState st;
+  final List<ListingItem> items;
+  final int columns;
+  final double side;
+  const ProductGrid({super.key, required this.st, required this.items, required this.columns, required this.side});
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = fine('gridGap');
+    final width = (MediaQuery.sizeOf(context).width - side * 2 - gap * (columns - 1)) / columns;
+    // ارتفاع النص حسب حجم خط الجوال، فلا يُقص اسم ولا سعر.
+    double line(String key) => MediaQuery.textScalerOf(context).scale(fine(key)) * 1.35;
+    final text = 12 + line('gridTitle') + line('gridPrice') + (fineOn('gridStoreShow') ? line('gridStore') : 0);
+    return SliverGrid.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: gap,
+        mainAxisSpacing: gap,
+        mainAxisExtent: width * fine('gridPhoto') / 100 + text.ceilToDouble() + 2,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, i) => _ProductTile(st: st, item: items[i]),
+    );
+  }
+}
+
+class _ProductTile extends StatelessWidget {
+  final HarajState st;
+  final ListingItem item;
+  const _ProductTile({required this.st, required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    TextStyle look(String size, Color color, FontWeight w) => TextStyle(fontSize: fine(size), height: 1.35, color: color, fontWeight: w);
+    return Material(
+      color: p.card,
+      clipBehavior: Clip.antiAlias,
+      elevation: fine('gridShadow'),
+      shadowColor: Colors.black26,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(fine('gridRadius')),
+        side: BorderSide(color: item.isFeatured ? p.gold : p.border, width: item.isFeatured ? 1.6 : 1),
+      ),
+      child: InkWell(
+        onTap: () => Navigator.push(context, stateRoute(st, () => ListingDetailPage(st, item))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: Stack(fit: StackFit.expand, children: [
+              NetworkPhoto(url: item.primaryImage),
+              if (item.isFeatured)
+                PositionedDirectional(
+                  top: 5,
+                  start: 5,
+                  child: CircleAvatar(radius: 11, backgroundColor: p.gold, child: const Icon(Icons.workspace_premium_rounded, size: 14, color: Colors.white)),
+                ),
+              if (st.cart.allows(item)) PositionedDirectional(bottom: 5, end: 5, child: CartStepper(st: st, item: item)),
+              if (item.videoUrl.isNotEmpty)
+                const PositionedDirectional(top: 5, end: 5, child: Icon(Icons.play_circle_fill_rounded, size: 20, color: Colors.white)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(7, 5, 7, 7),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              RawText(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: look('gridTitle', p.ink, FontWeight.w800)),
+              if (fineOn('gridStoreShow'))
+                RawText(item.storeName, maxLines: 1, overflow: TextOverflow.ellipsis, style: look('gridStore', fineColor('gridStoreInk') ?? p.muted, FontWeight.w700)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: RawText(item.priceLabel(item.displayPrice), maxLines: 1, style: look('gridPrice', fineColor('gridPriceInk') ?? p.primary, FontWeight.w900)),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// شريط المطاعم: كل المأكولات أو مطعم محدد. يتحرك مع القائمة ولا يأخذ من مساحتها.
+class StoreStrip extends StatelessWidget {
+  final HarajState st;
+  final MainSection section;
+  final double side;
+  const StoreStrip({super.key, required this.st, required this.section, required this.side});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final stores = st.stores;
+    final picked = st.pickedStore;
+    if (stores.isEmpty && picked == null) return const SizedBox.shrink();
+    final all = section.allLabel.isEmpty ? uiText('الكل')! : section.allLabel;
+    final size = fine('storeSize');
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    Widget entry(String label, Widget face, bool on, VoidCallback onTap) => Semantics(
+          button: true,
+          selected: on,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: SizedBox(
+              width: max(size + 14, 74 * scale),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? p.primary : p.border, width: on ? 2.4 : 1)),
+                  child: SizedBox.square(dimension: size, child: face),
+                ),
+                const SizedBox(height: 3),
+                RawText(label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: fine('storeText'), height: 1.35, color: on ? p.primary : p.ink, fontWeight: on ? FontWeight.w900 : FontWeight.w700)),
+              ]),
+            ),
+          ),
+        );
+    Widget face(ListingStore s) => AppAvatar(source: s.avatar, name: s.name, radius: size / 2);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.fromLTRB(side, 8, side, 2),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          entry(all, CircleAvatar(backgroundColor: p.primary, child: Icon(Icons.apps_rounded, color: Colors.white, size: size * 0.5)), picked == null, () => st.setStore(null)),
+          if (picked != null && !stores.any((s) => s.id == picked.id)) entry(picked.name, face(picked), true, () => st.setStore(null)),
+          for (final s in stores) entry(s.name, face(s), s.id == picked?.id, () => st.setStore(s.id == picked?.id ? null : s)),
+        ]),
+      ),
+      if (picked != null)
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: side),
+          child: Row(children: [
+            Expanded(child: RawText(picked.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: fine('homeListText'), fontWeight: FontWeight.w900))),
+            TextButton.icon(
+              onPressed: () => openUserProfile(context, st, picked.id, name: picked.name, avatar: picked.avatar),
+              icon: const Icon(Icons.storefront_rounded, size: 18),
+              label: const Text('صفحة البائع'),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            ),
+          ]),
+        ),
+    ]);
+  }
+}

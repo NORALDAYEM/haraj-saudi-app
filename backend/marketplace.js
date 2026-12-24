@@ -147,6 +147,23 @@ function registerMarketplaceRoutes(app, deps) {
 
   // ───────────────────────────── الإعلانات ─────────────────────────────
 
+  /** أصحاب الإعلانات بالاسم الظاهر على بطاقاتهم، الأكثر إعلانات أولاً. */
+  function storesOf(list) {
+    const found = new Map();
+    for (const l of list) {
+      const s = found.get(l.userId);
+      if (s) {
+        s.count += 1;
+        continue;
+      }
+      const u = store.users[l.userId] || {};
+      const p = own(store.partners || {}, l.userId);
+      const open = p && p.status === 'approved' && p.type !== 'driver';
+      found.set(l.userId, { id: l.userId, name: (open && p.businessName) || l.businessName || u.name || l.sellerName || '', avatarUrl: (open && p.logoUrl) || u.avatarUrl || '', count: 1 });
+    }
+    return [...found.values()].sort((a, b) => b.count - a.count).slice(0, 60);
+  }
+
   app.get('/api/listings', requireAppKey, (req, res) => {
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
@@ -179,6 +196,8 @@ function registerMarketplaceRoutes(app, deps) {
     const idSet = (v) => (typeof v === 'string' && v ? new Set(v.split(',').slice(0, 40)) : null);
     const among = idSet(req.query.categories);
     const except = idSet(req.query.notCategories);
+    // أصحاب الإعلانات المطابقة (مطاعم أو متاجر) مع النتائج، قبل حصرها بواحد منهم.
+    const withStores = req.query.stores === '1';
 
     let list = Object.values(store.listings).filter((l) => {
       if (mine) return viewerId && l.userId === viewerId && l.status !== 'deleted';
@@ -187,7 +206,7 @@ function registerMarketplaceRoutes(app, deps) {
       if (visible && !visible.has(listingCountry(l))) return false;
       if (!isLive(l)) return false;
       if (store.users[l.userId] && store.users[l.userId].banned) return false;
-      if (seller && l.userId !== seller) return false;
+      if (seller && !withStores && l.userId !== seller) return false;
       if (followedOnly && !followed.includes(l.userId)) return false;
       if (category && category !== 'all' && l.categoryId !== category) return false;
       if (among && !among.has(l.categoryId)) return false;
@@ -204,9 +223,14 @@ function registerMarketplaceRoutes(app, deps) {
       sellerName: (l) => l.businessName || (store.users[l.userId] || {}).name || l.sellerName || '',
       categoryName: (cid) => categories.get(cid) || '',
     });
+    let stores;
+    if (withStores) {
+      stores = storesOf(list);
+      if (seller) list = list.filter((l) => l.userId === seller);
+    }
     const total = list.length;
     list = list.slice(offset, offset + limit).map((l) => publicListing(l, viewerId));
-    res.json({ ok: true, total, listings: list });
+    res.json({ ok: true, total, listings: list, stores });
   });
 
   app.get('/api/listings/:id', requireAppKey, (req, res) => {

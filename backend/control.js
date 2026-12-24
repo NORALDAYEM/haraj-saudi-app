@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
-const { CONTENT, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
+const { CONTENT, SECTION_LAYOUTS, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
 const HISTORY_BYTES = 256 * 1024;
@@ -757,7 +757,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     };
     const contentView = (id) => ({ ok: true, rev: store.control.rev, id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
     app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {

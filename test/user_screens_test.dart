@@ -17,6 +17,7 @@ import 'package:haraj_saudi_app/features/main_sections.dart';
 import 'package:haraj_saudi_app/features/home_layout.dart';
 import 'package:haraj_saudi_app/features/rides/uber_ride_page.dart';
 import 'package:haraj_saudi_app/features/track_page.dart';
+import 'package:haraj_saudi_app/features/product_grid.dart';
 import 'package:haraj_saudi_app/main.dart';
 import 'package:haraj_saudi_app/theme/theme_settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -340,6 +341,39 @@ void main() {
         900
       ),
     'home_mains_jobs': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), pickMain('وظائف'), 900),
+    for (final (id, picked) in const [('food', ''), ('food_store', 'store'), ('food_cart', 'cart'), ('food_sheet', 'sheet')])
+      'home_mains_$id': (
+        (st) {
+          for (final (c, n, i) in const [('f1', 'شاورما', Icons.kebab_dining_rounded), ('f2', 'بيتزا', Icons.local_pizza_rounded), ('f3', 'فطائر', Icons.bakery_dining_rounded), ('f4', 'حلويات', Icons.cake_rounded), ('f5', 'عصائر', Icons.local_drink_rounded)]) {
+            st.categories.add(CategoryItem(c, n, i));
+          }
+          for (final (i, n) in const ['شاورما دجاج عربي', 'بيتزا خضار كبيرة', 'فطيرة جبن وزعتر', 'كيك الشوكولاتة', 'عصير برتقال طازج', 'بيتزا مارغريتا', 'صحن شاورما عائلي'].indexed) {
+            st.listings.add(ListingItem.fromJson({
+              ...listing('d$i'), 'title': n, 'categoryId': 'f${i % 5 + 1}', 'priceSar': 18 + i * 9, 'isFeatured': i == 1, 'sellerId': 's${i % 3}', 'isAuction': false,
+              'businessName': const ['مطعم بيت الشاورما', 'بيتزا روما', 'حلويات الشرق'][i % 3],
+            })!);
+          }
+          return MainShell(st
+            ..previewFocus = 'home'
+            ..control = RemoteControl.fromJson({
+              'mainSections': [
+                for (final m in four)
+                  if (m['id'] == 'm7') {...m, 'items': ['f1', 'f2', 'f3', 'f4', 'f5'], 'layout': 'grid', 'columns': 3, 'stores': true, 'cart': true, 'allLabel': 'كل المأكولات'} else m
+              ]
+            }));
+        },
+        (t) async {
+          await pickMain('مطاعم')(t);
+          if (picked == 'store') await t.tap(find.descendant(of: find.byType(StoreStrip), matching: find.text('مطعم بيت الشاورما')));
+          if (picked == 'cart' || picked == 'sheet') await t.tap(find.byTooltip('أضف إلى السلة').first);
+          await t.pump(const Duration(milliseconds: 600));
+          if (picked != 'sheet') return;
+          await t.tap(find.text('عرض السلة'));
+          await t.pump(const Duration(milliseconds: 600));
+          await t.pump(const Duration(milliseconds: 600));
+        },
+        900
+      ),
     'home_mains_many': ((st) => MainShell(st..previewFocus = 'home'..control = manyMains), pickMain('قطع الغيار والإكسسوارات'), 700),
     'home_banners': (
       (st) => Scaffold(body: HomePage(st

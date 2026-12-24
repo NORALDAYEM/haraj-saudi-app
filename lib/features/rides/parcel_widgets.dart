@@ -13,7 +13,7 @@ import '../ui_kit.dart' show imageMimeOf, pickImageBytes;
 /// السيارات المناسبة لكل خدمة (السيرفر يرسل القائمة الفعلية ويتحقق منها).
 const Map<String, List<String>> kServiceVehicles = {
   'ride': ['sedan', 'comfort', 'family'],
-  'parcel': ['sedan', 'pickup'],
+  'parcel': ['sedan', 'pickup', 'motorcycle'],
   'transport': ['pickup', 'dyna', 'lorry', 'carCarrier'],
   'flatbed': ['carCarrier'],
 };
@@ -46,6 +46,7 @@ IconData vehicleIcon(String id) => switch (id) {
       'pickup' => Icons.local_shipping_outlined,
       'lorry' => Icons.fire_truck_rounded,
       'carCarrier' => Icons.car_repair_rounded,
+      'motorcycle' => Icons.two_wheeler_rounded,
       _ => Icons.local_shipping_rounded,
     };
 

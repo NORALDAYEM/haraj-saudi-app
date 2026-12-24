@@ -5,6 +5,7 @@ import '../core/ui_text.dart';
 
 import '../main.dart';
 import 'custom_content.dart';
+import 'home_layout.dart' show homeBannerHeight;
 import 'shared/uia_widgets.dart';
 import 'ui_kit.dart' show MotionBox;
 
@@ -97,7 +98,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
       children: [
         SizedBox(
           // ارتفاع الإدارة، ويزيد مع تكبير خط الجهاز حتى لا يُقص النص.
-          height: widget.st.bannerHeight * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4),
+          height: homeBannerHeight(context, widget.st),
           child: Listener(
             onPointerDown: (_) => _timer?.cancel(),
             onPointerUp: (_) => _start(),

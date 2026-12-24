@@ -14,6 +14,7 @@ import 'package:haraj_saudi_app/features/listings_map_page.dart';
 import 'package:haraj_saudi_app/features/location_gate.dart';
 import 'package:haraj_saudi_app/features/maps/app_map.dart';
 import 'package:haraj_saudi_app/features/requests_pages.dart';
+import 'package:haraj_saudi_app/features/shared/vehicle_plate.dart';
 import 'package:haraj_saudi_app/features/rides/parcel_widgets.dart';
 import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
 import 'package:haraj_saudi_app/features/rides/uber_ride_page.dart';
@@ -229,6 +230,10 @@ Map<String, Object> routes() => {
       '/api/requests/shipping/a/track': track('assigned'),
       '/api/requests/shipping/h/track': {...track('assigned'), 'deliveryCode': '', 'pickupWith': 'me', 'deliveryWith': 'other'},
       '/api/requests/shipping/r/track': {...track('onTheWay', service: 'ride'), 'pickupWith': 'me', 'deliveryWith': 'me'},
+      '/api/requests/cart': {
+        'mine': [cartOrder('o1', 'pending'), cartOrder('o2', 'ready', mode: 'pickup')],
+        'incoming': [cartOrder('o3', 'pending'), cartOrder('o4', 'accepted', phone: '+966500000000')],
+      },
       '/api/requests/incoming': {
         'requests': [
           for (final r in const [('pickup', 'assigned', '4821'), ('delivery', 'onTheWay', '9037')])
@@ -396,6 +401,12 @@ class _NoTiles extends TileProvider {
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => MemoryImage(TileProvider.transparentImage);
 }
 
+Map<String, Object?> cartOrder(String id, String status, {String phone = '', String mode = 'delivery'}) => {
+      'id': id, 'userId': 'u1', 'userName': longName, 'sellerId': 's', 'sellerName': longTitle, 'phone': phone, 'mode': mode, 'address': 'عمارة 12 شقة 4 الدور الثالث', 'note': longText, 'status': status, 'total': 86.5,
+      'location': {'lat': 24.7, 'lng': 46.6, 'city': 'الرياض'}, 'createdAt': DateTime.now().toIso8601String(),
+      'items': [{'listingId': 'a', 'title': longTitle, 'imageUrl': 'https://img.test/1.jpg', 'price': 37.0, 'qty': 2}, {'listingId': 'b', 'title': 'عصير', 'price': 12.5, 'qty': 1}],
+    };
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -422,6 +433,7 @@ void main() {
   Future<void> Function(WidgetTester) tab(String label) => (t) => tapText(t, label);
   Future<void> open(WidgetTester t) => t.tap(find.text('فتح'));
 
+
   final screens = <String, (Widget Function(HarajState), Future<void> Function(WidgetTester)?, double)>{
     'ride_empty': ((st) => UberRidePage(st), null, 760),
     'ride_quote': ((st) => UberRidePage(st), null, 760),
@@ -439,6 +451,20 @@ void main() {
     'track_cancelled': ((st) => TrackShipmentPage(st, requestId: 'c', title: longTitle), null, 1000),
     'track_error': ((st) => TrackShipmentPage(st, requestId: 'e', title: longTitle), null, 760),
     'purchases': (PurchaseRequestsPage.new, null, 760),
+    for (final tab in ['cart', 'incoming'])
+      'orders_$tab': (
+        (st) {
+          return PurchaseRequestsPage(st, tab: tab);
+        },
+        null,
+        900
+      ),
+    for (final (kind, iso) in const [('sedan', 'SA'), ('motorcycle', 'SA'), ('dyna', 'SA'), ('sedan', 'AE'), ('sedan', 'EG')])
+      'plate_${kind}_$iso': (
+        (st) => Scaffold(body: Center(child: VehiclePlate(plate: 'أ ب ح 1234', iso: iso, kind: kind))),
+        null,
+        500
+      ),
     'shipping': (ShippingRequestsPage.new, null, 3300),
     'purchase_sheet': ((st) => opener((c) => showPurchaseRequestSheet(c, st, st.listings.first)), open, 1300),
     'my_listings_empty': (MyListingsPage.new, null, 760),

@@ -3,6 +3,7 @@ import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/core/ui_text.dart';
 import 'package:haraj_saudi_app/features/home_layout.dart';
 import 'package:haraj_saudi_app/features/listing_search.dart';
+import 'package:haraj_saudi_app/features/live_edit.dart';
 import 'package:haraj_saudi_app/main.dart';
 
 ListingItem ad(int i) => ListingItem.fromJson({'id': 'a$i', 'title': 'إعلان رقم $i', 'categoryId': 'cars', 'priceSar': 100 + i, 'status': 'active', 'bumpedAt': '2026-12-01T00:00:00Z'})!;
@@ -29,7 +30,7 @@ void main() {
   double top(WidgetTester t, Finder f) => t.getTopLeft(f).dy;
 
   testWidgets('الأقسام ثم البحث ثم الإعلانات في أعلى الشاشة، والبنر بعد إعلانين', (t) async {
-    await open(t);
+    await open(t, look: {'homeBannerSpot': 'list'});
     final cats = top(t, find.byType(CategoryStrip)), search = top(t, find.byType(ListingSearchField)), first = top(t, find.byType(ListingCard).first);
     expect(cats < search && search < first, isTrue);
     // كان أول إعلان يبدأ بعد منتصف الشاشة.
@@ -90,6 +91,22 @@ void main() {
     expect(find.byType(CategoryStrip), findsNothing);
     expect(find.text(HarajState().appName), findsOneWidget);
     expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('البنر أعلى الصفحة تحت الشريط العلوي، ويختفي عند النزول', (t) async {
+    await open(t);
+    final banner = find.byWidgetPredicate((w) => w is EditableRegion && w.spec == EditSpecs.banner);
+    final shown = banner.evaluate().isNotEmpty ? banner : find.text(HarajState().homeBannerTitle);
+    expect(shown, findsOneWidget);
+    expect(t.getRect(shown).top, lessThan(t.getRect(find.byType(CategoryStrip)).top));
+    // لا يدفع الإعلانات إلى أسفل الشاشة.
+    expect(top(t, find.byType(ListingCard).first), lessThan(350));
+    await t.drag(find.byType(ListingCard).first, const Offset(0, -300));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(shown, findsNothing);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });

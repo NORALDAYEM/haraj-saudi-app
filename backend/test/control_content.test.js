@@ -256,6 +256,35 @@ test('listings: a main section asks for its categories, the first one for what i
   assert.ok(rest.includes('furniture') && !rest.includes('shops_sale'));
 });
 
+test('restaurants: food sub-sections, a small-card grid, and one restaurant or all of them', async () => {
+  const food = (await pub()).mainSections.find((s) => s.label === 'مطاعم');
+  const names = food.items.map((id) => store.content.categories.find((c) => c.id === id).name);
+  for (const n of ['شاورما', 'بيتزا', 'فطائر', 'حلويات', 'عصائر']) assert.ok(names.includes(n), n);
+  assert.deepEqual([food.layout, food.columns, food.stores, food.allLabel], ['grid', 3, true, 'كل المأكولات']);
+
+  const good = { label: 'أجهزة', kind: 'market', items: ['phones'] };
+  for (const bad of [{ layout: 'x' }, { layout: '__proto__' }, { columns: 1 }, { columns: 5 }, { columns: '3' }, { allLabel: 'ا'.repeat(21) }]) {
+    assert.equal((await setContent('mainSections', [{ ...good, ...bad }])).status, 400, JSON.stringify(bad));
+  }
+
+  const [a, b] = [await user(41), await user(42)];
+  store.partners[a.userId] = { userId: a.userId, type: 'restaurant', status: 'approved', businessName: 'مطعم البيت', logoUrl: 'https://cdn.example.com/l.webp', sections: [] };
+  for (const [u, title, categoryId] of [[a, 'شاورما دجاج', 'food_shawarma'], [a, 'بيتزا خضار', 'food_pizza'], [b, 'بيتزا جبن', 'food_pizza']]) {
+    const r = await listing(u.token, { title, categoryId });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+  }
+  const get = async (q) => (await call('GET', `/api/listings?stores=1&${q}`)).data;
+  const all = await get(`categories=${food.items.join(',')}`);
+  assert.deepEqual([all.total, all.stores.length, all.stores[0].name, all.stores[0].count, all.stores[0].avatarUrl], [3, 2, 'مطعم البيت', 2, 'https://cdn.example.com/l.webp']);
+  const one = await get(`categories=${food.items.join(',')}&seller=${a.userId}`);
+  assert.deepEqual([one.total, one.stores.length], [2, 2], 'the other restaurants stay in the strip');
+  assert.ok(one.listings.every((l) => l.sellerId === a.userId));
+  assert.equal((await get('category=food_pizza')).stores.length, 2);
+  assert.ok(!('phone' in all.stores[0]));
+  assert.equal((await call('GET', '/api/listings')).data.stores, undefined);
+  delete store.partners[a.userId];
+});
+
 test('main sections: a whole new group with its sub-sections, publish options and button', async () => {
   const saved = (await call('GET', '/api/admin/control/content/mainSections', undefined, await owner())).data;
   assert.deepEqual([Object.keys(saved.styles).length, Object.keys(saved.modes).length], [4, 2]);

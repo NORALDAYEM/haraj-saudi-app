@@ -17,7 +17,7 @@ const ACTIONS = [
   ['bump', 'actions.listings', 'رفع الإعلان لأعلى القائمة', at('POST', re('/api/listings/:id/bump'))],
   ['feature', 'actions.listings', 'تمييز الإعلان', at('POST', re('/api/listings/:id/feature'))],
   ['toAuction', 'actions.listings', 'تحويل إعلان منشور إلى مزاد', at('POST', re('/api/listings/:id/auction'))],
-  ['buy', 'actions.listings', 'إرسال طلب شراء أو حجز', at('POST', re('/api/requests/purchase'))],
+  ['buy', 'actions.listings', 'إرسال طلب شراء أو حجز أو سلة', at('POST', /^\/api\/requests\/(purchase|cart)$/)],
   ['askSeller', 'actions.listings', 'مراسلة البائع من الإعلان', at('POST', re('/api/chats'))],
   ['follow', 'actions.social', 'متابعة المستخدمين', at('POST', re('/api/users/:id/follow'))],
   ['chatMedia', 'actions.social', 'إرسال الصور والملفات والصوت في الدردشة', (m, p, b) => m === 'POST' && re('/api/chats/:id/messages').test(p) && Boolean(b.attachment)],
@@ -45,7 +45,7 @@ const POST = (m) => m === 'POST';
 const LIMITS = {
   publish: ['نشر الإعلانات والوظائف', (m, p) => POST(m) && /^\/api\/(listings|jobs)$/.test(p)],
   bid: ['المزايدة', at('POST', re('/api/listings/:id/bids'))],
-  buy: ['طلبات الشراء', at('POST', re('/api/requests/purchase'))],
+  buy: ['طلبات الشراء', at('POST', /^\/api\/requests\/(purchase|cart)$/)],
   rides: ['طلب المشاوير والتوصيل', at('POST', re('/api/requests/shipping'))],
   chat: ['المراسلة', (m, p) => POST(m) && /^\/api\/chats(\/direct|\/[^/]+\/messages)?$/.test(p)],
   comment: ['التعليقات والتفاعلات', (m, p) => (POST(m) && /^\/api\/(listings\/[^/]+\/(comments|react)|comments\/[^/]+\/(react|like))$/.test(p)) || (m === 'PATCH' && re('/api/comments/:id').test(p))],

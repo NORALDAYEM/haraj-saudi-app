@@ -19,7 +19,20 @@ const _purchaseStatus = {
   'rejected': 'مرفوض',
   'cancelled': 'ملغي',
 };
-const _vehicles = {
+const _cartStatus = {
+  'pending': 'بانتظار القبول',
+  'accepted': 'قيد التحضير',
+  'ready': 'جاهز',
+  'delivered': 'مكتمل',
+  'rejected': 'اعتذر البائع',
+  'cancelled': 'ملغي',
+};
+Map<String, String> _statusesOf(String kind) => switch (kind) {'shipping' => _shippingStatus, 'cart' => _cartStatus, _ => _purchaseStatus};
+
+/// أصناف طلب السلة في سطر.
+String _cartItems(Map<String, dynamic> r) => asMapList(r['items']).map((i) => '${i['qty']} × ${i['title']}').join('، ');
+
+const vehicleNames = {
   'sedan': 'اقتصادي',
   'comfort': 'مريح',
   'family': 'عائلي',
@@ -27,6 +40,7 @@ const _vehicles = {
   'dyna': 'دينا',
   'lorry': 'لوري',
   'carCarrier': 'سطحة',
+  'motorcycle': 'دباب',
 };
 
 String _place(Object? g) {
@@ -50,7 +64,7 @@ Future<void> _openMap(BuildContext context, Object? g) async {
 Color _statusColor(String s) => switch (s) {
       'pending' => AdminColors.gold,
       'assigned' || 'accepted' => AdminColors.info,
-      'onTheWay' => AdminColors.primary,
+      'onTheWay' || 'ready' => AdminColors.primary,
       'delivered' => AdminColors.primary,
       _ => AdminColors.danger,
     };
@@ -62,15 +76,16 @@ class RequestsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
-          const TabBar(tabs: [Tab(text: 'طلبات النقل'), Tab(text: 'طلبات الشراء')]),
+          const TabBar(tabs: [Tab(text: 'طلبات النقل'), Tab(text: 'طلبات الشراء'), Tab(text: 'طلبات السلة')]),
           Expanded(
             child: TabBarView(
               children: [
                 _RequestList(session: session, kind: 'shipping'),
                 _RequestList(session: session, kind: 'purchase'),
+                _RequestList(session: session, kind: 'cart'),
               ],
             ),
           ),
@@ -94,7 +109,7 @@ class _RequestListState extends State<_RequestList> {
   String _status = '';
 
   Map<String, String> get _filters => {if (widget.kind == 'shipping') 'late': 'متأخر', ..._labels};
-  Map<String, String> get _labels => widget.kind == 'shipping' ? _shippingStatus : _purchaseStatus;
+  Map<String, String> get _labels => _statusesOf(widget.kind);
 
   @override
   Widget build(BuildContext context) {
@@ -167,10 +182,12 @@ class _RequestListState extends State<_RequestList> {
                             color: _statusColor(status)),
                       ),
                       title: Text(isShip
-                          ? '${_vehicles[r['vehicle']] ?? ''} • ${r['itemTitle'] ?? ''}'
-                          : '${r['listingTitle'] ?? ''}'),
+                          ? '${vehicleNames[r['vehicle']] ?? ''} • ${r['itemTitle'] ?? ''}'
+                          : widget.kind == 'cart' ? _cartItems(r) : '${r['listingTitle'] ?? ''}'),
                       subtitle: Text(isShip
                           ? '${r['pickupLabel'] ?? '—'} ← ${_place(r['dropoff'])} • ${fmtNum(r['finalCost'] ?? r['estimatedCost'])} ر.س كاش\n${r['userName'] ?? ''} ${ltr(r['phone'])} • ${fmtDate(r['createdAt'])}'
+                          : widget.kind == 'cart'
+                          ? '${fmtNum(r['total'])} ر.س • المطعم ${r['sellerName'] ?? ''}\n${r['userName'] ?? ''} ${ltr(r['phone'])} • ${fmtDate(r['createdAt'])}'
                           : 'عرض ${fmtNum(r['offerPrice'])} ر.س من ${fmtNum(r['listedPrice'])} • البائع ${r['sellerName'] ?? ''}\n${r['userName'] ?? ''} ${ltr(r['phone'])} • ${fmtDate(r['createdAt'])}'),
                       isThreeLine: true,
                       trailing: r['late'] is Map
@@ -390,7 +407,8 @@ class _RequestSheetState extends State<_RequestSheet> {
   Widget build(BuildContext context) {
     final r = widget.request;
     final isShip = widget.kind == 'shipping';
-    final labels = isShip ? _shippingStatus : _purchaseStatus;
+    final isCart = widget.kind == 'cart';
+    final labels = _statusesOf(widget.kind);
     final canManage = widget.session.can('requests.manage');
     Widget row(String k, String v) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -415,7 +433,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                         'ride' => 'طلب مشوار',
                         _ => 'طلب نقل عفش وبضائع',
                       }
-                    : 'طلب شراء',
+                    : isCart ? 'طلب سلة' : 'طلب شراء',
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             if (isShip && r['late'] is Map) _lateCard(asMap(r['late'])),
@@ -435,7 +453,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                 _photos('صور السائق عند الاستلام', r['pickupPhotos']),
                 _photos('صور السائق عند التسليم', r['deliveryPhotos']),
               ],
-              row('المركبة', _vehicles[r['vehicle']] ?? '${r['vehicle']}'),
+              row('المركبة', vehicleNames[r['vehicle']] ?? '${r['vehicle']}'),
               row('الاستلام', '${r['pickupLabel'] ?? '—'}'),
               row('التسليم', _place(r['dropoff'])),
               row('المسافة', r['distanceKm'] == null ? '—' : '${(r['distanceKm'] as num).toStringAsFixed(1)} كم'),
@@ -446,6 +464,12 @@ class _RequestSheetState extends State<_RequestSheet> {
                 _ => 'في أقرب وقت',
               }),
               row('التقديري', '${fmtNum(r['estimatedCost'])} ر.س'),
+            ] else if (isCart) ...[
+              for (final i in asMapList(r['items'])) row('${i['qty']} × ${fmtNum(i['price'])}', '${i['title']}'),
+              row('المجموع', '${fmtNum(r['total'])} ر.س عند الاستلام'),
+              row('المطعم أو المتجر', '${r['sellerName'] ?? ''}'),
+              row('الاستلام', r['mode'] == 'pickup' ? 'من المطعم' : 'توصيل إلى ${_place(r['location'])}'),
+              if ('${r['address'] ?? ''}'.isNotEmpty) row('العنوان', '${r['address']}'),
             ] else ...[
               row('الإعلان', '${r['listingTitle'] ?? ''}'),
               row('البائع', '${r['sellerName'] ?? ''}'),
