@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { own } = require('./safe');
 const { RIDE_VEHICLES, cleanPlate } = require('./ride_pricing');
 const { scopeOf } = require('./admin_scope');
+const COUNTRIES = require('./countries.json');
 
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 // بلا الحروف المتشابهة (0 وO و1 وl) لأنها تُقرأ وتُملى على صاحب الحساب.
@@ -53,6 +54,13 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
   const bad = (res, error, code = 'INVALID_INPUT', status = 400) => res.status(status).json({ error, code });
   const accounts = createAccounts({ store, control });
 
+  const PHONE_HELP = 'رقم الجوال غير صحيح لهذه الدولة. اختر الدولة ثم اكتب الرقم كما يكتبه صاحبه.';
+  /** الرقم مع دولته المختارة. المكتوب بمفتاحه (+249 أو 249) يُقرأ ولو اختلفت الدولة، وبلا دولة يُعد سعودياً. */
+  const readPhone = (b) => {
+    const raw = String(b.phone || '').trim();
+    const digits = raw.replace(/\D/g, '');
+    return normalizePhone(raw, b.country || 'SA') || (/^[1-9]/.test(digits) ? normalizePhone(`+${digits}`) : null);
+  };
   /** كلمة المرور المكتوبة، أو واحدة مولّدة إن تُركت فارغة. */
   const readPassword = (v) => (v === undefined || v === null || v === '' ? generatePassword() : validNewPassword(v) ? v : null);
   function setPassword(user, password) {
@@ -80,8 +88,8 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
   /** مستخدم عادي جاهز للدخول بكلمة مرور مؤقتة، ويمنعه الخادم من استخدام الحساب حتى يغيّرها. */
   app.post('/api/admin/accounts/user', requirePerm('users.create'), requireReauth, (req, res) => {
     const b = req.body || {};
-    const normalized = normalizePhone(b.phone, b.country);
-    if (!normalized) return bad(res, 'رقم الجوال غير صحيح.', 'INVALID_PHONE');
+    const normalized = readPhone(b);
+    if (!normalized) return bad(res, PHONE_HELP, 'INVALID_PHONE');
     const { e164, country } = normalized;
     const mine = scopeOf(req.admin);
     if (mine && !mine.has(String(country).toUpperCase())) return forbidden(res, 'حسابك مخصص لدول محددة، وهذا الرقم من دولة أخرى.');
@@ -116,14 +124,16 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
   app.get('/api/admin/accounts/options', requirePerm('users.create', 'partners.create'), (req, res) => {
     const customer = adminApi.hasPerm(req.admin, 'users.create') ? [{ id: 'customer', label: 'عميل' }] : [];
     const business = adminApi.hasPerm(req.admin, 'partners.create') ? control.options('partner.types').filter((t) => t.active).map((t) => ({ id: t.id, label: t.label })) : [];
-    res.json({ ok: true, types: [...customer, ...business], vehicles: RIDE_VEHICLES });
+    const mine = scopeOf(req.admin);
+    const countries = COUNTRIES.filter((c) => (!mine || mine.has(c.iso)) && !adminApi.countries.blocked(c.iso)).map(({ iso, name, dial }) => ({ iso, name, dial }));
+    res.json({ ok: true, types: [...customer, ...business], vehicles: RIDE_VEHICLES, countries });
   });
 
   /** حساب أعمال جاهز ومعتمد. الرقم المسجل يُرقّى حسابه نفسه دون المساس بكلمة مروره. */
   app.post('/api/admin/accounts/business', requirePerm('partners.create'), requireReauth, (req, res) => {
     const b = req.body || {};
-    const normalized = normalizePhone(b.phone, b.country);
-    if (!normalized) return bad(res, 'رقم الجوال غير صحيح.', 'INVALID_PHONE');
+    const normalized = readPhone(b);
+    if (!normalized) return bad(res, PHONE_HELP, 'INVALID_PHONE');
     const type = control.activeOption('partner.types', String(b.type || '')) ? String(b.type) : '';
     if (!type) return bad(res, 'اختر نوع الحساب.');
     // الإدارة تتجاوز الخانات: ما تُرك فارغاً يأخذ اسم صاحبه أو نوع الحساب، ويُكمَّل لاحقاً.

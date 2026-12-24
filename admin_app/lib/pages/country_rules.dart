@@ -10,6 +10,16 @@ import 'sound_player.dart' show SoundPlayButton;
 import 'studio.dart';
 import 'users.dart' show flagOf;
 
+/// اختيار دولة واحدة من [all].
+Future<String?> pickCountry(BuildContext context, List<Map<String, dynamic>> all, String selected) async => (await showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _CountryPicker(all: all, selected: [selected], single: true),
+    ))
+        ?.firstOrNull;
+
 /// اختيار دولة أو أكثر بالبحث. يعيد null عند الإغلاق دون اعتماد.
 Future<List<String>?> pickCountries(BuildContext context, AdminSession session, List<String> selected) async {
   try {
@@ -31,7 +41,8 @@ Future<List<String>?> pickCountries(BuildContext context, AdminSession session, 
 class _CountryPicker extends StatefulWidget {
   final List<Map<String, dynamic>> all;
   final List<String> selected;
-  const _CountryPicker({required this.all, required this.selected});
+  final bool single;
+  const _CountryPicker({required this.all, required this.selected, this.single = false});
 
   @override
   State<_CountryPicker> createState() => _CountryPickerState();
@@ -59,6 +70,16 @@ class _CountryPickerState extends State<_CountryPicker> {
             itemCount: list.length,
             itemBuilder: (_, i) {
               final iso = '${list[i]['iso']}';
+              if (widget.single) {
+                return ListTile(
+                  key: ValueKey(iso),
+                  selected: _on.contains(iso),
+                  leading: Text(flagOf(iso), style: const TextStyle(fontSize: 24)),
+                  title: Text('${list[i]['name']}'),
+                  trailing: Text(ltr('+${list[i]['dial']}')),
+                  onTap: () => Navigator.pop(context, [iso]),
+                );
+              }
               return CheckboxListTile(
                 key: ValueKey(iso),
                 value: _on.contains(iso),
@@ -69,7 +90,7 @@ class _CountryPickerState extends State<_CountryPicker> {
             },
           ),
         ),
-        Padding(
+        if (!widget.single) Padding(
           padding: const EdgeInsets.all(16),
           child: SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context, _on.toList()), child: Text(_on.isEmpty ? 'اعتماد بلا دول' : 'اعتماد ${_on.length} دولة'))),
         ),

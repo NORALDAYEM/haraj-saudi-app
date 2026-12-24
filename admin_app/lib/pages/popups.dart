@@ -44,6 +44,7 @@ const _sounds = {
   'chime': 'رنين لطيف',
   'bell': 'جرس',
   'pop': 'فقاعة',
+  'ring': 'رنين الطلبات',
   'custom': 'نغمة من المخازن',
 };
 const _audiences = {
