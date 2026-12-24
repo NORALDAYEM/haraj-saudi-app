@@ -37,7 +37,7 @@ class SupportHubPage extends StatelessWidget {
             for (final item in st.control.visibleIds('support.items'))
               ...switch (item) {
                 'chat' => [
-            if (st.liveMode && st.canSyncWithServer)
+            if (st.liveMode && st.canSyncWithServer && st.may('askSupport'))
               MenuRow(Icons.forum_rounded, 'محادثة مباشرة مع الدعم',
                   () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
                   subtitle: 'مشاكل الشحن والدفع والإعلانات في حسابك'),

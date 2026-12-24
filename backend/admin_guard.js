@@ -70,6 +70,8 @@ function createAdminGuard({ store, control }) {
     const free = off() || exempt(admin);
     const web = fromBrowser(req);
     if (web && !free && !control.get('adminApp.web')) return { deny: deny(403, 'ADMIN_WEB_OFF', 'الدخول من المتصفح متوقف. استخدم تطبيق الإدارة.') };
+    const old = free ? null : outdated(req, web);
+    if (old) return { deny: old };
     const b = req.body || {};
     const id = DEVICE_ID.test(String(b.deviceId || '')) ? String(b.deviceId) : '';
     const approval = control.get('adminApp.deviceApproval') && !free;
@@ -90,7 +92,7 @@ function createAdminGuard({ store, control }) {
       while (list.length > MAX_DEVICES) list.splice(Math.max(0, list.findIndex((x) => x.status === 'pending')), 1);
       all()[keyOf(admin.username)] = list;
     }
-    Object.assign(d, { name: text(b.deviceName, 60) || (web ? 'متصفح' : 'جوال'), web, ip: plainIp(req.ip), lastAt: now });
+    Object.assign(d, { name: text(b.deviceName, 60) || (web ? 'متصفح' : 'جوال'), web, build: web ? 0 : buildOf(req), ip: plainIp(req.ip), lastAt: now });
     if (!approval) d.status = 'approved';
     if (d.status !== 'approved') return { deny: deny(403, 'ADMIN_DEVICE_PENDING', 'هذا جهاز جديد. سُجّل طلبه، ويمكنك الدخول بعد أن يعتمده المالك.') };
     return { claims: { dv: id, ...(web ? { w: 1 } : {}) } };
@@ -103,10 +105,13 @@ function createAdminGuard({ store, control }) {
     if (admin.staffUser || claims.sp) return portalClosed() ? portalDenied() : null;
     const free = off() || exempt(admin);
     if (claims.w && !free && !control.get('adminApp.web')) return deny(401, 'ADMIN_WEB_OFF', 'الدخول من المتصفح متوقف. استخدم تطبيق الإدارة.');
+    const old = free ? null : outdated(req, Boolean(claims.w) || fromBrowser(req));
+    if (old) return old;
     if (claims.dv) {
       const d = find(admin.username, claims.dv);
       if (!d || d.status !== 'approved') return deny(401, 'ADMIN_DEVICE_REVOKED', 'أُلغي اعتماد هذا الجهاز. سجّل الدخول من جديد.');
       d.lastAt = new Date().toISOString();
+      if (!d.web && buildOf(req)) d.build = buildOf(req);
     } else if (!free && control.get('adminApp.deviceApproval')) {
       return deny(401, 'ADMIN_DEVICE_REQUIRED', 'الدخول مقصور على الأجهزة المعتمدة. سجّل الدخول من جديد.');
     }
@@ -125,9 +130,18 @@ function createAdminGuard({ store, control }) {
     idleMinutes: control.get('adminApp.idleMinutes'),
   });
 
+  let release = null;
+  const useRelease = (r) => { release = r; };
+  /** نسخة تطبيق الجوال من ترويسته؛ النسخ قبل هذه الميزة لا ترسلها فتُعد قديمة. */
+  const buildOf = (req) => Number(/^\d{1,7}$/.exec(String(req.headers['x-admin-build'] || '')) || 0);
+  /** نسخة أقدم من المسموح. المتصفح يعمل دائماً بآخر نسخة. */
+  function outdated(req, web) {
+    const min = release ? release.minBuild() : 0;
+    return min && !web && buildOf(req) < min ? deny(426, 'ADMIN_UPDATE_REQUIRED', `نسخة تطبيق الإدارة قديمة. ثبّت النسخة ${min} أو أحدث من رابط التثبيت.`) : null;
+  }
   const forget = (username) => delete all()[keyOf(username)];
 
-  return { login, check, identity, devicesOf, find, forget, webOpen: () => off() || control.get('adminApp.web') || control.get('adminApp.ownerExempt'), ip: (req) => plainIp(req.ip), pending: () => Object.values(all()).flat().filter((d) => d.status === 'pending').length };
+  return { login, check, identity, useRelease, release: () => release, devicesOf, find, forget, webOpen: () => off() || control.get('adminApp.web') || control.get('adminApp.ownerExempt'), ip: (req) => plainIp(req.ip), pending: () => Object.values(all()).flat().filter((d) => d.status === 'pending').length };
 }
 
 module.exports = { createAdminGuard, parseIps, withinHours };

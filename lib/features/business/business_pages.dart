@@ -170,7 +170,7 @@ class _StatusScreen extends StatelessWidget {
               Text(body, textAlign: TextAlign.center, style: context.txBody.copyWith(color: p.muted)),
               const SizedBox(height: 20),
               OutlinedButton.icon(onPressed: onRefresh, icon: const Icon(Icons.refresh_rounded), label: const Text('تحديث الحالة')),
-              TextButton(
+              if (st.may('askSupport')) TextButton(
                 onPressed: () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),
                 child: const Text('تواصل مع الدعم الفني'),
               ),
@@ -973,7 +973,7 @@ class _AccountTab extends StatelessWidget {
         Card(
           child: Column(
             children: [
-              ListTile(
+              if (st.may('askSupport')) ListTile(
                 leading: AppIcon(Icons.support_agent_rounded),
                 title: const Text('الدعم الفني'),
                 onTap: () => Navigator.push(context, stateRoute(st, () => SupportChatPage(st))),

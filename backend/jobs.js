@@ -111,9 +111,9 @@ function registerJobRoutes(app, deps) {
     const out = {};
     const kind = current ? kindOf(current) : b.kind === 'seeker' ? 'seeker' : 'offer';
     const seeker = kind === 'seeker';
-    const title = str(b.title, 90);
+    const title = str(b.title, control.get('jobs.titleMax'));
     const company = str(b.company, 80);
-    const description = str(b.description, 3000);
+    const description = str(b.description, control.get('jobs.descMax'));
     if (title.length < 4) return { error: seeker ? 'اكتب المسمى أو المجال الذي تبحث عنه (4 أحرف على الأقل).' : 'اكتب مسمى الوظيفة (4 أحرف على الأقل).' };
     if (!seeker && company.length < 2) return { error: 'اكتب اسم الجهة أو الشركة.' };
     if (description.length < 20) return { error: seeker ? 'اكتب نبذة عنك وخبراتك (20 حرفاً على الأقل).' : 'اكتب وصفاً للوظيفة (20 حرفاً على الأقل).' };
@@ -342,7 +342,7 @@ function registerJobRoutes(app, deps) {
       return res.status(409).json({ error: 'سبق أن تقدمت على هذه الوظيفة.', code: 'ALREADY_APPLIED' });
     }
     const b = req.body || {};
-    const message = str(b.message, 1500);
+    const message = str(b.message, control.get('jobs.applyMax'));
     if (message.length < 10) return res.status(400).json({ error: 'اكتب نبذة عنك وسبب تقديمك (10 أحرف على الأقل).', code: 'INVALID_INPUT' });
     const cv = bareUrl(b.cvUrl);
     // السيرة المختارة (أو الافتراضية) تُرفق بنسخة ثابتة وقت التقديم.
@@ -462,7 +462,7 @@ function registerJobRoutes(app, deps) {
       title: str(b.title, 60) || current.title || 'سيرتي الذاتية',
       fullName: str(b.fullName, 80),
       headline: str(b.headline, 100),
-      summary: str(b.summary, 1500),
+      summary: str(b.summary, control.get('jobs.cvSummaryMax')),
       category: pick('jobs.categories', b.category, 'other', current && current.category),
       experience: pick('jobs.experience', b.experience, 'none', current && current.experience),
       years: Math.max(0, Math.min(60, Math.round(Number(b.years) || 0))),

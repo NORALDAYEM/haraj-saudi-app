@@ -4,6 +4,7 @@
 // والجديدة تُحفظ في store.control.values. هذا الملف هو المصدر الوحيد للحدود.
 
 const { ACTIONS, WHO } = require('./user_actions');
+const { listError } = require('./word_filter');
 
 const FLAG = ['features.toggle', 'settings.edit'];
 const MODES = [
@@ -30,6 +31,8 @@ const GROUPS = [
   { id: 'versions', title: 'الإصدارات والتحديث', icon: 'system_update' },
   { id: 'share', title: 'المشاركة والتحميل', icon: 'share' },
   { id: 'security', title: 'الأمان والدخول', icon: 'lock' },
+  { id: 'words', title: 'الكلمات المحظورة', icon: 'block' },
+  { id: 'monitor', title: 'المراقبة والتنبيهات', icon: 'monitor_heart' },
   { id: 'adminApp', title: 'أمان تطبيق الإدارة وهويته', icon: 'admin_panel_settings' },
 ];
 
@@ -147,6 +150,10 @@ add('jobs', 'settings.edit', {}, [
 add('jobs', 'limits.manage', {}, [
   ['jobs.invitesPerDay', 'int', 30, 'دعوات المرشحين في اليوم', r(1, 200, 'دعوة')],
   ['jobs.reinviteDays', 'int', 7, 'المدة قبل دعوة المرشح نفسه', r(1, 60, 'يوم')],
+  ['jobs.titleMax', 'int', 90, 'أقصى طول لعنوان الوظيفة', r(20, 120, 'حرف', '', { public: true })],
+  ['jobs.descMax', 'int', 3000, 'أقصى طول لوصف الوظيفة', r(200, 5000, 'حرف', '', { public: true })],
+  ['jobs.applyMax', 'int', 1500, 'أقصى طول لرسالة التقديم', r(100, 3000, 'حرف', '', { public: true })],
+  ['jobs.cvSummaryMax', 'int', 1500, 'أقصى طول لنبذة السيرة الذاتية', r(100, 3000, 'حرف', '', { public: true })],
 ]);
 add('rides', 'settings.edit', {}, [
   ['appConfig.driverRadiusKm', 'int', 30, 'نطاق البحث عن سائق', r(1, 500, 'كم')],
@@ -181,6 +188,7 @@ add('social', 'limits.manage', {}, [
   ['chat.listingCard', 'bool', true, 'إظهار الإعلان داخل المحادثة', { public: true, help: 'بطاقة بصورة الإعلان وسعره أعلى المحادثة وفي أول رسالة.' }],
   ['chat.textMax', 'int', 1000, 'أقصى طول للرسالة', r(200, 3000, 'حرف', 'ما زاد يُقص من النسخ القديمة.', { public: true })],
   ['chat.videoSec', 'int', 60, 'أقصى مدة لتصوير فيديو في المحادثة', r(10, 120, 'ثانية', 'ويبقى حد حجم الملف سارياً.', { public: true })],
+  ['chat.voiceSec', 'int', 120, 'أقصى مدة للرسالة الصوتية', r(10, 300, 'ثانية', '', { public: true })],
   ['chat.deleteMessage', 'bool', true, 'حذف رسالة قبل قراءتها', { public: true, help: 'يحذفها المرسل من الطرفين ما دام الآخر لم يقرأها.' }],
   ['chat.deleteChat', 'bool', true, 'حذف المحادثة كاملة', { public: true, help: 'تُحذف ممن حذفها فقط، وتبقى عند الطرف الآخر.' }],
   ['chat.autoDeleteUser', 'bool', true, 'السماح للمستخدم بالحذف التلقائي لرسائله', { public: true, help: 'يختار مدة من إعدادات الرسائل، وتُحذف من عنده فقط.' }],
@@ -343,6 +351,34 @@ add('adminApp', 'adminApp.identity', {}, [
   ['adminApp.tone', 'enum', 'user', 'خلفية تطبيق الإدارة', {
     options: [USER_CHOICE, { id: 'midnight', label: 'ليلي أزرق' }, { id: 'graphite', label: 'رمادي فحمي' }, { id: 'royal', label: 'ملكي بنفسجي' }, { id: 'emerald', label: 'زمردي داكن' }, { id: 'black', label: 'أسود فاخر' }],
   }],
+]);
+
+add('adminApp', 'adminApp.updates', { sensitive: true }, [
+  ['adminApp.installLink', 'bool', true, 'رابط التثبيت المباشر', { help: 'إيقافه يعطل ‎/download/admin‎ وزر التحديث. الملف نفسه يبقى في صفحة الإصدارات العامة.' }],
+  ['adminApp.updateMode', 'enum', 'optional', 'تحديث تطبيق الإدارة', { options: [{ id: 'off', label: 'بلا رسالة' }, { id: 'optional', label: 'اختياري' }, { id: 'required', label: 'إلزامي لآخر نسخة' }], help: 'الإلزامي يوقف النسخ الأقدم عند كل المسؤولين. المالك مستثنى ما دام «استثناء المالك» مفعّلاً.' }],
+  ['adminApp.minBuild', 'int', 0, 'أقل نسخة مسموحة', r(0, 1000000, '', '0 = كل النسخ. تُطبّق مهما كان الخيار السابق.')],
+  ['adminApp.updateMessage', 'text', 'نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.', 'رسالة التحديث', { max: 300 }],
+]);
+const PLACE = (label, def) => ['enum', def, label, { options: [{ id: 'off', label: 'بلا فحص' }, { id: 'flag', label: 'تُرسل وتُسجّل للمراجعة' }, { id: 'mask', label: 'تُستبدل بنجوم وتُسجّل' }, { id: 'block', label: 'يُرفض النص ويُسجّل' }] }];
+add('words', 'words.manage', {}, [
+  ['words.list', 'text', 'يا كلب، يا حمار، يا حيوان، يا حقير، يا وسخ، يا تافه، ابن الكلب، بنت الكلب، عديم الشرف، قليل الأدب، الله يلعنك، يلعن أبوك، يلعن أمك', 'الكلمات والعبارات', { max: 8000, multiline: true, check: listError, help: 'افصل بينها بفاصلة أو سطر. تُكتشف ولو كُتبت بتشكيل أو نقاط بين الحروف أو حرف مكرر.' }],
+  ['words.chat', ...PLACE('رسائل المحادثات', 'flag')],
+  ['words.comments', ...PLACE('التعليقات', 'flag')],
+  ['words.listings', ...PLACE('عناوين الإعلانات وأوصافها', 'flag')],
+  ['words.profile', ...PLACE('أسماء المستخدمين ونبذاتهم', 'flag')],
+  ['words.jobs', ...PLACE('الوظائف والسير الذاتية', 'flag')],
+  ['words.strikes', 'int', 0, 'تقييد المستخدم بعد مخالفات في يوم', r(0, 50, 'مخالفة', '0 = لا يُقيّد تلقائياً. التقييد يوقف المراسلة والتعليقات فقط.')],
+  ['words.strikeDays', 'int', 1, 'مدة التقييد التلقائي', r(1, 365, 'يوم')],
+]);
+add('monitor', 'monitor.tune', { sensitive: true }, [
+  ['monitor.alerts', 'bool', true, 'تنبيه المشرفين على جوالهم', { help: 'يصل لمن يملك صلاحية الباب نفسه، مرة لكل محاولة.' }],
+  ['monitor.alertCount', 'int', 5, 'المحاولات قبل اعتبارها خطرة', r(2, 100, 'محاولة', 'من الشبكة نفسها خلال نصف ساعة.')],
+  ['monitor.autoBlock', 'bool', false, 'حظر الشبكة المشبوهة تلقائياً', { help: 'لا تُحظر شبكة استخدمها ثلاثة مستخدمين أو أكثر خلال ساعة، لأن شبكات الجوال مشتركة.' }],
+  ['monitor.autoBlockCount', 'int', 20, 'المحاولات قبل الحظر التلقائي', r(5, 500, 'محاولة', 'خلال ساعة.')],
+  ['monitor.autoBlockMinutes', 'int', 60, 'مدة الحظر التلقائي', r(5, 10080, 'دقيقة')],
+  ['monitor.slowMs', 'int', 1000, 'الطلب البطيء يبدأ من', r(100, 30000, 'جزء من الألف', 'ألف = ثانية واحدة.')],
+  ['monitor.memoryMb', 'int', 512, 'ذاكرة الخادم المتاحة', r(128, 65536, 'ميجا', '512 في خطة Render المجانية.')],
+  ['monitor.keepDays', 'int', 30, 'مدة حفظ السجلات', r(1, 365, 'يوم')],
 ]);
 
 const DEF_BY_KEY = new Map(DEFS.map((d) => [d.key, d]));

@@ -212,11 +212,18 @@ const List<FinePage> finePages = [
   FinePage('profile', 'حسابي', 'profile'),
   FinePage('person', 'ملف مستخدم آخر', 'app'),
   FinePage('jobs', 'الوظائف', 'jobs'),
+  FinePage('cv', 'السيرة الذاتية والمرشحون', 'app'),
   FinePage('rides', 'طلب المشاوير', 'app'),
+  FinePage('track', 'تتبع الطلب', 'app'),
+  FinePage('parcel', 'بيانات الطرد', 'app'),
   FinePage('requests', 'الطلبات', 'requests'),
   FinePage('business', 'حساب الأعمال', 'app'),
   FinePage('store', 'متجر الزينة والعملات', 'app'),
   FinePage('support', 'الدعم الفني', 'support'),
+  FinePage('comments', 'التعليقات والتفاعل', 'details'),
+  FinePage('auth', 'رمز التحقق وكلمة المرور', 'app'),
+  FinePage('kyc', 'توثيق الهوية', 'app'),
+  FinePage('staff', 'لوحة الإشراف', 'app'),
   FinePage('settings', 'بقية الصفحات', 'app'),
 ];
 
@@ -308,28 +315,64 @@ class PageLook extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = FineLook.current;
-    double scale(String k) => switch (v['pg_${id}_$k']) { final double d => d.clamp(0.7, 1.6), _ => 1 };
+    double scale(String k, [double min = 0.7, double max = 1.6]) => switch (v['pg_${id}_$k']) { final double d => d.clamp(min, max), _ => 1 };
     Color? tint(String k) => switch (v['pg_${id}_$k']) { final Color c => c, _ => null };
     final text = scale('text');
     final theme = Theme.of(context);
     final light = theme.brightness == Brightness.light;
     final bg = light ? tint('bg') : null;
     final card = light ? tint('card') : null;
+    final radius = scale('radius', 0, 2.5);
+    final button = scale('button');
+    final field = scale('field', 0.5, 2);
+    final shaped = radius != 1 || button != 1 || field != 1;
     // الشجرة ثابتة مهما تغيرت القيم، فلا يضيع ما كُتب في الشاشة عند وصول تعديل من الإدارة.
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: text == 1 ? null : TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * text)),
       child: Theme(
-        data: bg == null && card == null
+        data: bg == null && card == null && !shaped
             ? theme
-            : theme.copyWith(
+            : _shape(theme, radius, button, field).copyWith(
                 scaffoldBackgroundColor: bg,
-                cardTheme: card == null ? null : theme.cardTheme.copyWith(color: card),
+                cardTheme: card == null ? null : _shape(theme, radius, button, field).cardTheme.copyWith(color: card),
                 extensions: [...theme.extensions.values.where((e) => e is! HarajPalette), context.palette.copyWith(surface: bg, card: card)],
               ),
         child: _PageIcons(scale: scale('icons'), child: child),
       ),
     );
   }
+}
+
+/// استدارة البطاقات والخانات والأزرار، وارتفاع الأزرار والخانات، بنسبة من شكل الثيم.
+ThemeData _shape(ThemeData t, double radius, double button, double field) {
+  if (radius == 1 && button == 1 && field == 1) return t;
+  T? round<T extends ShapeBorder>(T? s) => s is RoundedRectangleBorder ? s.copyWith(borderRadius: s.borderRadius * radius) as T : s;
+  ButtonStyle? fit(ButtonStyle? b) {
+    if (b == null) return null;
+    final min = b.minimumSize?.resolve(const {});
+    final shape = b.shape;
+    return b.copyWith(
+      minimumSize: min == null || button == 1 ? null : WidgetStatePropertyAll(Size(min.width, min.height * button)),
+      shape: shape == null || radius == 1 ? null : WidgetStateProperty.resolveWith((s) => round(shape.resolve(s))),
+    );
+  }
+
+  InputBorder? line(InputBorder? b) => b is OutlineInputBorder ? b.copyWith(borderRadius: b.borderRadius * radius) : b;
+  final i = t.inputDecorationTheme;
+  final pad = i.contentPadding?.resolve(TextDirection.rtl);
+  return t.copyWith(
+    cardTheme: t.cardTheme.copyWith(shape: round(t.cardTheme.shape)),
+    filledButtonTheme: FilledButtonThemeData(style: fit(t.filledButtonTheme.style)),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: fit(t.elevatedButtonTheme.style)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: fit(t.outlinedButtonTheme.style)),
+    inputDecorationTheme: i.copyWith(
+      border: line(i.border),
+      enabledBorder: line(i.enabledBorder),
+      focusedBorder: line(i.focusedBorder),
+      errorBorder: line(i.errorBorder),
+      contentPadding: pad == null ? null : EdgeInsets.fromLTRB(pad.left, pad.top * field, pad.right, pad.bottom * field),
+    ),
+  );
 }
 
 class _PageIcons extends InheritedWidget {

@@ -23,6 +23,7 @@ const ACTIONS = [
   ['chatMedia', 'actions.social', 'إرسال الصور والملفات والصوت في الدردشة', (m, p, b) => m === 'POST' && re('/api/chats/:id/messages').test(p) && Boolean(b.attachment)],
   ['editComment', 'actions.social', 'تعديل التعليق بعد نشره', at('PATCH', re('/api/comments/:id'))],
   ['deleteComment', 'actions.social', 'حذف التعليق', at('DELETE', re('/api/comments/:id')), 'لصاحب التعليق وصاحب الإعلان.'],
+  ['pinComment', 'actions.social', 'تثبيت تعليق أعلى الإعلان', at('POST', re('/api/comments/:id/pin'))],
   // أول اسم عند التسجيل ليس تغييراً.
   ['changeName', 'actions.account', 'طلب تغيير الاسم', (m, p, b, u) => profile(['name'])(m, p, b) && Boolean(u.name) && String(b.name).trim() !== u.name],
   ['changePhoto', 'actions.account', 'تغيير الصورة الشخصية والغلاف', profile(['avatarUrl', 'coverUrl'])],
@@ -33,6 +34,8 @@ const ACTIONS = [
   ['applyJob', 'actions.jobs', 'التقديم على الوظائف', at('POST', re('/api/jobs/:id/apply'))],
   ['addCv', 'actions.jobs', 'إضافة سيرة ذاتية', at('POST', re('/api/me/cvs'))],
   ['inviteCandidate', 'actions.jobs', 'دعوة المرشحين للتقديم', at('POST', re('/api/candidates/:id/invite'))],
+  ['rateRide', 'actions.service', 'تقييم السائق بعد المشوار', at('POST', re('/api/requests/shipping/:id/rate'))],
+  ['askSupport', 'actions.service', 'مراسلة الدعم الفني', at('POST', re('/api/support/ticket')), 'إيقافها يقطع وصول شكاوى المسجلين إليك.'],
 ].map(([id, perm, label, match, help = '']) => ({ id, perm, label, match, help }));
 
 const WHO = [{ id: 'everyone', label: 'كل المسجلين' }, { id: 'verified', label: 'الموثقون فقط' }, { id: 'off', label: 'متوقف' }];

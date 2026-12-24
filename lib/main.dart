@@ -23,6 +23,7 @@ import 'core/startup_permissions.dart';
 import 'features/experience/experience.dart';
 import 'core/app_icons.dart';
 import 'core/geo.dart';
+import 'core/health_log.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
@@ -36,6 +37,8 @@ import 'features/notification_settings_page.dart' show NotificationSettingsPage;
 import 'features/privacy_page.dart' show PrivacyPage;
 import 'features/profile_details.dart' show EditProfilePage;
 import 'features/rides/uber_ride_page.dart' show UberRidePage;
+import 'features/moderation/moderation_pages.dart' show ModeratorHubPage;
+import 'features/guest_support_page.dart' show GuestSupportPage;
 import 'features/support_page.dart' show SupportChatPage;
 import 'features/track_page.dart' show TrackShipmentPage;
 import 'features/listing_actions.dart' show ListingActionsButton;
@@ -87,10 +90,12 @@ Future<void> main() async {
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     debugPrint('FlutterError: ${details.exceptionAsString()}');
+    HealthLog.error(details.exception, details.stack);
   };
   // الأخطاء غير المعالجة في الكود غير المتزامن.
   WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
     debugPrint('Uncaught error: $error\n$stack');
+    HealthLog.error(error, stack);
     return true;
   };
   // في نسخة الإصدار نعرض رسالة لطيفة بدل الشاشة الحمراء.
@@ -111,6 +116,7 @@ Future<void> main() async {
 
   LocalNotify.instance.onTap = openPayload;
   runApp(HarajSaudiApp(state: state));
+  WidgetsBinding.instance.addPostFrameCallback((_) => HealthLog.opened());
   unawaited(PushService.instance.start(
     onOpen: (kind, ref) => openFromNotification(state, kind, ref),
     onReceived: () => unawaited(state.fetchNotifications()),
@@ -680,6 +686,8 @@ class HarajState extends ChangeNotifier {
         'appVersion': info['appVersion'] ?? '',
         'build': appBuild,
       });
+      final health = HealthLog.take();
+      if (health != null) await api.post('/api/telemetry/health', {'installId': installId, 'build': appBuild, ...health});
     } catch (_) {}
   }
 
@@ -4098,13 +4106,13 @@ void openAppScreen(HarajState st, String screen) {
 
 /// مسار صفحة يُعاد بناؤها تلقائياً عند أي تغيير في الحالة،
 /// حتى تبقى الصفحات المفتوحة فوق بعضها مرتبطة بالبيانات الحية.
-Route<T> stateRoute<T>(HarajState st, Widget Function() page) {
+Route<T> stateRoute<T>(HarajState st, Widget Function() page, {String? look}) {
   return MaterialPageRoute<T>(
     builder: (_) => ListenableBuilder(
       listenable: st,
       builder: (context, _) {
         final w = page();
-        return PageLook(id: _pageLookId(w), child: w);
+        return PageLook(id: look ?? _pageLookId(w), child: w);
       },
     ),
   );
@@ -4118,13 +4126,18 @@ String _pageLookId(Widget page) => switch (page) {
       ChatThreadPage() => 'thread',
       NotificationsPage() || NotificationSettingsPage() => 'notices',
       UserProfilePage() || FollowListPage() => 'person',
-      EditProfilePage() || PrivacyPage() || BlockedUsersPage() || KycPage() => 'profile',
-      JobsPage() || JobDetailPage() || JobEditorPage() || MyJobsPage() || ApplicantsPage() || CvLibraryPage() || CvEditorPage() || CandidateDetailPage() => 'jobs',
-      UberRidePage() || RideRequestPage() || TrackShipmentPage() => 'rides',
+      EditProfilePage() || PrivacyPage() || BlockedUsersPage() => 'profile',
+      KycPage() => 'kyc',
+      LoginPage() || OtpVerifyPage() || SetPasswordPage() || BusinessSignupPage() => 'auth',
+      JobsPage() || JobDetailPage() || JobEditorPage() || MyJobsPage() || ApplicantsPage()  => 'jobs',
+      CvLibraryPage() || CvEditorPage() || CandidateDetailPage() => 'cv',
+      UberRidePage() || RideRequestPage() => 'rides',
+      TrackShipmentPage() => 'track',
+      ModeratorHubPage() => 'staff',
       PurchaseRequestsPage() || ShippingRequestsPage() || ShippingRequestPage() || MyListingsPage() => 'requests',
       BusinessModePage() || ApplyPage() => 'business',
       CosmeticStorePage() || CoinStorePage() => 'store',
-      SupportHubPage() || SupportChatPage() => 'support',
+      SupportHubPage() || SupportChatPage() || GuestSupportPage() => 'support',
       _ => 'settings',
     };
 
@@ -6225,7 +6238,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     'post' => [
                 // مثل منشور فيسبوك: التفاعلات والتعليقات مباشرة تحت الإعلان.
                 if (widget.st.liveMode && (widget.st.enableComments || widget.st.enableReactions)) ...[
-                  ListingPostSection(key: ValueKey('post-${item.id}'), st: widget.st, item: item),
+                  PageLook(id: 'comments', child: ListingPostSection(key: ValueKey('post-${item.id}'), st: widget.st, item: item)),
                 ],
                       ],
                     _ => const <Widget>[],

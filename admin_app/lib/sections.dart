@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'nav.dart';
 import 'pages/admin_app.dart';
+import 'pages/admin_updates.dart';
 import 'pages/admins.dart';
 import 'pages/badges.dart';
 import 'pages/connection.dart';
@@ -20,6 +21,7 @@ import 'pages/dashboard.dart';
 import 'pages/experience.dart';
 import 'pages/ids.dart';
 import 'pages/market.dart';
+import 'pages/monitor.dart';
 import 'pages/notifications.dart';
 import 'pages/ops.dart';
 import 'pages/payment_reviews.dart';
@@ -66,10 +68,19 @@ final List<AdminNode> adminTree = [
     AdminNode('live', 'المواقع المباشرة', Icons.my_location_rounded, permission: 'users.location', page: _live),
     AdminNode('trips', 'أسعار المشاوير والعمولة', Icons.route_rounded, anyOf: ['ridePricing.edit', 'settings.edit', 'requests.manage'], page: _rides),
   ]),
-  const AdminNode('support', 'الدعم والمراقبة', Icons.support_agent_rounded, color: Color(0xFF06B6D4), children: [
+  const AdminNode('support', 'الدعم والبلاغات', Icons.support_agent_rounded, color: Color(0xFF06B6D4), children: [
     AdminNode('tickets', 'الدعم الفني', Icons.headset_mic_rounded, anyOf: ['support.chat', 'support.view', 'support.close'], page: _support),
     AdminNode('reports', 'البلاغات والشكاوى', Icons.flag_rounded, anyOf: ['reports.manage', 'reports.view'], page: _reports),
     AdminNode('chats', 'مراقبة الدردشات', Icons.forum_rounded, permission: 'chats.monitor', page: _chats),
+  ]),
+  const AdminNode('monitor', 'المراقبة', Icons.monitor_heart_rounded, color: Color(0xFFF43F5E), hint: 'اختراق سب إساءة سرعة أخطاء ذاكرة', children: [
+    // المعرّفان الأولان يطابقان تنبيهي /overview.
+    AdminNode('monSecurity', 'محاولات الاختراق', Icons.gpp_maybe_rounded, hint: 'دخول خاطئ حظر شبكة IP هجوم', anyOf: ['monitor.security', 'monitor.block'], page: _monSecurity),
+    AdminNode('monAbuse', 'السب والإساءة', Icons.sentiment_very_dissatisfied_rounded, hint: 'مخالفات ألفاظ شتم', permission: 'monitor.abuse', page: _monAbuse),
+    AdminNode('monWords', 'الكلمات المحظورة', Icons.block_rounded, hint: 'منع كلمة فلتر', permission: 'words.manage', page: _monWords),
+    AdminNode('monPerf', 'السرعة والكفاءة', Icons.speed_rounded, hint: 'أداء الخادم الذاكرة التخزين المؤقت كاش قاعدة البيانات خدمات', anyOf: ['monitor.performance', 'monitor.cache'], page: _monPerf),
+    AdminNode('monErrors', 'الأخطاء البرمجية', Icons.bug_report_rounded, hint: 'عطل تطبيق خادم', permission: 'monitor.errors', page: _monErrors),
+    AdminNode('monTune', 'ضبط المراقبة', Icons.tune_rounded, hint: 'حساسية تنبيه حظر تلقائي', permission: 'monitor.tune', page: _monTune),
   ]),
   const AdminNode('money', 'المال والمتاجر', Icons.account_balance_wallet_rounded, color: Color(0xFF22C55E), children: [
     AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, anyOf: ['payments.view', 'coins.grant', 'coins.deduct'], page: _payments),
@@ -142,6 +153,7 @@ final List<AdminNode> adminTree = [
     AdminNode('adminDevices', 'أجهزة الإدارة', Icons.devices_other_rounded, hint: 'اعتماد حظر جهاز جديد', permission: 'adminApp.devices', page: _adminDevices),
     AdminNode('adminSecurity', 'قيود الدخول', Icons.security_rounded, hint: 'شبكة IP ساعات متصفح جلسة خروج تلقائي', permission: 'adminApp.security', page: _adminSecurity),
     AdminNode('adminIdentity', 'الاسم والشكل', Icons.style_rounded, hint: 'هوية تطبيق الإدارة شعار لون', permission: 'adminApp.identity', page: _adminIdentity),
+    AdminNode('adminUpdates', 'التثبيت والتحديث', Icons.system_update_rounded, hint: 'نسخة تطبيق الإدارة رابط إلزامي', permission: 'adminApp.updates', page: _adminUpdates),
   ]),
   const AdminNode('me', 'حسابي', Icons.account_circle_rounded, color: Color(0xFF94A3B8), children: [
     AdminNode('account', 'ملفي الشخصي', Icons.person_rounded, page: _account),
@@ -150,6 +162,13 @@ final List<AdminNode> adminTree = [
   ]),
 ];
 
+Widget _monSecurity(AdminSession s) => MonitorSecurityPage(session: s);
+Widget _monAbuse(AdminSession s) => MonitorAbusePage(session: s);
+Widget _monWords(AdminSession s) => MonitorWordsPage(session: s);
+Widget _monPerf(AdminSession s) => MonitorPerformancePage(session: s);
+Widget _monErrors(AdminSession s) => MonitorErrorsPage(session: s);
+Widget _monTune(AdminSession s) => MonitorTunePage(session: s);
+Widget _adminUpdates(AdminSession s) => AdminUpdatesPage(session: s);
 Widget _adminDevices(AdminSession s) => AdminDevicesPage(session: s);
 Widget _adminSecurity(AdminSession s) => AdminSecurityPage(session: s);
 Widget _adminIdentity(AdminSession s) => AdminIdentityPage(session: s);

@@ -4,6 +4,7 @@
   pack      يجمع build/web في admin-web.tar.gz مع بصمته في admin-web.json
 """
 import hashlib, json, os, shutil, sys, tarfile
+from datetime import datetime, timezone
 
 
 def prepare():
@@ -41,7 +42,13 @@ def pack():
                     sys.exit(f"admin web: unexpected link {path}")
                 tar.add(path, os.path.relpath(path, root))
     data = open("admin-web.tar.gz", "rb").read()
-    json.dump({"sha256": hashlib.sha256(data).hexdigest()}, open("admin-web.json", "w"))
+    apk = "haraj-admin.apk"
+    json.dump({
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "build": int(os.environ.get("ADMIN_BUILD") or 0),
+        "apkSize": os.path.getsize(apk) if os.path.exists(apk) else 0,
+        "builtAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }, open("admin-web.json", "w"))
     print(f"admin web: {len(data) / 1e6:.1f} MB")
 
 

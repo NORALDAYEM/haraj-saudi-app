@@ -60,6 +60,7 @@ function registerAdminWeb(app, { repo, open = () => true }) {
   let current = null; // { version, dir, files: Set }
   let checkedAt = 0;
   let running = null;
+  let failed = '';
 
   async function get(name, max) {
     const res = await net.fetch(`https://github.com/${repo()}/releases/download/admin-app/${name}`, { signal: AbortSignal.timeout(60000) });
@@ -95,7 +96,7 @@ function registerAdminWeb(app, { repo, open = () => true }) {
   async function ready() {
     if (!running && Date.now() - checkedAt > (current ? CHECK_MS : 15000)) {
       checkedAt = Date.now();
-      running = update().catch((e) => console.error('admin web:', e && e.message)).finally(() => { running = null; });
+      running = update().then(() => { failed = ''; }, (e) => { failed = 'تعذر التنزيل'; console.error('admin web:', e && e.message); }).finally(() => { running = null; });
     }
     if (!current && running) await running;
     return current;
@@ -130,7 +131,16 @@ function registerAdminWeb(app, { repo, open = () => true }) {
     }
   });
 
-  return { net, reset: () => { checkedAt = 0; } };
+  return {
+    net,
+    reset: () => { checkedAt = 0; },
+    state: () => ({ at: checkedAt ? new Date(checkedAt).toISOString() : null, info: current ? `${current.files.size} ملف` : 'تُحمّل عند أول فتح', error: failed }),
+    refresh: async () => {
+      checkedAt = 0;
+      await ready();
+      if (running) await running;
+    },
+  };
 }
 
 module.exports = { registerAdminWeb, untar };

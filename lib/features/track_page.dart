@@ -96,7 +96,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       } else if (_pulse.isAnimating) {
         _pulse.stop();
       }
-      if (status == 'delivered' && d['rated'] != true && !_ratingAsked && d['driverId'] != null) {
+      if (st.may('rateRide') && status == 'delivered' && d['rated'] != true && !_ratingAsked && d['driverId'] != null) {
         _ratingAsked = true;
         WidgetsBinding.instance.addPostFrameCallback((_) => _rate());
       }
@@ -445,7 +445,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
         const SizedBox(height: 12),
         ParcelSummary(parcel: parcel),
       ],
-      if (status == 'delivered' && d['rated'] != true && d['driverId'] != null) ...[
+      if (st.may('rateRide') && status == 'delivered' && d['rated'] != true && d['driverId'] != null) ...[
         const SizedBox(height: 12),
         BusyButton(onPressed: _rate, busy: _busy, icon: Icons.star_rounded, label: 'قيّم الكابتن'),
       ],

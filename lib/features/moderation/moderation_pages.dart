@@ -125,7 +125,8 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
     'العملات والمدفوعات': Icons.account_balance_wallet_rounded,
     'الإعلانات والتعليقات': Icons.storefront_rounded,
     'الطلبات وحسابات الأعمال': Icons.local_shipping_rounded,
-    'الدعم والمراقبة': Icons.support_agent_rounded,
+    'الدعم والبلاغات': Icons.support_agent_rounded,
+    'المراقبة': Icons.monitor_heart_rounded,
     'التحكم بالتطبيق': Icons.tune_rounded,
     'الإدارة العليا': Icons.admin_panel_settings_rounded,
   };
@@ -361,7 +362,7 @@ class _ModeratorHubPageState extends State<ModeratorHubPage> {
                               icon: s.icon,
                               title: s.title,
                               subtitle: s.subtitle,
-                              onTap: () => Navigator.push(context, stateRoute(widget.st, () => s.page(widget.st, perms))),
+                              onTap: () => Navigator.push(context, stateRoute(widget.st, () => s.page(widget.st, perms), look: 'staff')),
                             ),
                           for (final s in advanced.where((s) => groupOf(s.anyOf.firstWhere(perms.contains)) == g))
                             _tile(

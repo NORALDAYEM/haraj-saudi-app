@@ -295,7 +295,7 @@ class _UberRidePageState extends State<UberRidePage> {
   Future<void> _editParcel() async {
     final res = await Navigator.push<Map<String, dynamic>>(
       context,
-      MaterialPageRoute(builder: (_) => ParcelDetailsPage(st: st, initial: _parcel)),
+      MaterialPageRoute(builder: (_) => PageLook(id: 'parcel', child: ParcelDetailsPage(st: st, initial: _parcel))),
     );
     if (res != null && mounted) setState(() => _parcel = res);
   }
