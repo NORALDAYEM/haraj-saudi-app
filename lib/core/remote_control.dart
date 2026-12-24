@@ -27,6 +27,7 @@ class RemoteControl {
   /// خانات الإعلان والمربعات التي أضافتها الإدارة.
   final List<ListingField> listingFields;
   final List<CustomTile> tiles;
+  final List<MainSection> mainSections;
   final List<CountryInfo> countries;
 
   const RemoteControl({
@@ -38,6 +39,7 @@ class RemoteControl {
     this.options = const {},
     this.listingFields = const [],
     this.tiles = const [],
+    this.mainSections = const [],
     this.countries = const [],
   });
 
@@ -100,6 +102,7 @@ class RemoteControl {
       looks: mapOf<String, TextLook>(raw['styles'], (_, v) => TextLook.from(v)),
       listingFields: ListingField.listFrom(raw['listingFields']),
       tiles: CustomTile.listFrom(raw['tiles']),
+      mainSections: MainSection.listFrom(raw['mainSections']),
       countries: CountryInfo.listFrom(raw['countries']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {
         if (v is! List) return null;

@@ -5,9 +5,10 @@ import '../control_kit.dart';
 import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'settings.dart' show categoryIconNames;
 import 'storage.dart';
 
-/// ما تنشئه الإدارة من الصفر: خانات نموذج الإعلان (`listingFields`) والمربعات بوجهاتها (`tiles`).
+/// ما تنشئه الإدارة من الصفر: خانات نموذج الإعلان (`listingFields`) والمربعات بوجهاتها (`tiles`) والأقسام الرئيسية (`mainSections`).
 /// إضافة وتعديل وترتيب وإيقاف وحذف في مسودة واحدة تُحفظ معاً، ولها تراجع من سجل التغييرات.
 class CustomContentPage extends StatefulWidget {
   final AdminSession session;
@@ -27,6 +28,11 @@ class _CustomContentPageState extends State<CustomContentPage> {
   int _saves = 0;
 
   bool get _tiles => widget.id == 'tiles';
+  bool get _mains => widget.id == 'mainSections';
+  bool get _shown => _tiles || _mains;
+
+  /// أسماء الأقسام الفرعية الممكنة لنوع القسم الرئيسي.
+  Map<String, String> _subs(Object? kind) => kind == 'market' ? _categories : _names('$kind');
   String get _path => '/api/admin/control/content/${widget.id}';
   List<Map<String, dynamic>> get _saved => asMapList(_data!['items']);
   List<Map<String, dynamic>> get _items => _draft ?? _saved;
@@ -99,13 +105,15 @@ class _CustomContentPageState extends State<CustomContentPage> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => _tiles
+      builder: (ctx) => _mains
+          ? _MainForm(session: widget.session, item: item, others: [for (final i in _items) if (i['id'] != item?['id']) i], kinds: _names('kinds'), subs: _subs)
+          : _tiles
           ? _TileForm(session: widget.session, item: item, places: _names('places'), targets: _names('targets'), screens: _names('screens'), categories: _categories)
           : _FieldForm(item: item, isNew: item == null || '${item['id']}'.startsWith('new-'), types: _names('types'), categories: _categories),
     );
     if (r == null || !mounted) return;
     if (_items.any((i) => i['id'] != item?['id'] && !_tiles && normalizeArabic('${i['label']}') == normalizeArabic('${r['label']}'))) {
-      return showMsg(context, 'توجد خانة بهذا الاسم', error: true);
+      return showMsg(context, _mains ? 'يوجد قسم رئيسي بهذا الاسم' : 'توجد خانة بهذا الاسم', error: true);
     }
     _change((l) {
       if (item == null) {
@@ -118,13 +126,17 @@ class _CustomContentPageState extends State<CustomContentPage> {
 
   Future<void> _remove(Map<String, dynamic> it) async {
     if (!'${it['id']}'.startsWith('new-') &&
-        !await confirm(context, 'حذف «${it['label']}»', _tiles ? 'يختفي المربع من التطبيق بعد الحفظ.' : 'تختفي الخانة وقيمها من كل الإعلانات بعد الحفظ. لإخفائها مؤقتاً أوقفها بدل الحذف.', ok: 'حذف', danger: true)) {
+        !await confirm(context, 'حذف «${it['label']}»', _mains ? 'أقسامه الفرعية وإعلاناتها تبقى وتظهر في أول قسم إعلانات.' : _tiles ? 'يختفي المربع من التطبيق بعد الحفظ.' : 'تختفي الخانة وقيمها من كل الإعلانات بعد الحفظ. لإخفائها مؤقتاً أوقفها بدل الحذف.', ok: 'حذف', danger: true)) {
       return;
     }
     if (mounted) _change((l) => l.removeWhere((x) => x['id'] == it['id']));
   }
 
   String _details(Map<String, dynamic> it) {
+    if (_mains) {
+      final names = _subs(it['kind']);
+      return '${[for (final x in it['items'] as List? ?? const []) names['$x'] ?? '$x'].join('، ')}\nالزر: ${'${it['button'] ?? ''}'.isEmpty ? 'أضف إعلان' : it['button']}';
+    }
     if (_tiles) {
       final v = '${it['value']}';
       final to = switch (it['target']) {
@@ -146,10 +158,10 @@ class _CustomContentPageState extends State<CustomContentPage> {
   Widget _preview() => LivePreview(
         session: widget.session,
         revision: _saves,
-        focus: _items.any((i) => i['place'] == 'home') || _items.isEmpty ? 'app' : 'profileTiles',
+        focus: _mains || _items.any((i) => i['place'] == 'home') || _items.isEmpty ? 'app' : 'profileTiles',
         patch: (config) {
           final control = asMap(config['control']);
-          control['tiles'] = [for (final i in _items) if (i['active'] != false) i];
+          control[widget.id] = [for (final i in _items) if (i['active'] != false) i];
           config['control'] = control;
         },
       );
@@ -158,7 +170,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
   Widget build(BuildContext context) {
     if (_data == null) return Center(child: _error == null ? const CircularProgressIndicator() : ErrorView(_error!, onRetry: _load));
     final items = _items;
-    final wide = _tiles && MediaQuery.sizeOf(context).width >= 980;
+    final wide = _shown && MediaQuery.sizeOf(context).width >= 980;
     final max = (_data!['max'] as num?)?.toInt() ?? (_tiles ? 24 : 40);
     void discard() => setState(() => _draft = null);
     return UnsavedScope(
@@ -168,13 +180,15 @@ class _CustomContentPageState extends State<CustomContentPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Text(
-            _tiles
+            _mains
+                ? 'كل قسم رئيسي يجمع أقساماً فرعية تظهر تحته، وزر الوسط في الشريط السفلي يأخذ اسمه ورمزه. اسحب للترتيب. قسم سوق لم تضعه في أي رئيسي يظهر في أول قسم إعلانات.'
+                : _tiles
                 ? 'أضف مربعاً باسم وصورة ووجهة تختارها. مكان المجموعة في الرئيسية يُغيَّر من «ترتيب الشاشات».'
                 : 'أضف خانات يعبئها البائع عند إضافة إعلان، مثل الموديل أو عدد الغرف، وتظهر في «المواصفات» داخل الإعلان.',
             style: const TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5),
           ),
         ),
-        if (_tiles && !wide) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: PreviewCard(preview: _preview(), open: false)),
+        if (_shown && !wide) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: PreviewCard(preview: _preview(), open: false)),
         Expanded(
           child: Row(children: [
             Expanded(
@@ -183,13 +197,13 @@ class _CustomContentPageState extends State<CustomContentPage> {
                 buildDefaultDragHandles: false,
                 itemCount: items.length,
                 onReorder: (a, b) => _change((l) => l.insert(b > a ? b - 1 : b, l.removeAt(a))),
-                header: items.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(_tiles ? 'لا توجد مربعات مضافة بعد' : 'لا توجد خانات مضافة بعد', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted))) : null,
+                header: items.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(_mains ? 'لا توجد أقسام رئيسية' : _tiles ? 'لا توجد مربعات مضافة بعد' : 'لا توجد خانات مضافة بعد', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted))) : null,
                 footer: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: FilledButton.icon(
                     onPressed: items.length >= max ? null : () => _edit(),
                     icon: const Icon(Icons.add_rounded),
-                    label: Text(_tiles ? 'إضافة مربع' : 'إضافة خانة'),
+                    label: Text(_mains ? 'إضافة قسم رئيسي' : _tiles ? 'إضافة مربع' : 'إضافة خانة'),
                   ),
                 ),
                 itemBuilder: (_, i) => _row(items[i], i),
@@ -213,6 +227,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
           index: i,
           child: const Tooltip(message: 'اسحب لتغيير الترتيب', child: SizedBox(width: 44, height: 64, child: Icon(Icons.drag_indicator_rounded, color: AdminColors.muted))),
         ),
+        if (image.isEmpty && _mains) Padding(padding: const EdgeInsetsDirectional.only(end: 10), child: Icon(categoryIconNames[it['icon']]?.$1 ?? Icons.label_rounded, color: AdminColors.primary, size: 30)),
         if (image.isNotEmpty) Padding(padding: const EdgeInsetsDirectional.only(end: 10), child: ClipRRect(borderRadius: BorderRadius.circular(8), child: NetImage(image, width: 40, height: 40))),
         Expanded(
           child: InkWell(
@@ -405,4 +420,115 @@ class _TileFormState extends State<_TileForm> {
         ]),
         const Text('بدون صورة تظهر أيقونة مناسبة للوجهة.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
       ]);
+}
+
+class _MainForm extends StatefulWidget {
+  final AdminSession session;
+  final Map<String, dynamic>? item;
+  final List<Map<String, dynamic>> others;
+  final Map<String, String> kinds;
+  final Map<String, String> Function(Object? kind) subs;
+  const _MainForm({required this.session, required this.item, required this.others, required this.kinds, required this.subs});
+
+  @override
+  State<_MainForm> createState() => _MainFormState();
+}
+
+class _MainFormState extends State<_MainForm> {
+  late final _label = TextEditingController(text: '${widget.item?['label'] ?? ''}');
+  late final _button = TextEditingController(text: '${widget.item?['button'] ?? ''}');
+  late String _kind = '${widget.item?['kind'] ?? 'market'}';
+  late String _icon = '${widget.item?['icon'] ?? 'label'}';
+  late String _buttonIcon = '${widget.item?['buttonIcon'] ?? 'add'}';
+  late String _image = '${widget.item?['imageUrl'] ?? ''}';
+
+  /// بترتيب اختيارها، وهو ترتيب ظهورها.
+  late final List<String> _items = [for (final x in widget.item?['items'] as List? ?? const []) '$x'];
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _button.dispose();
+    super.dispose();
+  }
+
+  /// القسم الرئيسي الذي يحمل هذا الفرعي الآن.
+  String? _owner(String id) {
+    for (final o in widget.others) {
+      if (o['kind'] == _kind && (o['items'] as List? ?? const []).contains(id)) return '${o['label']}';
+    }
+    return null;
+  }
+
+  void _done() {
+    final label = _label.text.trim();
+    if (label.length < 2) return showMsg(context, 'اكتب اسم القسم الرئيسي', error: true);
+    if (_items.isEmpty) return showMsg(context, 'اختر قسماً فرعياً واحداً على الأقل', error: true);
+    Navigator.pop(context, {'label': label, 'kind': _kind, 'icon': _icon, 'imageUrl': _image, 'items': [..._items], 'button': _button.text.trim(), 'buttonIcon': _buttonIcon});
+  }
+
+  Widget _icons(String title, String value, ValueChanged<String> onPick, {bool add = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (id, icon, name) in [if (add) ('add', Icons.add_rounded, 'إضافة'), for (final e in categoryIconNames.entries) (e.key, e.value.$1, e.value.$2)])
+            Tooltip(
+              message: name,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => onPick(id)),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: value == id ? AdminColors.primary.withValues(alpha: 0.14) : null,
+                    border: Border.all(color: value == id ? AdminColors.primary : AdminColors.muted.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(icon, color: value == id ? AdminColors.primary : AdminColors.muted),
+                ),
+              ),
+            ),
+        ]),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final subs = widget.subs(_kind);
+    return _FormSheet(title: widget.item == null ? 'قسم رئيسي جديد' : 'تعديل القسم الرئيسي', onDone: _done, children: [
+      TextField(controller: _label, maxLength: 20, decoration: const InputDecoration(labelText: 'اسم القسم الرئيسي', hintText: 'مثال: عقارات')),
+      _dropdown('ماذا يعرض؟', widget.kinds, _kind, (v) => setState(() {
+            if (v != null && v != _kind) _items.clear();
+            _kind = v ?? _kind;
+          })),
+      const Text('الأقسام الفرعية (تظهر بترتيب اختيارك)', style: TextStyle(fontWeight: FontWeight.w700)),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final e in subs.entries)
+          if (_owner(e.key) case final String owner)
+            FilterChip(label: Text('${e.value} (في $owner)'), selected: false, onSelected: null)
+          else
+            FilterChip(
+              label: Text(_items.contains(e.key) ? '${_items.indexOf(e.key) + 1}. ${e.value}' : e.value),
+              selected: _items.contains(e.key),
+              onSelected: (v) => setState(() => v ? _items.add(e.key) : _items.remove(e.key)),
+            ),
+      ]),
+      if (_kind == 'market') const Text('قسم فرعي جديد يُضاف من صفحة «أقسام السوق» ثم يُختار هنا.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+      _icons('رمز القسم', _icon, (v) => _icon = v),
+      Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (_image.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(10), child: NetImage(_image, width: 48, height: 48)),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final url = await pickMedia(context, widget.session, square: true, title: 'صورة القسم');
+            if (url != null && mounted) setState(() => _image = url);
+          },
+          icon: const Icon(Icons.photo_library_rounded),
+          label: Text(_image.isEmpty ? 'صورة بدل الرمز' : 'تغيير الصورة'),
+        ),
+        if (_image.isNotEmpty) TextButton(onPressed: () => setState(() => _image = ''), child: const Text('إزالة')),
+      ]),
+      TextField(controller: _button, maxLength: 16, decoration: const InputDecoration(labelText: 'اسم زر الوسط', hintText: 'مثال: طلب سيارة')),
+      _icons('رمز زر الوسط', _buttonIcon, (v) => _buttonIcon = v, add: true),
+    ]);
+  }
 }

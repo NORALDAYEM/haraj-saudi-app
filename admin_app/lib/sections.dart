@@ -63,7 +63,8 @@ final List<AdminNode> adminTree = [
     AdminNode('listings', 'الإعلانات والمزادات', Icons.sell_rounded, anyOf: ['listings.manage', 'listings.view', 'listings.feature', 'listings.edit', 'listings.delete', 'listings.restore', 'listings.notes', 'listings.price', 'auctions.bidders', 'auctions.cancel'], page: _listings),
     AdminNode('comments', 'التعليقات', Icons.mode_comment_rounded, anyOf: ['comments.moderate', 'comments.restore', 'comments.delete'], page: _comments),
     AdminNode('jobs', 'الوظائف والسير الذاتية', Icons.work_rounded, anyOf: ['jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore', 'cvs.view', 'cvs.manage'], page: _jobs),
-    AdminNode('categories', 'أقسام السوق', Icons.category_rounded, permission: 'categories.edit', page: _categories),
+    AdminNode('mainSections', 'الأقسام الرئيسية', Icons.dashboard_customize_rounded, hint: 'حراج عقارات إيجار سيارة وظائف زر الوسط', permission: 'categories.edit', page: _mainSections),
+    AdminNode('categories', 'أقسام السوق (الفرعية)', Icons.category_rounded, permission: 'categories.edit', page: _categories),
     AdminNode('listingFields', 'خانات الإعلان', Icons.dynamic_form_rounded, hint: 'إضافة خانة الموديل عدد الغرف نموذج', permission: 'fields.edit', page: _listingFields),
   ]),
   const AdminNode('rides', 'النقل والمشاوير', Icons.local_taxi_rounded, color: Color(0xFF8B5CF6), hint: 'المشاوير والطلبات التوصيل', children: [
@@ -200,6 +201,7 @@ Widget _appTexts(AdminSession s) => AppTextsPage(session: s);
 Widget _layouts(AdminSession s) => LayoutsPage(session: s);
 Widget _pushTexts(AdminSession s) => AppTextsPage(key: const ValueKey('pushTexts'), session: s, group: 'الإشعارات');
 Widget _listingFields(AdminSession s) => CustomContentPage(key: const ValueKey('listingFields'), session: s, id: 'listingFields');
+Widget _mainSections(AdminSession s) => CustomContentPage(key: const ValueKey('mainSections'), session: s, id: 'mainSections');
 Widget _tiles(AdminSession s) => CustomContentPage(key: const ValueKey('tiles'), session: s, id: 'tiles');
 Widget _options(AdminSession s) => OptionsPage(session: s);
 Widget _history(AdminSession s) => ControlHistoryPage(session: s);

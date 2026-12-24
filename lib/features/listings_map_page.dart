@@ -133,6 +133,8 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
     });
     try {
       final ListingBatch r = await st.findOnMap(
+        // من الرئيسية: أقسام القسم المفتوح. من «القريبة مني»: كل الإعلانات.
+        section: !widget.near,
         km: _km,
         box: [b.south.clamp(-90, 90), b.west.clamp(-180, 180), b.north.clamp(-90, 90), b.east.clamp(-180, 180)],
       );

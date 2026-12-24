@@ -12,7 +12,7 @@ class NavItem {
   final IconData selectedIcon;
   final String label;
 
-  /// كرة منفصلة داخل فجوة في الشريط (الإضافة والتوصيل) بدل مربع عادي، وهذا قطرها.
+  /// كرة منفصلة داخل فجوة في الشريط (زر الوسط) بدل مربع عادي، وهذا قطرها.
   final double? ball;
   final int badge;
   final Color color;
@@ -157,7 +157,7 @@ class _BarEdge extends CustomPainter {
   bool shouldRepaint(_BarEdge old) => old.line != line || old.width != width || old.shadow != shadow || old.shape.shouldReclip(shape);
 }
 
-/// الشريط السفلي: لوح عائم فيه فجوة تستقر داخلها كرتا «أضف إعلان» و«توصيل» منفصلتين عنه.
+/// الشريط السفلي: لوح عائم فيه فجوة تستقر داخلها كرة زر الوسط منفصلة عنه، واسمها ورمزها ووظيفتها من القسم الرئيسي المفتوح.
 /// الأبعاد والألوان والحركة من استوديو التصميم.
 class LuxNavBar extends StatelessWidget {
   final HarajState st;
@@ -193,7 +193,7 @@ class LuxNavBar extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth - side * 2;
       // على الشاشة الضيقة تصغر الكرات حتى تبقى أسماء التبويبات مقروءة.
-      final size = [for (final x in items) x.ball == null ? 0.0 : min(x.ball!, w * 0.17)];
+      final size = [for (final x in items) x.ball == null ? 0.0 : min(x.ball!, w * (items.where((x) => x.ball != null).length > 1 ? 0.17 : 0.22))];
       final wide = size.fold(0.0, (a, d) => a + (d == 0 ? 0 : d + gap * 2));
       // أول اسم وآخره بعيدان عن استدارة الزوايا.
       final pad = min(corner * 0.35, 10.0);

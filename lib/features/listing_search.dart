@@ -1,6 +1,7 @@
 import '../core/fine_look.dart';
 import '../core/ui_text.dart';
 import '../main.dart';
+import 'bar_skins.dart';
 
 /// خانة البحث في الإعلانات (الرئيسية والخريطة): تبقى مطابقة لنص البحث الحالي، وفيها زر مسح.
 class ListingSearchField extends StatefulWidget {
@@ -43,6 +44,7 @@ class _ListingSearchFieldState extends State<ListingSearchField> {
   @override
   Widget build(BuildContext context) {
     final ink = context.tint('homeFieldInk');
+    final line = fineText('homeBoxStyle') == 'slim' ? BorderSide(color: fieldLine(context), width: 1.2) : BorderSide.none;
     final style = Theme.of(context).textTheme.bodyLarge ?? const TextStyle(fontSize: 16);
     return ValueListenableBuilder(
       valueListenable: _text,
@@ -58,14 +60,15 @@ class _ListingSearchFieldState extends State<ListingSearchField> {
         isDense: true,
         prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 40),
         suffixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 40),
-        prefixIcon: Icon(Icons.search_rounded, size: fine('homeFieldIcon'), color: context.tint('homeFieldIconColor') ?? context.palette.primary),
+        prefixIcon: Icon(Icons.search_rounded, size: fine('homeFieldIcon'), color: context.tint('homeFieldIconColor') ?? headTone(context)),
         suffixIcon: v.text.isEmpty
             ? null
             : IconButton(tooltip: 'مسح البحث', icon: Icon(Icons.close_rounded, color: ink ?? context.palette.muted), onPressed: () => widget.st.setQuery('')),
         contentPadding: EdgeInsets.symmetric(vertical: fine('homeFieldHeight')),
         filled: true,
         fillColor: context.tint('homeFieldColor') ?? context.palette.card,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('homeFieldRadius')), borderSide: BorderSide.none),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('homeFieldRadius')), borderSide: line),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('homeFieldRadius')), borderSide: line),
       ),
       ),
     );

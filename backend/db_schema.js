@@ -143,8 +143,12 @@ table('driver_due_items', 'money', 'حركات مستحقات السائقين',
   (s) => entries(s.driverDues).flatMap(([uid, d]) => arr(d.items).map((i) => ({ id: hash(uid, i.type, i.requestId, i.at, i.amount), due_id: uid, shipping_id: i.requestId, type: i.type, amount: i.amount, percent: i.percent, admin_id: low(i.by), at: i.at }))));
 
 // ───── الإعلانات والمزادات ─────
-table('categories', 'market', 'أقسام السوق', 'listings.view', 'sync', [['name', 'text', 'الاسم'], ['active', 'bool', 'ظاهر'], ['sort', 'int', 'الترتيب']],
-  (s) => arr((s.content || {}).categories).map((c) => ({ id: c.id, name: c.name, active: c.active !== false, sort: c.order })));
+table('categories', 'market', 'أقسام السوق', 'listings.view', 'sync', [['name', 'text', 'الاسم'], ['active', 'bool', 'ظاهر'], ['rental', 'bool', 'إعلاناته إيجار'], ['sort', 'int', 'الترتيب']],
+  (s) => arr((s.content || {}).categories).map((c) => ({ id: c.id, name: c.name, active: c.active !== false, rental: c.rental === true, sort: c.order })));
+table('main_sections', 'market', 'الأقسام الرئيسية', 'listings.view', 'sync', [['label', 'text', 'الاسم'], ['kind', 'text', 'النوع'], ['button', 'text', 'زر الشريط السفلي'], ['active', 'bool', 'ظاهر'], ['position', 'int', 'الترتيب']],
+  (s) => arr(((s.control || {}).content || {}).mainSections).map((m, i) => ({ id: m.id, label: m.label, kind: m.kind, button: m.button, active: m.active !== false, position: i })));
+table('main_section_items', 'market', 'الأقسام الفرعية لكل قسم رئيسي', 'listings.view', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections' }], ['category_id', 'text', 'قسم السوق', { fk: 'categories', soft: true }], ['item', 'text', 'الفرعي'], ['position', 'int', 'الترتيب']],
+  (s) => arr(((s.control || {}).content || {}).mainSections).flatMap((m) => arr(m.items).map((x, i) => ({ id: `${m.id}:${x}`, section_id: m.id, category_id: m.kind === 'market' ? x : null, item: x, position: i }))));
 table('listings', 'market', 'الإعلانات', 'listings.view', 'sync', [
   user('user_id', 'صاحب الإعلان'), ['category_id', 'text', 'القسم', { fk: 'categories', soft: true }], ['title', 'text', 'العنوان'], ['price', 'num', 'السعر بالريال'], ['condition', 'text', 'الحالة'], option('condition_id', 'سجل الحالة'), ['status', 'text', 'حالة النشر'],
   country('country'), ['region', 'text', 'المنطقة'], ['city', 'text', 'المدينة'], ['district', 'text', 'الحي'],

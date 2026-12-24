@@ -56,7 +56,7 @@ const _settings = [
 
 // ─────────────────────────── أقسام السوق ───────────────────────────
 
-const _icons = <String, (IconData, String)>{
+const categoryIconNames = <String, (IconData, String)>{
   'chair': (Icons.chair_rounded, 'أثاث'),
   'apartment': (Icons.apartment_rounded, 'عقار'),
   'car': (Icons.directions_car_rounded, 'سيارة'),
@@ -73,6 +73,12 @@ const _icons = <String, (IconData, String)>{
   'game': (Icons.sports_esports_rounded, 'ألعاب'),
   'camera': (Icons.photo_camera_rounded, 'كاميرا'),
   'gift': (Icons.card_giftcard_rounded, 'هدايا'),
+  'store': (Icons.store_rounded, 'متجر'),
+  'business': (Icons.business_center_rounded, 'أعمال'),
+  'jobs': (Icons.work_rounded, 'وظائف'),
+  'rides': (Icons.local_taxi_rounded, 'مشاوير'),
+  'parcel': (Icons.inventory_2_rounded, 'طرد'),
+  'truck': (Icons.local_shipping_rounded, 'نقل'),
 };
 
 class CategoriesPage extends StatelessWidget {
@@ -97,7 +103,8 @@ class _Cat {
   String icon;
   bool active;
   String iconUrl;
-  _Cat(this.id, String n, this.icon, this.active, this.iconUrl, VoidCallback onEdit) : name = TextEditingController(text: n) {
+  bool rental;
+  _Cat(this.id, String n, this.icon, this.active, this.iconUrl, this.rental, VoidCallback onEdit) : name = TextEditingController(text: n) {
     name.addListener(onEdit);
   }
 }
@@ -116,7 +123,7 @@ class _CategoriesForm extends StatefulWidget {
 class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
   late final List<_Cat> _cats = [
     for (final c in asMapList(widget.initial['categories']))
-      _Cat('${c['id'] ?? ''}', '${c['name'] ?? ''}', _icons.containsKey(c['icon']) ? '${c['icon']}' : 'label', c['active'] != false, '${c['iconUrl'] ?? ''}', touch),
+      _Cat('${c['id'] ?? ''}', '${c['name'] ?? ''}', categoryIconNames.containsKey(c['icon']) ? '${c['icon']}' : 'label', c['active'] != false, '${c['iconUrl'] ?? ''}', c['rental'] == true || c['id'] == 'rentals', touch),
   ];
   late String _shape = widget.initial['categoryIconShape']?.toString() ?? 'rounded';
 
@@ -124,7 +131,7 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
   Map<String, dynamic> body() => {
         'categories': [
           for (var i = 0; i < _cats.length; i++)
-            {'id': _cats[i].id, 'name': _cats[i].name.text.trim(), 'icon': _cats[i].icon, 'iconUrl': _cats[i].iconUrl, 'active': _cats[i].active, 'order': i + 1},
+            {'id': _cats[i].id, 'name': _cats[i].name.text.trim(), 'icon': _cats[i].icon, 'iconUrl': _cats[i].iconUrl, 'active': _cats[i].active, 'rental': _cats[i].rental, 'order': i + 1},
         ],
         'categoryIconShape': _shape,
       };
@@ -140,7 +147,7 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
   void _add() {
     // المعرّف يُولَّد تلقائياً (أحرف إنجليزية كما يشترط السيرفر)، فلا يحتاج صاحب التطبيق لكتابته.
     final id = 'cat_${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
-    setState(() => _cats.add(_Cat(id, '', 'label', true, '', touch)));
+    setState(() => _cats.add(_Cat(id, '', 'label', true, '', false, touch)));
   }
 
   Future<void> _save() async {
@@ -173,7 +180,7 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
             header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               PreviewCard(preview: _preview(), open: false),
               const SizedBox(height: 8),
-              const Text('اسحب لترتيب الأقسام، وأوقف القسم لإخفائه من التطبيق.', style: TextStyle(color: AdminColors.muted)),
+              const Text('اسحب لترتيب الأقسام، وأوقف القسم لإخفائه من التطبيق. رمز المفتاح يجعل إعلانات القسم إيجاراً بمدة.', style: TextStyle(color: AdminColors.muted)),
               const SizedBox(height: 10),
               const Text('شكل أيقونات الأقسام', style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
@@ -205,7 +212,7 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
         width: size,
         height: size,
         fit: BoxFit.contain,
-        error: Icon(_icons[icon]!.$1, color: AdminColors.primary),
+        error: Icon(categoryIconNames[icon]!.$1, color: AdminColors.primary),
       );
 
   Widget _preview() => LivePreview(
@@ -237,10 +244,15 @@ class _CategoriesFormState extends State<_CategoriesForm> with DraftState {
               const PopupMenuItem(value: '#upload', child: Row(children: [Icon(Icons.upload_rounded), SizedBox(width: 8), Text('صورة من المخزن أو الجوال')])),
               if (c.iconUrl.isNotEmpty) const PopupMenuItem(value: '#remove', child: Row(children: [Icon(Icons.hide_image_outlined), SizedBox(width: 8), Text('إزالة الصورة')])),
               const PopupMenuDivider(),
-              for (final e in _icons.entries) PopupMenuItem(value: e.key, child: Row(children: [_iconImage(e.key, 28), const SizedBox(width: 8), Text(e.value.$2)])),
+              for (final e in categoryIconNames.entries) PopupMenuItem(value: e.key, child: Row(children: [_iconImage(e.key, 28), const SizedBox(width: 8), Text(e.value.$2)])),
             ],
           ),
           Expanded(child: TextField(controller: c.name, maxLength: 40, decoration: const InputDecoration(labelText: 'اسم القسم', isDense: true, counterText: ''))),
+          IconButton(
+            tooltip: c.id == 'rentals' ? 'قسم إيجار دائماً' : c.rental ? 'قسم إيجار: يختار المعلن مدة الإيجار. اضغط للإلغاء' : 'اجعله قسم إيجار بمدة',
+            onPressed: c.id == 'rentals' ? null : () => setState(() => c.rental = !c.rental),
+            icon: Icon(c.rental ? Icons.key_rounded : Icons.key_off_rounded, color: c.rental ? AdminColors.primary : AdminColors.muted),
+          ),
           Switch(value: c.active, onChanged: (v) => setState(() => c.active = v)),
           IconButton(
             tooltip: 'حذف القسم',

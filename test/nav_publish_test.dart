@@ -2,11 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/core/remote_control.dart';
 import 'package:haraj_saudi_app/core/ui_text.dart';
-import 'package:haraj_saudi_app/features/jobs/cv_pages.dart';
+import 'package:haraj_saudi_app/features/home_layout.dart';
 import 'package:haraj_saudi_app/features/jobs_page.dart';
+import 'package:haraj_saudi_app/features/main_sections.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
 import 'package:haraj_saudi_app/features/publish_sheet.dart';
 import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
+import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/main.dart';
 
 void main() {
@@ -87,7 +89,7 @@ void main() {
     }
   });
 
-  testWidgets('كل الأنماط والأشكال تُرسم، والزران وسط الشريط', (t) async {
+  testWidgets('كل الأنماط والأشكال تُرسم، والزر وسط الشريط', (t) async {
     final by = {for (final i in fineItems) i.key: i.options.split('|').map((x) => x.split(':').first).toList()};
     for (var i = 0; i < by['topSkin']!.length; i++) {
       String at(String k) => by[k]![i % by[k]!.length];
@@ -100,18 +102,16 @@ void main() {
     await open(t);
     final bar = t.getRect(find.descendant(of: find.byType(LuxNavBar), matching: find.byType(ClipPath)).first);
     expect(t.getCenter(ball('أضف إعلان')).dy, closeTo(bar.center.dy, 0.5));
-    expect(t.getCenter(ball('توصيل')).dy, closeTo(bar.center.dy, 0.5));
+    expect(t.getCenter(ball('أضف إعلان')).dx, closeTo(411 / 2, 0.5));
+    expect(find.byType(NavBall), findsOneWidget);
     await close(t);
   });
 
-  testWidgets('الكرتان في الوسط متجاورتان ومنفصلتان وتنبضان', (t) async {
+  testWidgets('زر الوسط ينبض، ويتوقف إن أوقفته الإدارة', (t) async {
     await open(t);
-    final add = t.getRect(ball('أضف إعلان')), car = t.getRect(ball('توصيل'));
-    expect(add.overlaps(car), isFalse);
-    expect((add.right + car.left) / 2, closeTo(411 / 2, 12));
-    double scale() => t.widget<Transform>(find.descendant(of: ball('توصيل'), matching: find.byType(Transform)).last).transform.getMaxScaleOnAxis();
+    double scale() => t.widget<Transform>(find.descendant(of: ball('أضف إعلان'), matching: find.byType(Transform)).last).transform.getMaxScaleOnAxis();
     final seen = <double>{};
-    for (var i = 0; i < 8; i++) {
+    for (var i = 0; i < 16; i++) {
       await t.pump(const Duration(milliseconds: 170));
       seen.add(double.parse(scale().toStringAsFixed(3)));
     }
@@ -144,11 +144,12 @@ void main() {
     await close(t);
   });
 
-  testWidgets('الوظيفة والسيرة من زر الإضافة نفسه', (t) async {
-    for (final (label, page) in [('أعلن عن وظيفة شاغرة', JobEditorPage), ('أعلن أنك تبحث عن عمل', JobEditorPage), ('سيرة ذاتية', CvEditorPage)]) {
+  testWidgets('الوظيفة من زر الإضافة نفسه، والسيرة ليست نشراً', (t) async {
+    for (final (label, page) in [('أعلن عن وظيفة شاغرة', JobEditorPage), ('أعلن أنك تبحث عن عمل', JobEditorPage)]) {
       await open(t);
       await t.tap(ball('أضف إعلان'));
       await settle(t);
+      expect(find.text('سيرة ذاتية'), findsNothing);
       await t.ensureVisible(find.text(label));
       await t.tap(find.text(label));
       await settle(t);
@@ -157,36 +158,120 @@ void main() {
     }
   });
 
-  testWidgets('«توصيل» يعرض المشوار والطرد ونقل العفش، ولا يتكرر في شريط الأقسام', (t) async {
-    await open(t);
-    expect(find.text('مشاوير'), findsNothing);
-    await t.tap(ball('توصيل'));
+  Map<String, dynamic> section(String id, String label, String kind, List<String> items, String button, String icon) =>
+      {'id': id, 'label': label, 'kind': kind, 'items': items, 'button': button, 'icon': icon, 'buttonIcon': icon};
+  RemoteControl mains([List<Map<String, dynamic>> more = const []]) => RemoteControl.fromJson({
+        'mainSections': [
+          section('m1', 'حراج', 'market', ['furniture', 'cars', 'phones'], 'نشر إعلان', 'add'),
+          section('m2', 'عقارات', 'market', ['rentals'], 'نشر عقار', 'add'),
+          section('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'طلب سيارة', 'car'),
+          section('m4', 'وظائف', 'jobs', ['offer', 'seeker'], 'طلب وظيفة', 'jobs'),
+          ...more,
+        ],
+      });
+
+  testWidgets('زر الوسط والأقسام الفرعية يتبعان القسم الرئيسي', (t) async {
+    await open(t, set: (st) => st.control = mains());
+    expect(ball('نشر إعلان'), findsOneWidget);
+    expect(find.descendant(of: find.byType(CategoryStrip), matching: find.text('أثاث')), findsOneWidget);
+    expect(find.text('شقق وغرف'), findsNothing);
+    // المزاد ليس في أي قسم رئيسي، فيبقى في الأول.
+    expect(find.descendant(of: find.byType(CategoryStrip), matching: find.text('مزاد')), findsOneWidget);
+    await t.tap(find.text('عقارات'));
     await settle(t);
-    for (final x in ['مشوار', 'توصيل طرد', 'نقل عفش وبضائع']) {
-      expect(find.text(x), findsOneWidget);
-    }
-    await t.tap(find.text('نقل عفش وبضائع'));
+    expect(ball('نشر عقار'), findsOneWidget);
+    expect(find.descendant(of: find.byType(CategoryStrip), matching: find.text('شقق وغرف')), findsOneWidget);
+    await t.tap(ball('نشر عقار'));
     await settle(t);
-    expect(find.byType(RideRequestPage), findsOneWidget);
+    expect(find.descendant(of: find.byType(SheetBody), matching: find.text('شقق وغرف')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SheetBody), matching: find.text('أثاث')), findsNothing);
+    expect(find.text('أعلن عن وظيفة شاغرة'), findsNothing);
     await close(t);
   });
 
-  testWidgets('إيقاف التوصيل يخفي كرته، وإخفاؤها يعيد القسم', (t) async {
-    await open(t, set: (st) => st.enableShipping = false);
-    expect(ball('توصيل'), findsNothing);
-    expect(ball('أضف إعلان'), findsOneWidget);
+  testWidgets('إيجار سيارة: خدماته بطاقات، وزره يطلبها، والسطحة تُفتح بمركبتها', (t) async {
+    await open(t, set: (st) => st.control = mains());
+    await t.tap(find.text('إيجار سيارة'));
+    await settle(t);
+    for (final x in ['مشوار', 'توصيل طرد', 'نقل عفش وبضائع', 'إيجار سطحة']) {
+      expect(find.text(x), findsOneWidget);
+    }
+    await t.tap(ball('طلب سيارة'));
+    await settle(t);
+    await t.tap(find.descendant(of: find.byType(SheetBody), matching: find.text('إيجار سطحة')));
+    await settle(t);
+    expect(t.widget<RideRequestPage>(find.byType(RideRequestPage)).initialVehicle, 'carCarrier');
     await close(t);
-    await open(t, set: (st) => st.control = RemoteControl.fromJson(const {
-          'layouts': {'nav.tabs': [{'id': 'deliver', 'visible': false}]},
-        }));
-    expect(ball('توصيل'), findsNothing);
+  });
+
+  testWidgets('أقسام رئيسية كثيرة: الصف يُمرَّر والمختار يظهر كاملاً', (t) async {
+    final st = await open(t, set: (st) => st.control = mains([
+          section('m5', 'أجهزة ومعدات', 'market', ['phones'], 'نشر جهاز', 'add'),
+          section('m6', 'الحيوانات والطيور', 'market', ['cars'], 'نشر حيوان', 'add'),
+        ]));
+    final last = find.text('الحيوانات والطيور');
+    expect(t.getRect(last).left, lessThan(0));
+    st.setMain('m6');
+    await settle(t);
+    await settle(t);
+    expect(t.getRect(last).left, greaterThan(0));
+    expect(ball('نشر حيوان'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('وظائف: قائمتها في الرئيسية وزرها يعلن عنها', (t) async {
+    await open(t, set: (st) => st.control = mains());
+    await t.ensureVisible(find.text('وظائف'));
+    await t.pump();
+    await t.tap(find.text('وظائف'));
+    await settle(t);
+    expect(t.widget<JobsFeed>(find.byType(JobsFeed)).kind, 'offer');
+    await t.tap(find.text('باحثون عن عمل'));
+    await settle(t);
+    expect(t.widget<JobsFeed>(find.byType(JobsFeed)).kind, 'seeker');
+    expect(find.text('سيرة ذاتية'), findsNothing);
+    await t.tap(ball('طلب وظيفة'));
+    await settle(t);
+    await t.tap(find.text('أعلن أنك تبحث عن عمل'));
+    await settle(t);
+    expect(find.byType(JobEditorPage), findsOneWidget);
+    await close(t);
+  });
+
+  test('الأقسام الموقوفة تختفي من الرئيسية، والإعلانات تُطلب حسب القسم', () {
+    final st = HarajState()..control = mains();
+    List<String> shown() => [for (final m in st.mains) m.label];
+    expect(shown(), ['حراج', 'عقارات', 'إيجار سيارة', 'وظائف']);
+    expect(st.sectionFilters, {'notCategories': 'rentals'});
+    expect(st.hasSearch, isFalse);
+    st.setMain('m2');
+    expect(st.sectionFilters, {'categories': 'rentals'});
+    // قسم فُتح من بنر ينقل إلى قسمه الرئيسي.
+    st.setCategory('cars');
+    expect([st.main!.id, st.sectionFilters, st.listingFilters], ['m1', isEmpty, {'category': 'cars'}]);
+    st.setMain('m3');
+    expect(st.sectionFilters, isEmpty);
+    st.enableShipping = false;
+    st.enableJobs = false;
+    expect([shown(), st.main!.id], [['حراج', 'عقارات'], 'm1']);
+    st.enableRentals = false;
+    expect(shown(), isEmpty);
+    st
+      ..enableRentals = true
+      ..control = RemoteControl.fromJson({'mainSections': const [], 'layouts': {'home.sections': [{'id': 'mains', 'visible': false}]}});
+    expect(st.main, isNull);
+  });
+
+  testWidgets('بلا أقسام رئيسية تبقى المشاوير والوظائف في شريط الأقسام', (t) async {
+    await open(t);
+    expect(find.byType(MainTabs), findsNothing);
     expect(find.text('مشاوير'), findsOneWidget);
     await close(t);
   });
 
   test('ما توقفه الإدارة لا يُعرض للنشر', () {
     final st = HarajState();
-    expect(publishKinds(st), ['auction', 'offer', 'seeker', 'cv']);
+    expect(publishKinds(st), ['auction', 'offer', 'seeker']);
     expect(publishKinds(st, jobsOnly: true), ['offer', 'seeker']);
     st.enableJobs = false;
     expect(publishKinds(st), ['auction']);

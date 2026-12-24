@@ -1,3 +1,4 @@
+import '../core/fine_look.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -231,7 +232,7 @@ class CoinsPill extends StatelessWidget {
           padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 5, 4),
           decoration: BoxDecoration(
             // خلفية داكنة ثابتة: الرقم الذهبي لا يُقرأ فوق خلفية فاتحة.
-            color: Color.lerp(context.palette.primaryDark, Colors.black, 0.35),
+            color: fineText('topSkin') == 'navy' ? const Color(0xFF070B16) : Color.lerp(context.palette.primaryDark, Colors.black, 0.35),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: gold.withValues(alpha: 0.7), width: 1.2),
             boxShadow: [BoxShadow(color: gold.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 3))],

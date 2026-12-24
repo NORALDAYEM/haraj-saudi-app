@@ -218,3 +218,40 @@ test('fixed lists accept only their own items; banners can open an app screen', 
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.deepEqual(store.appConfig && [store.content.banners[0].linkType, store.content.banners[0].link], ['screen', 'jobs']);
 });
+
+test('main sections: seeded over the market categories, one place per sub-section, published and linked', async () => {
+  const first = await pub();
+  assert.deepEqual(first.mainSections.map((s) => [s.label, s.kind]), [['حراج', 'market'], ['عقارات', 'market'], ['إيجار سيارة', 'services'], ['وظائف', 'jobs']]);
+  const ids = store.content.categories.map((c) => c.id);
+  assert.deepEqual(first.mainSections.filter((s) => s.kind === 'market').flatMap((s) => s.items).sort(), [...ids].sort(), 'every category has a main section');
+  assert.equal(store.content.categories.find((c) => c.id === 'shared_housing').rental, true);
+
+  assert.equal((await call('GET', '/api/admin/control/content/mainSections')).status, 401);
+  assert.equal((await setContent('mainSections', [], await makeAdmin('nomains', ['tiles.edit']))).status, 403);
+  const good = { label: 'أجهزة', kind: 'market', icon: 'phone', items: ['phones'], button: 'بيع جهاز', buttonIcon: 'phone' };
+  for (const bad of [{ label: '' }, { kind: 'x' }, { items: [] }, { items: ['nope'] }, { items: ['__proto__'] }, { kind: 'services', items: ['phones'] }, { button: 'ا'.repeat(17) }, { imageUrl: 'http://x' }, { id: 'zz' }]) {
+    assert.equal((await setContent('mainSections', [{ ...good, ...bad }])).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await setContent('mainSections', [good, { ...good, label: 'أخرى' }])).status, 400, 'a sub-section belongs to one main section');
+  const editor = await makeAdmin('mains', ['categories.edit']);
+  const r = await setContent('mainSections', [good, { ...good, label: 'مخفي', items: ['cars'], active: false }], editor);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual((await pub()).mainSections.map((s) => s.label), ['أجهزة']);
+  const { TABLES } = require('../db_schema');
+  const rows = (n) => (TABLES[n] || Object.values(TABLES).find((t) => t.name === n)).rows(store);
+  assert.deepEqual(rows('main_section_items').map((x) => x.category_id), ['phones', 'cars']);
+  await rollbackLast();
+  assert.equal((await pub()).mainSections.length, 4);
+});
+
+test('listings: a main section asks for its categories, the first one for what is not in the others', async () => {
+  const u = await user(40);
+  for (const categoryId of ['furniture', 'shops_sale', 'shared_housing']) {
+    const r = await listing(u.token, { title: `قسم ${categoryId}`, categoryId, isRental: categoryId === 'shared_housing' });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+  }
+  const cats = async (q) => [...new Set((await call('GET', `/api/listings?${q}`)).data.listings.map((l) => l.categoryId))].sort();
+  assert.deepEqual(await cats('categories=shops_sale,shared_housing'), ['shared_housing', 'shops_sale']);
+  const rest = await cats('notCategories=shops_sale,shared_housing');
+  assert.ok(rest.includes('furniture') && !rest.includes('shops_sale'));
+});

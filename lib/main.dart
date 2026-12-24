@@ -52,6 +52,7 @@ import 'features/home_layout.dart';
 import 'features/home_banners.dart';
 import 'features/listing_gallery.dart';
 import 'features/listing_search.dart';
+import 'features/main_sections.dart';
 import 'features/listings_map_page.dart';
 import 'features/shared/country_flag.dart';
 import 'features/live_edit.dart';
@@ -273,7 +274,10 @@ class CategoryItem {
   final String id, name;
   final IconData icon;
   final String iconUrl;
-  const CategoryItem(this.id, this.name, this.icon, {this.iconUrl = ''});
+
+  /// إعلاناته إيجار بمدة.
+  final bool rental;
+  const CategoryItem(this.id, this.name, this.icon, {this.iconUrl = '', this.rental = false});
 }
 
 class ListingItem {
@@ -1686,13 +1690,62 @@ class HarajState extends ChangeNotifier with ListingFinder {
         'coins' => enablePayPal,
         'store' || 'cosmetics' => enableCosmeticStore,
         'kyc' => kycEnabled,
-        'add' || 'add_listing' => may('publish') || publishKinds(this).isNotEmpty,
-        'deliver' => enableShipping,
+        // زر الوسط يتبع القسم المفتوح. خدمات القسم ووظائفه لا تظهر أصلاً إن أُوقفت.
+        'add' => switch (main?.kind) { 'services' => true, 'jobs' => may('postJob'), _ => canPublish },
+        'add_listing' => canPublish,
         'business' => may('becomePartner') || partnerStatus != 'none',
         _ => true,
       };
   /// هل الإجراء مشغّل من الإدارة («من يستطيع ماذا»)؟ شرط التوثيق يفرضه الخادم برسالة توضحه.
   bool may(String action) => setting('act.$action', 'everyone') != 'off';
+  bool get canPublish => may('publish') || publishKinds(this).isNotEmpty;
+  List<String> get rideServices => [
+        if (enableShipping && enableRides) 'ride',
+        if (enableShipping && enableParcels) 'parcel',
+        if (enableShipping) ...['transport', 'flatbed'],
+      ];
+
+  String _mainId = '';
+  String jobKind = '';
+
+  /// الأقسام الرئيسية الظاهرة وفيها ما هو مشغّل فقط. فارغة إن أخفتها الإدارة أو بقي منها واحد: تعرض الرئيسية الأقسام الفرعية وحدها.
+  List<MainSection> get mains {
+    if (!control.visibleIds('home.sections').contains('mains')) return const [];
+    final cats = [for (final c in shownCategories) c.id];
+    final placed = {for (final m in control.mainSections) if (m.kind == 'market') ...m.items};
+    // قسم سوق لم يوضع في أي رئيسي يظهر في الأول، فلا يضيع.
+    var loose = [for (final id in cats) if (!placed.contains(id)) id];
+    final out = <MainSection>[];
+    for (final m in control.mainSections) {
+      final on = switch (m.kind) {
+        'market' => [...m.items.where(cats.contains), ...loose],
+        'services' => [...m.items.where(rideServices.contains)],
+        _ => [for (final k in m.items) if (enableJobs && (k == 'offer' || k == 'seeker' && shows('jobs.seekers'))) k],
+      };
+      if (m.kind == 'market') loose = const [];
+      if (on.isNotEmpty) out.add(m.having(on));
+    }
+    return out.length < 2 ? const [] : out;
+  }
+
+  MainSection? get main {
+    final all = mains;
+    return all.where((m) => m.id == _mainId).firstOrNull ?? all.firstOrNull;
+  }
+
+  void setMain(String id) {
+    if (main?.id == id) return;
+    _mainId = id;
+    catId = 'all';
+    scheduleSearch();
+    notifyListeners();
+  }
+
+  void setJobKind(String kind) {
+    jobKind = kind;
+    notifyListeners();
+  }
+
   bool get ridesOn => enableShipping && (enableRides || enableParcels);
 
   /// عناصر الترتيب الظاهرة بعد استبعاد الأقسام الموقوفة.
@@ -1707,7 +1760,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
         'category' => categoryOn(link),
         _ => true,
       };
-  bool categoryOn(String id) => (id != 'auctions' || enableAuctions) && (id != 'rentals' || enableRentals);
+  bool categoryOn(String id) => (id != 'auctions' || enableAuctions) && (!isRentalCategory(id) || enableRentals);
+  bool isRentalCategory(String id) => id == 'rentals' || categories.any((c) => c.id == id && c.rental);
   List<CategoryItem> get shownCategories => [for (final c in categories) if (categoryOn(c.id)) c];
   int jobPostCostCoins = 0;
   int rideSearchTimeoutSec = 180;
@@ -1786,7 +1840,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
   double navBarHeight = 60;
   double navIconSize = 22;
   bool navColorful = true;
-  double addButtonSize = 62;
+  double addButtonSize = 74;
   double profileCoverHeight = 240;
   double profileAvatarRadius = 52;
   double profileStatsScale = 0.9;
@@ -1878,6 +1932,12 @@ class HarajState extends ChangeNotifier with ListingFinder {
     'game': Icons.sports_esports_rounded,
     'camera': Icons.photo_camera_rounded,
     'gift': Icons.card_giftcard_rounded,
+    'store': Icons.store_rounded,
+    'business': Icons.business_center_rounded,
+    'jobs': Icons.work_rounded,
+    'rides': Icons.local_taxi_rounded,
+    'parcel': Icons.inventory_2_rounded,
+    'truck': Icons.local_shipping_rounded,
   };
 
   static String _httpsOrEmpty(Object? value) {
@@ -1913,6 +1973,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
   /// يطبّق إعدادات الإدارة (الخدمات، المظهر، المحتوى) القادمة من /api/config.
   void applyRemoteConfig(Map<String, dynamic> data, {bool notify = true, bool preview = false}) {
     if (!preview) lastRemoteConfig = data;
+    final scope = sectionFilters.toString();
     if (data.containsKey('messages')) AppMessages.apply(data['messages']);
     // خادم أقدم بلا هذا الحقل، أو تحكم أُعيد للافتراضي: نعود لقيم التطبيق.
     if (!preview) RemoteControl.current = control = RemoteControl.fromJson(data['control']);
@@ -2108,6 +2169,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
             name,
             categoryIcons[c['icon']] ?? Icons.label_rounded,
             iconUrl: _httpsOrEmpty(c['iconUrl']),
+            rental: c['rental'] == true || id == 'rentals',
           ));
         }
         if (next.isNotEmpty) {
@@ -2147,6 +2209,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
       supportWhatsapp = content['supportWhatsapp']?.toString() ?? '';
       termsUrl = _httpsOrEmpty(content['termsUrl']);
     }
+    // تغيرت الأقسام الرئيسية: نتائجها تُطلب من جديد.
+    if (!preview && scope != sectionFilters.toString()) scheduleSearch();
     if (notify) notifyListeners();
   }
 
@@ -2510,7 +2574,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       'images': images,
       if (videoUrl.isNotEmpty) 'videoUrl': videoUrl,
       'isAuction': isAuction,
-      'isRental': rentalPeriod.isNotEmpty || categoryId == 'rentals',
+      'isRental': rentalPeriod.isNotEmpty || isRentalCategory(categoryId),
       if (rentalPeriod.isNotEmpty) 'rentalPeriod': rentalPeriod,
       'featured': isFeatured,
       if (isFeatured && featuredDays != null)
@@ -3576,7 +3640,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   final List<CategoryItem> categories = [
     const CategoryItem('furniture', 'أثاث', Icons.chair_rounded),
-    const CategoryItem('rentals', 'شقق وغرف', Icons.apartment_rounded),
+    const CategoryItem('rentals', 'شقق وغرف', Icons.apartment_rounded, rental: true),
     const CategoryItem('cars', 'سيارات', Icons.directions_car_rounded),
     const CategoryItem('phones', 'هواتف', Icons.smartphone_rounded),
     const CategoryItem('auctions', 'مزاد', Icons.gavel_rounded),
@@ -3713,6 +3777,20 @@ class HarajState extends ChangeNotifier with ListingFinder {
     ];
   }
 
+  /// أول قسم إعلانات يعرض كل ما ليس في غيره، فلا يضيع إعلان حُذف قسمه.
+  ({bool except, Set<String> ids})? get _mainScope {
+    final m = main;
+    if (m == null || m.kind != 'market' || catId != 'all') return null;
+    final markets = [for (final x in mains) if (x.kind == 'market') x];
+    return markets.first.id == m.id ? (except: true, ids: {for (final x in markets.skip(1)) ...x.items}) : (except: false, ids: m.items.toSet());
+  }
+
+  @override
+  Map<String, String> get sectionFilters {
+    final s = _mainScope;
+    return s == null || s.ids.isEmpty ? const {} : {s.except ? 'notCategories' : 'categories': s.ids.join(',')};
+  }
+
   @override
   Map<String, String> get listingFilters => {
         if (catId == 'auctions') 'type': 'auction' else if (catId != 'all') 'category': catId,
@@ -3730,7 +3808,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   List<ListingItem> get _loadedMatches {
     final q = query.trim().toLowerCase();
+    final scope = _mainScope;
     final list = listings.where((l) {
+      if (scope != null && scope.ids.contains(l.categoryId) == scope.except) return false;
       if (!enableAuctions && l.isAuction) return false;
       if (!enableRentals && l.isRental) return false;
       if (catId != 'all') {
@@ -3845,6 +3925,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
   }
 
   void setCategory(String id) {
+    // قسم فُتح من مربع أو بنر: ينتقل إلى قسمه الرئيسي.
+    final home = mains.where((m) => m.kind == 'market' && m.items.contains(id)).firstOrNull;
+    if (home != null) _mainId = home.id;
     catId = id;
     scheduleSearch();
     notifyListeners();
@@ -3935,7 +4018,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     if (requiredCoins > 0) {
       goldCoins -= requiredCoins;
     }
-    final rental = isRental || categoryId == 'rentals' || rentalPeriod.isNotEmpty;
+    final rental = isRental || isRentalCategory(categoryId) || rentalPeriod.isNotEmpty;
     if (location != null) userLocation = location;
     final newId = '${DateTime.now().millisecondsSinceEpoch}';
     final ownerRec = registerOrGetUser(name: userName, phone: userPhone, initialCoins: goldCoins);
@@ -4170,7 +4253,8 @@ void openAppScreen(HarajState st, String screen) {
     case 'add_listing':
       // قد تخفي الإدارة تبويب الإضافة من الشريط، فتُفتح كصفحة مستقلة.
       if (st.layoutIds('nav.tabs').contains('add')) {
-        st.openTab('add');
+        // رابط «إضافة إعلان» يعرض كل أنواع النشر مهما كان القسم المفتوح.
+        st.openTab('publish');
       } else {
         openPublish(nav.context, st, onListing: (category, auction) {
           nav.push(stateRoute(st, () => AddListingPage(st, pick: (category: category, auction: auction, turn: 1), onAdded: () => nav.popUntil((r) => r.isFirst))));
@@ -4384,9 +4468,9 @@ class _MainShellState extends State<MainShell> {
   Future<void> _select(String id) async {
     // الزائر يرى نافذة الدخول بدل صفحة لا يستطيع إكمالها.
     final st = widget.st;
-    // «توصيل» زر يفتح خدماته وليس صفحة.
-    if (id == 'deliver') return showRideChooser(context, st);
-    if (id == 'add') return openPublish(context, st, onListing: _write);
+    final main = st.main;
+    if (id == 'add' && main?.kind == 'services') return showRideChooser(context, st, only: main!.items);
+    if (id == 'add' || id == 'publish') return openPublish(context, st, section: id == 'add' ? main : null, onListing: _write);
     if (st.isGuest && st.previewFocus == null && id == 'chats' && !await ensureSignedIn(context, st)) return;
     if (mounted) setState(() => tab = id);
   }
@@ -4504,13 +4588,13 @@ class _MainShellState extends State<MainShell> {
           'profile' => ProfilePage(widget.st),
           _ => HomePage(widget.st, onOpenProfile: () => _select('profile')),
         };
+    final main = widget.st.main;
     NavItem item(String id) => switch (id) {
           'auctions' => NavItem('nav_auctions', Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
               live: hasLiveAuctions(widget.st), color: const Color(0xFFF59E0B)),
-          'add' => NavItem('nav_add', Icons.add_rounded, Icons.add_rounded, widget.st.tx('nav.add', 'أضف إعلان'),
+          'add' => NavItem(main == null || main.buttonIcon == 'add' ? 'nav_add' : null, sectionIcon(main?.buttonIcon ?? 'add'), sectionIcon(main?.buttonIcon ?? 'add'),
+              main == null || main.button.isEmpty ? widget.st.tx('nav.add', 'أضف إعلان') : main.button,
               ball: widget.st.addButtonSize, color: fineColor('navAddColor') ?? const Color(0xFF2563EB)),
-          'deliver' => NavItem(null, Icons.local_shipping_rounded, Icons.local_shipping_rounded, widget.st.tx('nav.deliver', 'توصيل'),
-              ball: fine('navCarSize'), color: fineColor('navCarColor') ?? const Color(0xFFEA580C)),
           'chats' => NavItem('nav_chats', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
               badge: widget.st.unreadChats, color: const Color(0xFF3B82F6)),
           'profile' => NavItem('nav_profile', Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
@@ -4875,14 +4959,16 @@ class HomePage extends StatelessWidget {
     }
 
     final slimSearch = fineText('homeBoxStyle') == 'slim';
+    final mains = st.mains, main = st.main;
+    // قسم ليس إعلانات: صف الأقسام الرئيسية وتحته محتواه.
+    final special = main != null && main.kind != 'market';
     final entries = [
       const CategoryEntry(id: 'all', label: 'الكل', icon: Icons.apps_rounded),
-      for (final c in st.shownCategories) CategoryEntry(id: c.id, label: c.name, icon: c.icon, iconUrl: c.iconUrl),
-      // قسم «مشاوير»: فقط إن أخفت الإدارة زر «توصيل» من الشريط السفلي.
-      if (st.ridesOn && st.shows('home.rideRequest') && !st.layoutIds('nav.tabs').contains('deliver'))
+      for (final c in st.shownCategories) if (main == null || main.items.contains(c.id)) CategoryEntry(id: c.id, label: c.name, icon: c.icon, iconUrl: c.iconUrl),
+      // المشاوير والوظائف هنا فقط إن لم يكن لها قسم رئيسي.
+      if (st.ridesOn && st.shows('home.rideRequest') && !mains.any((m) => m.kind == 'services'))
         CategoryEntry(id: '__ride', label: st.tx('home.rideCategory', 'مشاوير'), icon: Icons.local_taxi_rounded),
-      // قسم «وظائف»: البحث عن عمل ونشر الوظائف.
-      if (st.enableJobs && st.shows('home.jobs'))
+      if (st.enableJobs && st.shows('home.jobs') && !mains.any((m) => m.kind == 'jobs'))
         CategoryEntry(id: '__jobs', label: st.tx('home.jobsCategory', 'وظائف'), icon: Icons.work_rounded),
     ];
     void onCategory(String id) {
@@ -5074,6 +5160,7 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
+        'mains': () => mains.isEmpty ? null : SliverToBoxAdapter(child: EditableRegion(st: st, spec: EditSpecs.categories, child: MainTabs(st))),
         'categories': () => !st.shows('home.categories') ? null :
         SliverToBoxAdapter(
           // الأقسام في مستطيل بارز مع «عرض الكل» وطلب السيارة ضمنها.
@@ -5122,7 +5209,7 @@ class HomePage extends StatelessWidget {
     // الثابت: الأقسام والبحث (والبنر إن اختارته الإدارة أعلى الصفحة). والبقية تتحرك مع الإعلانات.
     final bannerOnTop = fineText('homeBannerSpot') == 'top';
     final order = st.control.visibleIds('home.sections');
-    bool stays(String id) => id == 'categories' || id == 'search' || (id == 'banner' && bannerOnTop);
+    bool stays(String id) => id == 'mains' || id == 'categories' || id == 'search' || (id == 'banner' && bannerOnTop);
     final fold = fineText('homeFold');
     bool folds(String id) => id != 'search' ? fold != 'none' : fold == 'all';
     List<Widget> build(bool Function(String id) want) => [
@@ -5241,7 +5328,7 @@ class HomePage extends StatelessWidget {
     ];
 
     // مثبّت (افتراضياً): الشريط والبحث والبنر والأقسام ثابتة، والإعلانات فقط تتحرك.
-    if (st.homePinnedTop) {
+    if (st.homePinnedTop || special) {
       final mq = MediaQuery.of(context);
       final barH = mq.padding.top + _HomeTopPill.barHeight(context, st);
       return Padding(padding: EdgeInsets.only(bottom: bar), child: Column(
@@ -5265,7 +5352,10 @@ class HomePage extends StatelessWidget {
           ),
           // إذا كانت الشاشة قصيرة جداً يمكن تمرير الجزء العلوي داخل حدوده بدل أن يُقص.
           Expanded(
-            child: HomeStage(
+            child: special ? Column(children: [
+              if (order.contains('mains')) MainTabs(st),
+              Expanded(child: MainSectionBody(key: ValueKey(main.id), st: st, section: main, bottom: under)),
+            ]) : HomeStage(
               top: (folded) => ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: max(0.0, (mq.size.height - barH) * 0.7)),
                 child: CustomScrollView(
@@ -6396,7 +6486,7 @@ class _AddListingPageState extends State<AddListingPage> {
         videoUrl: media?.videoUrl ?? '',
         isAuction: isAuction,
         isFeatured: isFeatured,
-        rentalPeriod: cat == 'rentals' && !isAuction ? rentalPeriod : '',
+        rentalPeriod: widget.st.isRentalCategory(cat) && !isAuction ? rentalPeriod : '',
         auctionHours: typedHours ?? auctionHours,
         hideBidders: sellerControlsBidders ? _hideBidders : null,
         featuredDays: _featureDays,
@@ -6536,7 +6626,7 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           ],
           'rental' => [
-          if (cat == 'rentals' && !isAuction) ...[
+          if (st.isRentalCategory(cat) && !isAuction) ...[
             DropdownButtonFormField<String>(
               key: ValueKey('period-$rentalPeriod'),
               initialValue: rentalPeriod,
@@ -6894,9 +6984,9 @@ class _HeaderButtonState extends State<_HeaderButton> {
         type: MaterialType.transparency,
         child: Ink(
           decoration: BoxDecoration(
-            color: fineColor('homeBtnColor') ?? (slim ? p.primary : Colors.white.withValues(alpha: 0.2)),
+            color: fineColor('homeBtnColor') ?? (slim ? p.card : Colors.white.withValues(alpha: 0.2)),
             borderRadius: radius,
-            border: slim ? null : Border.all(color: Colors.white.withValues(alpha: 0.3)),
+            border: Border.all(color: slim ? fieldLine(context) : Colors.white.withValues(alpha: 0.3), width: slim ? 1.2 : 1),
           ),
           child: InkWell(
             onTap: widget.onTap,
@@ -6909,7 +6999,7 @@ class _HeaderButtonState extends State<_HeaderButton> {
               haptic: fineOn('btnHaptic'),
               child: Padding(
                 padding: EdgeInsets.all(fine('homeBtnPad')),
-                child: Icon(widget.icon, size: fine('homeBtnIcon'), color: fineColor('homeBtnIconColor') ?? Colors.white),
+                child: Icon(widget.icon, size: fine('homeBtnIcon'), color: fineColor('homeBtnIconColor') ?? (slim ? headTone(context) : Colors.white)),
               ),
             ),
           ),
@@ -6946,16 +7036,16 @@ class _HomeTopPill extends StatelessWidget {
             onTap: onOpenProfile,
             customBorder: const CircleBorder(),
             child: Container(
-              padding: const EdgeInsets.all(1.5),
+              padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white,
+                color: CoinsPill.gold,
                 boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.6), blurRadius: 8)],
               ),
               child: TierAvatar(
                 source: st.avatarSource,
                 name: st.userName,
-                radius: r - 1.5,
+                radius: r - 2,
                 tier: st.myTier,
                 staff: st.myStaff,
                 verified: st.kycStatus == KycStatus.verified,

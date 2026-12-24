@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
-const { CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
+const { CONTENT, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
 const HISTORY_BYTES = 256 * 1024;
@@ -58,6 +58,19 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     for (const k of ['values', 'texts', 'styles', 'layouts', 'options', 'content']) if (!isObj(c[k])) c[k] = {};
     for (const k of ['history', 'scheduled']) if (!Array.isArray(c[k])) c[k] = [];
     compactHome(c);
+    startMains(c);
+  }
+  /** مرة واحدة: الأقسام الرئيسية الأولى، وزر الوسط بحجمه الجديد لمن لم يغيّر حجمه. */
+  function startMains(c) {
+    const cats = isObj(store.content) && store.content.categories;
+    if (c.mainsReady || !Array.isArray(cats)) return;
+    c.mainsReady = true;
+    if (!has(c.content, 'mainSections')) {
+      const start = startSections(cats);
+      store.content.categories = start.categories;
+      c.content.mainSections = start.sections;
+    }
+    if (isObj(store.appearance) && store.appearance.addButtonSize === 62) store.appearance.addButtonSize = 74;
   }
   /** مرة واحدة: البحث تحت الأقسام والمسافات الأضيق لمن حُفظ عنده ترتيب الرئيسية السابق. ما غيّرته الإدارة لاحقاً يبقى. */
   function compactHome(c) {
@@ -190,6 +203,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       listingFields: content('listingFields').filter((x) => x.active),
       countries: content('countries'),
       tiles: content('tiles').filter((x) => x.active),
+      mainSections: content('mainSections').filter((x) => x.active),
       layouts: Object.fromEntries(Object.keys(c.layouts).filter((id) => has(catalog.layouts, id)).map((id) => [id, slots(mergeLayout(id, c.layouts[id]))])),
       options: Object.fromEntries(Object.keys(c.options).filter((id) => has(OPTION_LISTS, id)).map((id) => [id, options(id).map(({ id: x, label, active }) => ({ id: x, label, active }))])),
     };
@@ -743,7 +757,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     };
     const contentView = (id) => ({ ok: true, rev: store.control.rev, id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
     app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {

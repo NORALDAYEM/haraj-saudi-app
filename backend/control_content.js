@@ -107,6 +107,81 @@ function checkTiles(v, { current, categories, fail }) {
   });
 }
 
+// رموز الأقسام: المعرّفات نفسها في categoryIcons بتطبيق المستخدمين و_icons بتطبيق الإدارة.
+const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift', 'store', 'business', 'jobs', 'rides', 'parcel', 'truck'];
+const SECTIONS_MAX = 12;
+const SECTION_KINDS = { market: 'إعلانات (أقسام السوق)', services: 'خدمات السيارات والتوصيل', jobs: 'وظائف' };
+const SECTION_SERVICES = { ride: 'مشوار', parcel: 'توصيل طرد', transport: 'نقل عفش وبضائع', flatbed: 'إيجار سطحة' };
+const SECTION_JOBS = { offer: 'وظائف شاغرة', seeker: 'باحثون عن عمل' };
+
+/** الأقسام الرئيسية: كل واحد يجمع أقساماً فرعية من نوع واحد، وزر الشريط السفلي يتبعه. */
+function checkSections(v, { current, categories, fail }) {
+  if (!Array.isArray(v) || v.length > SECTIONS_MAX) throw fail(`الحد الأقصى ${SECTIONS_MAX} قسماً رئيسياً.`);
+  const known = new Map(current.map((x) => [x.id, x]));
+  const ids = new Set();
+  const labels = new Set();
+  const used = new Set();
+  return v.map((x) => {
+    if (!isObj(x)) throw fail('قسم رئيسي غير صحيح.');
+    const label = clean(x.label, 21);
+    if (label.length < 2 || label.length > 20) throw fail('اسم القسم الرئيسي من حرفين إلى 20 حرفاً.');
+    if (labels.has(label)) throw fail(`القسم الرئيسي «${label}» مكرر.`);
+    labels.add(label);
+    const id = idOf(x.id, known, 's', fail);
+    if (ids.has(id)) throw fail(`القسم الرئيسي «${label}» مكرر.`);
+    ids.add(id);
+    if (!Object.prototype.hasOwnProperty.call(SECTION_KINDS, x.kind)) throw fail(`اختر نوع القسم «${label}».`);
+    const was = known.get(id);
+    const items = [...new Set((Array.isArray(x.items) ? x.items : []).map(String))];
+    const box = { services: SECTION_SERVICES, jobs: SECTION_JOBS }[x.kind];
+    for (const i of items) {
+      const real = box ? Object.prototype.hasOwnProperty.call(box, i) : categories.has(i) || Boolean(was && was.kind === 'market' && was.items.includes(i));
+      if (!real) throw fail(`قسم فرعي غير موجود في «${label}».`);
+      if (used.has(`${x.kind}:${i}`)) throw fail(`قسم فرعي في «${label}» موجود في قسم رئيسي آخر. اختره في واحد فقط.`);
+      used.add(`${x.kind}:${i}`);
+    }
+    if (!items.length) throw fail(`اختر قسماً فرعياً واحداً على الأقل في «${label}».`);
+    const button = clean(x.button, 17);
+    if (button.length > 16) throw fail(`اسم الزر في «${label}» حتى 16 حرفاً.`);
+    const imageUrl = clean(x.imageUrl, 300);
+    if (imageUrl && !/^https:\/\/[^\s]+$/.test(imageUrl)) throw fail(`صورة القسم «${label}» غير صحيحة.`);
+    return {
+      id,
+      label,
+      kind: x.kind,
+      icon: ICONS.includes(x.icon) ? x.icon : 'label',
+      imageUrl,
+      items,
+      button,
+      buttonIcon: x.buttonIcon === 'add' || ICONS.includes(x.buttonIcon) ? x.buttonIcon : 'add',
+      active: x.active !== false,
+    };
+  });
+}
+
+// ما يبدأ به التطبيق، وكله يُعدّل بعدها من الإدارة. rental: إعلاناته إيجار بمدة.
+const START_CATEGORIES = [
+  { id: 'bedrooms', name: 'غرف نوم', icon: 'home' },
+  { id: 'shared_housing', name: 'سكن مشترك', icon: 'apartment', rental: true },
+  { id: 'shops_sale', name: 'بيع محلات', icon: 'store' },
+];
+/** مرة واحدة: الأقسام الرئيسية الأولى فوق أقسام السوق الموجودة، مع الفرعية الناقصة. */
+function startSections(categories) {
+  const added = START_CATEGORIES.filter((c) => !categories.some((x) => x.id === c.id || x.name === c.name)).slice(0, Math.max(0, 40 - categories.length));
+  const all = [...categories, ...added.map((c, i) => ({ iconUrl: '', active: true, rental: false, ...c, order: categories.length + i + 1 }))];
+  const idFor = (id) => { const c = START_CATEGORIES.find((x) => x.id === id); return (all.find((x) => x.id === id || (c && x.name === c.name)) || {}).id; };
+  const homes = ['rentals', 'shared_housing', 'shops_sale'].map(idFor).filter(Boolean);
+  const rest = all.map((c) => c.id).filter((id) => !homes.includes(id));
+  const one = (n, label, kind, icon, items, button, buttonIcon) => ({ id: `s000000000${n}`, label, kind, icon, imageUrl: '', items, button, buttonIcon, active: true });
+  const sections = [
+    one(1, 'حراج', 'market', 'gavel', rest, 'نشر إعلان', 'add'),
+    one(2, 'عقارات', 'market', 'apartment', homes, 'نشر عقار', 'add'),
+    one(3, 'إيجار سيارة', 'services', 'car', Object.keys(SECTION_SERVICES), 'طلب سيارة', 'car'),
+    one(4, 'وظائف', 'jobs', 'jobs', Object.keys(SECTION_JOBS), 'طلب وظيفة', 'jobs'),
+  ].filter((s) => s.items.length);
+  return { categories: all, sections };
+}
+
 const COUNTRIES = require('./countries.json');
 const COUNTRY = new Map(COUNTRIES.map((c) => [c.iso, c]));
 /** الدول التي أضافتها الإدارة بترتيب ظهورها: اسم وعلم من اختيارها، والبقية من القائمة العالمية. */
@@ -127,6 +202,7 @@ function checkCountries(v, { fail }) {
 }
 
 const CONTENT = {
+  mainSections: { title: 'الأقسام الرئيسية', perm: 'categories.edit', max: SECTIONS_MAX, check: checkSections },
   countries: { title: 'الدول', perm: 'geo.edit', max: COUNTRIES.length, check: checkCountries },
   listingFields: { title: 'خانات إضافة الإعلان', perm: 'fields.edit', max: FIELDS_MAX, check: checkFields },
   tiles: { title: 'المربعات المضافة', perm: 'tiles.edit', max: TILES_MAX, check: checkTiles },
@@ -181,4 +257,4 @@ function attributesView(fields, listing) {
     .map((f) => ({ id: f.id, label: f.label, type: f.type, unit: f.unit, value: values[f.id] }));
 }
 
-module.exports = { CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };
+module.exports = { ICONS, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };

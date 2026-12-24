@@ -102,7 +102,7 @@ const PERMISSIONS = {
   'reports.view': 'عرض البلاغات والشكاوى فقط',
   'payments.resolve': 'إغلاق المدفوعات التي تحتاج مراجعة (حساس)',
   'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
-  'categories.edit': 'أقسام السوق: إضافتها وترتيبها وإخفاؤها',
+  'categories.edit': 'الأقسام الرئيسية والفرعية: إضافتها وترتيبها وإخفاؤها',
   'control.rollback': 'التراجع عن تغييرات الإعدادات واستعادة القيم السابقة (حساس)',
   'versions.build': 'بناء إصدار جديد من التطبيقين ونشره (حساس)',
   'storage.delete': 'المخازن: حذف الملفات نهائياً (حساس)',
@@ -527,7 +527,7 @@ const DEFAULT_APPEARANCE = {
   navBarHeight: 60,
   navIconSize: 22,
   navColorful: true,
-  addButtonSize: 62,
+  addButtonSize: 74,
   profileCoverHeight: 240,
   profileAvatarRadius: 52,
   profileStatsScale: 0.9,
@@ -584,7 +584,7 @@ const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 const DEFAULT_CONTENT = {
   categories: [
     { id: 'furniture', name: 'أثاث', icon: 'chair', active: true, order: 1 },
-    { id: 'rentals', name: 'شقق وغرف', icon: 'apartment', active: true, order: 2 },
+    { id: 'rentals', name: 'شقق وغرف', icon: 'apartment', active: true, rental: true, order: 2 },
     { id: 'cars', name: 'سيارات', icon: 'car', active: true, order: 3 },
     { id: 'phones', name: 'هواتف', icon: 'phone', active: true, order: 4 },
     { id: 'auctions', name: 'مزاد', icon: 'gavel', active: true, order: 5 },
@@ -609,7 +609,7 @@ const UI_TEXTS = {
   'nav.home': { label: 'شريط التنقل: الرئيسية', def: 'الرئيسية' },
   'nav.auctions': { label: 'شريط التنقل: المزاد', def: 'المزاد' },
   'nav.add': { label: 'شريط التنقل: أضف إعلان', def: 'أضف إعلان' },
-  'nav.deliver': { label: 'شريط التنقل: توصيل', def: 'توصيل' },
+  'nav.deliver': { label: 'نافذة طلب السيارة: العنوان', def: 'توصيل' },
   'nav.chats': { label: 'شريط التنقل: الرسائل', def: 'الرسائل' },
   'nav.profile': { label: 'شريط التنقل: حسابي', def: 'حسابي' },
   'home.partnersCta': { label: 'الرئيسية: نص شريط الانضمام كشريك', def: 'انضم كشريك: سائق · تاجر · معرض · مكتب عقار · فندق' },
@@ -654,7 +654,7 @@ const UI_SECTIONS = {
   'maps.satellite': 'الخرائط: زر القمر الصناعي',
 };
 
-const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift'];
+const { ICONS } = require('./control_content');
 
 // أحداث داخلية بين الوحدات (مثل: طلب شحن جديد ← تنبيه السائقين القريبين).
 const events = new (require('events').EventEmitter)();
@@ -2420,6 +2420,8 @@ function registerAdminAndRequestRoutes(app, deps) {
           icon: ICONS.includes(c.icon) ? c.icon : 'label',
           iconUrl,
           active: c.active !== false,
+          // إعلاناته إيجار بمدة. نسخة إدارة قديمة لا ترسلها، فتبقى كما هي.
+          rental: typeof c.rental === 'boolean' ? c.rental : ((store.content.categories || []).find((x) => x.id === id) || { rental: id === 'rentals' }).rental === true || id === 'rentals',
           order: num(c.order, 0, 1000) ?? i + 1,
         });
       }

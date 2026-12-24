@@ -97,3 +97,34 @@ class CountryInfo {
               CountryInfo('${x['id']}', '${x['label']}', '${x['imageUrl'] ?? ''}', x['active'] != false),
       ];
 }
+
+/// قسم رئيسي فوق أقسام السوق، وزر الشريط السفلي يتبعه.
+class MainSection {
+  final String id, label, icon, imageUrl, button, buttonIcon;
+
+  /// market: أقسام السوق، services: خدمات السيارات، jobs: الوظائف.
+  final String kind;
+
+  /// الأقسام الفرعية بمعرّفاتها حسب النوع.
+  final List<String> items;
+  const MainSection({required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
+
+  static List<MainSection> listFrom(Object? raw) => [
+        if (raw is List)
+          for (final x in raw)
+            // نوع أحدث من هذه النسخة لا نعرف عرضه.
+            if (x is Map && _s(x['label']).isNotEmpty && const {'market', 'services', 'jobs'}.contains(x['kind']))
+              MainSection(
+                id: _s(x['id']),
+                label: _s(x['label']),
+                kind: _s(x['kind']),
+                items: _list(x['items']),
+                icon: _s(x['icon']),
+                imageUrl: _s(x['imageUrl']).startsWith('https://') ? _s(x['imageUrl']) : '',
+                button: _s(x['button']),
+                buttonIcon: _s(x['buttonIcon']),
+              ),
+      ];
+
+  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon);
+}

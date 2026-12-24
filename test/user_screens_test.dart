@@ -13,6 +13,7 @@ import 'package:haraj_saudi_app/features/support_hub_page.dart';
 import 'package:haraj_saudi_app/features/support_page.dart';
 import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
+import 'package:haraj_saudi_app/features/main_sections.dart';
 import 'package:haraj_saudi_app/main.dart';
 import 'package:haraj_saudi_app/theme/theme_settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -239,11 +240,34 @@ void main() {
   final other = ListingItem.fromJson(listing('l2', rental: true))!;
   final entry = {'id': 't1', 'number': 'T-100245', 'token': 'demo', 'subject': 'مشكلة في الدفع', 'at': ago(90)};
 
+  Map<String, dynamic> main(String id, String label, String kind, List<String> items, String button, String icon, [String buttonIcon = 'add']) =>
+      {'id': id, 'label': label, 'kind': kind, 'items': items, 'button': button, 'icon': icon, 'buttonIcon': buttonIcon};
+  final four = [
+    main('m1', 'حراج', 'market', ['furniture', 'cars', 'phones'], 'نشر إعلان', 'gavel'),
+    main('m2', 'عقارات', 'market', ['rentals'], 'نشر عقار', 'apartment'),
+    main('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'طلب سيارة', 'car', 'car'),
+    main('m4', 'وظائف', 'jobs', ['offer', 'seeker'], 'طلب وظيفة', 'jobs', 'jobs'),
+  ];
+  Future<void> Function(WidgetTester) pickMain(String label) => (t) async {
+        final tab = find.descendant(of: find.byType(MainTabs), matching: find.text(label));
+        await t.ensureVisible(tab);
+        await t.pump();
+        await t.tap(tab);
+        await t.pump(const Duration(milliseconds: 600));
+        await t.pump(const Duration(milliseconds: 600));
+      };
+  final mainsControl = RemoteControl.fromJson({'mainSections': four});
+  final manyMains = RemoteControl.fromJson({'mainSections': [...four, main('m5', 'أجهزة ومعدات', 'market', ['phones'], 'نشر جهاز', 'tools'), main('m6', 'الحيوانات والطيور', 'market', ['cars'], 'نشر حيوان', 'pets')]});
+
   final screens = <String, Screen>{
     'home': ((st) => MainShell(st), (t) async {
         // نافذة الأذونات تظهر مرة واحدة بعد التثبيت.
         if (find.text('لاحقاً').evaluate().isNotEmpty) await tapText(t, 'لاحقاً');
       }, 1500),
+    'home_mains': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), null, 900),
+    'home_mains_services': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), pickMain('إيجار سيارة'), 900),
+    'home_mains_jobs': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), pickMain('وظائف'), 900),
+    'home_mains_many': ((st) => MainShell(st..previewFocus = 'home'..control = manyMains), pickMain('الحيوانات والطيور'), 700),
     'home_banners': (
       (st) => Scaffold(body: HomePage(st
         ..homeBanners = [

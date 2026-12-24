@@ -175,6 +175,10 @@ function registerMarketplaceRoutes(app, deps) {
     const auctionsOff = cfg.enableAuctions === false || (!isMod && countries.off(viewerCountry, 'auctions'));
     const rentalsOff = cfg.enableRentals === false || (!isMod && countries.off(viewerCountry, 'rentals'));
     const hidden = hiddenFor(store, viewerId);
+    // أقسام القسم الرئيسي، أو كل ما ليس في غيره.
+    const idSet = (v) => (typeof v === 'string' && v ? new Set(v.split(',').slice(0, 40)) : null);
+    const among = idSet(req.query.categories);
+    const except = idSet(req.query.notCategories);
 
     let list = Object.values(store.listings).filter((l) => {
       if (mine) return viewerId && l.userId === viewerId && l.status !== 'deleted';
@@ -186,6 +190,8 @@ function registerMarketplaceRoutes(app, deps) {
       if (seller && l.userId !== seller) return false;
       if (followedOnly && !followed.includes(l.userId)) return false;
       if (category && category !== 'all' && l.categoryId !== category) return false;
+      if (among && !among.has(l.categoryId)) return false;
+      if (except && except.has(l.categoryId)) return false;
       if (type === 'auction' && !l.isAuction) return false;
       if (l.isAuction && auctionsOff) return false;
       if (l.isRental && rentalsOff) return false;

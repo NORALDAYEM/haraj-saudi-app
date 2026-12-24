@@ -14,15 +14,21 @@ import '../track_page.dart';
 import 'parcel_widgets.dart';
 import 'uber_ride_page.dart';
 
-export 'parcel_widgets.dart' show TransportOffers, serviceLabel, serviceIcon;
+export 'parcel_widgets.dart' show TransportOffers, serviceHint, serviceLabel, serviceIcon;
 
-/// زر «توصيل»: مشوار أو طرد أو نقل عفش وبضائع (حسب ما تفعّله الإدارة).
-Future<void> showRideChooser(BuildContext context, HarajState st) async {
-  final services = [
-    if (st.enableShipping && st.enableRides) 'ride',
-    if (st.enableShipping && st.enableParcels) 'parcel',
-    if (st.enableShipping) 'transport',
-  ];
+/// يفتح نموذج الخدمة المختارة.
+Future<void> openRideService(BuildContext context, HarajState st, String id) => Navigator.push(
+      context,
+      stateRoute(st, () => switch (id) {
+            'transport' => RideRequestPage(st),
+            'flatbed' => RideRequestPage(st, initialVehicle: 'carCarrier'),
+            _ => UberRidePage(st, service: id),
+          }),
+    );
+
+/// طلب سيارة: مشوار أو طرد أو نقل عفش أو سطحة (حسب ما تفعّله الإدارة). [only] خدمات القسم الرئيسي المفتوح.
+Future<void> showRideChooser(BuildContext context, HarajState st, {List<String>? only}) async {
+  final services = only ?? st.rideServices;
   if (services.isEmpty) {
     showAppSnack(context, 'خدمة المشاوير متوقفة مؤقتاً', error: true);
     return;
@@ -46,11 +52,7 @@ Future<void> showRideChooser(BuildContext context, HarajState st) async {
                     ),
                     title: Text(serviceLabel(s), style: ctx.txCard),
                     subtitle: Text(
-                      switch (s) {
-                        'parcel' => 'استلام وتسليم بكود مع صور الطرد',
-                        'transport' => 'ونيت، دينا، لوري، سطحة',
-                        _ => 'سيارة توصلك لوجهتك',
-                      },
+                      serviceHint(s),
                       style: ctx.txSub,
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
@@ -61,10 +63,7 @@ Future<void> showRideChooser(BuildContext context, HarajState st) async {
           ),
         );
   if (picked == null || !context.mounted) return;
-  await Navigator.push(
-    context,
-    stateRoute(st, () => picked == 'transport' ? RideRequestPage(st) : UberRidePage(st, service: picked)),
-  );
+  await openRideService(context, st, picked);
 }
 
 /// اختيار نقطة على الخريطة: الدبوس ثابت في الوسط، والمستخدم يحرك الخريطة.

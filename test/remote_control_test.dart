@@ -84,8 +84,8 @@ void main() {
 
   group('الترتيب', () {
     test('بلا تعديل يطابق الشكل الحالي', () {
-      expect(resolveLayout('nav.tabs', null), ['home', 'auctions', 'add', 'deliver', 'chats', 'profile']);
-      expect(resolveLayout('home.sections', null), ['categories', 'search', 'announcement', 'banner', 'tiles']);
+      expect(resolveLayout('nav.tabs', null), ['home', 'auctions', 'add', 'chats', 'profile']);
+      expect(resolveLayout('home.sections', null), ['mains', 'categories', 'search', 'announcement', 'banner', 'tiles']);
       expect(resolveLayout('listing.ownerActions', null), ['bump', 'feature', 'cover', 'sold', 'delete']);
     });
 
@@ -98,7 +98,7 @@ void main() {
         ControlSlot('chats', true),
         ControlSlot('profile', false),
       ]);
-      expect(out, ['chats', 'home', 'add', 'deliver', 'profile']);
+      expect(out, ['chats', 'home', 'add', 'profile']);
     });
 
     test('المعرّفات لا تتكرر داخل القائمة الواحدة', () {
@@ -216,7 +216,7 @@ void main() {
     await st.attachStore(store);
     expect(st.control.rev, 7);
     expect(setting('client.chatPollSec', 5), 9);
-    expect(st.control.visibleIds('nav.tabs'), ['home', 'add', 'deliver', 'chats', 'profile']);
+    expect(st.control.visibleIds('nav.tabs'), ['home', 'add', 'chats', 'profile']);
     expect(st.ambienceCfg['music'], isNotNull);
     await st.saveNow();
     final again = HarajState();
