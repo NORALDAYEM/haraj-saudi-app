@@ -16,13 +16,12 @@ import 'uber_ride_page.dart';
 
 export 'parcel_widgets.dart' show TransportOffers, serviceLabel, serviceIcon;
 
-/// قسم «مشاوير» في الرئيسية: توصيل مشوار أو توصيل طرد (حسب ما تفعّله الإدارة).
-/// [transport] يضيف نقل العفش والبضائع بلا إعلان (من صفحة «طلبات السيارة»).
-Future<void> showRideChooser(BuildContext context, HarajState st, {bool transport = false}) async {
+/// زر «توصيل»: مشوار أو طرد أو نقل عفش وبضائع (حسب ما تفعّله الإدارة).
+Future<void> showRideChooser(BuildContext context, HarajState st) async {
   final services = [
     if (st.enableShipping && st.enableRides) 'ride',
     if (st.enableShipping && st.enableParcels) 'parcel',
-    if (st.enableShipping && transport) 'transport',
+    if (st.enableShipping) 'transport',
   ];
   if (services.isEmpty) {
     showAppSnack(context, 'خدمة المشاوير متوقفة مؤقتاً', error: true);
@@ -33,7 +32,7 @@ Future<void> showRideChooser(BuildContext context, HarajState st, {bool transpor
       : await showUiaSheet<String>(
           context,
           builder: (ctx) => SheetBody(
-            title: st.tx('home.rideCategory', 'مشاوير'),
+            title: st.tx('nav.deliver', 'توصيل'),
             subtitle: 'السعر بالكيلو تلقائياً • يصل الطلب لأقرب سائق • الدفع كاش',
             children: [
               for (final s in services)

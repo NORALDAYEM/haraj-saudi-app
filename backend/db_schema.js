@@ -9,6 +9,7 @@ const { pricingOf: ridePricing } = require('./ride_pricing');
 const { SECTIONS: APP_SECTIONS } = require('./country_rules');
 const { ACTIONS } = require('./user_actions');
 const { OPTION_LISTS } = require('./control_schema');
+const { FIELDS: LOOK_FIELDS } = require('./appearance_schema');
 
 const GROUPS = {
   accounts: 'الحسابات',
@@ -334,13 +335,22 @@ table('settings', 'settings', 'الإعدادات', 'control.export', 'sync', [[
     out.set(id, { id, label: label || id, section, value });
   };
   for (const d of x.settings ? x.settings() : []) put(d.id, d.label, d.section, d.value);
-  for (const [doc, section] of entries(SETTING_DOCS)) for (const [k, v] of entries(s[doc])) put(`${doc}.${k}`, '', section, v);
-  for (const [k, v] of entries((s.control || {}).layouts)) put(`layout.${k}`, '', 'ترتيب الشاشات', v);
+  // خيارات الاستوديو الدقيقة: سجل لكل خيار باسمه وقيمته الحالية ولو لم يُغيَّر، فيظهر الخيار الجديد هنا وحده.
+  const look = s.appearance || {};
+  for (const f of LOOK_FIELDS) {
+    const fine = f.key.startsWith('fine.');
+    const v = fine ? (look.fine || {})[f.key.slice(5)] ?? f.default : look[f.key];
+    put(`appearance.${f.key}`, f.label, 'التصميم', fine ? v ?? null : v);
+  }
+  for (const [doc, section] of entries(SETTING_DOCS)) for (const [k, v] of entries(s[doc])) if (`${doc}.${k}` !== 'appearance.fine') put(`${doc}.${k}`, '', section, v);
+  for (const i of x.screenItems ? x.screenItems() : []) put(`layout.${i.screen}`, i.screen_label, 'ترتيب الشاشات', ((s.control || {}).layouts || {})[i.screen] ?? null);
   for (const [k, v] of entries((s.sounds || {}).events)) put(`sound.${k}`, '', 'أصوات التطبيق', v);
   for (const [k, v] of entries((s.push || {}).config)) put(`push.${k}`, '', 'إشعارات الجوال', v);
   for (const [k, v] of entries((s.ids || {}).settings)) put(`ids.${k}`, '', 'الأرقام المميزة', v);
   return [...out.values()];
 });
+table('screen_items', 'settings', 'عناصر الشاشات وترتيبها', 'control.export', 'sync', [['setting_id', 'text', 'الشاشة', { fk: 'settings' }], ['label', 'text', 'العنصر'], ['visible', 'bool', 'ظاهر'], ['position', 'int', 'الترتيب']],
+  (s, x) => (x.screenItems ? x.screenItems() : []).map(({ screen, screen_label: _, ...i }) => ({ ...i, setting_id: `layout.${screen}` })));
 // كل القوائم بخياراتها الحالية: المحفوظة من الإدارة، ومعها الأصلية التي أُزيلت لأن سجلات قديمة تشير إليها.
 table('setting_options', 'settings', 'قوائم الاختيار', null, 'sync', [['list', 'text', 'القائمة'], ['label', 'text', 'الخيار'], ['active', 'bool', 'مفعّل'], ['position', 'int', 'الترتيب']],
   (s) => entries(OPTION_LISTS).flatMap(([list, { items }]) => {
@@ -355,7 +365,7 @@ table('user_actions', 'settings', 'إجراءات المستخدمين', null, '
 table('text_overrides', 'settings', 'نصوص وأشكال معدّلة', 'texts.edit', 'sync', [['kind', 'text', 'النوع'], ['value', 'json', 'التعديل']],
   (s) => [['text', 'texts'], ['style', 'styles']].flatMap(([kind, box]) => entries((s.control || {})[box]).map(([id, value]) => ({ id: `${kind}:${id}`, kind, value }))));
 table('setting_changes', 'settings', 'سجل تغييرات الإعدادات', 'control.history', 'sync', [['setting_id', 'text', 'الإعداد', { fk: 'settings', soft: true }], ['label', 'text', 'الاسم'], ['key', 'text', 'المفتاح'], ['old_value', 'json', 'قبل', { secretOf: 'key' }], ['new_value', 'json', 'بعد', { secretOf: 'key' }], ['source', 'text', 'المصدر'], ['note', 'text', 'ملاحظة'], admin('admin_id', 'غيّره'), ['at', 'time', 'الوقت']],
-  (s, x) => arr((s.control || {}).history).flatMap((h) => arr(h.changes).map((c, i) => ({ id: `${h.id}:${i}`, setting_id: x.settingId ? x.settingId(c.key) : c.key, key: c.key, label: c.label, old_value: c.from, new_value: c.to, source: h.source, note: h.note, admin_id: low(h.by), at: h.at }))));
+  (s, x) => arr((s.control || {}).history).flatMap((h) => arr(h.changes).map((c, i) => ({ id: `${h.id}:${i}`, setting_id: (x.settingId ? x.settingId(c.key) : c.key).replace(/^layout:/, 'layout.'), key: c.key, label: c.label, old_value: c.from, new_value: c.to, source: h.source, note: h.note, admin_id: low(h.by), at: h.at }))));
 table('setting_schedules', 'settings', 'تغييرات مجدولة', 'control.schedule', 'sync', [['label', 'text', 'الإعدادات'], ['status', 'text', 'الحالة'], ['note', 'text', 'ملاحظة'], admin('admin_id', 'جدولها'), ['at', 'time', 'التنفيذ'], ['revert_at', 'time', 'التراجع'], ['created_at', 'time', 'الإنشاء']],
   (s) => arr((s.control || {}).scheduled).map((t) => ({ id: t.id, label: arr(t.changes).map((c) => c.label || c.key).join('، '), status: t.status, note: t.note, admin_id: low(t.by), at: t.at, revert_at: t.revertAt, created_at: t.createdAt })));
 

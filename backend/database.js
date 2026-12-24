@@ -7,6 +7,7 @@ const { SCHEMA, allTables, snapshot, snapshotSlowly, createEngine, tab, q } = re
 const { createRecords, KEPT, sectionsOf } = require('./db_records');
 const tools = require('./db_tools');
 const { DEFS, DEF_BY_KEY, GROUPS: SETTING_GROUPS } = require('./control_schema');
+const { PERM_BY_KEY } = require('./appearance_schema');
 const { own } = require('./safe');
 
 const MAX = { tables: 30, columns: 30, rows: 5000, links: 60, reports: 60, choices: 40 };
@@ -69,7 +70,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
   init();
   events.on('store.loaded', init);
 
-  const ctx = { settings: () => settingRows(control), settingId: (key) => ((DEF_BY_KEY.get(key) || {}).path || key), wallet, permissions: access.PERMISSIONS, sensitive: access.SENSITIVE_PERMISSIONS, permissionsOf: access.effectivePermissions, permissionGroup: (p) => Object.keys(access.PERMISSION_GROUPS).find((g) => access.PERMISSION_GROUPS[g].includes(p)) || '' };
+  const ctx = { settings: () => settingRows(control), screenItems: () => control.screenItems(), settingId: (key) => ((DEF_BY_KEY.get(key) || {}).path || key), wallet, permissions: access.PERMISSIONS, sensitive: access.SENSITIVE_PERMISSIONS, permissionsOf: access.effectivePermissions, permissionGroup: (p) => Object.keys(access.PERMISSION_GROUPS).find((g) => access.PERMISSION_GROUPS[g].includes(p)) || '' };
   const snap = (roots) => snapshot(store, ctx, roots);
   // ما تكتبه حركة العملات مع الحفظ نفسه. بقية الجداول تنتظر المطابقة المجمّعة.
   const MONEY = ['wallets', 'wallet_entries', 'payments', 'payment_reviews'];
@@ -441,6 +442,8 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
   /** قيمة إعداد: لمن يملك صلاحية ذلك الإعداد في مركز التحكم. وما ليس له تعريف هناك لمن ينقل الإعدادات. */
   function seesSetting(admin, key) {
     const def = DEF_BY_KEY.get(key) || BY_PATH.get(key);
+    const studio = !def && key.startsWith('appearance.') && PERM_BY_KEY[key.slice(11)];
+    if (studio && hasPerm(admin, studio)) return true;
     return admin.role === 'owner' || (def ? def.perms.some((p) => hasPerm(admin, p)) : hasPerm(admin, 'control.transfer'));
   }
   function clean(admin, t, rows) {

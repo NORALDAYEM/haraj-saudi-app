@@ -764,7 +764,12 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     }, 30000).unref();
   }
 
-  return { get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
+  /** كل عناصر الشاشات القابلة للترتيب بوضعها الحالي، صف لكل عنصر (لجداول القاعدة). */
+  const screenItems = () => Object.keys(catalog.layouts).flatMap((id) => mergeLayout(id, store.control.layouts[id]).map((x, i) => ({
+    id: `${id}:${x.id}`, screen: id, screen_label: catalog.layouts[id].title, label: x.label, visible: x.visible, position: i,
+  })));
+
+  return { screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
 }
 
 module.exports = { createControl, ControlError };

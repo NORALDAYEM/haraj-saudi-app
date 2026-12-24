@@ -92,6 +92,11 @@ void main() {
     RemoteControl.current = RemoteControl.fromJson(const {
       'values': {'act.publish': 'off', 'act.becomePartner': 'off', 'act.follow': 'verified'},
     });
-    expect([st.may('publish'), st.screenOn('add'), st.screenOn('business'), st.may('follow')], [false, false, false, true]);
+    // زر الإضافة ينشر الوظائف أيضاً، فيبقى حتى تتوقف كلها.
+    expect([st.may('publish'), st.screenOn('add'), st.screenOn('business'), st.may('follow')], [false, true, false, true]);
+    RemoteControl.current = RemoteControl.fromJson(const {
+      'values': {'act.publish': 'off', 'act.postJob': 'off', 'act.addCv': 'off'},
+    });
+    expect(st.screenOn('add'), isFalse);
   });
 }

@@ -474,7 +474,7 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('طلبات السيارة')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showRideChooser(context, st, transport: true),
+        onPressed: () => showRideChooser(context, st),
         icon: const Icon(Icons.add_rounded),
         label: const Text('طلب جديد'),
       ),

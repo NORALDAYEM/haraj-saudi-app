@@ -427,7 +427,7 @@ void main() {
     'ride_quote': ((st) => UberRidePage(st), null, 760),
     'parcel_details': ((st) => ParcelDetailsPage(st: st, initial: parcel), null, 1700),
     'transport': ((st) => RideRequestPage(st, listing: st.listings.first), null, 1900),
-    'ride_chooser': ((st) => opener((c) => showRideChooser(c, st, transport: true)), open, 760),
+    'ride_chooser': ((st) => opener((c) => showRideChooser(c, st)), open, 760),
     'map_picker': ((st) => MapPointPickerPage(st: st, initial: here, title: 'موقع الاستلام'), null, 760),
     'handover': ((st) => opener((c) => showHandoverSheet(c, st, pickup: false, onSubmit: (_) async {})), open, 760),
     'handover_ride': ((st) => opener((c) => showHandoverSheet(c, st, pickup: true, ride: true, onSubmit: (_) async {})), open, 760),

@@ -1,0 +1,196 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/core/fine_look.dart';
+import 'package:haraj_saudi_app/core/remote_control.dart';
+import 'package:haraj_saudi_app/core/ui_text.dart';
+import 'package:haraj_saudi_app/features/jobs/cv_pages.dart';
+import 'package:haraj_saudi_app/features/jobs_page.dart';
+import 'package:haraj_saudi_app/features/nav_bar.dart';
+import 'package:haraj_saudi_app/features/publish_sheet.dart';
+import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
+import 'package:haraj_saudi_app/main.dart';
+
+void main() {
+  tearDown(() {
+    RemoteControl.current = const RemoteControl();
+    FineLook.current = FineLook.parse(const {});
+  });
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 400));
+    }
+  }
+
+  Future<HarajState> open(WidgetTester t, {bool guest = false, void Function(HarajState)? set}) async {
+    t.view.physicalSize = const Size(411, 890);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final st = HarajState()
+      ..isLoggedIn = true
+      ..isGuest = guest
+      ..previewFocus = 'home';
+    set?.call(st);
+    await t.pumpWidget(ListenableBuilder(
+      listenable: st,
+      builder: (_, __) => MaterialApp(
+        theme: st.buildTheme(ThemePreset.emerald, Brightness.light),
+        home: Directionality(textDirection: TextDirection.rtl, child: MainShell(st)),
+      ),
+    ));
+    await settle(t);
+    return st;
+  }
+
+  Future<void> close(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
+  }
+
+  Finder ball(String label) => find.byWidgetPredicate((w) => w is NavBall && w.item.label == label);
+
+  test('الفجوة: ما حول الكرة خارج الشريط، وما تحتها وبجانبها داخله', () {
+    const s = Size(380, 60);
+    for (final gap in [2.0, 6.0]) {
+      final a = (x: 150.0, y: -1.0, r: 31 + gap), b = (x: 150 + 31 + 27 + gap * 2, y: -1.0, r: 27 + gap);
+      final path = navBarPath(s, 24, [a, b], 10);
+      expect(path.getBounds().inflate(0.01).contains(path.getBounds().topLeft), isTrue);
+      expect(path.getBounds().top, greaterThanOrEqualTo(-0.01));
+      for (final h in [a, b]) {
+        expect(path.contains(Offset(h.x, h.y + h.r - 1)), isFalse);
+        expect(path.contains(Offset(h.x, h.y + h.r + 1)), isTrue);
+      }
+      expect(path.contains(const Offset(60, 1)), isTrue);
+      expect(path.contains(const Offset(320, 1)), isTrue);
+      expect(path.contains(const Offset(1, 1)), isFalse);
+      // القمة بين الكرتين جزء من الشريط.
+      expect(path.contains(Offset(a.x + a.r, 40)), isTrue);
+    }
+  });
+
+  test('الفجوة الكاملة تقطع الشريط من أعلاه إلى أسفله حول الكرتين', () {
+    for (final (h, size) in [(60.0, 62.0), (84.0, 40.0), (50.0, 90.0)]) {
+      final r = size / 2 + 6;
+      final a = (x: 160.0, y: h / 2, r: r), b = (x: 160 + r * 2, y: h / 2, r: r);
+      final path = navSplitPath(Size(380, h), 24, [a, b], 10);
+      for (final y in [1.0, h / 2, h - 1]) {
+        for (final x in [a.x, a.x + r, b.x]) {
+          expect(path.contains(Offset(x, y)), isFalse, reason: '$h $x $y');
+        }
+        expect(path.contains(Offset(60, y)), isTrue);
+        expect(path.contains(Offset(b.x + r + 40, y)), isTrue);
+      }
+      // الحافة تلامس حدود الفراغ حول الكرة ولا تدخله.
+      expect(path.contains(Offset(a.x - r - 1, h / 2)), isTrue);
+      expect(path.contains(Offset(a.x - r + 1, h / 2)), isFalse);
+      final box = path.getBounds();
+      expect([box.left, box.top, box.right, box.bottom], [for (final v in [0.0, 0.0, 380.0, h]) closeTo(v, 0.01)]);
+    }
+  });
+
+  testWidgets('كل الأنماط والأشكال تُرسم، والزران وسط الشريط', (t) async {
+    final by = {for (final i in fineItems) i.key: i.options.split('|').map((x) => x.split(':').first).toList()};
+    for (var i = 0; i < by['topSkin']!.length; i++) {
+      String at(String k) => by[k]![i % by[k]!.length];
+      FineLook.current = FineLook.parse({for (final k in ['topSkin', 'topShape', 'navSkin', 'navShape', 'navCut', 'navTile', 'navBallStyle']) k: at(k)});
+      await open(t);
+      expect(t.takeException(), isNull, reason: '$i');
+      await close(t);
+    }
+    FineLook.current = FineLook.parse(const {});
+    await open(t);
+    final bar = t.getRect(find.descendant(of: find.byType(LuxNavBar), matching: find.byType(ClipPath)).first);
+    expect(t.getCenter(ball('أضف إعلان')).dy, closeTo(bar.center.dy, 0.5));
+    expect(t.getCenter(ball('توصيل')).dy, closeTo(bar.center.dy, 0.5));
+    await close(t);
+  });
+
+  testWidgets('الكرتان في الوسط متجاورتان ومنفصلتان وتنبضان', (t) async {
+    await open(t);
+    final add = t.getRect(ball('أضف إعلان')), car = t.getRect(ball('توصيل'));
+    expect(add.overlaps(car), isFalse);
+    expect((add.right + car.left) / 2, closeTo(411 / 2, 12));
+    double scale() => t.widget<Transform>(find.descendant(of: ball('توصيل'), matching: find.byType(Transform)).last).transform.getMaxScaleOnAxis();
+    final seen = <double>{};
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 170));
+      seen.add(double.parse(scale().toStringAsFixed(3)));
+    }
+    expect(seen.length, greaterThan(3));
+    FineLook.current = FineLook.parse(const {'navPulse': 0});
+    await t.pumpWidget(const SizedBox());
+    await open(t);
+    expect(scale(), 1);
+    await close(t);
+  });
+
+  testWidgets('زر الإضافة ينشر في القسم المختار ولا يمسح ما كُتب عند تغييره', (t) async {
+    final st = await open(t);
+    final cats = [for (final c in st.shownCategories) if (c.id != 'auctions') c];
+    Future<void> pick(String label) async {
+      await t.tap(ball('أضف إعلان'));
+      await settle(t);
+      await t.ensureVisible(find.text(label).last);
+      await t.tap(find.text(label).last);
+      await settle(t);
+    }
+
+    await pick(cats[2].name);
+    expect(find.byType(AddListingPage), findsOneWidget);
+    expect(find.descendant(of: find.byType(AddListingPage), matching: find.text(cats[2].name)), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'عنوان الإعلان'), 'كنب جديد');
+    await pick('مزاد');
+    expect(find.text('كنب جديد'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'عرض في المزاد')).value, isTrue);
+    await close(t);
+  });
+
+  testWidgets('الوظيفة والسيرة من زر الإضافة نفسه', (t) async {
+    for (final (label, page) in [('أعلن عن وظيفة شاغرة', JobEditorPage), ('أعلن أنك تبحث عن عمل', JobEditorPage), ('سيرة ذاتية', CvEditorPage)]) {
+      await open(t);
+      await t.tap(ball('أضف إعلان'));
+      await settle(t);
+      await t.ensureVisible(find.text(label));
+      await t.tap(find.text(label));
+      await settle(t);
+      expect(find.byType(page), findsOneWidget, reason: label);
+      await close(t);
+    }
+  });
+
+  testWidgets('«توصيل» يعرض المشوار والطرد ونقل العفش، ولا يتكرر في شريط الأقسام', (t) async {
+    await open(t);
+    expect(find.text('مشاوير'), findsNothing);
+    await t.tap(ball('توصيل'));
+    await settle(t);
+    for (final x in ['مشوار', 'توصيل طرد', 'نقل عفش وبضائع']) {
+      expect(find.text(x), findsOneWidget);
+    }
+    await t.tap(find.text('نقل عفش وبضائع'));
+    await settle(t);
+    expect(find.byType(RideRequestPage), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('إيقاف التوصيل يخفي كرته، وإخفاؤها يعيد القسم', (t) async {
+    await open(t, set: (st) => st.enableShipping = false);
+    expect(ball('توصيل'), findsNothing);
+    expect(ball('أضف إعلان'), findsOneWidget);
+    await close(t);
+    await open(t, set: (st) => st.control = RemoteControl.fromJson(const {
+          'layouts': {'nav.tabs': [{'id': 'deliver', 'visible': false}]},
+        }));
+    expect(ball('توصيل'), findsNothing);
+    expect(find.text('مشاوير'), findsOneWidget);
+    await close(t);
+  });
+
+  test('ما توقفه الإدارة لا يُعرض للنشر', () {
+    final st = HarajState();
+    expect(publishKinds(st), ['auction', 'offer', 'seeker', 'cv']);
+    expect(publishKinds(st, jobsOnly: true), ['offer', 'seeker']);
+    st.enableJobs = false;
+    expect(publishKinds(st), ['auction']);
+    st.enableAuctions = false;
+    expect(publishKinds(st), isEmpty);
+  });
+}
