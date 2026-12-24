@@ -10,10 +10,11 @@ import 'ui_kit.dart';
 import 'experience/experience.dart' show PermissionsFlow;
 
 class _Photo {
-  final Uint8List bytes;
+  /// فارغة لصورة مرفوعة من قبل.
+  final Uint8List? bytes;
   String? url;
   String? error;
-  _Photo(this.bytes);
+  _Photo(this.bytes, [this.url]);
   bool get uploading => url == null && error == null;
 }
 
@@ -24,7 +25,10 @@ class ListingMediaPicker extends StatefulWidget {
   /// قواعد القسم المختار: أقل عدد صور، والفيديو.
   final int minPhotos;
   final String videoMode;
-  ListingMediaPicker({super.key, required this.st, int? minPhotos, String? videoMode})
+
+  /// صور مرفوعة من قبل، عند تعديل صنف.
+  final List<String> initial;
+  ListingMediaPicker({super.key, required this.st, int? minPhotos, String? videoMode, this.initial = const []})
       : minPhotos = minPhotos ?? st.minPhotos,
         videoMode = videoMode ?? st.videoMode;
 
@@ -33,7 +37,7 @@ class ListingMediaPicker extends StatefulWidget {
 }
 
 class ListingMediaPickerState extends State<ListingMediaPicker> {
-  final List<_Photo> _photos = [];
+  late final List<_Photo> _photos = [for (final u in widget.initial) _Photo(null, u)];
   Uint8List? _videoBytes;
   String? _videoUrl;
   String? _videoError;
@@ -62,7 +66,7 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
 
   Future<void> _upload(_Photo p) async {
     try {
-      final url = await widget.st.uploadImage(p.bytes, contentType: imageMimeOf(p.bytes));
+      final url = await widget.st.uploadImage(p.bytes!, contentType: imageMimeOf(p.bytes!));
       if (mounted) setState(() => p.url = url);
     } catch (e) {
       if (mounted) setState(() => p.error = friendlyError(e));
@@ -303,7 +307,7 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.memory(photo.bytes, fit: BoxFit.cover),
+              photo.bytes == null ? NetworkPhoto(url: photo.url!, borderRadius: BorderRadius.zero) : Image.memory(photo.bytes!, fit: BoxFit.cover),
               if (photo.uploading)
                 const ColoredBox(
                   color: Color(0x66000000),

@@ -243,6 +243,7 @@ function registerPartnerRoutes(app, deps) {
       coverUrl: p.coverUrl || '',
       city: p.city || '',
       sections: p.sections || [],
+      sectionPhotos: p.sectionPhotos || {},
       status: p.status,
       verified: p.status === 'approved',
       rating: p.rating || null,
@@ -1076,7 +1077,7 @@ function registerPartnerRoutes(app, deps) {
   });
 
   adminApi.checkDriversLive = checkLive;
-  return { partnerOf, publicPartner, PARTNER_TYPES };
+  return { partnerOf, publicPartner, PARTNER_TYPES, PRIVATE_MEDIA };
 }
 
 module.exports = { registerPartnerRoutes, PARTNER_TYPES, distanceKm };

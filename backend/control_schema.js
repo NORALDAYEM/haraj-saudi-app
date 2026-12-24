@@ -20,6 +20,7 @@ const GROUPS = [
   { id: 'pricing', title: 'الأسعار والعملات', icon: 'payments' },
   { id: 'listings', title: 'الإعلانات والوسائط', icon: 'sell' },
   { id: 'auctions', title: 'المزادات', icon: 'gavel' },
+  { id: 'stores', title: 'متاجر حسابات الأعمال', icon: 'storefront' },
   { id: 'jobs', title: 'الوظائف والسير الذاتية', icon: 'work' },
   { id: 'rides', title: 'المشاوير والتوصيل', icon: 'local_taxi' },
   { id: 'social', title: 'التواصل والدردشة', icon: 'forum' },
@@ -159,6 +160,16 @@ add('jobs', 'limits.manage', {}, [
 add('rides', 'settings.edit', {}, [
   ['appConfig.driverRadiusKm', 'int', 30, 'نطاق البحث عن سائق', r(1, 500, 'كم')],
   ['appConfig.rideSearchTimeoutSec', 'int', 180, 'مهلة البحث عن سائق في التطبيق', r(30, 1800, 'ثانية')],
+]);
+add('stores', 'settings.edit', {}, [
+  ['store.staffOn', 'bool', true, 'موظفون لحسابات الأعمال', { help: 'صاحب المتجر يدعو موظفيه بأرقامهم، ولكل موظف حسابه وصلاحياته. إيقافه يقطع وصول كل الموظفين فوراً.', public: true }],
+  ['store.maxStaff', 'int', 10, 'أكثر عدد موظفين لكل متجر', r(1, 200, 'موظف')],
+  ['store.maxSections', 'int', 20, 'أكثر عدد أقسام داخل المتجر', r(1, 60, 'قسم')],
+  ['store.maxItems', 'int', 300, 'أكثر عدد أصناف معروضة لكل متجر', r(1, 2000, 'صنف')],
+  ['store.itemDays', 'int', 365, 'مدة بقاء صنف المتجر معروضاً', r(1, 3650, 'يوم')],
+  ['store.minPhotos', 'int', 1, 'أقل عدد صور لصنف المتجر', r(0, 10, 'صورة')],
+  ['store.maxGroups', 'int', 8, 'أكثر عدد مجموعات إضافات للصنف', r(1, 20, 'مجموعة', 'مثل: المقبلات، الحجم، الصلصات.')],
+  ['store.maxOptions', 'int', 20, 'أكثر عدد خيارات في المجموعة', r(1, 60, 'خيار')],
 ]);
 add('rides', 'settings.edit', {}, [
   ['rides.rideCodes', 'bool', true, 'رمز الركوب والوصول في المشاوير', { help: 'لا يبدأ السائق المشوار ولا ينهيه إلا برمز من الراكب. الطرود ونقل البضائع برمز دائماً.' }],

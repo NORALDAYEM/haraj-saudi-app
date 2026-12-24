@@ -2,6 +2,7 @@ import '../core/ui_text.dart';
 import '../core/app_icons.dart';
 
 import '../main.dart';
+import 'business/store_manager.dart';
 import 'business/business_pages.dart' show BusinessModePage;
 import 'chats_page.dart';
 import 'jobs/cv_pages.dart' show CvLibraryPage;
@@ -166,6 +167,7 @@ IconData noticeIcon(String kind) => switch (kind) {
       'cart' => Icons.shopping_bag_rounded,
       'request' || 'purchase' || 'shipping' => Icons.local_shipping_rounded,
       'partner' => Icons.business_center_rounded,
+      'staff' => Icons.badge_rounded,
       'profile' => Icons.badge_rounded,
       'follow' => Icons.person_add_alt_1_rounded,
       'friend' => Icons.people_alt_rounded,
@@ -208,6 +210,18 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
       return id.startsWith('J') ? go(() => JobDetailPage(st, jobId: id)) : go(() => BusinessModePage(st));
     case 'cart':
       return go(() => PurchaseRequestsPage(st, tab: 'cart', orderId: id));
+    // دعوة عمل في متجر، أو خبر موظف لصاحب المتجر.
+    case 'staff':
+      return () async {
+        await st.refreshAccountStatus();
+        if (!context.mounted) return;
+        final invited = st.storeWork['invites'] is List && (st.storeWork['invites'] as List).isNotEmpty;
+        if (!invited && st.partnerStatus == 'approved' && st.partnerType != 'driver') {
+          await Navigator.push(context, stateRoute(st, () => StoreManagerPage(st, ownerId: st.currentUserId)));
+        } else {
+          openAppScreen(st, 'profile');
+        }
+      };
     case 'purchase':
       return go(() => PurchaseRequestsPage(st));
     case 'request' || 'shipping':

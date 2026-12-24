@@ -2596,7 +2596,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   handover.register(app, { requireAppKey, requireUser, requirePerm, audit, adminRequestView });
 
   // تُحمَّل هنا لأن blocks.js يعتمد على هذا الملف.
-  const cart = require('./cart_orders').createCartOrders({ store, saveStore, control, notify, geo, str });
+  const business = require('./business_store').createBusinessStore({ store, saveStore, control, notify });
+  const cart = require('./cart_orders').createCartOrders({ store, saveStore, control, notify, geo, str, business });
   cart.register(app, { requireAppKey, requireUser });
 
   function collection(kind) {
@@ -2988,7 +2989,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds };
+  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds, business };
 }
 
 module.exports = {

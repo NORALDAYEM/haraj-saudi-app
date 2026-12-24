@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../main.dart';
+import 'store_manager.dart' show StoreData;
 
 /// بيانات حساب الجهة في «حساب الأعمال» من السيرفر.
 class PartnerState extends ChangeNotifier {
@@ -202,10 +203,14 @@ class PartnerState extends ChangeNotifier {
   }
 
   // ── المتجر ──
+  /// أقسام المتجر وحدوده وسعر النشر، لنموذج إضافة صنف.
+  StoreData? store;
+
   Future<void> loadStore() async {
     final uid = partner?['userId']?.toString();
     if (uid == null) return;
     try {
+      store = StoreData(await st.api.get('/api/business/${Uri.encodeComponent(uid)}'));
       final d = await st.api.get('/api/stores/${Uri.encodeComponent(uid)}');
       storeListings = _maps(d['listings']);
       storeError = null;

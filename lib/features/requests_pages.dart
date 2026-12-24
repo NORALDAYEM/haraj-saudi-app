@@ -595,7 +595,12 @@ class _OrderCardState extends State<_OrderCard> {
           const Divider(height: 20),
           for (final l in o.items)
             Row(children: [
-              Expanded(child: RawText('${l.qty} × ${l.title}', style: context.txSub.copyWith(color: p.ink))),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  RawText('${l.qty} × ${l.title}', style: context.txSub.copyWith(color: p.ink)),
+                  if (l.options.isNotEmpty) RawText(l.optionsLabel, style: context.txTiny),
+                ]),
+              ),
               RawText(formatSar(l.price * l.qty), style: context.txSub),
             ]),
           const SizedBox(height: 6),
@@ -605,6 +610,7 @@ class _OrderCardState extends State<_OrderCard> {
           ]),
           if (o.address.isNotEmpty) IconLine(Icons.place_rounded, o.address, raw: true),
           if (o.note.isNotEmpty) IconLine(Icons.notes_rounded, o.note, raw: true),
+          if (widget.selling && o.handledBy.isNotEmpty) IconLine(Icons.badge_rounded, o.handledBy, raw: true),
           if (o.adminNote.isNotEmpty) _AdminNote(o.adminNote),
           if (actions.isNotEmpty) ...[const SizedBox(height: 10), Wrap(spacing: 8, runSpacing: 4, children: actions)],
         ]),

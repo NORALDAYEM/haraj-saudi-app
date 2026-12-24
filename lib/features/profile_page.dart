@@ -7,6 +7,7 @@ import '../core/app_icons.dart';
 
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
+import 'business/store_manager.dart' show StoreWorkCard;
 import 'custom_content.dart';
 import 'address_picker.dart';
 import 'maps/app_map.dart' show AppTileLayer;
@@ -585,6 +586,10 @@ class ProfilePage extends StatelessWidget {
           Expanded(
             child: CustomScrollView(
               slivers: [
+          if (!st.isGuest)
+            SliverToBoxAdapter(
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: StoreWorkCard(st)),
+            ),
           if (st.myBadges.isNotEmpty)
             SliverToBoxAdapter(
               child: BadgesShowcase(badges: st.myBadges, onTap: onBadge, showHidden: true),

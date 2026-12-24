@@ -12,7 +12,7 @@ const MAX_WORDS = 500;
 const PLACES = {
   chat: { label: 'رسائل المحادثات', fields: ['text', 'note', 'address'], re: /^\/api\/(chats(\/direct|\/[^/]+\/messages)?|requests\/cart)$/ },
   comments: { label: 'التعليقات', fields: ['text'], re: /^\/api\/(listings\/[^/]+\/comments|comments\/[^/]+)$/ },
-  listings: { label: 'عناوين الإعلانات وأوصافها', fields: ['title', 'description'], re: /^\/api\/listings(\/[^/]+)?$/ },
+  listings: { label: 'عناوين الإعلانات وأوصافها', fields: ['title', 'description', 'menu', 'sections'], re: /^\/api\/(listings(\/[^/]+)?|business\/[^/]+\/sections)$/ },
   profile: { label: 'أسماء المستخدمين ونبذاتهم', fields: ['name', 'bio'], re: /^\/api\/me\/profile$/ },
   jobs: { label: 'الوظائف والسير الذاتية', fields: ['title', 'company', 'description', 'message', 'fullName', 'headline', 'summary'], re: /^\/api\/(jobs(\/[^/]+(\/apply)?)?|me\/cvs(\/[^/]+)?|candidates\/[^/]+\/invite)$/ },
 };
@@ -69,13 +69,20 @@ function inspect({ control, method, path, body }) {
   const raw = control.get('words.list');
   const hits = [];
   let excerpt = '';
-  for (const f of PLACES[place].fields) {
-    const r = scan(raw, body[f]);
-    if (!r.hits.length) continue;
+  // القوائم المتداخلة (مكونات الصنف وأقسام المتجر) تُفحص نصوصها كلها.
+  const visit = (box, key, depth) => {
+    const v = box[key];
+    if (v && typeof v === 'object') {
+      if (depth < 6) for (const k of Object.keys(v)) visit(v, k, depth + 1);
+      return;
+    }
+    const r = scan(raw, v);
+    if (!r.hits.length) return;
     hits.push(...r.hits);
-    if (!excerpt) excerpt = String(body[f]).replace(/\s+/g, ' ').trim().slice(0, 200);
-    if (action === 'mask') body[f] = r.masked;
-  }
+    if (!excerpt) excerpt = String(v).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (action === 'mask') box[key] = r.masked;
+  };
+  for (const f of PLACES[place].fields) visit(body, f, 0);
   return hits.length ? { place, action, hits: [...new Set(hits)].slice(0, 5), excerpt } : null;
 }
 

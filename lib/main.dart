@@ -68,6 +68,8 @@ import 'features/chats_page.dart';
 import 'features/custom_content.dart';
 import 'features/kyc_page.dart' show KycPage;
 import 'features/location_gate.dart';
+import 'features/menu.dart';
+import 'features/business/store_manager.dart';
 import 'features/media.dart';
 import 'features/notifications_page.dart';
 import 'features/notify_access_widgets.dart';
@@ -319,6 +321,10 @@ class ListingItem {
   /// تفاصيل المزاد من السيرفر.
   final AuctionInfo? auction;
 
+  /// مكونات الصنف وإضافاته، وقسمه داخل متجر حساب الأعمال.
+  final MenuData? menu;
+  final String section;
+
   /// التعليقات: العدد ومن يحق له التعليق (all | verified | followers | off).
   final int commentsCount;
   final String commentsMode;
@@ -358,6 +364,8 @@ class ListingItem {
     this.status = 'active',
     this.auction,
     this.attributes = const [],
+    this.menu,
+    this.section = '',
     this.commentsCount = 0,
     this.commentsMode = 'all',
     this.reactionCounts = const {},
@@ -450,6 +458,8 @@ class ListingItem {
       status: raw['status']?.toString().isNotEmpty == true ? raw['status'].toString() : 'active',
       auction: AuctionInfo.fromJson(raw['auction']),
       attributes: ListingAttribute.listFrom(raw['attributes']),
+      menu: MenuData.fromJson(raw['menu']),
+      section: str('section'),
       commentsCount: (raw['commentsCount'] as num?)?.toInt() ?? 0,
       commentsMode: raw['commentsMode']?.toString() ?? 'all',
       reactionCounts: {
@@ -1341,6 +1351,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   /// حساب الأعمال: النوع (سائق، تاجر...) والحالة (pending | approved | rejected | suspended).
   Map<String, dynamic>? partnerInfo;
+  /// المتاجر التي أعمل فيها موظفاً ودعوات العمل: jobs و invites.
+  Map<String, dynamic> storeWork = const {};
   String get partnerStatus => partnerInfo?['status']?.toString() ?? 'none';
   String get partnerType => partnerInfo?['type']?.toString() ?? '';
 
@@ -1384,6 +1396,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
         if (moderator != null && modPermissions.isEmpty) moderator = null;
         final pt = u['partner'];
         partnerInfo = pt is Map ? Map<String, dynamic>.from(pt) : null;
+        final work = u['business'];
+        storeWork = work is Map ? Map<String, dynamic>.from(work) : const {};
         // طلب جارٍ منذ آخر فتح: يعود الموقع المباشر دون فتح صفحة الأعمال.
         if ((partnerInfo?['activeTrips'] as num? ?? 0) > 0) unawaited(driver.resume());
         notifyListeners();
@@ -2578,6 +2592,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
     String gov = '',
     String district = '',
     Map<String, Object> attributes = const {},
+    StoreData? store,
+    Map<String, dynamic>? menu,
   }) async {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
@@ -2594,11 +2610,11 @@ class HarajState extends ChangeNotifier with ListingFinder {
     }
     _requireLiveSession();
     final rules = publishRules(categoryId);
-    final least = min(rules.minPhotos ?? minPhotos, maxPhotos);
+    final least = store?.limit('photos', 1) ?? min(rules.minPhotos ?? minPhotos, maxPhotos);
     if (images.length < least) {
       throw AppValidationException('أضف $least صور على الأقل للإعلان.');
     }
-    if ((rules.video.isEmpty ? videoMode : rules.video) == 'required' && videoUrl.isEmpty) {
+    if (store == null && (rules.video.isEmpty ? videoMode : rules.video) == 'required' && videoUrl.isEmpty) {
       throw const AppValidationException('أضف مقطع فيديو للإعلان.');
     }
     final data = await api.post('/api/listings', {
@@ -2626,11 +2642,13 @@ class HarajState extends ChangeNotifier with ListingFinder {
       if (isAuction && buyNowPrice != null && buyNowPrice > 0) 'buyNowPrice': buyNowPrice,
       if (section.isNotEmpty) 'section': section,
       'attributes': attributes,
+      if (store != null) 'storeId': store.ownerId,
+      if (menu != null) 'menu': menu,
     });
     final l = _listingFrom(data['listing']);
     if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
     _applyBalance(data);
-    userLocation = location;
+    if (store == null) userLocation = location;
     _replaceListing(l);
     notifyListeners();
     return l;
@@ -3842,6 +3860,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
   Map<String, String> get listingFilters => {
         if (catId == 'auctions') 'type': 'auction' else if (catId != 'all') 'category': catId,
         if (pickedStore != null) 'seller': pickedStore!.id,
+        if (pickedStore != null && storeSection.isNotEmpty) 'section': storeSection,
         if (query.trim().isNotEmpty) 'q': query.trim(),
         if (conditionFilter != 'الكل') 'condition': conditionFilter,
         if (verifiedOnly) 'verified': '1',
@@ -3859,7 +3878,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     final scope = _mainScope;
     final list = listings.where((l) {
       if (scope != null && scope.ids.contains(l.categoryId) == scope.except) return false;
-      if (pickedStore != null && l.sellerId != pickedStore!.id) return false;
+      if (pickedStore != null && (l.sellerId != pickedStore!.id || (storeSection.isNotEmpty && l.section != storeSection))) return false;
       if (!enableAuctions && l.isAuction) return false;
       if (!enableRentals && l.isRental) return false;
       if (catId != 'all') {
@@ -3996,6 +4015,15 @@ class HarajState extends ChangeNotifier with ListingFinder {
   void setStore(ListingStore? s) {
     if (pickedStore?.id == s?.id) return;
     pickedStore = s;
+    storeSection = '';
+    scheduleSearch();
+    notifyListeners();
+  }
+
+  /// قسم داخل المطعم المختار، أو فارغ لكل أصنافه.
+  String storeSection = '';
+  void setStoreSection(String name) {
+    storeSection = name;
     scheduleSearch();
     notifyListeners();
   }
@@ -6297,6 +6325,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       fontSize: 15, color: context.palette.ink, height: 1.6),
                 ),
                       ],
+                    'menu' => [if (item.menu != null) MenuCardView(item.menu!)],
                     'attributes' => [
                 if (item.attributes.isNotEmpty) ...[
                   const Text('المواصفات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -6477,9 +6506,12 @@ class AddListingPage extends StatefulWidget {
 
   /// أقسام متجر الجهة (حساب الأعمال)؛ تظهر قائمة لاختيار القسم.
   final List<String> sections;
+
+  /// إضافة صنف لمتجر حساب أعمال: مكوناته ومقبلاته، ولموظفه بلا مزاد ولا تمييز.
+  final StoreData? store;
   /// القسم أو المزاد المختار من زر الإضافة.
   final ({String category, bool auction, int turn}) pick;
-  const AddListingPage(this.st, {super.key, required this.onAdded, this.sections = const [], this.pick = (category: '', auction: false, turn: 0)});
+  const AddListingPage(this.st, {super.key, required this.onAdded, this.sections = const [], this.store, this.pick = (category: '', auction: false, turn: 0)});
   @override
   State<AddListingPage> createState() => _AddListingPageState();
 }
@@ -6490,12 +6522,27 @@ class _AddListingPageState extends State<AddListingPage> {
   final descCtrl = TextEditingController();
   final mediaKey = GlobalKey<ListingMediaPickerState>();
   final _fieldsKey = GlobalKey<ListingFieldsFormState>();
+  final _menuKey = GlobalKey<MenuEditorState>();
+  StoreData? get _store => widget.store;
+  List<String> get _sections => _store == null ? widget.sections : [for (final s in _store!.sections) s.name];
+  bool get _staff => _store?.owner == false;
+  /// موقع المتجر محفوظ، فلا يُسأل عنه مع كل صنف.
+  bool get _placed => _store?.location != null;
   final incrementCtrl = TextEditingController(text: '50');
   final buyNowCtrl = TextEditingController();
   String _section = '';
-  late String cat = widget.st.categories
-      .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
-      .id;
+  late String cat = _storeCat ??
+      widget.st.categories
+          .firstWhere((c) => c.id != 'auctions', orElse: () => widget.st.categories.first)
+          .id;
+
+  /// قسم آخر صنف في المتجر، وللمطعم الجديد أول أقسام السلة.
+  String? get _storeCat {
+    final store = widget.store;
+    if (store == null) return null;
+    if (store.items.isNotEmpty) return store.items.first.categoryId;
+    return store.type == 'restaurant' ? widget.st.mains.where((m) => m.cart).firstOrNull?.items.firstOrNull : null;
+  }
   String cond = 'مستعمل';
   String rentalPeriod = 'شهري';
   bool isAuction = false;
@@ -6542,7 +6589,7 @@ class _AddListingPageState extends State<AddListingPage> {
   }
 
   int get _cost =>
-      (widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? _featureCost : 0);
+      _staff ? 0 : (_store != null ? _store!.itemCost : widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? _featureCost : 0);
   int get _featureCost => featureByDays
       ? featureCost(_featureDays ?? 0, base: widget.st.featuredAdCostCoins, span: widget.st.featuredDurationDays)
       : widget.st.featuredAdCostCoins;
@@ -6589,7 +6636,7 @@ class _AddListingPageState extends State<AddListingPage> {
       return;
     }
     final media = mediaKey.currentState;
-    final mediaProblem = st.liveMode ? media?.validate() : null;
+    final mediaProblem = _menuKey.currentState?.validate() ?? (st.liveMode ? media?.validate() : null);
     if (mediaProblem != null) {
       showAppSnack(context, mediaProblem, error: true);
       return;
@@ -6598,7 +6645,7 @@ class _AddListingPageState extends State<AddListingPage> {
       showAppSnack(context, 'حدد أقل زيادة للمزايدة', error: true);
       return;
     }
-    if (st.geo.isNotEmpty && (_region.isEmpty || _city.isEmpty)) {
+    if (!_placed && st.geo.isNotEmpty && (_region.isEmpty || _city.isEmpty)) {
       showAppSnack(context, 'اختر المنطقة والمدينة للإعلان', error: true);
       return;
     }
@@ -6612,7 +6659,7 @@ class _AddListingPageState extends State<AddListingPage> {
       _stage = 'جاري تحديد الموقع...';
     });
     try {
-      final location = await requireLocation(
+      final location = _placed ? _store!.location : await requireLocation(
         context,
         st,
         reason: 'موقع الإعلان إجباري حتى يرى المشترون المسافة ويطلبوا الشحن بدقة.',
@@ -6641,9 +6688,11 @@ class _AddListingPageState extends State<AddListingPage> {
         minIncrement: increment,
         buyNowPrice: isAuction ? buyNow : null,
         section: _section,
-        region: _region,
-        gov: _city,
-        district: _district,
+        region: _placed ? '' : _region,
+        gov: _placed ? '' : _city,
+        district: _placed ? '' : _district,
+        store: _store,
+        menu: _menuKey.currentState?.value,
         attributes: _fieldsKey.currentState?.values ?? const {},
       );
       if (!mounted) return;
@@ -6652,12 +6701,13 @@ class _AddListingPageState extends State<AddListingPage> {
       }
       media?.clear();
       _fieldsKey.currentState?.clear();
+      _menuKey.currentState?.clear();
       setState(() {
         isAuction = false;
         isFeatured = false;
       });
       AppSounds.play('listingPublished');
-      showAppSnack(context, 'تم نشر إعلانك بنجاح');
+      showAppSnack(context, _store == null ? 'تم نشر إعلانك بنجاح' : 'أُضيف الصنف إلى المتجر');
       widget.onAdded();
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyError(e), error: true);
@@ -6683,12 +6733,15 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!rules.auction) isAuction = false;
     final parts = [
       for (final x in st.control.visibleIds('add.fields'))
-        if ((x != 'auction' || rules.auction) && (x != 'condition' || rules.condition)) x,
+        if ((x != 'auction' || rules.auction) && (x != 'condition' || rules.condition) && !(_staff && (x == 'auction' || x == 'feature')) && !(_placed && x == 'geo')) ...[
+          if (x == 'media' && _store != null) 'menu',
+          x,
+        ],
     ];
     // الوصف الإلزامي يظهر ولو أُخفيت خانته، وإلا تعذر النشر.
     if (setting('listings.descMin', 0) > 0 && !parts.contains('description')) parts.insert(parts.indexOf('media'), 'description');
     return Scaffold(
-      appBar: AppBar(title: Text(widget.sections.isNotEmpty ? 'إضافة منتج لمتجرك' : rules.formTitle.isEmpty ? 'إضافة إعلان جديد' : rules.formTitle)),
+      appBar: AppBar(title: Text(_store != null ? 'إضافة صنف للمتجر' : widget.sections.isNotEmpty ? 'إضافة منتج لمتجرك' : rules.formTitle.isEmpty ? 'إضافة إعلان جديد' : rules.formTitle)),
       // كل الخانات مبنية دائماً (لا ListView): ما كُتب أو رُفع يبقى مهما كان ترتيبها.
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -6700,15 +6753,15 @@ class _AddListingPageState extends State<AddListingPage> {
           TextField(
             controller: titleCtrl,
             maxLength: setting('listings.titleMax', 100),
-            decoration: InputDecoration(labelText: rules.nameLabel.isEmpty ? 'عنوان الإعلان' : rules.nameLabel),
+            decoration: InputDecoration(labelText: _store != null ? 'اسم الصنف' : rules.nameLabel.isEmpty ? 'عنوان الإعلان' : rules.nameLabel),
           ),
           ],
           'category' => [
-          if (widget.sections.isNotEmpty) ...[
+          if (_sections.isNotEmpty) ...[
             DropdownButtonFormField<String>(
-              initialValue: widget.sections.contains(_section) ? _section : null,
+              initialValue: _sections.contains(_section) ? _section : null,
               decoration: const InputDecoration(labelText: 'قسم المتجر', prefixIcon: Icon(Icons.storefront_rounded)),
-              items: [for (final x in widget.sections) DropdownMenuItem(value: x, child: RawText(x))],
+              items: [for (final x in _sections) DropdownMenuItem(value: x, child: RawText(x))],
               onChanged: (v) => setState(() => _section = v ?? ''),
             ),
             const SizedBox(height: 12),
@@ -6777,11 +6830,14 @@ class _AddListingPageState extends State<AddListingPage> {
               child: ListingMediaPicker(
                 key: mediaKey,
                 st: st,
-                minPhotos: min(rules.minPhotos ?? st.minPhotos, st.maxPhotos),
-                videoMode: rules.video.isEmpty ? null : rules.video,
+                minPhotos: _store?.limit('photos', 1) ?? min(rules.minPhotos ?? st.minPhotos, st.maxPhotos),
+                videoMode: _store != null ? (st.videoMode == 'off' ? 'off' : 'optional') : rules.video.isEmpty ? null : rules.video,
               ),
             ),
           ),
+          ],
+          'menu' => [
+            MenuEditor(key: _menuKey, maxGroups: _store?.limit('groups', 8) ?? 8, maxOptions: _store?.limit('options', 20) ?? 20),
           ],
           'rental' => [
           if (st.isRentalCategory(cat) && !isAuction) ...[
@@ -6851,7 +6907,7 @@ class _AddListingPageState extends State<AddListingPage> {
             },
           ]),
           const SizedBox(height: 8),
-          Text(
+          if (_staff) Text('سعر النشر على رصيد المتجر', textAlign: TextAlign.center, style: TextStyle(color: context.palette.muted)) else Text(
             'تكلفة النشر: $_cost عملة • رصيدك ${st.goldCoins} عملة',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -6861,7 +6917,7 @@ class _AddListingPageState extends State<AddListingPage> {
           FilledButton.icon(
             onPressed: _publishing ? null : _publish,
             icon: const Icon(Icons.publish_rounded),
-            label: Text(_publishing ? _stage : 'نشر الإعلان الآن'),
+            label: Text(_publishing ? _stage : _store != null ? 'إضافة الصنف' : 'نشر الإعلان الآن'),
           ),
         ]),
       ),

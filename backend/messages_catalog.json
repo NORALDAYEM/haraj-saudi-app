@@ -504,13 +504,6 @@
   "file": "lib/features/listing_actions.dart"
  },
  {
-  "id": "8e2c07a0be35",
-  "text": "تم نشر إعلانك بنجاح",
-  "kind": "success",
-  "group": "الإعلانات والمزادات والرئيسية",
-  "file": "lib/main.dart"
- },
- {
   "id": "065eef49582c",
   "text": "حدد أقل زيادة للمزايدة",
   "kind": "error",
@@ -789,6 +782,13 @@
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/rides/ride_request_page.dart"
+ },
+ {
+  "id": "e56462a2a187",
+  "text": "حُفظ القسم",
+  "kind": "success",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/store_manager.dart"
  },
  {
   "id": "24cac5219456",

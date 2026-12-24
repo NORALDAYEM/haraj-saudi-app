@@ -30,7 +30,10 @@ const _cartStatus = {
 Map<String, String> _statusesOf(String kind) => switch (kind) {'shipping' => _shippingStatus, 'cart' => _cartStatus, _ => _purchaseStatus};
 
 /// أصناف طلب السلة في سطر.
-String _cartItems(Map<String, dynamic> r) => asMapList(r['items']).map((i) => '${i['qty']} × ${i['title']}').join('، ');
+String _cartItems(Map<String, dynamic> r) => asMapList(r['items']).map((i) {
+      final extras = asMapList(i['options']).map((o) => o['name']).join(' + ');
+      return '${i['qty']} × ${i['title']}${extras.isEmpty ? '' : ' ($extras)'}';
+    }).join('، ');
 
 const vehicleNames = {
   'sedan': 'اقتصادي',

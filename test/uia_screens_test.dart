@@ -6,6 +6,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/features/address_picker.dart';
+import 'package:haraj_saudi_app/features/business/store_manager.dart';
+import 'package:haraj_saudi_app/features/menu.dart';
 import 'package:haraj_saudi_app/features/business/business_pages.dart';
 import 'package:haraj_saudi_app/features/business/partner_state.dart';
 import 'package:haraj_saudi_app/features/jobs/cv_pages.dart';
@@ -324,10 +326,61 @@ Map<String, Object> routes() => {
           {'type': 'settle', 'amount': 40, 'at': ago(900)},
         ]
       },
+      '/api/business/u1': storeView(owner: true),
+      '/api/business/shop9': storeView(owner: false),
       '/api/stores/u1': {
         'listings': [listing('l1'), listing('l2'), listing('l3')]
       },
     };
+
+Map<String, dynamic> storeView({required bool owner}) => {
+      'store': {'ownerId': owner ? 'u1' : 'shop9', 'name': 'مطعم البيت الشامي', 'typeLabel': 'مطعم'},
+      'owner': owner,
+      'staffOn': true,
+      'perms': owner ? ['items', 'prices', 'sections', 'orders', 'remove'] : ['items', 'orders'],
+      'sections': [
+        {'name': 'شاورما', 'imageUrl': ''},
+        {'name': 'مشروبات', 'imageUrl': ''},
+      ],
+      'items': [
+        {...listing('l1'), 'title': 'شاورما عربي دجاج', 'priceSar': 22, 'section': 'شاورما', 'menu': menuJson},
+        {...listing('l2'), 'title': 'عصير برتقال طازج', 'priceSar': 9.5, 'section': 'مشروبات', 'status': 'paused'},
+      ],
+      'pending': 3,
+      'itemCost': 10,
+      'location': {'lat': 24.7, 'lng': 46.7, 'city': 'الرياض', 'district': 'العليا'},
+      'staff': [
+        if (owner) ...[
+          {'id': 'sf1', 'name': 'سالم المطيري', 'job': 'كاشير', 'phone': '+966500000008', 'perms': ['items', 'orders'], 'status': 'active'},
+          {'id': 'sf2', 'name': 'هند', 'job': 'مشرفة فرع', 'phone': '+966500000009', 'perms': ['items', 'prices', 'sections', 'orders'], 'status': 'invited'},
+        ],
+      ],
+      'permLabels': {
+        'items': {'label': 'الأصناف', 'help': 'إضافة صنف وتعديل اسمه وصوره ومكوناته وتوفره'},
+        'prices': {'label': 'الأسعار', 'help': 'أسعار الأصناف والإضافات'},
+        'sections': {'label': 'الأقسام', 'help': 'إضافة أقسام المتجر وترتيبها وصورها'},
+        'orders': {'label': 'الطلبات', 'help': 'قبول الطلبات وتحديث حالتها'},
+        'remove': {'label': 'الحذف', 'help': 'حذف صنف نهائياً'},
+      },
+      'limits': {'groups': 8, 'options': 20, 'sections': 20, 'staff': 10, 'photos': 1},
+    };
+
+const menuJson = {
+  'ingredients': ['دجاج', 'خبز صاج', 'ثومية', 'مخلل'],
+  'groups': [
+    {'id': 'g1', 'name': 'الحجم', 'min': 1, 'max': 1, 'options': [
+      {'id': 'o1', 'name': 'وسط', 'price': 0, 'active': true},
+      {'id': 'o2', 'name': 'كبير', 'price': 6, 'active': true},
+    ]},
+    {'id': 'g2', 'name': 'المقبلات', 'min': 0, 'max': 2, 'options': [
+      {'id': 'o3', 'name': 'بطاطس', 'price': 5, 'active': true},
+      {'id': 'o4', 'name': 'حمص', 'price': 7.5, 'active': true},
+      {'id': 'o5', 'name': 'سلطة', 'price': 4, 'active': false},
+    ]},
+  ],
+};
+
+final menuItem = ListingItem.fromJson({...listing('l1'), 'title': 'شاورما عربي دجاج', 'priceSar': 22, 'menu': menuJson})!;
 
 HarajState liveState() {
   final st = HarajState()
@@ -497,6 +550,34 @@ void main() {
       760
     ),
     'counter_price': ((st) => opener((c) => pickCounterPrice(c, driverJob('a', 'pending'))), open, 760),
+    'manage_items': ((st) => StoreManagerPage(st, ownerId: 'u1'), null, 900),
+    'manage_sections': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'الأقسام'), 900),
+    'manage_staff': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'الموظفون'), 1000),
+    'manage_as_staff': ((st) => StoreManagerPage(st, ownerId: 'shop9'), null, 900),
+    'staff_add': (
+      (st) => StoreManagerPage(st, ownerId: 'u1'),
+      (t) async {
+        await tapText(t, 'الموظفون');
+        await t.pumpAndSettle();
+        await tapText(t, 'إضافة موظف');
+      },
+      1000
+    ),
+    'item_edit': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'شاورما عربي دجاج'), 1900),
+    'item_add': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'إضافة صنف'), 1500),
+    'menu_pick': ((st) => opener((c) => pickMenuOptions(c, menuItem)), open, 900),
+    'menu_view': ((st) => Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: MenuCardView(menuItem.menu!))), null, 760),
+    'store_work': (
+      (st) {
+        st.storeWork = {
+          'jobs': [{'id': 'sf1', 'ownerId': 'shop9', 'name': 'مطعم البيت الشامي', 'job': 'كاشير'}],
+          'invites': [{'id': 'sf2', 'ownerId': 'shop8', 'name': 'معرض الأناقة للأثاث'}],
+        };
+        return Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: StoreWorkCard(st)));
+      },
+      null,
+      760
+    ),
     'store': ((st) => BusinessHome(st: st, ps: ps(st, 'furniture_showroom')), null, 1200),
     'store_edit': ((st) => BusinessHome(st: st, ps: ps(st, 'furniture_showroom')), (t) => t.tap(find.byTooltip('تعديل المتجر')), 1000),
   };

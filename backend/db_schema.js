@@ -79,6 +79,12 @@ table('partners', 'accounts', 'حسابات الأعمال والسائقون', 
   id, city_id: cityId(((s.users || {})[id] || {}).country, p.city), user_id: id, type: p.type, type_id: oid('partner.types', p.type), business_name: p.businessName, city: p.city, status: p.status, vehicle: (p.vehicle || {}).kind, plate: (p.vehicle || {}).plate, plate_country: (p.vehicle || {}).country, fee_paid: p.feePaid, completed_jobs: p.completedJobs,
   rating_sum: p.ratingSum, rating_count: p.ratingCount, created_at: p.createdAt, reviewed_at: p.reviewedAt, reviewed_by: low(p.reviewedBy),
 })));
+table('store_sections', 'accounts', 'أقسام متاجر الأعمال', 'partners.view', 'sync', [['partner_id', 'text', 'المتجر', { fk: 'partners' }], ['name', 'text', 'القسم'], ['ord', 'int', 'الترتيب'], ['image_url', 'text', 'الصورة']],
+  (s) => entries(s.partners).flatMap(([id, p]) => arr(p.sections).map((name, i) => ({ id: `${id}:${name}`, partner_id: id, name, ord: i, image_url: (p.sectionPhotos || {})[name] }))));
+table('store_staff', 'accounts', 'موظفو حسابات الأعمال', 'partners.view', 'sync', [['partner_id', 'text', 'المتجر', { fk: 'partners' }], user('user_id', 'حساب الموظف', { soft: true }), ['name', 'text', 'الاسم'], ['job', 'text', 'الوظيفة'], ['status', 'text', 'الحالة'], ['created_at', 'time', 'الدعوة'], ['joined_at', 'time', 'الانضمام'], admin('stopped_by', 'أوقفه')],
+  (s) => entries(s.storeStaff).map(([id, m]) => ({ id, partner_id: m.ownerId, user_id: m.userId || null, name: m.name, job: m.job, status: m.status, created_at: m.createdAt, joined_at: m.joinedAt, stopped_by: low(m.stoppedBy) || null })));
+table('store_staff_perms', 'accounts', 'صلاحيات موظفي المتاجر', 'partners.view', 'sync', [['staff_id', 'text', 'الموظف', { fk: 'store_staff' }], ['perm', 'text', 'الصلاحية']],
+  (s) => entries(s.storeStaff).flatMap(([id, m]) => arr(m.perms).map((x) => ({ id: `${id}:${x}`, staff_id: id, perm: x }))));
 table('badges', 'accounts', 'الشارات', 'badges.manage', 'sync', [['name', 'text', 'الاسم'], ['kind', 'text', 'النوع'], ['metric', 'text', 'المقياس'], ['active', 'bool', 'مفعّلة']],
   (s) => entries((s.badges || {}).defs).map(([id, b]) => ({ id, name: b.name, kind: b.kind, metric: b.metric, active: b.active !== false })));
 table('badge_levels', 'accounts', 'مستويات الشارات', 'badges.manage', 'sync', [['badge_id', 'text', 'الشارة', { fk: 'badges' }], ['level', 'int', 'المستوى'], ['name', 'text', 'الاسم'], ['threshold', 'int', 'يبدأ من'], ['color', 'text', 'اللون']],
@@ -163,6 +169,12 @@ table('listing_images', 'market', 'صور الإعلانات', 'listings.view', 
   (s) => vals(s.listings).flatMap((l) => arr(l.images).map((url, i) => ({ id: `${l.id}:${i}`, listing_id: l.id, position: i, url }))));
 table('listing_attributes', 'market', 'خانات الإعلانات', 'listings.view', 'sync', [listing(), ['field', 'text', 'الخانة', { fk: 'listing_fields', soft: true }], ['value', 'text', 'القيمة']],
   (s) => vals(s.listings).flatMap((l) => entries(l.attributes).map(([k, v]) => ({ id: `${l.id}:${k}`, listing_id: l.id, field: k, value: typeof v === 'object' ? JSON.stringify(v) : v }))));
+table('menu_ingredients', 'market', 'مكونات الأصناف', 'listings.view', 'sync', [listing(), ['name', 'text', 'المكوّن'], ['ord', 'int', 'الترتيب']],
+  (s) => vals(s.listings).flatMap((l) => arr((l.menu || {}).ingredients).map((name, i) => ({ id: `${l.id}:${name}`, listing_id: l.id, name, ord: i }))));
+table('menu_groups', 'market', 'مجموعات الإضافات والمقبلات', 'listings.view', 'sync', [listing(), ['name', 'text', 'المجموعة'], ['min', 'int', 'أقل اختيار'], ['max', 'int', 'أكثر اختيار'], ['ord', 'int', 'الترتيب']],
+  (s) => vals(s.listings).flatMap((l) => arr((l.menu || {}).groups).map((g, i) => ({ id: `${l.id}:${g.id}`, listing_id: l.id, name: g.name, min: g.min, max: g.max, ord: i }))));
+table('menu_options', 'market', 'الإضافات والمقبلات', 'listings.view', 'sync', [['group_id', 'text', 'المجموعة', { fk: 'menu_groups' }], ['name', 'text', 'الاسم'], ['price', 'num', 'السعر'], ['active', 'bool', 'متوفر'], ['ord', 'int', 'الترتيب']],
+  (s) => vals(s.listings).flatMap((l) => arr((l.menu || {}).groups).flatMap((g) => arr(g.options).map((o, i) => ({ id: `${l.id}:${o.id}`, group_id: `${l.id}:${g.id}`, name: o.name, price: o.price, active: o.active, ord: i })))));
 table('listing_reactions', 'market', 'التفاعل مع الإعلانات', 'listings.view', 'sync', [listing(), user('user_id', 'المستخدم'), ['kind', 'text', 'التفاعل']],
   (s) => vals(s.listings).flatMap((l) => entries(l.reactions).map(([uid, k]) => ({ id: `${l.id}:${uid}`, listing_id: l.id, user_id: uid, kind: typeof k === 'string' ? k : 'like' }))));
 table('auctions', 'market', 'المزادات', 'auctions.bidders', 'sync', [listing(), ['start_price', 'num', 'سعر البداية'], ['buy_now', 'num', 'الشراء الفوري'], ['min_increment', 'num', 'أقل زيادة'], ['current_bid', 'num', 'السعر الحالي'], user('leader_id', 'المتصدر'), user('winner_id', 'الفائز'), ['bid_count', 'int', 'عدد المزايدات'], ['closed', 'bool', 'منتهٍ'], ['ends_at', 'time', 'الانتهاء']],
@@ -198,10 +210,13 @@ table('shipping_offers', 'rides', 'عروض السائقين', 'requests.view', 
 table('purchase_requests', 'rides', 'طلبات الشراء', 'requests.view', 'sync', [user('user_id', 'المشتري'), listing('listing_id', { soft: true }), ['title', 'text', 'السلعة'], ['status', 'text', 'الحالة'], ['created_at', 'time', 'الإنشاء'], ['updated_at', 'time', 'التعديل']],
   (s) => entries(s.purchaseRequests).map(([id, r]) => ({ id, user_id: r.userId, listing_id: r.listingId, title: r.itemTitle || r.listingTitle, status: r.status, created_at: r.createdAt, updated_at: r.updatedAt })));
 
+const orderLine = (id, i) => [`${id}:${i.listingId}`, ...arr(i.options).map((x) => x.id).sort()].join('+');
 table('cart_orders', 'rides', 'طلبات السلة', 'requests.view', 'sync', [user('user_id', 'المشتري'), user('seller_id', 'المطعم أو المتجر'), ['total', 'num', 'المجموع'], ['mode', 'text', 'الاستلام'], ['status', 'text', 'الحالة'], ['created_at', 'time', 'الإنشاء'], ['updated_at', 'time', 'التعديل']],
   (s) => entries(s.cartOrders).map(([id, o]) => ({ id, user_id: o.userId, seller_id: o.sellerId, total: o.total, mode: o.mode, status: o.status, created_at: o.createdAt, updated_at: o.updatedAt })));
 table('cart_order_items', 'rides', 'أصناف طلبات السلة', 'requests.view', 'sync', [['order_id', 'text', 'الطلب', { fk: 'cart_orders' }], listing('listing_id', { soft: true }), ['title', 'text', 'الصنف'], ['price', 'num', 'السعر'], ['qty', 'int', 'الكمية']],
-  (s) => entries(s.cartOrders).flatMap(([id, o]) => arr(o.items).map((i) => ({ id: `${id}:${i.listingId}`, order_id: id, listing_id: i.listingId, title: i.title, price: i.price, qty: i.qty }))));
+  (s) => entries(s.cartOrders).flatMap(([id, o]) => arr(o.items).map((i) => ({ id: orderLine(id, i), order_id: id, listing_id: i.listingId, title: i.title, price: i.price, qty: i.qty }))));
+table('cart_item_options', 'rides', 'إضافات أصناف السلة', 'requests.view', 'sync', [['item_id', 'text', 'الصنف في الطلب', { fk: 'cart_order_items' }], ['option_id', 'text', 'الإضافة', { fk: 'menu_options', soft: true }], ['name', 'text', 'الاسم'], ['price', 'num', 'السعر']],
+  (s) => entries(s.cartOrders).flatMap(([id, o]) => arr(o.items).flatMap((i) => arr(i.options).map((x) => ({ id: `${orderLine(id, i)}:${x.id}`, item_id: orderLine(id, i), option_id: `${i.listingId}:${x.id}`, name: x.name, price: x.price })))));
 
 // ───── التواصل ─────
 const pairs = (m, a, b) => entries(m).flatMap(([x, l]) => [...new Set(arr(l))].filter((y) => typeof y === 'string').map((y) => ({ id: `${x}:${y}`, [a]: x, [b]: y })));

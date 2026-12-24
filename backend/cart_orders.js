@@ -4,6 +4,7 @@
 const { own } = require('./safe');
 const { isBlocked, BLOCKED_ERROR } = require('./blocks');
 const { cartSection } = require('./control_content');
+const { pickOptions } = require('./business_store');
 
 const CART_STATUSES = ['pending', 'accepted', 'ready', 'delivered', 'rejected', 'cancelled'];
 // ما يستطيعه البائع من كل حالة. المشتري يلغي قبل القبول فقط.
@@ -12,7 +13,7 @@ const MAX_LINES = 30;
 const MAX_QTY = 50;
 const round2 = (v) => Math.round(v * 100) / 100;
 
-function createCartOrders({ store, saveStore, control, notify, geo, str }) {
+function createCartOrders({ store, saveStore, control, notify, geo, str, business }) {
   const ensure = () => {
     store.cartOrders = store.cartOrders && typeof store.cartOrders === 'object' ? store.cartOrders : {};
   };
@@ -22,6 +23,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str }) {
     const p = own(store.partners || {}, uid);
     return (p && p.status === 'approved' && p.businessName) || (own(store.users, uid) || {}).name || '';
   };
+  const lineKey = (i) => [i.listingId, ...(i.options || []).map((x) => x.id).sort()].join('+');
   const summary = (o) => o.items.map((i) => (i.qty > 1 ? `${i.title} ×${i.qty}` : i.title)).join('، ').slice(0, 200);
 
   /** يقرأ السلة ويحسبها: { value } أو { error, code, status }. */
@@ -36,7 +38,6 @@ function createCartOrders({ store, saveStore, control, notify, geo, str }) {
       const l = own(store.listings, str(x && x.id, 64));
       const qty = x && x.qty;
       if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { error: 'الكمية غير صحيحة.' };
-      if (items.some((i) => i.listingId === (l || {}).id)) return { error: 'صنف مكرر في السلة.' };
       const live = l && l.status === 'active' && Date.parse(l.expiresAt) > Date.now() && !l.auction && !l.isRental;
       const seller = live && own(store.users, l.userId);
       if (!live || !seller || seller.banned || !cartSection(control.content('mainSections'), l.categoryId)) {
@@ -44,7 +45,12 @@ function createCartOrders({ store, saveStore, control, notify, geo, str }) {
       }
       if (sellerId && sellerId !== l.userId) return { error: 'كل طلب من مطعم أو متجر واحد.' };
       sellerId = l.userId;
-      items.push({ listingId: l.id, title: l.title, imageUrl: l.imageUrl || (l.images || [])[0] || '', price: Number(l.priceSar) || 0, qty });
+      const picked = pickOptions(l, x.options);
+      if (picked.error) return { ...picked, status: 409, listingId: l.id };
+      const line = { listingId: l.id, title: l.title, imageUrl: l.imageUrl || (l.images || [])[0] || '', price: round2((Number(l.priceSar) || 0) + picked.extra), qty, ...(picked.options.length ? { options: picked.options } : {}) };
+      // الصنف نفسه بإضافات مختلفة سطر آخر.
+      if (items.some((i) => lineKey(i) === lineKey(line))) return { error: 'صنف مكرر في السلة.' };
+      items.push(line);
     }
     if (sellerId === user.userId) return { error: 'لا يمكنك الطلب من نفسك.' };
     if (isBlocked(store, user.userId, sellerId)) return { ...BLOCKED_ERROR, status: 403 };
@@ -63,10 +69,14 @@ function createCartOrders({ store, saveStore, control, notify, geo, str }) {
     };
   }
 
-  /** ما يراه كل طرف: رقم المشتري للبائع بعد قبوله فقط. */
+  /** البائع نفسه، أو موظف منحه صلاحية الطلبات. */
+  const sells = (o, uid) => o.sellerId === uid || business.can(o.sellerId, uid, 'orders');
+  /** ما يراه كل طرف: رقم المشتري للبائع بعد قبوله فقط، ومن عالج الطلب من فريقه. */
   function view(o, uid) {
-    const { phone, ...out } = o;
-    if (o.sellerId === uid && ['accepted', 'ready'].includes(o.status)) out.phone = phone;
+    const { phone, handledBy, ...out } = o;
+    if (!sells(o, uid)) return out;
+    if (handledBy) out.handledBy = handledBy;
+    if (['accepted', 'ready'].includes(o.status)) out.phone = phone;
     return out;
   }
 
@@ -75,8 +85,9 @@ function createCartOrders({ store, saveStore, control, notify, geo, str }) {
 
     app.get('/api/requests/cart', requireAppKey, requireUser, (req, res) => {
       const uid = req.user.userId;
-      const pick = (key) => Object.values(all()).filter((o) => o[key] === uid).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 100).map((o) => view(o, uid));
-      res.json({ ok: true, mine: pick('userId'), incoming: pick('sellerId') });
+      const shops = new Set([uid, ...business.ownersFor(uid, 'orders')]);
+      const pick = (test) => Object.values(all()).filter(test).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 100).map((o) => view(o, uid));
+      res.json({ ok: true, mine: pick((o) => o.userId === uid), incoming: pick((o) => shops.has(o.sellerId)) });
     });
 
     app.post('/api/requests/cart', requireAppKey, requireUser, (req, res) => {
@@ -93,22 +104,26 @@ function createCartOrders({ store, saveStore, control, notify, geo, str }) {
       const o = r.value;
       all()[o.id] = o;
       saveStore(store);
-      notify({ title: 'طلب جديد من السلة 🛒', body: summary(o), audience: o.sellerId, kind: 'cart', ref: o.id, raw: 'body' });
+      for (const audience of [o.sellerId, ...business.staffFor(o.sellerId, 'orders')]) {
+        notify({ title: 'طلب جديد من السلة 🛒', body: summary(o), audience, kind: 'cart', ref: o.id, raw: 'body' });
+      }
       return res.json({ ok: true, order: view(o, uid) });
     });
 
     app.post('/api/requests/cart/:id/status', requireAppKey, requireUser, (req, res) => {
       const o = own(all(), str(req.params.id, 64));
       const uid = req.user.userId;
-      if (!o || (o.userId !== uid && o.sellerId !== uid)) return bad(res, { error: 'الطلب غير موجود.', code: 'NOT_FOUND', status: 404 });
+      const selling = Boolean(o) && o.userId !== uid && sells(o, uid);
+      if (!o || (o.userId !== uid && !selling)) return bad(res, { error: 'الطلب غير موجود.', code: 'NOT_FOUND', status: 404 });
       const next = String((req.body || {}).status || '');
-      const allowed = o.sellerId === uid ? NEXT[o.status] || [] : o.status === 'pending' ? ['cancelled'] : [];
+      const allowed = selling ? NEXT[o.status] || [] : o.status === 'pending' ? ['cancelled'] : [];
       if (!allowed.includes(next)) return bad(res, { error: 'لا يمكن تغيير حالة الطلب الآن.', code: 'CONFLICT', status: 409 });
       o.status = next;
       o.reason = str((req.body || {}).reason, 150);
       o.updatedAt = new Date().toISOString();
+      if (selling && o.sellerId !== uid) o.handledBy = { userId: uid, name: req.user.name || '' };
       saveStore(store);
-      announce(o, uid);
+      announce(o, selling ? o.sellerId : uid);
       return res.json({ ok: true, order: view(o, uid) });
     });
   }

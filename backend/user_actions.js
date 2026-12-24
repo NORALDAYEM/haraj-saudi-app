@@ -29,6 +29,7 @@ const ACTIONS = [
   ['changePhoto', 'actions.account', 'تغيير الصورة الشخصية والغلاف', profile(['avatarUrl', 'coverUrl'])],
   ['editBio', 'actions.account', 'تعديل النبذة وبيانات الملف', profile(['bio', 'city', 'details'])],
   ['changePhone', 'actions.account', 'تغيير رقم الجوال', at('POST', re('/api/me/phone'))],
+  ['manageStaff', 'actions.account', 'إضافة موظفين لحساب الأعمال', at('POST', re('/api/business/:id/staff'))],
   ['becomePartner', 'actions.account', 'طلب حساب أعمال', at('POST', re('/api/partner/apply'))],
   ['postJob', 'actions.jobs', 'نشر وظيفة أو طلب عمل', at('POST', re('/api/jobs'))],
   ['applyJob', 'actions.jobs', 'التقديم على الوظائف', at('POST', re('/api/jobs/:id/apply'))],

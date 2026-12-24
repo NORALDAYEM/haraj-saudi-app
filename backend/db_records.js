@@ -10,7 +10,7 @@ const { stable } = require('./backups');
 const same = (k) => k;
 const byId = (k, v) => v && v.id;
 const HOME = {
-  users: ['users', same], devices: ['devices', (k) => hash(k)], kyc: ['kyc_requests', same], partners: ['partners', same],
+  users: ['users', same], devices: ['devices', (k) => hash(k)], kyc: ['kyc_requests', same], partners: ['partners', same], storeStaff: ['store_staff', same],
   admins: ['admins', (k) => k.toLowerCase()], roles: ['roles', same], packages: ['coin_packages', same],
   orders: ['payments', same], capturedOrders: ['payments', same], grants: ['wallet_entries', (k, v) => v && entryId(v)],
   paymentReviews: ['payment_reviews', byId], purchaseRequests: ['purchase_requests', same], cartOrders: ['cart_orders', same], driverDues: ['driver_dues', same],

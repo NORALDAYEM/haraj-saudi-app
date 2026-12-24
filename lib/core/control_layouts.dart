@@ -66,6 +66,7 @@ const List<ControlItem> controlItems = [
   ControlItem('details.sections', 'seller', 'البائع', locked: false),
   ControlItem('details.sections', 'location', 'الموقع', locked: false),
   ControlItem('details.sections', 'description', 'الوصف', locked: false),
+  ControlItem('details.sections', 'menu', 'المكونات والمقبلات', locked: false),
   ControlItem('details.sections', 'attributes', 'المواصفات', locked: false),
   ControlItem('details.sections', 'transport', 'عروض النقل', locked: false),
   ControlItem('details.sections', 'post', 'التفاعلات والتعليقات', locked: false),

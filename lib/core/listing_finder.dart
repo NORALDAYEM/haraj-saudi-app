@@ -11,7 +11,7 @@ import 'remote_control.dart';
 typedef ListingBatch = ({List<ListingItem> items, int total, List<ListingStore>? stores});
 
 /// صاحب إعلانات في القسم المفتوح: مطعم أو متجر.
-typedef ListingStore = ({String id, String name, String avatar});
+typedef ListingStore = ({String id, String name, String avatar, List<({String name, String imageUrl})> sections});
 
 /// البحث والتصفية والقرب من الخادم، فتشمل كل الإعلانات لا المحمّلة فقط.
 ///
@@ -56,7 +56,7 @@ mixin ListingFinder on ChangeNotifier {
   List<ListingStore> get stores {
     if (_online || !wantsStores) return wantsStores ? _stores : const [];
     final seen = <String>{};
-    return [for (final l in loadedInSection) if (l.sellerId.isNotEmpty && seen.add(l.sellerId)) (id: l.sellerId, name: l.storeName, avatar: l.sellerAvatar)];
+    return [for (final l in loadedInSection) if (l.sellerId.isNotEmpty && seen.add(l.sellerId)) (id: l.sellerId, name: l.storeName, avatar: l.sellerAvatar, sections: const [])];
   }
 
   Iterable<ListingItem> get loadedInSection;
@@ -134,7 +134,9 @@ mixin ListingFinder on ChangeNotifier {
       total: (data['total'] as num?)?.toInt() ?? items.length,
       stores: stores is! List
           ? null
-          : [for (final s in stores) if (s is Map && '${s['id'] ?? ''}'.isNotEmpty) (id: '${s['id']}', name: '${s['name'] ?? ''}', avatar: '${s['avatarUrl'] ?? ''}')],
+          : [for (final s in stores) if (s is Map && '${s['id'] ?? ''}'.isNotEmpty) (id: '${s['id']}', name: '${s['name'] ?? ''}', avatar: '${s['avatarUrl'] ?? ''}', sections: [
+                if (s['sections'] case final List all) for (final x in all) if (x is Map) (name: '${x['name']}', imageUrl: '${x['imageUrl'] ?? ''}'),
+              ])],
     );
   }
 

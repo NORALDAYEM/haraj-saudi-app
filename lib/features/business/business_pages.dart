@@ -19,6 +19,7 @@ import '../support_page.dart';
 import '../ui_kit.dart';
 import '../shared/vehicle_plate.dart';
 import 'partner_state.dart';
+import 'store_manager.dart';
 
 /// وضع الأعمال داخل تطبيق المستخدمين: التسجيل كجهة، ثم واجهة السائق أو المتجر.
 class BusinessModePage extends StatefulWidget {
@@ -1102,7 +1103,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       builder: (context, _) {
         final pages = [
           _StoreTab(st: st, ps: ps),
-          AddListingPage(st, sections: ps.sections, onAdded: () {
+          AddListingPage(st, sections: ps.sections, store: ps.store, onAdded: () {
             ps.loadStore();
             setState(() => _tab = 0);
           }),
@@ -1209,6 +1210,20 @@ class _StoreTab extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(Icons.restaurant_menu_rounded, color: p.primary),
+              title: const Text('إدارة المتجر'),
+              subtitle: const Text('الأصناف والأسعار والمقبلات والأقسام والموظفون'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await Navigator.push(context, stateRoute(st, () => StoreManagerPage(st, ownerId: st.currentUserId)));
+                await Future.wait([ps.load(), ps.loadStore()]);
+              },
+            ),
+          ),
           if (ps.sections.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [for (final s in ps.sections) TagChip(s, raw: true)]),
@@ -1266,8 +1281,6 @@ class _StoreEditSheet extends StatefulWidget {
 class _StoreEditSheetState extends State<_StoreEditSheet> {
   late final _name = TextEditingController(text: '${widget.ps.partner?['businessName'] ?? ''}');
   late final _desc = TextEditingController(text: '${widget.ps.partner?['description'] ?? ''}');
-  late final _sections = [...widget.ps.sections];
-  final _section = TextEditingController();
   late String _logo = '${widget.ps.partner?['logoUrl'] ?? ''}';
   bool _uploading = false;
   bool _saving = false;
@@ -1277,7 +1290,6 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
   void dispose() {
     _name.dispose();
     _desc.dispose();
-    _section.dispose();
     super.dispose();
   }
 
@@ -1298,21 +1310,14 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
     }
   }
 
-  void _addSection() {
-    final v = _section.text.trim();
-    if (v.isNotEmpty && !_sections.contains(v)) setState(() => _sections.add(v));
-    _section.clear();
-  }
-
   Future<void> _save() async {
-    _addSection();
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
       await widget.ps.updateProfile(
-          {'businessName': _name.text.trim(), 'description': _desc.text.trim(), 'sections': _sections, 'logoUrl': _logo});
+          {'businessName': _name.text.trim(), 'description': _desc.text.trim(), 'logoUrl': _logo});
       if (!mounted) return;
       showAppSnack(context, 'تم حفظ المتجر');
       Navigator.pop(context);
@@ -1344,23 +1349,6 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
           TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المتجر')),
           const SizedBox(height: 12),
           TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'وصف المتجر')),
-          const SectionTitle('أقسام المتجر'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final s in _sections) RemovableChip(s, onRemove: () => setState(() => _sections.remove(s))),
-            ],
-          ),
-          TextField(
-            controller: _section,
-            onSubmitted: (_) => _addSection(),
-            decoration: InputDecoration(
-              labelText: 'قسم جديد',
-              hintText: 'مثل: كنب، غرف نوم',
-              suffixIcon: IconButton(tooltip: 'إضافة القسم', onPressed: _addSection, icon: const Icon(Icons.add_circle_rounded)),
-            ),
-          ),
           if (_error != null) ...[
             const SizedBox(height: 12),
             InfoNote(Icons.error_outline_rounded, _error!, color: context.palette.danger),

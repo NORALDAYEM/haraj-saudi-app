@@ -8,6 +8,7 @@ import '../core/fine_look.dart';
 import '../core/geo.dart';
 import '../core/ui_text.dart';
 import '../main.dart';
+import 'menu.dart';
 import 'requests_pages.dart' show PurchaseRequestsPage, ensureSignedIn;
 import 'rides/ride_request_page.dart' show MapPointPickerPage;
 import 'shared/uia_widgets.dart';
@@ -15,26 +16,35 @@ import 'shared/uia_widgets.dart';
 /// صنف في السلة كما عُرض وقت إضافته. السعر المعتمد يحسبه الخادم.
 class CartLine {
   final String id, title, imageUrl;
+
+  /// سعر الواحد مع إضافاته.
   final double price;
   final int qty;
-  const CartLine({required this.id, required this.title, required this.imageUrl, required this.price, this.qty = 1});
+  final List<({String id, String name})> options;
+  const CartLine({required this.id, required this.title, required this.imageUrl, required this.price, this.qty = 1, this.options = const []});
+
+  /// الصنف نفسه بإضافات أخرى سطر آخر.
+  String get key => [id, ...[for (final o in options) o.id]..sort()].join('+');
+  String get optionsLabel => options.map((o) => o.name).join('، ');
 
   CartLine copy({String? title, double? price, int? qty}) =>
-      CartLine(id: id, title: title ?? this.title, imageUrl: imageUrl, price: price ?? this.price, qty: qty ?? this.qty);
+      CartLine(id: id, title: title ?? this.title, imageUrl: imageUrl, price: price ?? this.price, qty: qty ?? this.qty, options: options);
 
   static CartLine? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final id = '${raw['id'] ?? raw['listingId'] ?? ''}', qty = raw['qty'], price = raw['price'];
     if (id.isEmpty || qty is! int || qty < 1 || price is! num) return null;
-    return CartLine(id: id, title: '${raw['title'] ?? ''}', imageUrl: '${raw['imageUrl'] ?? ''}', price: price.toDouble(), qty: qty);
+    return CartLine(id: id, title: '${raw['title'] ?? ''}', imageUrl: '${raw['imageUrl'] ?? ''}', price: price.toDouble(), qty: qty, options: [
+      if (raw['options'] case final List all) for (final o in all) if (o is Map) (id: '${o['id']}', name: '${o['name'] ?? ''}'),
+    ]);
   }
 
-  Map<String, dynamic> toJson() => {'id': id, 'title': title, 'imageUrl': imageUrl, 'price': price, 'qty': qty};
+  Map<String, dynamic> toJson() => {'id': id, 'title': title, 'imageUrl': imageUrl, 'price': price, 'qty': qty, if (options.isNotEmpty) 'options': [for (final o in options) {'id': o.id, 'name': o.name}]};
 }
 
 /// طلب سلة أُرسل: يراه المشتري والمطعم.
 class CartOrder {
-  final String id, userId, userName, sellerId, sellerName, phone, mode, address, note, reason, adminNote, status;
+  final String id, userId, userName, sellerId, sellerName, phone, mode, address, note, reason, adminNote, status, handledBy;
   final List<CartLine> items;
   final double total;
   final GeoPoint? location;
@@ -52,6 +62,7 @@ class CartOrder {
         reason = '${j['reason'] ?? ''}',
         adminNote = '${j['adminNote'] ?? ''}',
         status = '${j['status'] ?? ''}',
+        handledBy = '${(j['handledBy'] as Map?)?['name'] ?? ''}',
         total = (j['total'] as num? ?? 0).toDouble(),
         location = GeoPoint.fromJson(j['location']),
         createdAt = DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal() ?? DateTime.now();
@@ -81,7 +92,8 @@ class Cart extends ChangeNotifier {
 
   int get count => lines.fold(0, (n, l) => n + l.qty);
   double get total => lines.fold(0.0, (n, l) => n + l.price * l.qty);
-  int qtyOf(String id) => lines.where((l) => l.id == id).firstOrNull?.qty ?? 0;
+  /// عدد الصنف بكل إضافاته.
+  int qtyOf(String id) => lines.fold(0, (n, l) => l.id == id ? n + l.qty : n);
 
   /// الأقسام التي فعّلت لها الإدارة السلة.
   bool get available => st.liveMode && st.mains.any((m) => m.cart);
@@ -109,19 +121,29 @@ class Cart extends ChangeNotifier {
   }
 
   /// يضيف واحداً. يبدأ سلة جديدة إن كان من مطعم آخر، فاسأل المستخدم قبلها.
-  void add(ListingItem l) {
+  void add(ListingItem l, [List<MenuOption> options = const []]) {
     if (sellerId != l.sellerId) {
       lines = [];
       sellerId = l.sellerId;
       sellerName = l.storeName;
     }
-    if (qtyOf(l.id) > 0) return setQty(l.id, qtyOf(l.id) + 1);
-    lines = [...lines, CartLine(id: l.id, title: l.title, imageUrl: l.primaryImage, price: l.priceSar)];
+    final line = CartLine(
+      id: l.id,
+      title: l.title,
+      imageUrl: l.primaryImage,
+      price: _money(options.fold(l.priceSar, (s, o) => s + o.price)),
+      options: [for (final o in options) (id: o.id, name: o.name)],
+    );
+    final same = lines.where((x) => x.key == line.key).firstOrNull;
+    if (same != null) return setQty(same.key, same.qty + 1);
+    lines = [...lines, line];
     _changed();
   }
 
-  void setQty(String id, int qty) {
-    lines = [for (final l in lines) if (l.id != id) l else if (qty > 0) l.copy(qty: qty > maxQty ? maxQty : qty)];
+  static double _money(double v) => (v * 100).round() / 100;
+
+  void setQty(String key, int qty) {
+    lines = [for (final l in lines) if (l.key != key) l else if (qty > 0) l.copy(qty: qty > maxQty ? maxQty : qty)];
     _changed();
   }
 
@@ -143,7 +165,15 @@ class Cart extends ChangeNotifier {
     for (final l in lines) {
       try {
         final item = ListingItem.fromJson((await st.api.get('/api/listings/${Uri.encodeComponent(l.id)}'))['listing']);
-        if (item != null && item.status == 'active' && item.sellerId == sellerId && allows(item)) fresh.add(l.copy(title: item.title, price: item.priceSar));
+        if (item != null && item.status == 'active' && item.sellerId == sellerId && allows(item)) {
+          final all = [for (final g in item.menu?.groups ?? const <MenuGroup>[]) for (final o in g.options) if (o.active) o];
+          final picked = [for (final o in l.options) all.where((x) => x.id == o.id).firstOrNull];
+          final complete = (item.menu?.groups ?? const <MenuGroup>[]).every((g) {
+            final n = g.options.where((o) => l.options.any((x) => x.id == o.id)).length;
+            return n >= g.min && n <= g.max;
+          });
+          if (!picked.contains(null) && complete) fresh.add(l.copy(title: item.title, price: _money(picked.fold(item.priceSar, (s, o) => s + o!.price))));
+        }
       } on ApiException catch (e) {
         if (e.statusCode != 404) rethrow;
       }
@@ -158,7 +188,7 @@ class Cart extends ChangeNotifier {
   Future<void> send({required bool delivery, GeoPoint? location, String address = '', String note = ''}) async {
     final d = await st.api.post('/api/requests/cart', {
       'id': _orderId ??= 'ct${DateTime.now().microsecondsSinceEpoch}${st.currentUserId.hashCode.abs() % 10000}',
-      'items': [for (final l in lines) {'id': l.id, 'qty': l.qty}],
+      'items': [for (final l in lines) {'id': l.id, 'qty': l.qty, if (l.options.isNotEmpty) 'options': [for (final o in l.options) o.id]}],
       'total': total,
       'mode': delivery ? 'delivery' : 'pickup',
       if (delivery) 'location': location?.toJson(),
@@ -202,11 +232,14 @@ Future<void> addToCart(BuildContext context, HarajState st, ListingItem item) as
         title: 'سلة جديدة؟', body: 'في سلتك أصناف من مطعم آخر، وكل طلب يكون من مطعم واحد. هل تفرغ السلة وتبدأ من جديد؟', ok: 'ابدأ سلة جديدة')) {
       return;
     }
-  } else if (cart.lines.length >= Cart.maxLines && cart.qtyOf(item.id) == 0) {
+  } else if (cart.lines.length >= Cart.maxLines && (cart.qtyOf(item.id) == 0 || item.menu?.hasChoices == true)) {
     showAppSnack(context, 'وصلت السلة لأكبر عدد من الأصناف', error: true);
     return;
   }
-  cart.add(item);
+  if (item.menu?.hasChoices != true) return cart.add(item);
+  if (!context.mounted) return;
+  final picked = await pickMenuOptions(context, item);
+  if (picked != null) cart.add(item, picked);
 }
 
 /// زر الإضافة على البطاقة، ثم العدد مع زيادة وإنقاص.
@@ -220,7 +253,11 @@ class CartStepper extends StatelessWidget {
         listenable: st.cart,
         builder: (context, _) {
           final n = st.cart.qtyOf(item.id);
-          return QtyStepper(qty: n, onAdd: () => addToCart(context, st, item), onRemove: () => st.cart.setQty(item.id, n - 1));
+          return QtyStepper(qty: n, onAdd: () => addToCart(context, st, item), onRemove: () {
+            final mine = [for (final l in st.cart.lines) if (l.id == item.id) l];
+            // بإضافات مختلفة: يختار من السلة ما ينقصه.
+            mine.length == 1 ? st.cart.setQty(mine.first.key, mine.first.qty - 1) : openCart(context, st);
+          });
         },
       );
 }
@@ -418,13 +455,14 @@ class _CartSheetState extends State<CartSheet> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       RawText(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                      if (l.options.isNotEmpty) RawText(l.optionsLabel, style: context.txSub),
                       RawText(formatSar(l.price * l.qty), style: context.txSub.copyWith(color: p.primary, fontWeight: FontWeight.w800)),
                     ]),
                   ),
                   const SizedBox(width: 8),
                   IgnorePointer(
                     ignoring: _busy,
-                    child: QtyStepper(qty: l.qty, onAdd: () => cart.setQty(l.id, l.qty + 1), onRemove: () => cart.setQty(l.id, l.qty - 1)),
+                    child: QtyStepper(qty: l.qty, onAdd: () => cart.setQty(l.key, l.qty + 1), onRemove: () => cart.setQty(l.key, l.qty - 1)),
                   ),
                 ]),
               ),

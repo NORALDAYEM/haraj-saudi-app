@@ -129,6 +129,8 @@ class StoreStrip extends StatelessWidget {
     final p = context.palette;
     final stores = st.stores;
     final picked = st.pickedStore;
+    // الأقسام من آخر رد، فتظهر الجديدة دون إعادة اختيار المطعم.
+    final sections = picked == null ? const <({String name, String imageUrl})>[] : (stores.where((s) => s.id == picked.id).firstOrNull ?? picked).sections;
     if (stores.isEmpty && picked == null) return const SizedBox.shrink();
     final all = section.allLabel.isEmpty ? uiText('الكل')! : section.allLabel;
     final size = fine('storeSize');
@@ -179,6 +181,24 @@ class StoreStrip extends StatelessWidget {
               label: const Text('صفحة البائع'),
               style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
             ),
+          ]),
+        ),
+      if (sections.isNotEmpty)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: side),
+          child: Row(children: [
+            for (final s in [(name: '', imageUrl: ''), ...sections])
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: s.imageUrl.isEmpty ? null : AppAvatar(source: s.imageUrl, name: s.name, radius: 12),
+                  label: s.name.isEmpty ? const Text('كل الأصناف') : RawText(s.name),
+                  selected: st.storeSection == s.name,
+                  onSelected: (_) => st.setStoreSection(s.name),
+                ),
+              ),
           ]),
         ),
     ]);
