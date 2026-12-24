@@ -290,7 +290,7 @@ function registerExtraRoutes(app, deps) {
     const days = Number(it.durationDays) || 0;
     // الدائمة تُشترى مرة واحدة، والمؤقتة يُجدَّد شراؤها فتُضاف مدتها.
     if (!days && owns(uid, it.id)) return res.status(409).json({ error: 'Already owned.', code: 'ALREADY_OWNED' });
-    if (!spend(uid, it.price, `شراء ${it.name} من متجر الزينة${days ? ` (${days} يوم)` : ''}`, it.id)) {
+    if (!spend(uid, it.price, `شراء ${it.name} من متجر الزينة${days ? ` (${days} يوم)` : ''}`, it.id, 'store')) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: it.price, balance: ledgerFor(uid).balance });
     }
     const now = Date.now();

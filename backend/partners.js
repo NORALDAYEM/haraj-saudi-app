@@ -59,7 +59,7 @@ function distanceKm(a, b) {
 
 function registerPartnerRoutes(app, deps) {
   const { store, saveStore, requireAppKey, adminApi, control } = deps;
-  const { requirePerm, requireUser, audit, notify, spend, ledgerFor, requireReauth, hasPerm, forbidden, inScope } = adminApi;
+  const { requirePerm, requireUser, audit, notify, wallet, spend, ledgerFor, requireReauth, hasPerm, forbidden, inScope } = adminApi;
   store.partners = store.partners && typeof store.partners === 'object' ? store.partners : {};
 
   const cfg = () => store.appConfig || {};
@@ -240,6 +240,12 @@ function registerPartnerRoutes(app, deps) {
   const partnerTypes = (activeOnly) =>
     Object.fromEntries(control.options('partner.types').filter((t) => t.active || !activeOnly).map((t) => [t.id, { label: t.label, docs: docsOf(t.id) }]));
 
+  function refundUpgrade(p, reason) {
+    const paid = wallet.lastSpend(p.userId, p.userId, 'partners');
+    if (paid && paid.coins === p.feePaid) wallet.refund(paid, reason);
+    else wallet.add({ type: 'REFUND', source: 'partner', userId: p.userId, coins: p.feePaid, reason, section: 'partners' });
+  }
+
   // ── التسجيل ──
   app.get('/api/partner/types', requireAppKey, (req, res) => {
     res.json({ ok: true, types: partnerTypes(true) });
@@ -289,10 +295,11 @@ function registerPartnerRoutes(app, deps) {
     }
     // رسوم الترقية بالقطع الذهبية تُدفع مرة لكل طلب، وتُسترد إذا رُفض الطلب.
     const fee = Number(cfg().partnerUpgradeCostCoins) || 0;
-    const alreadyPaid = cur && cur.status === 'pending' && cur.type === type && cur.feePaid > 0;
+    // تغيير النوع قبل المراجعة لا يُدفع مرتين: الرسوم نفسها تنتقل إلى الطلب الجديد.
+    const alreadyPaid = cur && cur.status === 'pending' && cur.feePaid > 0;
     let feePaid = alreadyPaid ? cur.feePaid : 0;
     if (fee > 0 && !alreadyPaid) {
-      if (!spend(req.user.userId, fee, `ترقية الحساب: ${types[type].label}`, req.user.userId)) {
+      if (!spend(req.user.userId, fee, `ترقية الحساب: ${types[type].label}`, req.user.userId, 'partners')) {
         return res.status(402).json({
           error: 'Not enough coins.',
           code: 'INSUFFICIENT_COINS',
@@ -550,7 +557,7 @@ function registerPartnerRoutes(app, deps) {
       return res.status(402).json({ error: 'Settle the app dues first.', code: 'DUES_LIMIT', dues: duesOf(store, p.userId) });
     }
     const fee = Number(cfg().driverAcceptFeeCoins) || 0;
-    if (!spend(p.userId, fee, `عمولة قبول طلب شحن ${r.id}`, r.id)) {
+    if (!spend(p.userId, fee, `عمولة قبول طلب شحن ${r.id}`, r.id, 'rides')) {
       return res.status(402).json({ error: 'Top up your wallet to accept jobs.', code: 'INSUFFICIENT_COINS', needed: fee, balance: ledgerFor(p.userId).balance });
     }
     r.pendingOffer = null;
@@ -783,7 +790,7 @@ function registerPartnerRoutes(app, deps) {
     const p = offer && partnerOf(offer.driverId);
     if (!offer || !isDriver(p)) return res.status(404).json({ error: 'Offer not available.', code: 'NOT_FOUND' });
     const fee = Number(cfg().driverAcceptFeeCoins) || 0;
-    if (!spend(p.userId, fee, `عمولة قبول طلب شحن ${r.id}`, r.id)) {
+    if (!spend(p.userId, fee, `عمولة قبول طلب شحن ${r.id}`, r.id, 'rides')) {
       return res.status(409).json({ error: 'Driver cannot take the job right now.', code: 'DRIVER_UNAVAILABLE' });
     }
     r.pendingOffer = null;
@@ -959,15 +966,7 @@ function registerPartnerRoutes(app, deps) {
     }
     if (status === 'rejected' && p.feePaid > 0) {
       // استرداد رسوم الترقية عند الرفض.
-      store.grants.push({
-        id: 'g' + require('crypto').randomBytes(8).toString('hex'),
-        type: 'REFUND',
-        source: 'partner',
-        userId: p.userId,
-        coins: p.feePaid,
-        reason: 'استرداد رسوم ترقية الحساب',
-        recordedAt: new Date().toISOString(),
-      });
+      refundUpgrade(p, 'استرداد رسوم ترقية الحساب');
       p.feePaid = 0;
     }
     p.status = status;

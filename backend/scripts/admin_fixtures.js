@@ -99,6 +99,7 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
     '/api/admin/devices', '/api/public/admin-app', '/api/admin/admin-release',
     '/api/admin/monitor/security', '/api/admin/monitor/abuse', '/api/admin/monitor/performance', '/api/admin/monitor/errors',
+    '/api/admin/database', '/api/admin/database/mirror', '/api/admin/database/tables/users',
   ];
   const fixtures = {};
   for (const p of paths) {
@@ -115,6 +116,10 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
   if (uid) {
     const r = await call('GET', `/api/admin/users/${uid}/profile`, undefined, owner);
     if (r.status === 200) fixtures['/api/admin/users/:id/profile'] = r.data;
+    const w = await call('GET', `/api/admin/wallets/${uid}`, undefined, owner);
+    if (w.status === 200) fixtures['/api/admin/wallets/:id'] = w.data;
+    const rec = await call('GET', `/api/admin/database/tables/users/rows/${uid}`, undefined, owner);
+    if (rec.status === 200) fixtures['/api/admin/database/tables/users/rows/:id'] = rec.data;
   }
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(fixtures, null, 1));

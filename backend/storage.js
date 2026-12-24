@@ -38,6 +38,8 @@ async function init({ databaseUrl, dataFilePath }) {
   if (!databaseUrl) return null;
   const { Pool } = require('pg');
   pool = new Pool({ connectionString: databaseUrl, ssl: connectionSsl(databaseUrl), max: 4 });
+  // انقطاع اتصال خامل يعالجه المخزن باتصال جديد، ولا يوقف الخادم.
+  pool.on('error', (e) => console.warn('database connection dropped:', e.message));
   await pool.query(`CREATE TABLE IF NOT EXISTS app_store (
       id INT PRIMARY KEY,
       data JSONB NOT NULL,
@@ -73,15 +75,58 @@ async function health() {
   return { ok: true, kind: 'postgres', ms, bytes: r ? Number(r.rows[0].bytes) : 0 };
 }
 
+// الجداول المترابطة تُكتب في العملية نفسها مع البيانات، فلا يصل أحدهما القاعدة دون الآخر.
+let companion = null;
+function setCompanion(c) {
+  companion = c;
+}
+const SAVE_SQL = `INSERT INTO app_store (id, data, updated_at) VALUES (1, $1, now())
+     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
+
 async function writeNow(data) {
   const at = Date.now();
   const json = JSON.stringify(data);
-  await pool.query(
-    `INSERT INTO app_store (id, data, updated_at) VALUES (1, $1, now())
-     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
-    [json],
-  );
+  const follow = companion ? companion.begin() : null;
+  if (!follow) await pool.query(SAVE_SQL, [json]);
+  else {
+    await transaction(async (db) => {
+      await db.query(SAVE_SQL, [json]);
+      await db.query('SAVEPOINT tables');
+      try {
+        await follow.run(db);
+      } catch (e) {
+        // خلل في الجداول لا يمنع حفظ بيانات التطبيق، ويظهر في صفحة قاعدة البيانات.
+        await db.query('ROLLBACK TO SAVEPOINT tables');
+        follow.failed(e);
+      }
+    });
+    follow.done();
+  }
   noteSave({ ms: Date.now() - at, bytes: Buffer.byteLength(json) });
+  if (companion) companion.saved();
+}
+
+async function transaction(fn, from = pool) {
+  const db = await from.connect();
+  let broken;
+  try {
+    await db.query('BEGIN');
+    const out = await fn(db);
+    await db.query('COMMIT');
+    return out;
+  } catch (e) {
+    await db.query('ROLLBACK').catch((x) => { broken = x; });
+    throw e;
+  } finally {
+    db.release(broken);
+  }
+}
+
+/** عمل على القاعدة ينتظر دوره بعد الحفظ الجاري، فلا يتداخل معه. */
+function exclusive(fn) {
+  const run = flushing.then(fn);
+  flushing = run.catch(() => {});
+  return run;
 }
 
 /** حفظ مجمّع: يكتب آخر نسخة بعد 300ms لتقليل الكتابات. */
@@ -94,13 +139,15 @@ function scheduleSave(data) {
     pendingData = null;
     flushing = flushing
       .then(() => writeNow(snapshot))
-      .catch((err) => {
-        saveState.failed += 1;
-        saveState.error = 'تعذر آخر حفظ، ويُعاد تلقائياً';
-        console.error('Database save failed, retrying soon:', err.message);
-        if (!pendingData) scheduleSave(snapshot);
-      });
+      .catch((err) => failedSave(err, snapshot));
   }, 300);
+}
+
+function failedSave(err, snapshot) {
+  saveState.failed += 1;
+  saveState.error = 'تعذر آخر حفظ، ويُعاد تلقائياً';
+  console.error('Database save failed, retrying soon:', err.message);
+  if (pool && !pendingData) scheduleSave(snapshot);
 }
 
 async function flush() {
@@ -112,7 +159,7 @@ async function flush() {
   if (pendingData) {
     const snapshot = pendingData;
     pendingData = null;
-    flushing = flushing.then(() => writeNow(snapshot));
+    flushing = flushing.then(() => writeNow(snapshot)).catch((err) => failedSave(err, snapshot));
   }
   await flushing.catch(() => {});
 }
@@ -424,6 +471,11 @@ async function readLatestBackup() {
 }
 
 module.exports = {
+  setCompanion,
+  transaction,
+  exclusive,
+  connectionSsl,
+  pool: () => pool,
   noteSave,
   saveStats: () => ({ ...saveState }),
   health,

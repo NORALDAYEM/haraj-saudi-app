@@ -33,6 +33,7 @@ const GROUPS = [
   { id: 'security', title: 'الأمان والدخول', icon: 'lock' },
   { id: 'words', title: 'الكلمات المحظورة', icon: 'block' },
   { id: 'monitor', title: 'المراقبة والتنبيهات', icon: 'monitor_heart' },
+  { id: 'database', title: 'قاعدة البيانات', icon: 'storage' },
   { id: 'adminApp', title: 'أمان تطبيق الإدارة وهويته', icon: 'admin_panel_settings' },
 ];
 
@@ -360,6 +361,15 @@ add('adminApp', 'adminApp.updates', { sensitive: true }, [
   ['adminApp.updateMessage', 'text', 'نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.', 'رسالة التحديث', { max: 300 }],
 ]);
 const PLACE = (label, def) => ['enum', def, label, { options: [{ id: 'off', label: 'بلا فحص' }, { id: 'flag', label: 'تُرسل وتُسجّل للمراجعة' }, { id: 'mask', label: 'تُستبدل بنجوم وتُسجّل' }, { id: 'block', label: 'يُرفض النص ويُسجّل' }] }];
+add('pricing', 'pricing.edit', { sensitive: true }, [
+  ['wallet.refundAcceptFee', 'bool', true, 'إعادة عمولة القبول للسائق عند الإلغاء', { help: 'إذا أُلغي الطلب أو نُقل من السائق قبل التسليم تعود عملاته تلقائياً، مرة واحدة.' }],
+  ['wallet.duplicateSeconds', 'int', 15, 'منع الخصم المكرر خلال', r(0, 120, 'ثانية', 'الطلب نفسه من المستخدم نفسه خلال هذه المدة لا يُخصم مرتين. 0 = متوقف.')],
+]);
+add('database', 'database.tune', {}, [
+  ['database.syncSeconds', 'int', 30, 'مطابقة الجداول بعد كل تعديل خلال', r(5, 3600, 'ثانية', 'حركات العملات تُكتب فوراً، وهذه المدة لبقية الجداول.')],
+  ['database.keepDays', 'int', 0, 'حفظ سجل العمليات الدائم', r(0, 3650, 'يوم', '0 = دائماً.')],
+  ['database.mirrorHours', 'int', 0, 'النسخ التلقائي إلى القاعدة الثانية كل', r(0, 168, 'ساعة', '0 = يدوي فقط. يحتاج رابط القاعدة الثانية.')],
+]);
 add('words', 'words.manage', {}, [
   ['words.list', 'text', 'يا كلب، يا حمار، يا حيوان، يا حقير، يا وسخ، يا تافه، ابن الكلب، بنت الكلب، عديم الشرف، قليل الأدب، الله يلعنك، يلعن أبوك، يلعن أمك', 'الكلمات والعبارات', { max: 8000, multiline: true, check: listError, help: 'افصل بينها بفاصلة أو سطر. تُكتشف ولو كُتبت بتشكيل أو نقاط بين الحروف أو حرف مكرر.' }],
   ['words.chat', ...PLACE('رسائل المحادثات', 'flag')],

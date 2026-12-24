@@ -25,6 +25,7 @@ Object? _fixtureFor(String path) {
   if (p == '/api/admin/users/lookup') return _fx['/api/admin/users/lookup?q=055'];
   if (RegExp(r'^/api/admin/support/[^/]+$').hasMatch(p)) return _fx['/api/admin/support/:id'];
   if (RegExp(r'^/api/admin/users/[^/]+/profile$').hasMatch(p)) return _fx['/api/admin/users/:id/profile'];
+  if (p.startsWith('/api/admin/wallets/')) return _fx['/api/admin/wallets/:id'];
   if (p.startsWith('/api/admin/geo/')) return _fx['/api/admin/geo/SA'];
   return null;
 }

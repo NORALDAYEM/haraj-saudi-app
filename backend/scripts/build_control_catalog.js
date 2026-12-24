@@ -196,7 +196,7 @@ function scanTexts(src, { js = false, start = 0, stop = '' } = {}) {
 const dartStrings = (src) => scanTexts(src).filter((t) => !t.vars.length).map((t) => t.text);
 
 // ملفات الخادم التي يصل نصها للمستخدم. رسائل صفحات الإدارة نفسها خارجها.
-const SERVER_FILES = ['admin', 'badges', 'blocks', 'chat_threads', 'comments', 'country_rules', 'extras', 'handover', 'ids', 'jobs', 'maps', 'marketplace', 'monitor', 'ops', 'partners', 'privacy', 'push', 'ride_pricing', 'server', 'social', 'user_actions'];
+const SERVER_FILES = ['admin', 'badges', 'blocks', 'chat_threads', 'comments', 'country_rules', 'database', 'extras', 'handover', 'ids', 'jobs', 'maps', 'marketplace', 'monitor', 'ops', 'partners', 'privacy', 'push', 'ride_pricing', 'server', 'social', 'user_actions'];
 /** نصوص الإشعارات (عنوان ونص كل notify، وما بعد تعليق «نصوص إشعارات») ورسائل الخطأ في كود الخادم. */
 function serverTexts(src) {
   const notices = [];

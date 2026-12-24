@@ -468,11 +468,15 @@ class CoinGrantItem {
   final int amount;
   final String reason;
   final DateTime grantedAt;
+
+  /// الرصيد بعد الحركة كما حسبه الخادم.
+  final int? balanceAfter;
   const CoinGrantItem({
     required this.recipient,
     required this.amount,
     required this.reason,
     required this.grantedAt,
+    this.balanceAfter,
   });
 }
 
@@ -2219,6 +2223,7 @@ class HarajState extends ChangeNotifier {
                   'ADMIN_DEDUCT' => 'خصم من الإدارة',
                   _ => 'عملية',
                 },
+            balanceAfter: (t['balanceAfter'] as num?)?.toInt(),
             grantedAt: DateTime.tryParse(t['recordedAt']?.toString() ?? '')?.toLocal() ??
                 DateTime.now(),
           );

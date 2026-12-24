@@ -224,7 +224,7 @@ class ControlCatalog {
 /// الصلاحيات التي تفتح خياراً واحداً على الأقل في مركز التحكم (السيرفر يعيد المسموح فقط).
 const kControlPermissions = [
   'settings.edit', 'limits.manage', 'features.toggle', 'app.critical', 'pricing.edit', 'ridePricing.edit', 'maps.manage', 'versions.manage', 'security.tune', //
-  'updates.auto', 'privacy.tune', 'auctions.tune', 'adminApp.security', 'adminApp.identity', 'adminApp.updates', 'words.manage', 'monitor.tune', 'geo.edit', ...kActionPermissions, //
+  'updates.auto', 'privacy.tune', 'auctions.tune', 'adminApp.security', 'adminApp.identity', 'adminApp.updates', 'words.manage', 'monitor.tune', 'database.tune', 'geo.edit', ...kActionPermissions, //
 ];
 
 IconData controlIcon(String name) => switch (name) {
@@ -245,6 +245,7 @@ IconData controlIcon(String name) => switch (name) {
       'uploads' || 'upload' => Icons.upload_rounded,
       'messages' || 'campaign' => Icons.campaign_rounded,
       'limits' => Icons.straighten_rounded,
+      'storage' => Icons.storage_rounded,
       'users' || 'people' => Icons.people_alt_rounded,
       _ => Icons.tune_rounded,
     };

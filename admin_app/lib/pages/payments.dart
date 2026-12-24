@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'wallet_statement.dart';
 import 'users.dart' show confirmCoins, readNumber;
 
 class PaymentsPage extends StatelessWidget {
@@ -13,7 +14,8 @@ class PaymentsPage extends StatelessWidget {
     final canGrant = session.can('coins.grant') || session.can('coins.deduct');
     final canOrders = session.can('payments.view');
     final canLedger = canOrders || session.can('coins.grant');
-    final tabs = [canGrant, canOrders, canLedger].where((x) => x).length;
+    final canStatement = session.canAny(kWalletPermissions);
+    final tabs = [canGrant, canOrders, canLedger, canStatement].where((x) => x).length;
     if (tabs == 0) return const EmptyView('لا تملك صلاحية المدفوعات أو العملات', icon: Icons.lock_outline_rounded);
     return DefaultTabController(
       length: tabs,
@@ -23,6 +25,7 @@ class PaymentsPage extends StatelessWidget {
             if (canGrant) Tab(text: !session.can('coins.deduct') ? 'منح عملات' : !session.can('coins.grant') ? 'خصم عملات' : 'منح وخصم'),
             if (canOrders) const Tab(text: 'عمليات PayPal'),
             if (canLedger) const Tab(text: 'سجل العملات'),
+            if (canStatement) const Tab(text: 'كشف حساب'),
           ]),
           Expanded(
             child: TabBarView(
@@ -102,6 +105,7 @@ class PaymentsPage extends StatelessWidget {
                     );
                   },
                 ),
+                if (canStatement) WalletLookup(session: session),
               ],
             ),
           ),

@@ -159,6 +159,14 @@ const Map<String, String> kPermissionLabels = {
   'keys.view': 'المفاتيح والربط: عرض الحالة فقط (بدون القيم)',
   'keys.manage': 'المفاتيح والربط: إضافة وتعديل وحذف المفاتيح (حساس)',
   'audit.view': 'عرض سجل العمليات',
+  'coins.refund': 'إعادة عملات عملية خصم محددة إلى صاحبها (حساس)',
+  'database.view': 'قاعدة البيانات: بنية الجداول والروابط وحالة المطابقة',
+  'database.browse': 'قاعدة البيانات: تصفح السجلات، حسب صلاحية كل قسم (حساس)',
+  'database.check': 'قاعدة البيانات: فحص الترابط والأرصدة وإعادة المطابقة',
+  'database.design': 'قاعدة البيانات: إضافة الروابط والجداول الخاصة وخاناتها (حساس)',
+  'database.records': 'قاعدة البيانات: سجلات الجداول الخاصة',
+  'database.tune': 'قاعدة البيانات: مدد المطابقة والحفظ',
+  'database.mirror': 'قاعدة البيانات: النسخ إلى قاعدة ثانية (حساس)',
 };
 
 /// مجموعات الصلاحيات بنفس ترتيب أقسام الإدارة، وكل صلاحية في مجموعة واحدة.
@@ -168,12 +176,13 @@ const Map<String, List<String>> kPermissionGroups = {
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
+  'قاعدة البيانات': ['database.view', 'database.browse', 'database.check', 'database.design', 'database.records', 'database.tune', 'database.mirror'],
   'المراقبة': ['monitor.security', 'monitor.block', 'monitor.abuse', 'words.manage', 'monitor.performance', 'monitor.cache', 'monitor.errors', 'monitor.tune'],
   'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity', 'adminApp.updates'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
@@ -190,7 +199,7 @@ const List<String> kActionPermissions = ['actions.listings', 'actions.social', '
 const List<String> kCountryPermissions = ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'];
 
 const Set<String> kSensitivePermissions = {
-  'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
+  'coins.refund', 'database.browse', 'database.design', 'database.mirror', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
   'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage', 'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', //
 };
 

@@ -1,0 +1,138 @@
+'use strict';
+// الجداول على PostgreSQL حقيقي: المفاتيح الأجنبية، والمطابقة، والحفظ مع حركة العملات، والنسخ إلى قاعدة ثانية.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const root = '/usr/lib/postgresql';
+const bin = fs.existsSync(root) ? fs.readdirSync(root).sort((a, b) => b - a).map((v) => path.join(root, v, 'bin')).find((d) => fs.existsSync(path.join(d, 'initdb'))) : null;
+
+test('postgres: tables, foreign keys, atomic wallet writes, and the second database', { skip: bin ? false : 'PostgreSQL غير مثبت على هذا الجهاز' }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraj-pg-'));
+  const asRoot = process.getuid && process.getuid() === 0;
+  const pg = (cmd, ...args) => (asRoot ? execFileSync('runuser', ['-u', 'postgres', '--', path.join(bin, cmd), ...args], { stdio: 'pipe', cwd: dir }) : execFileSync(path.join(bin, cmd), args, { stdio: 'pipe', cwd: dir }));
+  if (asRoot) execFileSync('chown', ['postgres', dir]);
+  const data = path.join(dir, 'data');
+  const port = 40000 + (process.pid % 20000);
+  pg('initdb', '-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--no-sync');
+  pg('pg_ctl', '-D', data, '-w', '-l', path.join(dir, 'log'), '-o', `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off`, 'start');
+  const storage = require('../storage');
+  const { Pool } = require('pg');
+  const url = (db) => ['postgresql://', 'postgres:x', `@127.0.0.1:${port}/${db}`].join('');
+  const pools = [];
+  t.after(async () => {
+    storage.setCompanion(null);
+    await storage.close().catch(() => {});
+    for (const p of pools) await p.end().catch(() => {});
+    pg('pg_ctl', '-D', data, '-w', '-m', 'immediate', 'stop');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  pg('createdb', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', 'main');
+  pg('createdb', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', 'second');
+  await storage.init({ databaseUrl: url('main'), dataFilePath: path.join(dir, 'store.json') });
+
+  const { createWallet } = require('../wallet');
+  const { createDatabase } = require('../database');
+  const at = '2026-05-01T10:00:00.000Z';
+  const store = {
+    users: { 'u-1': { userId: 'u-1', name: "سعد 'التاجر'", phone: '+966500000001', createdAt: at }, 'u-2': { userId: 'u-2', name: 'منى', createdAt: at } },
+    grants: [], listings: { L1: { id: 'L1', userId: 'u-1', title: 'كنب', priceSar: 300, images: ['a', 'b'], status: 'active', createdAt: at } },
+    comments: { K2: { id: 'K2', listingId: 'L1', userId: 'u-2', parentId: 'K1', text: 'رد', createdAt: at }, K1: { id: 'K1', listingId: 'L1', userId: 'u-1', text: 'سؤال', createdAt: at } },
+    auditLog: [{ id: 'a1', at, action: 'x', by: 'boss', details: { userId: 'u-1', n: [1, 2] } }],
+  };
+  const wallet = createWallet({ store });
+  const settings = { 'database.syncSeconds': 3600, 'database.keepDays': 0, 'database.mirrorHours': 0 };
+  let mirrorUrl = url('second');
+  const database = createDatabase({
+    store, storage, wallet, events: { on() {} }, saveStore: (s) => storage.scheduleSave(s), control: { get: (k) => settings[k] },
+    access: { PERMISSIONS: { 'users.view': 'ع' }, PERMISSION_GROUPS: { ن: ['users.view'] }, SENSITIVE_PERMISSIONS: [], effectivePermissions: () => [] }, keys: { get: () => mirrorUrl },
+  });
+  const q = async (sql, args) => (await storage.pool().query(sql, args)).rows;
+  await database.start();
+  assert.equal(database.state.error, '');
+  assert.equal((await q('SELECT name FROM haraj.users WHERE id = $1', ['u-1']))[0].name, "سعد 'التاجر'");
+  assert.equal((await q("SELECT count(*)::int AS n FROM haraj.comments c JOIN haraj.comments p ON p.id = c.parent_id JOIN haraj.listings l ON l.id = c.listing_id"))[0].n, 1);
+  assert.deepEqual((await q('SELECT details FROM haraj.audit_log'))[0].details, { userId: 'u-1', n: [1, 2] });
+  const fks = (await q("SELECT count(*)::int AS n FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'haraj' AND contype = 'f'"))[0].n;
+  assert.equal(fks, database.relations(database.defs()).length);
+  await assert.rejects(q("INSERT INTO haraj.wallets (id, user_id) VALUES ('z', 'nobody')"), /foreign key/);
+
+  await t.test('حركة العملات تصل الجداول مع الحفظ نفسه', async () => {
+    wallet.add({ type: 'ADMIN_GRANT', userId: 'u-1', coins: 100, reason: 'هدية' });
+    const paid = wallet.spend('u-1', 30, 'نشر إعلان', 'L1', 'listings');
+    storage.scheduleSave(store);
+    await storage.flush();
+    const [e] = await q('SELECT * FROM haraj.wallet_entries WHERE id = $1', [paid.id]);
+    assert.equal(Number(e.change), -30);
+    assert.equal(Number(e.balance_after), 70);
+    assert.equal(e.listing_id, 'L1');
+    assert.equal(Number((await q("SELECT balance FROM haraj.wallets WHERE user_id = 'u-1'"))[0].balance), 70);
+    assert.equal(Number((await q('SELECT data FROM app_store'))[0].data.grants.length), 2);
+  });
+
+  await t.test('الحذف والتعديل والسجل الدائم', async () => {
+    delete store.listings.L1;
+    store.comments = {};
+    store.auditLog = [];
+    delete store.users['u-2'];
+    store.users['u-1'].name = 'سعد الجديد';
+    await database.syncNow();
+    assert.equal((await q('SELECT count(*)::int AS n FROM haraj.listings'))[0].n, 0);
+    assert.equal((await q('SELECT count(*)::int AS n FROM haraj.listing_images'))[0].n, 0);
+    assert.equal((await q('SELECT count(*)::int AS n FROM haraj.audit_log'))[0].n, 1);
+    assert.equal((await q("SELECT _removed FROM haraj.users WHERE id = 'u-2'"))[0]._removed, true);
+    assert.equal((await q("SELECT name FROM haraj.users WHERE id = 'u-1'"))[0].name, 'سعد الجديد');
+    await database.syncNow();
+    assert.equal(database.state.changed, 0);
+  });
+
+  await t.test('جدول خاص وخانة تضاف إليه بعد إنشائه', async () => {
+    store.database.tables.x_a = { id: 'x_a', label: 'عقود', columns: [{ id: 'c1', label: 'المورد', type: 'link', link: 'users' }] };
+    store.database.rows.x_a = { r1: { c1: 'u-1' } };
+    await database.syncNow();
+    store.database.tables.x_a.columns.push({ id: 'c2', label: 'القيمة', type: 'int' });
+    store.database.rows.x_a.r1.c2 = 5;
+    await database.syncNow();
+    const r = await (await database.reader()).list(database.defs().x_a, { where: [['c1', 'u-1']], text: '5', searchable: ['c2'] });
+    assert.deepEqual(r, { total: 1, rows: [{ id: 'r1', c1: 'u-1', c2: 5 }] });
+    assert.equal((await (await database.reader()).list(database.defs().users, { text: "%' OR 1=1 --", searchable: ['name'] })).total, 0);
+    const c = await database.check();
+    assert.equal(c.total, 0, JSON.stringify(c.issues));
+  });
+
+  await t.test('خلل في الجداول لا يمنع حفظ بيانات التطبيق، ويُصلح نفسه', async () => {
+    await q('DROP TABLE haraj.wallets CASCADE');
+    wallet.add({ type: 'ADMIN_GRANT', userId: 'u-1', coins: 5, reason: 'x' });
+    storage.scheduleSave(store);
+    await storage.flush();
+    assert.equal((await q('SELECT data FROM app_store'))[0].data.grants.length, 3);
+    assert.ok(database.state.error);
+    await database.syncNow();
+    assert.equal(database.state.error, '');
+    assert.equal(Number((await q('SELECT balance FROM haraj.wallets'))[0].balance), 75);
+  });
+
+  await t.test('القاعدة الثانية: نسخ ومطابقة، ولا يُكتب فوق بيانات أخرى', async () => {
+    await assert.rejects(database.testMirror(), (e) => /الخارجي/.test(database.sayOf(e)));
+    process.env.DB_MIRROR_PRIVATE = 'true';
+    t.after(() => { delete process.env.DB_MIRROR_PRIVATE; delete process.env.DATABASE_URL; });
+    await storage.pool().query("INSERT INTO app_images (id, owner, mime, data) VALUES ('i1', 'u-1', 'image/png', '\\x0102')");
+    assert.equal((await database.testMirror()).content, 'empty');
+    await database.copyMirror();
+    const p2 = new Pool({ connectionString: url('second') });
+    pools.push(p2);
+    assert.equal((await p2.query('SELECT count(*)::int AS n FROM app_images')).rows[0].n, 1);
+    assert.equal(Number((await p2.query('SELECT balance FROM haraj.wallets')).rows[0].balance), 75);
+    assert.equal((await p2.query('SELECT data FROM app_store')).rows[0].data.grants.length, 3);
+    assert.equal((await database.testMirror()).content, 'copy');
+    await database.copyMirror();
+    await p2.query("UPDATE app_store SET data = jsonb_set(data, '{database,id}', '\"other\"')");
+    await assert.rejects(database.copyMirror(), (e) => /تطبيق آخر/.test(database.sayOf(e)));
+    process.env.DATABASE_URL = url('main');
+    mirrorUrl = url('main');
+    await assert.rejects(database.testMirror(), (e) => /نفسها/.test(database.sayOf(e)));
+  });
+});

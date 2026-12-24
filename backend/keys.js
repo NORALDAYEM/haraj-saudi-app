@@ -45,6 +45,7 @@ const KEY_DEFS = [
   { id: 'server.publicBaseUrl', group: 'server', env: 'PUBLIC_BASE_URL', label: 'رابط السيرفر العام', help: 'رابط السيرفر على Render مثل https://haraj-saudi-backend.onrender.com. يُستخدم في روابط الدفع والصور.', pattern: /^https:\/\/[a-z0-9.-]+(:\d+)?$/i },
   { id: 'server.sessionSecret', group: 'server', env: 'SESSION_SECRET', label: 'مفتاح تشفير الجلسات', secret: true, readOnly: true, help: 'يولده Render تلقائياً ويشفر كل الجلسات والمفاتيح. لا يُعدّل من هنا حتى لا تنقطع كل الحسابات.' },
   { id: 'server.appApiKey', group: 'server', env: 'APP_API_KEY', label: 'مفتاح التطبيق', secret: true, readOnly: true, help: 'مفتاح اختياري مدمج في نسخة التطبيق. تغييره يتطلب إصدار تطبيق جديد، لذلك يُضبط من Render فقط.' },
+  { id: 'server.mirrorUrl', group: 'server', env: 'MIRROR_DATABASE_URL', label: 'قاعدة بيانات ثانية (PostgreSQL)', secret: true, check: (v) => require('./database').checkUrl(v), help: 'الرابط الخارجي لقاعدة فارغة في Neon أو Supabase أو غيرهما، ويبدأ بـ postgresql://. تُنسخ إليها بيانات التطبيق من صفحة قاعدة البيانات.' },
   { id: 'server.databaseUrl', group: 'server', env: 'DATABASE_URL', label: 'قاعدة البيانات PostgreSQL', secret: true, readOnly: true, help: 'مربوطة تلقائياً من Render. القاعدة المجانية تنتهي بعد 30 يوماً من إنشائها؛ رقّها أو انقلها قبل ذلك.' },
 ];
 const DEF_BY_ID = Object.fromEntries(KEY_DEFS.map((d) => [d.id, d]));

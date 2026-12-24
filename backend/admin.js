@@ -171,6 +171,14 @@ const PERMISSIONS = {
   'monitor.cache': 'المراقبة: تحديث النسخ المخزنة مؤقتاً',
   'monitor.errors': 'المراقبة: أخطاء الخادم والتطبيق ومسحها',
   'monitor.tune': 'المراقبة: الحدود والتنبيهات والحظر التلقائي (حساس)',
+  'coins.refund': 'إعادة عملات عملية خصم محددة إلى صاحبها (حساس)',
+  'database.view': 'قاعدة البيانات: بنية الجداول والروابط وحالة المطابقة',
+  'database.browse': 'قاعدة البيانات: تصفح السجلات، حسب صلاحية كل قسم (حساس)',
+  'database.check': 'قاعدة البيانات: فحص الترابط والأرصدة وإعادة المطابقة',
+  'database.design': 'قاعدة البيانات: إضافة الروابط والجداول الخاصة وخاناتها (حساس)',
+  'database.records': 'قاعدة البيانات: سجلات الجداول الخاصة',
+  'database.tune': 'قاعدة البيانات: مدد المطابقة والحفظ',
+  'database.mirror': 'قاعدة البيانات: النسخ إلى قاعدة ثانية (حساس)',
 };
 
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
@@ -180,12 +188,13 @@ const PERMISSION_GROUPS = {
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
+  'قاعدة البيانات': ['database.view', 'database.browse', 'database.check', 'database.design', 'database.records', 'database.tune', 'database.mirror'],
   'المراقبة': ['monitor.security', 'monitor.block', 'monitor.abuse', 'words.manage', 'monitor.performance', 'monitor.cache', 'monitor.errors', 'monitor.tune'],
   'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity', 'adminApp.updates'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
@@ -194,9 +203,10 @@ const PERMISSION_GROUPS = {
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
   'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
-  'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune'];
+  'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
+  'coins.refund', 'database.browse', 'database.design', 'database.mirror'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
-const PERMS_VERSION = 7;
+const PERMS_VERSION = 8;
 
 // صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
 // (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
@@ -285,6 +295,8 @@ const SPLIT_V6 = {
 const SPLIT_V7 = {
   'appearance.edit': ['appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login'],
 };
+// الإصدار 8: من كان يمنح العملات يستطيع إعادة عملية بعينها.
+const SPLIT_V8 = { 'coins.grant': ['coins.refund'] };
 function withLegacy(perms, version) {
   const list = Array.isArray(perms) ? perms : [];
   const v = Number(version) || 0;
@@ -295,6 +307,7 @@ function withLegacy(perms, version) {
   if (v < 5) for (const p of [...out]) for (const extra of SPLIT_V5[p] || []) out.add(extra);
   if (v < 6) for (const p of [...out]) for (const extra of SPLIT_V6[p] || []) out.add(extra);
   if (v < 7) for (const p of [...out]) for (const extra of SPLIT_V7[p] || []) out.add(extra);
+  if (v < 8) for (const p of [...out]) for (const extra of SPLIT_V8[p] || []) out.add(extra);
   return [...out].filter((p) => PERMISSIONS[p]);
 }
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
@@ -324,7 +337,7 @@ const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_POR
 
 const ROLE_TEMPLATES = {
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
-  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune', 'adminApp.security', 'adminApp.devices', 'adminApp.updates', 'monitor.tune'].includes(p)) },
+  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune', 'adminApp.security', 'adminApp.devices', 'adminApp.updates', 'monitor.tune', 'database.mirror'].includes(p)) },
   support: {
     label: 'دعم فني',
     permissions: [
@@ -393,6 +406,7 @@ const { routePath } = userActions;
 const { createPush } = require('./push');
 const { createSounds } = require('./sounds');
 const { readExtras, EFFECT_LABELS } = require('./notice_extras');
+const { createWallet } = require('./wallet');
 const { TILE_SCREENS } = require('./control_content');
 const { DEFS, validate } = require('./control_schema');
 const VEHICLES = RIDE_VEHICLES;
@@ -843,6 +857,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   }
   bootstrapOwner();
 
+  const wallet = createWallet({ store });
   const startedAt = Date.now();
   const loginFailures = new Map();
   const guard = createAdminGuard({ store, control });
@@ -871,6 +886,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   function audit(req, action, details) {
     store.auditLog.push({
+      id: 'a' + crypto.randomBytes(8).toString('hex'),
       at: new Date().toISOString(),
       action,
       by: (req.admin && req.admin.username) || 'system',
@@ -1798,20 +1814,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ─────────────────────────── نظرة عامة ───────────────────────────
 
-  function ledgerFor(userId) {
-    let balance = 0;
-    let credited = 0;
-    for (const g of store.grants) {
-      if (g.userId !== userId) continue;
-      const coins = Number(g.coins) || 0;
-      if (g.type === 'REVOKE' || g.type === 'ADMIN_DEDUCT' || g.type === 'SPEND') balance -= Math.abs(coins);
-      else {
-        balance += coins;
-        credited += coins;
-      }
-    }
-    return { balance, credited };
-  }
+  const { ledgerFor, spend } = wallet;
 
   // أجزاء الإعدادات لمن يملك صلاحية تعديلها، والإحصاءات لمن يملك «لوحة الإحصائيات» فقط.
   const CONFIG_READERS = {
@@ -1972,7 +1975,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     'users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password',
     'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.dossier', 'moderators.manage',
   ];
-  const LOOKUP_PERMS = ['users.view', 'notifications.send', 'coins.grant', 'coins.deduct', 'ids.grant', 'badges.grant', 'popups.manage', 'requests.manage', 'push.test'];
+  const LOOKUP_PERMS = ['users.view', 'notifications.send', 'payments.view', 'coins.grant', 'coins.deduct', 'coins.refund', 'ids.grant', 'badges.grant', 'popups.manage', 'requests.manage', 'push.test'];
   app.get('/api/admin/users/lookup', requirePerm(...LOOKUP_PERMS), (req, res) => {
     const q = str(req.query.q, 64).toLowerCase();
     if (!q) return res.json({ ok: true, users: [] });
@@ -2244,17 +2247,14 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
       }
     }
-    const entry = {
-      id: 'g' + crypto.randomBytes(8).toString('hex'),
+    const entry = wallet.add({
       type: coins > 0 ? 'ADMIN_GRANT' : 'ADMIN_DEDUCT',
       source: 'admin',
       userId,
       coins: Math.abs(coins),
       reason: reason || (coins > 0 ? 'منحة من الإدارة' : 'خصم من الإدارة'),
       by: req.admin.username,
-      recordedAt: new Date().toISOString(),
-    };
-    store.grants.push(entry);
+    });
     notify({
       title: coins > 0 ? `أُضيفت ${entry.coins} عملة إلى رصيدك` : `خُصمت ${entry.coins} عملة من رصيدك`,
       body: entry.reason,
@@ -2695,6 +2695,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     item.cancelledBy = 'customer';
     item.updatedAt = new Date().toISOString();
     if (hadDriver) {
+      returnAcceptFee(item, item.driverId, 'إعادة عمولة القبول بعد إلغاء العميل');
       notify({
         title: 'أُلغي المشوار ❌',
         body: `ألغى العميل ${item.itemTitle || 'الطلب'}${item.cancelReason ? ` — ${item.cancelReason}` : ''}`,
@@ -2707,14 +2708,22 @@ function registerAdminAndRequestRoutes(app, deps) {
     return res.json({ ok: true, request: req.params.kind === 'shipping' ? handover.ownerView(item) : item });
   });
 
+  /** طلب أُلغي أو نُقل قبل تنفيذه: تعود عمولة القبول لمحفظة السائق مرة واحدة. */
+  function returnAcceptFee(item, driverId, reason) {
+    if (!control.get('wallet.refundAcceptFee')) return;
+    const back = wallet.refund(wallet.lastSpend(driverId, item.id, 'rides'), reason);
+    if (back) notify({ title: `عادت ${back.coins} عملة إلى رصيدك`, body: reason, audience: driverId, kind: 'wallet', ref: back.id });
+  }
+
   app.get('/api/requests/mine', requireAppKey, requireUser, (req, res) => {
     const mine = (coll) => Object.values(coll).filter((r) => r.userId === req.user.userId);
     res.json({ ok: true, purchase: mine(store.purchaseRequests), shipping: mine(store.shippingRequests).map(handover.ownerView) });
   });
 
   app.get('/api/wallet', requireAppKey, requireUser, (req, res) => {
-    const txs = store.grants.filter((g) => g.userId === req.user.userId).slice(-200);
-    res.json({ ok: true, balance: ledgerFor(req.user.userId).balance, transactions: txs });
+    const s = wallet.statement(req.user.userId, { limit: 200 });
+    // النسخ المثبتة تقرأ الحركات من الأقدم، وبالحقلين recordedAt وcoins.
+    res.json({ ok: true, balance: s.balance, transactions: s.items.reverse().map(({ by, refundable, ...e }) => ({ ...e, recordedAt: e.at })) });
   });
 
   /** الطلب كما يراه مسؤول: بلا أكواد الاستلام والتسليم، والأرقام والمسار الحي حسب صلاحياته. */
@@ -2795,7 +2804,12 @@ function registerAdminAndRequestRoutes(app, deps) {
         if (driver.userId === item.userId) return res.status(400).json({ error: 'صاحب الطلب لا يكون سائقه.', code: 'INVALID_DRIVER' });
       }
     }
+    const oldDriver = item.driverId;
     if (body.status !== undefined) item.status = body.status;
+    if (kind === 'shipping' && oldDriver && ['assigned', 'onTheWay'].includes(before)) {
+      if (item.status === 'cancelled') returnAcceptFee(item, oldDriver, 'إعادة عمولة القبول بعد إلغاء الطلب');
+      else if (driver !== undefined && item.status !== 'delivered') returnAcceptFee(item, oldDriver, 'إعادة عمولة القبول بعد نقل الطلب');
+    }
     if (driver !== undefined) {
       const u = driver ? store.users[driver.userId] : {};
       item.driverId = driver ? driver.userId : null;
@@ -2900,34 +2914,14 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (r.welcomeTitle) notify({ title: r.welcomeTitle, body: r.welcomeBody || '', audience: userId, kind: 'admin', raw: 'all' });
     const coins = Number(store.appConfig.welcomeBonusCoins) || 0;
     if (coins <= 0 || store.grants.some((g) => g.userId === userId && g.type === 'WELCOME')) return;
-    store.grants.push({
-      id: 'g' + crypto.randomBytes(8).toString('hex'),
+    wallet.add({
+      key: `welcome:${userId}`,
       type: 'WELCOME',
       source: 'system',
       userId,
       coins,
       reason: 'هدية الترحيب',
-      recordedAt: new Date().toISOString(),
     });
-  }
-
-  /// يخصم عملات من محفظة المستخدم على السيرفر. يعيد null عند نقص الرصيد.
-  function spend(userId, coins, reason, ref = null) {
-    const amount = Math.max(0, Math.round(Number(coins) || 0));
-    if (amount === 0) return { id: null, coins: 0 };
-    if (ledgerFor(userId).balance < amount) return null;
-    const entry = {
-      id: 'g' + crypto.randomBytes(8).toString('hex'),
-      type: 'SPEND',
-      source: 'app',
-      userId,
-      coins: amount,
-      reason: str(reason, 200),
-      ref,
-      recordedAt: new Date().toISOString(),
-    };
-    store.grants.push(entry);
-    return entry;
   }
 
   /// مسؤول صالح يملك صلاحية معينة (لعرض مرفقات التوثيق الخاصة).
@@ -2942,7 +2936,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds };
+  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds };
 }
 
 module.exports = {
@@ -2951,6 +2945,8 @@ module.exports = {
   phoneFor,
   liveSection,
   PERMISSION_GROUPS,
+  SENSITIVE_PERMISSIONS,
+  effectivePermissions,
   STAFF_PORTAL_BLOCKED,
   registerAdminAndRequestRoutes,
   publicUserRecord,
