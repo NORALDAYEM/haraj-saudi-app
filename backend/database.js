@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const net = require('net');
 const { GROUPS, TYPE_LABELS, cast } = require('./db_schema');
 const { SCHEMA, allTables, snapshot, createEngine, tab, q } = require('./db_engine');
+const { DEFS, DEF_BY_KEY, GROUPS: SETTING_GROUPS } = require('./control_schema');
 const { own } = require('./safe');
 
 const MAX = { tables: 30, columns: 30, rows: 5000, links: 60 };
@@ -43,6 +44,11 @@ function checkUrl(v) {
   return null;
 }
 
+const BY_PATH = new Map(DEFS.filter((d) => d.path).map((d) => [d.path, d]));
+const GROUP_TITLES = new Map(SETTING_GROUPS.map((g) => [g.id, g.title]));
+/** إعدادات مركز التحكم بأسمائها وقيمها الحالية. */
+const settingRows = (control) => DEFS.map((d) => ({ id: d.path || d.key, label: d.label, section: GROUP_TITLES.get(d.group) || d.group, value: control.get(d.key) }));
+
 function createDatabase({ store, saveStore, storage, control, wallet, access, keys, events }) {
   const main = createEngine();
   const state = { ready: false, dirty: true, at: null, ms: 0, changed: 0, error: '', moneyMs: 0, moneySeq: -1 };
@@ -58,7 +64,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
   init();
   events.on('store.loaded', init);
 
-  const ctx = { wallet, permissions: access.PERMISSIONS, sensitive: access.SENSITIVE_PERMISSIONS, permissionsOf: access.effectivePermissions, permissionGroup: (p) => Object.keys(access.PERMISSION_GROUPS).find((g) => access.PERMISSION_GROUPS[g].includes(p)) || '' };
+  const ctx = { settings: () => settingRows(control), settingId: (key) => ((DEF_BY_KEY.get(key) || {}).path || key), wallet, permissions: access.PERMISSIONS, sensitive: access.SENSITIVE_PERMISSIONS, permissionsOf: access.effectivePermissions, permissionGroup: (p) => Object.keys(access.PERMISSION_GROUPS).find((g) => access.PERMISSION_GROUPS[g].includes(p)) || '' };
   const snap = (roots) => snapshot(store, ctx, roots);
   // ما تكتبه حركة العملات مع الحفظ نفسه. بقية الجداول تنتظر المطابقة المجمّعة.
   const MONEY = ['wallets', 'wallet_entries', 'payments', 'payment_reviews'];
@@ -321,7 +327,7 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
   const db = () => store.database;
   const text = (v, max) => String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
   const bad = (res, error, code = 'INVALID_INPUT', status = 400) => res.status(status).json({ error, code });
-  const canRead = (admin, t) => hasPerm(admin, t.perm) || (t.custom && hasPerm(admin, 'database.browse'));
+  const canRead = (admin, t) => (!t.perm && !t.custom && hasPerm(admin, 'database.browse')) || hasPerm(admin, t.perm) || (t.custom && hasPerm(admin, 'database.browse'));
   const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
     console.error('database page failed:', e && e.message);
     if (!res.headersSent) bad(res, database.sayOf(e), 'DATABASE_ERROR', 502);
@@ -344,9 +350,20 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
 
   // ───── التصفح ─────
   const phoneOk = (admin) => hasPerm(admin, 'users.phone');
+  /** قيمة إعداد: لمن يملك صلاحية ذلك الإعداد في مركز التحكم. وما ليس له تعريف هناك لمن ينقل الإعدادات. */
+  function seesSetting(admin, key) {
+    const def = DEF_BY_KEY.get(key) || BY_PATH.get(key);
+    return admin.role === 'owner' || (def ? def.perms.some((p) => hasPerm(admin, p)) : hasPerm(admin, 'control.transfer'));
+  }
   function clean(admin, t, rows) {
     const masked = phoneOk(admin) ? [] : t.cols.filter((c) => c.mask).map((c) => c.name);
-    return masked.length ? rows.map((r) => ({ ...r, ...Object.fromEntries(masked.map((c) => [c, r[c] ? maskPhone(r[c]) : null])) })) : rows;
+    const secret = t.cols.filter((c) => c.secretOf);
+    if (!masked.length && !secret.length) return rows;
+    return rows.map((r) => ({
+      ...r,
+      ...Object.fromEntries(masked.map((c) => [c, r[c] ? maskPhone(r[c]) : null])),
+      ...Object.fromEntries(secret.filter((c) => !seesSetting(admin, String(r[c.secretOf]))).map((c) => [c.name, null])),
+    }));
   }
   /** أسماء السجلات المربوطة بدل معرّفاتها، لمن يملك صلاحية جدولها. */
   async function names(r, admin, defs, t, rows) {

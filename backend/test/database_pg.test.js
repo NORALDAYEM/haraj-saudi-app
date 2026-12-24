@@ -89,6 +89,17 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     assert.equal(database.state.changed, 0);
   });
 
+  await t.test('ربط جديد على جدول فيه بيانات قديمة لا يفشل، ويُعتمد بعد تنظيفها', async () => {
+    await q('ALTER TABLE haraj.users DROP CONSTRAINT fk_users_country');
+    await q("UPDATE haraj.users SET country = 'ZZ' WHERE id = 'u-2'");
+    await database.resync();
+    assert.equal(database.state.error, '');
+    assert.equal((await q("SELECT country FROM haraj.users WHERE id = 'u-2'"))[0].country, null);
+    assert.equal((await q("SELECT country FROM haraj.users WHERE id = 'u-1'"))[0].country, 'SA');
+    assert.equal((await q("SELECT count(*)::int AS n FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'haraj' AND contype = 'f' AND NOT convalidated"))[0].n, 0);
+    await assert.rejects(q("UPDATE haraj.users SET country = 'ZZ' WHERE id = 'u-1'"), /foreign key/);
+  });
+
   await t.test('جدول خاص وخانة تضاف إليه بعد إنشائه', async () => {
     store.database.tables.x_a = { id: 'x_a', label: 'عقود', columns: [{ id: 'c1', label: 'المورد', type: 'link', link: 'users' }] };
     store.database.rows.x_a = { r1: { c1: 'u-1' } };

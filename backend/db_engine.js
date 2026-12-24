@@ -70,7 +70,7 @@ function snapshot(store, ctx, roots = null) {
     }
   }
   for (const id of ghosts) users.set(id, { ...Object.fromEntries(defs.users.cols.map((c) => [c.name, null])), id, _ghost: true });
-  return { defs, tables, ghosts, issues, all };
+  return { defs, tables, ghosts, issues, all, full: !roots };
 }
 
 const hashOf = (cols, row) => crypto.createHash('md5').update(JSON.stringify(cols.map((c) => row[c.name]))).digest('base64').slice(0, 16);
@@ -81,7 +81,10 @@ function createEngine() {
   let built = '';
   const shape = (defs) => JSON.stringify(Object.values(defs).map((t) => [t.name, t.cols.map((c) => [c.name, c.type, c.fk])]));
 
+  /** روابط أُضيفت الآن إلى جداول فيها بيانات، تُفحص بعد كتابة الصفوف لا قبلها. */
+  let fresh = [];
   async function ensure(db, defs) {
+    fresh = [];
     const want = shape(defs);
     if (built === want) return;
     // قفل يمنع نسختين من الخادم من بناء الجداول معاً أثناء النشر.
@@ -103,7 +106,8 @@ function createEngine() {
         if (!c.fk || !defs[c.fk]) continue;
         const name = `fk_${t.name}_${c.name}`;
         if (cons.has(name)) continue;
-        await db.query(`ALTER TABLE ${tab(t.name)} ADD CONSTRAINT ${q(name)} FOREIGN KEY (${q(c.name)}) REFERENCES ${tab(c.fk)} (id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED`);
+        await db.query(`ALTER TABLE ${tab(t.name)} ADD CONSTRAINT ${q(name)} FOREIGN KEY (${q(c.name)}) REFERENCES ${tab(c.fk)} (id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED NOT VALID`);
+        fresh.push([t.name, c, name]);
         await db.query(`CREATE INDEX IF NOT EXISTS ${q(`ix_${t.name}_${c.name}`)} ON ${tab(t.name)} (${q(c.name)})`);
       }
     }
@@ -163,6 +167,13 @@ function createEngine() {
     }
     // تُفحص الروابط هنا لا عند التثبيت، فلا يُسقط خلل فيها حفظ بيانات التطبيق نفسها.
     await db.query('SET CONSTRAINTS ALL IMMEDIATE');
+    // صف قديم محفوظ (كمستخدم محذوف) قد يحمل قيمة بلا سجل مقابل، فتُفرَّغ قبل اعتماد الرابط.
+    if (snap.full) {
+      for (const [name, c, key] of fresh) {
+        await db.query(`UPDATE ${tab(name)} t SET ${q(c.name)} = NULL WHERE ${q(c.name)} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${tab(c.fk)} p WHERE p.id = t.${q(c.name)})`);
+        await db.query(`ALTER TABLE ${tab(name)} VALIDATE CONSTRAINT ${q(key)}`);
+      }
+    }
     return () => {
       if (want) built = want;
       cache = seen;

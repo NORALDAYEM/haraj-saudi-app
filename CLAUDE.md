@@ -77,7 +77,7 @@
 - `marketplace.js`: الإعلانات والمزادات والمحادثات وتوثيق الهوية. `partners.js` و`ride_pricing.js`: السائقون والمشاوير والأسعار.
 - `social.js`: الملفات الشخصية والمتابعة ورفع الملفات وعرضها. ثم `comments.js` و`jobs.js` و`badges.js` و`extras.js` و`ids.js` و`blocks.js` و`maps.js` و`share_pages.js`.
 - `wallet.js`: دفتر العملات. كل خصم `spend(uid, coins, reason, ref, section)` بقسمه ومعرّف عنصره، وكل إعادة `wallet.refund(entry)` مرة واحدة. لا تكتب في `store.grants` مباشرة. وفيه `moneyGate`: يؤخر الرد حتى تُحفظ الحركة، ويعيد الرد الأول للطلب المكرر.
-- `db_schema.js` و`db_engine.js` و`database.js`: الجداول المترابطة في مخطط `haraj` داخل PostgreSQL، تُطابَق من `store` ولا تُقرأ لتشغيل التطبيق. قسم جديد في `store` = `table(...)` في `db_schema.js` بصلاحية قسمه وروابطه، بلا أسرار أو رموز. اختبار `database_pg.test.js` يحتاج PostgreSQL مثبتًا ويُتخطى بدونه.
+- `db_schema.js` و`db_engine.js` و`database.js`: الجداول المترابطة في مخطط `haraj` داخل PostgreSQL، تُطابَق من `store` ولا تُقرأ لتشغيل التطبيق. قسم جديد في `store` = `table(...)` في `db_schema.js` بصلاحية قسمه وروابطه، بلا أسرار أو رموز (أو سبب استثنائه في `NOT_TABLED`، ويفشل `database_full.test.js` إن نُسي). وعمود قيمة إعداد يحمل `secretOf`. اختبار `database_pg.test.js` يحتاج PostgreSQL مثبتًا ويُتخطى بدونه.
 - `messages.js` و`messages_catalog.json`: كتالوج رسائل التطبيق القصيرة، والكتالوج **ملف مولّد**.
 - `storage.js` و`cloud.js` و`cloud_ops.js`: التخزين والنسخ الاحتياطي. `keys.js`: المفاتيح.
 

@@ -37,6 +37,12 @@ Future<void> _pump(WidgetTester t, Widget page, {double width = 412, double scal
     home: Scaffold(body: page),
   ));
   await _settle(t);
+  // الرد الكبير يُفك في خيط منفصل، فيحتاج وقتاً حقيقياً.
+  for (var i = 0; i < 50 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await t.pump();
+  }
+  await _settle(t);
 }
 
 Future<void> _tap(WidgetTester t, Finder f) async {
@@ -80,7 +86,7 @@ void main() {
       await (FontLoader('Tajawal')..addFont(font)).load();
     });
     final pages = <String, (Widget Function(), String)>{
-      'tables': (() => DatabasePage(session: _session()), 'حركات العملات'),
+      'tables': (() => DatabasePage(session: _session()), 'المحفظة والمشتريات'),
       'design': (() => DatabaseDesignPage(session: _session()), 'ربط جديد'),
       'check': (() => DatabaseCheckPage(session: _session()), 'فحص قاعدة البيانات الآن'),
       'mirror': (() => DatabaseMirrorPage(session: _session()), 'لا توجد قاعدة ثانية'),
@@ -105,6 +111,8 @@ void main() {
 
   testWidgets('من الجدول إلى السجل ثم ما يرتبط به', (t) async {
     await _pump(t, DatabasePage(session: _session()));
+    expect(find.text('المستخدمون'), findsNothing);
+    await _tap(t, find.text('الحسابات'));
     await _tap(t, find.text('المستخدمون').first);
     expect(find.text('الخانات'), findsOneWidget);
     await _tap(t, find.textContaining('عرض السجلات'));
