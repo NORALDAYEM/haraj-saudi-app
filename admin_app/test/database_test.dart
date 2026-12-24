@@ -184,7 +184,10 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'اسم الربط'), 'العقد والإعلان');
     Future<void> choose(String label, String option) async {
       await _tap(t, find.widgetWithText(DropdownButtonFormField<String>, label));
-      await _tap(t, find.text(option));
+      // قائمة الجداول طويلة، وعناصرها البعيدة تُبنى عند التمرير إليها.
+      final item = find.widgetWithText(DropdownMenuItem<String>, option);
+      if (item.evaluate().isEmpty) await t.scrollUntilVisible(item, 300, scrollable: find.byType(Scrollable).last);
+      await _tap(t, item);
     }
 
     await choose('من جدول', 'عقود');
