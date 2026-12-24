@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../core/button_fx.dart';
 import '../core/fine_look.dart';
+import '../core/menu_look.dart';
 
 /// هوية لونية جاهزة يمكن للمستخدم اختيارها من صفحة المظهر.
 class ThemePreset {
@@ -830,11 +831,12 @@ class AppTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: p.card,
+        color: menuColor(p.card, dark: isDark),
+        elevation: fine('popShadow'),
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
+        shape: menuShape(RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMd),
-        ),
+        )),
       ),
     );
   }

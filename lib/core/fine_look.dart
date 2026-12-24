@@ -52,6 +52,31 @@ const List<FineItem> fineItems = [
   FineItem('btnPadX', 'n', 'المسافة يمين النص ويساره', 'buttons', 'اللون والإطار', 'buttons', def: 20, min: 4, max: 48, step: 1),
   FineItem('btnBorderWidth', 'n', 'سماكة الإطار', 'buttons', 'اللون والإطار', 'buttons', def: 0, min: 0, max: 5, step: 0.1),
   FineItem('btnBorder', 'c', 'لون الإطار', 'buttons', 'اللون والإطار', 'buttons'),
+  FineItem('menuBg', 'c', 'لون القائمة', 'menus', 'كل القوائم المنسدلة', 'menuField'),
+  FineItem('menuOpacity', 'p', 'شفافية القائمة', 'menus', 'كل القوائم المنسدلة', 'menuField', def: 1, min: 0.3, max: 1, step: 0.01),
+  FineItem('menuText', 'p', 'حجم الخط', 'menus', 'كل القوائم المنسدلة', 'menuField', def: 1, min: 0.7, max: 1.8, step: 0.01),
+  FineItem('menuBold', 'b', 'خط عريض', 'menus', 'كل القوائم المنسدلة', 'menuField', on: false),
+  FineItem('menuInk', 'c', 'لون الخط', 'menus', 'كل القوائم المنسدلة', 'menuField'),
+  FineItem('menuIcon', 'p', 'حجم الرموز', 'menus', 'كل القوائم المنسدلة', 'menuField', def: 1, min: 0.6, max: 2, step: 0.01),
+  FineItem('menuIconInk', 'c', 'لون الرموز', 'menus', 'كل القوائم المنسدلة', 'menuField'),
+  FineItem('menuRow', 'n', 'ارتفاع السطر', 'menus', 'كل القوائم المنسدلة', 'menuField', def: 48, min: 48, max: 96, step: 1),
+  FineItem('dropWidth', 'p', 'عرض القائمة من عرض الخانة', 'menus', 'قوائم الاختيار في النماذج', 'menuField', def: 1, min: 0.5, max: 1, step: 0.01),
+  FineItem('dropMax', 'n', 'أقصى طول للقائمة', 'menus', 'قوائم الاختيار في النماذج', 'menuField', def: 1000, min: 120, max: 1000, step: 10),
+  FineItem('dropRadius', 'n', 'استدارة الزوايا', 'menus', 'قوائم الاختيار في النماذج', 'menuField', def: 2, min: 0, max: 32, step: 1),
+  FineItem('dropShadow', 'n', 'قوة الظل', 'menus', 'قوائم الاختيار في النماذج', 'menuField', def: 8, min: 0, max: 24, step: 1),
+  FineItem('dropPicked', 'c', 'لون السطر المختار', 'menus', 'قوائم الاختيار في النماذج', 'menuField'),
+  FineItem('dropText', 'p', 'حجم الخط داخل الخانة قبل فتحها', 'menus', 'قوائم الاختيار في النماذج', 'menuField', def: 1, min: 0.7, max: 1.6, step: 0.01),
+  FineItem('dropArrow', 'n', 'حجم السهم', 'menus', 'قوائم الاختيار في النماذج', 'menuField', def: 24, min: 12, max: 48, step: 1),
+  FineItem('dropArrowInk', 'c', 'لون السهم', 'menus', 'قوائم الاختيار في النماذج', 'menuField'),
+  FineItem('popMin', 'n', 'أقل عرض للقائمة', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 112, min: 80, max: 360, step: 1),
+  FineItem('popWidth', 'n', 'أقصى عرض للقائمة', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 280, min: 140, max: 380, step: 1),
+  FineItem('popMax', 'n', 'أقصى طول للقائمة', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 1000, min: 120, max: 1000, step: 10),
+  FineItem('popPad', 'n', 'المسافة يمين السطر ويساره', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 12, min: 0, max: 40, step: 1),
+  FineItem('popGap', 'n', 'بعد القائمة عن الزر', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 0, min: 0, max: 40, step: 1),
+  FineItem('popRadius', 'p', 'استدارة الزوايا', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 1, min: 0, max: 3, step: 0.01),
+  FineItem('popShadow', 'n', 'قوة الظل', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 3, min: 0, max: 24, step: 1),
+  FineItem('popLine', 'n', 'سماكة الإطار', 'menus', 'قوائم النقاط الثلاث', 'menuDots', def: 0, min: 0, max: 5, step: 0.1),
+  FineItem('popLineInk', 'c', 'لون الإطار', 'menus', 'قوائم النقاط الثلاث', 'menuDots'),
   FineItem('navReturn', 'n', 'عودة الشريط السفلي بعد رفع الإصبع (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 30, step: 0.5),
   FineItem('navStay', 'n', 'مدة بقائه ظاهراً قبل أن يختفي ثانية (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 60, step: 0.5),
   FineItem('homeLogoShow', 'b', 'إظهار الشعار', 'home', 'مستطيل البحث: الشعار والاسم', 'home'),
@@ -294,13 +319,15 @@ double fineValue(String key) => fine(key);
 /// يكبّر كتابة جزء صغير ورموزه معاً بنسبة الخانة [size].
 class FineZoom extends StatelessWidget {
   final String size;
+  /// نسبة مستقلة للرموز إن وُجدت.
+  final String? icons;
   final Widget child;
-  const FineZoom(this.size, {super.key, required this.child});
+  const FineZoom(this.size, {super.key, this.icons, required this.child});
 
   @override
   Widget build(BuildContext context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * fine(size))),
-        child: _PageIcons(scale: PageLook.iconScale(context) * fine(size), child: child),
+        child: _PageIcons(scale: PageLook.iconScale(context) * fine(icons ?? size), child: child),
       );
 }
 

@@ -66,6 +66,7 @@ const _iconByName = {
   'crop_square': Icons.crop_square_rounded,
   'apps': Icons.apps_rounded,
   'smart_button': Icons.smart_button_rounded,
+  'menu_open': Icons.menu_open_rounded,
   'forum': Icons.forum_rounded,
   'notifications': Icons.notifications_rounded,
   'article': Icons.article_rounded,

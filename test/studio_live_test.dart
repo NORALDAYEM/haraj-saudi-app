@@ -104,6 +104,25 @@ void main() {
     expect(FakeServer.calls.where((c) => c != 'GET /api/media/${'a' * 32}'), isEmpty);
   });
 
+  testWidgets('live preview opens a real menu and reopens it with the new look', (t) async {
+    FakeServer.calls.clear();
+    Map<String, dynamic> look(double row) => {'fine': {'menuRow': row}};
+    for (final (focus, text) in [('menuField', 'سيارات المعاينة'), ('menuDots', 'المحظورون')]) {
+      for (final row in [48.0, 80.0]) {
+        await pump(t, config(look: look(row)), focus);
+        await t.pump(const Duration(milliseconds: 500));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.pump(const Duration(seconds: 1));
+        final line = find.ancestor(of: find.text(text), matching: find.byType(MenuLine));
+        expect(line, findsOneWidget, reason: '$focus $row');
+        expect(t.widget<Container>(find.descendant(of: line, matching: find.byType(Container)).first).constraints!.minHeight, row);
+      }
+    }
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    expect(FakeServer.calls, isEmpty);
+  });
+
   testWidgets('closing the preview gives the app its own settings back', (t) async {
     final owner = HarajState();
     addTearDown(owner.dispose);
