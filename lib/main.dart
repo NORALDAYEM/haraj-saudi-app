@@ -69,6 +69,10 @@ import 'features/custom_content.dart';
 import 'features/kyc_page.dart' show KycPage;
 import 'features/location_gate.dart';
 import 'features/menu.dart';
+import 'features/business/board_state.dart' show fullWidthScreens;
+import 'features/business/order_alerts.dart';
+import 'features/business/order_board.dart';
+import 'features/business/order_screens_page.dart';
 import 'features/business/store_manager.dart';
 import 'features/media.dart';
 import 'features/notifications_page.dart';
@@ -1400,6 +1404,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
         storeWork = work is Map ? Map<String, dynamic>.from(work) : const {};
         // طلب جارٍ منذ آخر فتح: يعود الموقع المباشر دون فتح صفحة الأعمال.
         if ((partnerInfo?['activeTrips'] as num? ?? 0) > 0) unawaited(driver.resume());
+        // السائق المتصل يستقبل الطلبات بعد إعادة فتح التطبيق أيضاً.
+        if (partnerInfo?['online'] == true) unawaited(driver.resume());
+        alerts.sync();
         notifyListeners();
       }
     } catch (_) {
@@ -3407,7 +3414,18 @@ class HarajState extends ChangeNotifier with ListingFinder {
   /// سلة الوجبات.
   late final Cart cart = Cart(this);
 
+  /// الطلب الوارد فوق أي صفحة، للمتجر والسائق.
+  late final OrderAlerts alerts = OrderAlerts(this);
+
   // ─────────────────── الحفظ المحلي ───────────────────
+  /// رمز جهاز فُعّل شاشة طلبات لمتجر: يفتح التطبيق عليها مباشرة حتى تُغلق.
+  String orderScreen = '';
+  Future<void> setOrderScreen(String token) async {
+    orderScreen = token;
+    notifyListeners();
+    await saveLocal('order_screen', token.isEmpty ? null : token);
+  }
+
   Future<void> saveLocal(String key, String? value) async => _store?.writeAll({key: value});
 
   LocalStore? _store;
@@ -3461,6 +3479,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     }
     verifiedUserId = store.getString(_Keys.verifiedUserId);
     cart.restore(store.getString('cart'));
+    orderScreen = store.getString('order_screen') ?? '';
     sessionToken = store.getString(_Keys.sessionToken);
     if (!phoneVerified) {
       verifiedUserId = null;
@@ -3954,6 +3973,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     outbox.clear();
     if (canSyncWithServer) unawaited(PushService.instance.detach(api));
     unawaited(driver.stop());
+    alerts.stop();
     moderator = null;
     modPermissions = const {};
     partnerInfo = null;
@@ -4243,7 +4263,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: state,
+      animation: Listenable.merge([state, fullWidthScreens]),
       builder: (context, _) {
         final preset = state.themePreset;
         return UiTextScope(texts: state.control.texts, looks: state.control.looks, icons: Icon.custom, fine: FineLook.current, child: MaterialApp(
@@ -4267,7 +4287,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
             final mq = MediaQuery.of(context);
             // التكيف التلقائي مع أي شاشة: حجم الخط حسب عرض الجهاز وإعداد النظام (بحدود آمنة لا تكسر الأزرار)،
             // وعلى الشاشات العريضة (تابلت) يتوسط المحتوى بعرض مريح للقراءة.
-            final wide = mq.size.width > 900;
+            final wide = mq.size.width > 900 && fullWidthScreens.value == 0;
             return MediaQuery(
               data: mq.copyWith(textScaler: TextScaler.linear(adaptiveTextScale(mq, state.fontScale))),
               child: Directionality(
@@ -4286,7 +4306,9 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
               ),
             );
           },
-          home: !state.isLoggedIn
+          home: state.orderScreen.isNotEmpty
+              ? OrderBoardPage.device(state, key: ValueKey(state.orderScreen), token: state.orderScreen)
+              : !state.isLoggedIn
               ? LoginPage(state)
               : state.mustSetPassword
                   ? SetPasswordPage(state)
@@ -4401,7 +4423,9 @@ String _pageLookId(Widget page) => switch (page) {
       TrackShipmentPage() => 'track',
       ModeratorHubPage() => 'staff',
       PurchaseRequestsPage() || ShippingRequestsPage() || ShippingRequestPage() || MyListingsPage() => 'requests',
-      BusinessModePage() || ApplyPage() => 'business',
+      OrderBoardPage() || IncomingOrderPage() => 'board',
+      IncomingJobPage() => 'business',
+      BusinessModePage() || ApplyPage() || OrderScreensPage() => 'business',
       CosmeticStorePage() || CoinStorePage() => 'store',
       SupportHubPage() || SupportChatPage() || GuestSupportPage() => 'support',
       _ => 'settings',

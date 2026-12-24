@@ -46,9 +46,17 @@ class CartLine {
 class CartOrder {
   final String id, userId, userName, sellerId, sellerName, phone, mode, address, note, reason, adminNote, status, handledBy;
   final List<CartLine> items;
-  final double total;
+  final double total, deliveryFee;
+
+  /// رقم الطلب في المتجر، صفر للطلبات القديمة.
+  final int no;
   final GeoPoint? location;
   final DateTime createdAt;
+  final DateTime? readyAt;
+  final String shippingId;
+
+  /// مندوب التطبيق: {status, vehicleLabel, km, code, driverName, driverPhone}، أو فارغ إن كان التوصيل على البائع.
+  final Map<String, dynamic> delivery;
   CartOrder._(Map<String, dynamic> j, this.items)
       : id = '${j['id']}',
         userId = '${j['userId'] ?? ''}',
@@ -64,12 +72,23 @@ class CartOrder {
         status = '${j['status'] ?? ''}',
         handledBy = '${(j['handledBy'] as Map?)?['name'] ?? ''}',
         total = (j['total'] as num? ?? 0).toDouble(),
+        deliveryFee = (j['deliveryFee'] as num? ?? 0).toDouble(),
+        no = (j['no'] as num? ?? 0).toInt(),
+        readyAt = DateTime.tryParse('${j['readyAt'] ?? ''}')?.toLocal(),
+        shippingId = '${j['shippingId'] ?? ''}',
+        delivery = j['delivery'] is Map ? Map<String, dynamic>.from(j['delivery'] as Map) : const {},
         location = GeoPoint.fromJson(j['location']),
         createdAt = DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal() ?? DateTime.now();
 
   static CartOrder? fromJson(Object? raw) => raw is Map<String, dynamic> && raw['id'] != null
       ? CartOrder._(raw, [if (raw['items'] case final List items) for (final x in items) if (CartLine.fromJson(x) case final line?) line])
       : null;
+
+  bool get byCourier => delivery.isNotEmpty;
+  String get courierStatus => '${delivery['status'] ?? ''}';
+
+  /// المندوب استلم المهمة، فيكتمل الطلب برمز التسليم لا بزر.
+  bool get courierBusy => courierStatus == 'assigned' || courierStatus == 'onTheWay';
 
   bool get isOpen => const {'pending', 'accepted', 'ready'}.contains(status);
 }
@@ -214,8 +233,8 @@ class Cart extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setStatus(String id, String status, {String reason = ''}) async {
-    final o = CartOrder.fromJson((await st.api.post('/api/requests/cart/${Uri.encodeComponent(id)}/status', {'status': status, 'reason': reason}))['order']);
+  Future<void> setStatus(String id, String status, {String reason = '', int? prep}) async {
+    final o = CartOrder.fromJson((await st.api.post('/api/requests/cart/${Uri.encodeComponent(id)}/status', {'status': status, 'reason': reason, if (prep != null) 'prepMinutes': prep}))['order']);
     if (o == null) return;
     List<CartOrder> put(List<CartOrder> all) => [for (final x in all) x.id == id ? o : x];
     mine = put(mine);

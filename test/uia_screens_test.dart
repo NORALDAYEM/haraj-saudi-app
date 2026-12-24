@@ -6,6 +6,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/features/address_picker.dart';
+import 'package:haraj_saudi_app/features/business/order_alerts.dart';
+import 'package:haraj_saudi_app/features/cart.dart';
+import 'package:haraj_saudi_app/features/business/order_board.dart';
+import 'package:haraj_saudi_app/features/business/order_screens_page.dart';
 import 'package:haraj_saudi_app/features/business/store_manager.dart';
 import 'package:haraj_saudi_app/features/menu.dart';
 import 'package:haraj_saudi_app/features/business/business_pages.dart';
@@ -327,10 +331,56 @@ Map<String, Object> routes() => {
         ]
       },
       '/api/business/u1': storeView(owner: true),
+      '/api/screen': boardView(),
+      '/api/screen/items': {'items': [{'id': 'l1', 'title': 'شاورما عربي دجاج', 'active': true, 'stock': 12}, {'id': 'l2', 'title': 'عصير برتقال طازج', 'active': false, 'stock': null}]},
+      '/api/business/u1/board': boardView(device: false),
+      '/api/business/u1/screens': {
+        'max': 5,
+        'screens': [
+          {'id': 's1', 'name': 'المطبخ', 'perms': ['reply', 'progress'], 'active': true, 'linked': true, 'lastSeenAt': ago(2)},
+          {'id': 's2', 'name': 'الكاشير', 'perms': ['reply', 'progress', 'pause', 'history', 'contact'], 'active': true},
+          {'id': 's3', 'name': 'شاشة قديمة', 'perms': ['progress'], 'active': true, 'stopped': true},
+        ],
+        'permLabels': {
+          'reply': {'label': 'قبول الطلبات', 'help': 'قبول الطلب الجديد أو الاعتذار عنه'},
+          'progress': {'label': 'تحديث الحالة', 'help': 'الطلب جاهز، وسُلّم الطلب'},
+          'pause': {'label': 'إيقاف الاستقبال', 'help': 'إيقاف استقبال الطلبات مؤقتاً وإعادته'},
+          'history': {'label': 'طلبات اليوم', 'help': 'الطلبات المكتملة خلال آخر 24 ساعة'},
+          'contact': {'label': 'بيانات العميل', 'help': 'رقم جوال العميل وعنوانه بعد قبول الطلب'},
+        },
+      },
+      'POST /api/business/u1/screens/s2/code': {'code': '40718253', 'minutes': 15},
       '/api/business/shop9': storeView(owner: false),
       '/api/stores/u1': {
         'listings': [listing('l1'), listing('l2'), listing('l3')]
       },
+    };
+
+Map<String, Object?> boardOrder(int no, String status, {Map<String, Object?> extra = const {}}) => {
+      'id': 'b$no', 'no': no, 'userId': 'u7', 'userName': longName, 'sellerId': 'u1', 'mode': no.isEven ? 'pickup' : 'delivery', 'status': status, 'total': 61.5, 'deliveryFee': 12,
+      'phone': status == 'pending' ? '' : '+966500000007', 'address': status == 'pending' ? '' : 'حي العليا، عمارة 12 شقة 4', 'location': {'lat': 24.7, 'lng': 46.6, 'city': 'الرياض'},
+      'note': no.isOdd ? 'بدون بصل، والثومية على جنب' : '', 'createdAt': ago(no),
+      'items': [
+        {'listingId': 'a', 'title': 'شاورما عربي دجاج', 'price': 28.0, 'qty': 2, 'options': [{'id': 'o', 'name': 'كبير', 'price': 6}, {'id': 'o4', 'name': 'حمص', 'price': 7.5}]},
+        {'listingId': 'b', 'title': 'عصير برتقال طازج', 'price': 5.5, 'qty': 1},
+      ],
+      ...extra,
+    };
+
+Map<String, Object> boardView({bool device = true}) => {
+      'store': {'name': 'مطعم البيت الشامي', 'phone': '+966500000000'},
+      'perms': ['reply', 'progress', 'pause', 'history', 'contact', if (device) 'stock'],
+      if (device) 'screen': {'id': 'os1', 'name': 'المطبخ'},
+      'closed': false,
+      'state': {'open': true, 'until': '23:30'},
+      'orders': [
+        boardOrder(41, 'pending'),
+        boardOrder(42, 'pending'),
+        boardOrder(38, 'accepted', extra: {'readyAt': DateTime.now().add(const Duration(minutes: 11)).toUtc().toIso8601String()}),
+        boardOrder(37, 'ready', extra: {'delivery': {'status': 'assigned', 'code': '4821', 'driverName': 'خالد السبيعي', 'driverPhone': '+966500000009', 'vehicleLabel': 'دباب'}}),
+        boardOrder(36, 'ready'),
+      ],
+      'done': [boardOrder(35, 'delivered'), boardOrder(34, 'rejected')],
     };
 
 Map<String, dynamic> storeView({required bool owner}) => {
@@ -545,10 +595,21 @@ void main() {
     'driver_wallet': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('المحفظة'), 760),
     'driver_account': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('حسابي'), 900),
     'incoming_job': (
-      (st) => opener((c) => showDialog<void>(context: c, builder: (_) => IncomingJobDialog(job: driverJob('a', 'pending', offered: true)))),
-      open,
-      760
+      (st) => IncomingJobPage(st, ps: ps(st, 'driver'), job: driverJob('a', 'pending', offered: true)),
+      null,
+      900
     ),
+    'incoming_delivery': (
+      (st) => IncomingJobPage(st, ps: ps(st, 'driver'), job: {
+            ...driverJob('a', 'pending', offered: true),
+            'service': 'delivery', 'estimatedCost': 18, 'priceMin': 18, 'priceMax': 18, 'helpers': 0, 'note': '',
+            'cart': {'sellerName': 'مطعم البيت الشامي', 'goods': 61.5, 'collect': 79.5},
+          }),
+      null,
+      900
+    ),
+    'incoming_order': ((st) => IncomingOrderPage(st, orders: [CartOrder.fromJson({...boardOrder(41, 'pending'), 'sellerName': 'مطعم البيت الشامي'})!]), null, 900),
+    'alert_settings': ((st) => opener((c) => showAlertSettings(c, event: 'jobIn')), open, 760),
     'counter_price': ((st) => opener((c) => pickCounterPrice(c, driverJob('a', 'pending'))), open, 760),
     'manage_items': ((st) => StoreManagerPage(st, ownerId: 'u1'), null, 900),
     'manage_sections': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'الأقسام'), 900),
@@ -565,6 +626,15 @@ void main() {
     ),
     'item_edit': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'شاورما عربي دجاج'), 1900),
     'item_add': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'إضافة صنف'), 1500),
+    'board': ((st) => OrderBoardPage(st, ownerId: 'u1'), null, 1100),
+    'board_ready': ((st) => OrderBoardPage.device(st, token: 't'), (t) => tapText(t, 'جاهز'), 1300),
+    'board_settings': ((st) => OrderBoardPage.device(st, token: 't'), (t) => t.tap(find.byTooltip('ضبط الشاشة')), 1500),
+    'board_accept': ((st) => OrderBoardPage.device(st, token: 't'), (t) => tapText(t, 'قبول'), 900),
+    'board_decline': ((st) => OrderBoardPage.device(st, token: 't'), (t) => tapText(t, 'اعتذار'), 900),
+    'board_link': (ScreenLinkPage.new, null, 800),
+    'screens': ((st) => OrderScreensPage(st, ownerId: 'u1'), null, 1000),
+    'screens_code': ((st) => OrderScreensPage(st, ownerId: 'u1'), (t) async => t.tap(find.text('رمز التفعيل').at(1)), 900),
+    'screens_add': ((st) => OrderScreensPage(st, ownerId: 'u1'), (t) => tapText(t, 'إضافة شاشة'), 1100),
     'menu_pick': ((st) => opener((c) => pickMenuOptions(c, menuItem)), open, 900),
     'menu_view': ((st) => Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: MenuCardView(menuItem.menu!))), null, 760),
     'store_work': (
@@ -588,7 +658,7 @@ void main() {
     if (only.isNotEmpty && !RegExp(only).hasMatch(e.key)) continue;
     testWidgets('بلا تداخل: ${e.key}', (tester) async {
       final issues = <String>[];
-      for (final c in [...(all ? uiCases : [uiCases[2]]), if (all) const UiCase(360, 1, 'Tajawal', dark: true)]) {
+      for (final c in [if (e.key.startsWith('board')) const UiCase(1280, 1, 'Tajawal'), ...(all ? uiCases : [uiCases[2]]), if (all) const UiCase(360, 1, 'Tajawal', dark: true)]) {
         if (e.key == 'ride_quote') {
           SharedPreferences.setMockInitialValues({});
           await tester.runAsync(() => saveRecentDestination(there));

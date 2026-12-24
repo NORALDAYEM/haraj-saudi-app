@@ -700,9 +700,9 @@
   "file": "lib/features/chats_page.dart"
  },
  {
-  "id": "cccf672429b3",
-  "text": "أُرسل سعرك للعميل، سنبلغك بقراره",
-  "kind": "success",
+  "id": "431f04e327ea",
+  "text": "اختر نوعاً واحداً على الأقل، أو أوقف الاستقبال",
+  "kind": "error",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/business/business_pages.dart"
  },
@@ -725,7 +725,7 @@
   "text": "تعذر الفتح",
   "kind": "error",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
-  "file": "lib/features/requests_pages.dart"
+  "file": "lib/features/business/order_parts.dart"
  },
  {
   "id": "204d6596ee30",
@@ -765,13 +765,6 @@
  {
   "id": "521633b68a6e",
   "text": "تم قبول الطلب ✅ تجده في «رحلاتي»",
-  "kind": "success",
-  "group": "المشاوير والتوصيل وحسابات الأعمال",
-  "file": "lib/features/business/business_pages.dart"
- },
- {
-  "id": "3ec920f82622",
-  "text": "تم قبول الطلب ✅ تجده في «رحلاتي» • الدفع كاش من العميل",
   "kind": "success",
   "group": "المشاوير والتوصيل وحسابات الأعمال",
   "file": "lib/features/business/business_pages.dart"

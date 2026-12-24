@@ -3,7 +3,8 @@ import '../../core/ui_text.dart';
 import '../../main.dart';
 import '../media.dart';
 import '../menu.dart';
-import '../requests_pages.dart' show PurchaseRequestsPage;
+import 'order_board.dart';
+import 'order_screens_page.dart';
 import '../rides/ride_request_page.dart' show MapPointPickerPage;
 import '../shared/uia_widgets.dart';
 import '../shared/uic_widgets.dart';
@@ -178,7 +179,7 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
                     IconButton(
                       tooltip: 'الطلبات الواردة',
                       onPressed: () async {
-                        await Navigator.push(context, stateRoute(widget.st, () => PurchaseRequestsPage(widget.st, tab: 'incoming')));
+                        await Navigator.push(context, stateRoute(widget.st, () => OrderBoardPage(widget.st, ownerId: d.ownerId)));
                         await m.load();
                       },
                       icon: Badge(isLabelVisible: d.pending > 0, label: RawText('${d.pending}'), child: const Icon(Icons.receipt_long_rounded)),
@@ -218,6 +219,9 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
                 context, MaterialPageRoute(builder: (_) => MapPointPickerPage(st: widget.st, initial: d.location ?? widget.st.userLocation, title: uiText('موقع المتجر')!)));
             if (at != null && mounted) await _run('location', () => m.saveLocation(at), done: 'حُفظ موقع المتجر');
           }, subtitle: d.location?.label ?? 'حدده مرة واحدة، فيُستخدم لكل صنف جديد'),
+          if (setting('store.screensOn', true))
+            MenuRow(Icons.tv_rounded, 'شاشات الطلبات', () => Navigator.push(context, stateRoute(widget.st, () => OrderScreensPage(widget.st, ownerId: d.ownerId))),
+                subtitle: 'افتح طلبات المتجر على تابلت الكاشير أو المطبخ'),
         ]),
       ],
       if (names.isNotEmpty) ...[

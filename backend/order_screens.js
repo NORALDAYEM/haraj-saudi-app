@@ -97,7 +97,7 @@ function createOrderScreens({ store, saveStore, control, business, cart, signTok
       if (!s) return undefined;
       const o = own(cart.all(), String(req.params.id));
       if (!o || o.sellerId !== s.ownerId) return bad(res, 'الطلب غير موجود.', 'NOT_FOUND', 404);
-      const r = cart.change(o, { uid: s.ownerId, selling: true, by: { userId: '', name: s.name } }, req.body || {});
+      const r = cart.change(o, { uid: s.ownerId, selling: true, by: { userId: '', screen: s.id, name: s.name } }, req.body || {});
       if (r) return bad(res, r.error, r.code, r.status);
       return res.json(board(s.ownerId, s.perms));
     });

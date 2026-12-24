@@ -264,6 +264,8 @@ function registerPartnerRoutes(app, deps) {
         docs: p.docs || {},
         vehicle: p.vehicle || null,
         services: p.services || [],
+        // ما تستطيعه مركبته، ليختار منه.
+        ableServices: servicesFor(p.vehicle, null),
         note: p.note || '',
         online: Boolean(p.online),
         lastLocation: p.lastLocation || null,

@@ -1794,7 +1794,7 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
       ...publicUserRecord(user),
       mustChangePassword: adminApi.mustChangePassword(user),
       business: adminApi.business.workOf(user),
-      partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '', activeTrips: Object.values(store.shippingRequests || {}).filter((r) => r.driverId === user.userId && ['assigned', 'onTheWay'].includes(r.status)).length } : null,
+      partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '', online: partner.online === true, activeTrips: Object.values(store.shippingRequests || {}).filter((r) => r.driverId === user.userId && ['assigned', 'onTheWay'].includes(r.status)).length } : null,
       // صلاحيات الإشراف الفعلية: التطبيق يُظهر فقط الخيارات المسموح بها.
       permissions: adminApi.moderatorPermissions(user),
     },

@@ -16,12 +16,14 @@ const Map<String, List<String>> kServiceVehicles = {
   'parcel': ['sedan', 'pickup', 'motorcycle'],
   'transport': ['pickup', 'dyna', 'lorry', 'carCarrier'],
   'flatbed': ['carCarrier'],
+  'delivery': ['motorcycle', 'sedan', 'pickup'],
 };
 
 String serviceLabel(String id) => switch (id) {
       'parcel' => 'توصيل طرد',
       'transport' => 'نقل عفش وبضائع',
       'flatbed' => 'إيجار سطحة',
+      'delivery' => 'توصيل طلب',
       _ => 'مشوار',
     };
 
@@ -29,6 +31,7 @@ IconData serviceIcon(String id) => switch (id) {
       'parcel' => Icons.inventory_2_rounded,
       'transport' => Icons.local_shipping_rounded,
       'flatbed' => Icons.car_repair_rounded,
+      'delivery' => Icons.delivery_dining_rounded,
       _ => Icons.local_taxi_rounded,
     };
 
@@ -36,6 +39,7 @@ String serviceHint(String id) => switch (id) {
       'parcel' => 'استلام وتسليم بكود مع صور الطرد',
       'transport' => 'ونيت، دينا، لوري',
       'flatbed' => 'نقل السيارات والمعدات',
+      'delivery' => 'من المطعم أو البائع إلى العميل',
       _ => 'سيارة توصلك لوجهتك',
     };
 

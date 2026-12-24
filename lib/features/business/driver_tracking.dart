@@ -107,6 +107,7 @@ class DriverTracking extends ChangeNotifier {
       if (heading != null && heading >= 0) 'heading': heading,
     });
     sentNow();
+    if (d['offer'] != null) unawaited(st.alerts.offered('${d['offer']}'));
     if (running && d['online'] == false && d['activeTrips'] == 0) await stop();
   }
 
