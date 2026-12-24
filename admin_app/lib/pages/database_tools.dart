@@ -7,7 +7,7 @@ const _periods = {'0': 'كل المدة', '7': 'آخر 7 أيام', '30': 'آخ�
 
 Map<String, dynamic> _byId(Object? list, Object? id) => asMapList(list).firstWhere((x) => x['id'] == id, orElse: () => <String, dynamic>{});
 
-String _amount(Object? v) => v is num ? fmtNum(v is int || v == v.roundToDouble() ? v.round() : double.parse(v.toStringAsFixed(2))) : '—';
+String _amount(Object? v) => v is num ? ltr(fmtNum(v is int || v == v.roundToDouble() ? v.round() : double.parse(v.toStringAsFixed(2)))) : '—';
 
 /// تقارير من أي جدول يملك المشرف صلاحيته: يحسبها الخادم، ولا تُجمع أرقامها هنا.
 class DatabaseReportsPage extends StatefulWidget {
@@ -383,7 +383,7 @@ class _DatabaseStructurePageState extends State<DatabaseStructurePage> {
               child: Column(children: [
                 line(Icons.link_rounded, 'روابط مفعّلة', fmtNum(d['links'])),
                 line(Icons.fingerprint_rounded, 'خانات لا تتكرر', fmtNum(d['unique'])),
-                line(Icons.lock_rounded, 'سجلات محمية من التعديل', fmtNum(d['guards'])),
+                line(Icons.lock_rounded, 'جداول محمية من التعديل', fmtNum(d['guards'])),
                 line(Icons.bolt_rounded, 'فهارس تسريع', fmtNum(d['indexes'])),
               ]),
             ),

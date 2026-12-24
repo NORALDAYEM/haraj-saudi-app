@@ -227,6 +227,7 @@ void main() {
       expect(calls.last.$3, {'table': 'wallet_entries', 'group': 'section', 'metric': 'sum', 'column': 'change', 'days': 0, 'filters': [{'column': 'change', 'op': 'lte', 'value': '50'}]});
       expect(find.text('الإعلانات'), findsOneWidget);
       expect(find.text('غير محدد'), findsOneWidget);
+      expect(find.text(ltr('-60.50')), findsOneWidget);
       expect(t.takeException(), isNull);
       final shots = Platform.environment['UI_SHOTS'];
       if (shots != null && width == 412) {
