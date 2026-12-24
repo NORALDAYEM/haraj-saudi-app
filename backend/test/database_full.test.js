@@ -29,7 +29,7 @@ test('كل جدول بصلاحية معروفة ومربوط بجدول موجو
     assert.ok(x.perm === null || PERMISSIONS[x.perm], x.name);
     for (const c of x.cols) if (c.fk) { assert.ok(TABLES[c.fk], `${x.name}.${c.name}`); linked.add(c.fk).add(x.name); }
   }
-  assert.deepEqual(Object.keys(TABLES).filter((n) => !linked.has(n)).sort(), ['banners', 'coin_packages', 'daily_stats', 'server_starts', 'setting_options', 'text_overrides', 'tiles', 'tones']);
+  assert.deepEqual(Object.keys(TABLES).filter((n) => !linked.has(n)).sort(), ['banners', 'coin_packages', 'daily_stats', 'server_starts', 'text_overrides', 'tiles', 'tones']);
 });
 
 test('الإعلان مربوط بدولته ومنطقته ومدينته، والاسم غير المعروف لا يُعد خللاً', () => {

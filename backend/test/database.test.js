@@ -229,7 +229,7 @@ test('رابط القاعدة الثانية: عنوان عام فقط، ولا 
   await call('PUT', '/api/admin/keys', { values: { 'server.mirrorUrl': '' } }, tok);
 });
 
-test('مصدر الأقسام المالية: للمالك وبكلمة المرور، ولا يتغير بلا قاعدة', async () => {
+test('مصدر بيانات التطبيق: للمالك وبكلمة المرور، ولا يتغير بلا قاعدة', async () => {
   const tok = await owner();
   const tuner = await makeAdmin('src_tune', ['database.tune', 'database.view']);
   assert.equal((await call('PUT', `${D}/source`, { mode: 'tables' })).status, 401);

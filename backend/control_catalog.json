@@ -1916,7 +1916,6 @@
   {"id":"2ba74417f2df","text":"سبق أن قيّمت هذا المشوار.","group":"رسائل الخطأ من الخادم","file":"backend/partners.js","server":true,"app":false},
   {"id":"9231d80adc62","text":"سبق إغلاق هذه المراجعة.","group":"رسائل الخطأ من الخادم","file":"backend/admin.js","server":true,"app":false},
   {"id":"d58c5646b555","text":"ستُحذف بيانات: {النص}.","group":"رسائل الخطأ من الخادم","file":"backend/database.js","vars":["النص"],"server":true,"app":false},
-  {"id":"9ff2a036aa9d","text":"سجلات مالية بمعرّف مكرر، فحُفظت في المخزن الأساسي.","group":"رسائل الخطأ من الخادم","file":"backend/database.js","server":true,"app":false},
   {"id":"064c5d7f6208","text":"سعر الشراء الفوري يجب أن يكون أعلى من سعر البداية.","group":"رسائل الخطأ من الخادم","file":"backend/marketplace.js","server":true,"app":false},
   {"id":"7fdbfe2100c1","text":"صاحب الطلب لا يكون سائقه.","group":"رسائل الخطأ من الخادم","file":"backend/admin.js","server":true,"app":false},
   {"id":"38ee04271ff6","text":"صوّر الطلبية عند الاستلام.","group":"رسائل الخطأ من الخادم","file":"backend/partners.js","server":true,"app":false},

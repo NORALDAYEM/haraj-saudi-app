@@ -182,89 +182,149 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     assert.deepEqual((await q('SELECT data FROM haraj.app_store'))[0].data, { users: {} }, 'the stray copy is left as it was');
   });
 
-  await t.test('التشغيل من الجداول: الأرصدة والمدفوعات تُقرأ منها، ولا يضيع قيد عند خلل فيها', async () => {
+  await t.test('المفاتيح الفريدة: تفرضها القاعدة، والمكرر يظهر في الفحص، والمحذوف لا يحجز رقمه', async () => {
+    await assert.rejects(q("INSERT INTO haraj.users (id, phone) VALUES ('dup', '+966500000001')"), /unique/);
+    store.users['u-7'] = { userId: 'u-7', name: 'مكرر', phone: '+966500000001', createdAt: at };
+    await database.syncNow();
+    assert.equal(database.state.error, '');
+    const found = (await database.check()).issues.filter((i) => i.kind === 'unique');
+    assert.deepEqual(found.map((i) => [i.table, i.id, i.column]), [['users', 'u-7', 'phone']]);
+    assert.ok(!JSON.stringify(found).includes('+966500000001'));
+    // حُذف الأول فانتقل الرقم للثاني، ثم تبادل مستخدمان رقميهما في مطابقة واحدة.
+    const first = store.users['u-1'];
+    delete store.users['u-1'];
+    await database.syncNow();
+    assert.equal(database.state.error, '');
+    assert.equal((await q("SELECT phone FROM haraj.users WHERE id = 'u-7'"))[0].phone, '+966500000001');
+    store.users = { 'u-1': first, 'u-7': { ...store.users['u-7'], phone: '+966500000002' } };
+    await database.syncNow();
+    [first.phone, store.users['u-7'].phone] = [store.users['u-7'].phone, first.phone];
+    await database.syncNow();
+    assert.equal(database.state.error, '');
+    assert.equal((await q("SELECT phone FROM haraj.users WHERE id = 'u-7'"))[0].phone, '+966500000001');
+    // ترقية من قاعدة قديمة بلا هذا القيد وفيها تكرار.
+    await q('ALTER TABLE haraj.users DROP CONSTRAINT uq_users_phone');
+    await q("INSERT INTO haraj.users (id, phone, _removed) VALUES ('old', '+966500000001', true)");
+    await database.resync();
+    assert.equal(database.state.error, '');
+    assert.equal((await q("SELECT count(*)::int AS n FROM pg_constraint WHERE conname = 'uq_users_phone'"))[0].n, 1);
+  });
+
+  await t.test('الأقسام والتصنيفات مربوطة بسجلاتها لا بأسمائها', async () => {
+    store.jobs = { J9: { id: 'J9', userId: 'u-1', title: 'بائع', category: 'sales', type: 'full', experience: 'none', createdAt: at } };
+    wallet.add({ type: 'ADMIN_GRANT', userId: 'u-1', coins: 1, reason: 'هدية' });
+    await database.syncNow();
+    const [j] = await q("SELECT o.label FROM haraj.jobs j JOIN haraj.setting_options o ON o.id = j.category_id WHERE j.id = 'J9'");
+    assert.equal(j.label, 'مبيعات وتسويق');
+    assert.ok((await q('SELECT s.name FROM haraj.wallet_entries e JOIN haraj.app_sections s ON s.id = e.section'))[0].name);
+    delete store.jobs;
+  });
+
+  await t.test('التشغيل من الجداول: كل الأقسام تُقرأ منها، ولا يضيع سجل عند خلل فيها', async () => {
     const raw = async () => (await q('SELECT data FROM public.app_store'))[0].data;
+    const plain = (x) => JSON.parse(JSON.stringify(x));
+    const save = async () => { storage.scheduleSave(store); await storage.flush(); };
     const boot = async () => {
       await storage.flush();
       await storage.close();
-      const got = await storage.init({ databaseUrl: url('main'), dataFilePath: path.join(dir, 'store.json') });
-      return got;
+      return storage.init({ databaseUrl: url('main'), dataFilePath: path.join(dir, 'store.json') });
     };
-    const plain = (x) => JSON.parse(JSON.stringify(x));
-    // قيود قديمة بلا معرّف، وترتيب لا يطابق المعرّفات، ودفعة بخانات لا عمود لها.
-    store.grants.unshift({ type: 'WELCOME', userId: 'u-1', coins: 5, recordedAt: at }, { type: 'CREDIT', userId: 'u-1', coins: 50, orderId: 'O-1', captureId: 'C-1', recordedAt: at });
-    store.orders = { 'O-1': { orderId: 'O-1', userId: 'u-1', coins: 50, status: 'COMPLETED', packageId: 'p50' }, 'O-2': { orderId: 'O-2', userId: 'gone', coins: 9, status: 'CREATED' } };
-    store.capturedOrders = { 'O-1': { orderId: 'O-1', userId: 'u-1', coins: 50, captureId: 'C-1', raw: { fee: '1.2', list: [1, null] } } };
-    store.purchaseRequests = { 'PR-1': { id: 'PR-1', userId: 'u-1', note: 'خاص', status: 'pending', messages: [{ a: 1 }] } };
-    store.driverDues = { 'u-1': { due: 3.5, total: 3.5, settled: 0, items: [{ type: 'due', amount: 3.5, at }] } };
-    store.paymentReviews = [{ id: 'z9', orderId: 'O-2', status: 'open' }, { id: 'a1', orderId: 'O-1', status: 'open', extra: true }];
-    const money = ['grants', 'orders', 'capturedOrders', 'purchaseRequests', 'driverDues', 'paymentReviews'];
-    const want = () => plain(Object.fromEntries(money.map((k) => [k, store[k]])));
+    const same = async () => {
+      const got = await boot();
+      assert.ok(!('_tables' in got));
+      assert.deepEqual(got, plain(store));
+      // الجداول تحفظ الترتيب أيضاً، أما صف JSONB الواحد فيعيد ترتيب المفاتيح.
+      if ((await raw())._tables) assert.deepEqual(Object.keys(got.users), Object.keys(store.users));
+    };
+    // قيود بلا معرّف، ومعرّفات مكررة وقيم فارغة، ومفتاح بحرف كبير، ودفعة بخانات لا عمود لها، وقسم لا جدول له.
+    store.grants.unshift({ type: 'WELCOME', userId: 'u-1', coins: 5, recordedAt: at }, { type: 'CREDIT', userId: 'u-1', coins: 50, orderId: 'O-1', recordedAt: at });
+    Object.assign(store, {
+      orders: { 'O-1': { orderId: 'O-1', userId: 'u-1', coins: 50, packageId: 'p50' }, 'O-2': { orderId: 'O-2', userId: 'gone', coins: 9 } },
+      capturedOrders: { 'O-1': { orderId: 'O-1', userId: 'u-1', raw: { fee: '1.2', list: [1, null] } } },
+      admins: { Boss: { username: 'Boss', role: 'owner', passwordHash: 'not-a-real-hash' } },
+      notifications: [{ id: 'n', title: 'أ' }, { id: 'n', title: 'ب' }, { title: 'بلا معرّف' }],
+      bids: { L9: [{ userId: 'u-1', amount: 5 }] },
+      follows: { 'u-1': ['u-2'] },
+      brandNew: { a: 1, b: [2], c: null },
+      brandList: ['x', 'x', null, { deep: { z: 1 } }],
+      supportSeq: 7,
+      integrations: { k: 'مشفر' },
+    });
 
     await database.setSource(true);
     let saved = await raw();
-    for (const k of money) assert.ok(!(k in saved), `${k} is no longer in the single row`);
-    assert.equal(saved._tables.grants, store.grants.length);
-    assert.ok(saved.users['u-1']);
-    let got = await boot();
-    assert.deepEqual(Object.fromEntries(money.map((k) => [k, got[k]])), want());
-    assert.ok(!('_tables' in got));
+    assert.deepEqual(Object.keys(saved).sort(), ['_tables', 'database', 'integrations', 'supportSeq']);
+    await same();
+    assert.equal((await database.check()).issues.filter((i) => i.kind === 'count').length, 0);
+    // ما يُعرض في التصفح لا يحمل السجل الأصلي.
+    const shown = await (await database.reader()).list(database.defs().admins, {});
+    assert.ok(shown.rows.length && !JSON.stringify(shown).includes('not-a-real-hash') && !('_record' in shown.rows[0]));
 
-    // حركة جديدة تصل مع الحفظ نفسه، وحفظ لا يمس المال لا يعيد كتابة الجداول.
+    // الحفظ يكتب المتغير فقط، وإضافة في الأول أو الآخر لا تعيد كتابة البقية.
+    const versions = async () => Object.fromEntries((await q("SELECT id, xmin::text AS v FROM haraj.wallet_entries WHERE _record ? 'grants'")).map((r) => [r.id, r.v]));
+    // البيانات في الذاكرة هنا بترتيب خاناتها الأصلي لا كما قُرئت، فيستقر الحفظ أولاً.
+    store.users['u-1'].city = 'جدة';
+    await save();
+    const before = await versions();
     const paid = wallet.spend('u-1', 10, 'شراء', 'PR-1', 'store');
-    store.driverDues['u-1'].due = 1;
-    storage.scheduleSave(store);
-    await storage.flush();
-    assert.equal((await q('SELECT _record FROM haraj.wallet_entries WHERE id = $1', [paid.id]))[0]._record.grants[1].coins, 10);
-    const [{ xmin }] = await q("SELECT xmin::text FROM haraj.wallets WHERE id = 'u-1'");
     store.users['u-1'].name = 'اسم آخر';
-    storage.scheduleSave(store);
-    await storage.flush();
-    assert.equal((await q("SELECT xmin::text FROM haraj.wallets WHERE id = 'u-1'"))[0].xmin, xmin);
-    got = await boot();
-    assert.deepEqual(Object.fromEntries(money.map((k) => [k, got[k]])), want());
-    assert.equal(got.users['u-1'].name, 'اسم آخر');
+    await save();
+    const after = await versions();
+    assert.deepEqual(Object.keys(after).filter((id) => after[id] !== before[id]), [paid.id]);
+    await same();
+    store.notifications.unshift({ id: 'new', title: 'أول' });
+    store.users.aa = { userId: 'aa', name: 'جديد' };
+    delete store.orders['O-2'];
+    delete store.brandList;
+    await save();
+    await same();
+    // المطابقة المجمّعة بعدها تملأ الأعمدة ولا تحذف سجلاً.
+    await database.syncNow();
+    assert.equal((await q("SELECT name FROM haraj.users WHERE id = 'aa'"))[0].name, 'جديد');
+    await same();
+    // مستخدم حُذف قبل الحفظ وبعد المطابقة، ثم عاد.
+    const aa = store.users.aa;
+    delete store.users.aa;
+    await database.syncNow();
+    await save();
+    await same();
+    store.users.aa = aa;
+    await save();
+    await database.syncNow();
+    await same();
 
-    // خلل في الجداول: يعود الصف كاملاً ولا يضيع القيد، ثم تعود الجداول وحدها.
-    await q("ALTER TABLE haraj.wallet_entries ADD CONSTRAINT broken CHECK (reason IS DISTINCT FROM 'خلل')");
-    wallet.spend('u-1', 1, 'خلل', null, 'store');
-    storage.scheduleSave(store);
-    await storage.flush();
+    // خلل في الجداول: يعود الصف كاملاً ولا يضيع القيد، ثم تعود الجداول مع الحفظ التالي.
+    await q("ALTER TABLE haraj.comments ADD CONSTRAINT broken CHECK (id <> 'bad')");
+    store.comments = { bad: { id: 'bad', text: 'x' } };
+    wallet.spend('u-1', 1, 'مع الخلل', null, 'store');
+    await save();
     saved = await raw();
     assert.ok(!saved._tables && saved.grants.length === store.grants.length);
-    assert.deepEqual((await boot()).grants, want().grants);
-    await q('ALTER TABLE haraj.wallet_entries DROP CONSTRAINT broken');
-    await database.syncNow();
-    assert.equal(database.state.error, '');
-    assert.deepEqual((await boot()).grants, want().grants);
+    assert.ok(database.state.sourceError);
+    await same();
+    await q('ALTER TABLE haraj.comments DROP CONSTRAINT broken');
+    await save();
     assert.ok((await raw())._tables);
+    assert.equal(database.state.sourceError, '');
+    await same();
 
     // استرداد نسخة أقدم: ما ليس فيها لا يعود من الجداول.
     store.grants = store.grants.slice(0, 3);
-    delete store.orders['O-2'];
-    storage.scheduleSave(store);
-    got = await boot();
-    assert.equal(got.grants.length, 3);
-    assert.deepEqual(Object.keys(got.orders), ['O-1']);
+    store.auditLog = [{ id: 'old', at: '2020-01-01T00:00:00Z', action: 'x', by: 'boss' }];
+    await save();
+    await same();
 
-    // نقص في الجداول يوقف التشغيل بدل محافظ ناقصة.
-    await q("CREATE TABLE haraj.keep_entries AS SELECT * FROM haraj.wallet_entries");
+    await save();
+    // نقص في الجداول يُكشف ويوقف التشغيل.
     await q("UPDATE haraj.wallet_entries SET _record = NULL WHERE id = (SELECT id FROM haraj.wallet_entries WHERE _record IS NOT NULL LIMIT 1)");
+    assert.ok((await database.check()).issues.some((i) => i.text.includes('grants')));
     await assert.rejects(boot(), /expected 3/);
-    await q('UPDATE haraj.wallet_entries w SET _record = k._record FROM haraj.keep_entries k WHERE k.id = w.id');
-    await q('DROP TABLE haraj.keep_entries');
-
-    // معرّف مكرر لا يحفظه الجدول كاملاً: يبقى الصف هو المرجع.
-    store.paymentReviews.push({ ...store.paymentReviews[0] });
-    storage.scheduleSave(store);
-    await storage.flush();
-    assert.equal((await raw()).paymentReviews.length, 3);
-    store.paymentReviews.pop();
-    await database.syncNow();
 
     await database.setSource(false);
     saved = await raw();
     assert.ok(!saved._tables);
-    assert.deepEqual(plain(saved.grants), want().grants);
+    assert.deepEqual(saved, plain(store));
+    assert.equal((await q('SELECT count(*)::int AS n FROM haraj.users WHERE _record IS NOT NULL'))[0].n, 0);
+    await same();
   });
 });

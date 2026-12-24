@@ -56,19 +56,19 @@ class _DatabasePageState extends State<DatabasePage> {
   AdminSession get _s => widget.session;
   bool _busy = false;
 
-  Future<void> _setSource(bool on, List<String> names) async {
+  Future<void> _setSource(bool on) async {
     final ok = await confirm(
       context,
-      on ? 'تشغيل الأقسام المالية من الجداول؟' : 'العودة إلى المخزن الأساسي؟',
+      on ? 'تشغيل التطبيق من الجداول؟' : 'العودة إلى المخزن الأساسي؟',
       on
-          ? 'يشمل: ${names.join('، ')}.\n\nيقارن الخادم كل السجلات أولاً، ولا يغيّر شيئاً إن وجد أي اختلاف. خذ نسخة دائمة قبل التشغيل.\n\nبعد التشغيل لا تستخدم Rollback في Render إلى إصدار أقدم قبل العودة إلى المخزن الأساسي من هنا، لأن الإصدارات القديمة لا تقرأ الجداول.'
-          : 'تُكتب السجلات المالية كاملة في المخزن الأساسي، وتبقى الجداول نسخة مترابطة منه.',
+          ? 'تُنقل كل الأقسام: المستخدمون والأرصدة والإعلانات والمحادثات والطلبات والإعدادات وغيرها.\n\nيقارن الخادم كل السجلات قبل الاعتماد، ولا يغيّر شيئاً إن وجد أي اختلاف. خذ نسخة دائمة قبل التشغيل.\n\nبعد التشغيل لا تستخدم Rollback في Render إلى إصدار أقدم قبل العودة إلى المخزن الأساسي من هنا، لأن الإصدارات القديمة لا تقرأ الجداول.'
+          : 'تُكتب كل السجلات في المخزن الأساسي، وتبقى الجداول نسخة مترابطة منه.',
       ok: on ? 'تشغيل' : 'عودة',
       danger: on,
     );
     if (!ok || !mounted) return;
     setState(() => _busy = true);
-    await runAction(context, _s, () => _s.api.put('$_api/source', {'mode': on ? 'tables' : 'main'}), success: on ? 'الأقسام المالية تعمل الآن من الجداول' : 'عاد التطبيق إلى المخزن الأساسي');
+    await runAction(context, _s, () => _s.api.put('$_api/source', {'mode': on ? 'tables' : 'main'}), success: on ? 'التطبيق يعمل الآن من الجداول' : 'عاد التطبيق إلى المخزن الأساسي');
     if (!mounted) return;
     setState(() => _busy = false);
     _key.currentState?.reload();
@@ -77,23 +77,29 @@ class _DatabasePageState extends State<DatabasePage> {
   /// من أين يقرأ التطبيق السجلات المالية عند تشغيله.
   Widget _source(Map<String, dynamic> x) {
     final on = x['mode'] == 'tables';
-    final names = [for (final n in x['sections'] as List? ?? const []) '$n'];
+    final error = '${x['error'] ?? ''}';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Icon(Icons.account_balance_wallet_rounded, color: on ? AdminColors.primary : AdminColors.muted),
+            Icon(Icons.hub_rounded, color: error.isNotEmpty ? AdminColors.gold : on ? AdminColors.primary : AdminColors.muted),
             const SizedBox(width: 10),
-            Expanded(child: Text(on ? 'الأقسام المالية تعمل من الجداول' : 'الأقسام المالية تعمل من المخزن الأساسي', style: _strong)),
+            Expanded(child: Text(on ? 'التطبيق يعمل من الجداول' : 'التطبيق يعمل من المخزن الأساسي', style: _strong)),
           ]),
           const SizedBox(height: 6),
-          Text('${names.join('، ')}. بقية الأقسام تعمل من المخزن الأساسي.', style: _muted),
+          Text(
+              error.isNotEmpty
+                  ? 'تعذرت آخر كتابة في الجداول، فحُفظت البيانات كاملة في المخزن الأساسي. $error'
+                  : on
+                      ? '${fmtNum(x['sections'] as num? ?? 0)} قسماً تُقرأ وتُحفظ في جداولها، ويُكتب المتغير فقط. خارجها: ${(x['kept'] as List? ?? const []).join('، ')}.'
+                      : 'كل البيانات في سجل واحد، والجداول نسخة مترابطة منه.',
+              style: _muted),
           if (_s.profile?.isOwner ?? false) ...[
             const SizedBox(height: 8),
             OutlinedButton(
-              onPressed: _busy ? null : () => _setSource(!on, names),
-              child: Text(_busy ? 'جارٍ المقارنة والحفظ…' : on ? 'العودة إلى المخزن الأساسي' : 'تشغيلها من الجداول'),
+              onPressed: _busy ? null : () => _setSource(!on),
+              child: Text(_busy ? 'جارٍ المقارنة والحفظ…' : on ? 'العودة إلى المخزن الأساسي' : 'تشغيله من الجداول'),
             ),
           ],
         ]),
