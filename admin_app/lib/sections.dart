@@ -18,6 +18,7 @@ import 'pages/custom_content.dart';
 import 'pages/control_history.dart';
 import 'pages/control_schedule.dart';
 import 'pages/dashboard.dart';
+import 'pages/database.dart';
 import 'pages/experience.dart';
 import 'pages/ids.dart';
 import 'pages/market.dart';
@@ -40,6 +41,7 @@ import 'pages/themes.dart';
 import 'pages/user_actions.dart';
 import 'pages/users.dart';
 import 'pages/versions.dart';
+import 'pages/wallet_statement.dart' show kWalletPermissions;
 import 'session.dart';
 
 /// شجرة تطبيق الإدارة: أقسام رئيسية (القائمة الجانبية) ← فرعية (شريط أعلى الصفحة) ← تحت الفرعية...
@@ -83,7 +85,7 @@ final List<AdminNode> adminTree = [
     AdminNode('monTune', 'ضبط المراقبة', Icons.tune_rounded, hint: 'حساسية تنبيه حظر تلقائي', permission: 'monitor.tune', page: _monTune),
   ]),
   const AdminNode('money', 'المال والمتاجر', Icons.account_balance_wallet_rounded, color: Color(0xFF22C55E), children: [
-    AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, anyOf: ['payments.view', 'coins.grant', 'coins.deduct'], page: _payments),
+    AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, hint: 'محفظة كشف حساب استرداد', anyOf: [...kWalletPermissions, 'coins.deduct'], page: _payments),
     // المعرّف يطابق معرّف التنبيه في رد /overview.
     AdminNode('paymentReviews', 'مدفوعات تحتاج مراجعة', Icons.rule_rounded, anyOf: ['payments.view', 'payments.resolve'], page: _paymentReviews),
     AdminNode('prices', 'الأسعار والباقات', Icons.price_change_rounded, children: [
@@ -142,6 +144,13 @@ final List<AdminNode> adminTree = [
     AdminNode('files', 'كل الملفات المرفوعة', Icons.folder_copy_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.delete'], page: _files),
     AdminNode('cloud', 'التخزين السحابي', Icons.cloud_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.backup'], page: _cloud),
   ]),
+  const AdminNode('database', 'قاعدة البيانات', Icons.dataset_rounded, color: Color(0xFF6366F1), hint: 'جداول ربط سجلات Postgres', children: [
+    AdminNode('dbTables', 'الجداول والعلاقات', Icons.table_chart_rounded, hint: 'تصفح السجلات خانات', anyOf: kDatabaseViewPermissions, page: _dbTables),
+    AdminNode('dbDesign', 'الروابط والجداول الخاصة', Icons.hub_rounded, hint: 'ربط جديد جدول جديد خانة', permission: 'database.design', page: _dbDesign),
+    AdminNode('dbCheck', 'فحص الترابط والأرصدة', Icons.fact_check_rounded, hint: 'مطابقة المحافظ خلل', permission: 'database.check', page: _dbCheck),
+    AdminNode('dbMirror', 'القاعدة الثانية', Icons.copy_all_rounded, hint: 'نسخ نقل Neon Supabase رابط', permission: 'database.mirror', page: _dbMirror),
+    AdminNode('dbTune', 'ضبط القاعدة', Icons.tune_rounded, hint: 'مدة المطابقة حفظ السجل', permission: 'database.tune', page: _dbTune),
+  ]),
   const AdminNode('security', 'الأمان والصلاحيات', Icons.lock_rounded, color: Color(0xFFEF4444), children: [
     AdminNode('admins', 'المسؤولون والصلاحيات', Icons.admin_panel_settings_rounded, permission: 'admins.manage', page: _admins),
     AdminNode('roles', 'الأدوار', Icons.badge_rounded, permission: 'admins.manage', page: _roles),
@@ -162,6 +171,11 @@ final List<AdminNode> adminTree = [
   ]),
 ];
 
+Widget _dbTables(AdminSession s) => DatabasePage(session: s);
+Widget _dbDesign(AdminSession s) => DatabaseDesignPage(session: s);
+Widget _dbCheck(AdminSession s) => DatabaseCheckPage(session: s);
+Widget _dbMirror(AdminSession s) => DatabaseMirrorPage(session: s);
+Widget _dbTune(AdminSession s) => DatabaseTunePage(session: s);
 Widget _monSecurity(AdminSession s) => MonitorSecurityPage(session: s);
 Widget _monAbuse(AdminSession s) => MonitorAbusePage(session: s);
 Widget _monWords(AdminSession s) => MonitorWordsPage(session: s);

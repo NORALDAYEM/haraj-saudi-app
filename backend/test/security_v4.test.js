@@ -268,7 +268,7 @@ test('moderators and user lists return effective permissions, so saving them bac
   const m = (await call('GET', '/api/admin/moderators', undefined, await owner())).data.moderators.find((x) => x.userId === u.userId);
   assert.ok(m.permissions.includes('pricing.edit'));
   await call('PUT', `/api/admin/users/${u.userId}/moderator`, { permissions: m.permissions }, await owner());
-  assert.equal(store.users[u.userId].moderator.permsVersion, 7);
+  assert.equal(store.users[u.userId].moderator.permsVersion, 8);
   assert.ok(MODERATOR_PERMS(store.users[u.userId].moderator).includes('pricing.edit'));
 });
 

@@ -18,15 +18,9 @@ function registerSocialRoutes(app, deps) {
   const { requireUser, optionalUser, notify, adminWithPerm, resolveAdmin, spend, ledgerFor, requirePerm, audit, inScope } = adminApi;
 
   function refund(userId, coins, reason) {
-    store.grants.push({
-      id: 'g' + crypto.randomBytes(8).toString('hex'),
-      type: 'REFUND',
-      source: 'app',
-      userId,
-      coins: Math.abs(Number(coins) || 0),
-      reason,
-      recordedAt: new Date().toISOString(),
-    });
+    const paid = adminApi.wallet.lastSpend(userId, userId, 'profile');
+    if (paid && paid.coins === coins) adminApi.wallet.refund(paid, reason);
+    else adminApi.wallet.add({ type: 'REFUND', source: 'app', userId, coins: Math.abs(Number(coins) || 0), reason, section: 'profile' });
   }
 
   // ── طلبات تغيير الاسم: تعتمدها الإدارة أو المشرفون المخوّلون ──
@@ -375,7 +369,7 @@ function registerSocialRoutes(app, deps) {
           refund(u.userId, u.nameRequest.fee, 'استرداد طلب تغيير اسم سابق');
         }
         const fee = Number((store.pricingRules || {}).nameChangeCostCoins) || 0;
-        if (fee > 0 && !spend(u.userId, fee, 'طلب تغيير الاسم', u.userId)) {
+        if (fee > 0 && !spend(u.userId, fee, 'طلب تغيير الاسم', u.userId, 'profile')) {
           return res.status(402).json({
             error: 'Not enough coins.',
             code: 'INSUFFICIENT_COINS',

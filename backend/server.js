@@ -39,6 +39,9 @@ const { createReleases } = require('./releases');
 const { createAdminRelease } = require('./admin_release');
 const { createMonitor } = require('./monitor');
 const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
+const { moneyGate } = require('./wallet');
+const { createDatabase, registerDatabaseRoutes } = require('./database');
+const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
 const { createControl } = require('./control');
@@ -233,6 +236,7 @@ app.use((req, res, next) => {
 app.use(monitor.gate);
 app.use(express.json({ limit: '32kb' }));
 app.use(guardIds);
+app.use(moneyGate({ wallet: () => adminApi.wallet, storage, userOf: (req) => adminApi.optionalUser(req), seconds: () => control.get('wallet.duplicateSeconds') }));
 
 // ضغط ردود JSON الكبيرة (gzip) لتسريع التطبيقين على شبكات الجوال. بدون مكتبات إضافية.
 app.use((req, res, next) => {
@@ -424,6 +428,8 @@ monitor.register(app, {
     ];
   },
 });
+const database = createDatabase({ store, saveStore, storage, control, wallet: adminApi.wallet, access: adminAccess, keys: { get: (id) => keys().get(id) }, events });
+registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, database, keys: { get: (id) => keys().get(id) }, maskPhone: adminAccess.maskPhone });
 registerCloudRoutes(app, { storage, adminApi, ops: cloudOps });
 // بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.
 events.on('storage.ready', () => cloudOps.startMigration());
@@ -623,10 +629,8 @@ async function verifyWebhookSignature(headers, body) {
 }
 
 function recordGrant(entry) {
-  store.grants.push({
-    ...entry,
-    recordedAt: new Date().toISOString(),
-  });
+  // لكل دفعة إضافة واحدة وسحب واحد، مهما تكرر الإشعار من PayPal.
+  adminApi.wallet.add({ key: `${entry.type}:${entry.orderId}`, ...entry });
 }
 
 app.get('/health', (req, res) => {
@@ -2101,6 +2105,7 @@ if (require.main === module) {
       startKeepAlive();
       setInterval(() => releases.touch(), 10 * 60 * 1000).unref();
       cloudOps.startSchedule();
+      database.start().catch((e) => console.error('database tables not started:', e.message));
       monitor.start();
       const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
       process.on('SIGTERM', shutdown);
@@ -2113,4 +2118,4 @@ if (require.main === module) {
 }
 
 module.exports = {
-  adminApi, marketplace, adminWeb, adminRelease, monitor, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+  database, adminApi, marketplace, adminWeb, adminRelease, monitor, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

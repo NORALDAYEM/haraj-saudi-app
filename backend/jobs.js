@@ -227,12 +227,13 @@ function registerJobRoutes(app, deps) {
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
     const seeker = r.value.kind === 'seeker';
     const cost = seeker ? prices().seekerPost : prices().post;
-    if (cost > 0 && !spend(uid, cost, seeker ? 'نشر إعلان باحث عن عمل' : 'نشر وظيفة', 'job')) {
+    const jobId = rid('J');
+    if (cost > 0 && !spend(uid, cost, seeker ? 'نشر إعلان باحث عن عمل' : 'نشر وظيفة', jobId, 'jobs')) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: cost, balance: ledgerFor(uid).balance });
     }
     const days = Math.max(1, Number(cfg().jobExpiryDays) || 30);
     const j = {
-      id: rid('J'),
+      id: jobId,
       userId: uid,
       ...r.value,
       // الوظيفة تُنشر في دولة صاحبها فقط.
@@ -296,7 +297,7 @@ function registerJobRoutes(app, deps) {
     if (!isLive(j)) return res.status(409).json({ error: 'الإعلان غير نشط. أعد نشره أولاً.', code: 'CONFLICT' });
     const p = featurePrice({ control, rules: store.pricingRules || {} }, 'job', req.body);
     if (p.error) return res.status(p.status).json({ error: p.error, code: p.code });
-    if (p.cost > 0 && !spend(j.userId, p.cost, 'تمييز إعلان وظيفة', j.id)) {
+    if (p.cost > 0 && !spend(j.userId, p.cost, 'تمييز إعلان وظيفة', j.id, 'jobs')) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: p.cost, balance: ledgerFor(j.userId).balance });
     }
     const from = j.featuredUntil && Date.parse(j.featuredUntil) > Date.now() ? Date.parse(j.featuredUntil) : Date.now();
@@ -311,7 +312,7 @@ function registerJobRoutes(app, deps) {
     if (!j) return;
     if (!isLive(j)) return res.status(409).json({ error: 'الإعلان غير نشط. أعد نشره أولاً.', code: 'CONFLICT' });
     const p = prices();
-    if (p.bump > 0 && !spend(j.userId, p.bump, 'رفع إعلان وظيفة لأعلى', j.id)) {
+    if (p.bump > 0 && !spend(j.userId, p.bump, 'رفع إعلان وظيفة لأعلى', j.id, 'jobs')) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: p.bump, balance: ledgerFor(j.userId).balance });
     }
     j.bumpedAt = iso();

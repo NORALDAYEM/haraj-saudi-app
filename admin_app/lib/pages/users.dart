@@ -12,6 +12,7 @@ import 'account_forms.dart';
 import 'admins.dart' show PermissionGroupsEditor, grantablePermissions, loadRoles;
 import 'ops.dart' show UserDossierPage;
 import 'storage.dart' show MediaField;
+import 'wallet_statement.dart';
 import 'user_actions.dart' show RestrictSheet, restrictionOf;
 
 class UsersPage extends StatefulWidget {
@@ -408,6 +409,10 @@ class _UserSheetState extends State<UserSheet> {
             if (s.can('users.sessions')) ...[
               const SizedBox(height: 8),
               ActionButton(label: 'إنهاء كل جلساته', icon: Icons.phonelink_erase_rounded, outlined: true, onPressed: _revokeSessions),
+            ],
+            if (s.canAny(kWalletPermissions)) ...[
+              const SizedBox(height: 8),
+              ActionButton(label: 'كشف حساب المحفظة', icon: Icons.receipt_long_rounded, outlined: true, onPressed: () async => openWalletStatement(context, s, '${u['userId']}', userName(u))),
             ],
             if (s.can('coins.grant') || s.can('coins.deduct')) ...[
               const SectionHeader('العملات'),

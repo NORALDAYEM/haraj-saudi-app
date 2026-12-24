@@ -25,7 +25,7 @@ test('v5 split: current holders keep every ability, newly saved ones get exactly
   for (const [old, extra] of Object.entries(SPLITS)) {
     const perms = MODERATOR_PERMS({ permissions: [old], permsVersion: 4 });
     for (const p of extra) assert.ok(perms.includes(p), `${old} → ${p}`);
-    assert.deepEqual(MODERATOR_PERMS({ permissions: [old], permsVersion: 6 }), [old]);
+    assert.deepEqual(MODERATOR_PERMS({ permissions: [old], permsVersion: 8 }), [old]);
   }
   const grouped = Object.values(PERMISSION_GROUPS).flat();
   assert.deepEqual([...grouped].sort(), Object.keys(PERMISSIONS).sort());

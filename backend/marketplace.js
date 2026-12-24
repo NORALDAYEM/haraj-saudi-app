@@ -356,7 +356,7 @@ function registerMarketplaceRoutes(app, deps) {
     const baseCost = isBusiness ? Number((store.appConfig || {}).partnerListingCostCoins) || 0 : Number(r.standardAdCostCoins) || 0;
     const cost = (paid ? baseCost : 0) + boost.cost;
     const listingId = id('L');
-    const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId);
+    const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId, 'listings');
     if (!charge) return insufficient(res, cost, user.userId);
 
     const t = now();
@@ -535,7 +535,7 @@ function registerMarketplaceRoutes(app, deps) {
     if (!l) return;
     if (!isLive(l)) return res.status(409).json({ error: 'Listing is not active.', code: 'CONFLICT' });
     const cost = Number(rules().bumpCostCoins) || 0;
-    const charge = spend(req.user.userId, cost, 'تحديث إعلان', l.id);
+    const charge = spend(req.user.userId, cost, 'تحديث إعلان', l.id, 'listings');
     if (!charge) return insufficient(res, cost, req.user.userId);
     l.bumpedAt = iso();
     saveStore(store);
@@ -548,7 +548,7 @@ function registerMarketplaceRoutes(app, deps) {
     if (!isLive(l)) return res.status(409).json({ error: 'Listing is not active.', code: 'CONFLICT' });
     const { cost, days, error, code, status } = featurePrice({ control, rules: rules() }, 'listing', req.body);
     if (error) return res.status(status).json({ error, code });
-    const charge = spend(req.user.userId, cost, 'تمييز إعلان', l.id);
+    const charge = spend(req.user.userId, cost, 'تمييز إعلان', l.id, 'listings');
     if (!charge) return insufficient(res, cost, req.user.userId);
     const from = featured(l) ? Date.parse(l.featuredUntil) : now();
     l.featuredUntil = iso(from + days * 86400000);
@@ -602,7 +602,7 @@ function registerMarketplaceRoutes(app, deps) {
     let charged = 0;
     if (!a.entrants.includes(user.userId)) {
       const fee = Number(rules().auctionEntryFeeCoins) || 0;
-      const charge = spend(user.userId, fee, 'رسوم دخول مزاد', l.id);
+      const charge = spend(user.userId, fee, 'رسوم دخول مزاد', l.id, 'auctions');
       if (!charge) return insufficient(res, fee, user.userId);
       charged = charge.coins;
       a.entrants.push(user.userId);
@@ -995,7 +995,7 @@ function registerMarketplaceRoutes(app, deps) {
     if (sent) return res.json({ ok: true, message: sentView(sent) });
     if (attachment) {
       const fee = Number(rules().chatMediaCostCoins) || 0;
-      if (fee > 0 && !spend(req.user.userId, fee, 'إرسال وسائط في الدردشة', t.id)) return insufficient(res, fee, req.user.userId);
+      if (fee > 0 && !spend(req.user.userId, fee, 'إرسال وسائط في الدردشة', t.id, 'chat')) return insufficient(res, fee, req.user.userId);
     }
     // مرفق أُرسل من صفحة إعلان: ينتقل الموضوع إليه إن كان لأحد الطرفين.
     const about = own(store.listings, str(req.body && req.body.listingId, 64));

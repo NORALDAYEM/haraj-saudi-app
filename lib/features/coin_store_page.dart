@@ -161,7 +161,7 @@ class _LedgerRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 RawText(g.reason, style: context.txBody),
-                Text(formatAgo(g.grantedAt), style: context.txSub),
+                Text(g.balanceAfter == null ? formatAgo(g.grantedAt) : '${formatAgo(g.grantedAt)} • الرصيد بعدها ${g.balanceAfter}', style: context.txSub),
               ],
             ),
           ),

@@ -326,7 +326,7 @@ function registerIdRoutes(app, deps) {
       return res.status(409).json({ error: 'Already yours.', code: 'ALREADY_OWNED' });
     }
     const t = tiers[tier];
-    if (!spend(uid, t.price, `شراء الرقم المميز ${id} (${TIER_LABELS[tier]})`, id)) {
+    if (!spend(uid, t.price, `شراء الرقم المميز ${id} (${TIER_LABELS[tier]})`, id, 'ids')) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: t.price, balance: ledgerFor(uid).balance });
     }
     // الرقم المميز السابق يعود للمتجر، والرقم العادي السابق يُعطى لمستخدم جديد.
