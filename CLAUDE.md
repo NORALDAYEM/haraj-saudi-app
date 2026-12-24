@@ -149,6 +149,7 @@ node backend/scripts/admin_fixtures.js admin_app/test/fixtures/admin_fixtures.js
 - `build_release.yml` يعمل عند الدفع إلى `main` وعلى كل Pull Request إليه: اختبارات الخادم، ثم التحليل والاختبار والبناء للتطبيقين. الدفع إلى `main` ينشر الإصدارات أيضًا.
 - توقيع التطبيقين بمفتاح ثابت عبر `.github/scripts/android_signing.py` من Secrets: ‏`ANDROID_KEYSTORE_BASE64` و`ANDROID_KEYSTORE_PASSWORD`. لا تغيّر المفتاح: تغييره يمنع تثبيت التحديث فوق النسخ الموجودة.
 - إشعارات الجوال تحتاج ملفي Firebase في «المفاتيح والربط» ثم بناء نسخة جديدة: CI يقرأ `/api/public/push-config` ويكتب `firebase.xml`. وأي صوت أو مورد يُطلب بالاسم يُضاف إلى `branding/user/res/raw/keep.xml`.
+- مكتبات أندرويد تُحفظ بين مرات البناء في GitHub (`android-libs-v1`)، و`.github/scripts/build_retry.sh` يعيد البناء عند رفض مؤقت من مواقعها فقط (مثل 429). إن تلف المحفوظ فارفع رقمه إلى `v2` في موضعي `build_release.yml`.
 - `render.yaml`: خادم مجاني في فرانكفورت مع `autoDeploy: true`، أي أن **الدمج في `main` يصل للإنتاج**.
 - `keep_alive.yml` والمنشّط الداخلي يطلبان `/health` كل 10 دقائق حتى لا ينام الخادم.
 
