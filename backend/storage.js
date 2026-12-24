@@ -30,6 +30,17 @@ function connectionSsl(url) {
 }
 
 /**
+ * جداول البيانات تُكتب دائماً باسم مخططها `public.`: اسم مستخدم القاعدة على Render هو `haraj`، وهو نفسه اسم
+ * مخطط الجداول المترابطة، فيقدّمه PostgreSQL على public ويقرأ الخادم جدولاً فارغاً بدل البيانات.
+ * الصور التي رُفعت أثناء ذلك الخلل تُنقل إلى مكانها، والنسخة الجانبية من البيانات تبقى كما هي.
+ */
+async function adoptStrayImages() {
+  if (!(await pool.query("SELECT to_regclass('haraj.app_images') AS t")).rows[0].t) return;
+  await pool.query(`INSERT INTO public.app_images (id, owner, mime, data, created_at, remote)
+    SELECT id, owner, mime, data, created_at, remote FROM haraj.app_images ON CONFLICT (id) DO NOTHING`);
+}
+
+/**
  * يجهز التخزين ويعيد البيانات المحفوظة في القاعدة (أو null).
  * @param {{databaseUrl?: string, dataFilePath: string}} opts
  */
@@ -40,19 +51,20 @@ async function init({ databaseUrl, dataFilePath }) {
   pool = new Pool({ connectionString: databaseUrl, ssl: connectionSsl(databaseUrl), max: 4 });
   // انقطاع اتصال خامل يعالجه المخزن باتصال جديد، ولا يوقف الخادم.
   pool.on('error', (e) => console.warn('database connection dropped:', e.message));
-  await pool.query(`CREATE TABLE IF NOT EXISTS app_store (
+  await pool.query(`CREATE TABLE IF NOT EXISTS public.app_store (
       id INT PRIMARY KEY,
       data JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS app_images (
+  await pool.query(`CREATE TABLE IF NOT EXISTS public.app_images (
       id TEXT PRIMARY KEY,
       owner TEXT NOT NULL,
       mime TEXT NOT NULL,
       data BYTEA NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   // الملفات المحفوظة في التخزين السحابي: نحفظ هنا البيانات الوصفية فقط.
-  await pool.query('ALTER TABLE app_images ADD COLUMN IF NOT EXISTS remote TEXT');
-  const r = await pool.query('SELECT data FROM app_store WHERE id = 1');
+  await pool.query('ALTER TABLE public.app_images ADD COLUMN IF NOT EXISTS remote TEXT');
+  await adoptStrayImages();
+  const r = await pool.query('SELECT data FROM public.app_store WHERE id = 1');
   return r.rows.length ? r.rows[0].data : null;
 }
 
@@ -80,7 +92,7 @@ let companion = null;
 function setCompanion(c) {
   companion = c;
 }
-const SAVE_SQL = `INSERT INTO app_store (id, data, updated_at) VALUES (1, $1, now())
+const SAVE_SQL = `INSERT INTO public.app_store (id, data, updated_at) VALUES (1, $1, now())
      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
 
 async function writeNow(data) {
@@ -212,7 +224,7 @@ async function putImage(id, owner, mime, buf) {
   if (os) {
     await os.put(mediaKey(id), buf, mime);
     if (pool) {
-      await pool.query('INSERT INTO app_images (id, owner, mime, data, remote) VALUES ($1, $2, $3, $4, $5)', [
+      await pool.query('INSERT INTO public.app_images (id, owner, mime, data, remote) VALUES ($1, $2, $3, $4, $5)', [
         id,
         owner,
         mime,
@@ -227,7 +239,7 @@ async function putImage(id, owner, mime, buf) {
     return;
   }
   if (pool) {
-    await pool.query('INSERT INTO app_images (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, owner, mime, buf]);
+    await pool.query('INSERT INTO public.app_images (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, owner, mime, buf]);
     return;
   }
   const dir = imagesPath();
@@ -239,7 +251,7 @@ async function putImage(id, owner, mime, buf) {
 async function getImage(id) {
   if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return null;
   if (pool) {
-    const r = await pool.query('SELECT mime, data, owner, remote FROM app_images WHERE id = $1', [id]);
+    const r = await pool.query('SELECT mime, data, owner, remote FROM public.app_images WHERE id = $1', [id]);
     if (!r.rows.length) return null;
     const row = r.rows[0];
     return { mime: row.mime, data: row.remote ? null : row.data, owner: row.owner, remote: row.remote || null, key: mediaKey(id) };
@@ -258,7 +270,7 @@ async function getImage(id) {
 async function mediaOwner(id) {
   if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return null;
   if (pool) {
-    const r = await pool.query('SELECT owner FROM app_images WHERE id = $1', [id]);
+    const r = await pool.query('SELECT owner FROM public.app_images WHERE id = $1', [id]);
     return r.rows.length ? r.rows[0].owner : null;
   }
   const metaPath = path.join(imagesPath(), `${id}.json`);
@@ -282,10 +294,10 @@ async function listMedia({ limit = 60, offset = 0, ownerPrefix = '', excludePref
       where.push(`owner NOT LIKE $${params.length}`);
     }
     const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = (await pool.query(`SELECT COUNT(*)::int AS n FROM app_images ${w}`, params)).rows[0].n;
+    const total = (await pool.query(`SELECT COUNT(*)::int AS n FROM public.app_images ${w}`, params)).rows[0].n;
     params.push(limit, offset);
     const r = await pool.query(
-      `SELECT id, owner, mime, remote, octet_length(data)::int AS bytes, created_at FROM app_images ${w}
+      `SELECT id, owner, mime, remote, octet_length(data)::int AS bytes, created_at FROM public.app_images ${w}
         ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
     );
@@ -324,7 +336,7 @@ async function deleteMedia(id) {
   const os = objectStore();
   let found = false;
   if (pool) {
-    const r = await pool.query('DELETE FROM app_images WHERE id = $1 RETURNING remote', [id]);
+    const r = await pool.query('DELETE FROM public.app_images WHERE id = $1 RETURNING remote', [id]);
     found = r.rows.length > 0;
     if (found && r.rows[0].remote && os) await os.del(mediaKey(id)).catch(() => {});
     return found;
@@ -352,7 +364,7 @@ async function mediaCounts() {
       `SELECT COUNT(*) FILTER (WHERE remote IS NULL AND octet_length(data) > 0)::int AS local,
               COALESCE(SUM(octet_length(data)) FILTER (WHERE remote IS NULL), 0)::bigint AS "localBytes",
               COUNT(*) FILTER (WHERE remote IS NOT NULL)::int AS cloud
-         FROM app_images`,
+         FROM public.app_images`,
     );
     const row = r.rows[0] || {};
     return { local: row.local || 0, localBytes: Number(row.localBytes || 0), cloud: row.cloud || 0 };
@@ -389,14 +401,14 @@ async function migrateToCloud(onProgress = () => {}) {
   const out = { moved: 0, failed: 0, lastError: '' };
   if (pool) {
     const ids = (
-      await pool.query('SELECT id FROM app_images WHERE remote IS NULL AND octet_length(data) > 0 ORDER BY created_at')
+      await pool.query('SELECT id FROM public.app_images WHERE remote IS NULL AND octet_length(data) > 0 ORDER BY created_at')
     ).rows.map((r) => r.id);
     for (const id of ids) {
       try {
-        const r = await pool.query('SELECT mime, data FROM app_images WHERE id = $1 AND remote IS NULL', [id]);
+        const r = await pool.query('SELECT mime, data FROM public.app_images WHERE id = $1 AND remote IS NULL', [id]);
         if (!r.rows.length) continue;
         await os.put(mediaKey(id), r.rows[0].data, r.rows[0].mime);
-        await pool.query(`UPDATE app_images SET remote = $2, data = ''::bytea WHERE id = $1`, [id, os.name]);
+        await pool.query(`UPDATE public.app_images SET remote = $2, data = ''::bytea WHERE id = $1`, [id, os.name]);
         out.moved += 1;
       } catch (e) {
         out.failed += 1;
@@ -482,7 +494,7 @@ const isBackupKey = (key) => /^backups\/store-[0-9TZ-]{10,40}\.json\.gz$/.test(S
 const MEDIA_INDEX = '_media';
 async function mediaIndex() {
   if (!pool) return [];
-  return (await pool.query('SELECT id, owner, mime FROM app_images WHERE remote IS NOT NULL')).rows;
+  return (await pool.query('SELECT id, owner, mime FROM public.app_images WHERE remote IS NOT NULL')).rows;
 }
 
 const PRIVATE_MEDIA = { kyc: 'kyc:', partners: 'kyc:', cvs: 'cv:', jobApplications: 'cv:' };
@@ -509,7 +521,7 @@ async function relinkMedia(data) {
   const out = { linked: 0, missing: 0 };
   if (!os || !pool) return out;
   const index = Array.isArray(data[MEDIA_INDEX]) && data[MEDIA_INDEX].length ? data[MEDIA_INDEX] : mediaIn(data);
-  const known = new Set((await pool.query('SELECT id FROM app_images')).rows.map((r) => r.id));
+  const known = new Set((await pool.query('SELECT id FROM public.app_images')).rows.map((r) => r.id));
   for (const m of index) {
     if (!m || known.has(m.id) || !/^[A-Za-z0-9]{8,64}$/.test(String(m.id))) continue;
     let mime = m.mime;
@@ -524,7 +536,7 @@ async function relinkMedia(data) {
       out.missing += 1;
       continue;
     }
-    await pool.query('INSERT INTO app_images (id, owner, mime, data, remote) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING', [m.id, String(m.owner || 'restored'), mime, Buffer.alloc(0), os.name]);
+    await pool.query('INSERT INTO public.app_images (id, owner, mime, data, remote) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING', [m.id, String(m.owner || 'restored'), mime, Buffer.alloc(0), os.name]);
     out.linked += 1;
   }
   return out;

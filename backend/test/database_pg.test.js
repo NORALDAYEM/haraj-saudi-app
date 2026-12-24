@@ -21,7 +21,7 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
   pg('pg_ctl', '-D', data, '-w', '-l', path.join(dir, 'log'), '-o', `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off`, 'start');
   const storage = require('../storage');
   const { Pool } = require('pg');
-  const url = (db) => ['postgresql://', 'postgres:x', `@127.0.0.1:${port}/${db}`].join('');
+  const url = (db) => ['postgresql://', 'haraj:x', `@127.0.0.1:${port}/${db}`].join('');
   const pools = [];
   t.after(async () => {
     storage.setCompanion(null);
@@ -30,8 +30,10 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     pg('pg_ctl', '-D', data, '-w', '-m', 'immediate', 'stop');
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  pg('createdb', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', 'main');
-  pg('createdb', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', 'second');
+  // نفس اسم مستخدم القاعدة على Render: يطابق اسم مخطط الجداول، فيتقدّم على public في البحث.
+  pg('psql', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-c', 'CREATE ROLE haraj LOGIN');
+  pg('createdb', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-O', 'haraj', 'main');
+  pg('createdb', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-O', 'haraj', 'second');
   await storage.init({ databaseUrl: url('main'), dataFilePath: path.join(dir, 'store.json') });
 
   const { createWallet } = require('../wallet');
@@ -70,7 +72,7 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     assert.equal(Number(e.balance_after), 70);
     assert.equal(e.listing_id, 'L1');
     assert.equal(Number((await q("SELECT balance FROM haraj.wallets WHERE user_id = 'u-1'"))[0].balance), 70);
-    assert.equal(Number((await q('SELECT data FROM app_store'))[0].data.grants.length), 2);
+    assert.equal(Number((await q('SELECT data FROM public.app_store'))[0].data.grants.length), 2);
   });
 
   await t.test('الحذف والتعديل والسجل الدائم', async () => {
@@ -112,7 +114,7 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     assert.deepEqual(await storage.relinkMedia({ ...old, _media: [{ id: 'c'.repeat(32), owner: 'cv:u-1', mime: 'application/pdf' }] }), { linked: 1, missing: 0 });
     assert.equal(await storage.mediaOwner('c'.repeat(32)), 'cv:u-1');
     storage.setObjectStore(null);
-    await q("DELETE FROM app_images WHERE remote = 'e2:t'");
+    await q("DELETE FROM public.app_images WHERE remote = 'e2:t'");
   });
 
   await t.test('جدول خاص وخانة تضاف إليه بعد إنشائه', async () => {
@@ -134,7 +136,7 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     wallet.add({ type: 'ADMIN_GRANT', userId: 'u-1', coins: 5, reason: 'x' });
     storage.scheduleSave(store);
     await storage.flush();
-    assert.equal((await q('SELECT data FROM app_store'))[0].data.grants.length, 3);
+    assert.equal((await q('SELECT data FROM public.app_store'))[0].data.grants.length, 3);
     assert.ok(database.state.error);
     await database.syncNow();
     assert.equal(database.state.error, '');
@@ -145,20 +147,38 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     await assert.rejects(database.testMirror(), (e) => /الخارجي/.test(database.sayOf(e)));
     process.env.DB_MIRROR_PRIVATE = 'true';
     t.after(() => { delete process.env.DB_MIRROR_PRIVATE; delete process.env.DATABASE_URL; });
-    await storage.pool().query("INSERT INTO app_images (id, owner, mime, data) VALUES ('i1', 'u-1', 'image/png', '\\x0102')");
+    await storage.pool().query("INSERT INTO public.app_images (id, owner, mime, data) VALUES ('i1', 'u-1', 'image/png', '\\x0102')");
     assert.equal((await database.testMirror()).content, 'empty');
     await database.copyMirror();
     const p2 = new Pool({ connectionString: url('second') });
     pools.push(p2);
-    assert.equal((await p2.query('SELECT count(*)::int AS n FROM app_images')).rows[0].n, 1);
+    assert.equal((await p2.query('SELECT count(*)::int AS n FROM public.app_images')).rows[0].n, 1);
     assert.equal(Number((await p2.query('SELECT balance FROM haraj.wallets')).rows[0].balance), 75);
-    assert.equal((await p2.query('SELECT data FROM app_store')).rows[0].data.grants.length, 3);
+    assert.equal((await p2.query('SELECT data FROM public.app_store')).rows[0].data.grants.length, 3);
     assert.equal((await database.testMirror()).content, 'copy');
     await database.copyMirror();
-    await p2.query("UPDATE app_store SET data = jsonb_set(data, '{database,id}', '\"other\"')");
+    await p2.query("UPDATE public.app_store SET data = jsonb_set(data, '{database,id}', '\"other\"')");
     await assert.rejects(database.copyMirror(), (e) => /تطبيق آخر/.test(database.sayOf(e)));
     process.env.DATABASE_URL = url('main');
     mirrorUrl = url('main');
     await assert.rejects(database.testMirror(), (e) => /نفسها/.test(database.sayOf(e)));
+  });
+
+  await t.test('إعادة التشغيل تقرأ البيانات نفسها، ولو وُجد جدول فارغ بالاسم نفسه في مخطط الجداول', async () => {
+    await storage.flush();
+    const before = (await q('SELECT data FROM public.app_store'))[0].data;
+    await q('CREATE TABLE haraj.app_store (LIKE public.app_store INCLUDING ALL)');
+    await q('CREATE TABLE haraj.app_images (LIKE public.app_images INCLUDING ALL)');
+    await q("INSERT INTO haraj.app_store (id, data) VALUES (1, '{\"users\":{}}')");
+    await q("INSERT INTO haraj.app_images (id, owner, mime, data) VALUES ('strayimage', 'u-1', 'image/png', 'x')");
+    await storage.close();
+    const loaded = await storage.init({ databaseUrl: url('main'), dataFilePath: path.join(dir, 'store.json') });
+    assert.deepEqual(loaded, before);
+    assert.ok(loaded.users['u-1']);
+    assert.equal(await storage.mediaOwner('strayimage'), 'u-1', 'images uploaded meanwhile are kept');
+    storage.scheduleSave({ ...loaded, probe: 1 });
+    await storage.flush();
+    assert.equal((await q('SELECT data FROM public.app_store'))[0].data.probe, 1);
+    assert.deepEqual((await q('SELECT data FROM haraj.app_store'))[0].data, { users: {} }, 'the stray copy is left as it was');
   });
 });

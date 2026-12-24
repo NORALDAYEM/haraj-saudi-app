@@ -254,7 +254,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     const has = async (n) => Boolean((await p.query('SELECT to_regclass($1) AS t', [n])).rows[0].t);
     const bytes = Number((await p.query('SELECT pg_database_size(current_database())::bigint AS b')).rows[0].b);
     if (!(await has('public.app_store'))) return { bytes, content: 'empty', users: 0 };
-    const row = (await p.query("SELECT data->'database'->>'id' AS id, (SELECT count(*)::int FROM jsonb_object_keys(COALESCE(data->'users', '{}'::jsonb))) AS users FROM app_store WHERE id = 1")).rows[0];
+    const row = (await p.query("SELECT data->'database'->>'id' AS id, (SELECT count(*)::int FROM jsonb_object_keys(COALESCE(data->'users', '{}'::jsonb))) AS users FROM public.app_store WHERE id = 1")).rows[0];
     if (!row) return { bytes, content: 'empty', users: 0 };
     return { bytes, content: row.id === store.database.id ? 'copy' : 'other', users: row.users };
   }
@@ -277,19 +277,19 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     try {
       p = target();
       if ((await inspect(p)).content === 'other') throw Object.assign(new Error('other data'), { say: 'القاعدة الثانية فيها بيانات تطبيق آخر، فلم يُكتب فوقها شيء. استخدم قاعدة فارغة.' });
-      await p.query('CREATE TABLE IF NOT EXISTS app_store (id INT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())');
-      await p.query('CREATE TABLE IF NOT EXISTS app_images (id TEXT PRIMARY KEY, owner TEXT NOT NULL, mime TEXT NOT NULL, data BYTEA NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), remote TEXT)');
+      await p.query('CREATE TABLE IF NOT EXISTS public.app_store (id INT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())');
+      await p.query('CREATE TABLE IF NOT EXISTS public.app_images (id TEXT PRIMARY KEY, owner TEXT NOT NULL, mime TEXT NOT NULL, data BYTEA NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), remote TEXT)');
       const src = storage.pool();
       if (src) {
         mirror.step = 'الصور والملفات';
-        const ids = async (db) => (await db.query('SELECT id FROM app_images')).rows.map((r) => r.id);
+        const ids = async (db) => (await db.query('SELECT id FROM public.app_images')).rows.map((r) => r.id);
         const have = new Set(await ids(p));
         const missing = (await ids(src)).filter((id) => !have.has(id));
         mirror.total = missing.length;
         // ملف في كل مرة: ذاكرة الخادم محدودة.
         for (const id of missing) {
-          const r = (await src.query('SELECT id, owner, mime, data, created_at, remote FROM app_images WHERE id = $1', [id])).rows[0];
-          if (r) await p.query('INSERT INTO app_images (id, owner, mime, data, created_at, remote) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING', [r.id, r.owner, r.mime, r.data, r.created_at, r.remote]);
+          const r = (await src.query('SELECT id, owner, mime, data, created_at, remote FROM public.app_images WHERE id = $1', [id])).rows[0];
+          if (r) await p.query('INSERT INTO public.app_images (id, owner, mime, data, created_at, remote) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING', [r.id, r.owner, r.mime, r.data, r.created_at, r.remote]);
           mirror.done += 1;
         }
         mirror.media = have.size + missing.length;
@@ -299,7 +299,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
       const engine = createEngine();
       const json = JSON.stringify(store);
       await storage.transaction(async (db) => {
-        await db.query('INSERT INTO app_store (id, data, updated_at) VALUES (1, $1, now()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()', [json]);
+        await db.query('INSERT INTO public.app_store (id, data, updated_at) VALUES (1, $1, now()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()', [json]);
         await engine.sync(db, s);
       }, p);
       mirror.step = 'المطابقة';
