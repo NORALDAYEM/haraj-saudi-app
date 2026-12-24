@@ -24,6 +24,7 @@ import 'features/experience/experience.dart';
 import 'core/app_icons.dart';
 import 'core/geo.dart';
 import 'core/health_log.dart';
+import 'core/listing_finder.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
 import 'core/market_models.dart';
@@ -46,6 +47,7 @@ import 'features/share_qr.dart' show shareListing;
 import 'features/business/business_pages.dart' show ApplyPage, BusinessModePage;
 import 'features/home_banners.dart';
 import 'features/listing_gallery.dart';
+import 'features/listing_search.dart';
 import 'features/listings_map_page.dart';
 import 'features/shared/country_flag.dart';
 import 'features/live_edit.dart';
@@ -501,7 +503,7 @@ class UserDbRecord {
 
 enum BackendStatus { notConfigured, checking, online, degraded, offline }
 
-class HarajState extends ChangeNotifier {
+class HarajState extends ChangeNotifier with ListingFinder {
   // ───────────────────────── المظهر ─────────────────────────
   ThemeMode themeMode = ThemeMode.light;
   String themePresetId = ThemePreset.emerald.id;
@@ -602,6 +604,7 @@ class HarajState extends ChangeNotifier {
       backendStatus == BackendStatus.online ||
       backendStatus == BackendStatus.degraded;
 
+  @override
   ApiClient get api => ApiClient(
         baseUrl: paypalBackendUrl,
         appKey: appApiKey,
@@ -812,6 +815,7 @@ class HarajState extends ChangeNotifier {
   // ─────────── الملف الشخصي، الموقع، طلبات الشراء والشحن ───────────
   LocationService locationService = const DeviceLocationService();
   String? avatarPath;
+  @override
   GeoPoint? userLocation;
   final List<PurchaseRequest> purchaseRequests = [];
   final List<ShippingRequest> shippingRequests = [];
@@ -1051,6 +1055,7 @@ class HarajState extends ChangeNotifier {
   }
 
   // ─────────────── التحقق من رقم الجوال (SMS) ───────────────
+  @override
   String countryIso = Countries.defaultIso;
   bool phoneVerified = false;
   String? verifiedUserId;
@@ -1876,6 +1881,7 @@ class HarajState extends ChangeNotifier {
   }
 
   /// هذه حالة معاينة داخل الإدارة وليست التطبيق نفسه، وقيمتها العنصر الذي يُعدَّل الآن.
+  @override
   String? previewFocus;
 
   /// آخر إعدادات وصلت من السيرفر (أساس المعاينة في وضع التحرير المباشر).
@@ -2328,6 +2334,7 @@ class HarajState extends ChangeNotifier {
 
   // ───────────────────────── السوق الحقيقي ─────────────────────────
   /// التطبيق مربوط بسيرفر: البيانات كلها حقيقية من السيرفر.
+  @override
   bool get liveMode => paypalBackendUrl.isNotEmpty;
 
   bool marketLoading = false;
@@ -2352,6 +2359,7 @@ class HarajState extends ChangeNotifier {
   static ListingItem? _listingFrom(Object? raw) => ListingItem.fromJson(raw);
 
   void _replaceListing(ListingItem next) {
+    updateKnown(next);
     final i = listings.indexWhere((l) => l.id == next.id);
     if (i >= 0) {
       if (next.isActive) {
@@ -2378,7 +2386,7 @@ class HarajState extends ChangeNotifier {
     for (final l in _myServerListings) {
       if (l.id == item.id) return l;
     }
-    return item;
+    return knownListing(item.id) ?? item;
   }
 
   void _applyBalance(Map<String, dynamic> data) {
@@ -2393,21 +2401,14 @@ class HarajState extends ChangeNotifier {
     if (goldCoins != before) notifyListeners();
   }
 
-  /// يجلب الإعلانات من السيرفر (تُفلتر محلياً بالقسم والبحث والموقع).
+  /// يجلب أول دفعة من الإعلانات، ويعيد البحث الجاري إن وُجد (`core/listing_finder.dart`).
   Future<bool> fetchListings() async {
     if (!liveMode) return false;
     marketLoading = true;
     marketError = null;
     notifyListeners();
     try {
-      // إعلانات دولة المستخدم فقط.
-      final data = await api.get('/api/listings?limit=${setting('client.listingsCount', 60)}&country=$countryIso');
-      final list = data['listings'];
-      if (list is List) {
-        listings
-          ..clear()
-          ..addAll(list.map(_listingFrom).whereType<ListingItem>());
-      }
+      await loadFeed();
       return true;
     } catch (e) {
       marketError = friendlyError(e);
@@ -2567,7 +2568,7 @@ class HarajState extends ChangeNotifier {
 
   Future<void> markSold(ListingItem item) async {
     if (!liveMode) {
-      listings.removeWhere((l) => l.id == item.id);
+      dropListing(item.id);
       notifyListeners();
       return;
     }
@@ -2582,7 +2583,7 @@ class HarajState extends ChangeNotifier {
   /// إخفاء الإعلان مؤقتاً (لا يراه غيرك) أو إظهاره من جديد.
   Future<void> setListingPaused(ListingItem item, bool paused) async {
     await _ownerAction(item, '', method: 'PATCH', body: {'status': paused ? 'paused' : 'active'});
-    if (paused) listings.removeWhere((l) => l.id == item.id);
+    if (paused) dropListing(item.id);
     notifyListeners();
   }
 
@@ -2613,7 +2614,7 @@ class HarajState extends ChangeNotifier {
   Future<void> moderateListing(ListingItem item, Map<String, dynamic> body) async {
     _requireLiveSession();
     await api.patch('/api/admin/listings/${Uri.encodeComponent(item.id)}', body);
-    if (body['status'] == 'hidden') listings.removeWhere((l) => l.id == item.id);
+    if (body['status'] == 'hidden') dropListing(item.id);
     unawaited(fetchListings());
     notifyListeners();
   }
@@ -2628,7 +2629,7 @@ class HarajState extends ChangeNotifier {
   Future<void> moderatorDeleteListing(ListingItem item) async {
     _requireLiveSession();
     await api.delete('/api/admin/listings/${Uri.encodeComponent(item.id)}');
-    listings.removeWhere((l) => l.id == item.id);
+    dropListing(item.id);
     notifyListeners();
   }
 
@@ -2638,7 +2639,7 @@ class HarajState extends ChangeNotifier {
       await api.delete('/api/listings/${Uri.encodeComponent(item.id)}');
       _myServerListings.removeWhere((l) => l.id == item.id);
     }
-    listings.removeWhere((l) => l.id == item.id);
+    dropListing(item.id);
     notifyListeners();
   }
 
@@ -3697,7 +3698,32 @@ class HarajState extends ChangeNotifier {
     CoinPkg('باقة 1000 عملة', 1000, 0, 270, usd: 72.00, badge: 'الأوفر'),
   ];
 
+  /// الإعلانات المعروضة: نتائج الخادم، وحتى تصل تُعرض مطابقات المحمّل.
   List<ListingItem> get filtered {
+    final found = serverResults;
+    if (found == null) return _loadedMatches;
+    return [
+      for (final l in found)
+        if ((enableAuctions || !l.isAuction) && (enableRentals || !l.isRental)) l,
+    ];
+  }
+
+  @override
+  Map<String, String> get listingFilters => {
+        if (catId == 'auctions') 'type': 'auction' else if (catId != 'all') 'category': catId,
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        if (conditionFilter != 'الكل') 'condition': conditionFilter,
+        if (verifiedOnly) 'verified': '1',
+        if (minPrice != null) 'minPrice': '$minPrice',
+        if (maxPrice != null) 'maxPrice': '$maxPrice',
+        if (useGeoFilter) ...{
+          if (region.isNotEmpty) 'region': region,
+          if (gov.isNotEmpty && gov != allCities) 'gov': gov,
+          if (district.isNotEmpty && district != allDistricts) 'district': district,
+        },
+      };
+
+  List<ListingItem> get _loadedMatches {
     final q = query.trim().toLowerCase();
     final list = listings.where((l) {
       if (!enableAuctions && l.isAuction) return false;
@@ -3769,6 +3795,7 @@ class HarajState extends ChangeNotifier {
   }
 
   void logout() {
+    resetFinder();
     outbox.clear();
     if (canSyncWithServer) unawaited(PushService.instance.detach(api));
     moderator = null;
@@ -3814,11 +3841,14 @@ class HarajState extends ChangeNotifier {
 
   void setCategory(String id) {
     catId = id;
+    scheduleSearch();
     notifyListeners();
   }
 
   void setQuery(String v) {
+    if (query == v) return;
     query = v;
+    scheduleSearch();
     notifyListeners();
   }
 
@@ -3830,6 +3860,7 @@ class HarajState extends ChangeNotifier {
     conditionFilter = cond;
     verifiedOnly = verOnly;
     useGeoFilter = geoOn;
+    scheduleSearch();
     notifyListeners();
   }
 
@@ -3843,12 +3874,15 @@ class HarajState extends ChangeNotifier {
     minPrice = null;
     maxPrice = null;
     nearbyKm = 0;
+    scheduleSearch();
     notifyListeners();
   }
 
   // فلتر متقدم: الترتيب، نطاق السعر، والإعلانات القريبة مني.
+  @override
   String sortMode = 'newest'; // newest | nearest | priceLow | priceHigh
   double? minPrice, maxPrice;
+  @override
   double nearbyKm = 0; // 0 = بدون حد
 
   int get activeFilterCount =>
@@ -3864,6 +3898,7 @@ class HarajState extends ChangeNotifier {
     minPrice = min;
     maxPrice = max;
     nearbyKm = km;
+    scheduleSearch();
     notifyListeners();
   }
 
@@ -4156,7 +4191,8 @@ Route<T> stateRoute<T>(HarajState st, Widget Function() page, {String? look}) {
 
 /// اسم الشاشة في «كل شاشة على حدة» بالاستوديو (`finePages`).
 String _pageLookId(Widget page) => switch (page) {
-      ListingDetailPage() || ListingsMapPage() => 'details',
+      ListingDetailPage() => 'details',
+      ListingsMapPage() => 'map',
       AuctionDetailPage() => 'auctions',
       ChatsPage() => 'chats',
       ChatThreadPage() => 'thread',
@@ -4227,6 +4263,9 @@ class NetworkPhoto extends StatelessWidget {
   final BoxFit fit;
   final BorderRadius? borderRadius;
 
+  /// عرض فك الصورة بالبكسل: يوفر الذاكرة حين تُعرض صور كثيرة صغيرة معاً.
+  final int? decodeWidth;
+
   const NetworkPhoto({
     super.key,
     required this.url,
@@ -4234,13 +4273,14 @@ class NetworkPhoto extends StatelessWidget {
     this.width,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.decodeWidth,
   });
 
   @override
   Widget build(BuildContext context) {
     final asset = AppImages.assetFor(url);
     final img = Image(
-      image: asset == null ? NetworkImage(url) : AssetImage(asset, package: AppImages.assetPackage),
+      image: ResizeImage.resizeIfNeeded(decodeWidth, null, asset == null ? NetworkImage(url) : AssetImage(asset, package: AppImages.assetPackage) as ImageProvider),
       height: height,
       width: width,
       fit: fit,
@@ -4947,7 +4987,7 @@ class HomePage extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final v in const [0.0, 5.0, 10.0, 25.0, 50.0, 100.0])
+                    for (final v in const [0.0, ...kNearKm])
                       ChoiceChip(
                         label: Text(v == 0 ? 'كل المسافات' : '${v.toInt()} كم'),
                         selected: km == v,
@@ -5034,24 +5074,6 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  Widget _searchField(BuildContext context) {
-    final ink = context.tint('homeFieldInk');
-    final style = Theme.of(context).textTheme.bodyLarge ?? const TextStyle(fontSize: 16);
-    return TextField(
-      onChanged: st.setQuery,
-      style: style.fine('homeFieldText', ink),
-      decoration: InputDecoration(
-        hintText: st.tx('home.searchHint', 'ابحث عن سيارة، شقة، جوال...'),
-        hintStyle: style.fine('homeFieldText', ink?.withValues(alpha: 0.6) ?? context.palette.muted),
-        prefixIcon: Icon(Icons.search_rounded, size: fine('homeFieldIcon'), color: context.tint('homeFieldIconColor') ?? context.palette.primary),
-        contentPadding: EdgeInsets.symmetric(vertical: fine('homeFieldHeight')),
-        filled: true,
-        fillColor: context.tint('homeFieldColor') ?? context.palette.card,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('homeFieldRadius')), borderSide: BorderSide.none),
-      ),
-    );
-  }
-
   Widget _headerButton(String label, IconData icon, VoidCallback onTap) => _HeaderButton(label: label, icon: icon, onTap: onTap);
 
   @override
@@ -5123,7 +5145,7 @@ class HomePage extends StatelessWidget {
                     SizedBox(height: fine('homeBoxGap')),
                     Row(
                       children: [
-                        if (fineOn('homeFieldShow')) Expanded(child: _searchField(context)),
+                        if (fineOn('homeFieldShow')) Expanded(child: ListingSearchField(st)),
                         // خريطة الإعلانات بصور المنتجات.
                         if (fineOn('homeMapShow')) ...[
                           if (fineOn('homeFieldShow')) SizedBox(width: fine('homeBtnGap')),
@@ -5332,17 +5354,13 @@ class HomePage extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '${st.tx('home.listingsTitle', 'الإعلانات المتاحة')} (${items.length})',
+                  '${st.tx('home.listingsTitle', 'الإعلانات المتاحة')} (${st.resultCount(items.length)})',
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: context.palette.ink),
                 ),
-                if (st.useGeoFilter ||
-                    st.catId != 'all' ||
-                    st.conditionFilter != 'الكل' ||
-                    st.verifiedOnly ||
-                    st.query.isNotEmpty)
+                if (st.hasSearch)
                   TextButton.icon(
                     onPressed: st.clearFilters,
                     icon: const Icon(Icons.clear_all_rounded, size: 18),
@@ -5353,7 +5371,7 @@ class HomePage extends StatelessWidget {
           ),
           ),
         ),
-        if (items.isEmpty && st.marketLoading)
+        if (items.isEmpty && (st.marketLoading || st.searching))
           const SliverFillRemaining(
             hasScrollBody: false,
             child: Center(child: CircularProgressIndicator()),
@@ -5368,7 +5386,7 @@ class HomePage extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                        st.marketError != null
+                        st.marketError != null || st.searchError != null
                             ? Icons.wifi_off_rounded
                             : Icons.search_off_rounded,
                         size: 56,
@@ -5376,12 +5394,13 @@ class HomePage extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                         st.marketError ??
+                            st.searchError ??
                             (st.listings.isEmpty
                                 ? 'لا توجد إعلانات بعد — كن أول من ينشر'
                                 : 'لا توجد إعلانات مطابقة لخيارات البحث الحالية'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: context.palette.muted, fontSize: 15)),
-                    if (st.marketError != null) ...[
+                    if (st.marketError != null || st.searchError != null) ...[
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         onPressed: st.refreshAll,
@@ -5394,13 +5413,15 @@ class HomePage extends StatelessWidget {
               ),
             ),
           )
-        else
+        else ...[
+          if (st.searching) const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             sliver: SliverList.separated(
-              itemCount: items.length,
+              itemCount: items.length + 1,
               separatorBuilder: (_, __) => SizedBox(height: st.listingCardSpacing),
-              itemBuilder: (context, i) => ListingCard(
+              // التذييل داخل القائمة ليُبنى عند الوصول إليه فقط.
+              itemBuilder: (context, i) => i == items.length ? LoadMoreFooter(st: st) : ListingCard(
                 st: st,
                 item: items[i],
                 onTap: () => Navigator.push(
@@ -5410,6 +5431,7 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
+        ],
     ];
 
     // مثبّت (افتراضياً): الشريط والبحث والبنر والأقسام ثابتة، والإعلانات فقط تتحرك.
@@ -6042,7 +6064,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               inDetails: true,
               onChanged: () {
                 if (!mounted) return;
-                final gone = !widget.st.listings.any((l) => l.id == item.id) && !widget.st.myListings.any((l) => l.id == item.id);
+                final gone = widget.st.knownListing(item.id) == null && !widget.st.myListings.any((l) => l.id == item.id);
                 if (gone) {
                   Navigator.maybePop(context);
                 } else {

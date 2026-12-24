@@ -12,6 +12,7 @@ const { reactionSummary } = require('./reactions');
 const { createPrivacy } = require('./privacy');
 const { featurePrice } = require('./feature_price');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
+const listingSearch = require('./listing_search');
 const { createChatThreads, AUTO_DAYS } = require('./chat_threads');
 
 function id(prefix) {
@@ -150,8 +151,8 @@ function registerMarketplaceRoutes(app, deps) {
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
     const category = str(req.query.category, 32);
-    const q = str(req.query.q, 80).toLowerCase();
-    const region = str(req.query.region, 60);
+    const wanted = listingSearch.parse(req.query);
+    if (wanted.error) return res.status(400).json({ error: wanted.error, code: 'INVALID_INPUT' });
     const mine = req.query.mine === '1';
     const seller = str(req.query.seller, 64);
     const type = str(req.query.type, 16);
@@ -185,18 +186,17 @@ function registerMarketplaceRoutes(app, deps) {
       if (seller && l.userId !== seller) return false;
       if (followedOnly && !followed.includes(l.userId)) return false;
       if (category && category !== 'all' && l.categoryId !== category) return false;
-      if (region && l.region !== region) return false;
       if (type === 'auction' && !l.isAuction) return false;
       if (l.isAuction && auctionsOff) return false;
       if (l.isRental && rentalsOff) return false;
-      if (q && !`${l.title} ${l.description} ${Object.values(l.attributes || {}).filter((v) => typeof v !== 'boolean').join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
     });
-    list.sort((a, b) => {
-      const fa = featured(a) ? 1 : 0;
-      const fb = featured(b) ? 1 : 0;
-      if (fa !== fb) return fb - fa;
-      return Date.parse(b.bumpedAt) - Date.parse(a.bumpedAt);
+    const categories = new Map(((store.content && store.content.categories) || []).map((c) => [c.id, c.name || '']));
+    list = listingSearch.search(list, wanted.value, {
+      featured,
+      isVerified,
+      sellerName: (l) => l.businessName || (store.users[l.userId] || {}).name || l.sellerName || '',
+      categoryName: (cid) => categories.get(cid) || '',
     });
     const total = list.length;
     list = list.slice(offset, offset + limit).map((l) => publicListing(l, viewerId));

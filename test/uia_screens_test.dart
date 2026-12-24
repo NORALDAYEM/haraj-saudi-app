@@ -207,6 +207,14 @@ Map<String, Object?> partner(String status, String type) => {
     };
 
 Map<String, Object> routes() => {
+      // إعلانات متفرقة ومتراكبة، والعدد الكلي أكبر من المعروض.
+      '/api/listings': {
+        'total': 340,
+        'listings': [
+          for (final (i, (lat, lng)) in const [(24.75, 46.62), (24.752, 46.622), (24.69, 46.76), (24.80, 46.70), (24.66, 46.60), (24.72, 46.68)].indexed)
+            {...listing('m$i'), 'priceSar': [1285000, 950, 73000, 240, 18500, 4200][i], 'location': {'lat': lat, 'lng': lng}},
+        ],
+      },
       '/api/rides/quotes': {
         'quotes': [quote('comfort', 'مشاوير: مريح', 1285), quote('pickup', 'ونيت', 185), quote('dyna', 'دينا مغلقة كبيرة', 2450)]
       },
@@ -437,6 +445,7 @@ void main() {
     'location_gate': ((st) => opener((c) => requireLocation(c, st, reason: longText)), open, 760),
     'address': ((st) => opener((c) => showAddressPicker(c, st)), open, 760),
     'listings_map': (ListingsMapPage.new, null, 760),
+    'listings_map_near': ((st) => ListingsMapPage(st, near: true), null, 760),
     'jobs': (JobsPage.new, null, 1500),
     'jobs_candidates': (JobsPage.new, tab('السير الذاتية'), 1100),
     'job_detail': ((st) => JobDetailPage(st, jobId: 'j1'), null, 1700),

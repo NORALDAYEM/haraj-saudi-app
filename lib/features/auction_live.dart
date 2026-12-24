@@ -69,7 +69,7 @@ class _HammerSwingState extends State<HammerSwing> with SingleTickerProviderStat
 }
 
 /// هل في السوق مزاد يعمل الآن؟
-bool hasLiveAuctions(HarajState st) => st.listings.any((l) => l.isActive && (l.auction?.isRunning ?? false));
+bool hasLiveAuctions(HarajState st) => st.auctionListings.any((l) => l.isActive && (l.auction?.isRunning ?? false));
 
 void openAuction(BuildContext context, HarajState st, ListingItem item) =>
     Navigator.push(context, stateRoute(st, () => AuctionDetailPage(st, item)));
