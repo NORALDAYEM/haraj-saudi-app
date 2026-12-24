@@ -57,12 +57,12 @@ const hash = (...p) => crypto.createHash('sha1').update(JSON.stringify(p)).diges
 table('users', 'accounts', 'المستخدمون', 'users.view', 'keep', [
   ['name', 'text', 'الاسم'], ['phone', 'text', 'الجوال', { mask: true, unique: true }], country('country'), ['city', 'text', 'المدينة'], city, ['gender', 'text', 'الجنس'],
   ['public_id', 'text', 'الرقم الظاهر', { unique: true }], ['premium_id', 'text', 'الرقم المميز', { unique: true }], ['verified_at', 'time', 'توثيق الجوال'], ['banned', 'bool', 'محظور'], ['banned_reason', 'text', 'سبب الحظر'],
-  ['is_moderator', 'bool', 'مشرف'], ['created_at', 'time', 'التسجيل'], ['last_login_at', 'time', 'آخر دخول'], ['last_seen_at', 'time', 'آخر ظهور'],
+  ['is_moderator', 'bool', 'مشرف'], ['created_at', 'time', 'التسجيل'], ['last_login_at', 'time', 'آخر دخول'], ['last_seen_at', 'time', 'آخر ظهور'], ['must_change_password', 'bool', 'كلمة مرور مؤقتة'],
 ], (s) => {
   const cityId = cityFinder(s);
   return entries(s.users).map(([id, u]) => ({
   id, name: u.name, phone: u.phone, country: up(u.country || 'SA'), city: u.city, city_id: cityId(u.country, u.city), gender: u.gender, public_id: u.publicId, premium_id: (u.premiumId || {}).id, verified_at: u.verifiedAt,
-  banned: u.banned === true, banned_reason: u.bannedReason, is_moderator: Boolean(u.moderator && u.moderator.active), created_at: u.createdAt, last_login_at: u.lastLoginAt, last_seen_at: u.lastSeenAt,
+  banned: u.banned === true, banned_reason: u.bannedReason, is_moderator: Boolean(u.moderator && u.moderator.active), created_at: u.createdAt, last_login_at: u.lastLoginAt, last_seen_at: u.lastSeenAt, must_change_password: u.mustChangePassword === true,
   }));
 });
 table('user_restrictions', 'accounts', 'قيود المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['action', 'text', 'الإجراء الممنوع', { fk: 'user_actions', soft: true }], ['reason', 'text', 'السبب'], ['until', 'time', 'حتى']],

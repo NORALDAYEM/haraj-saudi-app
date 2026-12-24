@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { own } = require('./safe');
 const { RIDE_VEHICLES } = require('./ride_pricing');
+const { scopeOf } = require('./admin_scope');
 
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 // بلا الحروف المتشابهة (0 وO و1 وl) لأنها تُقرأ وتُملى على صاحب الحساب.
@@ -76,8 +77,46 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
     res.json({ ok: true, password, passwordLogin: store.appConfig.passwordLogin !== false });
   });
 
-  app.get('/api/admin/accounts/options', requirePerm('partners.create'), (req, res) => {
-    res.json({ ok: true, types: control.options('partner.types').filter((t) => t.active).map((t) => ({ id: t.id, label: t.label })), vehicles: RIDE_VEHICLES });
+  /** مستخدم عادي جاهز للدخول بكلمة مرور مؤقتة، ويمنعه الخادم من استخدام الحساب حتى يغيّرها. */
+  app.post('/api/admin/accounts/user', requirePerm('users.create'), requireReauth, (req, res) => {
+    const b = req.body || {};
+    const normalized = normalizePhone(b.phone, b.country);
+    if (!normalized) return bad(res, 'رقم الجوال غير صحيح.', 'INVALID_PHONE');
+    const { e164, country } = normalized;
+    const mine = scopeOf(req.admin);
+    if (mine && !mine.has(String(country).toUpperCase())) return forbidden(res, 'حسابك مخصص لدول محددة، وهذا الرقم من دولة أخرى.');
+    if (adminApi.countries.blocked(country)) return bad(res, 'دولة هذا الرقم محظورة، فلن يستطيع صاحبه الدخول.', 'COUNTRY_BLOCKED', 409);
+    const password = readPassword(b.password);
+    if (!password) return bad(res, 'كلمة المرور من 6 أحرف على الأقل.', 'WEAK_PASSWORD');
+    const userId = userIdForPhone(e164);
+    const existing = own(store.users, userId);
+    if (existing && existing.banned) return bad(res, 'هذا الرقم لحساب محظور.', 'USER_BANNED', 409);
+    if (existing && existing.verifiedAt) return bad(res, 'هذا الرقم مسجل من قبل. ابحث عنه في «المستخدمون».', 'USER_EXISTS', 409);
+    const now = new Date().toISOString();
+    const user = (store.users[userId] = {
+      ...(existing || {}),
+      userId,
+      name: clean(b.name, 40) || (existing && existing.name) || '',
+      phone: e164,
+      country,
+      createdAt: (existing && existing.createdAt) || now,
+      verifiedAt: now,
+      createdBy: req.admin.username,
+      mustChangePassword: true,
+    });
+    setPassword(user, password);
+    if (!existing || !existing.createdAt) welcomeBonus(userId);
+    audit(req, 'user.create', { userId });
+    saveStore(store);
+    res.set('Cache-Control', 'no-store');
+    res.status(201).json({ ok: true, userId, phone: e164, password, passwordLogin: store.appConfig.passwordLogin !== false });
+  });
+
+  // أنواع الحسابات التي يستطيع هذا المسؤول إنشاءها: «عميل» بصلاحيته، وبقية الفئات بصلاحية حسابات الأعمال.
+  app.get('/api/admin/accounts/options', requirePerm('users.create', 'partners.create'), (req, res) => {
+    const customer = adminApi.hasPerm(req.admin, 'users.create') ? [{ id: 'customer', label: 'عميل' }] : [];
+    const business = adminApi.hasPerm(req.admin, 'partners.create') ? control.options('partner.types').filter((t) => t.active).map((t) => ({ id: t.id, label: t.label })) : [];
+    res.json({ ok: true, types: [...customer, ...business], vehicles: RIDE_VEHICLES });
   });
 
   /** حساب أعمال جاهز ومعتمد. الرقم المسجل يُرقّى حسابه نفسه دون المساس بكلمة مروره. */
@@ -87,13 +126,12 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
     if (!normalized) return bad(res, 'رقم الجوال غير صحيح.', 'INVALID_PHONE');
     const type = control.activeOption('partner.types', String(b.type || '')) ? String(b.type) : '';
     if (!type) return bad(res, 'اختر نوع الحساب.');
-    const businessName = clean(b.businessName, 60);
-    if (businessName.length < 2) return bad(res, 'اكتب اسم النشاط (حرفان على الأقل).');
+    // الإدارة تتجاوز الخانات: ما تُرك فارغاً يأخذ اسم صاحبه أو نوع الحساب، ويُكمَّل لاحقاً.
+    const businessName = clean(b.businessName, 60) || clean(b.name, 40) || control.optionLabel('partner.types', type) || type;
     let vehicle = null;
     if (type === 'driver') {
       const v = b.vehicle && typeof b.vehicle === 'object' ? b.vehicle : {};
       vehicle = { kind: RIDE_VEHICLES.includes(v.kind) ? v.kind : 'pickup', plate: clean(v.plate, 20), model: clean(v.model, 40), color: clean(v.color, 20) };
-      if (!vehicle.plate) return bad(res, 'اكتب رقم لوحة السيارة.');
     }
     const userId = userIdForPhone(normalized.e164);
     const existing = own(store.users, userId);
@@ -117,7 +155,7 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
       country: normalized.country,
       createdAt: (existing && existing.createdAt) || now,
       verifiedAt: (existing && existing.verifiedAt) || now,
-      ...(isNew ? { createdBy: req.admin.username } : {}),
+      ...(isNew ? { createdBy: req.admin.username, mustChangePassword: true } : {}),
     });
     if (needsPassword) setPassword(user, password);
     if (!existing || !existing.createdAt) welcomeBonus(userId);

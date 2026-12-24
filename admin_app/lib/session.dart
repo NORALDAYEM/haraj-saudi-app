@@ -32,6 +32,7 @@ const Map<String, String> kPermissionLabels = {
   'partners.view': 'عرض حسابات الأعمال فقط (بدون المستندات)',
   'partners.documents': 'رؤية مستندات حسابات الأعمال (حساس)',
   'partners.manage': 'مراجعة حسابات الأعمال ومستنداتها وقبولها أو رفضها',
+  'users.create': 'إضافة مستخدمين جدد برقم الجوال وكلمة مرور مؤقتة (حساس)',
   'partners.create': 'إنشاء حسابات أعمال جاهزة بكلمة مرور (حساس)',
   'partners.suspend': 'إيقاف حسابات الأعمال وإعادة تفعيلها',
   'badges.manage': 'الشارات والمستويات والأوسمة',
@@ -172,7 +173,7 @@ const Map<String, String> kPermissionLabels = {
 /// مجموعات الصلاحيات بنفس ترتيب أقسام الإدارة، وكل صلاحية في مجموعة واحدة.
 const Map<String, List<String>> kPermissionGroups = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.create', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
@@ -192,7 +193,7 @@ const Map<String, List<String>> kPermissionGroups = {
 const List<String> kStudioPermissions = ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login'];
 /// من يملك أي عملية على المستخدمين يفتح قائمتهم (تطابق USER_LIST_PERMS في الخادم).
 const List<String> kUserPagePermissions = [
-  'users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', //
+  'users.view', 'users.create', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', //
   'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.dossier', 'moderators.manage',
 ];
 const List<String> kActionPermissions = ['actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service'];
@@ -200,7 +201,7 @@ const List<String> kCountryPermissions = ['countries.visibility', 'countries.blo
 
 const Set<String> kSensitivePermissions = {
   'coins.refund', 'database.browse', 'database.design', 'database.mirror', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
-  'admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage', 'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', //
+  'admins.manage', 'keys.manage', 'keys.view', 'users.create', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban', 'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions', 'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage', 'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', //
 };
 
 /// الكتالوج الحالي من السيرفر (أو الاحتياطي أعلاه).

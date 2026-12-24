@@ -1086,6 +1086,9 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
   final confirmCtrl = TextEditingController();
   bool _saving = false;
 
+  /// تُطلب المؤقتة فقط إن لم يدخل بها الآن.
+  late final bool _askTemp = !widget.change && widget.st.needsTempPassword;
+
   @override
   void dispose() {
     currentCtrl.dispose();
@@ -1114,9 +1117,13 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
       showAppSnack(context, 'تأكيد كلمة المرور غير مطابق', error: true);
       return;
     }
+    if (_askTemp && currentCtrl.text.isEmpty) {
+      showAppSnack(context, 'اكتب كلمة المرور المؤقتة', error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
-      await widget.st.setPassword(passCtrl.text, currentPassword: widget.change ? currentCtrl.text : null);
+      await widget.st.setPassword(passCtrl.text, currentPassword: widget.change || _askTemp ? currentCtrl.text : null);
       if (!mounted) return;
       showAppSnack(context, 'تم حفظ كلمة المرور. ادخل بها في المرات القادمة بدون رسائل.');
       if (widget.change && Navigator.canPop(context)) Navigator.pop(context);
@@ -1163,6 +1170,8 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
           Text(
             widget.change
                 ? 'أدخل كلمة المرور الحالية ثم الجديدة.'
+                : widget.st.mustChangePassword
+                ? 'كلمة مرورك الحالية مؤقتة من الإدارة. اختر كلمة مرور خاصة بك لتبدأ باستخدام حسابك.'
                 : widget.st.passwordResetPending
                     ? 'تم التحقق من رقمك ✅ اختر كلمة مرور جديدة.'
                     : 'تم التحقق من رقمك ✅\nاختر كلمة مرور ثابتة لتدخل بها لاحقاً بدون رسائل SMS.',
@@ -1170,8 +1179,8 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
             style: context.txBody,
           ),
           const SizedBox(height: 20),
-          if (widget.change) ...[
-            PasswordField(controller: currentCtrl, label: 'كلمة المرور الحالية'),
+          if (widget.change || _askTemp) ...[
+            PasswordField(controller: currentCtrl, label: _askTemp ? 'كلمة المرور المؤقتة' : 'كلمة المرور الحالية'),
             const SizedBox(height: 12),
           ],
           PasswordField(controller: passCtrl, label: 'كلمة المرور الجديدة', onChanged: () => setState(() {})),

@@ -53,6 +53,21 @@ class _UsersPageState extends State<UsersPage> {
     final s = widget.session;
     return Column(
       children: [
+        if (s.canAny(const ['users.create', 'partners.create']))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewAccountPage(session: s)));
+                  if (done == true && mounted) _loaderKey.currentState?.reload();
+                },
+                icon: const Icon(Icons.person_add_rounded),
+                label: const Text('إضافة حساب'),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Row(
@@ -178,6 +193,7 @@ class _UsersPageState extends State<UsersPage> {
                             if (u['premiumId'] is Map) 'رقمه ${(u['premiumId'] as Map)['id']} ★' else if (u['publicId'] != null) 'رقمه ${u['publicId']}',
                             '${flagOf(u['country'])} ${u['country'] ?? ''}',
                             if (u['device'] is Map) ltr('${(u['device'] as Map)['brand'] ?? ''} ${(u['device'] as Map)['model'] ?? ''}'),
+                            if (u['mustChangePassword'] == true) 'لم يغيّر كلمة المرور المؤقتة',
                           ].where((e) => e.trim().isNotEmpty).join(' • ')),
                       trailing: Column(
                         mainAxisAlignment: MainAxisAlignment.center,

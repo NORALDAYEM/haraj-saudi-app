@@ -5,7 +5,7 @@ const { own } = require('./safe');
 const NAMES = new Set(require('./countries.json').map((c) => c.iso));
 // ما يمكن حصره بدولة. بقية الصلاحيات تؤثر في كل الدول، فلا تعمل لمن له نطاق دول.
 const SCOPED = new Set([
-  'users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier',
+  'users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.password', 'users.create', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier',
   'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.suspend',
   'listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel',
   'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage',

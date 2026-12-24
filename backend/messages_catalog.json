@@ -595,6 +595,13 @@
   "file": "lib/features/change_phone_page.dart"
  },
  {
+  "id": "ce9f85e770c9",
+  "text": "اكتب كلمة المرور المؤقتة",
+  "kind": "error",
+  "group": "الدخول والحساب",
+  "file": "lib/auth/phone_auth_pages.dart"
+ },
+ {
   "id": "17946cbe9379",
   "text": "تأكيد كلمة المرور غير مطابق",
   "kind": "error",
