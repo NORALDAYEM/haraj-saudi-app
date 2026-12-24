@@ -1,11 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../control_kit.dart' show toLatinDigits;
 import '../session.dart';
 import '../ui.dart';
 import 'control_center.dart';
+
+part 'database_tools.dart';
 
 /// قسم قاعدة البيانات: كل الأرقام والسجلات من الخادم (`backend/database.js`).
 
@@ -54,6 +57,58 @@ class _DatabasePageState extends State<DatabasePage> {
   String _q = '';
 
   AdminSession get _s => widget.session;
+  bool _busy = false;
+
+  Future<void> _setSource(bool on) async {
+    final ok = await confirm(
+      context,
+      on ? 'تشغيل التطبيق من الجداول؟' : 'العودة إلى المخزن الأساسي؟',
+      on
+          ? 'تُنقل كل الأقسام: المستخدمون والأرصدة والإعلانات والمحادثات والطلبات والإعدادات وغيرها.\n\nيقارن الخادم كل السجلات قبل الاعتماد، ولا يغيّر شيئاً إن وجد أي اختلاف. خذ نسخة دائمة قبل التشغيل.\n\nبعد التشغيل لا تستخدم Rollback في Render إلى إصدار أقدم قبل العودة إلى المخزن الأساسي من هنا، لأن الإصدارات القديمة لا تقرأ الجداول.'
+          : 'تُكتب كل السجلات في المخزن الأساسي، وتبقى الجداول نسخة مترابطة منه.',
+      ok: on ? 'تشغيل' : 'عودة',
+      danger: on,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    await runAction(context, _s, () => _s.api.put('$_api/source', {'mode': on ? 'tables' : 'main'}), success: on ? 'التطبيق يعمل الآن من الجداول' : 'عاد التطبيق إلى المخزن الأساسي');
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _key.currentState?.reload();
+  }
+
+  /// من أين يقرأ التطبيق السجلات المالية عند تشغيله.
+  Widget _source(Map<String, dynamic> x) {
+    final on = x['mode'] == 'tables';
+    final error = '${x['error'] ?? ''}';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(Icons.hub_rounded, color: error.isNotEmpty ? AdminColors.gold : on ? AdminColors.primary : AdminColors.muted),
+            const SizedBox(width: 10),
+            Expanded(child: Text(on ? 'التطبيق يعمل من الجداول' : 'التطبيق يعمل من المخزن الأساسي', style: _strong)),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+              error.isNotEmpty
+                  ? 'تعذرت آخر كتابة في الجداول، فحُفظت البيانات كاملة في المخزن الأساسي. $error'
+                  : on
+                      ? '${fmtNum(x['sections'] as num? ?? 0)} قسماً تُقرأ وتُحفظ في جداولها، ويُكتب المتغير فقط. خارجها: ${(x['kept'] as List? ?? const []).join('، ')}.'
+                      : 'كل البيانات في سجل واحد، والجداول نسخة مترابطة منه.',
+              style: _muted),
+          if (_s.profile?.isOwner ?? false) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _setSource(!on),
+              child: Text(_busy ? 'جارٍ المقارنة والحفظ…' : on ? 'العودة إلى المخزن الأساسي' : 'تشغيله من الجداول'),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Loader(
@@ -103,6 +158,7 @@ class _DatabasePageState extends State<DatabasePage> {
                         : 'آخر مطابقة ${fmtDate(sync['at'])}. حركات العملات تُكتب فوراً مع العملية.'),
               ),
             ),
+            if (pg && d['source'] is Map) _source(asMap(d['source'])),
             const SizedBox(height: 10),
             TextField(onChanged: (v) => setState(() => _q = v.trim()), decoration: const InputDecoration(labelText: 'ابحث عن جدول أو خانة', prefixIcon: Icon(Icons.search_rounded))),
             if (hit.isEmpty) const EmptyView('لا يوجد جدول بهذا الاسم', icon: Icons.search_off_rounded),
@@ -179,7 +235,7 @@ class _TableInfo extends StatelessWidget {
       Card(
         child: Column(children: [
           for (final c in asMapList(table['columns']))
-            ListTile(dense: true, title: Text('${c['label']}'), trailing: Pill(c['type'] == 'link' ? 'ربط: ${nameOf(c['link'])}' : '${c['typeLabel']}', color: c['type'] == 'link' ? AdminColors.gold : AdminColors.info)),
+            ListTile(dense: true, title: Text('${c['label']}'), subtitle: c['unique'] == true ? const Text('لا تتكرر قيمتها') : null, trailing: Pill(c['type'] == 'link' ? 'ربط: ${nameOf(c['link'])}' : '${c['typeLabel']}', color: c['type'] == 'link' ? AdminColors.gold : AdminColors.info)),
         ]),
       ),
       if (out.isNotEmpty) ...[
@@ -453,6 +509,8 @@ class _RowDialogState extends State<_RowDialog> {
     final id = '${c['id']}';
     final label = '${c['label']}${c['required'] == true ? ' *' : ''}';
     return switch (c['type']) {
+      // خيار أُزيل من القائمة يبقى ظاهراً في سجله.
+      'choice' => _pick(label, _values[id] as String?, {'': 'بلا اختيار', for (final o in {...(c['options'] as List? ?? const []), if (_values[id] != null) _values[id]}) '$o': '$o'}, (v) => setState(() => _values[id] = v == '' ? null : v)),
       'bool' => SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(label), value: _values[id] == true, onChanged: (v) => setState(() => _values[id] = v)),
       'time' => ListTile(
           contentPadding: EdgeInsets.zero,
@@ -668,7 +726,12 @@ class _Col {
   String type;
   String? link;
   bool required;
-  _Col({this.id, String text = '', this.type = 'text', this.link, this.required = false}) : label = TextEditingController(text: text);
+  bool unique;
+  final TextEditingController options;
+  _Col({this.id, String text = '', this.type = 'text', this.link, this.required = false, this.unique = false, String choices = ''})
+      : label = TextEditingController(text: text),
+        options = TextEditingController(text: choices);
+  List<String> get choices => options.text.split('\n').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
 }
 
 class _TableDialog extends StatefulWidget {
@@ -685,7 +748,7 @@ class _TableDialogState extends State<_TableDialog> {
   late final _label = TextEditingController(text: '${widget.table?['label'] ?? ''}');
   late final List<_Col> _cols = [
     for (final c in asMapList(widget.table?['columns']))
-      if (c['id'] != 'id') _Col(id: '${c['id']}', text: '${c['label']}', type: '${c['type']}', link: '${c['link']}', required: c['required'] == true),
+      if (c['id'] != 'id') _Col(id: '${c['id']}', text: '${c['label']}', type: '${c['type']}', link: '${c['link']}', required: c['required'] == true, unique: c['unique'] == true, choices: (c['options'] as List? ?? const []).join('\n')),
     if (widget.table == null) _Col(),
   ];
   // الخانات المحذوفة تبقى حتى إغلاق النافذة: حقلها قد يكون مرسوماً بعد.
@@ -697,6 +760,7 @@ class _TableDialogState extends State<_TableDialog> {
     _label.dispose();
     for (final c in [..._cols, ..._removed]) {
       c.label.dispose();
+      c.options.dispose();
     }
     super.dispose();
   }
@@ -706,10 +770,11 @@ class _TableDialogState extends State<_TableDialog> {
     if (_cols.isEmpty) return setState(() => _error = 'أضف خانة واحدة على الأقل.');
     if (_cols.any((c) => c.label.text.trim().isEmpty)) return setState(() => _error = 'لكل خانة اسم.');
     if (_cols.any((c) => c.type == 'link' && (c.link ?? '').isEmpty)) return setState(() => _error = 'اختر الجدول لكل خانة ربط.');
+    if (_cols.any((c) => c.type == 'choice' && c.choices.length < 2)) return setState(() => _error = 'اكتب خيارين على الأقل لكل قائمة.');
     Navigator.pop(context, <String, dynamic>{
       'label': _label.text.trim(),
       'columns': [
-        for (final c in _cols) {if (c.id != null) 'id': c.id, 'label': c.label.text.trim(), 'type': c.type, 'required': c.required, if (c.type == 'link') 'link': c.link},
+        for (final c in _cols) {if (c.id != null) 'id': c.id, 'label': c.label.text.trim(), 'type': c.type, 'required': c.required, if (c.type == 'link') 'link': c.link, if (c.type == 'choice') 'options': c.choices, if (c.unique && c.type != 'bool' && c.type != 'choice') 'unique': true},
       ],
     });
   }
@@ -732,11 +797,16 @@ class _TableDialogState extends State<_TableDialog> {
             ]),
             const SizedBox(height: 8),
             _pick('النوع', c.type, {for (final t in widget.types) '${t['id']}': '${t['label']}'}, c.id != null ? null : (v) => setState(() => c.type = v ?? 'text')),
+            if (c.type == 'choice') ...[
+              const SizedBox(height: 8),
+              TextField(controller: c.options, minLines: 2, maxLines: 6, decoration: const InputDecoration(labelText: 'الخيارات', helperText: 'كل خيار في سطر')),
+            ],
             if (c.type == 'link') ...[
               const SizedBox(height: 8),
               _pick('ترتبط بجدول', c.link, _tableNames(widget.tables), c.id != null ? null : (v) => setState(() => c.link = v)),
             ],
             SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, title: const Text('إلزامية'), value: c.required, onChanged: (v) => setState(() => c.required = v)),
+            if (c.type != 'bool' && c.type != 'choice') SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, title: const Text('لا تتكرر'), subtitle: const Text('مثل رقم العقد'), value: c.unique, onChanged: (v) => setState(() => c.unique = v)),
           ]),
         ),
       );

@@ -65,7 +65,14 @@ async function init({ databaseUrl, dataFilePath }) {
   await pool.query('ALTER TABLE public.app_images ADD COLUMN IF NOT EXISTS remote TEXT');
   await adoptStrayImages();
   const r = await pool.query('SELECT data FROM public.app_store WHERE id = 1');
-  return r.rows.length ? r.rows[0].data : null;
+  const data = r.rows.length ? r.rows[0].data : null;
+  // أقسام محفوظة في جداولها: تُقرأ منها، ونقصها يوقف التشغيل بدل أن يبدأ الخادم ببيانات ناقصة.
+  if (data && data[TABLE_MARK]) {
+    if (!companion) throw new Error('Sections are stored in tables, but the tables module is not loaded');
+    await companion.load(pool, data, data[TABLE_MARK]);
+    delete data[TABLE_MARK];
+  }
+  return data;
 }
 
 function usingDatabase() {
@@ -87,6 +94,14 @@ async function health() {
   return { ok: true, kind: 'postgres', ms, bytes: r ? Number(r.rows[0].bytes) : 0 };
 }
 
+// في صف البيانات: الأقسام المحفوظة في جداولها بدل هذا الصف، وعدد سجلات كل قسم.
+const TABLE_MARK = '_tables';
+function without(data, marks) {
+  const out = { ...data, [TABLE_MARK]: marks };
+  for (const k of Object.keys(marks)) delete out[k];
+  return out;
+}
+
 // الجداول المترابطة تُكتب في العملية نفسها مع البيانات، فلا يصل أحدهما القاعدة دون الآخر.
 let companion = null;
 function setCompanion(c) {
@@ -95,23 +110,49 @@ function setCompanion(c) {
 const SAVE_SQL = `INSERT INTO public.app_store (id, data, updated_at) VALUES (1, $1, now())
      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
 
+// مدة تجهيز آخر حفظ. مع بيانات ضخمة تتباعد مرات الحفظ بقدرها، فيبقى الخادم للطلبات. حركة العملات تحفظ فوراً دائماً.
+let prepMs = 0;
+const saveDelay = () => Math.max(300, Math.min(3000, prepMs * 5));
+
 async function writeNow(data) {
   const at = Date.now();
-  const json = JSON.stringify(data);
   const follow = companion ? companion.begin() : null;
+  let records = follow && follow.records;
+  let json = JSON.stringify(records ? without(data, records.marks) : data);
+  prepMs = Date.now() - at;
   if (!follow) await pool.query(SAVE_SQL, [json]);
   else {
-    await transaction(async (db) => {
-      await db.query(SAVE_SQL, [json]);
-      await db.query('SAVEPOINT tables');
-      try {
-        await follow.run(db);
-      } catch (e) {
-        // خلل في الجداول لا يمنع حفظ بيانات التطبيق، ويظهر في صفحة قاعدة البيانات.
-        await db.query('ROLLBACK TO SAVEPOINT tables');
-        follow.failed(e);
-      }
-    });
+    try {
+      await transaction(async (db) => {
+        if (records) {
+          await db.query('SAVEPOINT records');
+          try {
+            await records.run(db);
+          } catch (e) {
+            // لم تُحفظ الأقسام في جداولها، فيعود الصف كاملاً ويصبح هو المرجع حتى تنجح الكتابة التالية.
+            await db.query('ROLLBACK TO SAVEPOINT records');
+            records.failed(e);
+            records = null;
+            json = JSON.stringify(data);
+          }
+        }
+        await db.query(SAVE_SQL, [json]);
+        if (!follow.run) return;
+        await db.query('SAVEPOINT tables');
+        try {
+          await follow.run(db);
+        } catch (e) {
+          // خلل في الجداول لا يمنع حفظ بيانات التطبيق، ويظهر في صفحة قاعدة البيانات.
+          await db.query('ROLLBACK TO SAVEPOINT tables');
+          follow.failed(e);
+        }
+      });
+    } catch (e) {
+      // قد يكون التثبيت وصل القاعدة قبل انقطاعها، فلا يُبنى على ما نظنه فيها.
+      if (follow.lost) follow.lost();
+      throw e;
+    }
+    if (records) records.done();
     follow.done();
   }
   noteSave({ ms: Date.now() - at, bytes: Buffer.byteLength(json) });
@@ -141,7 +182,7 @@ function exclusive(fn) {
   return run;
 }
 
-/** حفظ مجمّع: يكتب آخر نسخة بعد 300ms لتقليل الكتابات. */
+/** حفظ مجمّع: يكتب آخر نسخة بعد 300ms أو أكثر (saveDelay) لتقليل الكتابات. */
 function scheduleSave(data) {
   pendingData = data;
   if (timer) return;
@@ -152,7 +193,7 @@ function scheduleSave(data) {
     flushing = flushing
       .then(() => writeNow(snapshot))
       .catch((err) => failedSave(err, snapshot));
-  }, 300);
+  }, saveDelay());
 }
 
 function failedSave(err, snapshot) {

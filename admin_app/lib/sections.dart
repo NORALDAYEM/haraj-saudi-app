@@ -148,9 +148,11 @@ final List<AdminNode> adminTree = [
   ]),
   const AdminNode('database', 'قاعدة البيانات', Icons.dataset_rounded, color: Color(0xFF6366F1), hint: 'جداول ربط سجلات Postgres', children: [
     AdminNode('dbTables', 'الجداول والعلاقات', Icons.table_chart_rounded, hint: 'تصفح السجلات خانات', anyOf: kDatabaseViewPermissions, page: _dbTables),
+    AdminNode('dbReports', 'التقارير', Icons.bar_chart_rounded, hint: 'إحصاء مجموع متوسط تجميع رسم', permission: 'database.browse', page: _dbReports),
     AdminNode('dbDesign', 'الروابط والجداول الخاصة', Icons.hub_rounded, hint: 'ربط جديد جدول جديد خانة', permission: 'database.design', page: _dbDesign),
     AdminNode('dbCheck', 'فحص الترابط والأرصدة', Icons.fact_check_rounded, hint: 'مطابقة المحافظ خلل', permission: 'database.check', page: _dbCheck),
     AdminNode('dbMirror', 'القاعدة الثانية', Icons.copy_all_rounded, hint: 'نسخ نقل Neon Supabase رابط', permission: 'database.mirror', page: _dbMirror),
+    AdminNode('dbStructure', 'الهيكل والصيانة', Icons.construction_rounded, hint: 'ترقيات فهارس حماية تنظيف', permission: 'database.tune', page: _dbStructure),
     AdminNode('dbTune', 'ضبط القاعدة', Icons.tune_rounded, hint: 'مدة المطابقة حفظ السجل', permission: 'database.tune', page: _dbTune),
   ]),
   const AdminNode('security', 'الأمان والصلاحيات', Icons.lock_rounded, color: Color(0xFFEF4444), children: [
@@ -174,6 +176,8 @@ final List<AdminNode> adminTree = [
 ];
 
 Widget _dbTables(AdminSession s) => DatabasePage(session: s);
+Widget _dbReports(AdminSession s) => DatabaseReportsPage(session: s);
+Widget _dbStructure(AdminSession s) => DatabaseStructurePage(session: s);
 Widget _dbDesign(AdminSession s) => DatabaseDesignPage(session: s);
 Widget _dbCheck(AdminSession s) => DatabaseCheckPage(session: s);
 Widget _dbMirror(AdminSession s) => DatabaseMirrorPage(session: s);

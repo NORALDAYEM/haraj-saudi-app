@@ -3,17 +3,21 @@
 const crypto = require('crypto');
 const net = require('net');
 const { GROUPS, TYPE_LABELS, cast } = require('./db_schema');
-const { SCHEMA, allTables, snapshot, createEngine, tab, q } = require('./db_engine');
+const { SCHEMA, allTables, snapshot, snapshotSlowly, createEngine, tab, q } = require('./db_engine');
+const { createRecords, KEPT, sectionsOf } = require('./db_records');
+const tools = require('./db_tools');
 const { DEFS, DEF_BY_KEY, GROUPS: SETTING_GROUPS } = require('./control_schema');
 const { own } = require('./safe');
 
-const MAX = { tables: 30, columns: 30, rows: 5000, links: 60 };
+const MAX = { tables: 30, columns: 30, rows: 5000, links: 60, reports: 60, choices: 40 };
 const PAGE = 50;
+const FILLED = '(_hash IS NOT NULL OR _removed)';
 // كتابة أبطأ من هذا تنتظر المطابقة المجمّعة، فلا يتأخر رد المستخدم مع كبر البيانات.
 const SLOW_MS = 400;
-const COLUMN_TYPES = ['text', 'int', 'num', 'bool', 'time', 'link'];
+const COLUMN_TYPES = ['text', 'int', 'num', 'bool', 'time', 'choice', 'link'];
+const typeName = (id) => ({ link: 'ربط بجدول', choice: 'قائمة اختيار' }[id] || TYPE_LABELS[id]);
 const labelCol = (t) => (['name', 'title', 'label', 'business_name', 'username', 'subject', 'number'].find((n) => t.cols.some((c) => c.name === n)) || (t.custom && (t.cols[1] || {}).name) || '');
-const timeCol = (t) => (['at', 'created_at', 'updated_at', 'last_entry_at', 'granted_at'].find((n) => t.cols.some((c) => c.name === n)) || '');
+const { timeCol } = tools;
 
 /** سبب فشل الاتصال بلغة المالك، دون اسم الخادم أو المستخدم. */
 function connectError(e) {
@@ -51,14 +55,15 @@ const settingRows = (control) => DEFS.map((d) => ({ id: d.path || d.key, label: 
 
 function createDatabase({ store, saveStore, storage, control, wallet, access, keys, events }) {
   const main = createEngine();
-  const state = { ready: false, dirty: true, at: null, ms: 0, changed: 0, error: '', moneyMs: 0, moneySeq: -1 };
+  const records = createRecords();
+  const state = { ready: false, dirty: true, at: null, ms: 0, changed: 0, error: '', moneyMs: 0, moneySeq: -1, sourceError: '', toolsError: '' };
   const mirror = { running: false, step: '', done: 0, total: 0, at: null, error: '', tables: 0, media: 0 };
   let timer = null;
 
   function init() {
     const d = (store.database = store.database && typeof store.database === 'object' ? store.database : {});
     d.id = d.id || crypto.randomBytes(8).toString('hex');
-    for (const k of ['tables', 'rows', 'links']) d[k] = d[k] && typeof d[k] === 'object' ? d[k] : {};
+    for (const k of ['tables', 'rows', 'links', 'reports']) d[k] = d[k] && typeof d[k] === 'object' ? d[k] : {};
     return d;
   }
   init();
@@ -73,11 +78,12 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
   /** مطابقة ضمن عملية جارية: كل الجداول، أو جداول محددة وما ترتبط به. */
   function job(engine, st, roots) {
     const at = Date.now();
-    const s = snap(roots);
     const seq = wallet.seq();
+    // المالية لحظة الحفظ نفسها. والمجمّعة على دفعات، فلا توقف الطلبات.
+    const s = roots ? snap(roots) : null;
     let commit = null;
     return {
-      run: async (db) => { commit = await engine.sync(db, s); },
+      run: async (db) => { commit = await engine.sync(db, s || await snapshotSlowly(store, ctx)); },
       done: () => {
         if (!commit) return;
         const changed = commit();
@@ -93,6 +99,76 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
       },
     };
   }
+  // ───── التشغيل من الجداول ─────
+  const sourceOn = () => store.database.source === 'tables';
+  const fail = (say) => Object.assign(new Error(say), { say });
+  /** خطة حفظ السجلات الأصلية، أو null ليُحفظ الصف كاملاً (الجداول لم تُبنَ بعد). */
+  function planRecords() {
+    if (!sourceOn() || !(state.ready || records.primed())) return null;
+    const p = records.plan(store);
+    return {
+      marks: p.marks, run: p.run, done: () => { p.done(); state.sourceError = ''; },
+      failed: (e) => {
+        records.reset();
+        state.sourceError = (e && e.say) || connectError(e);
+        console.error('Records not saved to tables, full row used:', e && e.message);
+      },
+    };
+  }
+  async function setSource(on) {
+    if (!storage.usingDatabase() || !state.ready) throw fail('يحتاج قاعدة PostgreSQL مربوطة.');
+    if (on === sourceOn()) return;
+    if (on) await syncNow();
+    const set = async (v) => {
+      store.database.source = v ? 'tables' : 'main';
+      records.reset();
+      storage.scheduleSave(store);
+      await storage.flush();
+      return Boolean((await storage.pool().query("SELECT data ? '_tables' AS t FROM public.app_store WHERE id = 1")).rows[0].t) === v;
+    };
+    if (!(await set(on))) {
+      const why = state.sourceError;
+      if (on) await set(false);
+      throw fail(on ? `لم يتغير شيء، وبقي التطبيق على المخزن الأساسي. ${why}` : 'تعذر الحفظ الآن. أعد المحاولة بعد قليل.');
+    }
+    state.sourceError = '';
+    // بيانات لم تعد مرجعاً: تُفرَّغ مساحتها، وبقاؤها لا يضر.
+    if (!on) await storage.exclusive(() => storage.transaction((db) => records.clear(db))).catch(() => {});
+  }
+  /** أقسام يختلف ما في الجداول عنها. داخل عملية تُلغى، فلا يتداخل معها حفظ ولا يتغير شيء. */
+  async function sourceDiff() {
+    // ما ينتظر الحفظ يُكتب أولاً، فلا يغطي الفحص نفسه على نقص في القاعدة.
+    storage.scheduleSave(store);
+    await storage.flush();
+    let bad = [];
+    const undo = new Error('undo');
+    await storage.exclusive(() => storage.transaction(async (db) => {
+      bad = await records.verify(db, store);
+      throw undo;
+    })).catch((e) => { if (e !== undo) throw e; });
+    return bad;
+  }
+
+  // الترقيات والفهارس بعد بناء الجداول، ومن جديد إن تغيرت الجداول الخاصة. فشلها لا يمس الجداول ولا الحفظ.
+  let upgraded = '';
+  async function upgrade() {
+    const defs = allTables(store);
+    const want = Object.keys(defs).join();
+    if (upgraded === want) return;
+    try {
+      await storage.transaction(async (db) => {
+        await db.query('SELECT pg_advisory_xact_lock(727401)');
+        await tools.migrate(db);
+        await tools.indexes(db, defs);
+      });
+      upgraded = want;
+      state.toolsError = '';
+    } catch (e) {
+      state.toolsError = connectError(e);
+      console.error('Database upgrade failed:', e && e.message);
+    }
+  }
+
   async function syncNow() {
     if (!storage.usingDatabase()) return false;
     await storage.exclusive(async () => {
@@ -100,6 +176,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
       try {
         await storage.transaction((db) => j.run(db));
         j.done();
+        await upgrade();
       } catch (e) {
         j.failed(e);
         throw e;
@@ -119,9 +196,12 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     // حركة عملات: تُكتب جداولها في عملية الحفظ نفسها. غيرها يُطابق مجمّعاً بعد ثوانٍ.
     begin: () => {
       state.dirty = true;
-      return state.ready && !state.error && state.moneyMs < SLOW_MS && wallet.seq() !== state.moneySeq ? job(main, state, MONEY) : null;
+      const money = state.ready && !state.error && state.moneyMs < SLOW_MS && wallet.seq() !== state.moneySeq ? job(main, state, MONEY) : null;
+      const own = planRecords();
+      return own ? { done: () => {}, ...money, records: own, lost: records.reset } : money;
     },
     saved: () => { if (state.dirty) later(); },
+    load: records.load,
   });
 
   /** عند التشغيل: يبني الجداول ويطابقها. تعطلها لا يوقف الخادم. */
@@ -131,7 +211,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     await syncNow().catch(() => later());
     const tick = async () => {
       const keep = control.get('database.keepDays');
-      if (keep > 0) await storage.pool().query(`DELETE FROM ${tab('audit_log')} WHERE at < now() - make_interval(days => $1)`, [keep]).catch(() => {});
+      if (keep > 0) await storage.pool().query(`DELETE FROM ${tab('audit_log')} WHERE at < now() - make_interval(days => $1) AND _record IS NULL`, [keep]).catch(() => {});
       const every = control.get('database.mirrorHours');
       const last = Date.parse(store.database.mirrorAt || 0) || 0;
       if (every > 0 && keys.get('server.mirrorUrl') && Date.now() - last >= every * 3600000) copyMirror().catch(() => {});
@@ -155,11 +235,13 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
       labels: async (t, ids, col) => new Map(ids.map((id) => [id, (s.tables.get(t.name).get(id) || {})[col]])),
       counts: async () => Object.fromEntries([...s.tables].map(([n, m]) => [n, m.size])),
       sizes: async () => ({}),
+      report: async (t, r, limit) => tools.reportMemory([...s.tables.get(t.name).values()].filter((x) => !x._ghost), t, r, limit, Date.now()),
     };
   }
   function postgres(db) {
     const cols = (t) => [...t.cols.map((c) => q(c.name)), '_removed'].join(', ');
     return {
+      report: (t, r, limit) => tools.reportSql(db, t, r, limit, Date.now()),
       list: async (t, { where = [], text = '', searchable = [], limit = PAGE, offset = 0 }) => {
         const args = [];
         const cond = where.map(([c, v]) => `${q(c)}::text = $${args.push(String(v))}`);
@@ -167,7 +249,9 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
           const p = `$${args.push(`%${text.replace(/[\\%_]/g, '\\$&')}%`)}`;
           cond.push(`(${searchable.map((c) => `${q(c)}::text ILIKE ${p}`).join(' OR ')})`);
         }
-        const w = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+        // صف كُتب سجله الآن ولم تُملأ أعمدته بعد يظهر بعد المطابقة.
+        cond.push(FILLED);
+        const w = `WHERE ${cond.join(' AND ')}`;
         const by = timeCol(t);
         const total = (await db.query(`SELECT count(*)::int AS n FROM ${tab(t.name)} ${w}`, args)).rows[0].n;
         const r = await db.query(`SELECT ${cols(t)} FROM ${tab(t.name)} ${w} ORDER BY ${by ? `${q(by)} DESC NULLS LAST, ` : ''}id LIMIT ${Number(limit)} OFFSET ${Number(offset)}`, args);
@@ -181,7 +265,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
       labels: async (t, ids, col) => new Map((await db.query(`SELECT id, ${q(col)} AS label FROM ${tab(t.name)} WHERE id = ANY($1)`, [ids])).rows.map((r) => [r.id, r.label])),
       counts: async (defs) => {
         const names = Object.keys(defs);
-        const r = await db.query(names.map((n) => `SELECT '${n}' AS t, count(*)::int AS n FROM ${tab(n)}`).join(' UNION ALL '));
+        const r = await db.query(names.map((n) => `SELECT '${n}' AS t, count(*)::int AS n FROM ${tab(n)} WHERE ${FILLED}`).join(' UNION ALL '));
         return Object.fromEntries(r.rows.map((x) => [x.t, x.n]));
       },
       sizes: async () => Object.fromEntries((await db.query(
@@ -229,6 +313,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
         }
       }
     }
+    if (live() && sourceOn()) for (const n of await sourceDiff()) issues.push({ kind: 'count', table: '', id: '', text: `القسم ${n}: سجلاته في الجداول تختلف عن التطبيق.` });
     let rows = 0;
     for (const m of s.tables.values()) rows += m.size;
     const kinds = {};
@@ -301,6 +386,8 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
       await storage.transaction(async (db) => {
         await db.query('INSERT INTO public.app_store (id, data, updated_at) VALUES (1, $1, now()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()', [json]);
         await engine.sync(db, s);
+        await tools.migrate(db);
+        await tools.indexes(db, s.defs);
       }, p);
       mirror.step = 'المطابقة';
       const counts = await postgres(p).counts(s.defs);
@@ -319,7 +406,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     }
   }
 
-  return { init, start, syncNow, resync: () => { main.reset(); return syncNow(); }, snap, reader, check, relations, defs: () => allTables(store), state, mirror, testMirror, copyMirror, sayOf, live, markDirty: () => { state.dirty = true; } };
+  return { init, start, syncNow, setSource, sourceOn, resync: () => { main.reset(); upgraded = ''; return syncNow(); }, snap, reader, check, relations, defs: () => allTables(store), state, mirror, testMirror, copyMirror, sayOf, live, markDirty: () => { state.dirty = true; } };
 }
 
 function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, database, keys, maskPhone }) {
@@ -332,7 +419,7 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     console.error('database page failed:', e && e.message);
     if (!res.headersSent) bad(res, database.sayOf(e), 'DATABASE_ERROR', 502);
   });
-  const shape = (t) => ({ id: t.name, label: t.label, group: t.group, mode: t.mode, custom: Boolean(t.custom), columns: t.cols.map((c) => ({ id: c.name, label: c.label, type: c.fk ? 'link' : c.type, typeLabel: c.fk ? 'ربط' : TYPE_LABELS[c.type], link: c.fk || '', required: Boolean(c.required) })) });
+  const shape = (t) => ({ id: t.name, label: t.label, group: t.group, mode: t.mode, custom: Boolean(t.custom), columns: t.cols.map((c) => ({ id: c.name, label: c.label, type: c.fk ? 'link' : c.options ? 'choice' : c.type, typeLabel: c.fk ? 'ربط' : c.options ? 'اختيار' : TYPE_LABELS[c.type], link: c.fk || '', required: Boolean(c.required), unique: Boolean(c.unique), ...(c.options ? { options: c.options } : {}), report: tools.usable(c) })) });
   const mirrorView = () => ({ ...database.mirror, at: database.mirror.at || db().mirrorAt || null, configured: Boolean(keys.get('server.mirrorUrl')) });
 
   app.get('/api/admin/database', requirePerm('database.view', 'database.browse', 'database.check', 'database.design', 'database.records', 'database.mirror'), wrap(async (req, res) => {
@@ -342,9 +429,10 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     const { ready, dirty, at, ms, changed, error } = database.state;
     res.json({
       ok: true, kind: storage.usingDatabase() ? 'postgres' : 'file', health, sync: { ready, dirty, at, ms, changed, error }, groups: GROUPS,
+      source: { mode: database.sourceOn() ? 'tables' : 'main', sections: sectionsOf(store).length, kept: Object.values(KEPT), error: database.state.sourceError },
       tables: Object.values(defs).map((t) => ({ ...shape(t), rows: counts[t.name] || 0, bytes: sizes[t.name] || 0, readable: (t.custom || hasPerm(req.admin, 'database.browse')) && canRead(req.admin, t) })),
       relations: database.relations(defs), check: db().lastCheck || null, mirror: hasPerm(req.admin, 'database.mirror') ? mirrorView() : null,
-      limits: MAX, columnTypes: COLUMN_TYPES.map((id) => ({ id, label: id === 'link' ? 'ربط بجدول' : TYPE_LABELS[id] })),
+      limits: MAX, columnTypes: COLUMN_TYPES.map((id) => ({ id, label: typeName(id) })),
     });
   }));
 
@@ -435,6 +523,15 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
   }));
 
   // ───── الروابط المضافة ─────
+  // من أين يعمل التطبيق: قرار يمس كل البيانات، فهو للمالك مع كلمة المرور.
+  app.put('/api/admin/database/source', requirePerm('database.tune'), (req, res, next) => (req.admin.role === 'owner' ? next() : forbidden(res, 'تغيير مصدر البيانات للمالك فقط.')), requireReauth, wrap(async (req, res) => {
+    const mode = (req.body || {}).mode;
+    if (!['tables', 'main'].includes(mode)) return void bad(res, 'اختر مصدر البيانات.');
+    await database.setSource(mode === 'tables');
+    audit(req, 'database.source', { mode });
+    res.json({ ok: true, mode });
+  }));
+
   app.post('/api/admin/database/links', requirePerm('database.design'), (req, res) => {
     const b = req.body || {};
     const defs = database.defs();
@@ -482,7 +579,14 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
       const link = was ? was.link : c.link;
       if (!COLUMN_TYPES.includes(type)) return { error: `اختر نوع «${label}».` };
       if (type === 'link' && !(own(defs, String(link)) || (self && link === self))) return { error: `اختر الجدول الذي ترتبط به «${label}».` };
-      out.push({ id: was ? was.id : 'c' + crypto.randomBytes(4).toString('hex'), label, type, required: c.required === true, ...(type === 'link' ? { link } : {}) });
+      const unique = c.unique === true;
+      if (unique && ['bool', 'choice'].includes(type)) return { error: `«${label}»: هذا النوع لا يصلح لقيمة لا تتكرر.` };
+      let options;
+      if (type === 'choice') {
+        options = [...new Set((Array.isArray(c.options) ? c.options : []).map((x) => text(x, 60)).filter(Boolean))];
+        if (options.length < 2 || options.length > MAX.choices) return { error: `«${label}»: اكتب من خيارين إلى ${MAX.choices} خياراً.` };
+      }
+      out.push({ id: was ? was.id : 'c' + crypto.randomBytes(4).toString('hex'), label, type, required: c.required === true, ...(type === 'link' ? { link } : {}), ...(unique ? { unique } : {}), ...(options ? { options } : {}) });
     }
     return { value: out };
   }
@@ -509,6 +613,11 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     if (req.body && req.body.columns !== undefined) {
       const c = readColumns(req.body.columns, t.columns, t.id);
       if (c.error) return bad(res, c.error);
+      for (const x of c.value.filter((y) => y.unique)) {
+        const filled = Object.values(db().rows[t.id] || {}).map((r) => r[x.id]).filter((v) => v !== null && v !== undefined);
+        if (new Set(filled).size !== filled.length) return bad(res, `«${x.label}»: فيها قيم مكررة الآن. عدّلها أولاً.`, 'DUPLICATE', 409);
+        if (filled.some((v) => String(v).length > LONG)) return bad(res, `«${x.label}»: فيها نص أطول من ${LONG} حرفاً.`);
+      }
       const gone = t.columns.filter((x) => !c.value.some((y) => y.id === x.id));
       const filled = gone.filter((x) => Object.values(db().rows[t.id] || {}).some((r) => r[x.id] !== null && r[x.id] !== undefined));
       if (filled.length && req.body.confirm !== true) return res.status(409).json({ error: `ستُحذف بيانات: ${filled.map((x) => x.label).join('، ')}.`, code: 'CONFIRM_REQUIRED' });
@@ -529,6 +638,7 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     const rows = Object.keys(db().rows[t.id] || {}).length;
     delete db().tables[t.id];
     delete db().rows[t.id];
+    for (const r of Object.values(db().reports)) if (r.table === t.id) delete db().reports[r.id];
     for (const l of Object.values(db().links)) if (l.from === t.id || l.to === t.id) delete db().links[l.id];
     audit(req, 'database.table.delete', { table: t.label, rows });
     saveStore(store);
@@ -536,17 +646,25 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
   });
 
   /** قيم سجل في جدول خاص بعد التحقق من النوع والإلزام ووجود ما يرتبط به. */
-  function readRow(t, input, snap) {
+  const LONG = 200;
+  function readRow(t, input, snap, self = '') {
     const out = {};
     for (const c of t.columns) {
       const raw = input && input[c.id];
-      const type = c.type === 'link' ? 'text' : c.type;
+      const type = ['link', 'choice'].includes(c.type) ? 'text' : c.type;
       if (type === 'bool' && raw !== undefined && raw !== null && typeof raw !== 'boolean') return { error: `«${c.label}»: نعم أو لا.` };
       const v = cast(type, typeof raw === 'string' ? raw.trim().slice(0, 2000) : typeof raw === 'object' ? null : raw);
       if (v === null && raw !== undefined && raw !== null && String(raw).trim() !== '') return { error: `«${c.label}»: القيمة غير صحيحة.` };
       if (v === null && c.required) return { error: `«${c.label}» مطلوبة.` };
       if (type === 'int' && v !== null && !Number.isSafeInteger(v)) return { error: `«${c.label}»: الرقم كبير جداً.` };
       if (c.type === 'link' && v !== null && !(snap.tables.get(c.link) || new Map()).has(v)) return { error: `«${c.label}»: السجل المرتبط غير موجود.` };
+      const old = self ? (db().rows[t.id][self] || {})[c.id] : null;
+      // خيار أُزيل من القائمة يبقى في السجل الذي يحمله.
+      if (c.type === 'choice' && v !== null && v !== old && !c.options.includes(v)) return { error: `«${c.label}»: اختر من القائمة.` };
+      if (c.unique && v !== null) {
+        if (String(v).length > LONG) return { error: `«${c.label}»: الحد الأقصى ${LONG} حرف.` };
+        if (Object.entries(db().rows[t.id] || {}).some(([id, r]) => id !== self && r[c.id] === v)) return { error: `«${c.label}»: القيمة مسجلة من قبل.`, code: 'DUPLICATE' };
+      }
       out[c.id] = v;
     }
     return { value: out };
@@ -558,7 +676,7 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     const rows = (db().rows[t.id] = db().rows[t.id] || {});
     if (Object.keys(rows).length >= MAX.rows) return bad(res, `الحد الأقصى ${MAX.rows} سجل في الجدول.`, 'LIMIT', 409);
     const v = readRow(t, (req.body || {}).values, database.snap());
-    if (v.error) return bad(res, v.error);
+    if (v.error) return bad(res, v.error, v.code, v.code ? 409 : 400);
     const id = 'r' + crypto.randomBytes(8).toString('hex');
     rows[id] = v.value;
     audit(req, 'database.row.add', { table: t.label, id });
@@ -570,8 +688,8 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     if (!t) return undefined;
     const id = String(req.params.row);
     if (!own(db().rows[t.id], id)) return bad(res, 'السجل غير موجود.', 'NOT_FOUND', 404);
-    const v = readRow(t, (req.body || {}).values, database.snap());
-    if (v.error) return bad(res, v.error);
+    const v = readRow(t, (req.body || {}).values, database.snap(), id);
+    if (v.error) return bad(res, v.error, v.code, v.code ? 409 : 400);
     db().rows[t.id][id] = v.value;
     audit(req, 'database.row.edit', { table: t.label, id });
     saveStore(store);
@@ -587,6 +705,78 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     saveStore(store);
     return res.json({ ok: true });
   });
+
+  // ───── التقارير ─────
+  const LIMIT = 100;
+  const reportView = (r, defs) => ({ ...r, tableLabel: (own(defs, r.table) || {}).label || '' });
+  /** تعريف التقرير بعد التحقق، أو null بعد إرسال سبب الرفض. */
+  function reportFor(req, res, b) {
+    const t = own(database.defs(), String(b.table || ''));
+    if (!t) return void bad(res, 'اختر الجدول.');
+    if (!canRead(req.admin, t)) return void forbidden(res, `لا تملك صلاحية عرض «${t.label}».`);
+    const r = tools.readReport(t, b);
+    if (r.error) return void bad(res, r.error);
+    return { t, r: r.value };
+  }
+  app.get('/api/admin/database/reports', requirePerm('database.browse'), (req, res) => {
+    const defs = database.defs();
+    res.json({
+      ok: true, reports: Object.values(db().reports).filter((r) => own(defs, r.table) && canRead(req.admin, defs[r.table])).map((r) => reportView(r, defs)),
+      tables: Object.values(defs).filter((t) => canRead(req.admin, t)).map((t) => ({ ...shape(t), columns: shape(t).columns.filter((c) => c.report).map((c) => ({ ...c, ops: tools.OPS[tools.kindOf(t.cols.find((x) => x.name === c.id))] })), hasTime: Boolean(tools.timeCol(t)) })),
+      metrics: tools.METRICS, ops: tools.OP_LABELS,
+    });
+  });
+  app.post('/api/admin/database/reports/run', requirePerm('database.browse'), wrap(async (req, res) => {
+    const x = reportFor(req, res, req.body || {});
+    if (!x) return;
+    const r = await database.reader();
+    const out = await r.report(x.t, x.r, LIMIT);
+    const c = x.t.cols.find((y) => y.name === x.r.group);
+    const label = c && c.fk ? (await names(r, req.admin, database.defs(), { cols: [c] }, out.rows.map((y) => ({ [c.name]: y.key }))))[c.name] || {} : {};
+    res.json({ ok: true, report: x.r, ...out, rows: out.rows.map((y) => ({ ...y, label: label[y.key] || '' })) });
+  }));
+  app.post('/api/admin/database/reports', requirePerm('database.design'), (req, res) => {
+    const label = text(req.body && req.body.label, 60);
+    if (label.length < 2) return bad(res, 'اكتب اسم التقرير.');
+    const x = reportFor(req, res, req.body);
+    if (!x) return undefined;
+    if (Object.values(db().reports).some((r) => r.label === label)) return bad(res, 'يوجد تقرير بهذا الاسم.', 'EXISTS', 409);
+    if (Object.keys(db().reports).length >= MAX.reports) return bad(res, `الحد الأقصى ${MAX.reports} تقريراً.`, 'LIMIT', 409);
+    const r = { id: 'q' + crypto.randomBytes(5).toString('hex'), label, ...x.r, by: req.admin.username, createdAt: new Date().toISOString() };
+    db().reports[r.id] = r;
+    audit(req, 'database.report.add', { report: label });
+    saveStore(store);
+    return res.status(201).json({ ok: true, report: reportView(r, database.defs()) });
+  });
+  app.delete('/api/admin/database/reports/:report', requirePerm('database.design'), (req, res) => {
+    const r = own(db().reports, String(req.params.report));
+    if (!r) return bad(res, 'التقرير غير موجود.', 'NOT_FOUND', 404);
+    delete db().reports[r.id];
+    audit(req, 'database.report.delete', { report: r.label });
+    saveStore(store);
+    return res.json({ ok: true });
+  });
+
+  // ───── الهيكل والصيانة ─────
+  app.get('/api/admin/database/structure', requirePerm('database.tune'), wrap(async (req, res) => {
+    if (!database.live()) return void res.json({ ok: true, live: false });
+    res.json({ ok: true, live: true, error: database.state.toolsError, optimizedAt: db().optimizedAt || null, ...(await tools.structure(storage.pool())) });
+  }));
+  let optimizing = false;
+  app.post('/api/admin/database/optimize', requirePerm('database.tune'), wrap(async (req, res) => {
+    if (!database.live()) return void bad(res, 'الخادم يحفظ في ملف الآن، ولا توجد قاعدة PostgreSQL مربوطة.', 'NO_DATABASE', 409);
+    if (optimizing) return void bad(res, 'الصيانة جارية الآن.', 'BUSY', 409);
+    optimizing = true;
+    try {
+      const r = await tools.optimize(storage.pool());
+      db().optimizedAt = new Date().toISOString();
+      audit(req, 'database.optimize', r);
+      saveStore(store);
+      res.json({ ok: true, ...r });
+    } finally {
+      optimizing = false;
+    }
+  }));
 
   // ───── القاعدة الثانية ─────
   app.post('/api/admin/database/mirror/test', requirePerm('database.mirror'), requireReauth, wrap(async (req, res) => {

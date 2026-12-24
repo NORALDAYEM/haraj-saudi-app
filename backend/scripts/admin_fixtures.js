@@ -99,7 +99,7 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
     '/api/admin/devices', '/api/public/admin-app', '/api/admin/admin-release',
     '/api/admin/monitor/security', '/api/admin/monitor/abuse', '/api/admin/monitor/performance', '/api/admin/monitor/errors',
-    '/api/admin/database', '/api/admin/database/mirror', '/api/admin/database/tables/users',
+    '/api/admin/database', '/api/admin/database/mirror', '/api/admin/database/reports', '/api/admin/database/structure', '/api/admin/database/tables/users',
   ];
   const fixtures = {};
   for (const p of paths) {

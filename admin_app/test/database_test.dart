@@ -85,9 +85,15 @@ void main() {
       final font = File('../assets/fonts/Tajawal-Regular.ttf').readAsBytes().then((b) => ByteData.sublistView(b));
       await (FontLoader('Tajawal')..addFont(font)).load();
     });
+    _over['/api/admin/database/structure'] = {
+      'ok': true, 'live': true, 'error': '', 'optimizedAt': '2026-12-24T10:00:00Z', 'indexes': 260, 'links': 169, 'unique': 6, 'guards': 2, 'bytes': 9000000, 'fromMemory': 99, 'dead': 120, 'live_rows': 900,
+      'migrations': [{'id': 1, 'label': 'حماية حركات العملات من التعديل والحذف', 'at': '2026-12-24T10:00:00Z'}],
+    };
     final pages = <String, (Widget Function(), String)>{
       'tables': (() => DatabasePage(session: _session()), 'المحفظة والمشتريات'),
       'design': (() => DatabaseDesignPage(session: _session()), 'ربط جديد'),
+      'reports': (() => DatabaseReportsPage(session: _session()), 'تقرير جديد'),
+      'structure': (() => DatabaseStructurePage(session: _session()), 'حماية حركات العملات'),
       'check': (() => DatabaseCheckPage(session: _session()), 'فحص قاعدة البيانات الآن'),
       'mirror': (() => DatabaseMirrorPage(session: _session()), 'لا توجد قاعدة ثانية'),
       'tune': (() => DatabaseTunePage(session: _session()), 'المطابقة والحفظ'),
@@ -107,6 +113,21 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('تشغيل التطبيق من الجداول: للمالك فقط، وبتأكيد', (t) async {
+    final base = Map<String, dynamic>.from(_fx['/api/admin/database'] as Map);
+    _over['/api/admin/database'] = {...base, 'kind': 'postgres', 'source': {'mode': 'main', 'sections': 60, 'kept': ['المفاتيح السرية'], 'error': ''}};
+    await _pump(t, DatabasePage(session: _session(const ['database.view', 'database.tune'])), width: 320, scale: 1.3);
+    expect(find.text('التطبيق يعمل من المخزن الأساسي'), findsOneWidget);
+    expect(find.text('تشغيله من الجداول'), findsNothing);
+    await _pump(t, DatabasePage(session: _session()), width: 320, scale: 1.3);
+    await _tap(t, find.text('تشغيله من الجداول'));
+    expect(calls, isEmpty);
+    expect(find.textContaining('نسخة دائمة'), findsOneWidget);
+    await _tap(t, find.text('تشغيل'));
+    expect((calls.single.$1, calls.single.$2, calls.single.$3['mode']), ('PUT', '/api/admin/database/source', 'tables'));
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('من الجدول إلى السجل ثم ما يرتبط به', (t) async {
@@ -171,6 +192,80 @@ void main() {
     await choose('إلى جدول', 'الإعلانات');
     await _tap(t, find.text('إضافة'));
     expect(('${calls.last.$1} ${calls.last.$2}', calls.last.$3.toString()), ('POST /api/admin/database/links', {'label': 'العقد والإعلان', 'from': 'x_1', 'column': 'c2', 'to': 'listings', 'toColumn': 'id'}.toString()));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('تقرير: بناؤه وعرضه وحفظه وحذفه', (t) async {
+    Future<void> choose(String label, String option) async {
+      await _tap(t, find.widgetWithText(DropdownButtonFormField<String>, label));
+      await _tap(t, find.text(option));
+    }
+
+    final saved = {'id': 'q1', 'label': 'صرف الأقسام', 'table': 'wallet_entries', 'group': 'section', 'bucket': '', 'metric': 'sum', 'column': 'change', 'days': 30, 'filters': <Object>[]};
+    _over['/api/admin/database/reports'] = {...Map<String, dynamic>.from(_fx['/api/admin/database/reports'] as Map), 'reports': [saved]};
+    _over['POST /api/admin/database/reports/run'] = {
+      'ok': true, 'total': -50, 'records': 3, 'groups': 2,
+      'rows': [{'key': 'listings', 'label': 'الإعلانات', 'value': 10.5}, {'key': null, 'label': '', 'value': -60.5}],
+    };
+    for (final (width, scale) in const [(320.0, 1.3), (412.0, 1.0)]) {
+      await _pump(t, DatabaseReportsPage(session: _session()), width: width, scale: scale);
+      expect(find.textContaining('آخر 30 يوماً'), findsOneWidget);
+      await _tap(t, find.text('تقرير جديد'));
+      await _tap(t, find.text('عرض النتيجة'));
+      expect(find.text('اختر الجدول.'), findsOneWidget);
+      await choose('الجدول', 'حركات العملات');
+      await choose('الحساب', 'المجموع');
+      await choose('الخانة الرقمية', 'التغير');
+      await choose('قسّم النتيجة حسب', 'القسم');
+      await _tap(t, find.text('شرط جديد'));
+      await choose('خانة الشرط', 'التغير');
+      await choose('المقارنة', 'حتى');
+      await t.enterText(find.widgetWithText(TextField, 'القيمة'), '٥٠');
+      expect(t.takeException(), isNull);
+      await _tap(t, find.text('عرض النتيجة'));
+      expect(calls.last.$2, '/api/admin/database/reports/run');
+      expect(calls.last.$3, {'table': 'wallet_entries', 'group': 'section', 'metric': 'sum', 'column': 'change', 'days': 0, 'filters': [{'column': 'change', 'op': 'lte', 'value': '50'}]});
+      expect(find.text('الإعلانات'), findsOneWidget);
+      expect(find.text('غير محدد'), findsOneWidget);
+      expect(find.text(ltr('-60.50')), findsOneWidget);
+      expect(t.takeException(), isNull);
+      final shots = Platform.environment['UI_SHOTS'];
+      if (shots != null && width == 412) {
+        t.view.physicalSize = const Size(412, 900);
+        await t.pump();
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('$shots/db_report_result.png'));
+      }
+    }
+    await t.enterText(find.widgetWithText(TextField, 'اسم التقرير'), 'مصروف');
+    await _tap(t, find.text('حفظ'));
+    expect((calls.last.$2, calls.last.$3['label'], calls.last.$3['metric']), ('/api/admin/database/reports', 'مصروف', 'sum'));
+
+    await _pump(t, DatabaseReportsPage(session: _session(['database.browse', 'payments.view'])));
+    expect(find.byTooltip('حذف التقرير'), findsNothing);
+    await _pump(t, DatabaseReportsPage(session: _session()));
+    await _tap(t, find.byTooltip('حذف التقرير'));
+    await _tap(t, find.text('حذف'));
+    expect(('${calls.last.$1} ${calls.last.$2}'), 'DELETE /api/admin/database/reports/q1');
+  });
+
+  testWidgets('خانة قائمة اختيار لا تُحفظ بلا خيارات، والقيمة التي لا تتكرر تُرسل', (t) async {
+    await _pump(t, DatabaseDesignPage(session: _session()), width: 320, scale: 1.3);
+    await _tap(t, find.text('جدول جديد'));
+    await t.enterText(find.widgetWithText(TextField, 'اسم الجدول'), 'ضمانات');
+    await t.enterText(find.widgetWithText(TextField, 'اسم الخانة'), 'الرقم');
+    await _tap(t, find.text('لا تتكرر'));
+    await _tap(t, find.text('إضافة خانة'));
+    await t.enterText(find.widgetWithText(TextField, 'اسم الخانة').last, 'الحالة');
+    await _tap(t, find.widgetWithText(DropdownButtonFormField<String>, 'النوع'));
+    await _tap(t, find.text('قائمة اختيار'));
+    await _tap(t, find.text('حفظ'));
+    expect(find.text('اكتب خيارين على الأقل لكل قائمة.'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'الخيارات'), 'سارٍ\n\n منتهٍ ');
+    await _tap(t, find.text('حفظ'));
+    expect(calls.last.$3['columns'], [
+      {'label': 'الرقم', 'type': 'text', 'required': false, 'unique': true},
+      {'label': 'الحالة', 'type': 'choice', 'required': false, 'options': ['سارٍ', 'منتهٍ']},
+    ]);
     expect(t.takeException(), isNull);
   });
 
