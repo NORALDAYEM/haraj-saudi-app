@@ -387,7 +387,7 @@ void main() {
     await t.tap(find.text('عرض السلة'));
     await settle(t);
     expect(find.text('إرسال الطلب'), findsOneWidget);
-    expect(find.text('استلام من المطعم'), findsOneWidget);
+    expect(find.text('استلام من المتجر'), findsOneWidget);
     expect(t.takeException(), isNull);
     // محفوظة: تعود بعد إعادة الفتح.
     final again = HarajState()..cart.restore('{"sellerId":"s1","sellerName":"م","lines":[{"id":"d1","title":"x","price":5,"qty":2},{"id":"","qty":1}]}');

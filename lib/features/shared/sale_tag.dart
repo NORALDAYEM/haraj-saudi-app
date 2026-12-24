@@ -38,6 +38,6 @@ class OldPrice extends StatelessWidget {
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsetsDirectional.only(start: 6),
-          child: RawText(formatSar(item.priceSar), maxLines: 1, style: TextStyle(color: context.palette.muted, fontSize: size, decoration: TextDecoration.lineThrough, fontWeight: FontWeight.w600)),
+          child: RawText(formatSar(item.priceSar), maxLines: 1, style: TextStyle(color: context.palette.muted, fontSize: size < 11 ? 11 : size, decoration: TextDecoration.lineThrough, fontWeight: FontWeight.w600)),
         );
 }
