@@ -240,11 +240,27 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 .github/scripts/android_signing.py setup .
 
+      # مكتبات أندرويد تُحفظ بين مرات البناء بدل تنزيلها كل مرة. لا أسرار في هذه المجلدات.
+      # المفتاح يتغير مع إصدارات الحزم وGradle فقط، وما نُزّل قبل فشل سابق يُكمل عليه.
+      - name: Restore Android build libraries
+        id: libs
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: android-libs-v1-${{ hashFiles('pubspec.lock', 'android/settings.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            android-libs-v1-${{ hashFiles('pubspec.lock', 'android/settings.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}-
+            android-libs-v1-
+
       - name: Build Release APK (Direct Install)
+        id: apk
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
           APP_API_KEY: ${{ vars.APP_API_KEY }}
-        run: flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
+        run: bash .github/scripts/build_retry.sh flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
 
       - name: Verify APK signature
         env:
@@ -254,11 +270,21 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 .github/scripts/android_signing.py verify build/app/outputs/flutter-apk/app-release.apk
 
+      - name: Save Android build libraries
+        if: ${{ !cancelled() && steps.libs.outputs.cache-primary-key != '' && steps.libs.outputs.cache-hit != 'true' && steps.apk.outcome != 'skipped' }}
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.libs.outputs.cache-primary-key }}${{ steps.apk.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+
       - name: Build Release AAB (Google Play Store)
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
           APP_API_KEY: ${{ vars.APP_API_KEY }}
-        run: flutter build appbundle --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
+        run: bash .github/scripts/build_retry.sh flutter build appbundle --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
@@ -374,10 +400,26 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 .github/scripts/android_signing.py setup .
 
+      # مكتبات أندرويد تُحفظ بين مرات البناء بدل تنزيلها كل مرة. لا أسرار في هذه المجلدات.
+      # المفتاح يتغير مع إصدارات الحزم وGradle فقط، وما نُزّل قبل فشل سابق يُكمل عليه.
+      - name: Restore Android build libraries
+        id: libs
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: android-libs-v1-${{ hashFiles('pubspec.lock', 'android/settings.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            android-libs-v1-${{ hashFiles('pubspec.lock', 'android/settings.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}-
+            android-libs-v1-
+
       - name: Build admin APK
+        id: apk
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
-        run: flutter build apk --release -t lib/admin_main.dart --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=ADMIN_BUILD="$GITHUB_RUN_NUMBER"
+        run: bash .github/scripts/build_retry.sh flutter build apk --release -t lib/admin_main.dart --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=ADMIN_BUILD="$GITHUB_RUN_NUMBER"
 
       - name: Verify APK signature
         env:
@@ -386,6 +428,16 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 .github/scripts/android_signing.py verify build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Save Android build libraries
+        if: ${{ !cancelled() && steps.libs.outputs.cache-primary-key != '' && steps.libs.outputs.cache-hit != 'true' && steps.apk.outcome != 'skipped' }}
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.libs.outputs.cache-primary-key }}${{ steps.apk.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
       - name: Rename admin APK
         run: cp build/app/outputs/flutter-apk/app-release.apk haraj-admin.apk
