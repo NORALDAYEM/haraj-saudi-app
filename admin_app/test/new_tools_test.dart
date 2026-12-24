@@ -70,7 +70,8 @@ void main() {
       'sounds': () => SoundsPage(session: _session()),
       'notifications': () => NotificationsPage(session: _session()),
       'countries': () => CountriesPage(session: _session()),
-      'business': () => NewBusinessPage(session: _session()),
+      'business': () => NewAccountPage(session: _session(), business: true),
+      'new_user': () => NewAccountPage(session: _session()),
       'permissions': () => AppPermissionsPage(session: _session()),
       'versions': () => VersionsPage(session: _session()),
       'release': () => ReleaseDataPage(session: _session()),
@@ -138,16 +139,31 @@ void main() {
 
   testWidgets('حساب أعمال: لا يُرسل بلا رقم، ثم يُرسل النوع والبيانات', (t) async {
     _reply = {'ok': true, 'password': 'TestOnly23', 'phone': '+966500000000'};
-    await _pump(t, NewBusinessPage(session: _session()));
+    await _pump(t, NewAccountPage(session: _session(), business: true));
     await _tap(t, 'إنشاء الحساب واعتماده');
     expect(calls, isEmpty);
     await t.enterText(find.widgetWithText(TextField, 'رقم الجوال'), '٠٥٠٠٠٠٠٠٠٠');
-    await t.enterText(find.widgetWithText(TextField, 'اسم النشاط'), 'معرض النور');
-    if (find.widgetWithText(TextField, 'رقم اللوحة').evaluate().isNotEmpty) await t.enterText(find.widgetWithText(TextField, 'رقم اللوحة'), 'أ ب ج 123');
+    await t.enterText(find.widgetWithText(TextField, 'اسم النشاط (اختياري)'), 'معرض النور');
+    if (find.widgetWithText(TextField, 'رقم اللوحة (اختياري)').evaluate().isNotEmpty) await t.enterText(find.widgetWithText(TextField, 'رقم اللوحة (اختياري)'), 'أ ب ج 123');
     await _tap(t, 'إنشاء الحساب واعتماده');
     expect(calls.single.$3['phone'], '0500000000');
     expect(calls.single.$3['businessName'], 'معرض النور');
     expect(find.text('TestOnly23'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('إضافة عميل: لا يُرسل بلا رقم، ثم تظهر كلمة المرور المؤقتة مرة واحدة', (t) async {
+    _reply = {'ok': true, 'password': 'TestOnly23', 'phone': '+966500000000'};
+    await _pump(t, NewAccountPage(session: _session()));
+    expect(find.widgetWithText(TextField, 'اسم النشاط (اختياري)'), findsNothing);
+    await _tap(t, 'إنشاء الحساب');
+    expect(calls, isEmpty);
+    await t.enterText(find.widgetWithText(TextField, 'رقم الجوال'), '٠٥٠٠٠٠٠٠٠٠');
+    await _tap(t, 'إنشاء الحساب');
+    expect(calls.single.$2, '/api/admin/accounts/user');
+    expect(calls.single.$3, {'phone': '0500000000', 'name': ''});
+    expect(find.text('TestOnly23'), findsOneWidget);
+    expect(find.text('سيطلب منه التطبيق تغييرها عند أول دخول.'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });
 

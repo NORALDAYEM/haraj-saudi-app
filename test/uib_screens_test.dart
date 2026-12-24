@@ -400,6 +400,7 @@ void main() {
     ),
     'set_password': ((st) => SetPasswordPage(st), (t) => t.enterText(find.byType(TextField).first, 'abc12345'), 760),
     'change_password': ((st) => SetPasswordPage(st, change: true), null, 760),
+    'temp_password': ((st) => SetPasswordPage(st..mustChangePassword = true), null, 760),
     'change_phone': ((st) => ChangePhonePage(st), null, 760),
     'chats': ((st) => ChatsPage(st), null, 760),
     'friends': ((st) => ChatsPage(st), (t) => tapText(t, 'الأصدقاء'), 1100),

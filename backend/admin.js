@@ -87,6 +87,7 @@ const PERMISSIONS = {
   'users.dossier': 'الملف الكامل للمستخدم: طلباته ومدفوعاته ودردشاته حسب صلاحياتها',
   'kyc.view': 'عرض طلبات توثيق الهوية فقط (بدون صور الهوية)',
   'users.password': 'توليد كلمة مرور جديدة لأي مستخدم (حساس)',
+  'users.create': 'إضافة مستخدمين جدد برقم الجوال وكلمة مرور مؤقتة (حساس)',
   'partners.create': 'إنشاء حسابات أعمال جاهزة بكلمة مرور (حساس)',
   'partners.view': 'عرض حسابات الأعمال فقط (بدون المستندات)',
   'partners.suspend': 'إيقاف حسابات الأعمال وإعادة تفعيلها',
@@ -184,7 +185,7 @@ const PERMISSIONS = {
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.create', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
@@ -202,7 +203,7 @@ const PERMISSION_GROUPS = {
 // صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
-  'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
+  'users.password', 'users.create', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
   'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
   'coins.refund', 'database.browse', 'database.design', 'database.mirror'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
@@ -836,30 +837,64 @@ function registerAdminAndRequestRoutes(app, deps) {
   store.admins = store.admins && typeof store.admins === 'object' ? store.admins : {};
 
   // إنشاء حساب المالك الأول من متغيرات البيئة (مرة واحدة فقط).
+  // بيانات المالك من متغيرات البيئة في Render: تُنشئ حسابه أول مرة، وأي تغيير لها يحل محل بيانات دخوله.
+  // بصمتها على الحساب (ownerEnv) تمنع إعادة تطبيقها، فتبقى كلمة مرور غيّرها من التطبيق حتى تتغير المتغيرات.
+  let envApplied = null;
   function bootstrapOwner() {
-    if (Object.keys(store.admins).length > 0) return;
     const username = str(process.env.ADMIN_USERNAME, 32);
     const password = String(process.env.ADMIN_PASSWORD || '');
     if (!username || !password) return;
-    const { salt, hash } = hashPassword(password);
-    store.admins[username.toLowerCase()] = {
+    const key = username.toLowerCase();
+    const empty = Object.keys(store.admins).length === 0;
+    if (!empty && password.length < 6) return;
+    let admin = own(store.admins, key);
+    if (admin && admin === envApplied) return;
+    if (admin && admin.ownerEnv && checkPassword(password, admin.ownerEnv)) {
+      envApplied = admin;
+      return;
+    }
+    const owners = Object.values(store.admins).filter((a) => a.role === 'owner').sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    const main = owners.find((a) => a.ownerEnv) || owners.find((a) => a.createdBy === 'system') || owners[0];
+    const now = new Date().toISOString();
+    const from = main ? main.username : '';
+    if (!admin && main) {
+      // الحساب نفسه بسجله وأجهزته، باسم دخول جديد.
+      const old = from.toLowerCase();
+      delete store.admins[old];
+      if (own(store.adminDevices, old)) {
+        store.adminDevices[key] = store.adminDevices[old];
+        delete store.adminDevices[old];
+      }
+      admin = main;
+    } else if (admin && main && main !== admin) {
+      main.active = false;
+      main.tokenVersion = (main.tokenVersion || 1) + 1;
+    }
+    if (!admin) admin = { tokenVersion: firstTokenVersion() - 1, createdAt: now, createdBy: 'system' };
+    Object.assign(admin, {
       username,
-      salt,
-      hash,
+      ...hashPassword(password),
+      ownerEnv: hashPassword(password),
       role: 'owner',
       permissions: ALL_PERMISSIONS,
+      roleId: null,
+      accessExpiresAt: null,
+      limits: {},
       active: true,
-      tokenVersion: firstTokenVersion(),
-      createdAt: new Date().toISOString(),
-      createdBy: 'system',
-    };
+      tokenVersion: (admin.tokenVersion || 1) + 1,
+    });
+    store.admins[key] = admin;
+    envApplied = admin;
+    loginFailures.delete(key);
+    if (!empty) audit({ headers: {} }, 'admin.owner.env', { username, from });
     saveStore(store);
   }
-  bootstrapOwner();
 
   const wallet = createWallet({ store });
   const startedAt = Date.now();
   const loginFailures = new Map();
+  bootstrapOwner();
+  events.on('store.loaded', bootstrapOwner);
   const guard = createAdminGuard({ store, control });
   const sounds = createSounds({ store });
   const accounts = createAccounts({ store, control });
@@ -1158,6 +1193,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     return null;
   }
 
+  /** الحساب ما زال على كلمة المرور المؤقتة التي أنشأتها الإدارة. لا يُفرض إن كان الدخول بكلمة المرور متوقفاً. */
+  const mustChangePassword = (u) => Boolean(u && u.mustChangePassword === true && store.appConfig.passwordLogin !== false);
+  const PASSWORD_CHANGE_REQUIRED = { error: 'غيّر كلمة المرور المؤقتة أولاً من «حسابي» ثم «تغيير كلمة المرور».', code: 'PASSWORD_CHANGE_REQUIRED' };
+
   function requireUser(req, res, next) {
     const payload = verifyToken(bearer(req));
     if (!payload || payload.role === 'admin' || !payload.uid) {
@@ -1171,6 +1210,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
     }
     if (countryBlocked(user)) return res.status(403).json(countries.blockError(user.country));
+    if (mustChangePassword(user)) return res.status(403).json(PASSWORD_CHANGE_REQUIRED);
     // حالة الاتصال: آخر نشاط (في الذاكرة، يُحفظ مع أول عملية حفظ).
     user.lastSeenAt = new Date().toISOString();
     req.user = user;
@@ -1972,7 +2012,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // اختيار مستخدم في الصفحات التي تحتاجه (منح، إشعار، شارة...) دون منح قائمة المستخدمين كاملة.
   const USER_LIST_PERMS = [ // تطابقها kUserPagePermissions في تطبيق الإدارة
-    'users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password',
+    'users.view', 'users.create', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password',
     'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.dossier', 'moderators.manage',
   ];
   const LOOKUP_PERMS = ['users.view', 'notifications.send', 'payments.view', 'coins.grant', 'coins.deduct', 'coins.refund', 'ids.grant', 'badges.grant', 'popups.manage', 'requests.manage', 'push.test'];
@@ -2936,7 +2976,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds };
+  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds };
 }
 
 module.exports = {

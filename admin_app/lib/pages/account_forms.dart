@@ -26,7 +26,7 @@ class AccountPill extends StatelessWidget {
 }
 
 /// تعرض كلمة المرور الجديدة مرة واحدة مع زر نسخ. لا تُحفظ في أي مكان.
-Future<void> showNewPassword(BuildContext context, {required String title, required String phone, required String password, bool passwordLogin = true}) => showDialog<void>(
+Future<void> showNewPassword(BuildContext context, {required String title, required String phone, required String password, bool passwordLogin = true, String note = ''}) => showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
@@ -38,6 +38,7 @@ Future<void> showNewPassword(BuildContext context, {required String title, requi
           SelectableText(password, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
           const SizedBox(height: 10),
           const Text('انسخها الآن وسلّمها لصاحب الحساب، فلن تظهر مرة أخرى.', style: TextStyle(color: AdminColors.gold)),
+          if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note)),
           if (!passwordLogin) const Text('الدخول بكلمة المرور متوقف حالياً من الإعدادات. فعّله حتى تعمل.', style: TextStyle(color: AdminColors.danger)),
         ]),
         actions: [
@@ -114,37 +115,42 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       );
 }
 
-/// إنشاء حساب أعمال معتمد وجاهز للدخول.
-class NewBusinessPage extends StatelessWidget {
+/// إنشاء حساب جاهز للدخول: عميل، أو أي فئة من حسابات الأعمال معتمدة مباشرة.
+class NewAccountPage extends StatelessWidget {
   final AdminSession session;
-  const NewBusinessPage({super.key, required this.session});
+
+  /// يُفتح من صفحة حسابات الأعمال: «عميل» لا يُختار مبدئياً.
+  final bool business;
+  const NewAccountPage({super.key, required this.session, this.business = false});
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('إضافة حساب أعمال')),
+        appBar: AppBar(title: const Text('إضافة حساب')),
         body: Loader(
           session: session,
           load: () => session.api.get('/api/admin/accounts/options'),
-          builder: (context, d, reload) => _BusinessForm(session: session, options: d),
+          builder: (context, d, reload) => _AccountForm(session: session, options: d, business: business),
         ),
       );
 }
 
-class _BusinessForm extends StatefulWidget {
+class _AccountForm extends StatefulWidget {
   final AdminSession session;
   final Map<String, dynamic> options;
-  const _BusinessForm({required this.session, required this.options});
+  final bool business;
+  const _AccountForm({required this.session, required this.options, required this.business});
 
   @override
-  State<_BusinessForm> createState() => _BusinessFormState();
+  State<_AccountForm> createState() => _AccountFormState();
 }
 
-class _BusinessFormState extends State<_BusinessForm> {
+class _AccountFormState extends State<_AccountForm> {
   static const _vehicles = {'sedan': 'اقتصادي', 'comfort': 'مريح', 'family': 'عائلي', 'pickup': 'ونيت', 'dyna': 'دينا', 'lorry': 'لوري', 'carCarrier': 'سطحة'};
   final _c = {for (final k in const ['phone', 'businessName', 'name', 'city', 'description', 'password', 'plate', 'model', 'color']) k: TextEditingController()};
   late final List<Map<String, dynamic>> _types = asMapList(widget.options['types']);
   late final List<String> _kinds = [for (final v in widget.options['vehicles'] as List? ?? const []) '$v'];
-  late String _type = _types.isEmpty ? '' : '${_types.first['id']}';
+  late String _type = '${(_types.where((t) => !widget.business || t['id'] != 'customer').firstOrNull ?? _types.firstOrNull)?['id'] ?? ''}';
+  bool get _customer => _type == 'customer';
   late String _kind = _kinds.contains('pickup') ? 'pickup' : _kinds.firstOrNull ?? '';
   bool _busy = false;
 
@@ -160,19 +166,21 @@ class _BusinessFormState extends State<_BusinessForm> {
 
   Future<void> _save() async {
     if (_t('phone').isEmpty) return showMsg(context, 'اكتب رقم الجوال', error: true);
-    if (_t('businessName').length < 2) return showMsg(context, 'اكتب اسم النشاط', error: true);
-    if (_type == 'driver' && _t('plate').isEmpty) return showMsg(context, 'اكتب رقم لوحة السيارة', error: true);
+    if (_c['password']!.text.isNotEmpty && _c['password']!.text.length < 6) return showMsg(context, 'كلمة المرور من 6 أحرف على الأقل', error: true);
     setState(() => _busy = true);
     Map<String, dynamic> r = const {};
     final ok = await runAction(context, widget.session, () async {
-      r = await widget.session.api.post('/api/admin/accounts/business', {
-        'type': _type,
+      r = await widget.session.api.post(_customer ? '/api/admin/accounts/user' : '/api/admin/accounts/business', {
         'phone': toLatinDigits(_t('phone')),
-        for (final k in const ['businessName', 'name', 'city', 'description']) k: _t(k),
+        'name': _t('name'),
+        if (!_customer) ...{
+          'type': _type,
+          for (final k in const ['businessName', 'city', 'description']) k: _t(k),
+        },
         if (_c['password']!.text.isNotEmpty) 'password': _c['password']!.text,
         if (_type == 'driver') 'vehicle': {'kind': _kind, 'plate': _t('plate'), 'model': _t('model'), 'color': _t('color')},
       });
-    }, success: 'أُنشئ الحساب واعتُمد');
+    }, success: _customer ? 'أُنشئ الحساب' : 'أُنشئ الحساب واعتُمد');
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
@@ -180,7 +188,7 @@ class _BusinessFormState extends State<_BusinessForm> {
     if (password.isEmpty) {
       showMsg(context, 'الرقم مسجل من قبل، فبقيت كلمة مروره كما هي');
     } else {
-      await showNewPassword(context, title: 'بيانات دخول «${_t('businessName')}»', phone: '${r['phone'] ?? ''}', password: password, passwordLogin: r['passwordLogin'] != false);
+      await showNewPassword(context, title: 'بيانات دخول الحساب', phone: '${r['phone'] ?? ''}', password: password, passwordLogin: r['passwordLogin'] != false, note: r['newUser'] == false ? '' : 'سيطلب منه التطبيق تغييرها عند أول دخول.');
     }
     if (mounted) Navigator.pop(context, true);
   }
@@ -205,10 +213,12 @@ class _BusinessFormState extends State<_BusinessForm> {
           for (final t in _types) ChoiceChip(label: Text('${t['label']}'), selected: _type == t['id'], onSelected: (_) => setState(() => _type = '${t['id']}')),
         ]),
         _field('phone', 'رقم الجوال', ltr: true, keyboard: TextInputType.phone, helper: 'لغير السعودية اكتب الرقم مع مفتاح الدولة، مثل ‎+971'),
-        _field('businessName', 'اسم النشاط', max: 60),
+        if (!_customer) _field('businessName', 'اسم النشاط (اختياري)', max: 60, helper: 'إن تُرك فارغاً يُستخدم اسم صاحب الحساب أو نوعه'),
         _field('name', 'اسم صاحب الحساب (اختياري)', max: 40),
-        _field('city', 'المدينة (اختياري)', max: 40),
-        _field('description', 'وصف قصير (اختياري)', lines: 3, max: 400),
+        if (!_customer) ...[
+          _field('city', 'المدينة (اختياري)', max: 40),
+          _field('description', 'وصف قصير (اختياري)', lines: 3, max: 400),
+        ],
         if (_type == 'driver') ...[
           const SectionHeader('السيارة'),
           DropdownButtonFormField<String>(
@@ -218,13 +228,15 @@ class _BusinessFormState extends State<_BusinessForm> {
             items: [for (final k in _kinds) DropdownMenuItem(value: k, child: Text(_vehicles[k] ?? k))],
             onChanged: (v) => setState(() => _kind = v ?? _kind),
           ),
-          _field('plate', 'رقم اللوحة'),
+          _field('plate', 'رقم اللوحة (اختياري)'),
           _field('model', 'الموديل (اختياري)'),
           _field('color', 'اللون (اختياري)'),
         ],
         const SectionHeader('الدخول'),
-        _field('password', 'كلمة المرور (اختياري)', ltr: true, helper: 'اتركها فارغة لتوليد كلمة قوية تظهر لك مرة واحدة. الرقم المسجل من قبل تبقى كلمة مروره كما هي.'),
+        _field('password', 'كلمة المرور المؤقتة (اختياري)', ltr: true, helper: 'اتركها فارغة لتوليد كلمة قوية تظهر لك مرة واحدة. يغيّرها صاحب الحساب عند أول دخول ولا يستخدم حسابه قبل ذلك.'),
+        if (!_customer) const Padding(padding: EdgeInsets.only(top: 6), child: Text('إن كان الرقم مسجلاً يُرقّى حسابه وتبقى كلمة مروره كما هي.', style: TextStyle(color: AdminColors.muted))),
         const SizedBox(height: 18),
-        ActionButton(label: _busy ? 'جاري الإنشاء...' : 'إنشاء الحساب واعتماده', icon: Icons.verified_rounded, onPressed: _busy ? null : _save),
+        ActionButton(label: _busy ? 'جاري الإنشاء...' : _customer ? 'إنشاء الحساب' : 'إنشاء الحساب واعتماده', icon: Icons.verified_rounded, onPressed: _busy ? null : _save),
       ]);
 }
+

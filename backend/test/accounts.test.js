@@ -51,7 +51,7 @@ test('business account: created approved with a generated password shown once', 
   assert.equal((await req('POST', url, biz())).status, 401);
   assert.equal((await req('POST', url, biz(), helper)).status, 403);
   assert.equal((await req('POST', url, biz(), aged(owner))).status, 428, 'password confirmation is required');
-  for (const b of [biz({ phone: '12' }), biz({ type: 'nope' }), biz({ type: '__proto__' }), biz({ businessName: 'x' }), biz({ password: '123' }), biz({ type: 'driver' })]) {
+  for (const b of [biz({ phone: '12' }), biz({ type: 'nope' }), biz({ type: '__proto__' }), biz({ password: '123' })]) {
     assert.equal((await req('POST', url, b, owner)).status, 400, JSON.stringify(b));
   }
   assert.equal(Object.keys(store.users).length, 0);
@@ -59,7 +59,7 @@ test('business account: created approved with a generated password shown once', 
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.match(r.data.password, /^[A-Za-z2-9]{10}$/);
   assert.equal(r.data.account.kind, 'business');
-  assert.equal((await login('0551112201', r.data.password)).status, 200);
+  assert.equal((await login('0551112201', r.data.password)).data.mustChangePassword, true);
   assert.equal((await login('0551112201', 'wrong-one')).status, 401);
   const saved = JSON.stringify(store);
   assert.ok(!saved.includes(r.data.password), 'never stored or logged in clear');
@@ -68,6 +68,10 @@ test('business account: created approved with a generated password shown once', 
   const d = await req('POST', url, biz({ phone: '0551112202', type: 'driver', businessName: 'أبو فهد', vehicle: { kind: 'dyna', plate: 'أ ب ج 123' }, password: 'my-pass-77' }), owner);
   assert.equal(d.data.account.kind, 'driver');
   assert.equal(d.data.password, 'my-pass-77');
+  // الإدارة تتجاوز الخانات: الجوال والنوع يكفيان.
+  const bare = await req('POST', url, { phone: '0551112209', country: 'SA', type: 'driver' }, owner);
+  assert.equal(bare.status, 201, JSON.stringify(bare.data));
+  assert.ok(store.partners[bare.data.userId].businessName.length >= 2);
 });
 
 test('existing customer is upgraded without touching the password', async () => {
@@ -103,10 +107,10 @@ test('users list: account type, filters and counts', async () => {
   store.users.uP = { userId: 'uP', name: 'مقدم', phone: '+966551112298', createdAt: new Date().toISOString() };
   store.partners.uP = { userId: 'uP', type: 'driver', status: 'pending', businessName: 'مقدم' };
   const all = (await req('GET', '/api/admin/users', undefined, owner)).data;
-  assert.deepEqual(all.counts, { all: 5, customer: 2, driver: 1, business: 2, moderator: 0, pending: 1 });
+  assert.deepEqual(all.counts, { all: 6, customer: 2, driver: 2, business: 2, moderator: 0, pending: 1 });
   const names = async (t) => (await req('GET', `/api/admin/users?type=${t}`, undefined, owner)).data.users.map((u) => u.account.label);
   assert.deepEqual(await names('customer'), ['عميل', 'عميل']);
-  assert.equal((await names('driver')).length, 1);
+  assert.equal((await names('driver')).length, 2);
   assert.equal((await names('pending')).length, 1);
   assert.equal((await names('merchant')).length, 2);
   const d = (await req('GET', '/api/admin/users/uP/dossier', undefined, owner)).data;
@@ -136,4 +140,61 @@ test('countries: added by the admin, published, and can limit new sign ups', asy
   assert.equal((await send('0551119988', 'SA')).status, 200);
   store.control.values['countries.onlyListed'] = false;
   assert.equal((await send('01012345678', 'EG')).status, 200);
+});
+
+test('user added by the admin: temporary password must be changed before the account works', async () => {
+  const url = '/api/admin/accounts/user';
+  const body = { phone: '0551112290', country: 'SA', name: 'نورة' };
+  assert.equal((await req('POST', url, body)).status, 401);
+  assert.equal((await req('POST', url, body, helper)).status, 403);
+  assert.equal((await req('POST', url, body, aged(owner))).status, 428);
+  assert.equal((await req('POST', url, { ...body, phone: '12' }, owner)).status, 400);
+  assert.equal((await req('POST', url, { ...body, password: '123' }, owner)).status, 400);
+  const r = await req('POST', url, body, owner);
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.ok(!JSON.stringify(store).includes(r.data.password));
+  assert.equal((await req('POST', url, body, owner)).data.code, 'USER_EXISTS');
+
+  const s = (await login(body.phone, r.data.password)).data;
+  assert.equal(s.mustChangePassword, true);
+  assert.equal((await req('GET', '/api/auth/me', undefined, s.token)).data.user.mustChangePassword, true);
+  for (const [m, p] of [['GET', '/api/me/blocks'], ['GET', '/api/requests/mine'], ['POST', '/api/me/phone']]) {
+    const x = await req(m, p, m === 'POST' ? { phone: '0551112291', code: '1234' } : undefined, s.token);
+    assert.equal(x.status, 403, p);
+    assert.equal(x.data.code, 'PASSWORD_CHANGE_REQUIRED', p);
+  }
+  const set = (b) => req('POST', '/api/auth/password', b, s.token);
+  assert.equal((await set({ password: 'my-own-pass' })).data.code, 'WRONG_PASSWORD', 'a stolen session is not enough');
+  assert.equal((await set({ password: r.data.password, currentPassword: r.data.password })).data.code, 'SAME_PASSWORD');
+  const done = await set({ password: 'my-own-pass', currentPassword: r.data.password });
+  assert.equal(done.status, 200);
+  assert.equal((await req('GET', '/api/me/blocks', undefined, done.data.token)).status, 200);
+  assert.equal((await login(body.phone, 'my-own-pass')).data.mustChangePassword, false);
+  assert.equal((await login(body.phone, r.data.password)).status, 401);
+});
+
+test('adding users follows its own permission, the admin countries, and the password-login switch', async () => {
+  const make = async (username, extra) => {
+    const r = await req('POST', '/api/admin/admins', { username, password: 'Add3r!pass', name: username, role: 'custom', permissions: ['users.create'], ...extra }, owner);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    return (await req('POST', '/api/admin/login', { username, password: 'Add3r!pass' })).data.token;
+  };
+  const url = '/api/admin/accounts/user';
+  const uae = await make('adder-ae', { limits: { countries: ['AE'] } });
+  assert.equal((await req('POST', url, { phone: '0551112292', country: 'SA' }, uae)).status, 403);
+  assert.equal((await req('POST', url, { phone: '+971501112292' }, uae)).status, 201);
+  const any = await make('adder-all', {});
+  const kinds = async (t) => (await req('GET', '/api/admin/accounts/options', undefined, t)).data.types.map((x) => x.id);
+  assert.deepEqual(await kinds(any), ['customer'], 'business kinds need their own permission');
+  assert.ok((await kinds(owner)).includes('driver') && (await kinds(owner)).includes('customer'));
+  assert.equal((await req('POST', '/api/admin/accounts/business', biz({ phone: '0551112294' }), any)).status, 403);
+  const r = await req('POST', url, { phone: '0551112293', country: 'SA', password: 'temp-pass-1' }, any);
+  assert.equal(r.status, 201);
+  const token = (await login('0551112293', 'temp-pass-1')).data.token;
+  store.appConfig.passwordLogin = false;
+  try {
+    assert.equal((await req('GET', '/api/me/blocks', undefined, token)).status, 200, 'nobody is locked out when passwords are off');
+  } finally {
+    store.appConfig.passwordLogin = true;
+  }
 });

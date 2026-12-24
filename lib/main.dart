@@ -166,6 +166,7 @@ class _Keys {
   static const countryIso = 'country_iso';
   static const phoneVerified = 'phone_verified';
   static const hasPassword = 'has_password';
+  static const mustChangePassword = 'must_change_password';
   static const verifiedUserId = 'verified_user_id';
   static const sessionToken = 'session_token';
   static const avatarPath = 'avatar_path';
@@ -1196,6 +1197,8 @@ class HarajState extends ChangeNotifier {
     }
     _applyAuth(data, fallbackPhone: phoneE164, name: name);
     hasPassword = data['hasPassword'] == true;
+    mustChangePassword = data['mustChangePassword'] == true;
+    _otpAt = DateTime.now();
     _passwordKnown = true;
     if (data['passwordLogin'] is bool) passwordLogin = data['passwordLogin'] as bool;
     notifyListeners();
@@ -1206,6 +1209,17 @@ class HarajState extends ChangeNotifier {
   bool passwordLogin = true;
   bool hasPassword = false;
 
+  /// حساب أنشأته الإدارة بكلمة مرور مؤقتة: لا يُستخدم قبل تغييرها، ويفرض ذلك الخادم.
+  bool mustChangePassword = false;
+
+  /// المؤقتة التي دخل بها الآن (في الذاكرة فقط) حتى لا يكتبها مرتين.
+  String? _tempPassword;
+  DateTime? _otpAt;
+
+  /// يطلبها إن أُغلق التطبيق قبل تغييرها. الدخول برمز SMS يغني عنها 15 دقيقة في الخادم.
+  bool get needsTempPassword =>
+      mustChangePassword && _tempPassword == null && (_otpAt == null || DateTime.now().difference(_otpAt!) > const Duration(minutes: 14));
+
   /// true بعد «نسيت كلمة المرور» حتى يعيّن المستخدم كلمة جديدة.
   bool passwordResetPending = false;
 
@@ -1215,7 +1229,7 @@ class HarajState extends ChangeNotifier {
   /// بعد أول تحقق برمز SMS يجب تعيين كلمة مرور ثابتة قبل دخول التطبيق.
   bool get mustSetPassword =>
       liveMode && passwordLogin && phoneVerified && (sessionToken?.isNotEmpty ?? false) &&
-      ((_passwordKnown && !hasPassword) || passwordResetPending);
+      ((_passwordKnown && !hasPassword) || passwordResetPending || mustChangePassword);
 
   /// لا نطلب كلمة مرور قبل أن يؤكد السيرفر حالتها (يمنع وميض الصفحة للجلسات القديمة).
   bool _passwordKnown = false;
@@ -1253,6 +1267,9 @@ class HarajState extends ChangeNotifier {
     final c = data['country']?.toString();
     if (c != null && c.isNotEmpty) countryIso = Countries.byIso(c).iso;
     hasPassword = true;
+    mustChangePassword = data['mustChangePassword'] == true;
+    _tempPassword = mustChangePassword ? password : null;
+    _otpAt = null;
     _passwordKnown = true;
     passwordResetPending = false;
     notifyListeners();
@@ -1263,16 +1280,22 @@ class HarajState extends ChangeNotifier {
   Future<void> setPassword(String password, {String? currentPassword}) async {
     if (password.length < 6) throw const AppValidationException('كلمة المرور 6 خانات على الأقل');
     _requireLiveSession();
+    final current = currentPassword ?? _tempPassword;
     final data = await api.post('/api/auth/password', {
       'password': password,
-      if (currentPassword != null && currentPassword.isNotEmpty) 'currentPassword': currentPassword,
+      if (current != null && current.isNotEmpty) 'currentPassword': current,
     });
     // تغيير كلمة المرور يُنهي الجلسات الأخرى، وقد يعيد الخادم رمز جلسة جديداً لهذا الجهاز.
     final t = data['token']?.toString();
     if (t != null && t.isNotEmpty) sessionToken = t;
     hasPassword = true;
     passwordResetPending = false;
+    final wasTemporary = mustChangePassword;
+    mustChangePassword = false;
+    _tempPassword = null;
     notifyListeners();
+    // بيانات الحساب لا يرسلها الخادم قبل تغيير المؤقتة.
+    if (wasTemporary) unawaited(syncUserData());
   }
 
   /// إن رقّت الإدارة العليا هذا المستخدم لمشرف: المسمى والصلاحيات الممنوحة.
@@ -1318,6 +1341,7 @@ class HarajState extends ChangeNotifier {
       final u = data['user'];
       if (u is Map) {
         hasPassword = u['hasPassword'] == true;
+        mustChangePassword = u['mustChangePassword'] == true;
         _passwordKnown = true;
         final m = u['moderator'];
         moderator = m is Map && m['active'] != false ? Map<String, dynamic>.from(m) : null;
@@ -2249,6 +2273,8 @@ class HarajState extends ChangeNotifier {
   /// يرفع الطلبات غير المرسلة ثم يسحب حالاتها ومنح المحفظة.
   Future<bool> syncUserData() async {
     if (!canSyncWithServer) return false;
+    if (mustChangePassword) await _fetchAuthStatus();
+    if (mustChangePassword) return false;
     unawaited(loadGeo());
     try {
       for (final r in purchaseRequests
@@ -3291,6 +3317,7 @@ class HarajState extends ChangeNotifier {
     countryIso = Countries.byIso(store.getString(_Keys.countryIso)).iso;
     phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
     hasPassword = store.getBool(_Keys.hasPassword) ?? false;
+    mustChangePassword = store.getBool(_Keys.mustChangePassword) ?? false;
     installId = store.getString(_Keys.installId) ?? '';
     liveTracking = store.getBool(_Keys.liveTracking) ?? false;
     _lastPushedAt = DateTime.tryParse(store.getString(_Keys.lastPushedAt) ?? '');
@@ -3374,6 +3401,7 @@ class HarajState extends ChangeNotifier {
       _Keys.countryIso: countryIso,
       _Keys.phoneVerified: phoneVerified,
       _Keys.hasPassword: hasPassword,
+      _Keys.mustChangePassword: mustChangePassword,
       _Keys.installId: installId,
       _Keys.liveTracking: liveTracking,
       _Keys.lastPushedAt: _lastPushedAt?.toIso8601String(),
@@ -3755,6 +3783,9 @@ class HarajState extends ChangeNotifier {
     verifiedUserId = null;
     sessionToken = null;
     hasPassword = false;
+    mustChangePassword = false;
+    _tempPassword = null;
+    _otpAt = null;
     _passwordKnown = false;
     if (liveTracking) unawaited(stopLiveTracking());
     myBadges = const [];

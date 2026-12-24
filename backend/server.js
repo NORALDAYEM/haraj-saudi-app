@@ -1701,6 +1701,7 @@ app.post('/api/auth/otp/verify', otpLimiter, requireAppKey, async (req, res) => 
       token,
       name: u.name || '',
       hasPassword: Boolean(u.pw && u.pw.hash),
+      mustChangePassword: adminApi.mustChangePassword(u),
       passwordLogin: store.appConfig.passwordLogin !== false,
     });
   } catch (err) {
@@ -1716,6 +1717,7 @@ app.post('/api/me/phone', otpLimiter, requireAppKey, async (req, res) => {
     const user = payload && payload.uid ? store.users[payload.uid] : null;
     if (!user) return res.status(401).json({ error: 'Login required.', code: 'SESSION_EXPIRED' });
     if (user.banned) return res.status(403).json({ error: 'This account is suspended.', code: 'USER_BANNED' });
+    if (adminApi.mustChangePassword(user)) return res.status(403).json(adminApi.PASSWORD_CHANGE_REQUIRED);
     const provider = smsProvider();
     if (provider === 'none') {
       return res.status(503).json({ error: 'SMS verification is not configured on the server.', code: 'SMS_NOT_CONFIGURED' });
@@ -1787,6 +1789,7 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
     ok: true,
     user: {
       ...publicUserRecord(user),
+      mustChangePassword: adminApi.mustChangePassword(user),
       partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '' } : null,
       // صلاحيات الإشراف الفعلية: التطبيق يُظهر فقط الخيارات المسموح بها.
       permissions: adminApi.moderatorPermissions(user),
@@ -1851,6 +1854,10 @@ app.post('/api/auth/password', requireAppKey, (req, res) => {
   if (!has && !viaFreshOtp && adminApi.moderatorOf(user)) {
     return res.status(403).json({ error: 'لحماية حساب الإشراف: سجّل الدخول برمز SMS ثم عيّن كلمة المرور خلال 15 دقيقة.', code: 'OTP_REQUIRED' });
   }
+  if (user.mustChangePassword && checkPassword(next, user.pw)) {
+    return res.status(400).json({ error: 'اختر كلمة مرور مختلفة عن المؤقتة.', code: 'SAME_PASSWORD' });
+  }
+  delete user.mustChangePassword;
   user.pw = hashPassword(next);
   user.pwUpdatedAt = new Date().toISOString();
   // تغيير كلمة المرور يُخرج بقية الأجهزة. الجلسة الحالية تبقى: النسخ المثبتة لا تحفظ الرمز الجديد.
@@ -1895,7 +1902,7 @@ app.post('/api/auth/login', passwordLimiter, requireAppKey, (req, res) => {
   user.lastLoginAt = new Date().toISOString();
   saveStore(store);
   const token = userToken(user);
-  return res.json({ ok: true, verified: true, phone: e164, country, userId, token, name: user.name || '', hasPassword: true });
+  return res.json({ ok: true, verified: true, phone: e164, country, userId, token, name: user.name || '', hasPassword: true, mustChangePassword: adminApi.mustChangePassword(user) });
 });
 
 // حالة طلب الدفع: التطبيق يتابعها تلقائياً فتظهر العملات فور اكتمال الدفع.

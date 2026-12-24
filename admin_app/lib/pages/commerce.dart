@@ -532,7 +532,7 @@ class _PartnersPageState extends State<PartnersPage> {
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: () async {
-                  final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewBusinessPage(session: widget.session)));
+                  final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewAccountPage(session: widget.session, business: true)));
                   if (done == true && mounted) {
                     setState(() => _status = 'approved');
                     _key.currentState?.reload();
