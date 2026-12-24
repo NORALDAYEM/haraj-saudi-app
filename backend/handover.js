@@ -22,7 +22,7 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
       const n = normalizePhone(phone, (user(r.userId) || {}).country || 'SA');
       if (n) recipient = userIdForPhone(n.e164);
     }
-    return { pickup: (!isRide(r) && other(listing && listing.userId)) || r.userId, delivery: other(recipient) || r.userId };
+    return { pickup: other(r.sellerId) || (!isRide(r) && other(listing && listing.userId)) || r.userId, delivery: other(recipient) || r.userId };
   }
 
   /** ما يراه أحد الأطراف من الرموز، ومع من الرمز الآخر. النص الفارغ يعني أنه ليس له. */

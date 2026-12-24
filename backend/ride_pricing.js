@@ -151,12 +151,18 @@ function duesOf(store, driverId) {
 }
 
 // ─────────── الخدمات: مشوار، توصيل طرد، نقل عفش وبضائع ───────────
-const RIDE_SERVICES = ['ride', 'parcel', 'transport'];
+const RIDE_SERVICES = ['ride', 'parcel', 'transport', 'delivery'];
 const SERVICE_VEHICLES = {
   ride: RIDE_CLASSES,
   parcel: ['sedan', 'pickup', 'motorcycle'],
   transport: ['pickup', 'dyna', 'lorry', 'carCarrier'],
+  // طلبات المطاعم والمتاجر والأغراض الصغيرة بين بائع ومشترٍ.
+  delivery: ['motorcycle', 'sedan', 'pickup'],
 };
+// سيارات أكبر تؤدي الطلب نفسه. ما ليس هنا يحتاج نوعه بالضبط.
+const ALSO_FITS = { motorcycle: ['sedan', 'comfort', 'family'], sedan: ['comfort', 'family'], comfort: ['family'] };
+const vehicleFits = (kind, wanted) => !kind || kind === wanted || (ALSO_FITS[wanted] || []).includes(kind);
+
 const MEDIA_URL = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
 
 /** نوع الخدمة لطلب قديم أو جديد. */
@@ -220,6 +226,7 @@ function newHandoverCode() {
 }
 
 module.exports = {
+  vehicleFits,
   RIDE_VEHICLES,
   RIDE_CLASSES,
   DEFAULT_RIDE_PRICING,

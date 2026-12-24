@@ -86,6 +86,7 @@ function registerMarketplaceRoutes(app, deps) {
       businessName: l.businessName || '',
       section: l.section || '',
       menu: l.menu || null,
+      ...business.rules.itemView(l),
       sellerVerified: isVerified(l.userId),
       title: l.title,
       description: l.description,
@@ -225,6 +226,7 @@ function registerMarketplaceRoutes(app, deps) {
     list = listingSearch.search(list, wanted.value, {
       featured,
       isVerified,
+      priceOf: business.rules.priceOf,
       sellerName: (l) => l.businessName || (store.users[l.userId] || {}).name || l.sellerName || '',
       categoryName: (cid) => categories.get(cid) || '',
     });
@@ -334,6 +336,8 @@ function registerMarketplaceRoutes(app, deps) {
     const cfg = store.appConfig || {};
     const base = validateListing(body);
     if (base.error) return res.status(400).json({ error: base.error, code: 'INVALID_INPUT' });
+    const extra = shop ? business.rules.readItem(body, base.value.priceSar, true) : { value: {} };
+    if (extra.error) return res.status(400).json({ error: extra.error, code: extra.code || 'INVALID_INPUT' });
     const categoryId = str(body.categoryId, 32);
     if (!categoryExists(categoryId)) {
       return res.status(400).json({ error: 'Unknown category.', code: 'INVALID_INPUT' });
@@ -426,6 +430,7 @@ function registerMarketplaceRoutes(app, deps) {
       attributes: attributes.value,
       section: isBusiness ? str(body.section, 30) : '',
       ...(menu.value ? { menu: menu.value } : {}),
+      ...Object.fromEntries(Object.entries(extra.value).filter(([, v]) => v !== null)),
       ...(staff ? { addedBy: req.user.userId } : {}),
       businessName: isBusiness ? partner.businessName : '',
       isAuction,
@@ -475,7 +480,7 @@ function registerMarketplaceRoutes(app, deps) {
     const shop = business.open(l.userId);
     const menu = business.readMenu(body.menu);
     if (menu.error) return res.status(400).json({ error: menu.error, code: 'INVALID_INPUT' });
-    if (!shop && ['menu', 'section', 'images'].some((k) => body[k] !== undefined)) return res.status(403).json({ error: 'هذا التعديل لحسابات الأعمال فقط.', code: 'FORBIDDEN' });
+    if (!shop && ['menu', 'section', 'images', 'stock', 'sale'].some((k) => body[k] !== undefined)) return res.status(403).json({ error: 'هذا التعديل لحسابات الأعمال فقط.', code: 'FORBIDDEN' });
     const refused = l.userId !== req.user.userId && business.staffEditError(l, req.user.userId, body, menu.value);
     if (refused) return res.status(403).json(refused);
     if (body.section !== undefined && body.section !== '' && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
@@ -483,6 +488,8 @@ function registerMarketplaceRoutes(app, deps) {
     if (photos && photos.error) return res.status(400).json({ error: photos.error, code: photos.code, ...photos.extra });
     const v = validateListing(body, { partial: true, current: l });
     if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
+    const extra = shop ? business.rules.readItem(body, v.value.priceSar === undefined ? l.priceSar : v.value.priceSar) : { value: {} };
+    if (extra.error) return res.status(400).json({ error: extra.error, code: extra.code || 'INVALID_INPUT' });
     const attributes = readAttributes(control.content('listingFields'), l.categoryId, body.attributes, l.attributes || {});
     if (attributes.error) return res.status(400).json({ error: attributes.error, code: 'INVALID_FIELD' });
     if (l.isAuction && v.value.priceSar !== undefined && l.auction && l.auction.bidCount > 0) {
@@ -513,6 +520,7 @@ function registerMarketplaceRoutes(app, deps) {
       delete v.value.imageUrl;
     }
     Object.assign(l, v.value);
+    business.rules.applyItem(l, extra.value);
     if (body.attributes !== undefined) l.attributes = attributes.value;
     if (l.isAuction && v.value.priceSar !== undefined && l.auction) l.auction.startPrice = v.value.priceSar;
     if (body.status !== undefined) {

@@ -190,8 +190,48 @@ function registerOpsRoutes(app, deps) {
   });
 
   // ─────────────────────────── الدعم الفني ───────────────────────────
-  const activeTicketOf = (userId) =>
-    Object.values(store.support).find((t) => t.userId === userId && t.status !== 'closed') || null;
+  const refKey = (ref) => (ref ? `${ref.kind}:${ref.id}` : '');
+  const activeTicketOf = (userId, ref = null) =>
+    Object.values(store.support).find((t) => t.userId === userId && t.status !== 'closed' && refKey(t.ref) === refKey(ref)) || null;
+
+  /** ما تخصه المحادثة: طلب أو إعلان، لمن هو طرف فيه فقط. { ref, party, category } أو null. */
+  function readRef(raw, uid) {
+    const kind = String((raw && raw.kind) || '');
+    const id = str(raw && raw.id, 64);
+    const found = (item, title, party, category) => {
+      if (!item || !party) return null;
+      const c = [category, 'shipping'].find((x) => control.activeOption('support.categories', x));
+      return { ref: { kind, id, title: str(title, 120) }, party, category: c || '' };
+    };
+    if (kind === 'listing') {
+      const l = own(store.listings, id);
+      const mine = l && (l.userId === uid || adminApi.business.can(l.userId, uid, 'items'));
+      return found(l && (mine || l.status === 'active') ? l : null, l && l.title, mine ? 'seller' : 'buyer', 'listing');
+    }
+    if (kind === 'cart') {
+      const o = own(store.cartOrders || {}, id);
+      const party = o && (o.userId === uid ? 'buyer' : o.sellerId === uid || adminApi.business.can(o.sellerId, uid, 'orders') ? 'seller' : '');
+      return found(o, o && o.sellerName, party, 'orders');
+    }
+    if (kind === 'purchase') {
+      const r = own(store.purchaseRequests, id);
+      const l = r && own(store.listings, r.listingId);
+      return found(r, r && r.listingTitle, r && (r.userId === uid ? 'buyer' : l && l.userId === uid ? 'seller' : ''), 'orders');
+    }
+    if (kind === 'shipping') {
+      const r = own(store.shippingRequests, id);
+      const h = r && adminApi.handover.holders(r);
+      const party = r && (r.driverId === uid ? 'driver' : r.userId === uid ? 'buyer' : h.pickup === uid || (r.sellerId && adminApi.business.can(r.sellerId, uid, 'orders')) ? 'seller' : h.delivery === uid ? 'recipient' : '');
+      return found(r, r && r.itemTitle, party, 'shipping');
+    }
+    return null;
+  }
+  const PARTY = { buyer: 'العميل', seller: 'البائع', driver: 'المندوب', recipient: 'المستلم' };
+  /** قسم المحادثة مما يعالجه هذا الحساب. */
+  const handles = (admin, t) => {
+    const cats = adminApi.supportCats(admin);
+    return !cats || cats.includes(t.category || 'other');
+  };
 
   // رقم تذكرة قصير ومتسلسل لا يتكرر (سهل المتابعة).
   function nextTicketNumber() {
@@ -209,6 +249,8 @@ function registerOpsRoutes(app, deps) {
     category: t.category || '',
     categoryLabel: categoryLabel(t.category),
     guest: Boolean(t.guest),
+    ref: t.ref || null,
+    partyLabel: PARTY[t.party] || '',
     ...(forAdmin
       ? {
           agent: t.agent || null,
@@ -237,13 +279,17 @@ function registerOpsRoutes(app, deps) {
   }
 
   // آخر محادثة مغلقة خلال 24 ساعة تبقى ظاهرة للمستخدم ليقرأ رسالة الإغلاق.
-  const recentClosedOf = (userId) =>
+  const recentClosedOf = (userId, ref = null) =>
     Object.values(store.support)
-      .filter((t) => t.userId === userId && t.status === 'closed' && Date.now() - Date.parse(t.updatedAt) < DAY)
+      .filter((t) => t.userId === userId && t.status === 'closed' && refKey(t.ref) === refKey(ref) && Date.now() - Date.parse(t.updatedAt) < DAY)
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0] || null;
 
   app.get('/api/support/ticket', requireAppKey, requireUser, (req, res) => {
-    const t = activeTicketOf(req.user.userId) || recentClosedOf(req.user.userId);
+    const uid = req.user.userId;
+    // بمعرّف المحادثة (من الإشعار أو القائمة)، أو بما تخصه، أو العامة.
+    const byId = req.query.id ? own(store.support, str(req.query.id, 64)) : null;
+    const ref = req.query.kind ? { kind: str(req.query.kind, 16), id: str(req.query.ref, 64) } : null;
+    const t = req.query.id ? (byId && byId.userId === uid ? byId : null) : activeTicketOf(uid, ref) || recentClosedOf(uid, ref);
     if (t && t.unreadUser) {
       t.unreadUser = 0;
       saveStore(store);
@@ -251,10 +297,27 @@ function registerOpsRoutes(app, deps) {
     res.json({ ok: true, ticket: t ? ticketView(t, false) : null });
   });
 
+  // محادثاتي مع الدعم، الأحدث أولاً.
+  app.get('/api/support/tickets', requireAppKey, requireUser, (req, res) => {
+    const mine = Object.values(store.support).filter((t) => t.userId === req.user.userId).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    res.json({ ok: true, tickets: mine.slice(0, 50).map((t) => {
+      const { messages, ...v } = ticketView(t, false);
+      return v;
+    }) });
+  });
+
   app.post('/api/support/ticket', requireAppKey, requireUser, (req, res) => {
     const text = str(req.body && req.body.text, 2000).trim();
     if (!text) return res.status(400).json({ error: 'Write your message.', code: 'INVALID_INPUT' });
-    let t = activeTicketOf(req.user.userId);
+    if (req.body.ref && !control.get('support.refs')) return res.status(403).json({ error: 'الدعم من داخل الطلب متوقف. افتح محادثة من «الدعم الفني».', code: 'FEATURE_DISABLED' });
+    const about = req.body.ref ? readRef(req.body.ref, req.user.userId) : null;
+    const known = req.body.ticketId ? own(store.support, str(req.body.ticketId, 64)) : null;
+    let t = known && known.userId === req.user.userId && known.status !== 'closed' ? known : null;
+    // محادثة عن طلب أُغلقت: يفتح الجديد عن الطلب نفسه.
+    const again = !t && known && known.userId === req.user.userId && known.ref ? readRef(known.ref, req.user.userId) : null;
+    const topic = about || again;
+    if (req.body.ref && !about) return res.status(404).json({ error: 'هذا الطلب أو الإعلان غير موجود أو لست طرفاً فيه.', code: 'NOT_FOUND' });
+    t = t || activeTicketOf(req.user.userId, topic && topic.ref);
     if (!t) {
       const open = Object.values(store.support).filter((x) => x.userId === req.user.userId).length;
       if (open > 200) return res.status(429).json({ error: 'Too many tickets.', code: 'LIMIT' });
@@ -262,8 +325,9 @@ function registerOpsRoutes(app, deps) {
         id: rid('T'),
         number: nextTicketNumber(),
         userId: req.user.userId,
-        subject: str(req.body.subject, 80) || text.slice(0, 60),
-        category: control.activeOption('support.categories', req.body.category) ? req.body.category : '',
+        subject: str(req.body.subject, 80) || (topic && topic.ref.title) || text.slice(0, 60),
+        category: topic ? topic.category : control.activeOption('support.categories', req.body.category) ? req.body.category : '',
+        ...(topic ? { ref: topic.ref, party: topic.party } : {}),
         status: 'waiting',
         agent: null,
         createdAt: iso(),
@@ -376,7 +440,8 @@ function registerOpsRoutes(app, deps) {
   });
 
   app.post('/api/support/ticket/close', requireAppKey, requireUser, (req, res) => {
-    const t = activeTicketOf(req.user.userId);
+    const known = req.body && req.body.ticketId ? own(store.support, str(req.body.ticketId, 64)) : null;
+    const t = req.body && req.body.ticketId ? (known && known.userId === req.user.userId && known.status !== 'closed' ? known : null) : activeTicketOf(req.user.userId);
     if (!t) return res.status(404).json({ error: 'No open ticket.', code: 'NOT_FOUND' });
     t.status = 'closed';
     addMessage(t, 'system', 'أغلق المستخدم المحادثة.');
@@ -386,7 +451,9 @@ function registerOpsRoutes(app, deps) {
 
   app.get('/api/admin/support', requirePerm('support.chat', 'support.view', 'support.close'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
-    let list = Object.values(store.support).filter((t) => !scopeOf(req.admin) || inScope(req.admin, t.userId || ''));
+    let list = Object.values(store.support).filter((t) => !scopeOf(req.admin) || inScope(req.admin, t.userId || '')).filter((t) => handles(req.admin, t));
+    const category = str(req.query.category, 40);
+    if (category) list = list.filter((t) => (t.category || 'other') === category);
     if (status === 'mine') list = list.filter((t) => t.agent === req.admin.username && t.status !== 'closed');
     else if (status === 'active') list = list.filter((t) => t.status !== 'closed');
     else if (['waiting', 'open', 'closed'].includes(status)) list = list.filter((t) => t.status === status);
@@ -396,8 +463,10 @@ function registerOpsRoutes(app, deps) {
         Number(b.status === 'waiting') - Number(a.status === 'waiting') ||
         String(b.updatedAt).localeCompare(String(a.updatedAt)),
     );
+    const mineCats = adminApi.supportCats(req.admin);
     res.json({
       ok: true,
+      categories: Object.fromEntries(Object.entries(control.optionMap('support.categories')).filter(([id]) => !mineCats || mineCats.includes(id))),
       tickets: list.slice(0, 300).map((t) => {
         const v = ticketView(t, req.admin);
         delete v.messages;
@@ -440,7 +509,7 @@ function registerOpsRoutes(app, deps) {
 
   function supportTicket(req, res) {
     const t = own(store.support, str(req.params.id, 64));
-    if (!t) {
+    if (!t || !handles(req.admin, t)) {
       res.status(404).json({ error: 'Ticket not found.', code: 'NOT_FOUND' });
       return null;
     }
@@ -454,7 +523,23 @@ function registerOpsRoutes(app, deps) {
       t.unreadAgent = 0;
       saveStore(store);
     }
-    res.json({ ok: true, ticket: ticketView(t, req.admin), dossier: t.userId && (hasPerm(req.admin, 'support.chat') || hasPerm(req.admin, 'users.dossier')) ? userDossier(t.userId, req.admin) : null });
+    res.json({ ok: true, categories: control.optionMap('support.categories'), ticket: ticketView(t, req.admin), dossier: t.userId && (hasPerm(req.admin, 'support.chat') || hasPerm(req.admin, 'users.dossier')) ? userDossier(t.userId, req.admin) : null });
+  });
+
+  // تحويل لقسم آخر: يعود للانتظار حتى يستلمه من يعالج ذلك القسم.
+  app.post('/api/admin/support/:id/transfer', requirePerm('support.chat'), (req, res) => {
+    const t = supportTicket(req, res);
+    if (!t) return;
+    const category = str(req.body && req.body.category, 40);
+    if (!control.activeOption('support.categories', category)) return res.status(400).json({ error: 'اختر قسم الدعم.', code: 'INVALID_INPUT' });
+    if (t.status === 'closed' || t.category === category) return res.status(409).json({ error: 'لا يمكن تحويل هذه المحادثة إلى القسم المختار.', code: 'CONFLICT' });
+    if (t.agent && t.agent !== req.admin.username && req.admin.role !== 'owner') return res.status(409).json({ error: `يتولاها ${t.agentName}.`, code: 'CONFLICT' });
+    const from = t.category;
+    Object.assign(t, { category, status: 'waiting', agent: null, agentName: '' });
+    addMessage(t, 'system', `حُوّلت محادثتك إلى قسم: ${categoryLabel(category)}.`);
+    audit(req, 'support.transfer', { ticket: t.id, from, to: category });
+    saveStore(store);
+    res.json({ ok: true });
   });
 
   app.post('/api/admin/support/:id/claim', requirePerm('support.chat'), (req, res) => {

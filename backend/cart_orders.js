@@ -5,6 +5,7 @@ const { own } = require('./safe');
 const { isBlocked, BLOCKED_ERROR } = require('./blocks');
 const { cartSection } = require('./control_content');
 const { pickOptions } = require('./business_store');
+const { pricingOf, quote, newHandoverCode } = require('./ride_pricing');
 
 const CART_STATUSES = ['pending', 'accepted', 'ready', 'delivered', 'rejected', 'cancelled'];
 // ما يستطيعه البائع من كل حالة. المشتري يلغي قبل القبول فقط.
@@ -13,7 +14,7 @@ const MAX_LINES = 30;
 const MAX_QTY = 50;
 const round2 = (v) => Math.round(v * 100) / 100;
 
-function createCartOrders({ store, saveStore, control, notify, geo, str, business }) {
+function createCartOrders({ store, saveStore, control, notify, geo, str, business, handover, newShipping, returnAcceptFee }) {
   const ensure = () => {
     store.cartOrders = store.cartOrders && typeof store.cartOrders === 'object' ? store.cartOrders : {};
   };
@@ -26,13 +27,96 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
   const lineKey = (i) => [i.listingId, ...(i.options || []).map((x) => x.id).sort()].join('+');
   const summary = (o) => o.items.map((i) => (i.qty > 1 ? `${i.title} ×${i.qty}` : i.title)).join('، ').slice(0, 200);
 
+  /** أجرة مندوب التطبيق من المتجر إلى العميل، أو null إن كان التوصيل على البائع. */
+  function courierFor(sellerId, items, to) {
+    if (!control.get('cart.courier') || !(store.appConfig || {}).enableShipping || !to) return null;
+    const p = own(store.partners || {}, sellerId);
+    const listing = own(store.listings, items[0].listingId);
+    const pickup = geo(p && p.status === 'approved' && p.location) || geo(listing && listing.location);
+    if (!pickup) return null;
+    const active = pricingOf(store).vehicles;
+    const count = items.reduce((n, i) => n + i.qty, 0);
+    const vehicle = (count <= control.get('cart.motorcycleMax') ? ['motorcycle', 'sedan'] : ['sedan', 'pickup']).find((v) => active[v].active);
+    if (!vehicle) return null;
+    const q = quote(store, { pickup, dropoff: to, vehicle });
+    return { fee: q.price, km: q.distanceKm, vehicle, vehicleLabel: q.vehicleLabel, pickup, commissionPercent: q.commissionPercent };
+  }
+  const shippingOf = (o) => (o.shippingId ? own(store.shippingRequests, o.shippingId) : null);
+
+  /** يرسل الطلب لأقرب مندوب بسيارة تناسبه. */
+  function callCourier(o) {
+    const c = o.courier;
+    const last = shippingOf(o);
+    if (!c || (last && last.status !== 'cancelled')) return;
+    o.calls = (o.calls || 0) + 1;
+    const at = new Date().toISOString();
+    const r = {
+      id: `dl_${o.id.slice(0, 56)}${o.calls > 1 ? `_${o.calls}` : ''}`, kind: 'shipping', cartOrderId: o.id, sellerId: o.sellerId, sellerName: o.sellerName, goodsTotal: o.total,
+      userId: o.userId, userName: o.userName, phone: o.phone, contactPhone: o.phone, createdAt: at, updatedAt: at, listingId: null,
+      itemTitle: `${o.sellerName || 'طلب'}: ${summary(o)}`.slice(0, 150), service: 'delivery', parcel: null,
+      pickupCode: newHandoverCode(), deliveryCode: newHandoverCode(), pickupPhotos: [], deliveryPhotos: [],
+      vehicle: c.vehicle, pickup: c.pickup, pickupLabel: o.sellerName || '', dropoff: o.location, dropoffLabel: o.address,
+      // السعر وافق عليه المشتري عند الطلب، فلا يعدّله المندوب.
+      distanceKm: c.km, estimatedCost: c.fee, priceMin: c.fee, priceMax: c.fee, commissionPercent: c.commissionPercent, paymentMethod: 'cash',
+      schedule: 'now', helpers: 0, note: o.note, photos: [], status: 'pending', driverName: '', driverPhone: '', finalCost: null, adminNote: '',
+    };
+    store.shippingRequests[r.id] = r;
+    o.shippingId = r.id;
+    newShipping(r);
+  }
+
+  /** يحجز كمية الطلب من المخزون، ويعيدها مرة واحدة إن أُلغي أو رُفض. */
+  function syncStock(o) {
+    const hold = !['cancelled', 'rejected'].includes(o.status);
+    if (hold === Boolean(o.held)) return;
+    o.held = hold;
+    for (const i of o.items) {
+      const l = own(store.listings, i.listingId);
+      if (!l || !Number.isInteger(l.stock)) continue;
+      const before = l.stock;
+      l.stock = Math.max(0, l.stock + (hold ? -i.qty : i.qty));
+      const low = control.get('store.lowStock');
+      if (hold && low > 0 && before > low && l.stock <= low) notify({ title: 'كمية صنف قاربت على النفاد', body: `المتبقي من «${l.title}»: ${l.stock}`, audience: o.sellerId, kind: 'staff', ref: l.id });
+    }
+  }
+
+  /** انتهى طلب السلة من غير المندوب: يُغلق توصيله إن لم يستلمه بعد. */
+  function closeCourier(o) {
+    syncStock(o);
+    const r = shippingOf(o);
+    if (!r || !['cancelled', 'rejected', 'delivered'].includes(o.status) || !['pending', 'assigned'].includes(r.status)) return;
+    const driverId = r.status === 'assigned' ? r.driverId : null;
+    r.status = 'cancelled';
+    r.cancelReason = o.status === 'delivered' ? 'سلّمه البائع بنفسه' : 'أُلغي طلب السلة';
+    r.cancelledBy = 'store';
+    r.updatedAt = new Date().toISOString();
+    delete r.late;
+    if (driverId) {
+      returnAcceptFee(r, driverId, 'إعادة عمولة القبول بعد إلغاء الطلب');
+      notify({ title: 'أُلغي التوصيل ❌', body: r.itemTitle, audience: driverId, kind: 'job', ref: r.id, raw: 'body' });
+    }
+  }
+
+  /** خطوة من المندوب أو الإدارة على التوصيل تنعكس على طلب السلة. */
+  function followCourier(r) {
+    const o = r.cartOrderId ? own(all(), r.cartOrderId) : null;
+    if (!o || !['accepted', 'ready'].includes(o.status)) return;
+    if (r.status === 'onTheWay') o.status = 'ready';
+    else if (r.status === 'delivered') {
+      o.status = 'delivered';
+      notify({ title: 'وصل الطلب إلى العميل ✅', body: summary(o), audience: o.sellerId, kind: 'cart', ref: o.id, raw: 'body' });
+    } else return;
+    o.updatedAt = new Date().toISOString();
+  }
+
   /** يقرأ السلة ويحسبها: { value } أو { error, code, status }. */
-  function read(b, user) {
+  function read(b, user, quoteOnly = false) {
     const id = str(b.id, 64);
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(id)) return { error: 'معرّف الطلب غير صحيح.' };
     const lines = Array.isArray(b.items) ? b.items : [];
     if (!lines.length || lines.length > MAX_LINES) return { error: 'السلة فارغة أو فيها أصناف كثيرة.' };
     const items = [];
+    const wanted = new Map();
     let sellerId = '';
     for (const x of lines) {
       const l = own(store.listings, str(x && x.id, 64));
@@ -45,9 +129,14 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       }
       if (sellerId && sellerId !== l.userId) return { error: 'كل طلب من مطعم أو متجر واحد.' };
       sellerId = l.userId;
+      const shut = business.rules.openState(sellerId);
+      if (!shut.open && !quoteOnly) return { error: shut.text, code: 'STORE_CLOSED', status: 409 };
+      const left = business.rules.stockOf(l);
+      wanted.set(l.id, (wanted.get(l.id) || 0) + qty);
+      if (left !== null && wanted.get(l.id) > left) return { error: left ? `المتبقي من «${l.title}» هو ${left} فقط.` : `نفدت كمية «${l.title}».`, code: 'OUT_OF_STOCK', status: 409, listingId: l.id };
       const picked = pickOptions(l, x.options);
       if (picked.error) return { ...picked, status: 409, listingId: l.id };
-      const line = { listingId: l.id, title: l.title, imageUrl: l.imageUrl || (l.images || [])[0] || '', price: round2((Number(l.priceSar) || 0) + picked.extra), qty, ...(picked.options.length ? { options: picked.options } : {}) };
+      const line = { listingId: l.id, title: l.title, imageUrl: l.imageUrl || (l.images || [])[0] || '', price: round2(business.rules.priceOf(l) + picked.extra), qty, ...(picked.options.length ? { options: picked.options } : {}) };
       // الصنف نفسه بإضافات مختلفة سطر آخر.
       if (items.some((i) => lineKey(i) === lineKey(line))) return { error: 'صنف مكرر في السلة.' };
       items.push(line);
@@ -60,10 +149,14 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     const mode = b.mode === 'pickup' ? 'pickup' : 'delivery';
     const location = mode === 'delivery' ? geo(b.location) : null;
     if (mode === 'delivery' && !location) return { error: 'حدد موقع التوصيل.' };
+    // النسخ القديمة لا ترسل أجرة، فيبقى توصيلها على البائع كما كان.
+    const courier = mode === 'delivery' && b.deliveryFee !== undefined ? courierFor(sellerId, items, location) : null;
+    if (courier && !quoteOnly && b.deliveryFee !== courier.fee) return { error: 'تغيّرت أجرة التوصيل. راجعها ثم أعد الإرسال.', code: 'CART_CHANGED', status: 409 };
+    if (!courier && !quoteOnly && b.deliveryFee) return { error: 'التوصيل بمندوب التطبيق غير متاح الآن. راجع الطلب ثم أعد الإرسال.', code: 'CART_CHANGED', status: 409 };
     const at = new Date().toISOString();
     return {
       value: {
-        id, userId: user.userId, userName: user.name || '', phone: user.phone, sellerId, sellerName: nameOf(sellerId), items, total, mode, location,
+        id, userId: user.userId, userName: user.name || '', phone: user.phone, sellerId, sellerName: nameOf(sellerId), items, total, mode, location, ...(courier ? { courier, deliveryFee: courier.fee } : {}),
         address: str(b.address, 150), note: str(b.note, 300), status: 'pending', adminNote: '', reason: '', createdAt: at, updatedAt: at,
       },
     };
@@ -73,7 +166,15 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
   const sells = (o, uid) => o.sellerId === uid || business.can(o.sellerId, uid, 'orders');
   /** ما يراه كل طرف: رقم المشتري للبائع بعد قبوله فقط، ومن عالج الطلب من فريقه. */
   function view(o, uid) {
-    const { phone, handledBy, ...out } = o;
+    const { phone, handledBy, courier, calls, held, ...out } = o;
+    const r = shippingOf(o);
+    if (courier) out.delivery = { vehicle: courier.vehicle, vehicleLabel: courier.vehicleLabel, km: courier.km, status: r ? r.status : 'waiting' };
+    if (r && ['assigned', 'onTheWay'].includes(r.status)) {
+      const side = sells(o, uid) ? 'pickup' : 'delivery';
+      // رمز الاستلام مع البائع وفريقه حتى يستلم المندوب، ورمز التسليم مع المشتري.
+      const code = side === 'delivery' ? handover.codesFor(r, uid).deliveryCode : r.status === 'assigned' ? r.pickupCode : '';
+      Object.assign(out.delivery, { code: code || '', driverName: r.driverName || '', driverPhone: side === 'delivery' || r.status === 'assigned' ? r.driverPhone || '' : '' });
+    }
     if (!sells(o, uid)) return out;
     if (handledBy) out.handledBy = handledBy;
     if (['accepted', 'ready'].includes(o.status)) out.phone = phone;
@@ -90,6 +191,22 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       res.json({ ok: true, mine: pick((o) => o.userId === uid), incoming: pick((o) => shops.has(o.sellerId)) });
     });
 
+    // الطلبات التي تنتظر رد المتجر: خفيف لأن التطبيق يسأله كل ثوانٍ وهو مفتوح.
+    app.get('/api/requests/cart/waiting', requireAppKey, requireUser, (req, res) => {
+      const uid = req.user.userId;
+      const shops = new Set([uid, ...business.ownersFor(uid, 'orders')]);
+      const list = Object.values(all()).filter((o) => o.status === 'pending' && shops.has(o.sellerId)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      res.json({ ok: true, orders: list.slice(0, 20).map((o) => view(o, uid)) });
+    });
+
+    // أجرة التوصيل قبل الإرسال. courier فارغ يعني أن البائع يوصل بنفسه.
+    app.post('/api/requests/cart/quote', requireAppKey, requireUser, (req, res) => {
+      const r = read({ ...(req.body || {}), id: 'quote', mode: 'delivery', deliveryFee: 0 }, req.user, true);
+      if (r.error) return bad(res, r);
+      const c = r.value.courier;
+      return res.json({ ok: true, courier: c ? { fee: c.fee, km: c.km, vehicle: c.vehicle, vehicleLabel: c.vehicleLabel } : null, total: r.value.total });
+    });
+
     app.post('/api/requests/cart', requireAppKey, requireUser, (req, res) => {
       const b = req.body && typeof req.body === 'object' ? req.body : {};
       const uid = req.user.userId;
@@ -103,9 +220,10 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       }
       const o = r.value;
       all()[o.id] = o;
+      syncStock(o);
       saveStore(store);
       for (const audience of [o.sellerId, ...business.staffFor(o.sellerId, 'orders')]) {
-        notify({ title: 'طلب جديد من السلة 🛒', body: summary(o), audience, kind: 'cart', ref: o.id, raw: 'body' });
+        notify({ title: 'طلب جديد من السلة 🛒', body: summary(o), audience, kind: 'cart', category: 'storeorders', ref: o.id, raw: 'body' });
       }
       return res.json({ ok: true, order: view(o, uid) });
     });
@@ -118,15 +236,43 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       const next = String((req.body || {}).status || '');
       const allowed = selling ? NEXT[o.status] || [] : o.status === 'pending' ? ['cancelled'] : [];
       if (!allowed.includes(next)) return bad(res, { error: 'لا يمكن تغيير حالة الطلب الآن.', code: 'CONFLICT', status: 409 });
+      const r = shippingOf(o);
+      if (selling && next === 'delivered' && r && ['assigned', 'onTheWay'].includes(r.status)) return bad(res, { error: 'المندوب يوصل هذا الطلب، ويكتمل عند إدخال رمز التسليم.', code: 'CONFLICT', status: 409 });
+      const reason = str((req.body || {}).reason, 150);
+      if (next === 'rejected' && !reason && control.get('store.rejectReason')) return bad(res, { error: 'اكتب سبب الاعتذار للعميل.', code: 'REASON_REQUIRED' });
+      const prep = (req.body || {}).prepMinutes;
+      if (next === 'accepted' && control.get('store.prepTime') !== 'off') {
+        if (prep !== undefined && !(Number.isInteger(prep) && prep >= 1 && prep <= 600)) return bad(res, { error: 'مدة التحضير بالدقائق من 1 إلى 600.' });
+        if (prep === undefined && control.get('store.prepTime') === 'required') return bad(res, { error: 'حدد مدة تحضير الطلب.', code: 'PREP_REQUIRED' });
+        if (prep) o.readyAt = new Date(Date.now() + prep * 60000).toISOString();
+      }
       o.status = next;
-      o.reason = str((req.body || {}).reason, 150);
+      o.reason = reason;
       o.updatedAt = new Date().toISOString();
       if (selling && o.sellerId !== uid) o.handledBy = { userId: uid, name: req.user.name || '' };
+      closeCourier(o);
+      if (next === 'ready' || (next === 'accepted' && control.get('cart.courierWhen') === 'accepted')) callCourier(o);
       saveStore(store);
       announce(o, selling ? o.sellerId : uid);
       return res.json({ ok: true, order: view(o, uid) });
     });
   }
+
+  /** طلب لم يرد عليه المتجر ضمن المهلة التي تحددها الإدارة: يُعتذر عنه ويعود مخزونه. */
+  function expire(now = Date.now()) {
+    const limit = control.get('store.autoRejectMin');
+    if (!limit) return;
+    let any = false;
+    for (const o of Object.values(all())) {
+      if (o.status !== 'pending' || now - Date.parse(o.createdAt) < limit * 60000) continue;
+      Object.assign(o, { status: 'rejected', reason: 'لم يرد المتجر في الوقت المحدد', updatedAt: new Date(now).toISOString() });
+      closeCourier(o);
+      announce(o, '');
+      any = true;
+    }
+    if (any) saveStore(store);
+  }
+  setInterval(expire, 60000).unref();
 
   const TITLES = { accepted: 'قُبل طلبك ✅', ready: 'طلبك جاهز 🍽️', delivered: 'اكتمل طلبك', rejected: 'اعتذر البائع عن طلبك', cancelled: 'أُلغي الطلب' };
   /** يبلغ الطرف الآخر. تغيير الإدارة ([by] ليس طرفاً) يصل للطرفين. */
@@ -136,7 +282,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     }
   }
 
-  return { register, announce, all, STATUSES: CART_STATUSES };
+  return { register, announce, expire, closeCourier, followCourier, all, STATUSES: CART_STATUSES };
 }
 
 module.exports = { createCartOrders };

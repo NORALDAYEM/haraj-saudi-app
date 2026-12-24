@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const { own } = require('./safe');
 const { restrictionOf } = require('./user_actions');
+const { createStoreRules } = require('./store_rules');
 
 const PERMS = {
   items: { label: 'الأصناف', help: 'إضافة صنف وتعديل اسمه وصوره ومكوناته وتوفره' },
@@ -76,6 +77,8 @@ const pricesOf = (menu) => JSON.stringify(arr(menu && menu.groups).flatMap((g) =
 const shapeOf = (menu) => JSON.stringify(menu || null, (k, v) => (k === 'price' ? undefined : v));
 
 function createBusinessStore({ store, saveStore, control, notify }) {
+  const rules = createStoreRules({ store, control });
+  const { readShop } = rules;
   const all = () => {
     store.storeStaff = store.storeStaff && typeof store.storeStaff === 'object' ? store.storeStaff : {};
     return store.storeStaff;
@@ -104,16 +107,16 @@ function createBusinessStore({ store, saveStore, control, notify }) {
   const staffFor = (ownerId, perm) => Object.values(all()).filter((m) => m.ownerId === ownerId && active(m) && can(ownerId, m.userId, perm)).map((m) => m.userId);
   const sectionsOf = (p) => arr(p.sections).map((name) => ({ name, imageUrl: own(p.sectionPhotos || {}, name) || '' }));
 
-  const STAFF_FIELDS = ['title', 'description', 'priceSar', 'condition', 'images', 'coverUrl', 'section', 'menu', 'status', 'attributes'];
+  const STAFF_FIELDS = ['title', 'description', 'priceSar', 'condition', 'images', 'coverUrl', 'section', 'menu', 'status', 'attributes', 'stock', 'sale'];
   /** سبب رفض تعديل الموظف لصنف، أو null. */
   function staffEditError(l, uid, body, menu) {
     const no = (error) => ({ error, code: 'FORBIDDEN' });
     if (l.isAuction) return no('المزادات يديرها صاحب المتجر فقط.');
     const keys = Object.keys(body).filter((k) => body[k] !== undefined);
     if (keys.some((k) => !STAFF_FIELDS.includes(k))) return no('هذا التعديل لصاحب المتجر فقط.');
-    const price = (body.priceSar !== undefined && Number(body.priceSar) !== l.priceSar) || (body.menu !== undefined && pricesOf(menu) !== pricesOf(l.menu));
+    const price = (body.priceSar !== undefined && Number(body.priceSar) !== l.priceSar) || (body.menu !== undefined && pricesOf(menu) !== pricesOf(l.menu)) || body.sale !== undefined;
     if (price && !can(l.userId, uid, 'prices')) return no('لا تملك صلاحية تعديل الأسعار.');
-    if (keys.some((k) => (k === 'menu' ? shapeOf(menu) !== shapeOf(l.menu) : k !== 'priceSar')) && !can(l.userId, uid, 'items')) return no('لا تملك صلاحية تعديل الأصناف.');
+    if (keys.some((k) => (k === 'menu' ? shapeOf(menu) !== shapeOf(l.menu) : !['priceSar', 'sale'].includes(k))) && !can(l.userId, uid, 'items')) return no('لا تملك صلاحية تعديل الأصناف.');
     return null;
   }
 
@@ -189,9 +192,10 @@ function createBusinessStore({ store, saveStore, control, notify }) {
         ok: true,
         store: storeView(p.userId),
         owner: mine,
+        ...rules.shopView(p),
         perms: PERM_IDS.filter((x) => can(p.userId, uid, x)),
         sections: sectionsOf(p),
-        items: items.map((l) => ({ ...publicListing(l, uid), expired: Date.parse(l.expiresAt) <= Date.now() })),
+        items: items.map((l) => ({ ...publicListing(l, uid), ...(l.sale ? { itemSale: l.sale } : {}), expired: Date.parse(l.expiresAt) <= Date.now() })),
         pending: can(p.userId, uid, 'orders') ? Object.values(store.cartOrders || {}).filter((o) => o.sellerId === p.userId && o.status === 'pending').length : 0,
         location: p.location || null,
         staff: mine && staffOn() ? Object.values(all()).filter((m) => m.ownerId === uid).map((m) => staffView(m)) : [],
@@ -232,6 +236,23 @@ function createBusinessStore({ store, saveStore, control, notify }) {
       p.sectionPhotos = photos;
       saveStore(store);
       return res.json({ ok: true, sections: sectionsOf(p) });
+    });
+
+    // استقبال الطلبات لمن يعالجها، والخصم لمن يملك الأسعار، وساعات العمل لصاحب المتجر.
+    app.patch('/api/business/:ownerId', requireAppKey, requireUser, (req, res) => {
+      const b = req.body && typeof req.body === 'object' ? req.body : {};
+      const need = [['hours', 'owner'], ['sale', 'prices'], ['closed', 'orders']].filter(([k]) => b[k] !== undefined).map(([, x]) => x);
+      if (!need.length) return bad(res, 'لا يوجد ما يُعدَّل.');
+      let p;
+      for (const x of need) {
+        p = enter(req, res, x);
+        if (!p) return;
+      }
+      const v = readShop(b);
+      if (v.error) return bad(res, v.error, v.code);
+      Object.assign(p, v.value);
+      saveStore(store);
+      return res.json({ ok: true, ...rules.shopView(p) });
     });
 
     // موقع المتجر: يُستخدم لكل صنف جديد، فلا يُطلب من الموظف في كل مرة.
@@ -329,6 +350,8 @@ function createBusinessStore({ store, saveStore, control, notify }) {
       const items = Object.values(store.listings).filter((l) => l.userId === p.userId && l.status === 'active');
       return res.json({
         ok: true,
+        ...rules.shopView(p),
+        list: items.slice(0, 300).map((l) => ({ id: l.id, title: l.title, priceSar: l.priceSar, stock: Number.isInteger(l.stock) ? l.stock : null, sale: l.sale || null, price: rules.priceOf(l) })),
         sections: sectionsOf(p).map((s) => ({ ...s, count: items.filter((l) => l.section === s.name).length })),
         items: items.length,
         withMenu: items.filter((l) => l.menu).length,
@@ -336,6 +359,36 @@ function createBusinessStore({ store, saveStore, control, notify }) {
         staff: Object.values(all()).filter((m) => m.ownerId === p.userId).map((m) => ({ ...staffView(m, (v) => phoneFor(req.admin, v)), stopped: Boolean(m.stoppedBy) })),
         permLabels: Object.fromEntries(PERM_IDS.map((k) => [k, PERMS[k].label])),
       });
+    });
+    const adminShop = (req, res) => {
+      const p = own(store.partners, String(req.params.userId));
+      if (p && p.type !== 'driver' && inScope(req.admin, p.userId)) return p;
+      bad(res, 'المتجر غير موجود.', 'NOT_FOUND', 404);
+      return null;
+    };
+    // الإدارة تعدّل ساعات المتجر واستقباله وخصمه، ومخزون أي صنف وعرضه.
+    app.patch('/api/admin/partners/:userId/store', requirePerm('partners.manage'), (req, res) => {
+      const p = adminShop(req, res);
+      if (!p) return;
+      const v = readShop(req.body || {});
+      if (v.error || !Object.keys(v.value).length) return bad(res, v.error || 'لا يوجد ما يُعدَّل.', v.code);
+      Object.assign(p, v.value);
+      saveStore(store);
+      audit(req, 'partner.store', { userId: p.userId, ...v.value });
+      notify({ title: 'عدّلت الإدارة إعدادات متجرك', body: 'راجع ساعات العمل والخصم واستقبال الطلبات في «إدارة المتجر».', audience: p.userId, kind: 'staff' });
+      return res.json({ ok: true, ...rules.shopView(p) });
+    });
+    app.patch('/api/admin/partners/:userId/store/items/:itemId', requirePerm('partners.manage'), (req, res) => {
+      const p = adminShop(req, res);
+      if (!p) return;
+      const l = own(store.listings, String(req.params.itemId));
+      if (!l || l.userId !== p.userId || l.status === 'deleted') return bad(res, 'الصنف غير موجود.', 'NOT_FOUND', 404);
+      const v = rules.readItem(req.body || {}, l.priceSar);
+      if (v.error || !Object.keys(v.value).length) return bad(res, v.error || 'لا يوجد ما يُعدَّل.', v.code);
+      rules.applyItem(l, v.value);
+      saveStore(store);
+      audit(req, 'partner.item', { userId: p.userId, listing: l.id, ...v.value });
+      return res.json({ ok: true });
     });
     app.patch('/api/admin/partners/:userId/staff/:id', requirePerm('partners.suspend'), (req, res) => {
       const m = own(all(), String(req.params.id));
@@ -351,7 +404,7 @@ function createBusinessStore({ store, saveStore, control, notify }) {
     });
   }
 
-  return { register, workOf, open, can, ownersFor, staffFor, sectionsOf, staffEditError, readMenu: (raw) => readMenu(raw, control), PERMS };
+  return { rules, register, workOf, open, can, ownersFor, staffFor, sectionsOf, staffEditError, readMenu: (raw) => readMenu(raw, control), PERMS };
 }
 
 module.exports = { createBusinessStore, readMenu, pickOptions, PERMS };

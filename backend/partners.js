@@ -14,6 +14,7 @@ const {
   cleanPlate,
   serviceOf,
   mediaList,
+  vehicleFits,
 } = require('./ride_pricing');
 
 const PRIVATE_MEDIA = /^https:\/\/[^/\s]+\/api\/media\/[a-f0-9]{32}$/;
@@ -100,8 +101,14 @@ function registerPartnerRoutes(app, deps) {
   };
   const eligible = (driverId, r) => {
     const p = partnerOf(driverId);
-    return isDriver(p) && p.online && liveOk(p) && p.userId !== r.userId && !duesBlocked(driverId);
+    return isDriver(p) && p.online && liveOk(p) && !partyOf(r, p.userId) && !duesBlocked(driverId) && takes(p, r);
   };
+  /** صاحب الطلب ومطعمه لا يكونان مندوبه. */
+  const partyOf = (r, uid) => r.userId === uid || r.sellerId === uid;
+  /** سيارته تناسب الطلب، ونوع الطلب مما اختار استقباله. */
+  const takes = (p, r) =>
+    (!control.get('rides.vehicleMatch') || vehicleFits(p.vehicle && p.vehicle.kind, r.vehicle)) &&
+    (!control.get('rides.pickServices') || !Array.isArray(p.services) || !p.services.length || p.services.includes(serviceOf(r)));
   /** السائقون المتصلون القريبون مرتبون: نفس نوع السيارة أولاً ثم الأقرب. */
   function candidates(r) {
     const radius = Number(cfg().driverRadiusKm) || 30;
@@ -114,7 +121,8 @@ function registerPartnerRoutes(app, deps) {
         match: !p.vehicle || !p.vehicle.kind || p.vehicle.kind === r.vehicle,
       }))
       .filter((x) => x.d === null || x.d <= radius)
-      .sort((a, b) => Number(b.match) - Number(a.match) || (a.d ?? 1e9) - (b.d ?? 1e9))
+      // كل المرشحين يناسبون الطلب عند إلزام نوع السيارة، فالأقرب أولاً.
+      .sort((a, b) => (control.get('rides.vehicleMatch') ? 0 : Number(b.match) - Number(a.match)) || (a.d ?? 1e9) - (b.d ?? 1e9))
       .map((x) => x.id)
       .slice(0, control.get('rides.maxCandidates'));
   }
@@ -133,6 +141,7 @@ function registerPartnerRoutes(app, deps) {
       body: `${r.itemTitle || 'مشوار'} — ${r.estimatedCost || 0} ر.س كاش${d !== null ? ` — يبعد ${d} كم` : ''}. اقبل أو ارفض أو عدّل السعر خلال ${pricingOf(store).dispatchTimeoutSec} ثانية`,
       audience: driverId,
       kind: 'job',
+      category: 'driverjobs',
       ref: r.id,
     });
   }
@@ -150,6 +159,7 @@ function registerPartnerRoutes(app, deps) {
         body: `${r.itemTitle || 'شحنة'}${d !== null ? ` — يبعد ${d} كم` : ''} — ${r.estimatedCost || 0} ر.س كاش`,
         audience: p.userId,
         kind: 'job',
+        category: 'driverjobs',
         ref: r.id,
       });
     }
@@ -253,6 +263,7 @@ function registerPartnerRoutes(app, deps) {
       Object.assign(out, {
         docs: p.docs || {},
         vehicle: p.vehicle || null,
+        services: p.services || [],
         note: p.note || '',
         online: Boolean(p.online),
         lastLocation: p.lastLocation || null,
@@ -345,6 +356,7 @@ function registerPartnerRoutes(app, deps) {
     }
     store.partners[req.user.userId] = {
       ...(cur || {}),
+      services: servicesFor(vehicle, b.services),
       feePaid,
       userId: req.user.userId,
       type,
@@ -372,6 +384,11 @@ function registerPartnerRoutes(app, deps) {
       p.businessName = n;
     }
     if (b.description !== undefined) p.description = str(b.description, 400);
+    if (b.services !== undefined) {
+      const picked = Array.isArray(b.services) ? RIDE_SERVICES.filter((x) => b.services.includes(x)) : [];
+      if (!picked.length) return res.status(400).json({ error: 'اختر نوعاً واحداً على الأقل من الطلبات.', code: 'INVALID_INPUT' });
+      p.services = picked;
+    }
     for (const k of ['logoUrl', 'coverUrl']) {
       if (b[k] !== undefined) {
         const url = String(b[k] || '');
@@ -436,7 +453,9 @@ function registerPartnerRoutes(app, deps) {
       }
     }
     if (b.online !== undefined) saveStore(store);
-    return res.json({ ok: true, online: p.online, activeTrips: activeTrips(p).length });
+    // الطلب المعروض عليه الآن، فيرن هاتفه ولو كان في صفحة أخرى من التطبيق.
+    const offer = p.online ? Object.values(store.shippingRequests || {}).find((r) => r.status === 'pending' && !r.pendingOffer && currentDriver(r) === p.userId) : null;
+    return res.json({ ok: true, online: p.online, activeTrips: activeTrips(p).length, offer: offer ? offer.id : null });
   });
 
   /** متوسط تقييم السائق وعدد التقييمات. */
@@ -484,7 +503,9 @@ function registerPartnerRoutes(app, deps) {
       needsCode: Boolean(r.pickupCode && r.deliveryCode),
       // من يعطي السائق الرمز: صاحب الطلب أو البائع والمستلم إن كان لهما حساب.
       codeWith: mine && r.pickupCode ? { pickup: codeHolder(r, 'pickup'), delivery: codeHolder(r, 'delivery') } : null,
-      needsPhotos: Boolean(r.pickupCode && r.deliveryCode) && service !== 'ride',
+      needsPhotos: needsPhotos(r),
+      // طلب مطعم أو متجر: يدفع المندوب قيمته للبائع عند الاستلام ويستلمها مع أجرته من العميل.
+      cart: r.cartOrderId ? { sellerName: r.sellerName || '', goods: r.goodsTotal || 0, collect: Math.round(((r.goodsTotal || 0) + (Number(r.finalCost ?? r.estimatedCost) || 0)) * 100) / 100, sellerPhone: mine && r.status === 'assigned' ? (store.users[r.sellerId] || {}).phone || '' : '' } : null,
       pickupPhotos: r.pickupPhotos || [],
       deliveryPhotos: r.deliveryPhotos || [],
       itemTitle: r.itemTitle || (listing && listing.title) || 'شحنة',
@@ -532,7 +553,7 @@ function registerPartnerRoutes(app, deps) {
     if (changed) saveStore(store);
     // الطلب يظهر لأقرب سائق فقط، ثم لكل السائقين القريبين إن لم يقبله أحد.
     const available = all
-      .filter((r) => r.status === 'pending' && !rejected.has(r.id) && r.userId !== p.userId)
+      .filter((r) => r.status === 'pending' && !rejected.has(r.id) && !partyOf(r, p.userId) && takes(p, r))
       .filter((r) => (isBroadcast(r) ? true : currentDriver(r) === p.userId))
       .map((r) => jobView(r, p))
       .filter((j) => j.offeredToMe || j.fromMeKm === null || j.fromMeKm <= radius)
@@ -575,6 +596,14 @@ function registerPartnerRoutes(app, deps) {
     return [p, r];
   }
 
+  const needsPhotos = (r) => Boolean(r.pickupCode && r.deliveryCode) && serviceOf(r) !== 'ride' && !r.cartOrderId;
+  const servicesFor = (vehicle, asked) => {
+    if (!vehicle) return [];
+    const able = RIDE_SERVICES.filter((s) => SERVICE_VEHICLES[s].some((v) => vehicleFits(vehicle.kind, v)));
+    const picked = Array.isArray(asked) ? able.filter((s) => asked.includes(s)) : [];
+    return picked.length ? picked : able;
+  };
+
   function assign(r, p, price) {
     const u = store.users[p.userId] || {};
     r.status = 'assigned';
@@ -600,6 +629,7 @@ function registerPartnerRoutes(app, deps) {
     if (!p) return;
     if (r.status !== 'pending') return res.status(409).json({ error: 'Already taken.', code: 'JOB_TAKEN' });
     if (locationMissing(p, res)) return;
+    if (partyOf(r, p.userId) || !takes(p, r)) return res.status(409).json({ error: 'هذا الطلب لا يناسب سيارتك أو ما اخترت استقباله.', code: 'VEHICLE_MISMATCH' });
     tick(r);
     if (!isBroadcast(r) && currentDriver(r) !== p.userId) {
       return res.status(409).json({ error: 'This request is offered to another driver now.', code: 'NOT_OFFERED' });
@@ -629,6 +659,7 @@ function registerPartnerRoutes(app, deps) {
     if (!isBroadcast(r) && currentDriver(r) !== p.userId) {
       return res.status(409).json({ error: 'This request is offered to another driver now.', code: 'NOT_OFFERED' });
     }
+    if (partyOf(r, p.userId) || !takes(p, r)) return res.status(409).json({ error: 'هذا الطلب لا يناسب سيارتك أو ما اخترت استقباله.', code: 'VEHICLE_MISMATCH' });
     // تعديل السعر مسموح ضمن حد تحدده الإدارة حول سعر التطبيق.
     const view = jobView(r, p);
     if (price < view.priceMin || price > view.priceMax) {
@@ -710,7 +741,7 @@ function registerPartnerRoutes(app, deps) {
         });
       }
       r.codeAttempts = 0;
-      if (!ride && !photos.length) {
+      if (needsPhotos(r) && !photos.length) {
         return res.status(400).json({
           error: next === 'onTheWay' ? 'صوّر الطلبية عند الاستلام.' : 'صوّر الطلبية عند التسليم.',
           code: 'HANDOVER_PHOTOS',
@@ -735,6 +766,7 @@ function registerPartnerRoutes(app, deps) {
     const parcel = Boolean(r.pickupCode && r.deliveryCode) && !ride;
     delete r.late;
     adminApi.handover.announce(r);
+    adminApi.cart.followCourier(r);
     notify({
       title:
         next === 'onTheWay'
@@ -810,7 +842,7 @@ function registerPartnerRoutes(app, deps) {
       driverRating: p ? ratingOf(p) : null,
       rated: Boolean(r.rating),
       myRating: r.rating || null,
-      cancelable: ['pending', 'assigned'].includes(r.status),
+      cancelable: !r.cartOrderId && ['pending', 'assigned'].includes(r.status),
       vehicleLabel: p && p.vehicle && P_VEHICLE_LABEL(p.vehicle.kind),
       vehicle: p && p.vehicle ? p.vehicle : null,
       pickup: r.pickup,
@@ -943,7 +975,7 @@ function registerPartnerRoutes(app, deps) {
         vehicle,
         label: P.vehicles[vehicle].label,
         hint: P.vehicles[vehicle].hint,
-        driversOnline: online.filter((p) => !p.vehicle || !p.vehicle.kind || p.vehicle.kind === vehicle).length,
+        driversOnline: online.filter((p) => liveOk(p) && vehicleFits(p.vehicle && p.vehicle.kind, vehicle)).length,
         ...quote(store, { pickup, dropoff, vehicle, helpers: b.helpers }),
       })),
     });

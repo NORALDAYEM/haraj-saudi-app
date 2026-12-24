@@ -7,14 +7,16 @@ const { own } = require('./safe');
 const ANDROID_PACKAGE = 'sa.haraj.haraj_saudi_app';
 const FALLBACK_CHANNEL = 'haraj_alerts_v1';
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const TONES = { haraj: 'haraj_notify', chime: 'chime', bell: 'bell', pop: 'pop', default: '', none: '' };
-const TONE_LABELS = { haraj: 'نغمة حراج', chime: 'رنين هادئ', bell: 'جرس', pop: 'فقاعة', default: 'نغمة الجهاز', none: 'صامت' };
+const TONES = { haraj: 'haraj_notify', chime: 'chime', bell: 'bell', pop: 'pop', ring: 'ring', default: '', none: '' };
+const TONE_LABELS = { haraj: 'نغمة حراج', chime: 'رنين هادئ', bell: 'جرس', pop: 'فقاعة', ring: 'رنين الطلبات', default: 'نغمة الجهاز', none: 'صامت' };
 const DAY = 86400;
 
 // أنواع التنبيهات. ttl: كم تنتظر Firebase الجوال غير المتصل قبل إسقاط الإشعار (المشوار القديم لا يفيد).
 const CATEGORIES = [
   { id: 'chat', label: 'الرسائل', tone: 'pop', color: '#2563EB', ttl: 7 * DAY },
   { id: 'rides', label: 'المشاوير والتوصيل', tone: 'bell', color: '#F97316', ttl: 1800 },
+  { id: 'driverjobs', label: 'طلب جديد للسائق والمندوب', tone: 'ring', color: '#EA580C', ttl: 600 },
+  { id: 'storeorders', label: 'طلب جديد للمتجر والمطعم', tone: 'ring', color: '#DC2626', ttl: 3600 },
   { id: 'orders', label: 'طلبات الشراء', tone: 'haraj', color: '#0EA5E9', ttl: 3 * DAY },
   { id: 'auction', label: 'المزادات', tone: 'chime', color: '#D97706', ttl: 6 * 3600 },
   { id: 'friends', label: 'الصداقة والمتابعة', tone: 'pop', color: '#8B5CF6', ttl: 7 * DAY },
@@ -191,7 +193,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
     const picture = n.imageUrl || n.iconUrl || '';
     const image = cat.image && !hideText && /^https:\/\//.test(picture) ? picture : '';
     // نغمة اختارها المرسل لهذا الإشعار، إن كانت قناتها موجودة على هذا الجوال.
-    const own = n.tone && toneOk(n.tone) && (['haraj', 'chime', 'bell', 'pop', 'default'].includes(n.tone) || (device.tones || []).includes(n.tone)) ? n.tone : '';
+    const own = n.tone && toneOk(n.tone) && (['haraj', 'chime', 'bell', 'pop', 'ring', 'default'].includes(n.tone) || (device.tones || []).includes(n.tone)) ? n.tone : '';
     const tone = own || toneFor((store.users[device.userId] || {}).country || 'SA') || cat.tone;
     const sound = TONES[tone];
     // إشعارات العنصر نفسه (المحادثة أو المزاد) يحل الأحدث منها محل الأقدم بدل التكدس.

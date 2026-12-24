@@ -360,6 +360,16 @@ const ROLE_TEMPLATES = {
       'notifications.broadcast',
     ],
   },
+  supportOrders: {
+    label: 'دعم الطلبات والتوصيل',
+    support: ['orders', 'shipping'],
+    permissions: ['dashboard.view', 'support.chat', 'support.close', 'requests.view', 'requests.manage', 'requests.assign', 'users.view', 'users.phone', 'partners.view'],
+  },
+  supportListings: {
+    label: 'دعم الإعلانات',
+    support: ['listing', 'fraud'],
+    permissions: ['dashboard.view', 'support.chat', 'support.close', 'listings.view', 'listings.manage', 'reports.view', 'reports.manage', 'comments.moderate', 'users.view'],
+  },
   finance: {
     label: 'مالية',
     permissions: ['dashboard.view', 'users.view', 'users.phone', 'payments.view', 'coins.grant', 'coins.deduct', 'dues.settle'],
@@ -385,6 +395,15 @@ const ROLE_TEMPLATES = {
 for (const id of ['support', 'finance', 'content']) ROLE_TEMPLATES[id].permissions = withLegacy(ROLE_TEMPLATES[id].permissions, 5);
 // الأدوار الجاهزة مكتوبة بصلاحيات الإصدار 4، فتأخذ ما فُصل عنها.
 for (const t of Object.values(ROLE_TEMPLATES)) t.permissions = withLegacy(t.permissions, 4);
+
+/** أقسام الدعم التي يعالجها الحساب، أو null لكلها. */
+function supportCats(a) {
+  if (!a || a.role === 'owner') return null;
+  const own_ = a.limits && Array.isArray(a.limits.support) ? a.limits.support : [];
+  if (own_.length) return own_;
+  const t = !a.roleId && ROLE_TEMPLATES[a.role];
+  return (t && t.support) || null;
+}
 
 const PURCHASE_STATUSES = ['pending', 'accepted', 'rejected', 'cancelled'];
 const SHIPPING_STATUSES = ['pending', 'assigned', 'onTheWay', 'delivered', 'cancelled'];
@@ -2597,7 +2616,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // تُحمَّل هنا لأن blocks.js يعتمد على هذا الملف.
   const business = require('./business_store').createBusinessStore({ store, saveStore, control, notify });
-  const cart = require('./cart_orders').createCartOrders({ store, saveStore, control, notify, geo, str, business });
+  const cart = require('./cart_orders').createCartOrders({ store, saveStore, control, notify, geo, str, business, handover, newShipping: (s) => events.emit('shipping.created', s), returnAcceptFee });
   cart.register(app, { requireAppKey, requireUser });
 
   function collection(kind) {
@@ -2736,6 +2755,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       return res.status(409).json({ error: 'Request can no longer be cancelled.', code: 'CONFLICT' });
     }
     // مثل أوبر: بعد استلام العميل أو الطلبية لا يُلغى المشوار من التطبيق.
+    if (item.cartOrderId) return res.status(409).json({ error: 'هذا توصيل طلب من مطعم أو متجر. تواصل مع البائع أو الدعم لإلغائه.', code: 'CONFLICT' });
     if (req.params.kind === 'shipping' && item.status === 'onTheWay') {
       return res.status(409).json({ error: 'بدأت الرحلة، لا يمكن الإلغاء الآن. تواصل مع السائق.', code: 'CONFLICT' });
     }
@@ -2897,6 +2917,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (kind === 'cart' && item.status !== before) {
       item.reason = '';
       cart.announce(item);
+      cart.closeCourier(item);
     } else if (item.status !== before && STATUS_TEXT[item.status]) {
       const title = item.listingTitle || item.itemTitle || '';
       notify({
@@ -2908,7 +2929,10 @@ function registerAdminAndRequestRoutes(app, deps) {
         by: req.admin.username,
       });
     }
-    if (kind === 'shipping' && (item.status !== before || driver)) handover.announce(item);
+    if (kind === 'shipping' && (item.status !== before || driver)) {
+      handover.announce(item);
+      cart.followCourier(item);
+    }
     audit(req, `request.${kind}.update`, { id: item.id, status: item.status, driverId: item.driverId || undefined });
     saveStore(store);
     return res.json({ ok: true, request: adminRequestView(req.admin, item) });
@@ -2989,7 +3013,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? m.permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds, business };
+  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
 }
 
 module.exports = {

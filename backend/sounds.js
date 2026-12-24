@@ -4,11 +4,13 @@ const crypto = require('crypto');
 const { own } = require('./safe');
 
 const MEDIA = /^https:\/\/[^/\s]+\/api\/media\/([a-f0-9]{32})$/;
-const BUILTIN = { haraj: 'نغمة حراج', chime: 'رنين هادئ', bell: 'جرس', pop: 'فقاعة' };
+const BUILTIN = { haraj: 'نغمة حراج', chime: 'رنين هادئ', bell: 'جرس', pop: 'فقاعة', ring: 'رنين الطلبات' };
 // نغمة الإشعار تُدمج داخل ملف التطبيق، فالملف الكبير يثقل التحميل على الجميع.
 const TONE_MAX_BYTES = 1024 * 1024;
 const MAX_TONES = 30;
 const EVENTS = [
+  { id: 'orderIn', label: 'طلب جديد للمتجر أو المطعم (يتكرر حتى الرد)', tone: 'ring' },
+  { id: 'jobIn', label: 'طلب جديد للسائق أو المندوب (يتكرر حتى الرد)', tone: 'ring' },
   { id: 'chatIn', label: 'وصول رسالة والمحادثة مفتوحة', tone: 'pop' },
   { id: 'chatOut', label: 'إرسال رسالة', tone: 'none' },
   { id: 'bell', label: 'إشعار «الجرس فقط» والتطبيق مفتوح', tone: 'none' },

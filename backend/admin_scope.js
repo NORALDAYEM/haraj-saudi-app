@@ -30,6 +30,11 @@ function readLimits(l) {
     if (typeof l.readOnly !== 'boolean') return { error: 'القراءة فقط: تشغيل أو إيقاف.' };
     value.readOnly = l.readOnly;
   }
+  if (l.support !== undefined) {
+    const s = Array.isArray(l.support) ? [...new Set(l.support.map(String))] : null;
+    if (!s || s.length > 60 || !s.every((x) => /^[A-Za-z0-9_-]{1,40}$/.test(x))) return { error: 'أقسام الدعم غير صحيحة.' };
+    value.support = s;
+  }
   if (l.actionsPerDay !== undefined) {
     if (!Number.isInteger(l.actionsPerDay) || l.actionsPerDay < 0 || l.actionsPerDay > 100000) return { error: 'حد العمليات اليومي رقم صحيح من 0 فأكثر.' };
     value.actionsPerDay = l.actionsPerDay;
@@ -51,10 +56,12 @@ function looser(a, b) {
   if (cb.length && (!ca.length || ca.some((c) => !cb.includes(c)))) return true;
   if (b && b.readOnly && !(a && a.readOnly)) return true;
   if (top(a) > top(b)) return true;
+  const [sa, sb] = [(a && a.support) || [], (b && b.support) || []];
+  if (sb.length && (!sa.length || sa.some((x) => !sb.includes(x)))) return true;
   const hb = hoursOf(b);
   return hoursOf(a).some((x) => !hb.includes(x));
 }
-const hasAny = (l) => Boolean(l && (list(l).length || l.readOnly || l.actionsPerDay || l.hours));
+const hasAny = (l) => Boolean(l && (list(l).length || l.readOnly || l.actionsPerDay || l.hours || (l.support && l.support.length)));
 
 /** سبب الرفض قبل تنفيذ الطلب، أو null. */
 function check(store, admin, req) {
