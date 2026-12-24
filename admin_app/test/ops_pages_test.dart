@@ -339,10 +339,14 @@ void main() {
     testWidgets('small phone with large text: nothing overflows', (t) async {
       _server(reads: reads);
       await _pump(t, BackupsPage(session: _session()), size: const Size(360, 740), scale: 1.4);
+      await t.ensureVisible(find.byTooltip('استرداد').first);
+      await _settle(t);
       await t.tap(find.byTooltip('استرداد').first);
       await _settle(t);
       expect(t.takeException(), isNull);
       await _tap(t, 'إلغاء');
+      await t.drag(find.byType(ListView).first, const Offset(0, 900));
+      await _settle(t);
       await _tap(t, 'ضبط الجدول والأقسام');
       await _tap(t, 'وقت محدد');
       expect(t.takeException(), isNull);
