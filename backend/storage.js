@@ -110,11 +110,16 @@ function setCompanion(c) {
 const SAVE_SQL = `INSERT INTO public.app_store (id, data, updated_at) VALUES (1, $1, now())
      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
 
+// مدة تجهيز آخر حفظ. مع بيانات ضخمة تتباعد مرات الحفظ بقدرها، فيبقى الخادم للطلبات. حركة العملات تحفظ فوراً دائماً.
+let prepMs = 0;
+const saveDelay = () => Math.max(300, Math.min(3000, prepMs * 5));
+
 async function writeNow(data) {
   const at = Date.now();
   const follow = companion ? companion.begin() : null;
   let records = follow && follow.records;
   let json = JSON.stringify(records ? without(data, records.marks) : data);
+  prepMs = Date.now() - at;
   if (!follow) await pool.query(SAVE_SQL, [json]);
   else {
     try {
@@ -177,7 +182,7 @@ function exclusive(fn) {
   return run;
 }
 
-/** حفظ مجمّع: يكتب آخر نسخة بعد 300ms لتقليل الكتابات. */
+/** حفظ مجمّع: يكتب آخر نسخة بعد 300ms أو أكثر (saveDelay) لتقليل الكتابات. */
 function scheduleSave(data) {
   pendingData = data;
   if (timer) return;
@@ -188,7 +193,7 @@ function scheduleSave(data) {
     flushing = flushing
       .then(() => writeNow(snapshot))
       .catch((err) => failedSave(err, snapshot));
-  }, 300);
+  }, saveDelay());
 }
 
 function failedSave(err, snapshot) {

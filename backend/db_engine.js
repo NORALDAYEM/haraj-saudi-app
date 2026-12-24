@@ -16,7 +16,7 @@ function allTables(store) {
   for (const t of custom) {
     out[t.id] = {
       name: t.id, group: 'custom', label: t.label, perm: 'database.records', mode: 'sync', custom: true,
-      cols: [{ name: 'id', type: 'text', label: 'المعرّف' }, ...t.columns.map((c) => ({ name: c.id, type: c.type === 'link' ? 'text' : c.type, label: c.label, required: c.required, ...(c.type === 'link' ? { fk: c.link } : {}) }))],
+      cols: [{ name: 'id', type: 'text', label: 'المعرّف' }, ...t.columns.map((c) => ({ name: c.id, type: ['link', 'choice'].includes(c.type) ? 'text' : c.type, label: c.label, required: c.required, unique: c.unique, ...(c.options ? { options: c.options } : {}), ...(c.type === 'link' ? { fk: c.link } : {}) }))],
       rows: (s) => Object.entries((s.database.rows || {})[t.id] || {}).map(([id, r]) => ({ ...r, id })),
     };
   }
@@ -39,7 +39,7 @@ function pickTables(all, roots) {
  * لقطة من البيانات: صفوف كل جدول بعد توحيد القيم، وكل رابط يشير إلى سجل موجود فعلاً.
  * رابط لسجل غير موجود يُفرَّغ ويُسجَّل في issues، والمستخدم المفقود يُنشأ له صف معلَّم كمحذوف.
  */
-function snapshot(store, ctx, roots = null) {
+function* build(store, ctx, roots) {
   const all = allTables(store);
   const defs = roots ? pickTables(all, roots) : all;
   const tables = new Map();
@@ -52,6 +52,7 @@ function snapshot(store, ctx, roots = null) {
       rows.set(row.id, row);
     }
     tables.set(t.name, rows);
+    yield;
   }
   const ghosts = new Set();
   const issues = [];
@@ -68,6 +69,7 @@ function snapshot(store, ctx, roots = null) {
         if (!c.soft) issues.push({ kind: 'link', table: t.name, id: row.id, column: c.name, value: v, text: `${t.label}: «${c.label}» يشير إلى سجل غير موجود في ${(defs[c.fk] || {}).label || c.fk}.` });
       }
     }
+    yield;
   }
   for (const id of ghosts) users.set(id, { ...Object.fromEntries(defs.users.cols.map((c) => [c.name, null])), id, _ghost: true });
   // قيمة فريدة مكررة: تبقى للسجل الأول وتُفرَّغ من غيره، فلا يوقف سجل واحد مطابقة البقية.
@@ -86,6 +88,30 @@ function snapshot(store, ctx, roots = null) {
     }
   }
   return { defs, tables, ghosts, issues, all, full: !roots };
+}
+
+/** اللقطة دفعة واحدة: للحفظ والفحص. */
+function snapshot(store, ctx, roots = null) {
+  const steps = build(store, ctx, roots);
+  let x = steps.next();
+  while (!x.done) x = steps.next();
+  return x.value;
+}
+/** يفسح للطلبات كل بضع أجزاء من الثانية، فلا يتوقف الخادم أثناء عمل طويل. */
+const breather = () => {
+  let at = Date.now();
+  return () => (Date.now() - at < 12 ? null : new Promise((r) => { setImmediate(() => { at = Date.now(); r(); }); }));
+};
+/** اللقطة على دفعات: للمطابقة المجمّعة، وما يتغير أثناءها يُطابق بعدها. */
+async function snapshotSlowly(store, ctx) {
+  const steps = build(store, ctx, null);
+  const rest = breather();
+  let x = steps.next();
+  while (!x.done) {
+    await rest();
+    x = steps.next();
+  }
+  return x.value;
 }
 
 const hashOf = (cols, row) => crypto.createHash('md5').update(JSON.stringify(cols.map((c) => row[c.name]))).digest('base64').slice(0, 16);
@@ -125,6 +151,8 @@ function createEngine() {
       await db.query(`COMMENT ON TABLE ${tab(t.name)} IS '${t.label.replace(/'/g, "''")}'`);
     }
     for (const t of Object.values(defs)) for (const c of t.cols) if (c.unique && !cons.has(`uq_${t.name}_${c.name}`)) freshUnique.push([t.name, c.name]);
+    // خانة في جدول خاص أُلغي منع التكرار فيها.
+    for (const t of Object.values(defs)) if (t.custom) for (const c of t.cols) if (!c.unique && cons.has(`uq_${t.name}_${c.name}`)) await db.query(`ALTER TABLE ${tab(t.name)} DROP CONSTRAINT ${q(`uq_${t.name}_${c.name}`)}`);
     for (const t of Object.values(defs)) {
       for (const c of t.cols) {
         if (!c.fk || !defs[c.fk]) continue;
@@ -156,11 +184,14 @@ function createEngine() {
     const next = [];
     let changed = 0;
     const gone = [];
+    const rest = breather();
     for (const t of Object.values(snap.defs)) {
       const before = seen.get(t.name) || new Map();
       const rows = snap.tables.get(t.name);
       const write = [];
       for (const row of rows.values()) {
+        const wait = rest();
+        if (wait) await wait;
         const h = hashOf(t.cols, row);
         if (before.get(row.id) === h) continue;
         next.push([t.name, row.id, h]);
@@ -169,7 +200,9 @@ function createEngine() {
       }
       const names = [...t.cols.map((c) => c.name), '_hash'];
       const types = [...t.cols.map((c) => `${q(c.name)} ${TYPE_SQL[c.type]}`), '_hash TEXT'].join(', ');
-      const conflict = t.mode === 'append' ? 'DO NOTHING' : `DO UPDATE SET ${names.filter((n) => n !== 'id').map((n) => `${q(n)} = EXCLUDED.${q(n)}`).join(', ')}, _removed = false`;
+      const fill = names.filter((n) => n !== 'id').map((n) => `${q(n)} = EXCLUDED.${q(n)}`).join(', ');
+      // السجل الدائم لا يُعدَّل، إلا صفاً كُتب سجله الأصلي ولم تُملأ أعمدته بعد.
+      const conflict = t.mode === 'append' ? `DO UPDATE SET ${fill} WHERE t._hash IS NULL` : `DO UPDATE SET ${fill}, _removed = false`;
       for (let i = 0; i < write.length; i += BATCH) {
         const part = write.slice(i, i + BATCH).map((r) => {
           // النص المحفوظ كـJSON يدخل عمود JSONB ككائن لا كنص.
@@ -177,7 +210,7 @@ function createEngine() {
           for (const c of t.cols) if (c.type === 'json' && o[c.name] !== null) o[c.name] = JSON.parse(o[c.name]);
           return o;
         });
-        await db.query(`INSERT INTO ${tab(t.name)} (${names.map(q).join(', ')}) SELECT ${names.map(q).join(', ')} FROM jsonb_to_recordset($1::jsonb) AS x(${types}) ON CONFLICT (id) ${conflict}`, [JSON.stringify(part)]);
+        await db.query(`INSERT INTO ${tab(t.name)} AS t (${names.map(q).join(', ')}) SELECT ${names.map(q).join(', ')} FROM jsonb_to_recordset($1::jsonb) AS x(${types}) ON CONFLICT (id) ${conflict}`, [JSON.stringify(part)]);
       }
       changed += write.length;
       if (t.mode !== 'append') {
@@ -216,4 +249,4 @@ function createEngine() {
   return { sync, reset: () => { cache = null; built = ''; } };
 }
 
-module.exports = { SCHEMA, allTables, snapshot, createEngine, tab, q };
+module.exports = { SCHEMA, allTables, snapshot, snapshotSlowly, createEngine, tab, q };

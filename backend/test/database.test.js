@@ -239,3 +239,77 @@ test('مصدر بيانات التطبيق: للمالك وبكلمة المرو
   assert.equal((await call('PUT', `${D}/source`, { mode: 'tables' }, tok)).status, 502);
   assert.equal((await call('GET', D, undefined, tuner)).data.source.mode, 'main');
 });
+
+test('التقارير: صلاحية الجدول نفسه، والجوال لا يدخلها، والحفظ لمن يصمم', async () => {
+  const u = await loginUser('+966551110021', 'هند التاجرة');
+  const reader = await makeAdmin('d_rep', ['database.browse', 'users.view']);
+  const designer = await makeAdmin('d_rep2', ['database.design']);
+  const R = `${D}/reports`;
+  const run = (b, tok) => call('POST', `${R}/run`, b, tok);
+  assert.equal((await run({ table: 'users' })).status, 401);
+  assert.equal((await run({ table: 'users' }, u.token)).status, 401);
+  assert.equal((await run({ table: 'users' }, designer)).status, 403);
+  assert.equal((await run({ table: 'wallet_entries' }, reader)).status, 403);
+  assert.equal((await run({ table: 'nope' }, reader)).status, 400);
+  for (const b of [{ group: 'phone' }, { filters: [{ column: 'phone', op: 'filled' }] }, { metric: 'sum', column: 'name' }, { metric: 'drop' }, { group: 'x"; DROP' }, { filters: [{ column: 'name', op: '; x', value: 1 }] }, { filters: [{ column: 'created_at', op: 'gte', value: 'abc' }] }]) {
+    assert.equal((await run({ table: 'users', ...b }, reader)).status, 400, JSON.stringify(b));
+  }
+  const r = await run({ table: 'users', group: 'country' }, reader);
+  assert.equal(r.data.total, Object.keys(store.users).length, JSON.stringify(r.data));
+  assert.ok(r.data.rows.some((x) => x.key === 'SA'));
+  // أسماء السجلات المربوطة لمن يملك صلاحية جدولها فقط.
+  give(u.userId, 70);
+  const byUser = { table: 'wallet_entries', group: 'user_id', metric: 'sum', column: 'change', filters: [{ column: 'user_id', op: 'eq', value: u.userId }] };
+  const money = await makeAdmin('d_rep3', ['database.browse', 'payments.view']);
+  assert.equal((await run(byUser, money)).data.rows[0].label, '');
+  const full = await run(byUser, await owner());
+  assert.equal(full.data.rows[0].label, 'هند التاجرة');
+  assert.equal(full.data.total, wallet.ledgerFor(u.userId).balance);
+
+  assert.equal((await call('POST', R, { label: 'حسب الدولة', table: 'users', group: 'country' }, reader)).status, 403);
+  assert.equal((await call('POST', R, { label: 'حركات', table: 'wallet_entries' }, designer)).status, 403);
+  const tok = await owner();
+  const saved = await call('POST', R, { label: 'حركات القسم', table: 'wallet_entries', group: 'section' }, tok);
+  assert.equal(saved.status, 201);
+  assert.equal((await call('POST', R, { label: 'حركات القسم', table: 'users' }, tok)).status, 409);
+  const mine = await call('GET', R, undefined, reader);
+  assert.equal(mine.data.reports.length, 0);
+  assert.ok(!mine.data.tables.some((x) => x.id === 'wallet_entries'));
+  assert.ok(!mine.data.tables.find((x) => x.id === 'users').columns.some((c) => c.id === 'phone'));
+  assert.equal((await call('GET', R, undefined, tok)).data.reports.length, 1);
+  assert.equal((await call('DELETE', `${R}/${saved.data.report.id}`, undefined, reader)).status, 403);
+  assert.equal((await call('DELETE', `${R}/${saved.data.report.id}`, undefined, tok)).status, 200);
+
+  assert.equal((await call('GET', `${D}/structure`, undefined, reader)).status, 403);
+  assert.equal((await call('GET', `${D}/structure`, undefined, tok)).data.live, false);
+  assert.equal((await call('POST', `${D}/optimize`, {}, reader)).status, 403);
+  assert.equal((await call('POST', `${D}/optimize`, {}, tok)).status, 409);
+});
+
+test('جدول خاص: قائمة اختيار وقيمة لا تتكرر', async () => {
+  const tok = await owner();
+  const bad = await call('POST', `${D}/custom`, { label: 'ضمانات', columns: [{ label: 'الحالة', type: 'choice', options: ['سارٍ'] }] }, tok);
+  assert.equal(bad.status, 400);
+  const made = await call('POST', `${D}/custom`, { label: 'ضمانات', columns: [{ label: 'الرقم', type: 'text', unique: true }, { label: 'الحالة', type: 'choice', options: ['سارٍ', 'منتهٍ'] }] }, tok);
+  assert.equal(made.status, 201, JSON.stringify(made.data));
+  const { id, columns: [no, st] } = made.data.table;
+  const rows = `${D}/custom/${id}/rows`;
+  const add = (n, s) => call('POST', rows, { values: { [no.id]: n, [st.id]: s } }, tok);
+  const a = await add('A1', 'سارٍ');
+  assert.equal(a.status, 201);
+  assert.equal((await add('A1', 'سارٍ')).data.code, 'DUPLICATE');
+  assert.equal((await add('A2', 'غير موجود')).status, 400);
+  assert.equal((await add('ب'.repeat(300), 'سارٍ')).status, 400);
+  const own = `${rows}/${a.data.row.id}`;
+  assert.equal((await call('PUT', own, { values: { [no.id]: 'A1', [st.id]: 'منتهٍ' } }, tok)).status, 200);
+  // خيار أُزيل: يبقى في سجله ولا يُختار من جديد.
+  assert.equal((await call('PATCH', `${D}/custom/${id}`, { columns: [{ id: no.id, label: 'الرقم' }, { id: st.id, label: 'الحالة', options: ['سارٍ', 'ملغى'] }] }, tok)).status, 200);
+  assert.equal((await call('PUT', own, { values: { [no.id]: 'A1', [st.id]: 'منتهٍ' } }, tok)).status, 200);
+  assert.equal((await add('A1', 'منتهٍ')).status, 400);
+  assert.equal((await add('A1', 'ملغى')).status, 201);
+  const again = await call('PATCH', `${D}/custom/${id}`, { columns: [{ id: no.id, label: 'الرقم', unique: true }, { id: st.id, label: 'الحالة', options: ['سارٍ', 'ملغى'] }] }, tok);
+  assert.equal(again.data.code, 'DUPLICATE');
+  const shown = (await call('GET', D, undefined, tok)).data.tables.find((x) => x.id === id);
+  assert.equal(shown.columns.find((c) => c.id === st.id).type, 'choice');
+  assert.equal((await call('DELETE', `${D}/custom/${id}`, undefined, tok)).status, 200);
+});

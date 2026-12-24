@@ -220,6 +220,68 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     delete store.jobs;
   });
 
+  await t.test('الترقيات تعمل مرة واحدة، والقاعدة ترفض تعديل حركة العملات وسجل العمليات', async () => {
+    const tools = require('../db_tools');
+    assert.equal(database.state.toolsError, '');
+    assert.deepEqual((await q('SELECT id FROM haraj._migrations ORDER BY id')).map((r) => r.id), tools.MIGRATIONS.map((m) => m.id));
+    const [e] = await q('SELECT id FROM haraj.wallet_entries WHERE _hash IS NOT NULL LIMIT 1');
+    await assert.rejects(q('UPDATE haraj.wallet_entries SET change = change + 1 WHERE id = $1', [e.id]), /append only/);
+    await assert.rejects(q('DELETE FROM haraj.wallet_entries WHERE id = $1', [e.id]), /append only/);
+    await assert.rejects(q("UPDATE haraj.audit_log SET action = 'y'"), /append only/);
+    // فرع الإعلان المحذوف يُفرَّغ من الحركة: ليس من أعمدتها المحمية.
+    await q('UPDATE haraj.wallet_entries SET listing_id = NULL WHERE id = $1', [e.id]);
+    let runs = 0;
+    const list = [...tools.MIGRATIONS, { id: 99, label: 'جديدة', run: async () => { runs += 1; } }];
+    assert.deepEqual(await storage.transaction((db) => tools.migrate(db, list)), [99]);
+    assert.deepEqual(await storage.transaction((db) => tools.migrate(db, list)), []);
+    assert.equal(runs, 1);
+    await q('DELETE FROM haraj._migrations WHERE id = 99');
+    const s = await tools.structure(storage.pool());
+    assert.equal(s.guards, 2);
+    assert.ok(s.indexes > 100 && s.unique >= 6 && s.links >= 160);
+    assert.ok((await tools.optimize(storage.pool())).tables > 90);
+    assert.ok((await q("SELECT 1 FROM pg_indexes WHERE indexname = 'it_users'")).length);
+  });
+
+  await t.test('التقرير من القاعدة ومن الذاكرة واحد', async () => {
+    const tools = require('../db_tools');
+    const old = { users: store.users, listings: store.listings };
+    const cities = ['جدة', 'الرياض', null, 'أبها'];
+    store.listings = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`R${i}`, { id: `R${i}`, userId: i % 3 ? 'u-1' : 'u-7', title: 'س', priceSar: i % 5 ? i * 10.5 : null, city: cities[i % 4], isAuction: i % 2 === 0, status: 'active', views: i, images: [], createdAt: new Date(Date.UTC(2026, 3, 28, 21) + i * 3600000 * 7).toISOString() }]));
+    await database.syncNow();
+    assert.equal(database.state.error, '');
+    const def = database.defs().listings;
+    const rows = [...database.snap().tables.get('listings').values()];
+    const now = Date.UTC(2026, 4, 12);
+    const specs = [
+      {}, { group: 'city' }, { group: 'city', metric: 'sum', column: 'price' }, { group: 'user_id', metric: 'avg', column: 'views' }, { group: 'created_at' }, { group: 'created_at', bucket: 'month', metric: 'max', column: 'price' },
+      { group: 'is_auction', metric: 'min', column: 'views' }, { metric: 'avg', column: 'price', days: 7 }, { group: 'city', filters: [{ column: 'views', op: 'gte', value: '10' }, { column: 'is_auction', op: 'eq', value: false }] },
+      { filters: [{ column: 'city', op: 'ne', value: 'جدة' }] }, { filters: [{ column: 'city', op: 'empty' }] }, { filters: [{ column: 'created_at', op: 'lte', value: '2026-05-01T00:00:00Z' }] }, { group: 'views' },
+    ];
+    for (const spec of specs) {
+      const { value, error } = tools.readReport(def, spec);
+      assert.equal(error, undefined, JSON.stringify(spec));
+      for (const limit of [3, 100]) assert.deepEqual(await tools.reportSql(storage.pool(), def, value, limit, now), tools.reportMemory(rows, def, value, limit, now), JSON.stringify(spec));
+    }
+    assert.equal((await tools.reportSql(storage.pool(), def, tools.readReport(def, {}).value, 5, now)).total, 40);
+    Object.assign(store, old);
+    await database.syncNow();
+  });
+
+  await t.test('جدول خاص: منع التكرار يُفرض في القاعدة ويُلغى منها', async () => {
+    store.database.tables.x_u = { id: 'x_u', label: 'فريد', columns: [{ id: 'c1', label: 'الرقم', type: 'text', unique: true }, { id: 'c2', label: 'الحالة', type: 'choice', options: ['أ', 'ب'] }] };
+    store.database.rows.x_u = { r1: { c1: '1', c2: 'أ' } };
+    await database.syncNow();
+    assert.equal(database.state.error, '');
+    await assert.rejects(q("INSERT INTO haraj.x_u (id, c1) VALUES ('r9', '1')"), /unique/);
+    delete store.database.tables.x_u.columns[0].unique;
+    await database.syncNow();
+    assert.equal((await q("SELECT count(*)::int AS n FROM pg_constraint WHERE conname = 'uq_x_u_c1'"))[0].n, 0);
+    delete store.database.tables.x_u;
+    delete store.database.rows.x_u;
+    await database.syncNow();
+  });
+
   await t.test('التشغيل من الجداول: كل الأقسام تُقرأ منها، ولا يضيع سجل عند خلل فيها', async () => {
     const raw = async () => (await q('SELECT data FROM public.app_store'))[0].data;
     const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -282,6 +344,9 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     await database.syncNow();
     assert.equal((await q("SELECT name FROM haraj.users WHERE id = 'aa'"))[0].name, 'جديد');
     await same();
+    // السجل الدائم أيضاً: السجل الأصلي يُكتب أولاً، ثم تُملأ أعمدة صفه.
+    const row = (await q('SELECT change, user_id FROM haraj.wallet_entries WHERE id = $1', [paid.id]))[0];
+    assert.deepEqual([Number(row.change), row.user_id], [-10, 'u-1']);
     // مستخدم حُذف قبل الحفظ وبعد المطابقة، ثم عاد.
     const aa = store.users.aa;
     delete store.users.aa;
