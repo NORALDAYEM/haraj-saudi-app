@@ -54,6 +54,52 @@ class _DatabasePageState extends State<DatabasePage> {
   String _q = '';
 
   AdminSession get _s => widget.session;
+  bool _busy = false;
+
+  Future<void> _setSource(bool on, List<String> names) async {
+    final ok = await confirm(
+      context,
+      on ? 'تشغيل الأقسام المالية من الجداول؟' : 'العودة إلى المخزن الأساسي؟',
+      on
+          ? 'يشمل: ${names.join('، ')}.\n\nيقارن الخادم كل السجلات أولاً، ولا يغيّر شيئاً إن وجد أي اختلاف. خذ نسخة دائمة قبل التشغيل.\n\nبعد التشغيل لا تستخدم Rollback في Render إلى إصدار أقدم قبل العودة إلى المخزن الأساسي من هنا، لأن الإصدارات القديمة لا تقرأ الجداول.'
+          : 'تُكتب السجلات المالية كاملة في المخزن الأساسي، وتبقى الجداول نسخة مترابطة منه.',
+      ok: on ? 'تشغيل' : 'عودة',
+      danger: on,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    await runAction(context, _s, () => _s.api.put('$_api/source', {'mode': on ? 'tables' : 'main'}), success: on ? 'الأقسام المالية تعمل الآن من الجداول' : 'عاد التطبيق إلى المخزن الأساسي');
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _key.currentState?.reload();
+  }
+
+  /// من أين يقرأ التطبيق السجلات المالية عند تشغيله.
+  Widget _source(Map<String, dynamic> x) {
+    final on = x['mode'] == 'tables';
+    final names = [for (final n in x['sections'] as List? ?? const []) '$n'];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(Icons.account_balance_wallet_rounded, color: on ? AdminColors.primary : AdminColors.muted),
+            const SizedBox(width: 10),
+            Expanded(child: Text(on ? 'الأقسام المالية تعمل من الجداول' : 'الأقسام المالية تعمل من المخزن الأساسي', style: _strong)),
+          ]),
+          const SizedBox(height: 6),
+          Text('${names.join('، ')}. بقية الأقسام تعمل من المخزن الأساسي.', style: _muted),
+          if (_s.profile?.isOwner ?? false) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _setSource(!on, names),
+              child: Text(_busy ? 'جارٍ المقارنة والحفظ…' : on ? 'العودة إلى المخزن الأساسي' : 'تشغيلها من الجداول'),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Loader(
@@ -103,6 +149,7 @@ class _DatabasePageState extends State<DatabasePage> {
                         : 'آخر مطابقة ${fmtDate(sync['at'])}. حركات العملات تُكتب فوراً مع العملية.'),
               ),
             ),
+            if (pg && d['source'] is Map) _source(asMap(d['source'])),
             const SizedBox(height: 10),
             TextField(onChanged: (v) => setState(() => _q = v.trim()), decoration: const InputDecoration(labelText: 'ابحث عن جدول أو خانة', prefixIcon: Icon(Icons.search_rounded))),
             if (hit.isEmpty) const EmptyView('لا يوجد جدول بهذا الاسم', icon: Icons.search_off_rounded),

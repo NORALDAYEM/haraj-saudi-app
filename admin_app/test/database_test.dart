@@ -109,6 +109,21 @@ void main() {
     }
   });
 
+  testWidgets('تشغيل الأقسام المالية من الجداول: للمالك فقط، وبتأكيد', (t) async {
+    final base = Map<String, dynamic>.from(_fx['/api/admin/database'] as Map);
+    _over['/api/admin/database'] = {...base, 'kind': 'postgres', 'source': {'mode': 'main', 'sections': ['حركات العملات', 'طلبات الشراء']}};
+    await _pump(t, DatabasePage(session: _session(const ['database.view', 'database.tune'])), width: 320, scale: 1.3);
+    expect(find.text('الأقسام المالية تعمل من المخزن الأساسي'), findsOneWidget);
+    expect(find.text('تشغيلها من الجداول'), findsNothing);
+    await _pump(t, DatabasePage(session: _session()), width: 320, scale: 1.3);
+    await _tap(t, find.text('تشغيلها من الجداول'));
+    expect(calls, isEmpty);
+    expect(find.textContaining('نسخة دائمة'), findsOneWidget);
+    await _tap(t, find.text('تشغيل'));
+    expect((calls.single.$1, calls.single.$2, calls.single.$3['mode']), ('PUT', '/api/admin/database/source', 'tables'));
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('من الجدول إلى السجل ثم ما يرتبط به', (t) async {
     await _pump(t, DatabasePage(session: _session()));
     expect(find.text('المستخدمون'), findsNothing);

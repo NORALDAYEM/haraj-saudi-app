@@ -275,4 +275,4 @@ function registerBackupRoutes(app, { store, storage, adminApi, backups, saveStor
   }));
 }
 
-module.exports = { createBackups, registerBackupRoutes, normalizePlan, isDue, nextAt, pick, groupOf, cleanGroups, partKey, GROUPS, ALL };
+module.exports = { createBackups, registerBackupRoutes, normalizePlan, isDue, nextAt, pick, groupOf, stable, cleanGroups, partKey, GROUPS, ALL };

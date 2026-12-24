@@ -384,4 +384,17 @@ function cast(type, v) {
   return String(v).replace(/\u0000/g, '');
 }
 
-module.exports = { GROUPS, TABLES, NOT_TABLED, TYPE_LABELS, TYPE_SQL, cast, entryId };
+/**
+ * أقسام يمكن أن يعمل التطبيق من جداولها: السجل الأصلي كاملاً في عمود `_record` بجوار أعمدته المترابطة،
+ * ويُقرأ منه عند التشغيل. العمود لا يدخل `cols`، فلا يظهر في صفحات التصفح.
+ */
+const SOURCES = [
+  { section: 'grants', label: 'حركات العملات', table: 'wallet_entries', idOf: entryId },
+  { section: 'orders', label: 'طلبات الشحن بالدفع', table: 'payments' },
+  { section: 'capturedOrders', label: 'المدفوعات المكتملة', table: 'payments' },
+  { section: 'paymentReviews', label: 'مدفوعات تحتاج مراجعة', table: 'payment_reviews', idOf: (x) => x.id },
+  { section: 'purchaseRequests', label: 'طلبات الشراء', table: 'purchase_requests' },
+  { section: 'driverDues', label: 'مستحقات السائقين', table: 'driver_dues' },
+];
+
+module.exports = { SOURCES, GROUPS, TABLES, NOT_TABLED, TYPE_LABELS, TYPE_SQL, cast, entryId };

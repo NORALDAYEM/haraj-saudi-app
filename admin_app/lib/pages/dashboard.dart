@@ -279,6 +279,7 @@ String auditLabel(String action) => switch (action) {
       'coins.grant' => 'منح عملات',
       'coins.deduct' => 'خصم عملات',
       'coins.refund' => 'إعادة عملات',
+      'database.source' => 'تغيير مصدر الأقسام المالية',
       'database.sync' => 'مطابقة جداول القاعدة',
       'database.link.add' => 'إضافة ربط بين الجداول',
       'database.link.remove' => 'حذف ربط بين الجداول',

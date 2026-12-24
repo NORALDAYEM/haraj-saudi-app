@@ -2,8 +2,9 @@
 // قاعدة البيانات في تطبيق الإدارة: الجداول وروابطها وتصفحها وفحصها، والجداول والروابط التي تضيفها الإدارة، والنسخ إلى قاعدة ثانية.
 const crypto = require('crypto');
 const net = require('net');
-const { GROUPS, TYPE_LABELS, cast } = require('./db_schema');
-const { SCHEMA, allTables, snapshot, createEngine, tab, q } = require('./db_engine');
+const { GROUPS, TYPE_LABELS, SOURCES, cast } = require('./db_schema');
+const { stable } = require('./backups');
+const { countOf, readOriginals, SCHEMA, allTables, snapshot, createEngine, tab, q } = require('./db_engine');
 const { DEFS, DEF_BY_KEY, GROUPS: SETTING_GROUPS } = require('./control_schema');
 const { own } = require('./safe');
 
@@ -51,7 +52,7 @@ const settingRows = (control) => DEFS.map((d) => ({ id: d.path || d.key, label: 
 
 function createDatabase({ store, saveStore, storage, control, wallet, access, keys, events }) {
   const main = createEngine();
-  const state = { ready: false, dirty: true, at: null, ms: 0, changed: 0, error: '', moneyMs: 0, moneySeq: -1 };
+  const state = { ready: false, dirty: true, at: null, ms: 0, changed: 0, error: '', moneyMs: 0, moneySeq: -1, full: false, print: '', runs: 0 };
   const mirror = { running: false, step: '', done: 0, total: 0, at: null, error: '', tables: 0, media: 0 };
   let timer = null;
 
@@ -77,13 +78,14 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     const seq = wallet.seq();
     let commit = null;
     return {
+      lossy: s.lossy,
       run: async (db) => { commit = await engine.sync(db, s); },
       done: () => {
         if (!commit) return;
         const changed = commit();
         st.moneySeq = seq;
         if (roots) st.moneyMs = Date.now() - at;
-        else Object.assign(st, { changed, at: new Date().toISOString(), ms: Date.now() - at, error: '', dirty: false });
+        else Object.assign(st, { runs: (st.runs || 0) + 1, changed, at: new Date().toISOString(), ms: Date.now() - at, error: '', dirty: false });
       },
       failed: (e) => {
         commit = null;
@@ -93,8 +95,82 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
       },
     };
   }
+  // ───── التشغيل من الجداول ─────
+  const sourceOn = () => store.database.source === 'tables';
+  const SECTIONS = SOURCES.map((x) => x.section);
+  const SOURCE_ROOTS = [...new Set([...MONEY, 'driver_due_items', ...SOURCES.map((x) => x.table)])];
+  /**
+   * الحفظ حين يعمل التطبيق من الجداول: الأقسام تُكتب في جداولها، وعددها فقط في صف البيانات، في عملية واحدة.
+   * أي خلل في الجداول يعيد الصف كاملاً (storage.writeNow)، فلا يضيع قيد.
+   */
+  function beginSource() {
+    // قبل الجاهزية يُحفظ الصف كاملاً، ويصبح هو المرجع.
+    if (!state.ready) return null;
+    const omit = Object.fromEntries(SOURCES.map((x) => [x.section, countOf(store, x)]));
+    const print = crypto.createHash('md5').update(JSON.stringify(SECTIONS.map((s) => store[s]))).digest('hex');
+    const full = state.full;
+    state.full = false;
+    if (!full && !state.error && print === state.print) return { omit };
+    const j = job(main, state, full ? null : SOURCE_ROOTS);
+    if (j.lossy.length) {
+      Object.assign(state, { error: 'سجلات مالية بمعرّف مكرر، فحُفظت في المخزن الأساسي.', print: '' });
+      return null;
+    }
+    return { omit, run: j.run, done: () => { j.done(); state.print = print; }, failed: (e) => { j.failed(e); state.print = ''; } };
+  }
+  /** عند التشغيل: يعيد الأقسام من جداولها إلى بيانات التطبيق. */
+  async function load(db, data, marks) {
+    const got = await readOriginals(db, Object.keys(marks));
+    for (const [section, n] of Object.entries(marks)) {
+      const x = SOURCES.find((s) => s.section === section);
+      const have = x ? countOf(got, x) : -1;
+      if (have !== n && process.env.DB_ACCEPT_TABLES !== 'true') throw new Error(`Table data for "${section}" has ${have} records, expected ${n}. Set DB_ACCEPT_TABLES=true to start with what exists`);
+      if (x) data[section] = got[section];
+    }
+  }
+  /** الأقسام التي يختلف ما في جداولها عن التطبيق. */
+  async function differences() {
+    const got = await readOriginals(storage.pool(), SECTIONS);
+    return SOURCES.filter((x) => stable(got[x.section]) !== stable(store[x.section] || (x.idOf ? [] : {}))).map((x) => x.label);
+  }
+  const fail = (say) => Object.assign(new Error(say), { say });
+  async function setSource(on) {
+    if (!storage.usingDatabase() || !state.ready) throw fail('يحتاج قاعدة PostgreSQL مربوطة.');
+    if (on === sourceOn()) return;
+    if (on) {
+      // حركة تصل أثناء المقارنة تُظهر فرقاً مؤقتاً، فتُعاد قبل الرفض.
+      let diff = [];
+      for (let i = 0; i < 3; i += 1) {
+        await syncNow();
+        diff = await differences();
+        if (!diff.length) break;
+      }
+      if (diff.length) throw fail(`لم يتغير شيء: الجداول لا تطابق التطبيق في ${diff.join('، ')}.`);
+    }
+    const set = async (v) => {
+      store.database.source = v ? 'tables' : 'main';
+      state.print = '';
+      storage.scheduleSave(store);
+      await storage.flush();
+      return Boolean((await storage.pool().query("SELECT data ? '_tables' AS t FROM public.app_store WHERE id = 1")).rows[0].t) === v;
+    };
+    if (!(await set(on))) {
+      await set(false);
+      throw fail('تعذر الحفظ بالطريقة الجديدة، فبقي التطبيق على المخزن الأساسي.');
+    }
+  }
+
   async function syncNow() {
     if (!storage.usingDatabase()) return false;
+    if (sourceOn() && state.ready) {
+      // الجداول هنا مرجع، فلا تُكتب إلا مع صف البيانات في العملية نفسها.
+      const runs = state.runs;
+      state.full = true;
+      storage.scheduleSave(store);
+      await storage.flush();
+      if (state.runs === runs) throw fail(state.error || 'تعذر حفظ الجداول، وتُعاد المحاولة تلقائياً.');
+      return true;
+    }
     await storage.exclusive(async () => {
       const j = job(main, state);
       try {
@@ -119,9 +195,11 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     // حركة عملات: تُكتب جداولها في عملية الحفظ نفسها. غيرها يُطابق مجمّعاً بعد ثوانٍ.
     begin: () => {
       state.dirty = true;
+      if (sourceOn()) return beginSource();
       return state.ready && !state.error && state.moneyMs < SLOW_MS && wallet.seq() !== state.moneySeq ? job(main, state, MONEY) : null;
     },
     saved: () => { if (state.dirty) later(); },
+    load,
   });
 
   /** عند التشغيل: يبني الجداول ويطابقها. تعطلها لا يوقف الخادم. */
@@ -229,6 +307,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
         }
       }
     }
+    if (live() && !state.dirty) for (const label of await differences()) issues.push({ kind: 'count', table: '', id: '', text: `${label}: السجل الكامل في الجداول يختلف عن التطبيق.` });
     let rows = 0;
     for (const m of s.tables.values()) rows += m.size;
     const kinds = {};
@@ -319,7 +398,7 @@ function createDatabase({ store, saveStore, storage, control, wallet, access, ke
     }
   }
 
-  return { init, start, syncNow, resync: () => { main.reset(); return syncNow(); }, snap, reader, check, relations, defs: () => allTables(store), state, mirror, testMirror, copyMirror, sayOf, live, markDirty: () => { state.dirty = true; } };
+  return { init, start, syncNow, setSource, sourceOn, resync: () => { main.reset(); state.print = ''; return syncNow(); }, snap, reader, check, relations, defs: () => allTables(store), state, mirror, testMirror, copyMirror, sayOf, live, markDirty: () => { state.dirty = true; } };
 }
 
 function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, database, keys, maskPhone }) {
@@ -342,6 +421,7 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
     const { ready, dirty, at, ms, changed, error } = database.state;
     res.json({
       ok: true, kind: storage.usingDatabase() ? 'postgres' : 'file', health, sync: { ready, dirty, at, ms, changed, error }, groups: GROUPS,
+      source: { mode: database.sourceOn() ? 'tables' : 'main', sections: SOURCES.map((x) => x.label) },
       tables: Object.values(defs).map((t) => ({ ...shape(t), rows: counts[t.name] || 0, bytes: sizes[t.name] || 0, readable: (t.custom || hasPerm(req.admin, 'database.browse')) && canRead(req.admin, t) })),
       relations: database.relations(defs), check: db().lastCheck || null, mirror: hasPerm(req.admin, 'database.mirror') ? mirrorView() : null,
       limits: MAX, columnTypes: COLUMN_TYPES.map((id) => ({ id, label: id === 'link' ? 'ربط بجدول' : TYPE_LABELS[id] })),
@@ -435,6 +515,15 @@ function registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, data
   }));
 
   // ───── الروابط المضافة ─────
+  // من أين يعمل التطبيق: قرار يمس كل الأرصدة، فهو للمالك مع كلمة المرور.
+  app.put('/api/admin/database/source', requirePerm('database.tune'), (req, res, next) => (req.admin.role === 'owner' ? next() : forbidden(res, 'تغيير مصدر البيانات للمالك فقط.')), requireReauth, wrap(async (req, res) => {
+    const mode = (req.body || {}).mode;
+    if (!['tables', 'main'].includes(mode)) return void bad(res, 'اختر مصدر البيانات.');
+    await database.setSource(mode === 'tables');
+    audit(req, 'database.source', { mode });
+    res.json({ ok: true, mode });
+  }));
+
   app.post('/api/admin/database/links', requirePerm('database.design'), (req, res) => {
     const b = req.body || {};
     const defs = database.defs();

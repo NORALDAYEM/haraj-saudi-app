@@ -228,3 +228,14 @@ test('رابط القاعدة الثانية: عنوان عام فقط، ولا 
   assert.equal((await call('GET', D, undefined, viewer)).data.mirror, null);
   await call('PUT', '/api/admin/keys', { values: { 'server.mirrorUrl': '' } }, tok);
 });
+
+test('مصدر الأقسام المالية: للمالك وبكلمة المرور، ولا يتغير بلا قاعدة', async () => {
+  const tok = await owner();
+  const tuner = await makeAdmin('src_tune', ['database.tune', 'database.view']);
+  assert.equal((await call('PUT', `${D}/source`, { mode: 'tables' })).status, 401);
+  assert.equal((await call('PUT', `${D}/source`, { mode: 'tables' }, tuner)).status, 403);
+  assert.equal((await call('PUT', `${D}/source`, { mode: 'tables' }, t.aged(tok))).status, 428);
+  assert.equal((await call('PUT', `${D}/source`, { mode: 'x' }, tok)).status, 400);
+  assert.equal((await call('PUT', `${D}/source`, { mode: 'tables' }, tok)).status, 502);
+  assert.equal((await call('GET', D, undefined, tuner)).data.source.mode, 'main');
+});

@@ -65,7 +65,14 @@ async function init({ databaseUrl, dataFilePath }) {
   await pool.query('ALTER TABLE public.app_images ADD COLUMN IF NOT EXISTS remote TEXT');
   await adoptStrayImages();
   const r = await pool.query('SELECT data FROM public.app_store WHERE id = 1');
-  return r.rows.length ? r.rows[0].data : null;
+  const data = r.rows.length ? r.rows[0].data : null;
+  // أقسام محفوظة في جداولها: تُقرأ منها، ونقصها يوقف التشغيل بدل أن يبدأ الخادم بمحافظ ناقصة.
+  if (data && data[TABLE_MARK]) {
+    if (!companion) throw new Error('Sections are stored in tables, but the tables module is not loaded');
+    await companion.load(pool, data, data[TABLE_MARK]);
+    delete data[TABLE_MARK];
+  }
+  return data;
 }
 
 function usingDatabase() {
@@ -87,6 +94,14 @@ async function health() {
   return { ok: true, kind: 'postgres', ms, bytes: r ? Number(r.rows[0].bytes) : 0 };
 }
 
+// في صف البيانات: { القسم: عدد سجلاته } للأقسام المحفوظة في جداولها بدل هذا الصف.
+const TABLE_MARK = '_tables';
+function without(data, omit) {
+  const out = { ...data, [TABLE_MARK]: omit };
+  for (const k of Object.keys(omit)) delete out[k];
+  return out;
+}
+
 // الجداول المترابطة تُكتب في العملية نفسها مع البيانات، فلا يصل أحدهما القاعدة دون الآخر.
 let companion = null;
 function setCompanion(c) {
@@ -97,9 +112,10 @@ const SAVE_SQL = `INSERT INTO public.app_store (id, data, updated_at) VALUES (1,
 
 async function writeNow(data) {
   const at = Date.now();
-  const json = JSON.stringify(data);
   const follow = companion ? companion.begin() : null;
-  if (!follow) await pool.query(SAVE_SQL, [json]);
+  const omit = follow && follow.omit;
+  const json = JSON.stringify(omit ? without(data, omit) : data);
+  if (!follow || !follow.run) await pool.query(SAVE_SQL, [json]);
   else {
     await transaction(async (db) => {
       await db.query(SAVE_SQL, [json]);
@@ -109,6 +125,8 @@ async function writeNow(data) {
       } catch (e) {
         // خلل في الجداول لا يمنع حفظ بيانات التطبيق، ويظهر في صفحة قاعدة البيانات.
         await db.query('ROLLBACK TO SAVEPOINT tables');
+        // لم تُحفظ الأقسام في جداولها، فيعود الصف كاملاً ويصبح هو المرجع.
+        if (omit) await db.query(SAVE_SQL, [JSON.stringify(data)]);
         follow.failed(e);
       }
     });
