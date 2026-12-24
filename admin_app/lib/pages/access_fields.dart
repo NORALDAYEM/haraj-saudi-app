@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
@@ -17,13 +18,16 @@ class AccessLimits {
 
   /// نطاق الدول (فارغ = كل الدول)، والقراءة فقط، وحد العمليات اليومي، وساعات العمل بتوقيت الرياض.
   List<String> countries;
+
+  /// أقسام الدعم التي يعالجها (فارغ = كل ما يسمح به دوره).
+  List<String> support;
   bool readOnly;
   final TextEditingController actions;
   int? from;
   int? to;
   late final String _savedScope = _scope;
 
-  AccessLimits._(this.expiresAt, String day, String grant, this.countries, this.readOnly, String acts, this.from, this.to)
+  AccessLimits._(this.expiresAt, String day, String grant, this.countries, this.support, this.readOnly, String acts, this.from, this.to)
       : _savedExpiry = expiresAt?.toIso8601String() ?? '',
         _savedDay = day,
         _savedGrant = grant,
@@ -37,7 +41,7 @@ class AccessLimits {
     final l = asMap(account['limits']);
     String n(Object? v) => v is num && v > 0 ? '${v.toInt()}' : '';
     return AccessLimits._(DateTime.tryParse('${account['accessExpiresAt'] ?? ''}')?.toUtc(), n(l['coinsPerDay']), n(l['coinsPerGrant']),
-        [for (final c in l['countries'] as List? ?? const []) '$c'], l['readOnly'] == true, n(l['actionsPerDay']), (asMap(l['hours'])['from'] as num?)?.toInt(), (asMap(l['hours'])['to'] as num?)?.toInt());
+        [for (final c in l['countries'] as List? ?? const []) '$c'], [for (final c in l['support'] as List? ?? const []) '$c'], l['readOnly'] == true, n(l['actionsPerDay']), (asMap(l['hours'])['from'] as num?)?.toInt(), (asMap(l['hours'])['to'] as num?)?.toInt());
   }
 
   void dispose() {
@@ -48,7 +52,7 @@ class AccessLimits {
 
   bool get expiryChanged => (expiresAt?.toIso8601String() ?? '') != _savedExpiry;
   bool get limitsChanged => perDay.text.trim() != _savedDay || perGrant.text.trim() != _savedGrant;
-  String get _scope => '${([...countries]..sort()).join(',')}|$readOnly|${actions.text.trim()}|$from|$to';
+  String get _scope => '${([...countries]..sort()).join(',')}|${([...support]..sort()).join(',')}|$readOnly|${actions.text.trim()}|$from|$to';
   bool get scopeChanged => _scope != _savedScope;
   int get changes => (expiryChanged ? 1 : 0) + (limitsChanged ? 1 : 0) + (scopeChanged ? 1 : 0);
 
@@ -75,12 +79,45 @@ class AccessLimits {
             'coinsPerGrant': _coins(perGrant) ?? 0,
             if (all || scopeChanged) ...{
               'countries': countries,
+              'support': support,
               'readOnly': readOnly,
               'actionsPerDay': _coins(actions) ?? 0,
               'hours': from == null ? null : {'from': from, 'to': to},
             },
           },
       };
+}
+
+/// اختيار أقسام الدعم من القائمة نفسها التي يديرها مركز التحكم.
+Future<List<String>?> pickSupport(BuildContext context, AdminSession session, List<String> selected) async {
+  final Map<String, dynamic> all;
+  try {
+    all = asMap((await session.guard(() => session.api.get('/api/admin/roles')))['supportCategories']);
+  } catch (e) {
+    if (context.mounted) showMsg(context, adminError(e), error: true);
+    return null;
+  }
+  if (!context.mounted) return null;
+  final on = selected.toSet();
+  return showDialog<List<String>>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('أقسام الدعم'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('بلا اختيار: كل ما يسمح به دوره.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+            for (final e in all.entries)
+              CheckboxListTile(contentPadding: EdgeInsets.zero, value: on.contains(e.key), title: Text('${e.value}'), onChanged: (v) => set(() => v == true ? on.add(e.key) : on.remove(e.key))),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(c, on.toList()), child: const Text('اختيار')),
+        ],
+      ),
+    ),
+  );
 }
 
 class AccessLimitsFields extends StatelessWidget {
@@ -157,6 +194,19 @@ class AccessLimitsFields extends StatelessWidget {
       ),
       if (value.countries.isNotEmpty)
         const Text('يرى ويعدّل عناصر هذه الدول فقط. الصلاحيات التي تؤثر في كل الدول (الأسعار، التصميم العام، المفاتيح...) لا تعمل له.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.support_agent_rounded),
+        title: const Text('أقسام الدعم التي يعالجها'),
+        subtitle: Text(value.support.isEmpty ? 'كل ما يسمح به دوره' : 'محصور في ${value.support.length} من الأقسام'),
+        trailing: const Icon(Icons.edit_rounded),
+        onTap: () async {
+          final r = await pickSupport(context, session, value.support);
+          if (r == null) return;
+          value.support = r;
+          onChanged();
+        },
+      ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         value: value.readOnly,

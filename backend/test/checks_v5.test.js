@@ -154,6 +154,12 @@ test('account limits are inherited and only the owner loosens them', async () =>
   assert.deepEqual([acc('kid1').accessExpiresAt, acc('kid1').limits], [end, { coinsPerDay: 100, coinsPerGrant: 50 }]);
   await call('POST', '/api/admin/admins', { username: 'kid2', password: PASSWORD, permissions: ['coins.grant'], accessExpiresAt: late, limits: { coinsPerDay: 9999, coinsPerGrant: 10 } }, hr);
   assert.deepEqual([acc('kid2').accessExpiresAt, acc('kid2').limits], [end, { coinsPerDay: 100, coinsPerGrant: 10 }]);
+  // المحصور في قسم دعم يورّث حصره لمن يضيفه، ولا يمنح أوسع منه.
+  acc('hr5').limits.support = ['orders'];
+  await call('POST', '/api/admin/admins', { username: 'kid3', password: PASSWORD, permissions: ['users.view'], limits: { support: ['payment'] } }, hr);
+  assert.deepEqual(acc('kid3').limits.support, ['orders']);
+  assert.ok((await call('GET', '/api/admin/roles', undefined, hr)).data.supportCategories.orders);
+  delete acc('hr5').limits.support;
   is(await call('PATCH', '/api/admin/admins/kid2', { limits: { coinsPerDay: 100, coinsPerGrant: 40 } }, hr), 403, 'FORBIDDEN', 'loosening');
   is(await call('PATCH', '/api/admin/admins/kid2', { accessExpiresAt: null }, hr), 403, 'FORBIDDEN');
   assert.equal((await call('PATCH', '/api/admin/admins/kid2', { limits: { coinsPerDay: 20, coinsPerGrant: 5 } }, hr)).status, 200);

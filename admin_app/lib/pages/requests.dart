@@ -473,6 +473,9 @@ class _RequestSheetState extends State<_RequestSheet> {
               row('المطعم أو المتجر', '${r['sellerName'] ?? ''}'),
               row('الاستلام', r['mode'] == 'pickup' ? 'من المطعم' : 'توصيل إلى ${_place(r['location'])}'),
               if ('${r['address'] ?? ''}'.isNotEmpty) row('العنوان', '${r['address']}'),
+              if ((r['deliveryFee'] as num? ?? 0) > 0) row('أجرة المندوب', '${fmtNum(r['deliveryFee'])} ر.س'),
+              if ('${r['shippingId'] ?? ''}'.isNotEmpty) row('التوصيل', 'مع مندوب، وتجده في «طلبات النقل» بالرقم ${r['shippingId']}'),
+              if ('${r['reason'] ?? ''}'.isNotEmpty) row('سبب الاعتذار', '${r['reason']}'),
             ] else ...[
               row('الإعلان', '${r['listingTitle'] ?? ''}'),
               row('البائع', '${r['sellerName'] ?? ''}'),

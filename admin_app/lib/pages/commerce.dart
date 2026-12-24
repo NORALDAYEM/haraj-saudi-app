@@ -7,6 +7,7 @@ import 'settings.dart' show pickAndUploadAdminImage;
 import '../plate_view.dart';
 import 'requests.dart' show vehicleNames;
 import 'users.dart' show askText, readNumber;
+import 'partner_store.dart';
 
 Color _hex(String v, [Color f = AdminColors.gold]) =>
     RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v) ? Color(int.parse('FF${v.substring(1)}', radix: 16)) : f;
@@ -660,82 +661,7 @@ class _PartnersPageState extends State<PartnersPage> {
 }
 
 /// متجر حساب الأعمال: أقسامه وموظفوه، وإيقاف موظف بعينه.
-class _PartnerStore extends StatefulWidget {
-  final AdminSession session;
-  final String userId;
-  const _PartnerStore({required this.session, required this.userId});
-
-  @override
-  State<_PartnerStore> createState() => _PartnerStoreState();
-}
-
-class _PartnerStoreState extends State<_PartnerStore> {
-  Map<String, dynamic>? _d;
-  String? _error;
-  String get _base => '/api/admin/partners/${Uri.encodeComponent(widget.userId)}';
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final d = await widget.session.api.get('$_base/store');
-      if (mounted) setState(() => _d = d);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final d = _d;
-    if (d == null) {
-      return Padding(padding: const EdgeInsets.all(16), child: Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!)));
-    }
-    final labels = asMap(d['permLabels']);
-    final sections = asMapList(d['sections']), staff = asMapList(d['staff']);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionHeader('المتجر'),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('الأصناف المعروضة: ${fmtNum(d['items'])} • بمكونات أو مقبلات: ${fmtNum(d['withMenu'])} • طلبات السلة: ${fmtNum(d['orders'])}'),
-            const SizedBox(height: 8),
-            sections.isEmpty
-                ? const Text('بلا أقسام')
-                : Wrap(spacing: 8, runSpacing: 8, children: [for (final s in sections) Pill('${s['name']} (${s['count']})')]),
-          ]),
-        ),
-      ),
-      if (staff.isNotEmpty) const SectionHeader('الموظفون'),
-      for (final m in staff)
-        Card(
-          child: ListTile(
-            title: Text([m['name'], m['job']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ')),
-            subtitle: Text('${ltr(m['phone'])}\n${[if (m['perms'] case final List l) for (final x in l) labels['$x'] ?? x].join('، ')}'),
-            isThreeLine: true,
-            trailing: switch (m['status']) {
-              'invited' => const Pill('لم يقبل بعد'),
-              'declined' => const Pill('رفض الدعوة'),
-              _ when !widget.session.can('partners.suspend') => Pill(m['stopped'] == true ? 'أوقفته الإدارة' : m['status'] == 'paused' ? 'أوقفه المتجر' : 'يعمل'),
-              _ => TextButton(
-                  onPressed: () async {
-                    final stop = m['stopped'] != true;
-                    final ok = await runAction(context, widget.session, () => widget.session.api.patch('$_base/staff/${m['id']}', {'stopped': stop}), success: stop ? 'أُوقف الموظف' : 'عاد الموظف للعمل');
-                    if (ok) await _load();
-                  },
-                  child: Text(m['stopped'] == true ? 'إعادة' : 'إيقاف'),
-                ),
-            },
-          ),
-        ),
-    ]);
-  }
-}
+const _serviceNames = {'ride': 'مشاوير', 'delivery': 'طلبات المطاعم والأغراض', 'parcel': 'طرود', 'transport': 'نقل عفش وسطحة'};
 
 class _PartnerDetail extends StatelessWidget {
   final AdminSession session;
@@ -793,13 +719,15 @@ class _PartnerDetail extends StatelessWidget {
                         child: PlateView.known(plate: '${vehicle['plate']}', iso: '${vehicle['country'] ?? plateCountryOfPhone('${partner['phone'] ?? ''}')}', kind: '${vehicle['kind']}', width: 190),
                       ),
                   ],
+                  if (partner['type'] == 'driver' && partner['services'] is List)
+                    Text('يستقبل: ${(partner['services'] as List).isEmpty ? 'كل ما يناسب سيارته' : (partner['services'] as List).map((x) => _serviceNames[x] ?? x).join('، ')}'),
                   if (loc.isNotEmpty) Text('آخر موقع: ${fmtDate(loc['at'])}${loc['speedKmh'] != null ? ' • ${loc['speedKmh']} كم/س' : ''}'),
                   if ((partner['note']?.toString() ?? '').isNotEmpty) Text('ملاحظة: ${partner['note']}', style: const TextStyle(color: AdminColors.gold)),
                 ],
               ),
             ),
           ),
-          if ('${partner['type']}' != 'driver') _PartnerStore(session: session, userId: '${partner['userId']}'),
+          if ('${partner['type']}' != 'driver') PartnerStore(session: session, userId: '${partner['userId']}'),
           if (session.can('partners.documents')) const SectionHeader('المستندات'),
           for (final e in docs.entries)
             Card(

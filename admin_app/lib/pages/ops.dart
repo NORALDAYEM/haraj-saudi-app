@@ -454,6 +454,9 @@ class SupportPage extends StatefulWidget {
 class _SupportPageState extends State<SupportPage> {
   static const _filters = {'active': 'الكل النشط', 'waiting': 'بالانتظار', 'mine': 'محادثاتي', 'closed': 'المغلقة'};
   String _status = 'active';
+  String _category = '';
+  Map<String, dynamic> _categories = const {};
+  String get _path => '/api/admin/support?status=$_status${_category.isEmpty ? '' : '&category=$_category'}';
   final _key = GlobalKey<LoaderState>();
   Timer? _timer;
 
@@ -494,12 +497,34 @@ class _SupportPageState extends State<SupportPage> {
             ],
           ),
         ),
+        if (_categories.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: DropdownButtonFormField<String>(
+              initialValue: _category,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'قسم الدعم'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('كل الأقسام')),
+                for (final e in _categories.entries) DropdownMenuItem(value: e.key, child: Text('${e.value}')),
+              ],
+              onChanged: (v) {
+                setState(() => _category = v ?? '');
+                _key.currentState?.reload();
+              },
+            ),
+          ),
         Expanded(
           child: Loader(
             key: _key,
             session: widget.session,
-            cacheKey: () => '/api/admin/support?status=$_status',
-            load: () => widget.session.api.get('/api/admin/support?status=$_status'),
+            cacheKey: () => _path,
+            load: () async {
+              final d = await widget.session.api.get(_path);
+              final c = asMap(d['categories']);
+              if (mounted && c.length != _categories.length) setState(() => _categories = c);
+              return d;
+            },
             builder: (context, d, reload) {
               final list = asMapList(d['tickets']);
               if (list.isEmpty) return const EmptyView('لا توجد محادثات', icon: Icons.support_agent_rounded);
@@ -518,7 +543,7 @@ class _SupportPageState extends State<SupportPage> {
                             color: waiting ? AdminColors.danger : AdminColors.primary),
                       ),
                       title: Text('${t['number'] != null ? '#${t['number']}  ' : ''}${t['userName']}  •  ${t['subject']}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('${last['text'] ?? ''}\n${fmtDate(t['updatedAt'])}'
+                      subtitle: Text('${last['text'] ?? ''}\n${[t['categoryLabel'], t['partyLabel']].where((x) => '${x ?? ''}'.isNotEmpty).map((x) => '$x • ').join()}${fmtDate(t['updatedAt'])}'
                           '${(t['agentName']?.toString() ?? '').isNotEmpty ? ' • ${t['agentName']}' : ''}',
                           maxLines: 2, overflow: TextOverflow.ellipsis),
                       isThreeLine: true,
@@ -567,6 +592,7 @@ class SupportTicketPage extends StatefulWidget {
 class _SupportTicketPageState extends State<SupportTicketPage> {
   Map<String, dynamic>? _ticket;
   Map<String, dynamic>? _dossier;
+  Map<String, dynamic> _categories = const {};
   late final bool _noDossier = !widget.session.canAny(const ['support.chat', 'users.dossier']);
   String? _error;
   final _msg = TextEditingController();
@@ -602,6 +628,7 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
       _sig = sig;
       setState(() {
         _ticket = Map<String, dynamic>.from(d['ticket'] as Map);
+        _categories = asMap(d['categories']);
         _dossier = d['dossier'] is Map ? Map<String, dynamic>.from(d['dossier'] as Map) : null;
         _error = null;
       });
@@ -621,6 +648,23 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     if (!mounted) return;
     setState(() => _acting = false);
     if (ok) await _load();
+  }
+
+  Future<void> _transfer() async {
+    final c = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(title: const Text('تحويل إلى قسم آخر'), children: [
+        for (final e in _categories.entries)
+          if (e.key != _ticket?['category']) SimpleDialogOption(onPressed: () => Navigator.pop(c, e.key), child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${e.value}'))),
+      ]),
+    );
+    if (c == null || !mounted) return;
+    setState(() => _acting = true);
+    final ok = await runAction(context, widget.session, () => widget.session.api.post('/api/admin/support/${widget.id}/transfer', {'category': c}), success: 'حُوّلت المحادثة');
+    if (!mounted) return;
+    setState(() => _acting = false);
+    // قد لا يكون القسم الجديد من أقسام هذا المشرف، فيعود إلى القائمة.
+    if (ok) Navigator.pop(context);
   }
 
   Future<void> _close() async {
@@ -653,6 +697,8 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
           title: Text(t == null ? 'محادثة الدعم' : '${t['userName']}'),
           bottom: const TabBar(tabs: [Tab(text: 'المحادثة'), Tab(text: 'بيانات المستخدم')]),
           actions: [
+            if (t != null && t['status'] != 'closed' && _categories.length > 1 && widget.session.can('support.chat'))
+              IconButton(tooltip: 'تحويل إلى قسم آخر', onPressed: _acting ? null : _transfer, icon: const Icon(Icons.swap_horiz_rounded)),
             if (t != null && t['status'] != 'closed' && widget.session.can('support.close'))
               IconButton(
                 tooltip: 'إغلاق المحادثة',
@@ -674,8 +720,10 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
     final closed = t['status'] == 'closed';
     final canReply = widget.session.can('support.chat');
     final mine = t['agent'] == widget.session.profile?.username;
+    final about = [t['categoryLabel'], t['partyLabel'], asMap(t['ref'])['title']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • ');
     return Column(
       children: [
+        if (about.isNotEmpty) ListTile(dense: true, leading: const Icon(Icons.link_rounded), title: Text(about)),
         if (waiting)
           Container(
             width: double.infinity,

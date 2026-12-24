@@ -773,7 +773,7 @@ function sanitizeConstraints(b) {
     for (const k of ['coinsPerDay', 'coinsPerGrant']) {
       const v = l[k] === undefined || l[k] === null ? 0 : l[k];
       if (!Number.isInteger(v) || v < 0 || v > 1e8) return { error: 'حد المنح رقم صحيح من 0 فأكثر.' };
-      if (l[k] !== undefined || !['countries', 'readOnly', 'actionsPerDay', 'hours'].some((x) => l[x] !== undefined)) value.limits[k] = v;
+      if (l[k] !== undefined || !['countries', 'support', 'readOnly', 'actionsPerDay', 'hours'].some((x) => l[x] !== undefined)) value.limits[k] = v;
     }
     const extra = scope.readLimits(l);
     if (extra.error) return extra;
@@ -1177,7 +1177,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     }
     // من عليه حدود (دول، ساعات، عمليات) يورثها كما هي لمن يمنحه، ما لم تكن حدوده أضيق.
     if (scope.looser(next.limits, actor.limits)) {
-      for (const k of ['countries', 'readOnly', 'actionsPerDay', 'hours']) next.limits[k] = (actor.limits || {})[k];
+      for (const k of ['countries', 'support', 'readOnly', 'actionsPerDay', 'hours']) next.limits[k] = (actor.limits || {})[k];
     }
     return { value: next };
   }
@@ -1835,7 +1835,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   }
 
   app.get('/api/admin/roles', requirePerm('admins.manage', 'moderators.manage'), (req, res) => {
-    res.json({ ok: true, roles: Object.values(store.roles).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(roleView) });
+    res.json({ ok: true, roles: Object.values(store.roles).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(roleView), supportCategories: control.optionMap('support.categories') });
   });
 
   app.post('/api/admin/roles', requirePerm('admins.manage'), ownerOnly, requireReauth, (req, res) => {
