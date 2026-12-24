@@ -950,56 +950,6 @@ class CloudPanelState extends State<CloudPanel> {
     await refresh();
   }
 
-  /// اختيار نسخة، ثم عرض محتواها، ثم التأكيد. الخادم يحفظ الوضع الحالي قبل الاستبدال.
-  Future<void> _restore(List<Map<String, dynamic>> backups) async {
-    final pick = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.75),
-          child: ListView(shrinkWrap: true, children: [
-            const ListTile(title: Text('اختر النسخة', style: TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('الأحدث أولاً. النسخة الأصغر كثيراً قد تكون فارغة.')),
-            for (final b in backups)
-              ListTile(
-                leading: const Icon(Icons.history_rounded),
-                title: Text(fmtDate(b['at'])),
-                subtitle: Text(fmtBytes(b['size'])),
-                onTap: () => Navigator.pop(ctx, b),
-              ),
-          ]),
-        ),
-      ),
-    );
-    if (pick == null || !mounted) return;
-    setState(() => _busy = true);
-    Map<String, dynamic> info = const {};
-    final read = await runAction(context, widget.session, () async {
-      info = asMap((await widget.session.api.get('/api/admin/storage/backup-info?key=${Uri.encodeQueryComponent('${pick['key']}')}'))['info']);
-    });
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (!read) return;
-    final now = asMap(info['current']);
-    final locked = (info['keys'] as num? ?? 0) - (info['readableKeys'] as num? ?? 0);
-    final ok = await confirm(
-      context,
-      'استرداد نسخة ${fmtDate(pick['at'])}؟',
-      'في النسخة: ${fmtNum(info['users'])} مستخدم، ${fmtNum(info['listings'])} إعلان، ${fmtNum(info['chats'])} محادثة، ${fmtNum(info['coins'])} حركة عملات.\n'
-          'الموجود الآن: ${fmtNum(now['users'])} مستخدم، ${fmtNum(now['listings'])} إعلان.\n\n'
-          'تحل النسخة محل كل البيانات الحالية، ويُحفظ الوضع الحالي نسخةً قبلها.'
-          '${locked > 0 ? '\n\nتنبيه: ${fmtNum(locked)} من مفاتيح الربط في هذه النسخة لا يمكن فتحها، وستُدخلها من جديد.' : ''}',
-      ok: 'استرداد',
-      danger: true,
-    );
-    if (!ok || !mounted) return;
-    setState(() => _busy = true);
-    await runAction(context, widget.session, () => widget.session.api.post('/api/admin/storage/restore', {'key': pick['key']}), success: 'تم استرداد النسخة');
-    if (!mounted) return;
-    setState(() => _busy = false);
-    await refresh();
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = _d;
@@ -1011,7 +961,6 @@ class CloudPanelState extends State<CloudPanel> {
     final configured = d['configured'] == true;
     final c = asMap(d['counts']);
     final m = asMap(d['migration']);
-    final backups = asMapList(d['backups']);
     final migrating = m['migrating'] == true;
     final total = (m['total'] as num?)?.toInt() ?? 0;
     final moved = (m['moved'] as num?)?.toInt() ?? 0;
@@ -1073,26 +1022,8 @@ class CloudPanelState extends State<CloudPanel> {
               icon: const Icon(Icons.drive_folder_upload_rounded),
               label: const Text('نقل الملفات القديمة'),
             ),
-            OutlinedButton.icon(
-              onPressed: !configured || _busy ? null : () => _act('/api/admin/storage/backup', 'تم رفع نسخة احتياطية من كل البيانات'),
-              icon: const Icon(Icons.backup_rounded),
-              label: const Text('نسخة احتياطية الآن'),
-            ),
-            if (widget.session.profile?.role == 'owner')
-              OutlinedButton.icon(
-                onPressed: !configured || _busy || backups.isEmpty ? null : () => _restore(backups),
-                icon: const Icon(Icons.settings_backup_restore_rounded),
-                label: const Text('استرداد نسخة'),
-              ),
           ]),
           const SizedBox(height: 8),
-          Text(
-            backups.isEmpty
-                ? 'تُرفع نسخة كل 6 ساعات بعد تفعيل التخزين (يُحتفظ بآخر 60 نسخة).'
-                : 'آخر نسخة احتياطية: ${fmtDate(backups.first['at'])} • ${fmtBytes(backups.first['size'])} • عدد النسخ ${backups.length}',
-            style: const TextStyle(color: AdminColors.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
           const Text(
             'إذا انتهت قاعدة البيانات المجانية وبدأ السيرفر بقاعدة فارغة، تُستعاد آخر نسخة تلقائياً بشرط ضبط مفاتيح التخزين في متغيرات Render (E2_ENDPOINT و E2_ACCESS_KEY_ID و E2_SECRET_ACCESS_KEY).',
             style: TextStyle(color: AdminColors.muted, fontSize: 12),

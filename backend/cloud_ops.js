@@ -3,8 +3,8 @@
 // إلى السحابة، والنسخ الاحتياطي اليومي لكل بيانات التطبيق.
 
 const crypto = require('crypto');
+const { createBackups, registerBackupRoutes, pick, groupOf, cleanGroups, ALL } = require('./backups');
 
-const BACKUP_EVERY = 6 * 60 * 60 * 1000;
 const KEEP_BACKUPS = 60;
 
 function createCloudOps({ store, storage, applyLoadedStore, saveStore, keys }) {
@@ -17,9 +17,8 @@ function createCloudOps({ store, storage, applyLoadedStore, saveStore, keys }) {
     startedAt: null,
     finishedAt: null,
     backingUp: false,
-    lastBackup: null,
-    lastBackupError: '',
   };
+  const backups = createBackups({ store, storage, saveStore, state });
 
   async function startMigration() {
     if (state.migrating || !storage.objectStore()) return false;
@@ -43,35 +42,28 @@ function createCloudOps({ store, storage, applyLoadedStore, saveStore, keys }) {
     state.backingUp = true;
     try {
       const r = await storage.backupToCloud(store);
-      state.lastBackup = r;
-      state.lastBackupError = '';
       // الاحتفاظ بآخر 60 نسخة (نحو 15 يوماً).
       const os = storage.objectStore();
       const all = await storage.listBackups(1000);
       for (const old of all.slice(KEEP_BACKUPS)) await os.del(old.key).catch(() => {});
       return r;
-    } catch (e) {
-      state.lastBackupError = String((e && (e.name || e.message)) || e).slice(0, 160);
-      throw e;
     } finally {
       state.backingUp = false;
     }
   }
 
   /**
-   * نسخة احتياطية كل 6 ساعات + نقل أي ملفات محلية متبقية. وبدون قاعدة بيانات (قرص Render مؤقت)
+   * النسخ الدوري حسب الجدول الذي تضبطه الإدارة (backups.js) + نقل أي ملفات محلية متبقية. وبدون قاعدة بيانات (قرص Render مؤقت)
    * تُرفع البيانات للسحابة كل 10 دقائق عند تغيّرها، فتبقى محفوظة وتُستعاد تلقائياً بعد إعادة التشغيل.
    */
   function startSchedule() {
     const tick = async () => {
-      // خادم بلا مستخدمين لا يرفع نسخاً تلقائية، فلا تُزاحم النسخ السليمة.
-      if (!storage.objectStore() || !storage.hasUsers(store)) return;
-      await backupNow().catch((e) => console.warn('cloud backup failed:', e && (e.name || e.message)));
+      if (!(await backups.tick())) return;
       const c = await storage.mediaCounts().catch(() => null);
       if (c && c.local > 0) startMigration();
     };
-    setTimeout(tick, 5 * 60 * 1000).unref();
-    setInterval(tick, BACKUP_EVERY).unref();
+    // المهلة الأولى تترك الخادم يكمل إقلاعه.
+    setTimeout(() => setInterval(tick, 60 * 1000).unref(), 4 * 60 * 1000).unref();
     let lastHash = '';
     setInterval(async () => {
       if (storage.usingDatabase() || !storage.objectStore() || state.backingUp) return;
@@ -94,6 +86,7 @@ function createCloudOps({ store, storage, applyLoadedStore, saveStore, keys }) {
     if (!data) return null;
     const ids = savedKeys(data);
     return {
+      groups: ALL.filter((g) => Object.keys(data).some((k) => k !== storage.MEDIA_INDEX && groupOf(k) === g)),
       users: size(data.users), listings: size(data.listings), jobs: size(data.jobs), chats: size(data.chats), requests: size(data.shippingRequests), coins: size(data.grants),
       keys: ids.length, readableKeys: ids.filter((id) => keys().readable(data.integrations.keys[id])).length,
       current: { users: size(store.users), listings: size(store.listings) },
@@ -101,22 +94,23 @@ function createCloudOps({ store, storage, applyLoadedStore, saveStore, keys }) {
   }
 
   /**
-   * يستبدل كل بيانات التطبيق بنسخة محفوظة. يُحفظ الوضع الحالي نسخةً أولاً، ويبقى حساب المالك الذي
+   * يستبدل بيانات التطبيق بنسخة محفوظة، كلها أو الأقسام المختارة فقط. يُحفظ الوضع الحالي نسخةً أولاً، ويبقى حساب المالك الذي
    * ينفذ العملية كما هو، ومفاتيح الربط الحالية تبقى مكان ما لا يُفك تشفيره.
    */
-  async function restore(key, admin) {
+  async function restore(key, admin, groups = ALL) {
     if (state.backingUp || state.restoring) throw new Error('A backup is already running');
     state.restoring = true;
     try {
       const data = await storage.readBackup(key);
-      if (!data || !storage.hasUsers(data)) return null;
+      if (!data) return null;
+      const part = pick(data, groups);
+      if (!Object.keys(part).length || ('users' in part && !storage.hasUsers(part))) return null;
       const before = await storage.backupToCloud(store);
       const mineKey = Object.keys(store.admins || {}).find((k) => k.toLowerCase() === String(admin.username).toLowerCase());
       const mine = mineKey && store.admins[mineKey];
       const now = { ...((store.integrations || {}).keys || {}) };
-      const media = { ...data };
-      delete data[storage.MEDIA_INDEX];
-      applyLoadedStore(data);
+      const media = { ...part, [storage.MEDIA_INDEX]: data[storage.MEDIA_INDEX] };
+      applyLoadedStore({ ...store, ...part });
       if (mine) {
         for (const k of Object.keys(store.admins)) if (k.toLowerCase() === mineKey.toLowerCase()) delete store.admins[k];
         store.admins[mineKey] = mine;
@@ -141,10 +135,10 @@ function createCloudOps({ store, storage, applyLoadedStore, saveStore, keys }) {
     }
   }
 
-  return { state, startMigration, backupNow, startSchedule, preview, restore };
+  return { state, startMigration, backupNow, startSchedule, preview, restore, backups };
 }
 
-function registerCloudRoutes(app, { storage, adminApi, ops }) {
+function registerCloudRoutes(app, { store, saveStore, storage, adminApi, ops }) {
   const { requirePerm, requireReauth, forbidden } = adminApi;
   const notConfigured = (res) =>
     res.status(400).json({ error: 'أكمل مفاتيح التخزين السحابي واحفظها أولاً.', code: 'STORAGE_NOT_CONFIGURED' });
@@ -178,6 +172,8 @@ function registerCloudRoutes(app, { storage, adminApi, ops }) {
   // الاسترداد يستبدل كل شيء حتى حسابات المشرفين، فهو للمالك وحده.
   const ownerOnly = (req, res, next) => (req.admin.role === 'owner' ? next() : forbidden(res, 'استرداد النسخ للمالك فقط.'));
 
+  registerBackupRoutes(app, { store, storage, adminApi, backups: ops.backups, saveStore, ownerOnly });
+
   app.get('/api/admin/storage/backup-info', requirePerm('storage.backup'), ownerOnly, async (req, res) => {
     if (!storage.objectStore()) return notConfigured(res);
     if (!storage.isBackupKey(req.query.key)) return badKey(res);
@@ -194,10 +190,12 @@ function registerCloudRoutes(app, { storage, adminApi, ops }) {
     if (!storage.objectStore()) return notConfigured(res);
     const key = (req.body || {}).key;
     if (!storage.isBackupKey(key)) return badKey(res);
+    const groups = req.body.groups === undefined ? ALL : cleanGroups(req.body.groups);
+    if (!groups.length) return res.status(400).json({ error: 'اختر قسماً واحداً على الأقل.', code: 'INVALID_INPUT' });
     try {
-      const result = await ops.restore(key, req.admin);
-      if (!result) return res.status(409).json({ error: 'هذه النسخة بلا مستخدمين، فلم يتغير شيء.', code: 'EMPTY_BACKUP' });
-      adminApi.audit(req, 'storage.restore', { key, users: result.users, safety: result.safety });
+      const result = await ops.restore(key, req.admin, groups);
+      if (!result) return res.status(409).json({ error: 'هذه النسخة بلا بيانات في الأقسام المختارة، فلم يتغير شيء.', code: 'EMPTY_BACKUP' });
+      adminApi.audit(req, 'storage.restore', { key, groups, users: result.users, safety: result.safety });
       await storage.flush();
       return res.json({ ok: true, result });
     } catch (e) {

@@ -90,7 +90,7 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
     '/api/admin/popups', '/api/admin/notifications', '/api/admin/messages', '/api/admin/app-config', '/api/admin/content',
     '/api/admin/appearance', '/api/admin/appearance/schema', '/api/admin/ui', '/api/admin/geo/SA', '/api/admin/maps',
     '/api/admin/ambience', '/api/admin/app-permissions', '/api/admin/branding', '/api/admin/versions', '/api/admin/versions/builds',
-    '/api/admin/library', '/api/admin/storage', '/api/admin/storage/files', '/api/admin/admins', '/api/admin/moderators',
+    '/api/admin/library', '/api/admin/storage', '/api/admin/backups', '/api/admin/storage/files', '/api/admin/admins', '/api/admin/moderators',
     '/api/admin/keys', '/api/admin/integrations', '/api/admin/audit', '/api/admin/promotions', '/api/admin/setup-status',
     '/api/admin/control', '/api/admin/control/history', '/api/admin/control/schedule', '/api/admin/control/export',
     '/api/admin/control/texts', '/api/admin/control/layouts', '/api/admin/control/options', '/api/admin/roles',

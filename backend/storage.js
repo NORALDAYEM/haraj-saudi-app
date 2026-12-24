@@ -443,6 +443,7 @@ async function migrateToCloud(onProgress = () => {}) {
 // ─────────────────────────── النسخ الاحتياطي ───────────────────────────
 
 const zlib = require('zlib');
+const { partKey } = require('./backups');
 const BACKUP_PREFIX = 'backups/';
 
 const hasUsers = (data) => Object.keys((data && data.users) || {}).length > 0;
@@ -479,16 +480,31 @@ async function listBackups(max = 30) {
   return list.sort((a, b) => String(b.key).localeCompare(String(a.key))).slice(0, max);
 }
 
-async function readBackup(key) {
+async function readBackupFile(key) {
   const os = objectStore();
   if (!os || typeof os.getBuffer !== 'function') return null;
   const buf = await os.getBuffer(key);
   if (!buf) return null;
   return JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
 }
+/** محتوى أي نسخة. الدورية فهرس يُجمع من ملفات أقسامه، ونقص أي ملف خطأ واضح لا نسخة ناقصة. */
+async function readBackup(key) {
+  const file = await readBackupFile(key);
+  if (!file || !key.startsWith(`${BACKUP_PREFIX}auto-`)) return file;
+  const names = Object.keys(file.sections || {});
+  const out = {};
+  for (let i = 0; i < names.length; i += 6) {
+    await Promise.all(names.slice(i, i + 6).map(async (name) => {
+      const part = await readBackupFile(partKey(name, file.sections[name]));
+      if (part === null) throw new Error(`Missing part: ${name}`);
+      out[name] = part;
+    }));
+  }
+  return out;
+}
 /** آخر نسخة احتياطية (لاستعادة البيانات تلقائياً إذا بدأ السيرفر بقاعدة فارغة). */
 const readLatestBackup = () => readBackup(`${BACKUP_PREFIX}latest.json.gz`);
-const isBackupKey = (key) => /^backups\/store-[0-9TZ-]{10,40}\.json\.gz$/.test(String(key));
+const isBackupKey = (key) => /^backups\/(store|auto|keep)-[0-9TZ-]{10,40}(_[A-Za-z0-9_-]{1,240})?\.json\.gz$/.test(String(key));
 
 // فهرس الملفات (المالك والنوع) محفوظ خارج بيانات التطبيق، فيُضاف إلى النسخة ليعود ربط الصور معها.
 const MEDIA_INDEX = '_media';
@@ -560,6 +576,8 @@ module.exports = {
   listBackups,
   readLatestBackup,
   readBackup,
+  readBackupFile,
+  mediaIndex,
   isBackupKey,
   hasUsers,
   mediaIn,
