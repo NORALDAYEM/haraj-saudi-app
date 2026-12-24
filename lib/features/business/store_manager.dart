@@ -5,7 +5,9 @@ import '../media.dart';
 import '../menu.dart';
 import 'order_board.dart';
 import 'order_screens_page.dart';
+import 'stock_sale.dart';
 import '../rides/ride_request_page.dart' show MapPointPickerPage;
+import '../shared/sale_tag.dart';
 import '../shared/uia_widgets.dart';
 import '../shared/uic_widgets.dart';
 import '../ui_kit.dart';
@@ -25,6 +27,8 @@ class StoreData {
         expired = {for (final x in _maps(raw['items'])) if (x['expired'] == true) '${x['id']}'};
 
   Map<String, dynamic> get _store => _map(raw['store']);
+  /// عرض الصنف كما كتبه المتجر، ولو انتهى موعده.
+  Map<String, dynamic>? itemSale(String id) => _maps(raw['items']).where((x) => '${x['id']}' == id && x['itemSale'] is Map).map((x) => _map(x['itemSale'])).firstOrNull;
   String get ownerId => '${_store['ownerId'] ?? ''}';
   String get name => '${_store['name'] ?? ''}';
   String get logo => '${_store['logoUrl'] ?? ''}';
@@ -87,6 +91,12 @@ class StoreManager extends ChangeNotifier {
 
   Future<void> saveLocation(GeoPoint at) async {
     await st.api.put('$_base/location', {'location': at.toJson()});
+    await load();
+  }
+
+  /// استقبال الطلبات وساعات العمل وخصم المتجر.
+  Future<void> saveShop(Map<String, dynamic> body) async {
+    await st.api.patch(_base, body);
     await load();
   }
 
@@ -166,6 +176,7 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
           }
           final tabs = <(String, Widget)>[
             ('الأصناف', _items(context, d)),
+            if (d.can('orders') || d.can('prices')) ('العمل والعروض', StoreHoursTab(m: m, store: d)),
             if (d.can('sections')) ('الأقسام', _sections(context, d)),
             if (d.owner && d.staffOn) ('الموظفون', _staff(context, d)),
           ];
@@ -186,7 +197,7 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
                     ),
                   if (!d.owner) IconButton(tooltip: 'مغادرة المتجر', onPressed: () => _leave(d), icon: const Icon(Icons.logout_rounded)),
                 ],
-                bottom: tabs.length < 2 ? null : TabBar(tabs: [for (final t in tabs) Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text(t.$1)))]),
+                bottom: tabs.length < 2 ? null : TabBar(isScrollable: tabs.length > 3, tabAlignment: tabs.length > 3 ? TabAlignment.start : null, tabs: [for (final t in tabs) Tab(text: t.$1)]),
               ),
               body: TabBarView(children: [for (final t in tabs) t.$2]),
             ),
@@ -259,10 +270,12 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 RawText(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
-                RawText(formatSar(l.displayPrice), style: context.txStrong.copyWith(color: p.primary)),
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [RawText(formatSar(l.displayPrice), style: context.txStrong.copyWith(color: p.primary)), OldPrice(l, size: 12)]),
                 const SizedBox(height: 4),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   if (l.section.isNotEmpty) TagChip(l.section, raw: true),
+                  if (l.sale != null) TagChip('خصم ${l.sale!.percent}%', color: p.danger),
+                  if (l.stock != null) TagChip('المتبقي: ${l.stock}', color: l.stock! <= setting('store.lowStock', 5) ? p.danger : p.muted),
                   if (extras > 0) TagChip('إضافات: $extras', color: p.gold),
                   if (expired) TagChip('انتهت مدته', color: p.danger) else if (!active) TagChip(l.status == 'sold' ? 'مباع' : 'غير متوفر', color: p.muted),
                 ]),
@@ -574,6 +587,7 @@ class _ItemEditPageState extends State<ItemEditPage> {
   late String _section = widget.item.section;
   final _media = GlobalKey<ListingMediaPickerState>();
   final _menu = GlobalKey<MenuEditorState>();
+  final _offer = GlobalKey<StockSaleFieldsState>();
   bool _busy = false;
   late final _photos = widget.item.gallery.isEmpty && widget.item.imageUrl.isNotEmpty ? [widget.item.imageUrl] : widget.item.gallery;
 
@@ -589,7 +603,7 @@ class _ItemEditPageState extends State<ItemEditPage> {
     final item = widget.item;
     final out = <String, dynamic>{};
     final price = double.tryParse(normalizeDigits(_price.text).replaceAll(',', '').trim());
-    final problem = (price == null || price <= 0 ? 'أدخل سعراً صحيحاً بالريال' : null) ?? _media.currentState?.validate() ?? _menu.currentState?.validate();
+    final problem = (price == null || price <= 0 ? 'أدخل سعراً صحيحاً بالريال' : null) ?? _offer.currentState?.validate(price!) ?? _media.currentState?.validate() ?? _menu.currentState?.validate();
     if (problem != null) return showAppSnack(context, problem, error: true);
     if (_title.text.trim() != item.title) out['title'] = _title.text.trim();
     if (price != item.priceSar) out['priceSar'] = price;
@@ -597,6 +611,7 @@ class _ItemEditPageState extends State<ItemEditPage> {
     if (_section != item.section) out['section'] = _section;
     final photos = _media.currentState?.photoUrls;
     if (photos != null && photos.join(' ') != _photos.join(' ')) out['images'] = photos;
+    out.addAll(_offer.currentState?.changes ?? const {});
     if (_menu.currentState?.changed == true) out['menu'] = _menu.currentState!.value;
     if (out.isEmpty) return Navigator.pop(context);
     setState(() => _busy = true);
@@ -636,6 +651,7 @@ class _ItemEditPageState extends State<ItemEditPage> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'السعر (ر.س)'),
           ),
+          if (!widget.item.isAuction) StockSaleFields(key: _offer, raw: d.itemSale(widget.item.id), stock: widget.item.stock, items: items, prices: prices),
           if (names.isNotEmpty) ...[
             gap,
             DropdownButtonFormField<String>(

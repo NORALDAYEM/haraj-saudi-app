@@ -92,6 +92,7 @@ Map<String, Object> routes() => {
         ]
       },
       '/api/support/ticket': {'ticket': ticket()},
+      'POST /api/requests/cart/quote': {'courier': {'fee': 14, 'km': 5.2, 'vehicle': 'motorcycle', 'vehicleLabel': 'دباب'}},
       '/api/support': {'ticket': ticket()},
       '/api/support/guest/t1': {'ticket': ticket()},
       '/api/admin/me': {
@@ -351,6 +352,9 @@ void main() {
             st.listings.add(ListingItem.fromJson({
               ...listing('d$i'), 'title': n, 'categoryId': 'f${i % 5 + 1}', 'priceSar': 18 + i * 9, 'isFeatured': i == 1, 'sellerId': 's${i % 3}', 'isAuction': false,
               'businessName': const ['مطعم بيت الشاورما', 'بيتزا روما', 'حلويات الشرق'][i % 3],
+              if (i == 0) 'sale': {'price': 14, 'percent': 22},
+              if (i == 2) 'stock': 0,
+              if (i == 4) 'closedText': 'المتجر مغلق الآن',
             })!);
           }
           return MainShell(st

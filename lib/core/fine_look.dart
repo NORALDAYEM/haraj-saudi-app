@@ -173,6 +173,8 @@ const List<FineItem> fineItems = [
   FineItem('plateBg', 'c', 'لون خلفية اللوحة', 'home', 'لوحة المركبة', 'app'),
   FineItem('plateInk', 'c', 'لون حروف اللوحة وإطارها', 'home', 'لوحة المركبة', 'app'),
   FineItem('plateBand', 'c', 'لون شريط الدولة للسيارات والدباب', 'home', 'لوحة المركبة', 'app'),
+  FineItem('saleShow', 'b', 'إظهار شارة الخصم', 'listingCards', 'العروض والخصومات', 'cards'),
+  FineItem('saleBg', 'c', 'لون شارة الخصم', 'listingCards', 'العروض والخصومات', 'cards'),
   FineItem('driverMap', 'n', 'ارتفاع خريطة الطلبات القريبة', 'home', 'شاشة طلبات السائق والمندوب', 'app', def: 210, min: 0, max: 420, step: 5),
   FineItem('jobMap', 'n', 'مساحة الخريطة في الطلب الوارد (من الشاشة ٪)', 'home', 'شاشة طلبات السائق والمندوب', 'app', def: 42, min: 15, max: 65, step: 1),
   FineItem('jobPrice', 'n', 'حجم مبلغ الطلب', 'home', 'شاشة طلبات السائق والمندوب', 'app', def: 26, min: 16, max: 48, step: 1),

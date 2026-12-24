@@ -137,6 +137,8 @@
   {"key":"plateBg","type":"c","label":"لون خلفية اللوحة","group":"home","section":"لوحة المركبة","preview":"app"},
   {"key":"plateInk","type":"c","label":"لون حروف اللوحة وإطارها","group":"home","section":"لوحة المركبة","preview":"app"},
   {"key":"plateBand","type":"c","label":"لون شريط الدولة للسيارات والدباب","group":"home","section":"لوحة المركبة","preview":"app"},
+  {"key":"saleShow","type":"b","label":"إظهار شارة الخصم","group":"listingCards","section":"العروض والخصومات","preview":"cards","def":true},
+  {"key":"saleBg","type":"c","label":"لون شارة الخصم","group":"listingCards","section":"العروض والخصومات","preview":"cards"},
   {"key":"driverMap","type":"n","label":"ارتفاع خريطة الطلبات القريبة","group":"home","section":"شاشة طلبات السائق والمندوب","preview":"app","def":210,"min":0,"max":420,"step":5},
   {"key":"jobMap","type":"n","label":"مساحة الخريطة في الطلب الوارد (من الشاشة ٪)","group":"home","section":"شاشة طلبات السائق والمندوب","preview":"app","def":42,"min":15,"max":65,"step":1},
   {"key":"jobPrice","type":"n","label":"حجم مبلغ الطلب","group":"home","section":"شاشة طلبات السائق والمندوب","preview":"app","def":26,"min":16,"max":48,"step":1},

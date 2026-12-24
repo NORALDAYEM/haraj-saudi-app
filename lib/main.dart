@@ -43,7 +43,7 @@ import 'features/profile_details.dart' show EditProfilePage;
 import 'features/rides/uber_ride_page.dart' show UberRidePage;
 import 'features/moderation/moderation_pages.dart' show ModeratorHubPage;
 import 'features/guest_support_page.dart' show GuestSupportPage;
-import 'features/support_page.dart' show SupportChatPage;
+import 'features/support_page.dart' show SupportChatPage, SupportTicketsPage;
 import 'features/track_page.dart' show TrackShipmentPage;
 import 'features/listing_actions.dart' show ListingActionsButton;
 import 'features/share_qr.dart' show shareListing;
@@ -72,6 +72,9 @@ import 'features/menu.dart';
 import 'features/business/board_state.dart' show fullWidthScreens;
 import 'features/business/order_alerts.dart';
 import 'features/business/order_board.dart';
+import 'features/business/stock_sale.dart';
+import 'features/shared/sale_tag.dart';
+
 import 'features/business/order_screens_page.dart';
 import 'features/business/store_manager.dart';
 import 'features/media.dart';
@@ -329,6 +332,11 @@ class ListingItem {
   final MenuData? menu;
   final String section;
 
+  /// العرض الساري كما حسبه الخادم، والكمية المتبقية (null بلا حد)، وسبب إغلاق المتجر الآن.
+  final ({double price, int percent})? sale;
+  final int? stock;
+  final String closedText;
+
   /// التعليقات: العدد ومن يحق له التعليق (all | verified | followers | off).
   final int commentsCount;
   final String commentsMode;
@@ -370,6 +378,9 @@ class ListingItem {
     this.attributes = const [],
     this.menu,
     this.section = '',
+    this.sale,
+    this.stock,
+    this.closedText = '',
     this.commentsCount = 0,
     this.commentsMode = 'all',
     this.reactionCounts = const {},
@@ -388,7 +399,8 @@ class ListingItem {
       isRental && rentalPeriod.isNotEmpty ? '${formatSar(price)} / $rentalLabel' : formatSar(price);
 
   /// السعر المعروض: أعلى مزايدة للمزاد، وإلا سعر الإعلان.
-  double get displayPrice => auction?.displayPrice ?? priceSar;
+  double get displayPrice => auction?.displayPrice ?? sale?.price ?? priceSar;
+  bool get soldOut => stock == 0;
 
   String get locationLabel =>
       location?.label ?? [district, gov].where((e) => e.isNotEmpty).join('، ');
@@ -464,6 +476,12 @@ class ListingItem {
       attributes: ListingAttribute.listFrom(raw['attributes']),
       menu: MenuData.fromJson(raw['menu']),
       section: str('section'),
+      sale: switch (raw['sale']) {
+        {'price': final num price, 'percent': final num percent} => (price: price.toDouble(), percent: percent.toInt()),
+        _ => null,
+      },
+      stock: (raw['stock'] as num?)?.toInt(),
+      closedText: str('closedText'),
       commentsCount: (raw['commentsCount'] as num?)?.toInt() ?? 0,
       commentsMode: raw['commentsMode']?.toString() ?? 'all',
       reactionCounts: {
@@ -815,25 +833,31 @@ class HarajState extends ChangeNotifier with ListingFinder {
   // ─────────────── الدعم الفني ───────────────
   Map<String, dynamic>? supportTicket;
 
-  Future<void> fetchSupportTicket() async {
+  /// المحادثة العامة، أو التي بمعرّفها [id]، أو التي تخص طلباً أو إعلاناً.
+
+  Future<void> fetchSupportTicket({String id = '', String kind = '', String ref = ''}) async {
     _requireLiveSession();
-    final data = await api.get('/api/support/ticket');
+    final data = await api.get('/api/support/ticket${id.isNotEmpty ? '?id=${Uri.encodeComponent(id)}' : kind.isEmpty ? '' : '?kind=$kind&ref=${Uri.encodeComponent(ref)}'}');
     supportTicket = data['ticket'] is Map ? Map<String, dynamic>.from(data['ticket'] as Map) : null;
     notifyListeners();
   }
 
-  Future<void> sendSupportMessage(String text) async {
+  Future<void> sendSupportMessage(String text, {String kind = '', String ref = ''}) async {
     final clean = text.trim();
     if (clean.isEmpty) throw const AppValidationException('اكتب رسالتك');
     _requireLiveSession();
-    final data = await api.post('/api/support/ticket', {'text': clean});
+    final data = await api.post('/api/support/ticket', {
+      'text': clean,
+      if (supportTicket != null) 'ticketId': supportTicket!['id'],
+      if (kind.isNotEmpty) 'ref': {'kind': kind, 'id': ref},
+    });
     supportTicket = data['ticket'] is Map ? Map<String, dynamic>.from(data['ticket'] as Map) : null;
     notifyListeners();
   }
 
   Future<void> closeSupportTicket() async {
     _requireLiveSession();
-    await api.post('/api/support/ticket/close', {});
+    await api.post('/api/support/ticket/close', {if (supportTicket != null) 'ticketId': supportTicket!['id']});
     supportTicket = null;
     notifyListeners();
   }
@@ -2600,7 +2624,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     String district = '',
     Map<String, Object> attributes = const {},
     StoreData? store,
-    Map<String, dynamic>? menu,
+    Map<String, dynamic>? menu, offer,
   }) async {
     if (!liveMode) {
       final ok = addListing(title, categoryId, priceSar, condition, isAuction,
@@ -2651,6 +2675,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       'attributes': attributes,
       if (store != null) 'storeId': store.ownerId,
       if (menu != null) 'menu': menu,
+      ...?offer,
     });
     final l = _listingFrom(data['listing']);
     if (l == null) throw const ApiException('حدث خطأ غير متوقع. حاول مرة أخرى.');
@@ -4427,7 +4452,7 @@ String _pageLookId(Widget page) => switch (page) {
       IncomingJobPage() => 'business',
       BusinessModePage() || ApplyPage() || OrderScreensPage() => 'business',
       CosmeticStorePage() || CoinStorePage() => 'store',
-      SupportHubPage() || SupportChatPage() || GuestSupportPage() => 'support',
+      SupportHubPage() || SupportTicketsPage() || SupportChatPage() || GuestSupportPage() => 'support',
       _ => 'settings',
     };
 
@@ -6068,6 +6093,8 @@ class _CompactListingCard extends StatelessWidget {
                       Text(item.priceLabel(item.displayPrice),
                           maxLines: 1,
                           style: TextStyle(color: context.tint('cardPriceInk') ?? p.primary, fontSize: fine('cardPrice'), height: 1.3, fontWeight: FontWeight.w900)),
+                      OldPrice(item, size: fine('cardPrice') * 0.72),
+                      if (SaleTag.shows(item)) ...[const SizedBox(width: 6), SaleTag(item)],
                       if (auction != null) ...[
                         const SizedBox(width: 6),
                         Text(auction.bidCount > 0 ? 'أعلى مزايدة' : 'يبدأ من', style: small),
@@ -6245,7 +6272,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          item.priceLabel(item.priceSar),
+                          item.priceLabel(item.sale?.price ?? item.priceSar),
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
@@ -6253,6 +6280,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                           ),
                         ),
                       ),
+                      if (item.sale != null) Flexible(child: OldPrice(item, size: 14)),
+                      if (SaleTag.shows(item)) ...[const SizedBox(width: 8), SaleTag(item, size: 12)],
                     ],
                   ),
                 ),
@@ -6547,6 +6576,7 @@ class _AddListingPageState extends State<AddListingPage> {
   final mediaKey = GlobalKey<ListingMediaPickerState>();
   final _fieldsKey = GlobalKey<ListingFieldsFormState>();
   final _menuKey = GlobalKey<MenuEditorState>();
+  final _offerKey = GlobalKey<StockSaleFieldsState>();
   StoreData? get _store => widget.store;
   List<String> get _sections => _store == null ? widget.sections : [for (final s in _store!.sections) s.name];
   bool get _staff => _store?.owner == false;
@@ -6660,7 +6690,7 @@ class _AddListingPageState extends State<AddListingPage> {
       return;
     }
     final media = mediaKey.currentState;
-    final mediaProblem = _menuKey.currentState?.validate() ?? (st.liveMode ? media?.validate() : null);
+    final mediaProblem = _offerKey.currentState?.validate(price) ?? _menuKey.currentState?.validate() ?? (st.liveMode ? media?.validate() : null);
     if (mediaProblem != null) {
       showAppSnack(context, mediaProblem, error: true);
       return;
@@ -6717,6 +6747,7 @@ class _AddListingPageState extends State<AddListingPage> {
         district: _placed ? '' : _district,
         store: _store,
         menu: _menuKey.currentState?.value,
+        offer: _offerKey.currentState?.changes,
         attributes: _fieldsKey.currentState?.values ?? const {},
       );
       if (!mounted) return;
@@ -6726,6 +6757,7 @@ class _AddListingPageState extends State<AddListingPage> {
       media?.clear();
       _fieldsKey.currentState?.clear();
       _menuKey.currentState?.clear();
+      _offerKey.currentState?.clear();
       setState(() {
         isAuction = false;
         isFeatured = false;
@@ -6861,6 +6893,7 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           ],
           'menu' => [
+            StockSaleFields(key: _offerKey),
             MenuEditor(key: _menuKey, maxGroups: _store?.limit('groups', 8) ?? 8, maxOptions: _store?.limit('options', 20) ?? 20),
           ],
           'rental' => [

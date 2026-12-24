@@ -193,7 +193,7 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
     case 'kyc':
       return go(() => KycPage(st));
     case 'support':
-      return go(() => SupportChatPage(st));
+      return go(() => SupportChatPage(st, ticketId: id));
     case 'wallet':
       return () async => openCoinStore(context, st);
     // إشعار إصدار جديد: من حدّث فعلاً لا وجهة له.

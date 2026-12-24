@@ -5,6 +5,7 @@ import '../core/fine_look.dart';
 import '../core/listing_finder.dart' show ListingStore;
 import '../core/ui_text.dart';
 import '../main.dart';
+import 'shared/sale_tag.dart';
 import 'shared/uib_widgets.dart' show openUserProfile;
 import 'cart.dart';
 import 'ui_kit.dart' show AppAvatar;
@@ -79,7 +80,8 @@ class _ProductTile extends StatelessWidget {
                   start: 5,
                   child: CircleAvatar(radius: 11, backgroundColor: p.gold, child: const Icon(Icons.workspace_premium_rounded, size: 14, color: Colors.white)),
                 ),
-              if (st.cart.allows(item)) PositionedDirectional(bottom: 5, end: 5, child: CartStepper(st: st, item: item)),
+              if (SaleTag.shows(item)) PositionedDirectional(bottom: 5, start: 5, child: SaleTag(item)),
+              if (st.cart.allows(item) && !item.soldOut) PositionedDirectional(bottom: 5, end: 5, child: CartStepper(st: st, item: item)),
               if (item.videoUrl.isNotEmpty)
                 const PositionedDirectional(top: 5, end: 5, child: Icon(Icons.play_circle_fill_rounded, size: 20, color: Colors.white)),
             ]),
@@ -93,7 +95,10 @@ class _ProductTile extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: RawText(item.priceLabel(item.displayPrice), maxLines: 1, style: look('gridPrice', fineColor('gridPriceInk') ?? p.primary, FontWeight.w900)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  RawText(item.priceLabel(item.displayPrice), maxLines: 1, style: look('gridPrice', fineColor('gridPriceInk') ?? p.primary, FontWeight.w900)),
+                  OldPrice(item, size: fine('gridPrice') * 0.8),
+                ]),
               ),
               if (fineOn('gridPlaceShow'))
                 Row(children: [icon(Icons.place_rounded), Expanded(child: RawText(place, maxLines: 1, overflow: TextOverflow.ellipsis, style: info))]),

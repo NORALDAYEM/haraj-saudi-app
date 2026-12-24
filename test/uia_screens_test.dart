@@ -8,6 +8,7 @@ import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/features/address_picker.dart';
 import 'package:haraj_saudi_app/features/business/order_alerts.dart';
 import 'package:haraj_saudi_app/features/cart.dart';
+import 'package:haraj_saudi_app/features/support_page.dart';
 import 'package:haraj_saudi_app/features/business/order_board.dart';
 import 'package:haraj_saudi_app/features/business/order_screens_page.dart';
 import 'package:haraj_saudi_app/features/business/store_manager.dart';
@@ -237,7 +238,7 @@ Map<String, Object> routes() => {
       '/api/requests/shipping/h/track': {...track('assigned'), 'deliveryCode': '', 'pickupWith': 'me', 'deliveryWith': 'other'},
       '/api/requests/shipping/r/track': {...track('onTheWay', service: 'ride'), 'pickupWith': 'me', 'deliveryWith': 'me'},
       '/api/requests/cart': {
-        'mine': [cartOrder('o1', 'pending'), cartOrder('o2', 'ready', mode: 'pickup')],
+        'mine': [cartOrder('o1', 'pending'), boardOrder(12, 'accepted', extra: {'mode': 'delivery', 'shippingId': 'a', 'readyAt': DateTime(2027, 1, 1, 13, 40).toIso8601String(), 'delivery': {'status': 'onTheWay', 'code': '9037', 'driverName': 'خالد السبيعي', 'driverPhone': '+966500000009', 'vehicleLabel': 'دباب', 'km': 4}}), boardOrder(11, 'rejected', extra: {'reason': 'نفدت كمية صنف في الطلب'})],
         'incoming': [cartOrder('o3', 'pending'), cartOrder('o4', 'accepted', phone: '+966500000000')],
       },
       '/api/requests/incoming': {
@@ -331,6 +332,12 @@ Map<String, Object> routes() => {
         ]
       },
       '/api/business/u1': storeView(owner: true),
+      '/api/support/tickets': {'tickets': [
+        {'id': 'T1', 'number': 1204, 'subject': 'مطعم البيت الشامي', 'categoryLabel': 'الطلبات', 'status': 'open', 'ref': {'kind': 'cart', 'id': 'o1', 'title': 'مطعم البيت الشامي'}},
+        {'id': 'T2', 'number': 1190, 'subject': longTitle, 'categoryLabel': 'الإعلانات', 'status': 'closed', 'ref': {'kind': 'listing', 'id': 'l1', 'title': longTitle}},
+        {'id': 'T3', 'number': 1188, 'subject': 'لم يصل رصيد الشحن', 'status': 'waiting'},
+      ]},
+      '/api/support/ticket': {'ticket': {'id': 'T1', 'status': 'open', 'agentName': 'سارة', 'categoryLabel': 'الطلبات', 'ref': {'kind': 'cart', 'id': 'o1', 'title': 'مطعم البيت الشامي'}, 'messages': [{'id': 'm1', 'from': 'user', 'text': 'الطلب ناقص علبة عصير', 'at': ago(4)}, {'id': 'm2', 'from': 'agent', 'text': 'راجعنا الطلب مع المطعم، وسيعيد لك قيمتها.', 'at': ago(2)}]}},
       '/api/screen': boardView(),
       '/api/screen/items': {'items': [{'id': 'l1', 'title': 'شاورما عربي دجاج', 'active': true, 'stock': 12}, {'id': 'l2', 'title': 'عصير برتقال طازج', 'active': false, 'stock': null}]},
       '/api/business/u1/board': boardView(device: false),
@@ -393,9 +400,13 @@ Map<String, dynamic> storeView({required bool owner}) => {
         {'name': 'مشروبات', 'imageUrl': ''},
       ],
       'items': [
-        {...listing('l1'), 'title': 'شاورما عربي دجاج', 'priceSar': 22, 'section': 'شاورما', 'menu': menuJson},
+        {...listing('l1'), 'title': 'شاورما عربي دجاج', 'priceSar': 22, 'section': 'شاورما', 'menu': menuJson, 'stock': 4, 'sale': {'price': 17.5, 'percent': 20}, 'itemSale': {'price': 17.5, 'until': '2027-02-01T20:59:00.000Z'}},
         {...listing('l2'), 'title': 'عصير برتقال طازج', 'priceSar': 9.5, 'section': 'مشروبات', 'status': 'paused'},
       ],
+      'closed': false,
+      'hours': [for (var i = 0; i < 7; i++) i == 5 ? null : {'from': '12:00', 'to': '01:30'}],
+      'sale': {'percent': 10},
+      'state': {'open': false, 'text': 'المتجر مغلق الآن، ويفتح غداً الساعة 12:00.'},
       'pending': 3,
       'itemCost': 10,
       'location': {'lat': 24.7, 'lng': 46.7, 'city': 'الرياض', 'district': 'العليا'},
@@ -612,6 +623,9 @@ void main() {
     'alert_settings': ((st) => opener((c) => showAlertSettings(c, event: 'jobIn')), open, 760),
     'counter_price': ((st) => opener((c) => pickCounterPrice(c, driverJob('a', 'pending'))), open, 760),
     'manage_items': ((st) => StoreManagerPage(st, ownerId: 'u1'), null, 900),
+    'manage_hours': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'العمل والعروض'), 1700),
+    'support_tickets': (SupportTicketsPage.new, null, 760),
+    'support_order': ((st) => SupportChatPage(st, refKind: 'cart', refId: 'o1', title: 'مطعم البيت الشامي'), null, 760),
     'manage_sections': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'الأقسام'), 900),
     'manage_staff': ((st) => StoreManagerPage(st, ownerId: 'u1'), (t) => tapText(t, 'الموظفون'), 1000),
     'manage_as_staff': ((st) => StoreManagerPage(st, ownerId: 'shop9'), null, 900),

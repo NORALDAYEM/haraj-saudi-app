@@ -17,6 +17,7 @@ import '../coin_store_page.dart';
 import '../notifications_page.dart';
 import '../rides/parcel_widgets.dart';
 import '../shared/uia_widgets.dart';
+import '../support_link.dart';
 import '../support_page.dart';
 import '../ui_kit.dart';
 import '../shared/vehicle_plate.dart';
@@ -848,7 +849,10 @@ class JobRoute extends StatelessWidget {
 class _JobCard extends StatelessWidget {
   final Map<String, dynamic> job;
   final Widget footer;
-  const _JobCard({required this.job, required this.footer});
+
+  /// رحلة هو طرف فيها: زر الدعم الخاص بها.
+  final HarajState? support;
+  const _JobCard({required this.job, required this.footer, this.support});
 
   @override
   Widget build(BuildContext context) {
@@ -930,6 +934,7 @@ class _JobCard extends StatelessWidget {
             if (codeHint != null) IconLine(Icons.pin_rounded, codeHint, style: context.txSub),
             const SizedBox(height: 12),
             footer,
+            if (support != null) SupportButton(support!, kind: 'shipping', id: '${job['id']}', title: '${job['itemTitle'] ?? ''}'),
           ],
         ),
       ),
@@ -981,7 +986,7 @@ class _MyTripsTab extends StatelessWidget {
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
-                children: [for (final j in ps.mine) _JobCard(job: j, footer: _footer(context, j))],
+                children: [for (final j in ps.mine) _JobCard(job: j, footer: _footer(context, j), support: st)],
               ),
       );
 

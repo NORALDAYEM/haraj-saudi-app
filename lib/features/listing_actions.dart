@@ -10,6 +10,7 @@ import 'promote.dart';
 import 'report_sheet.dart' show showReportSheet;
 import 'share_qr.dart' show shareListing;
 import 'shared/uia_widgets.dart';
+import 'support_link.dart';
 import 'shared/uic_widgets.dart';
 
 /// زر النقاط الثلاث على الإعلان (قائمة منسدلة صغيرة): لصاحبه (تعديل، إخفاء، تمييز، مزاد، حذف)،
@@ -96,6 +97,7 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
       const PopupMenuDivider(),
     ],
     if (st.shows('listing.share') && !inDetails) row(Icons.ios_share_rounded, 'مشاركة', 'share'),
+    if (supportLinks(st)) row(Icons.support_agent_rounded, 'الدعم الفني لهذا الإعلان', 'support'),
     if (!owner) row(Icons.flag_outlined, 'إبلاغ', 'report', color: p.danger),
   ];
   // لا خط فاصل في آخر القائمة حين لا يأتي بعده خيار.
@@ -122,6 +124,8 @@ Future<void> runListingAction(BuildContext context, HarajState st, ListingItem i
   }
 
   switch (action) {
+    case 'support':
+      await openSupportFor(context, st, 'listing', item.id, item.title);
     case 'edit':
       await _editSheet(context, item, (changes) => st.editMyListing(item, changes), onChanged);
     case 'feature':

@@ -144,7 +144,7 @@ class _MenuPickerState extends State<_MenuPicker> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final item = widget.item;
-    final total = _options.fold(item.priceSar, (s, o) => s + o.price);
+    final total = _options.fold(item.displayPrice, (s, o) => s + o.price);
     return SheetBody(children: [
       Row(children: [
         NetworkPhoto(url: item.primaryImage, width: 60, height: 60, borderRadius: BorderRadius.circular(14)),

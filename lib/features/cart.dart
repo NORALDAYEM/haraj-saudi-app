@@ -150,7 +150,7 @@ class Cart extends ChangeNotifier {
       id: l.id,
       title: l.title,
       imageUrl: l.primaryImage,
-      price: _money(options.fold(l.priceSar, (s, o) => s + o.price)),
+      price: _money(options.fold(l.displayPrice, (s, o) => s + o.price)),
       options: [for (final o in options) (id: o.id, name: o.name)],
     );
     final same = lines.where((x) => x.key == line.key).firstOrNull;
@@ -191,7 +191,7 @@ class Cart extends ChangeNotifier {
             final n = g.options.where((o) => l.options.any((x) => x.id == o.id)).length;
             return n >= g.min && n <= g.max;
           });
-          if (!picked.contains(null) && complete) fresh.add(l.copy(title: item.title, price: _money(picked.fold(item.priceSar, (s, o) => s + o!.price))));
+          if (!picked.contains(null) && complete) fresh.add(l.copy(title: item.title, price: _money(picked.fold(item.displayPrice, (s, o) => s + o!.price))));
         }
       } on ApiException catch (e) {
         if (e.statusCode != 404) rethrow;
@@ -204,13 +204,22 @@ class Cart extends ChangeNotifier {
     return true;
   }
 
-  Future<void> send({required bool delivery, GeoPoint? location, String address = '', String note = ''}) async {
+  List<Map<String, dynamic>> get _items => [for (final l in lines) {'id': l.id, 'qty': l.qty, if (l.options.isNotEmpty) 'options': [for (final o in l.options) o.id]}];
+
+  /// أجرة مندوب التطبيق لهذه السلة وهذا الموقع، أو null إن كان التوصيل على البائع.
+  Future<({double fee, String vehicle, num km})?> quote(GeoPoint at) async {
+    final d = await st.api.post('/api/requests/cart/quote', {'items': _items, 'total': total, 'location': at.toJson()});
+    final c = d['courier'];
+    return c is Map ? (fee: (c['fee'] as num).toDouble(), vehicle: '${c['vehicleLabel'] ?? ''}', km: c['km'] as num? ?? 0) : null;
+  }
+
+  Future<void> send({required bool delivery, double fee = 0, GeoPoint? location, String address = '', String note = ''}) async {
     final d = await st.api.post('/api/requests/cart', {
       'id': _orderId ??= 'ct${DateTime.now().microsecondsSinceEpoch}${st.currentUserId.hashCode.abs() % 10000}',
-      'items': [for (final l in lines) {'id': l.id, 'qty': l.qty, if (l.options.isNotEmpty) 'options': [for (final o in l.options) o.id]}],
+      'items': _items,
       'total': total,
       'mode': delivery ? 'delivery' : 'pickup',
-      if (delivery) 'location': location?.toJson(),
+      if (delivery) ...{'location': location?.toJson(), 'deliveryFee': fee},
       'address': address,
       'note': note,
     });
@@ -246,6 +255,12 @@ class Cart extends ChangeNotifier {
 /// يضيف الوجبة، ويسأل قبل ترك سلة مطعم آخر.
 Future<void> addToCart(BuildContext context, HarajState st, ListingItem item) async {
   final cart = st.cart;
+  if (item.soldOut || (item.stock != null && cart.qtyOf(item.id) >= item.stock!)) {
+    showAppSnack(context, item.soldOut ? 'نفدت كمية هذا الصنف' : 'المتبقي ${item.stock} فقط من هذا الصنف', error: true);
+    return;
+  }
+  // المغلق الآن: يجهز سلته، ولا يُقبل الإرسال قبل الفتح.
+  if (item.closedText.isNotEmpty) showAppSnack(context, item.closedText);
   if (cart.lines.isNotEmpty && cart.sellerId != item.sellerId) {
     if (!await confirmAction(context,
         title: 'سلة جديدة؟', body: 'في سلتك أصناف من مطعم آخر، وكل طلب يكون من مطعم واحد. هل تفرغ السلة وتبدأ من جديد؟', ok: 'ابدأ سلة جديدة')) {
@@ -390,7 +405,34 @@ class _CartSheetState extends State<CartSheet> {
   final _address = TextEditingController(), _note = TextEditingController();
   late GeoPoint? _at = st.userLocation;
   bool _delivery = true, _busy = false;
-  String? _error;
+  String? _error, _quoteError;
+  ({double fee, String vehicle, num km})? _courier;
+
+  /// السلة والموقع اللذان حُسبت لهما الأجرة، فلا تُرسل أجرة قديمة.
+  String _quoted = '';
+  int _seq = 0;
+  bool _quoting = false;
+
+  String get _key => jsonEncode([st.cart.total, _at?.latitude, _at?.longitude, for (final l in st.cart.lines) [l.key, l.qty]]);
+
+  /// زائر أو بلا موقع: لا أجرة بعد.
+  bool get _needsQuote => _delivery && _at != null && st.canSyncWithServer && st.cart.lines.isNotEmpty && _quoted != _key;
+
+  Future<void> _quote() async {
+    final key = _quoted = _key, seq = ++_seq;
+    setState(() {
+      _quoting = true;
+      _quoteError = null;
+    });
+    try {
+      final c = await st.cart.quote(_at!);
+      if (mounted && seq == _seq && key == _quoted) _courier = c;
+    } catch (e) {
+      if (e is ApiException && e.code == 'CART_CHANGED') await st.cart.refresh().catchError((_) => false);
+      if (mounted && seq == _seq) _quoteError = friendlyError(e);
+    }
+    if (mounted && seq == _seq) setState(() => _quoting = false);
+  }
 
   @override
   void dispose() {
@@ -421,7 +463,9 @@ class _CartSheetState extends State<CartSheet> {
       _error = null;
     });
     try {
-      await st.cart.send(delivery: _delivery, location: _at, address: _address.text.trim(), note: _note.text.trim());
+      if (_needsQuote || (_delivery && _quoteError != null)) await _quote();
+      if (_delivery && _quoteError != null) throw AppValidationException(_quoteError!);
+      await st.cart.send(delivery: _delivery, fee: _courier?.fee ?? 0, location: _at, address: _address.text.trim(), note: _note.text.trim());
       if (mounted) Navigator.pop(context, true);
       return;
     } catch (e) {
@@ -429,7 +473,8 @@ class _CartSheetState extends State<CartSheet> {
       if (e is ApiException && e.code == 'CART_CHANGED') {
         try {
           await st.cart.refresh();
-          message = 'تغيّرت أصناف أو أسعار في السلة وحُدّثت. راجعها ثم أعد الإرسال.';
+          _quoted = '';
+          message = 'تغيّرت أصناف أو أسعار أو أجرة التوصيل وحُدّثت. راجعها ثم أعد الإرسال.';
         } catch (_) {}
       }
       if (mounted) setState(() => _error = message);
@@ -449,6 +494,12 @@ class _CartSheetState extends State<CartSheet> {
               if (_error != null) Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.danger)),
             ]);
           }
+          if (_needsQuote && !_busy) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _needsQuote) unawaited(_quote());
+            });
+          }
+          final fee = _delivery && _at != null ? _courier?.fee ?? 0 : 0.0;
           return SheetBody(children: [
             Row(children: [
               Expanded(
@@ -489,7 +540,7 @@ class _CartSheetState extends State<CartSheet> {
             SegmentedButton<bool>(
               segments: const [
                 ButtonSegment(value: true, icon: Icon(Icons.location_on_rounded), label: Text('توصيل')),
-                ButtonSegment(value: false, icon: Icon(Icons.storefront_rounded), label: Text('استلام من المطعم')),
+                ButtonSegment(value: false, icon: Icon(Icons.storefront_rounded), label: Text('استلام من المتجر')),
               ],
               selected: {_delivery},
               onSelectionChanged: _busy ? null : (v) => setState(() => _delivery = v.first),
@@ -510,13 +561,27 @@ class _CartSheetState extends State<CartSheet> {
               TextField(controller: _address, maxLength: 150, decoration: InputDecoration(labelText: uiText('رقم المبنى أو الشقة (اختياري)'), counterText: '')),
             ],
             const SizedBox(height: 10),
-            TextField(controller: _note, maxLength: 300, minLines: 1, maxLines: 3, decoration: InputDecoration(labelText: uiText('ملاحظة للمطعم (اختياري)'), counterText: '')),
+            TextField(controller: _note, maxLength: 300, minLines: 1, maxLines: 3, decoration: InputDecoration(labelText: uiText('ملاحظة للبائع (اختياري)'), counterText: '')),
             const SizedBox(height: 12),
+            if (fee > 0) ...[
+              Row(children: [Expanded(child: Text('الأصناف', style: context.txSub)), RawText(formatSar(cart.total), style: context.txSub)]),
+              const SizedBox(height: 4),
+              Row(children: [
+                Icon(Icons.delivery_dining_rounded, size: 18, color: p.primary),
+                const SizedBox(width: 6),
+                Expanded(child: Text('توصيل بالمندوب • ${_courier!.vehicle} • ${_courier!.km} كم', style: context.txSub)),
+                RawText(formatSar(fee), style: context.txSub),
+              ]),
+              const SizedBox(height: 6),
+            ],
             Row(children: [
               Expanded(child: Text('المجموع', style: context.txStrong)),
-              RawText(formatSar(cart.total), style: context.txTitle.copyWith(color: p.primary)),
+              if (_quoting) const Padding(padding: EdgeInsetsDirectional.only(end: 8), child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))),
+              RawText(formatSar(cart.total + fee), style: context.txTitle.copyWith(color: p.primary)),
             ]),
-            Text(_delivery ? 'الدفع عند الاستلام، ورسوم التوصيل يحددها المطعم إن وُجدت' : 'الدفع عند الاستلام', style: context.txSub),
+            Text(fee > 0 ? 'الدفع كاش للمندوب عند الاستلام' : _delivery ? 'الدفع عند الاستلام. التوصيل من البائع نفسه وقد يضيف أجرته' : 'الدفع عند الاستلام', style: context.txSub),
+            if (_delivery && _quoteError != null && _error == null)
+              InfoNote(Icons.info_outline_rounded, _quoteError!, color: p.danger, trailing: TextButton(onPressed: _quoting ? null : _quote, child: const Text('إعادة المحاولة'))),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: p.danger, fontWeight: FontWeight.w700))),
             const SizedBox(height: 12),
             BusyButton(onPressed: _send, busy: _busy, icon: Icons.send_rounded, label: 'إرسال الطلب'),
