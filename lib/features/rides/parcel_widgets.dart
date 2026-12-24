@@ -14,6 +14,7 @@ const Map<String, List<String>> kServiceVehicles = {
   'ride': ['sedan', 'comfort', 'family'],
   'parcel': ['sedan', 'pickup'],
   'transport': ['pickup', 'dyna', 'lorry', 'carCarrier'],
+  'flatbed': ['carCarrier'],
 };
 
 String serviceLabel(String id) => switch (id) {
@@ -868,4 +869,35 @@ class _TransportOffersState extends State<TransportOffers> {
       ],
     );
   }
+}
+
+/// عدد عمال التحميل والتنزيل في طلب النقل.
+class HelpersCard extends StatelessWidget {
+  final num? fee;
+  final int count;
+  final ValueChanged<int> onChanged;
+  const HelpersCard({super.key, required this.fee, required this.count, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('عمال تحميل وتنزيل', style: context.txStrong),
+                    if (fee != null) Text('${formatSar(fee!.toDouble())} للعامل', style: context.txSub),
+                  ],
+                ),
+              ),
+              IconButton(tooltip: 'إنقاص عامل', onPressed: count > 0 ? () => onChanged(count - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+              Text('$count', style: context.txCard),
+              IconButton(tooltip: 'إضافة عامل', onPressed: count < 4 ? () => onChanged(count + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+            ],
+          ),
+        ),
+      );
 }

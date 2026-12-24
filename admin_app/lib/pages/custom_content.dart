@@ -630,7 +630,7 @@ class _IconPicker extends StatelessWidget {
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final (id, icon, name) in [if (add) ('add', Icons.add_rounded, 'إضافة'), for (final e in categoryIconNames.entries) (e.key, e.value.$1, e.value.$2)])
+          for (final (id, icon, name) in [if (add) ...[('add', Icons.add_rounded, 'إضافة'), ('search', Icons.search_rounded, 'بحث')], for (final e in categoryIconNames.entries) (e.key, e.value.$1, e.value.$2)])
             Tooltip(
               message: name,
               child: InkWell(

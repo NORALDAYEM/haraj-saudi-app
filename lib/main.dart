@@ -1708,6 +1708,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
   String _mainId = '';
   String _subItem = '';
 
+  /// بحث زر الوسط عن سائق، ما دام نموذج الطلب ظاهراً في الرئيسية.
+  Future<void> Function()? rideSearch;
+
   /// الأقسام الرئيسية الظاهرة وفيها ما هو مشغّل فقط. فارغة إن أخفتها الإدارة أو بقي منها واحد: تعرض الرئيسية الأقسام الفرعية وحدها.
   List<MainSection> get mains {
     if (!control.visibleIds('home.sections').contains('mains')) return const [];
@@ -4476,7 +4479,13 @@ class _MainShellState extends State<MainShell> {
     // الزائر يرى نافذة الدخول بدل صفحة لا يستطيع إكمالها.
     final st = widget.st;
     final main = st.main;
-    if (id == 'add' && main?.kind == 'services') return openRideService(context, st, st.subItemOf(main!));
+    if (id == 'add' && main?.kind == 'services') {
+      // الخريطة والتفاصيل مفتوحة في الرئيسية: الزر يبحث عن سائق. ومن تبويب آخر يعود إليها.
+      final search = st.rideSearch;
+      if (tab == 'home' && search != null) return search();
+      if (mounted) setState(() => tab = 'home');
+      return;
+    }
     if (id == 'add' || id == 'publish') return openPublish(context, st, section: id == 'add' ? main : null, onListing: _write);
     if (st.isGuest && st.previewFocus == null && id == 'chats' && !await ensureSignedIn(context, st)) return;
     if (mounted) setState(() => tab = id);

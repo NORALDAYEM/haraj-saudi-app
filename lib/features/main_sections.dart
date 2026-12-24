@@ -10,12 +10,12 @@ import 'home_banners.dart';
 import 'home_layout.dart';
 import 'jobs_page.dart';
 import 'requests_pages.dart' show ShippingRequestsPage, ensureSignedIn;
-import 'rides/ride_request_page.dart';
-import 'shared/uia_widgets.dart';
+import 'rides/uber_ride_page.dart' show UberRidePage;
+import 'rides/parcel_widgets.dart' show serviceIcon, serviceLabel;
 import 'ui_kit.dart' show CoinsPill;
 
 /// رمز قسم رئيسي أو زره من معرّفه في الإدارة.
-IconData sectionIcon(String id) => id == 'add' ? Icons.add_rounded : HarajState.categoryIcons[id] ?? Icons.label_rounded;
+IconData sectionIcon(String id) => id == 'add' ? Icons.add_rounded : id == 'search' ? Icons.search_rounded : HarajState.categoryIcons[id] ?? Icons.label_rounded;
 
 /// صف الأقسام الرئيسية بعرض الشاشة تحت الشريط العلوي. ما لا يتسع يُمرَّر بالسحب.
 class MainTabs extends StatefulWidget {
@@ -180,47 +180,8 @@ class MainSectionBody extends StatelessWidget {
       Expanded(
         child: jobs
             ? JobsFeed(key: ValueKey(now), st: st, kind: now)
-            : ListView(
-                padding: EdgeInsets.fromLTRB(st.homeSideMargin, 12, st.homeSideMargin, 16 + bottom),
-                children: [_ServiceCard(service: now, onTap: () => openRideService(context, st, now))],
-              ),
+            : UberRidePage(st, service: now, embedded: true, bottom: bottom),
       ),
     ]);
-  }
-}
-
-/// الخدمة المختارة من الشريط. الضغط يفتح طلبها مثل زر الوسط.
-class _ServiceCard extends StatelessWidget {
-  final String service;
-  final VoidCallback onTap;
-  const _ServiceCard({required this.service, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette, tone = headTone(context);
-    return Material(
-      color: p.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: p.border)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 20),
-          child: Column(children: [
-            Container(
-              width: 84,
-              height: 84,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: p.gold.withValues(alpha: 0.12), border: Border.all(color: p.gold.withValues(alpha: 0.5))),
-              child: AppIcon(serviceIcon(service), size: 44, color: tone),
-            ),
-            const SizedBox(height: 14),
-            Text(serviceHint(service), textAlign: TextAlign.center, style: context.txCard),
-            const SizedBox(height: 6),
-            Text('السعر بالكيلو تلقائياً • يصل الطلب لأقرب سائق • الدفع كاش', textAlign: TextAlign.center, style: context.txSub),
-          ]),
-        ),
-      ),
-    );
   }
 }

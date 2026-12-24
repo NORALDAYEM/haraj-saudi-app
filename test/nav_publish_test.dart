@@ -8,6 +8,7 @@ import 'package:haraj_saudi_app/features/main_sections.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
 import 'package:haraj_saudi_app/features/publish_sheet.dart';
 import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
+import 'package:haraj_saudi_app/features/rides/uber_ride_page.dart';
 import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/main.dart';
 
@@ -164,7 +165,7 @@ void main() {
         'mainSections': [
           section('m1', 'حراج', 'market', ['furniture', 'cars', 'phones'], 'نشر إعلان', 'add'),
           section('m2', 'عقارات', 'market', ['rentals'], 'نشر عقار', 'add'),
-          section('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'طلب سيارة', 'car'),
+          section('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'بحث', 'search'),
           section('m4', 'وظائف', 'jobs', ['offer', 'seeker'], 'طلب وظيفة', 'jobs'),
           ...more,
         ],
@@ -218,7 +219,7 @@ void main() {
     await close(t);
   });
 
-  testWidgets('إيجار سيارة: خدماته شريط يُمرَّر، وزر الوسط يفتح المختارة', (t) async {
+  testWidgets('إيجار سيارة: خدماته شريط يُمرَّر، والخريطة والتفاصيل تحته', (t) async {
     await open(t, set: (st) => st.control = mains());
     await t.tap(find.text('إيجار سيارة'));
     await settle(t);
@@ -233,25 +234,26 @@ void main() {
     await settle(t);
     await t.tap(chip('إيجار سطحة'));
     await settle(t);
-    expect(find.text('نقل السيارات والمعدات'), findsOneWidget);
-    await t.tap(ball('طلب سيارة'));
+    expect(t.widget<UberRidePage>(find.byType(UberRidePage)).service, 'flatbed');
+    // بلا وجهة: زر البحث يطلب تحديدها على الخريطة أولاً.
+    await t.tap(ball('بحث'));
     await settle(t);
-    expect(t.widget<RideRequestPage>(find.byType(RideRequestPage)).initialVehicle, 'carCarrier');
+    expect(find.byType(MapPointPickerPage), findsOneWidget);
     await close(t);
   });
 
   testWidgets('أقسام رئيسية كثيرة: الصف يُمرَّر والمختار يظهر كاملاً', (t) async {
     final st = await open(t, set: (st) => st.control = mains([
           section('m5', 'أجهزة ومعدات', 'market', ['phones'], 'نشر جهاز', 'add'),
-          section('m6', 'الحيوانات والطيور', 'market', ['cars'], 'نشر حيوان', 'add'),
+          section('m6', 'قطع الغيار والإكسسوارات', 'market', ['cars'], 'نشر قطعة', 'add'),
         ]));
-    final last = find.text('الحيوانات والطيور');
+    final last = find.text('قطع الغيار والإكسسوارات');
     expect(t.getRect(last).left, lessThan(0));
     st.setMain('m6');
     await settle(t);
     await settle(t);
     expect(t.getRect(last).left, greaterThan(0));
-    expect(ball('نشر حيوان'), findsOneWidget);
+    expect(ball('نشر قطعة'), findsOneWidget);
     await close(t);
   });
 

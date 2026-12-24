@@ -96,6 +96,9 @@ void mockPlugins() {
     });
   }
   m.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
+  // الخريطة تحفظ بلاطاتها في مجلد مؤقت.
+  final cache = Directory.systemTemp.createTempSync('haraj_map');
+  m.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => cache.path);
 }
 
 Future<void> loadUiFonts() async {

@@ -14,6 +14,9 @@ import 'package:haraj_saudi_app/features/support_page.dart';
 import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
 import 'package:haraj_saudi_app/features/main_sections.dart';
+import 'package:haraj_saudi_app/features/home_layout.dart';
+import 'package:haraj_saudi_app/features/rides/uber_ride_page.dart';
+import 'package:haraj_saudi_app/features/track_page.dart';
 import 'package:haraj_saudi_app/main.dart';
 import 'package:haraj_saudi_app/theme/theme_settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,6 +84,12 @@ const perms = [
 ];
 
 Map<String, Object> routes() => {
+      '/api/rides/quotes': {
+        'quotes': [
+          for (final (v, label, price) in const [('sedan', 'سيدان', 28), ('pickup', 'ونيت', 85), ('carCarrier', 'سطحة', 240)])
+            {'vehicle': v, 'label': label, 'hint': 'سيارة حديثة ومكيفة', 'price': price, 'minPrice': price * 0.8, 'maxPrice': price * 1.2, 'distanceKm': 12.4, 'measured': true, 'breakdown': {'perKm': 2, 'helperFee': 100}}
+        ]
+      },
       '/api/support/ticket': {'ticket': ticket()},
       '/api/support': {'ticket': ticket()},
       '/api/support/guest/t1': {'ticket': ticket()},
@@ -246,7 +255,7 @@ void main() {
     main('m1', 'حراج', 'market', ['furniture', 'cars', 'phones'], 'نشر إعلان', 'gavel'),
     main('m2', 'عقارات', 'market', ['rentals'], 'نشر عقار', 'apartment'),
     {...main('m7', 'مطاعم', 'market', ['auctions'], 'نشر وجبة', 'food', 'food'), 'buttonColor': '#C2410C', 'publish': {'auction': false, 'condition': false}},
-    main('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'طلب سيارة', 'car', 'car'),
+    main('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'بحث', 'car', 'search'),
     main('m4', 'وظائف', 'jobs', ['offer', 'seeker'], 'طلب وظيفة', 'jobs', 'jobs'),
   ];
   Future<void> Function(WidgetTester) pickMain(String label) => (t) async {
@@ -258,7 +267,56 @@ void main() {
         await t.pump(const Duration(milliseconds: 600));
       };
   final mainsControl = RemoteControl.fromJson({'mainSections': four});
-  final manyMains = RemoteControl.fromJson({'mainSections': [...four, main('m5', 'أجهزة ومعدات', 'market', ['phones'], 'نشر جهاز', 'tools'), main('m6', 'الحيوانات والطيور', 'market', ['cars'], 'نشر حيوان', 'pets')]});
+  final manyMains = RemoteControl.fromJson({'mainSections': [...four, main('m5', 'أجهزة ومعدات', 'market', ['phones'], 'نشر جهاز', 'tools'), main('m6', 'قطع الغيار والإكسسوارات', 'market', ['cars'], 'نشر قطعة', 'tools')]});
+
+  final rideFrom = GeoPoint(latitude: 24.7136, longitude: 46.6753, city: 'الرياض', district: 'حي العليا');
+  final rideTo = GeoPoint(latitude: 24.7743, longitude: 46.7386, city: 'الرياض', district: 'حي الملك عبدالله');
+
+  testWidgets('زر البحث في الشريط السفلي يرسل طلب السطحة بتفاصيله ويفتح البحث عن سائق', (t) async {
+    await t.runAsync(() => saveRecentDestination(rideTo));
+    t.view.physicalSize = const Size(411, 890);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final st = state()
+      ..previewFocus = 'home'
+      ..userLocation = rideFrom
+      ..control = mainsControl;
+    await t.pumpWidget(MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: ListenableBuilder(listenable: st, builder: (_, __) => MainShell(st)))));
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    await settle();
+    expect(st.rideSearch, isNull);
+    await pickMain('إيجار سيارة')(t);
+    final page = find.byType(UberRidePage);
+    expect(page, findsOneWidget);
+    final chip = find.descendant(of: find.byType(CategoryStrip), matching: find.text('إيجار سطحة'));
+    await t.ensureVisible(chip);
+    await settle();
+    await t.tap(chip);
+    await settle();
+    // تفاصيل السطحة لا الطرد ولا العمال.
+    expect(find.text('حالة المركبة'), findsOneWidget);
+    expect(find.text('أضف تفاصيل الطرد (إجباري)'), findsNothing);
+    expect(find.text('عمال تحميل وتنزيل'), findsNothing);
+    await t.tap(find.text(rideTo.label));
+    await settle();
+    await t.enterText(find.widgetWithText(TextField, 'ما المركبة أو المعدة؟'), 'كامري 2020');
+    await t.tap(find.text('لا تتحرك'));
+    await settle();
+    await t.tap(find.byWidgetPredicate((w) => w is NavBall && w.item.label == 'بحث'));
+    await settle();
+    final r = st.shippingRequests.first;
+    expect([r.itemTitle, r.vehicle.name, r.note], ['كامري 2020', 'carCarrier', 'المركبة لا تتحرك']);
+    expect(FakeServer.calls, contains('POST /api/requests/shipping'));
+    expect(find.byType(TrackShipmentPage), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 20));
+    expect(st.rideSearch, isNull);
+  });
 
   final screens = <String, Screen>{
     'home': ((st) => MainShell(st), (t) async {
@@ -267,8 +325,22 @@ void main() {
       }, 1500),
     'home_mains': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), null, 900),
     'home_mains_services': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), pickMain('إيجار سيارة'), 900),
+    for (final (id, label) in const [('parcel', 'توصيل طرد'), ('transport', 'نقل عفش وبضائع'), ('flatbed', 'إيجار سطحة')])
+      'home_mains_services_$id': (
+        (st) => MainShell(st..previewFocus = 'home'..userLocation = rideFrom..control = mainsControl),
+        (t) async {
+          await pickMain('إيجار سيارة')(t);
+          final chip = find.descendant(of: find.byType(CategoryStrip), matching: find.text(label));
+          await t.ensureVisible(chip);
+          await t.pump(const Duration(milliseconds: 300));
+          await t.tap(chip);
+          await t.pump(const Duration(milliseconds: 600));
+          await t.pump(const Duration(milliseconds: 600));
+        },
+        900
+      ),
     'home_mains_jobs': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), pickMain('وظائف'), 900),
-    'home_mains_many': ((st) => MainShell(st..previewFocus = 'home'..control = manyMains), pickMain('الحيوانات والطيور'), 700),
+    'home_mains_many': ((st) => MainShell(st..previewFocus = 'home'..control = manyMains), pickMain('قطع الغيار والإكسسوارات'), 700),
     'home_banners': (
       (st) => Scaffold(body: HomePage(st
         ..homeBanners = [

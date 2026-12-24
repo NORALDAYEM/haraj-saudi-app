@@ -219,7 +219,7 @@ function checkSections(v, { current, categories, fail }) {
       imageUrl,
       items,
       button,
-      buttonIcon: x.buttonIcon === 'add' || ICONS.includes(x.buttonIcon) ? x.buttonIcon : 'add',
+      buttonIcon: ['add', 'search'].includes(x.buttonIcon) || ICONS.includes(x.buttonIcon) ? x.buttonIcon : 'add',
       ...buttonColors,
       buttonStyle,
       buttonSize,
@@ -253,7 +253,7 @@ function startSections(categories) {
     one(2, 'عقارات', 'market', 'apartment', homes, 'نشر عقار', 'add'),
     // الوجبة بلا مزاد ولا «جديد أو مستعمل»، وتكفيها صورة.
     { ...one(5, 'مطاعم', 'market', 'food', food, 'نشر وجبة', 'food'), publish: { ...checkPublish({}), auction: false, condition: false, minPhotos: 1, video: 'optional', formTitle: 'إضافة وجبة أو مطعم', nameLabel: 'اسم الوجبة أو المطعم' } },
-    one(3, 'إيجار سيارة', 'services', 'car', Object.keys(SECTION_SERVICES), 'طلب سيارة', 'car'),
+    one(3, 'إيجار سيارة', 'services', 'car', Object.keys(SECTION_SERVICES), 'بحث', 'search'),
     one(4, 'وظائف', 'jobs', 'jobs', Object.keys(SECTION_JOBS), 'طلب وظيفة', 'jobs'),
   ].filter((s) => s.items.length);
   return { categories: all, sections };
