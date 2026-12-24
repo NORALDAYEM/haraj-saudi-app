@@ -231,6 +231,13 @@
   "file": "lib/core/api_client.dart"
  },
  {
+  "id": "fc7485ff2da5",
+  "text": "شغّل الموقع المباشر أولاً. لا يمكن استلام الطلبات أو توصيلها بدونه.",
+  "kind": "error",
+  "group": "أخطاء الاتصال والتحقق",
+  "file": "lib/core/api_client.dart"
+ },
+ {
   "id": "13397a6a937b",
   "text": "صيغة الفيديو غير مدعومة. استخدم MP4.",
   "kind": "error",

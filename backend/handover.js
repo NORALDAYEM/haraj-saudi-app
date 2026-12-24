@@ -164,6 +164,7 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
         out.push({
           id: r.id,
           role,
+          trackable: control.get('rides.partiesTrack'),
           status: r.status,
           service: serviceOf(r),
           itemTitle: r.itemTitle || '',

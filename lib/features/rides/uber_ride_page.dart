@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -440,7 +441,7 @@ class _UberRidePageState extends State<UberRidePage> {
   Widget _stage(BuildContext context, double height) {
     _height = height;
     final low = widget.embedded ? ((widget.bottom + 56) / height).clamp(0.1, 0.4) : 0.14;
-    final open = widget.embedded ? ((widget.bottom + 250) / height).clamp(low, 0.6) : 0.34;
+    final open = widget.embedded ? ((widget.bottom + fine('ridePanel')) / height).clamp(low, 0.6) : 0.34;
     if (widget.embedded && !_sheet.isAttached) _sheetExtent.value = open;
     final p = context.palette;
     final a = _ll(_pickup);
@@ -568,9 +569,9 @@ class _UberRidePageState extends State<UberRidePage> {
 
     return Material(
       color: p.card,
-      elevation: 4,
-      shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(16),
+      elevation: 6,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 0, 4),
         child: Row(
@@ -654,6 +655,56 @@ class _UberRidePageState extends State<UberRidePage> {
         ],
       ];
 
+  /// خيار سريع: رمزه واسمه وقيمته الحالية.
+  Widget _quick(HarajPalette p, IconData icon, String title, String value, VoidCallback? onTap) => Expanded(
+        child: Material(
+          color: p.border.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(icon, size: 16, color: p.primary),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txTiny)),
+                ]),
+                const SizedBox(height: 2),
+                RawText(value, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: context.txStrong),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  /// ملخص السعر من الخادم للسيارة المختارة.
+  Widget _total(HarajPalette p, Map<String, dynamic> q) {
+    final measured = q['measured'] == true;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: p.primary.withValues(alpha: 0.07),
+        border: Border.all(color: p.primary.withValues(alpha: 0.25)),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(measured ? 'السعر التقديري' : 'السعر يبدأ من', style: context.txStrong),
+            Text(
+              measured ? 'قد يعدّله السائق بين ${sarText(q['minPrice'])} و${sarText(q['maxPrice'])} بموافقتك' : 'حدد الوجهة لحساب السعر الدقيق بالكيلو',
+              style: context.txSub,
+            ),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        Text(formatSar((q['price'] as num? ?? 0).toDouble()), style: context.txTitle.copyWith(color: p.primary)),
+      ]),
+    );
+  }
+
   List<Widget> _options(HarajPalette p) {
     final sel = _selected;
     final route = _route;
@@ -673,21 +724,27 @@ class _UberRidePageState extends State<UberRidePage> {
       ],
       Row(
         children: [
-          Expanded(child: Text(
-                switch (_service) {
-                  'parcel' => 'اختر سيارة التوصيل',
-                  'transport' => 'اختر سيارة النقل',
-                  'flatbed' => 'طلب سطحة',
-                  _ => 'اختر رحلتك',
-                },
-                style: context.txTitle)),
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), gradient: LinearGradient(colors: [p.primaryDark, p.primary])),
+            child: Icon(serviceIcon(_service), color: Colors.white, size: 24),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(serviceLabel(_service), style: context.txCard),
+              Text(serviceHint(_service), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txSub),
+            ]),
+          ),
           if (_routing || _quoting)
             const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
           else if (route != null)
             TagChip('${route.km.toStringAsFixed(1)} كم • ${route.minutes} د', icon: Icons.route_rounded),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 14),
       if (_isParcel)
         Card(
           child: ListTile(
@@ -737,21 +794,19 @@ class _UberRidePageState extends State<UberRidePage> {
             color: p.danger, trailing: TextButton(onPressed: _requote, child: const Text('إعادة المحاولة')))
       else if (_quotes.isEmpty && !_quoting)
         const InfoNote(Icons.no_crash_outlined, 'لا توجد سيارات متاحة لهذه الخدمة حالياً.'),
-      for (final q in _quotes)
-        VehicleOfferTile(quote: q, selected: q['vehicle'] == _vehicle, onTap: () => setState(() => _vehicle = '${q['vehicle']}')),
-      const SizedBox(height: 4),
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          ActionChip(avatar: const Icon(Icons.schedule_rounded, size: 16), label: Text(_schedule.label), onPressed: _pickSchedule),
-          ActionChip(
-            avatar: const Icon(Icons.sticky_note_2_outlined, size: 16),
-            label: RawText(_note.isEmpty ? uiText('ملاحظة للكابتن')! : _note, overflow: TextOverflow.ellipsis),
-            onPressed: _editNote,
-          ),
-        ],
+      if (_quotes.isNotEmpty)
+        VehicleStrip(quotes: _quotes, selected: _vehicle, onSelect: (v) => setState(() => _vehicle = v)),
+      const SizedBox(height: 10),
+      IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _quick(p, Icons.schedule_rounded, 'الموعد', _schedule.label, _pickSchedule),
+          const SizedBox(width: 8),
+          _quick(p, Icons.sticky_note_2_outlined, 'ملاحظة', _note.isEmpty ? uiText('إضافة')! : _note, _editNote),
+          const SizedBox(width: 8),
+          _quick(p, Icons.payments_rounded, 'الدفع', uiText('كاش')!, null),
+        ]),
       ),
+      if (sel != null) ...[const SizedBox(height: 10), _total(p, sel)],
       const SizedBox(height: 12),
       if (_busy && widget.embedded)
         const LinearProgressIndicator()
@@ -762,9 +817,6 @@ class _UberRidePageState extends State<UberRidePage> {
           busy: _busy,
           label: sel == null ? 'اختر سيارة' : 'اطلب ${sel['label']} • ${formatSar((sel['price'] as num? ?? 0).toDouble())}',
         ),
-      const SizedBox(height: 8),
-      Text('السعر تقديري بالكيلو ويُدفع كاش للكابتن • قد يعدّله الكابتن ضمن حد معقول بموافقتك',
-          textAlign: TextAlign.center, style: context.txSub),
     ];
   }
 }

@@ -484,7 +484,12 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
         bottom: 96,
         emptyIcon: Icons.local_shipping_outlined,
         emptyText: 'لا توجد طلبات بعد.\nاطلب مشواراً أو توصيل طرد أو سيارة لنقل مشترياتك.',
-        itemBuilder: (context, i) => i < incoming.length ? IncomingHandoverCard(incoming[i]) : _card(context, items[i - incoming.length]),
+        itemBuilder: (context, i) => i < incoming.length ? IncomingHandoverCard(
+                incoming[i],
+                onTrack: incoming[i]['trackable'] != true
+                    ? null
+                    : () => Navigator.push(context, stateRoute(st, () => TrackShipmentPage(st, requestId: '${incoming[i]['id']}', title: '${incoming[i]['itemTitle']}'))),
+              ) : _card(context, items[i - incoming.length]),
       ),
     );
   }

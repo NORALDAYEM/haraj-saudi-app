@@ -56,6 +56,7 @@ class RemoteControl {
     'client.chatPollSec': (3, 30),
     'client.chatListPollSec': (10, 120),
     'client.trackPollSec': (5, 60),
+    'client.driverSendSec': (5, 60),
     'client.auctionPollSec': (5, 60),
     'listings.titleMin': (1, 20),
     'listings.titleMax': (20, 100),

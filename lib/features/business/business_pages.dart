@@ -4,7 +4,7 @@ import '../../core/app_icons.dart';
 import '../../core/ui_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/live_tracker.dart';
+import '../../core/location_service.dart' show LocationFailure;
 import '../../core/local_notify.dart';
 import '../../core/push.dart';
 import '../../main.dart';
@@ -389,8 +389,6 @@ class DriverHome extends StatefulWidget {
 class _DriverHomeState extends State<DriverHome> {
   int _tab = 0;
   Timer? _poll;
-  final LiveTracker _tracker = LiveTracker();
-  DateTime _lastSent = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -398,14 +396,13 @@ class _DriverHomeState extends State<DriverHome> {
     _refresh();
     // تحديث سريع ليصل الطلب لأقرب سائق خلال ثوانٍ.
     _poll = Timer.periodic(const Duration(seconds: 8), (_) => _refresh());
-    if (widget.ps.online) _startTracking();
+    if (widget.ps.online) unawaited(widget.st.driver.resume());
   }
 
   @override
   void dispose() {
     _poll?.cancel();
-    _tracker.stop();
-    // الخروج من وضع الأعمال يوقف استقبال الطلبات حتى لا تُسند طلبات لسائق لا يراها.
+    // الخروج من وضع الأعمال يوقف استقبال الطلبات الجديدة حتى لا تُسند لسائق لا يراها، ويستمر موقعه إن كان لديه طلب جارٍ.
     if (widget.ps.online) unawaited(widget.ps.setOnline(false).catchError((_) {}));
     super.dispose();
   }
@@ -442,6 +439,7 @@ class _DriverHomeState extends State<DriverHome> {
   Future<void> _refresh() async {
     try {
       final fresh = await widget.ps.loadJobs();
+      if (mounted && widget.ps.needsLocation) unawaited(widget.st.driver.resume());
       if (widget.ps.offeredToMe != null) {
         unawaited(_promptIncoming());
       }
@@ -457,24 +455,17 @@ class _DriverHomeState extends State<DriverHome> {
     } catch (_) {}
   }
 
-  Future<void> _startTracking() async {
-    // موقع السيارة يُرسل باستمرار ليتابعه العميل مباشرة (يستمر بعد إغلاق التطبيق مع إشعار دائم).
-    await _tracker.start((pos) {
-      final now = DateTime.now();
-      if (now.difference(_lastSent).inSeconds < 8) return;
-      _lastSent = now;
-      widget.ps.sendLocation(pos.latitude, pos.longitude, speed: pos.speed, heading: pos.heading);
-    });
-  }
-
   Future<void> _toggleOnline(bool on) => _guarded(context, widget.ps, 'online', () async {
         await widget.ps.setOnline(on);
-        if (on) {
-          await _startTracking();
-        } else {
-          await _tracker.stop();
-        }
-        if (mounted) showAppSnack(context, on ? 'أنت متصل الآن وتصلك الطلبات القريبة' : 'أنت غير متصل');
+        if (!mounted) return;
+        showAppSnack(
+          context,
+          on
+              ? 'أنت متصل الآن وتصلك الطلبات القريبة'
+              : widget.ps.hasActiveTrip
+                  ? 'لن تصلك طلبات جديدة، ويستمر موقعك حتى تنهي الطلب الجاري'
+                  : 'أنت غير متصل',
+        );
       });
 
   @override
@@ -482,7 +473,7 @@ class _DriverHomeState extends State<DriverHome> {
     final st = widget.st;
     final ps = widget.ps;
     return AnimatedBuilder(
-      animation: Listenable.merge([st, ps]),
+      animation: Listenable.merge([st, ps, st.driver]),
       builder: (context, _) {
         final pages = [
           _JobsTab(st: st, ps: ps, onToggle: _toggleOnline),
@@ -495,7 +486,10 @@ class _DriverHomeState extends State<DriverHome> {
             title: RawText(ps.partner?['businessName']?.toString() ?? uiText('حساب الأعمال')!),
             actions: [NotificationBell(st)],
           ),
-          body: pages[_tab],
+          body: Column(children: [
+            if (_tab < 2 && ps.locationRequired && ps.needsLocation && !st.driver.live) _LocationStopped(st: st, ps: ps),
+            Expanded(child: pages[_tab]),
+          ]),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
@@ -511,6 +505,57 @@ class _DriverHomeState extends State<DriverHome> {
           ),
         );
       },
+    );
+  }
+}
+
+/// الموقع المباشر إجباري ومتوقف الآن: السبب وزر تشغيله.
+class _LocationStopped extends StatelessWidget {
+  final HarajState st;
+  final PartnerState ps;
+  const _LocationStopped({required this.st, required this.ps});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final problem = st.driver.problem;
+    final gps = problem?.failure == LocationFailure.serviceDisabled;
+    final app = problem?.failure == LocationFailure.deniedForever;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: p.danger.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: p.danger.withValues(alpha: 0.4)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.location_off_rounded, color: p.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('الموقع المباشر متوقف', style: context.txStrong),
+                Text(ps.hasActiveTrip ? 'العميل لا يرى موقعك الآن. شغّله لتكمل الطلب.' : 'الموقع إجباري لاستقبال الطلبات وتوصيلها.', style: context.txSub),
+                if (problem != null) Text(problem.message, style: context.txSub.copyWith(color: p.danger)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          BusyButton(
+            busy: ps.busy('location'),
+            icon: Icons.my_location_rounded,
+            label: 'تشغيل الموقع المباشر',
+            onPressed: () => _guarded(context, ps, 'location', st.driver.ensure),
+          ),
+          if (gps || app)
+            TextButton(
+              onPressed: () => gps ? st.locationService.openLocationSettings() : st.locationService.openAppSettings(),
+              child: Text(gps ? 'فتح إعدادات الموقع' : 'فتح إعدادات التطبيق'),
+            ),
+        ]),
+      ),
     );
   }
 }
@@ -563,6 +608,11 @@ class _JobsTab extends StatelessWidget {
               onChanged: ps.busy('online') ? null : onToggle,
             ),
           ),
+          if (st.driver.live)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: IconLine(Icons.my_location_rounded, 'موقعك المباشر يعمل • آخر إرسال ${TimeOfDay.fromDateTime(st.driver.lastSent!).format(context)}', color: p.success),
+            ),
           if (ps.dues > 0) _DuesCard(ps),
           if (ps.available.isEmpty) const StateView.empty(Icons.inbox_outlined, 'لا توجد طلبات قريبة الآن'),
           for (final j in ps.available) _JobCard(job: j, footer: _actions(context, j)),

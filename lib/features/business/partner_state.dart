@@ -109,28 +109,33 @@ class PartnerState extends ChangeNotifier {
   }
 
   // ── السائق ──
+  bool locationRequired = true;
+  bool get hasActiveTrip => mine.any((j) => j['status'] == 'assigned' || j['status'] == 'onTheWay');
+
+  /// يحتاج العميل أو الخادم موقعه الآن.
+  bool get needsLocation => online || hasActiveTrip;
+
   Future<void> setOnline(bool on) async {
     double? lat;
     double? lng;
     if (on) {
-      final loc = await st.captureLocation();
-      lat = loc.latitude;
-      lng = loc.longitude;
+      try {
+        final loc = await st.captureLocation();
+        lat = loc.latitude;
+        lng = loc.longitude;
+      } catch (_) {
+        if (locationRequired) rethrow;
+      }
     }
     await st.api.post('/api/partner/online', {'online': on, if (lat != null) 'lat': lat, if (lng != null) 'lng': lng});
     partner = {...?partner, 'online': on};
     notifyListeners();
-  }
-
-  Future<void> sendLocation(double lat, double lng, {double? speed, double? heading}) async {
-    try {
-      await st.api.post('/api/partner/online', {
-        'lat': lat,
-        'lng': lng,
-        if (speed != null) 'speed': speed,
-        if (heading != null) 'heading': heading,
-      });
-    } catch (_) {}
+    if (lat != null) {
+      st.driver.sentNow();
+      await st.driver.open();
+    } else if (!on && !hasActiveTrip) {
+      await st.driver.stop();
+    }
   }
 
   /// يعيد عدد الطلبات الجديدة منذ آخر تحديث.
@@ -144,6 +149,7 @@ class PartnerState extends ChangeNotifier {
     duesBlocked = d['duesBlocked'] == true;
     commissionPercent = (d['commissionPercent'] as num?)?.toDouble() ?? 0;
     counterLimitPercent = (d['counterLimitPercent'] as num?)?.toInt() ?? 20;
+    locationRequired = d['locationRequired'] != false;
     dispatchTimeoutSec = (d['dispatchTimeoutSec'] as num?)?.toInt() ?? 45;
     final b = (d['balance'] as num?)?.toInt();
     if (b != null) st.goldCoins = b;
@@ -156,6 +162,7 @@ class PartnerState extends ChangeNotifier {
   }
 
   Future<void> accept(String id) async {
+    if (locationRequired) await st.driver.ensure();
     final d = await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/accept', {});
     final b = (d['balance'] as num?)?.toInt();
     if (b != null) st.goldCoins = b;
@@ -163,6 +170,7 @@ class PartnerState extends ChangeNotifier {
   }
 
   Future<void> offer(String id, int price) async {
+    if (locationRequired) await st.driver.ensure();
     await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/offer', {'price': price});
     await loadJobs();
   }
@@ -184,6 +192,7 @@ class PartnerState extends ChangeNotifier {
   }
 
   Future<void> setJobStatus(String id, String status, {String? code, List<String> photos = const []}) async {
+    if (locationRequired && status == 'onTheWay') await st.driver.ensure();
     await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/status', {
       'status': status,
       if (code != null) 'code': code,

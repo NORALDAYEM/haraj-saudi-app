@@ -1790,7 +1790,7 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
     user: {
       ...publicUserRecord(user),
       mustChangePassword: adminApi.mustChangePassword(user),
-      partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '' } : null,
+      partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '', activeTrips: Object.values(store.shippingRequests || {}).filter((r) => r.driverId === user.userId && ['assigned', 'onTheWay'].includes(r.status)).length } : null,
       // صلاحيات الإشراف الفعلية: التطبيق يُظهر فقط الخيارات المسموح بها.
       permissions: adminApi.moderatorPermissions(user),
     },

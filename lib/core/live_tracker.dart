@@ -9,27 +9,33 @@ class LiveTracker {
   StreamSubscription<Position>? _sub;
   bool get running => _sub != null;
 
-  LocationSettings _settings() {
+  LocationSettings _settings(int everySec, int distance, String? title, String? text) {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return AndroidSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 30,
-        intervalDuration: const Duration(seconds: 30),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'مشاركة الموقع المباشر مفعّلة',
-          notificationText: 'حراج يشارك موقعك. أوقفها من الملف الشخصي متى شئت.',
+        distanceFilter: distance,
+        intervalDuration: Duration(seconds: everySec),
+        foregroundNotificationConfig: ForegroundNotificationConfig(
+          notificationTitle: title ?? 'مشاركة الموقع المباشر مفعّلة',
+          notificationText: text ?? 'حراج يشارك موقعك. أوقفها من الملف الشخصي متى شئت.',
           enableWakeLock: true,
           setOngoing: true,
         ),
       );
     }
-    return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 30);
+    return LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: distance);
   }
 
   /// يبدأ التتبع ويستدعي [onPosition] مع كل موقع جديد.
-  Future<void> start(void Function(Position) onPosition, {void Function(Object)? onError}) async {
+  Future<void> start(void Function(Position) onPosition, {
+    void Function(Object)? onError,
+    int everySec = 30,
+    int distance = 30,
+    String? title,
+    String? text,
+  }) async {
     await stop();
-    _sub = Geolocator.getPositionStream(locationSettings: _settings()).listen(
+    _sub = Geolocator.getPositionStream(locationSettings: _settings(everySec, distance, title, text)).listen(
       onPosition,
       onError: (Object e) => onError?.call(e),
       cancelOnError: false,

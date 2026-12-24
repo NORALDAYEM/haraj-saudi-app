@@ -1,3 +1,4 @@
+import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -533,7 +534,8 @@ class _RemindButtonState extends State<_RemindButton> {
 /// طلبيات أنا طرف فيها ولم أطلبها: بائع يسلّم للمندوب أو مستلم يستلم منه، مع رمزي فقط.
 class IncomingHandoverCard extends StatelessWidget {
   final Map<String, dynamic> data;
-  const IncomingHandoverCard(this.data, {super.key});
+  final VoidCallback? onTrack;
+  const IncomingHandoverCard(this.data, {super.key, this.onTrack});
 
   @override
   Widget build(BuildContext context) {
@@ -588,6 +590,10 @@ class IncomingHandoverCard extends StatelessWidget {
                 ),
               ]),
             ),
+            if (onTrack != null) ...[
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(onPressed: onTrack, icon: const Icon(Icons.near_me_rounded, size: 20), label: const Text('تتبع المندوب مباشرة')),
+            ],
           ],
         ),
       ),
@@ -765,6 +771,79 @@ class VehicleOfferTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// السيارات بطاقات أفقية يُمرَّر بينها، والمختارة ملونة. سيارة واحدة تأخذ العرض كله.
+class VehicleStrip extends StatelessWidget {
+  final List<Map<String, dynamic>> quotes;
+  final String? selected;
+  final ValueChanged<String> onSelect;
+  const VehicleStrip({super.key, required this.quotes, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    final pick = fineColor('rideCardPick');
+    final icon = fine('rideCardIcon');
+    Widget card(Map<String, dynamic> q, double width) {
+      final id = '${q['vehicle']}', on = id == selected;
+      final online = (q['driversOnline'] as num?)?.toInt() ?? 0;
+      final ink = on ? Colors.white : p.ink;
+      return SizedBox(
+        width: width,
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Ink(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: on ? LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: pick == null ? [p.primary, p.primaryDark] : [pick, pick]) : null,
+                color: on ? null : p.card,
+                border: Border.all(color: on ? Colors.transparent : p.border),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => onSelect(id),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(vehicleIcon(id), size: icon, color: on ? Colors.white : p.primary),
+                      const Spacer(),
+                      if (on) const Icon(Icons.check_circle_rounded, size: 20, color: Colors.white),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text('${q['label']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong.copyWith(color: ink)),
+                    Text(formatSar((q['price'] as num? ?? 0).toDouble()), maxLines: 1, style: context.txCard.copyWith(color: on ? Colors.white : p.primary)),
+                    Text(online > 0 ? 'متاح الآن: $online' : 'لأقرب سائق',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txTiny.copyWith(color: on ? Colors.white : online > 0 ? p.success : null)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (quotes.length == 1) {
+      final q = quotes.first;
+      return VehicleOfferTile(quote: q, selected: selected == '${q['vehicle']}', onTap: () => onSelect('${q['vehicle']}'));
+    }
+    return LayoutBuilder(builder: (context, box) {
+      const gap = 10.0;
+      final least = fine('rideCardW') * scale;
+      final even = (box.maxWidth - gap * (quotes.length - 1)) / quotes.length;
+      final width = even >= least ? even : least;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [for (final (i, q) in quotes.indexed) ...[if (i > 0) const SizedBox(width: gap), card(q, width)]]),
+      );
+    });
   }
 }
 

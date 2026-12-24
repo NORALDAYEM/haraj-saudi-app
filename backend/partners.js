@@ -83,9 +83,19 @@ function registerPartnerRoutes(app, deps) {
     const max = Number(pricingOf(store).maxDriverDuesSar) || 0;
     return max > 0 && duesOf(store, driverId) >= max;
   };
+  /** موقع السائق مباشر: وصل منه تحديث خلال المدة التي تحددها الإدارة. */
+  const isLiveAt = (p) => Boolean(p.lastLocation && Date.now() - Date.parse(p.lastLocation.at) <= control.get('rides.liveMaxAgeSec') * 1000);
+  const liveOk = (p) => !control.get('rides.liveRequired') || isLiveAt(p);
+  const activeTrips = (p) => Object.values(store.shippingRequests || {}).filter((r) => r.driverId === p.userId && ['assigned', 'onTheWay'].includes(r.status));
+  /** يرد بالرفض ويعيد true إن كان الموقع المباشر إجبارياً وغير واصل. */
+  const locationMissing = (p, res) => {
+    if (liveOk(p)) return false;
+    res.status(409).json({ error: 'شغّل الموقع المباشر أولاً. لا يمكن استلام الطلبات أو توصيلها بدونه.', code: 'DRIVER_LOCATION' });
+    return true;
+  };
   const eligible = (driverId, r) => {
     const p = partnerOf(driverId);
-    return isDriver(p) && p.online && p.userId !== r.userId && !duesBlocked(driverId);
+    return isDriver(p) && p.online && liveOk(p) && p.userId !== r.userId && !duesBlocked(driverId);
   };
   /** السائقون المتصلون القريبون مرتبون: نفس نوع السيارة أولاً ثم الأقرب. */
   function candidates(r) {
@@ -195,8 +205,24 @@ function registerPartnerRoutes(app, deps) {
   const tickAll = () => {
     let changed = false;
     for (const r of Object.values(store.shippingRequests || {})) if (tick(r)) changed = true;
+    if (checkLive()) changed = true;
     if (changed) saveStore(store);
   };
+
+  /** سائق لديه طلب جارٍ وانقطع موقعه: تنبيه واحد لكل انقطاع. */
+  function checkLive() {
+    if (!control.get('rides.liveRequired') || !control.get('rides.liveLostAlert')) return false;
+    let changed = false;
+    for (const p of Object.values(store.partners)) {
+      if (!isDriver(p) || p.liveLostAt || isLiveAt(p)) continue;
+      const r = activeTrips(p)[0];
+      if (!r) continue;
+      p.liveLostAt = iso();
+      changed = true;
+      notify({ title: 'موقعك المباشر متوقف 📍', body: `العميل لا يرى موقعك في طلب ${r.itemTitle || 'التوصيل'}. افتح التطبيق وشغّل الموقع.`, audience: p.userId, kind: 'job', ref: r.id });
+    }
+    return changed;
+  }
   setInterval(tickAll, 10000).unref();
 
   const publicPartner = (p, { full = false, admin = null } = {}) => {
@@ -375,10 +401,14 @@ function registerPartnerRoutes(app, deps) {
     const p = partnerOf(req.user.userId);
     if (!isDriver(p)) return res.status(403).json({ error: 'Approved drivers only.', code: 'NOT_APPROVED' });
     const b = req.body || {};
-    p.online = b.online === true;
-    const lat = Number(b.lat);
-    const lng = Number(b.lng);
-    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+    const lat = b.lat == null ? NaN : Number(b.lat);
+    const lng = b.lng == null ? NaN : Number(b.lng);
+    const located = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    if (b.online === true && !located && locationMissing(p, res)) return undefined;
+    // تحديث الموقع وحده لا يغيّر حالة الاتصال.
+    if (b.online !== undefined) p.online = b.online === true;
+    if (located) {
+      delete p.liveLostAt;
       const speed = Number(b.speed);
       const heading = Number(b.heading);
       p.lastLocation = {
@@ -389,14 +419,16 @@ function registerPartnerRoutes(app, deps) {
         at: new Date().toISOString(),
       };
       // مسار الرحلة الجارية لعرض حركة السيارة للعميل.
-      for (const r of Object.values(store.shippingRequests || {})) {
-        if (r.driverId === p.userId && ['assigned', 'onTheWay'].includes(r.status)) {
-          r.track = (Array.isArray(r.track) ? r.track : []).concat([{ lat: p.lastLocation.lat, lng: p.lastLocation.lng, at: p.lastLocation.at }]).slice(-300);
-        }
+      for (const r of activeTrips(p)) {
+        const track = Array.isArray(r.track) ? r.track : [];
+        const last = track[track.length - 1];
+        // السيارة الواقفة لا تملأ المسار بالنقطة نفسها.
+        if (last && distanceKm(last, p.lastLocation) < 0.01) continue;
+        r.track = track.concat([{ lat: p.lastLocation.lat, lng: p.lastLocation.lng, at: p.lastLocation.at }]).slice(-300);
       }
     }
     if (b.online !== undefined) saveStore(store);
-    res.json({ ok: true, online: p.online });
+    return res.json({ ok: true, online: p.online, activeTrips: activeTrips(p).length });
   });
 
   /** متوسط تقييم السائق وعدد التقييمات. */
@@ -422,6 +454,14 @@ function registerPartnerRoutes(app, deps) {
     };
   };
 
+  /** من يتتبع الطلب: صاحبه دائماً، ومستلمه، وبائعه حتى يستلم المندوب منه. */
+  const viewerOf = (r, uid) => {
+    if (r.userId === uid) return 'owner';
+    if (!control.get('rides.partiesTrack') || !(r.pickupCode && r.deliveryCode)) return '';
+    const h = adminApi.handover.holders(r);
+    if (h.delivery === uid && ['assigned', 'onTheWay', 'delivered'].includes(r.status)) return 'recipient';
+    return h.pickup === uid && ['assigned', 'onTheWay', 'delivered'].includes(r.status) ? 'seller' : '';
+  };
   const codeHolder = (r, side) => (adminApi.handover.holders(r)[side] === r.userId ? 'customer' : side === 'pickup' ? 'seller' : 'recipient');
   const jobView = (r, p) => {
     const listing = r.listingId ? (store.listings || {})[r.listingId] : null;
@@ -508,6 +548,8 @@ function registerPartnerRoutes(app, deps) {
       commissionPercent: P.commissionPercent,
       counterLimitPercent: P.counterLimitPercent,
       dispatchTimeoutSec: P.dispatchTimeoutSec,
+      locationRequired: control.get('rides.liveRequired'),
+      locationLive: isLiveAt(p),
     });
   });
 
@@ -549,6 +591,7 @@ function registerPartnerRoutes(app, deps) {
     const [p, r] = jobFor(req, res);
     if (!p) return;
     if (r.status !== 'pending') return res.status(409).json({ error: 'Already taken.', code: 'JOB_TAKEN' });
+    if (locationMissing(p, res)) return;
     tick(r);
     if (!isBroadcast(r) && currentDriver(r) !== p.userId) {
       return res.status(409).json({ error: 'This request is offered to another driver now.', code: 'NOT_OFFERED' });
@@ -571,6 +614,7 @@ function registerPartnerRoutes(app, deps) {
     const [p, r] = jobFor(req, res);
     if (!p) return;
     if (r.status !== 'pending') return res.status(409).json({ error: 'Already taken.', code: 'JOB_TAKEN' });
+    if (locationMissing(p, res)) return;
     const price = Math.round(Number(req.body && req.body.price));
     if (!Number.isFinite(price) || price < 1 || price > 1e6) return res.status(400).json({ error: 'Invalid price.', code: 'INVALID_INPUT' });
     tick(r);
@@ -618,6 +662,8 @@ function registerPartnerRoutes(app, deps) {
     const next = b.status;
     const allowed = { assigned: ['onTheWay'], onTheWay: ['delivered'] };
     if (!(allowed[r.status] || []).includes(next)) return res.status(400).json({ error: 'Invalid status change.', code: 'INVALID_INPUT' });
+    // البدء يشترط الموقع. الإنهاء يثبته رمز المستلم، فلا يعلق السائق عند ضعف الإشارة.
+    if (next === 'onTheWay' && locationMissing(p, res)) return;
     const photos = mediaList(b.photos, 6);
     const ride = serviceOf(r) === 'ride';
     if (r.pickupCode && r.deliveryCode) {
@@ -699,19 +745,54 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, job: jobView(r, p) });
   });
 
-  // العميل يتابع حركة السيارة مباشرة.
+  // العميل يتابع حركة السيارة مباشرة، ومعه المستلم، والبائع حتى يستلم المندوب منه.
   app.get('/api/requests/shipping/:id/track', requireAppKey, requireUser, (req, res) => {
     const r = own(store.shippingRequests, str(req.params.id, 64));
-    if (!r || r.userId !== req.user.userId) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
+    const viewer = r ? viewerOf(r, req.user.userId) : '';
+    if (!viewer) return res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     if (tick(r)) saveStore(store);
     const p = r.driverId ? partnerOf(r.driverId) : null;
-    const live = ['assigned', 'onTheWay'].includes(r.status) && p ? p.lastLocation || null : null;
+    const sees = viewer === 'seller' ? ['assigned'] : ['assigned', 'onTheWay'];
+    const live = sees.includes(r.status) && p ? p.lastLocation || null : null;
     const target = r.status === 'onTheWay' ? r.dropoff : r.pickup;
     const remainingKm = live ? distanceKm(live, target) : null;
     const speed = live && live.speedKmh && live.speedKmh > 5 ? live.speedKmh : 35;
     const du = r.driverId ? (store.users || {})[r.driverId] || {} : {};
-    res.json({
+    const owner = viewer === 'owner';
+    const freshness = {
+      stale: live ? !isLiveAt(p) : null,
+      locationAgeSec: live ? Math.max(0, Math.round((Date.now() - Date.parse(live.at)) / 1000)) : null,
+    };
+    if (!owner) {
+      // الطرف الآخر يرى المندوب ووجهته هو فقط، بلا عنوان الطرف الثاني ولا السعر.
+      return res.json({
+        ok: true,
+        viewer,
+        status: r.status,
+        service: serviceOf(r),
+        driverName: r.driverName || '',
+        driverPhone: live ? r.driverPhone || '' : '',
+        driverId: r.driverId || null,
+        driverAvatar: du.avatarUrl || '',
+        driverRating: p ? ratingOf(p) : null,
+        rated: true,
+        cancelable: false,
+        vehicleLabel: p && p.vehicle && P_VEHICLE_LABEL(p.vehicle.kind),
+        vehicle: p && p.vehicle ? p.vehicle : null,
+        pickup: viewer === 'seller' ? r.pickup : null,
+        dropoff: viewer === 'recipient' ? r.dropoff : null,
+        driver: live,
+        ...freshness,
+        remainingKm: viewer === 'recipient' && r.status === 'assigned' ? null : remainingKm,
+        etaMinutes: remainingKm === null || (viewer === 'recipient' && r.status === 'assigned') ? null : Math.max(1, Math.round((remainingKm / speed) * 60)),
+        track: [],
+        offers: [],
+        ...adminApi.handover.codesFor(r, req.user.userId),
+      });
+    }
+    return res.json({
       ok: true,
+      viewer,
       status: r.status,
       driverName: r.driverName || '',
       driverPhone: ['assigned', 'onTheWay'].includes(r.status) ? r.driverPhone || '' : '',
@@ -727,7 +808,7 @@ function registerPartnerRoutes(app, deps) {
       pickup: r.pickup,
       dropoff: r.dropoff,
       driver: live,
-      stale: live ? Date.now() - Date.parse(live.at) > 2 * 60000 : null,
+      ...freshness,
       remainingKm,
       etaMinutes: remainingKm === null ? null : Math.max(1, Math.round((remainingKm / speed) * 60)),
       track: (r.track || []).slice(-150),
@@ -987,6 +1068,7 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, partner: { ...publicPartner(p, { full: true, admin: req.admin }), ...(hasPerm(req.admin, 'partners.documents') ? {} : { docs: {} }) } });
   });
 
+  adminApi.checkDriversLive = checkLive;
   return { partnerOf, publicPartner, PARTNER_TYPES };
 }
 

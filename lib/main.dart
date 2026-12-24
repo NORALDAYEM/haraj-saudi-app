@@ -18,6 +18,8 @@ import 'core/countries.dart';
 import 'core/custom_content.dart';
 import 'core/device_info.dart';
 import 'core/live_tracker.dart';
+import 'features/business/driver_tracking.dart';
+import 'package:geolocator/geolocator.dart' show Position;
 import 'core/local_notify.dart';
 import 'core/startup_permissions.dart';
 import 'features/experience/experience.dart';
@@ -729,9 +731,11 @@ class HarajState extends ChangeNotifier with ListingFinder {
     // يطلب الإذن ويتأكد من تشغيل GPS قبل البدء (يرمي LocationException برسالة واضحة).
     final first = await captureLocation();
     await _sendLive(first.latitude, first.longitude, first.accuracyMeters, null, force: true);
-    await _tracker.start(
-      (pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed),
-    );
+    if (!driver.running) {
+      await _tracker.start(
+        (pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed),
+      );
+    }
     liveTracking = true;
     notifyListeners();
   }
@@ -766,10 +770,17 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   /// يستأنف التتبع عند فتح التطبيق إذا كان المستخدم فعّله سابقاً.
   Future<void> resumeLiveTrackingIfEnabled() async {
-    if (!liveTracking || _tracker.running || !canSyncWithServer || !enableLiveTracking) return;
+    if (!liveTracking || _tracker.running || driver.running || !canSyncWithServer || !enableLiveTracking) return;
     try {
       await _tracker.start((pos) => _sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed));
     } catch (_) {}
+  }
+
+  /// موقع السائق والمندوب المباشر.
+  late final DriverTracking driver = DriverTracking(this);
+  Future<void> pauseOwnTracker() => _tracker.stop();
+  void feedOwnTracker(Position pos) {
+    if (liveTracking) unawaited(_sendLive(pos.latitude, pos.longitude, pos.accuracy, pos.speed));
   }
 
   // ─────────────── البلاغات ───────────────
@@ -1363,6 +1374,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
         if (moderator != null && modPermissions.isEmpty) moderator = null;
         final pt = u['partner'];
         partnerInfo = pt is Map ? Map<String, dynamic>.from(pt) : null;
+        // طلب جارٍ منذ آخر فتح: يعود الموقع المباشر دون فتح صفحة الأعمال.
+        if ((partnerInfo?['activeTrips'] as num? ?? 0) > 0) unawaited(driver.resume());
         notifyListeners();
       }
     } catch (_) {
@@ -3893,6 +3906,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     resetFinder();
     outbox.clear();
     if (canSyncWithServer) unawaited(PushService.instance.detach(api));
+    unawaited(driver.stop());
     moderator = null;
     modPermissions = const {};
     partnerInfo = null;

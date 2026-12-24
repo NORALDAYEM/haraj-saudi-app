@@ -86,7 +86,7 @@ const perms = [
 Map<String, Object> routes() => {
       '/api/rides/quotes': {
         'quotes': [
-          for (final (v, label, price) in const [('sedan', 'سيدان', 28), ('pickup', 'ونيت', 85), ('carCarrier', 'سطحة', 240)])
+          for (final (v, label, price) in const [('sedan', 'سيدان', 28), ('comfort', 'مريح', 39), ('family', 'عائلي', 52), ('pickup', 'ونيت', 85), ('carCarrier', 'سطحة', 240)])
             {'vehicle': v, 'label': label, 'hint': 'سيارة حديثة ومكيفة', 'price': price, 'minPrice': price * 0.8, 'maxPrice': price * 1.2, 'distanceKm': 12.4, 'measured': true, 'breakdown': {'perKm': 2, 'helperFee': 100}}
         ]
       },

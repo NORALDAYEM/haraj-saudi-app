@@ -232,7 +232,7 @@ Map<String, Object> routes() => {
       '/api/requests/incoming': {
         'requests': [
           for (final r in const [('pickup', 'assigned', '4821'), ('delivery', 'onTheWay', '9037')])
-            {'id': 'i${r.$1}', 'role': r.$1, 'status': r.$2, 'code': r.$3, 'service': 'transport', 'itemTitle': longTitle, 'senderName': longName, 'driverName': longName, 'driverPhone': '+966500000000', 'plate': 'أ ب ج 1234'}
+            {'id': 'i${r.$1}', 'trackable': true, 'role': r.$1, 'status': r.$2, 'code': r.$3, 'service': 'transport', 'itemTitle': longTitle, 'senderName': longName, 'driverName': longName, 'driverPhone': '+966500000000', 'plate': 'أ ب ج 1234'}
         ]
       },
       '/api/requests/shipping/d/track': track('delivered'),
