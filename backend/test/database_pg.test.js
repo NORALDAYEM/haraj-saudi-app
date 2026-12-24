@@ -100,6 +100,21 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
     await assert.rejects(q("UPDATE haraj.users SET country = 'ZZ' WHERE id = 'u-1'"), /foreign key/);
   });
 
+  await t.test('استرداد نسخة في قاعدة جديدة يعيد ربط صور السحابة، ووثائق الهوية تبقى خاصة', async () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(80, 1)]);
+    const files = new Set(['a'.repeat(32), 'b'.repeat(32)]);
+    storage.setObjectStore(() => ({ name: 'e2:t', get: async (k) => (files.has(k.slice(6)) ? { body: png } : null) }));
+    const u = (c) => `https://x.example/api/media/${c.repeat(32)}`;
+    const old = { users: { 'u-1': {} }, listings: { L: { images: [u('a'), u('d')] } }, kyc: { 'u-1': { documentUrl: u('b') } } };
+    assert.deepEqual(await storage.relinkMedia(old), { linked: 2, missing: 1 });
+    assert.equal(await storage.mediaOwner('b'.repeat(32)), 'kyc:u-1');
+    assert.equal((await storage.getImage('a'.repeat(32))).mime, 'image/png');
+    assert.deepEqual(await storage.relinkMedia({ ...old, _media: [{ id: 'c'.repeat(32), owner: 'cv:u-1', mime: 'application/pdf' }] }), { linked: 1, missing: 0 });
+    assert.equal(await storage.mediaOwner('c'.repeat(32)), 'cv:u-1');
+    storage.setObjectStore(null);
+    await q("DELETE FROM app_images WHERE remote = 'e2:t'");
+  });
+
   await t.test('جدول خاص وخانة تضاف إليه بعد إنشائه', async () => {
     store.database.tables.x_a = { id: 'x_a', label: 'عقود', columns: [{ id: 'c1', label: 'المورد', type: 'link', link: 'users' }] };
     store.database.rows.x_a = { r1: { c1: 'u-1' } };

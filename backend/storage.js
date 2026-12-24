@@ -433,15 +433,20 @@ async function migrateToCloud(onProgress = () => {}) {
 const zlib = require('zlib');
 const BACKUP_PREFIX = 'backups/';
 
-/** يرفع نسخة مضغوطة من كل بيانات التطبيق إلى السحابة (مع الاحتفاظ بآخر نسخة باسم ثابت). */
+const hasUsers = (data) => Object.keys((data && data.users) || {}).length > 0;
+
+/**
+ * يرفع نسخة مضغوطة من كل بيانات التطبيق إلى السحابة (مع الاحتفاظ بآخر نسخة باسم ثابت).
+ * نسخة بلا مستخدمين لا تحل محل «آخر نسخة»: قد يكون الخادم بدأ بقاعدة فارغة بالخطأ.
+ */
 async function backupToCloud(data) {
   const os = objectStore();
   if (!os) throw new Error('Cloud storage is not configured');
-  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(data)), { level: 9 });
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ ...data, [MEDIA_INDEX]: await mediaIndex() })), { level: 9 });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const key = `${BACKUP_PREFIX}store-${stamp}.json.gz`;
   await os.put(key, gz, 'application/gzip');
-  await os.put(`${BACKUP_PREFIX}latest.json.gz`, gz, 'application/gzip');
+  if (hasUsers(data)) await os.put(`${BACKUP_PREFIX}latest.json.gz`, gz, 'application/gzip');
   return { key, size: gz.length, at: new Date().toISOString() };
 }
 
@@ -449,6 +454,7 @@ async function backupToCloud(data) {
 async function syncLatest(data) {
   const os = objectStore();
   if (!os) throw new Error('Cloud storage is not configured');
+  if (!hasUsers(data)) return null;
   const gz = zlib.gzipSync(Buffer.from(JSON.stringify(data)), { level: 6 });
   await os.put(`${BACKUP_PREFIX}latest.json.gz`, gz, 'application/gzip');
   return { size: gz.length, at: new Date().toISOString() };
@@ -461,13 +467,67 @@ async function listBackups(max = 30) {
   return list.sort((a, b) => String(b.key).localeCompare(String(a.key))).slice(0, max);
 }
 
-/** آخر نسخة احتياطية (لاستعادة البيانات تلقائياً إذا بدأ السيرفر بقاعدة فارغة). */
-async function readLatestBackup() {
+async function readBackup(key) {
   const os = objectStore();
   if (!os || typeof os.getBuffer !== 'function') return null;
-  const buf = await os.getBuffer(`${BACKUP_PREFIX}latest.json.gz`);
+  const buf = await os.getBuffer(key);
   if (!buf) return null;
   return JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
+}
+/** آخر نسخة احتياطية (لاستعادة البيانات تلقائياً إذا بدأ السيرفر بقاعدة فارغة). */
+const readLatestBackup = () => readBackup(`${BACKUP_PREFIX}latest.json.gz`);
+const isBackupKey = (key) => /^backups\/store-[0-9TZ-]{10,40}\.json\.gz$/.test(String(key));
+
+// فهرس الملفات (المالك والنوع) محفوظ خارج بيانات التطبيق، فيُضاف إلى النسخة ليعود ربط الصور معها.
+const MEDIA_INDEX = '_media';
+async function mediaIndex() {
+  if (!pool) return [];
+  return (await pool.query('SELECT id, owner, mime FROM app_images WHERE remote IS NOT NULL')).rows;
+}
+
+const PRIVATE_MEDIA = { kyc: 'kyc:', partners: 'kyc:', cvs: 'cv:', jobApplications: 'cv:' };
+/** الملفات المذكورة في بيانات نسخة قديمة بلا فهرس. ما ورد في التوثيق أو السير يبقى خاصاً بصاحبه. */
+function mediaIn(data) {
+  const out = new Map();
+  const walk = (v, owner, secret) => {
+    if (typeof v === 'string') {
+      const m = /\/api\/media\/([A-Za-z0-9]{8,64})(?:[?#]|$)/.exec(v);
+      if (m && (secret || !out.has(m[1]))) out.set(m[1], owner);
+    } else if (v && typeof v === 'object') for (const x of Object.values(v)) walk(x, owner, secret);
+  };
+  for (const [section, box] of Object.entries(data)) {
+    const tag = PRIVATE_MEDIA[section];
+    if (!tag) walk(box, section === 'mediaLibrary' ? 'lib:restored' : 'restored', false);
+    else for (const [id, v] of Object.entries(box || {})) walk(v, `${tag}${(v && v.userId) || id}`, true);
+  }
+  return [...out].map(([id, owner]) => ({ id, owner }));
+}
+
+/** يعيد ربط الملفات الموجودة في السحابة بعد استرداد البيانات في قاعدة جديدة. */
+async function relinkMedia(data) {
+  const os = objectStore();
+  const out = { linked: 0, missing: 0 };
+  if (!os || !pool) return out;
+  const index = Array.isArray(data[MEDIA_INDEX]) && data[MEDIA_INDEX].length ? data[MEDIA_INDEX] : mediaIn(data);
+  const known = new Set((await pool.query('SELECT id FROM app_images')).rows.map((r) => r.id));
+  for (const m of index) {
+    if (!m || known.has(m.id) || !/^[A-Za-z0-9]{8,64}$/.test(String(m.id))) continue;
+    let mime = m.mime;
+    if (!mime) {
+      const head = await os.get(mediaKey(m.id), 'bytes=0-63').catch(() => null);
+      const chunks = [];
+      if (head) for await (const c of Buffer.isBuffer(head.body) ? [head.body] : head.body) chunks.push(Buffer.from(c));
+      const b = Buffer.concat(chunks);
+      mime = !b.length ? '' : b.subarray(0, 4).toString('latin1') === '%PDF' ? 'application/pdf' : detectImageMime(b) || detectVideoMime(b) || '';
+    }
+    if (!mime) {
+      out.missing += 1;
+      continue;
+    }
+    await pool.query('INSERT INTO app_images (id, owner, mime, data, remote) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING', [m.id, String(m.owner || 'restored'), mime, Buffer.alloc(0), os.name]);
+    out.linked += 1;
+  }
+  return out;
 }
 
 module.exports = {
@@ -487,6 +547,12 @@ module.exports = {
   syncLatest,
   listBackups,
   readLatestBackup,
+  readBackup,
+  isBackupKey,
+  hasUsers,
+  mediaIn,
+  relinkMedia,
+  MEDIA_INDEX,
   init,
   usingDatabase,
   scheduleSave,

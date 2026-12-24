@@ -299,6 +299,34 @@ void main() {
     expect(find.text('نسخة احتياطية الآن'), findsOneWidget);
   });
 
+  testWidgets('restoring a backup shows what it holds and asks before replacing', (t) async {
+    _server(reads: {
+      '/api/admin/storage': {
+        'ok': true, 'configured': true, 'bucket': 'b', 'counts': {'local': 0, 'cloud': 5, 'localBytes': 0}, 'migration': {}, //
+        'backups': [{'key': 'backups/store-2026-12-24T09-39-00-000Z.json.gz', 'size': 52000, 'at': '2026-12-24T09:39:00.000Z'}],
+      },
+      '/api/admin/storage/backup-info': {
+        'ok': true,
+        'info': {'users': 37, 'listings': 12, 'chats': 4, 'coins': 90, 'keys': 8, 'readableKeys': 0, 'current': {'users': 0, 'listings': 0}},
+      },
+    });
+    await _pump(t, CloudStoragePage(session: _session(['storage.view', 'storage.backup'])));
+    expect(find.text('استرداد نسخة'), findsNothing);
+    await _pump(t, const SizedBox());
+    await _pump(t, CloudStoragePage(session: _session()));
+    await t.tap(find.text('استرداد نسخة'));
+    await t.pumpAndSettle();
+    await t.tap(find.byIcon(Icons.history_rounded));
+    await t.pumpAndSettle();
+    expect(find.textContaining('37 مستخدم'), findsOneWidget);
+    expect(find.textContaining('8 من مفاتيح الربط'), findsOneWidget);
+    expect(calls, isEmpty);
+    await t.tap(find.text('استرداد'));
+    await t.pumpAndSettle();
+    expect(calls.single.path, '/api/admin/storage/restore');
+    expect(calls.single.body, {'key': 'backups/store-2026-12-24T09-39-00-000Z.json.gz'});
+  });
+
   testWidgets('studio default goes to the draft and keeps other edits', (t) async {
     _server(reads: {
       '/api/admin/appearance/schema': {

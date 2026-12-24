@@ -144,7 +144,7 @@ function createKeyStore(store, secret) {
     }));
   }
 
-  return { get, set, view, source };
+  return { get, set, view, source, readable: (blob) => Boolean(blob && decrypt(blob)) };
 }
 
 module.exports = { createKeyStore, KEY_DEFS, KEY_GROUPS };

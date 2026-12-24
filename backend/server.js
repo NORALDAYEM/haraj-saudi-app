@@ -404,7 +404,7 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
   res.json({ ok: true, phone: e164, country });
 });
 registerAccountRoutes(app, { store, saveStore, adminApi, control, hashPassword, normalizePhone, userIdForPhone, validNewPassword });
-const cloudOps = createCloudOps({ store, storage });
+const cloudOps = createCloudOps({ store, storage, applyLoadedStore: (d) => applyLoadedStore(d), saveStore: (s) => saveStore(s), keys: () => keys() });
 monitor.register(app, {
   adminApi,
   requireAppKey,
@@ -2074,7 +2074,10 @@ async function restoreFromCloud() {
   try {
     const backup = await storage.readLatestBackup();
     if (!backup || !backup.users || Object.keys(backup.users).length === 0) return false;
+    const media = { ...backup };
+    delete backup[storage.MEDIA_INDEX];
     applyLoadedStore(backup);
+    storage.relinkMedia(media).catch((e) => console.warn('media links not restored:', e && e.message));
     if (storage.usingDatabase()) storage.scheduleSave(store);
     else saveStore(store);
     console.log(`cloud: restored ${Object.keys(store.users).length} users from the latest cloud backup`);

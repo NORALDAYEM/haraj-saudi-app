@@ -185,6 +185,77 @@ test('cloud storage: old local media move to the cloud, links keep working; back
   storage.setObjectStore(null);
 });
 
+test('restore: preview first, owner with password only, current state saved, empty copies never replace the last good one', async () => {
+  const { store } = require('../server');
+  const { createKeyStore } = require('../keys');
+  const login = (await call('POST', '/api/admin/login', { username: 'boss', password: 'S3cure!pass' })).data;
+  const owner = login.token;
+  const fake = fakeBucket();
+  storage.setObjectStore(fake.provider);
+  const zlib = require('zlib');
+  const read = (k) => JSON.parse(zlib.gunzipSync(fake.bucket.get(k)).toString());
+  store.users['u-keep'] = { userId: 'u-keep', name: 'محفوظ', createdAt: new Date().toISOString() };
+  const ks = createKeyStore(store, 'cloud-test-secret');
+  ks.set('textbee.apiKey', 'fake-key-0000000000');
+  store.integrations.keys['github.token'] = 'v1:AAAA:BBBB:CCCC';
+  const key = (await call('POST', '/api/admin/storage/backup', {}, owner)).data.backup.key;
+  // الخادم بدأ فارغاً: نسخته لا تحل محل آخر نسخة سليمة.
+  const users = { ...store.users };
+  for (const k of Object.keys(store.users)) delete store.users[k];
+  delete store.integrations.keys['textbee.apiKey'];
+  await new Promise((r) => setTimeout(r, 5));
+  const empty = (await call('POST', '/api/admin/storage/backup', {}, owner)).data.backup.key;
+  assert.ok(read('backups/latest.json.gz').users['u-keep']);
+
+  const info = (await call('GET', `/api/admin/storage/backup-info?key=${encodeURIComponent(key)}`, undefined, owner)).data.info;
+  assert.equal(info.users, Object.keys(users).length);
+  assert.equal(info.current.users, 0);
+  assert.equal(info.keys - info.readableKeys, 1);
+  assert.ok(!JSON.stringify(info).includes('fake-key'));
+  assert.equal((await call('GET', '/api/admin/storage/backup-info?key=media/x', undefined, owner)).status, 400);
+  assert.equal((await call('POST', '/api/admin/storage/restore', { key })).status, 401);
+  // دخول أقدم من 5 دقائق يحتاج تأكيد كلمة المرور.
+  const real = Date.now;
+  Date.now = () => real() + 6 * 60 * 1000;
+  try {
+    assert.equal((await call('POST', '/api/admin/storage/restore', { key }, owner)).status, 428);
+  } finally {
+    Date.now = real;
+  }
+  const re = (await call('POST', '/api/admin/reauth', { password: 'S3cure!pass' }, owner)).data;
+  const restore = async (body, token = owner, reauth = re.reauthToken) => {
+    const r = await fetch(`${base}/api/admin/storage/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'x-admin-reauth': reauth || '' }, body: JSON.stringify(body) });
+    return { status: r.status, data: await r.json() };
+  };
+  assert.equal((await restore({ key: empty })).data.code, 'EMPTY_BACKUP');
+  // مشرف يملك صلاحية النسخ وليس مالكاً.
+  const made = await fetch(`${base}/api/admin/admins`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${owner}`, 'x-admin-reauth': re.reauthToken }, body: JSON.stringify({ username: 'copier', password: 'C0pier!pass9', role: 'custom', permissions: ['storage.view', 'storage.backup'] }) });
+  assert.equal(made.status, 200, await made.text());
+  const copier = (await call('POST', '/api/admin/login', { username: 'copier', password: 'C0pier!pass9' })).data.token;
+  assert.equal((await restore({ key }, copier, '')).status, 403);
+  assert.equal((await call('GET', `/api/admin/storage/backup-info?key=${encodeURIComponent(key)}`, undefined, copier)).status, 403);
+
+  const done = await restore({ key });
+  assert.equal(done.status, 200, JSON.stringify(done.data));
+  assert.ok(store.users['u-keep']);
+  assert.ok(fake.bucket.has(done.data.result.safety), 'the replaced state is kept');
+  assert.deepEqual(done.data.result.lostKeys, ['github.token']);
+  assert.equal(createKeyStore(store, 'cloud-test-secret').get('textbee.apiKey'), 'fake-key-0000000000');
+  assert.ok(!('_media' in store));
+  assert.equal((await call('GET', '/api/admin/storage', undefined, owner)).status, 200, 'the owner stays signed in');
+  assert.ok(store.auditLog.some((a) => a.action === 'storage.restore'));
+  storage.setObjectStore(null);
+});
+
+test('restore: identity papers and CVs stay private when links are rebuilt from an old copy', () => {
+  const u = (c) => `https://x.example/api/media/${c.repeat(32)}`;
+  const m = new Map(storage.mediaIn({
+    listings: { L: { images: [u('a'), u('b')] } }, kyc: { 'u-1': { documentUrl: u('b') } }, partners: { 'u-2': { docs: { id_photo: u('c') } } },
+    cvs: { 'u-3': [{ fileUrl: u('d') }] }, jobApplications: { A1: { userId: 'u-3', cvUrl: u('d') } }, chats: { t: { messages: [{ attachment: { url: u('b') } }] } },
+  }).map((x) => [x.id[0], x.owner]));
+  assert.deepEqual(Object.fromEntries(m), { a: 'restored', b: 'kyc:u-1', c: 'kyc:u-2', d: 'cv:u-3' });
+});
+
 test('cloud config: bucket is optional and the region comes from the endpoint', () => {
   const { cloudConfig } = require('../cloud');
   const keys = (m) => ({ get: (k) => m[k] || '' });
