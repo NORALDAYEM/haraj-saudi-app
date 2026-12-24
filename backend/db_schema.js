@@ -317,7 +317,7 @@ table('releases', 'content', 'إصدارات التطبيق', 'stats.view', 'syn
 
 // ───── الإعدادات ─────
 // أعمدة `value`: كل قيمة لا تُعرض إلا لمن يملك صلاحية إعدادها (secretOf، ويطبقها clean في database.js).
-const SETTING_DOCS = { appearance: 'التصميم', branding: 'هوية التطبيق', ambience: 'الأجواء', appPermissions: 'أذونات الجهاز', messageControl: 'رسائل التطبيق', appConfig: 'التشغيل', pricingRules: 'الأسعار', content: 'المحتوى', ridePricing: 'أسعار المشاوير' };
+const SETTING_DOCS = { appearance: 'التصميم', branding: 'هوية التطبيق', ambience: 'الأجواء', appPermissions: 'أذونات الجهاز', messageControl: 'رسائل التطبيق', appConfig: 'التشغيل', pricingRules: 'الأسعار', content: 'المحتوى', ridePricing: 'أسعار المشاوير', backupPlan: 'النسخ الاحتياطي' };
 const TABLED = new Set(['content.categories', 'content.banners', 'ridePricing.vehicles']);
 table('settings', 'settings', 'الإعدادات', 'control.export', 'sync', [['label', 'text', 'الإعداد'], ['section', 'text', 'القسم'], ['value', 'json', 'القيمة', { secretOf: 'id' }]], (s, x) => {
   const out = new Map();
@@ -360,6 +360,7 @@ const NOT_TABLED = {
   integrations: 'مفاتيح الربط السرية',
   phoneIndex: 'فهرس داخلي مكرر من أرقام المستخدمين',
   supportSeq: 'عدّاد أرقام التذاكر',
+  backupState: 'وقت آخر نسخة احتياطية ونتيجتها',
   database: 'تعريف الجداول والروابط الخاصة نفسها',
 };
 

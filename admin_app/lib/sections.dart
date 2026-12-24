@@ -11,6 +11,7 @@ import 'pages/country_rules.dart';
 import 'pages/commerce.dart';
 import 'control_kit.dart' show kControlPermissions;
 import 'pages/control.dart';
+import 'pages/backups.dart';
 import 'pages/control_backup.dart';
 import 'pages/control_center.dart';
 import 'pages/control_content.dart';
@@ -143,6 +144,7 @@ final List<AdminNode> adminTree = [
     AdminNode('library', 'مكتبة التطبيق', Icons.photo_library_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.delete'], page: _library),
     AdminNode('files', 'كل الملفات المرفوعة', Icons.folder_copy_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.delete'], page: _files),
     AdminNode('cloud', 'التخزين السحابي', Icons.cloud_rounded, anyOf: ['storage.view', 'storage.manage', 'storage.backup'], page: _cloud),
+    AdminNode('backups', 'النسخ الاحتياطي', Icons.backup_rounded, hint: 'نسخة دائمة دورية استرداد استعادة جدولة', permission: 'storage.backup', page: _backups),
   ]),
   const AdminNode('database', 'قاعدة البيانات', Icons.dataset_rounded, color: Color(0xFF6366F1), hint: 'جداول ربط سجلات Postgres', children: [
     AdminNode('dbTables', 'الجداول والعلاقات', Icons.table_chart_rounded, hint: 'تصفح السجلات خانات', anyOf: kDatabaseViewPermissions, page: _dbTables),
@@ -247,6 +249,7 @@ Widget _geo(AdminSession s) => CountriesPage(session: s);
 Widget _sounds(AdminSession s) => SoundsPage(session: s);
 Widget _library(AdminSession s) => StorageLibraryPage(session: s);
 Widget _files(AdminSession s) => StorageFilesPage(session: s);
+Widget _backups(AdminSession s) => BackupsPage(session: s);
 Widget _cloud(AdminSession s) => CloudStoragePage(session: s);
 Widget _admins(AdminSession s) => AdminsPage(session: s);
 Widget _keys(AdminSession s) => KeysPage(session: s);

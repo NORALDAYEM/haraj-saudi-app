@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_admin/api.dart';
 import 'package:haraj_admin/nav.dart';
+import 'package:haraj_admin/pages/backups.dart';
 import 'package:haraj_admin/pages/badges.dart';
 import 'package:haraj_admin/pages/dashboard.dart';
 import 'package:haraj_admin/pages/ids.dart';
@@ -293,10 +294,86 @@ void main() {
   testWidgets('cloud actions need storage.backup', (t) async {
     _server();
     await _pump(t, CloudStoragePage(session: _session(['storage.view'])));
-    expect(find.text('نسخة احتياطية الآن'), findsNothing);
+    expect(find.text('نقل الملفات القديمة'), findsNothing);
     await _pump(t, const SizedBox());
     await _pump(t, CloudStoragePage(session: _session(['storage.view', 'storage.backup'])));
-    expect(find.text('نسخة احتياطية الآن'), findsOneWidget);
+    expect(find.text('نقل الملفات القديمة'), findsOneWidget);
+  });
+
+  group('backups', () {
+    const groups = [
+      {'id': 'accounts', 'label': 'المستخدمون والمحافظ', 'hint': 'الحسابات'},
+      {'id': 'market', 'label': 'الإعلانات والطلبات', 'hint': 'المزادات'},
+    ];
+    const keep = 'backups/keep-2026-12-24T09-39-00-000Z_eA.json.gz';
+    const reads = <String, Object>{
+      '/api/admin/backups': {
+        'ok': true, 'configured': true, 'groups': groups, 'nextAt': '2026-12-25T00:00:00.000Z', 'safety': [], //
+        'plan': {'enabled': true, 'mode': 'hours', 'hours': 6, 'time': '03:00', 'days': [0, 1, 2, 3, 4, 5, 6], 'groups': ['accounts', 'market'], 'keep': 30},
+        'last': {'at': '2026-12-24T09:39:00.000Z', 'same': false, 'changed': ['listings'], 'bytes': 900},
+        'permanent': [{'key': keep, 'name': 'قبل العيد', 'size': 52000, 'at': '2026-12-24T09:39:00.000Z'}],
+        'points': [{'key': 'backups/auto-2026-12-24T09-39-00-000Z.json.gz', 'size': 300, 'at': '2026-12-24T09:39:00.000Z'}],
+      },
+      '/api/admin/storage/backup-info': {
+        'ok': true,
+        'info': {'groups': ['accounts', 'market'], 'users': 37, 'listings': 12, 'chats': 4, 'coins': 90, 'keys': 0, 'readableKeys': 0, 'current': {'users': 0, 'listings': 0}},
+      },
+    };
+
+    testWidgets('restore shows what the copy holds and sends the chosen sections only', (t) async {
+      _server(reads: reads);
+      await _pump(t, BackupsPage(session: _session(['storage.backup'])));
+      expect(find.byTooltip('استرداد'), findsNothing);
+      await _pump(t, const SizedBox());
+      await _pump(t, BackupsPage(session: _session()), scale: 1.4);
+      await t.tap(find.byTooltip('استرداد').last);
+      await _settle(t);
+      expect(find.textContaining('37 مستخدم'), findsOneWidget);
+      expect(calls, isEmpty);
+      await _tap(t, 'المستخدمون والمحافظ');
+      await _tap(t, 'استرداد');
+      expect(calls.single.path, '/api/admin/storage/restore');
+      expect(calls.single.body, {'key': keep, 'groups': ['market']});
+    });
+
+    testWidgets('small phone with large text: nothing overflows', (t) async {
+      _server(reads: reads);
+      await _pump(t, BackupsPage(session: _session()), size: const Size(360, 740), scale: 1.4);
+      await t.ensureVisible(find.byTooltip('استرداد').first);
+      await _settle(t);
+      await t.tap(find.byTooltip('استرداد').first);
+      await _settle(t);
+      expect(t.takeException(), isNull);
+      await _tap(t, 'إلغاء');
+      await t.drag(find.byType(ListView).first, const Offset(0, 900));
+      await _settle(t);
+      await _tap(t, 'ضبط الجدول والأقسام');
+      await _tap(t, 'وقت محدد');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a permanent copy needs a name, and the plan saves the chosen time, days and sections', (t) async {
+      _server(reads: reads);
+      await _pump(t, BackupsPage(session: _session()));
+      await _tap(t, 'حفظ نسخة دائمة');
+      await _tap(t, 'حفظ النسخة');
+      expect(calls, isEmpty);
+      await t.enterText(_field('اسم النسخة'), 'رمضان');
+      await _settle(t);
+      await _tap(t, 'حفظ النسخة');
+      expect(calls.single.body, {'name': 'رمضان', 'groups': ['accounts', 'market']});
+      calls.clear();
+      await t.pump(const Duration(seconds: 6));
+      await _settle(t);
+      await _tap(t, 'ضبط الجدول والأقسام');
+      await _tap(t, 'وقت محدد');
+      await _tap(t, 'الجمعة');
+      await _tap(t, 'الإعلانات والطلبات');
+      await t.enterText(_field('كم نسخة دورية تبقى'), '١٠');
+      await _tap(t, 'حفظ الجدول');
+      expect(calls.single.path, '/api/admin/backups/plan');
+      expect(calls.single.body, {'enabled': true, 'mode': 'time', 'hours': 6, 'time': '03:00', 'days': [0, 1, 2, 3, 4, 6], 'groups': ['accounts'], 'keep': 10});
+    });
   });
 
   testWidgets('studio default goes to the draft and keeps other edits', (t) async {

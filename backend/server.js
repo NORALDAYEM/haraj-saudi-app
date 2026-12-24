@@ -404,7 +404,7 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
   res.json({ ok: true, phone: e164, country });
 });
 registerAccountRoutes(app, { store, saveStore, adminApi, control, hashPassword, normalizePhone, userIdForPhone, validNewPassword });
-const cloudOps = createCloudOps({ store, storage });
+const cloudOps = createCloudOps({ store, storage, applyLoadedStore: (d) => applyLoadedStore(d), saveStore: (s) => saveStore(s), keys: () => keys() });
 monitor.register(app, {
   adminApi,
   requireAppKey,
@@ -416,12 +416,13 @@ monitor.register(app, {
     { id: 'adminWeb', label: 'صفحة الإدارة في المتصفح', state: adminWeb.state, refresh: adminWeb.refresh },
   ],
   services: () => {
-    const b = cloudOps.state;
+    const b = cloudOps.backups.last();
+    const plan = cloudOps.backups.plan();
     const cloud = Boolean(storage.objectStore());
     return [
       { id: 'db', label: 'قاعدة البيانات', ok: storage.usingDatabase(), note: storage.usingDatabase() ? '' : 'البيانات في ملف مؤقت يضيع مع إعادة التشغيل' },
       { id: 'files', label: 'تخزين الملفات السحابي', ok: cloud, note: cloud ? '' : 'مفاتيحه غير مضبوطة' },
-      { id: 'backup', label: 'النسخ الاحتياطي', ok: cloud && !b.lastBackupError, at: b.lastBackup ? b.lastBackup.at : null, note: !cloud ? 'يحتاج التخزين السحابي' : b.lastBackupError ? 'فشلت آخر نسخة' : b.lastBackup ? '' : 'لم تُؤخذ نسخة منذ التشغيل' },
+      { id: 'backup', label: 'النسخ الاحتياطي', ok: cloud && !b.error && plan.enabled, at: b.at || null, note: !cloud ? 'يحتاج التخزين السحابي' : !plan.enabled ? 'النسخ الدوري متوقف' : b.error ? 'فشلت آخر نسخة' : b.at ? '' : 'لم تُؤخذ نسخة بعد' },
       { id: 'sms', label: 'رسائل رمز التحقق', ok: !['none', 'dev'].includes(smsProvider()), note: smsProvider() === 'dev' ? 'وضع تجريبي' : '' },
       { id: 'paypal', label: 'الدفع عبر PayPal', ok: isConfigured(), note: isConfigured() && paypalModeNow() !== 'live' ? 'وضع تجريبي' : '' },
       { id: 'push', label: 'إشعارات الجوال', ok: adminApi.push.publicConfig().active, note: '' },
@@ -430,7 +431,7 @@ monitor.register(app, {
 });
 const database = createDatabase({ store, saveStore, storage, control, wallet: adminApi.wallet, access: adminAccess, keys: { get: (id) => keys().get(id) }, events });
 registerDatabaseRoutes(app, { store, saveStore, storage, adminApi, database, keys: { get: (id) => keys().get(id) }, maskPhone: adminAccess.maskPhone });
-registerCloudRoutes(app, { storage, adminApi, ops: cloudOps });
+registerCloudRoutes(app, { store, saveStore: (d) => saveStore(d), storage, adminApi, ops: cloudOps });
 // بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.
 events.on('storage.ready', () => cloudOps.startMigration());
 registerSocialRoutes(app, {
@@ -2074,7 +2075,10 @@ async function restoreFromCloud() {
   try {
     const backup = await storage.readLatestBackup();
     if (!backup || !backup.users || Object.keys(backup.users).length === 0) return false;
+    const media = { ...backup };
+    delete backup[storage.MEDIA_INDEX];
     applyLoadedStore(backup);
+    storage.relinkMedia(media).catch((e) => console.warn('media links not restored:', e && e.message));
     if (storage.usingDatabase()) storage.scheduleSave(store);
     else saveStore(store);
     console.log(`cloud: restored ${Object.keys(store.users).length} users from the latest cloud backup`);

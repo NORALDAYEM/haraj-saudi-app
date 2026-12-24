@@ -961,7 +961,6 @@ class CloudPanelState extends State<CloudPanel> {
     final configured = d['configured'] == true;
     final c = asMap(d['counts']);
     final m = asMap(d['migration']);
-    final backups = asMapList(d['backups']);
     final migrating = m['migrating'] == true;
     final total = (m['total'] as num?)?.toInt() ?? 0;
     final moved = (m['moved'] as num?)?.toInt() ?? 0;
@@ -1023,20 +1022,8 @@ class CloudPanelState extends State<CloudPanel> {
               icon: const Icon(Icons.drive_folder_upload_rounded),
               label: const Text('نقل الملفات القديمة'),
             ),
-            OutlinedButton.icon(
-              onPressed: !configured || _busy ? null : () => _act('/api/admin/storage/backup', 'تم رفع نسخة احتياطية من كل البيانات'),
-              icon: const Icon(Icons.backup_rounded),
-              label: const Text('نسخة احتياطية الآن'),
-            ),
           ]),
           const SizedBox(height: 8),
-          Text(
-            backups.isEmpty
-                ? 'النسخ الاحتياطي اليومي يبدأ تلقائياً بعد تفعيل التخزين (يُحتفظ بآخر 30 نسخة).'
-                : 'آخر نسخة احتياطية: ${fmtDate(backups.first['at'])} • ${fmtBytes(backups.first['size'])} • عدد النسخ ${backups.length}',
-            style: const TextStyle(color: AdminColors.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
           const Text(
             'إذا انتهت قاعدة البيانات المجانية وبدأ السيرفر بقاعدة فارغة، تُستعاد آخر نسخة تلقائياً بشرط ضبط مفاتيح التخزين في متغيرات Render (E2_ENDPOINT و E2_ACCESS_KEY_ID و E2_SECRET_ACCESS_KEY).',
             style: TextStyle(color: AdminColors.muted, fontSize: 12),
