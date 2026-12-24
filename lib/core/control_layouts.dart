@@ -25,10 +25,10 @@ class ControlSlot {
 }
 
 const List<ControlItem> controlItems = [
-  ControlItem('home.sections', 'search', 'اسم التطبيق والبحث والتصفية', locked: false),
+  ControlItem('home.sections', 'categories', 'الأقسام', locked: false),
+  ControlItem('home.sections', 'search', 'البحث والخريطة والتصفية', locked: false),
   ControlItem('home.sections', 'announcement', 'شريط إعلان الإدارة', locked: false),
   ControlItem('home.sections', 'banner', 'البنر الرئيسي', locked: false),
-  ControlItem('home.sections', 'categories', 'الأقسام', locked: false),
   ControlItem('home.sections', 'tiles', 'مربعاتك المضافة', locked: false),
   ControlItem('home.sections', 'partners', 'بطاقة «انضم كشريك»', locked: false, visible: false),
   ControlItem('nav.tabs', 'home', 'الرئيسية', locked: true),

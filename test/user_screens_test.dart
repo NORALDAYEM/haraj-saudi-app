@@ -154,7 +154,7 @@ HarajState state({bool guest = false}) {
   RemoteControl.current = RemoteControl.fromJson({
     'layouts': {
       'home.sections': [
-        for (final id in ['search', 'announcement', 'banner', 'categories', 'partners']) {'id': id, 'visible': true}
+        for (final id in ['categories', 'search', 'announcement', 'banner', 'partners']) {'id': id, 'visible': true}
       ]
     }
   });
