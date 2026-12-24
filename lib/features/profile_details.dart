@@ -134,9 +134,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
     try {
       await st.updateMyProfile(
         name: nameChanged ? name : null,
-        bio: _bio.text,
+        bio: st.may('editBio') ? _bio.text : null,
         gender: _gender != st.myGender ? _gender : null,
-        details: details,
+        details: st.may('editBio') ? details : null,
       );
       if (!mounted) return;
       showAppSnack(context, nameChanged && st.liveMode ? 'حُفظ ملفك، وأُرسل طلب تغيير الاسم للإدارة' : 'تم حفظ ملفك الشخصي ✅');
@@ -210,12 +210,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
           section('البيانات الأساسية', Icons.person_rounded),
           TextField(
             controller: _name,
+            enabled: st.may('changeName') || st.userName.trim().isEmpty,
             maxLength: 40,
             decoration: InputDecoration(
               labelText: 'الاسم',
               helperMaxLines: 3,
               helperText: !st.liveMode
                   ? null
+                  : !st.may('changeName')
+                  ? 'تغيير الاسم متوقف حالياً'
                   : 'تغيير الاسم لا يُعتمد إلا بعد موافقة الإدارة'
                       '${st.nameChangeCostCoins > 0 ? '، وتكلفته ${st.nameChangeCostCoins} عملة' : ''}',
             ),

@@ -647,7 +647,7 @@ function registerJobRoutes(app, deps) {
 
   // ── الإدارة ──
   // ── السير الذاتية في الإدارة: عرض العامة منها وإخفاء المخالفة عن أصحاب العمل ──
-  app.get('/api/admin/cvs', requirePerm('cvs.view'), (req, res) => {
+  app.get('/api/admin/cvs', requirePerm('cvs.view', 'cvs.manage'), (req, res) => {
     const q = str(req.query.q, 60).toLowerCase();
     let list = [];
     let total = 0;

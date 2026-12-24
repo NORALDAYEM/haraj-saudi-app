@@ -155,18 +155,23 @@ const PERMISSIONS = {
   'countries.sections': 'الدول: إيقاف أقسام لدولة محددة',
   'countries.messages': 'الدول: إعلان ورسالة ترحيب لكل دولة',
   'countries.design': 'الدول: ثيم وتصميم ونغمة لكل دولة',
+  'actions.listings': 'إجراءات الإعلانات: من ينشر ويعدّل ويحذف ويرفع ويميّز ويشتري',
+  'actions.social': 'إجراءات التواصل: من يتابع ويرسل الوسائط ويعدّل تعليقه ويحذفه',
+  'actions.account': 'إجراءات الحساب: من يغيّر اسمه وصورته ورقمه ونبذته',
+  'actions.jobs': 'إجراءات الوظائف: من ينشر ويتقدم ويضيف سيرته ويدعو المرشحين',
+  'users.restrict': 'تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه',
 };
 
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
 const PERMISSION_GROUPS = {
   'نظرة عامة': ['dashboard.view', 'stats.view'],
-  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
+  'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والمراقبة': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
+  'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
@@ -371,6 +376,8 @@ const appearanceSchema = require('./appearance_schema');
 const { STUDIO_PERMS } = appearanceSchema;
 const scope = require('./admin_scope');
 const { createCountryRules, sectionOf } = require('./country_rules');
+const userActions = require('./user_actions');
+const { routePath } = userActions;
 const { createPush } = require('./push');
 const { createSounds } = require('./sounds');
 const { readExtras, EFFECT_LABELS } = require('./notice_extras');
@@ -832,12 +839,17 @@ function registerAdminAndRequestRoutes(app, deps) {
   const countries = createCountryRules({ store, events });
   const push = createPush({ store, saveStore, keys, events, sounds, accountOf: accounts.of, toneFor: (cc) => countries.tone(cc) });
 
-  // قسم موقوف لدولة المستخدم يرفضه الخادم، لا الواجهة فقط.
+  // قسم موقوف لدولة المستخدم، أو إجراء أوقفته الإدارة عنه، يرفضه الخادم لا الواجهة فقط.
   app.use((req, res, next) => {
-    const section = sectionOf(req.method, req.path, req.body);
-    if (!section) return next();
+    if (!req.path.toLowerCase().startsWith('/api/') || /^\/api\/admin\//i.test(req.path)) return next();
+    const section = sectionOf(req.method, routePath(req.path), req.body);
+    if (!section && req.method === 'GET') return next();
     const user = optionalUser(req);
-    if (user && !moderatorOf(user) && countries.off(user.country || 'SA', section)) {
+    if (!user) return next();
+    const denied = req.method === 'GET' ? null : userActions.check({ store, control, user, method: req.method, path: req.path, body: req.body });
+    if (denied) return res.status(403).json(denied);
+    if (!section) return next();
+    if (!moderatorOf(user) && countries.off(user.country || 'SA', section)) {
       return res.status(403).json({ error: 'هذا القسم غير متاح في دولتك.', code: 'FEATURE_DISABLED' });
     }
     return next();
@@ -1931,6 +1943,10 @@ function registerAdminAndRequestRoutes(app, deps) {
   const digitsOf = (q) => String(q).replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
 
   // اختيار مستخدم في الصفحات التي تحتاجه (منح، إشعار، شارة...) دون منح قائمة المستخدمين كاملة.
+  const USER_LIST_PERMS = [ // تطابقها kUserPagePermissions في تطبيق الإدارة
+    'users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password',
+    'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.dossier', 'moderators.manage',
+  ];
   const LOOKUP_PERMS = ['users.view', 'notifications.send', 'coins.grant', 'coins.deduct', 'ids.grant', 'badges.grant', 'popups.manage', 'requests.manage', 'push.test'];
   app.get('/api/admin/users/lookup', requirePerm(...LOOKUP_PERMS), (req, res) => {
     const q = str(req.query.q, 64).toLowerCase();
@@ -1950,7 +1966,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, users });
   });
 
-  app.get('/api/admin/users', requirePerm('users.view'), (req, res) => {
+  // من يملك عملية على المستخدمين يحتاج أن يجدهم، فتفتح له القائمة. الرقم يبقى مخفياً بلا users.phone.
+  app.get('/api/admin/users', requirePerm(...USER_LIST_PERMS), (req, res) => {
     const q = str(req.query.q, 64).toLowerCase();
     const limit = num(req.query.limit, 1, 200) || 50;
     const offset = num(req.query.offset, 0, 1e9) || 0;
@@ -1993,7 +2010,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         shippingRequests: Object.values(store.shippingRequests).filter((r) => r.userId === u.userId).length,
       };
     });
-    res.json({ ok: true, total: list.length, users: page, counts: scopeOf(req.admin) ? { all: list.length } : accounts.counts(), countries: audienceCountries().filter((c) => !scopeOf(req.admin) || scopeOf(req.admin).has(c.id)) });
+    res.json({ ok: true, total: list.length, users: page, limits: userActions.LIMIT_LABELS, counts: scopeOf(req.admin) ? { all: list.length } : accounts.counts(), countries: audienceCountries().filter((c) => !scopeOf(req.admin) || scopeOf(req.admin).has(c.id)) });
   });
 
   app.post('/api/admin/users/:userId/ban', requirePerm('users.ban', 'users.unban'), (req, res) => {
@@ -2002,6 +2019,28 @@ function registerAdminAndRequestRoutes(app, deps) {
     const banned = req.body && req.body.banned === true;
     const deny = setBanned(req, user, banned, req.body && req.body.reason);
     if (deny) return forbidden(res, deny);
+    saveStore(store);
+    res.json({ ok: true, user: adminUserRecord(req.admin, user) });
+  });
+
+  /** منع مستخدم من إجراءات محددة لمدة. قائمة فارغة ترفع القيد. */
+  app.post('/api/admin/users/:userId/restrict', requirePerm('users.restrict'), (req, res) => {
+    const user = own(store.users, str(req.params.userId, 64));
+    if (!user) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (req.admin.staffUser && (user.userId === req.admin.userId || moderatorOf(user))) return forbidden(res, 'المشرف لا يقيّد نفسه ولا مشرفاً آخر.');
+    const deny = canManage(req.admin, user);
+    if (deny) return forbidden(res, deny);
+    const { value, error } = userActions.readRestriction(req.body);
+    if (error) return res.status(400).json({ error, code: 'INVALID_INPUT' });
+    const had = Boolean(userActions.restrictionOf(user));
+    if (value) user.restriction = { ...value, by: req.admin.username };
+    else delete user.restriction;
+    audit(req, value ? 'user.restrict' : 'user.unrestrict', { userId: user.userId, ids: value ? value.ids : [], until: value ? value.until : null, reason: value ? value.reason : '' });
+    if (value) {
+      const names = value.ids.map((id) => userActions.LIMIT_LABELS[id]).join('، ');
+      const day = value.until ? value.until.slice(0, 10) : '';
+      notify({ title: 'قيود على حسابك', body: day ? `أوقفت الإدارة حتى ${day}: ${names}` : `أوقفت الإدارة: ${names}`, audience: user.userId, kind: 'profile', by: req.admin.username });
+    } else if (had) notify({ title: 'رُفعت القيود عن حسابك', body: 'يمكنك استخدام كل مزايا التطبيق من جديد.', audience: user.userId, kind: 'profile', by: req.admin.username });
     saveStore(store);
     res.json({ ok: true, user: adminUserRecord(req.admin, user) });
   });
@@ -2667,7 +2706,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return out;
   }
 
-  app.get('/api/admin/requests', requirePerm('requests.view'), (req, res) => {
+  app.get('/api/admin/requests', requirePerm('requests.view', 'requests.manage', 'requests.price', 'requests.assign'), (req, res) => {
     const kind = str(req.query.kind, 16) || 'shipping';
     const coll = collection(kind);
     if (!coll) return res.status(400).json({ error: 'kind must be purchase or shipping.', code: 'INVALID_INPUT' });

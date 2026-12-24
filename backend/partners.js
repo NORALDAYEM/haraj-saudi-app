@@ -932,7 +932,7 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true, due: d.due });
   });
 
-  app.get('/api/admin/partners', requirePerm('partners.manage', 'partners.view', 'partners.suspend', 'partners.documents'), (req, res) => {
+  app.get('/api/admin/partners', requirePerm('partners.manage', 'partners.view', 'partners.suspend', 'partners.documents', 'partners.create'), (req, res) => {
     // المستندات (الهوية والرخص) لمن يراجعها فقط.
     const docs = hasPerm(req.admin, 'partners.documents');
     const status = str(req.query.status, 16) || 'pending';

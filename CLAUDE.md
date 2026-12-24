@@ -32,6 +32,7 @@
 - `core/push.dart`: تسجيل الجوال وقنوات الصوت (قناة لكل نوع). ضغط الإشعار يمر بـ`notificationTarget` في `features/notifications_page.dart`، فأضف وجهة أي `kind` جديد هناك. إذن الإشعارات في `core/notify_access.dart`: من لم يسمح يظهر له تنبيه في الجرس وتذكير دوري، ويعرف الخادم ذلك عبر `allowed`.
 - `core/app_sounds.dart`: أصوات الأحداث داخل التطبيق (`AppSounds.play('chatIn')`)، وحدث جديد يُضاف إلى `EVENTS` في `backend/sounds.js`. النغمات المرفوعة تُدمج وقت البناء عبر `.github/scripts/push_tones.py` و`PUSH_TONES`.
 - `core/fine_look.dart`: القياسات والألوان الدقيقة لكل شاشة (`fine('key')`). خانة جديدة = `FineItem` في سطر واحد ثم تشغيل المولّد، فتظهر في الاستوديو تلقائيًا. بروز الأزرار في `core/button_fx.dart`، ونافذة الجرس في `features/notice_panel.dart`، والوجوه في `features/emoji_panel.dart`. إدارة الإعلان في `features/listing_actions.dart` (النقاط الثلاث) فقط.
+- الزائر: `ensureSignedIn(context, st)` تعرض نافذة «تسجيل الدخول» و«إنشاء حساب جديد»؛ استدعها قبل أي إجراء يحتاج حسابًا.
 - الأقسام الموقوفة تُخفى بـ`screenOn` و`linkOn` و`categoryOn` في `HarajState`، فاستخدمها لكل مدخل جديد. الدول من `core/market_countries.dart` لا من `Countries` مباشرة.
 - الأذونات: `PermissionsFlow` في `features/experience/experience.dart`؛ الإجباري المرفوض يعرض `PermissionBlockPage`، ولا تضف رسالة قبل إذن دون فحص وضع `system`.
 - `core/`: عميل الخادم `api_client.dart` (يحوّل أكواد الخطأ إلى رسائل عربية)، والنماذج والموقع والحفظ المحلي.
@@ -63,6 +64,7 @@
 - `country_rules.js`: قواعد كل دولة (`store.countryRules`، و`'*'` أساس الجميع): رؤية الإعلانات والحظر والأقسام والرسائل والثيم والنغمة والتصميم. قوائم المحتوى تستخدم `countries.visible()`، ومسار قسم جديد يُضاف إلى `sectionOf`.
 - `chat_threads.js`: محادثة واحدة لكل شخصين، والإعلان موضوع يتغير داخلها (`setTopic`) وتحمله الرسالة. افتح المحادثة بـ`open(a, b)` ولا تنشئ معرّفاً آخر، واقرأ رسائل الطرف بـ`visible(t, uid)` لا `t.messages`. فيه حذف المحادثة والرسالة والحذف التلقائي.
 - `handover.js`: رموز الاستلام والتسليم (والركوب والوصول). كل رمز لصاحبه عبر `codesFor`/`ownerView`، فلا ترسل طلب نقل خامًا لأحد. ومعه كشف تأخر المندوب وتنبيه المشرفين (`checkLate`).
+- `user_actions.js`: «من يستطيع ماذا» (`act.*`: الجميع أو الموثقون أو متوقف) وتقييد مستخدم محدد عن إجراءات لمدة، يفرضهما وسيط واحد في `admin.js`. إجراء مستخدم جديد يُضاف إلى `ACTIONS` ويُخفى زره بـ`st.may('id')`، ويُضاف مفتاحه إلى `admin_app/lib/pages/user_actions.dart`.
 - `admin_scope.js`: حدود كل حساب إداري (دول، قراءة فقط، حد يومي، ساعات) وتُفرض في `requirePerm`. كل قائمة إدارية جديدة تُصفّى بـ`inScope()`، وصلاحية يمكن حصرها بدولة تُضاف إلى `SCOPED`، ونوع عنصر جديد إلى `targetCountry`.
 - مجموعات الاستوديو لكل منها صلاحية `appearance.*` (`STUDIO_PERMS` و`GROUP_PERMS` في `appearance_schema.js`).
 - `safe.js`: ‏`own(map, id)` لكل بحث بمعرّف قادم من الطلب، بدل `map[id]` المباشر.

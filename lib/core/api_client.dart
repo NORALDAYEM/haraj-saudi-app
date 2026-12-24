@@ -263,6 +263,9 @@ class ApiClient {
 
   static String _messageFor(
       int status, String? code, Map<String, dynamic> data) {
+    // رسالة الخادم العربية أدق من العامة حين تذكر الإجراء الموقوف.
+    final raw = data['error']?.toString() ?? '';
+    final arabicNote = RegExp(r'[\u0600-\u06FF]').hasMatch(raw) ? raw : null;
     switch (code) {
       case 'PHONE_IN_USE':
         return 'هذا الرقم مستخدم في حساب آخر.';
@@ -335,11 +338,11 @@ class ApiClient {
       case ApiErrorCodes.alreadyLeading:
         return 'أنت صاحب أعلى مزايدة حالياً.';
       case ApiErrorCodes.kycRequired:
-        return 'المزايدة تتطلب توثيق الهوية أولاً.';
+        return arabicNote ?? 'المزايدة تتطلب توثيق الهوية أولاً.';
       case ApiErrorCodes.locationRequired:
         return 'حدد موقع الإعلان أولاً.';
       case ApiErrorCodes.featureDisabled:
-        return 'هذه الخدمة متوقفة مؤقتاً من الإدارة.';
+        return arabicNote ?? 'هذه الخدمة متوقفة مؤقتاً من الإدارة.';
       case ApiErrorCodes.listingLimit:
         return 'وصلت للحد الأقصى من الإعلانات النشطة.';
       case ApiErrorCodes.notFound:

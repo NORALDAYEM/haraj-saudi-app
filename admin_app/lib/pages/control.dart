@@ -332,7 +332,7 @@ class _JobsAdminPageState extends State<JobsAdminPage> {
   @override
   Widget build(BuildContext context) {
     final jobs = widget.session.canAny(const ['jobs.manage', 'jobs.feature', 'jobs.delete', 'jobs.restore']);
-    final cvs = widget.session.can('cvs.view');
+    final cvs = widget.session.canAny(const ['cvs.view', 'cvs.manage']);
     if (!jobs) return _CvsAdminTab(session: widget.session);
     if (!cvs) return _jobsTab(context);
     return DefaultTabController(

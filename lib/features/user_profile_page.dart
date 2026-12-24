@@ -695,7 +695,7 @@ class _UserProfilePageState extends State<UserProfilePage> with BusyGuard {
       _ => ('إضافة', Icons.person_add_alt_1_rounded),
     };
     final canMessage = st.enableDirectChats && (status == 'friends' || pr.isFollowing) && pr.allows('message');
-    final canFollow = pr.isFollowing || pr.allows('follow');
+    final canFollow = pr.isFollowing || (st.may('follow') && pr.allows('follow'));
     final canPoke = st.enablePokes && pr.allows('poke');
     // خيار الصداقة يظهر إذا كانت الطلبات مفعّلة، أو كانت هناك صداقة/طلب قائم يحتاج إدارة.
     final showFriend = status != 'none' || (st.enableFriendRequests && pr.allows('friend'));

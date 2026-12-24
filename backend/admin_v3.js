@@ -760,7 +760,7 @@ function registerAdminV3Routes(app, deps) {
     saveStore(store);
     res.json({ ok: true, user: { userId: u.userId, name: u.name, gender: u.gender || '', country: u.country || 'SA', bio: u.bio || '', city: u.city || '', avatarUrl: u.avatarUrl || '', coverUrl: u.coverUrl || '', hideOnline: Boolean(u.hideOnline), details: u.details || {} } });
   });
-  app.get('/api/admin/users/:userId/profile', requirePerm('users.view'), (req, res) => {
+  app.get('/api/admin/users/:userId/profile', requirePerm('users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phoneEdit'), (req, res) => {
     const u = userOr404(req, res);
     if (!u) return;
     res.json({

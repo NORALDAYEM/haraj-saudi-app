@@ -83,11 +83,11 @@ function registerCommentRoutes(app, deps) {
       pinned: Boolean(l && l.pinnedCommentId === c.id),
       replyTo,
       isMine: Boolean(viewerId && c.userId === viewerId),
-      canEdit: Boolean(viewerId && c.userId === viewerId && !c.hidden),
+      canEdit: Boolean(viewerId && c.userId === viewerId && !c.hidden && control.get('act.editComment') !== 'off'),
       canPin: Boolean(viewerId && l && l.userId === viewerId && !c.parentId && !c.hidden),
       // صاحب الإعلان يُميَّز بعلامة «البائع» ما لم يعلّق بهوية مخفية.
       bySeller: Boolean(l && c.userId === l.userId && !c.anonymous),
-      canDelete: Boolean(viewerId && (c.userId === viewerId || (l && l.userId === viewerId))),
+      canDelete: Boolean(viewerId && control.get('act.deleteComment') !== 'off' && (c.userId === viewerId || (l && l.userId === viewerId))),
       author: authorView(c, viewerId, forAdmin),
       ...(forAdmin ? { listingTitle: l ? l.title : '', realUserId: c.userId } : {}),
       replies,

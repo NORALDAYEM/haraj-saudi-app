@@ -348,6 +348,11 @@ class ProfilePage extends StatelessWidget {
           }
         });
     void open(Widget Function() page) => Navigator.push(context, stateRoute(st, page));
+    // صفحات الحساب: الزائر تظهر له نافذة الدخول أولاً.
+    Future<void> mine(Widget Function() page) async {
+      if (st.isGuest && !await ensureSignedIn(context, st)) return;
+      if (context.mounted) open(page);
+    }
     Widget tile(String key, IconData icon, String title, String image, VoidCallback onTap,
             {int? count, bool gold = false, IconData? mark}) =>
         _ProfileTile(
@@ -355,13 +360,13 @@ class ProfilePage extends StatelessWidget {
     final signedIn = st.liveMode && !st.isGuest;
     // كل مربع يفتح وجهة واحدة لا تتكرر في باقي الصفحة؛ الترتيب والإظهار من الإدارة (profile.tiles).
     final tiles = <String, Widget? Function()>{
-      'listings': () => tile('listings', Icons.storefront_rounded, 'إعلاناتي', AppImages.sofa, () => open(() => MyListingsPage(st)),
+      'listings': () => tile('listings', Icons.storefront_rounded, 'إعلاناتي', AppImages.sofa, () => mine(() => MyListingsPage(st)),
           count: st.myListings.length),
       'purchases': () => tile('purchases', Icons.shopping_bag_rounded, 'طلبات الشراء', AppImages.landCruiser,
-          () => open(() => PurchaseRequestsPage(st)),
+          () => mine(() => PurchaseRequestsPage(st)),
           count: openPurchases),
       'shipping': () => tile('shipping', Icons.local_taxi_rounded, 'طلبات السيارة', AppImages.landCruiserRoad,
-          () => open(() => ShippingRequestsPage(st)),
+          () => mine(() => ShippingRequestsPage(st)),
           count: openShipping),
       'cosmetics': () => !(signedIn && st.enableCosmeticStore)
           ? null
@@ -403,7 +408,7 @@ class ProfilePage extends StatelessWidget {
     // قوائم «حسابي» بمعرّفاتها؛ الترتيب والإظهار من الإدارة (profile.menu).
     final menu = <String, Widget? Function()>{
       'location': () => _MyLocationCard(st: st, onUpdate: () => _updateLocation(context)),
-      'info': () => !signedIn
+      'info': () => !(signedIn && (st.may('editBio') || st.may('changeName')))
           ? null
           : MenuRow(Icons.badge_outlined, 'بيانات الملف الشخصي', () => editProfileInfo(context, st),
               subtitle: 'الاسم والنبذة والعمل والعنوان والروابط • اكتمال ${profileCompletion(st)}%'),
@@ -421,7 +426,7 @@ class ProfilePage extends StatelessWidget {
                 KycStatus.verified => 'موثق ✓',
                 KycStatus.rejected => 'مرفوض — أعد الإرسال',
               }),
-      'phone': () => !signedIn
+      'phone': () => !(signedIn && st.may('changePhone'))
           ? null
           : MenuRow(Icons.phone_iphone_rounded, 'رقم الجوال ${st.country.flag}', () => open(() => ChangePhonePage(st)),
               subtitle: st.userPhone, ltrSubtitle: true),
@@ -546,9 +551,9 @@ class ProfilePage extends StatelessWidget {
               following: st.followingCount,
               listings: st.myListings.length,
               sold: st.myListings.where((l) => l.status == 'sold').length,
-              onEditAvatar: st.isGuest ? null : () => changeProfileImage(context, st, cover: false),
-              onEditCover: st.isGuest ? null : () => changeProfileImage(context, st, cover: true),
-              onEditProfile: st.isGuest || editInMenu ? null : () => editProfileInfo(context, st),
+              onEditAvatar: st.isGuest || !st.may('changePhoto') ? null : () => changeProfileImage(context, st, cover: false),
+              onEditCover: st.isGuest || !st.may('changePhoto') ? null : () => changeProfileImage(context, st, cover: true),
+              onEditProfile: st.isGuest || editInMenu || !st.may('editBio') ? null : () => editProfileInfo(context, st),
               tier: st.myTier,
               staff: st.myStaff,
               cosmetics: st.myCosmetics,
@@ -593,7 +598,7 @@ class ProfilePage extends StatelessWidget {
                   details: st.myDetails,
                   cvId: st.myPublicCvId,
                   mine: true,
-                  onEdit: editInMenu ? null : () => editProfileInfo(context, st),
+                  onEdit: editInMenu || !st.may('editBio') ? null : () => editProfileInfo(context, st),
                 ),
               ),
             ),
@@ -629,7 +634,7 @@ class ProfilePage extends StatelessWidget {
                 const SizedBox(height: 12),
                 if (st.isGuest)
                   MenuCard([
-                    MenuRow(Icons.sms_outlined, 'سجّل بالجوال ووثّق رقمك', st.logout,
+                    MenuRow(Icons.sms_outlined, 'سجّل بالجوال ووثّق رقمك', () => st.openLogin(register: true),
                         subtitle: 'برسالة SMS — يزيد ثقة المشترين بإعلاناتك'),
                   ]),
                 ..._menuCards(menu),

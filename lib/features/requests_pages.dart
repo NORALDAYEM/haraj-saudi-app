@@ -11,18 +11,53 @@ import 'track_page.dart';
 Future<bool> ensureSignedIn(BuildContext context, HarajState st) async {
   // في الوضع الحقيقي يلزم رقم جوال موثّق بجلسة سارية على السيرفر.
   if (!st.isGuest && (!st.liveMode || st.canSyncWithServer)) return true;
-  final go = await confirmAction(
-    context,
-    title: 'سجّل الدخول أولاً',
-    body: 'هذه العملية تحتاج حساباً موثّقاً برقم الجوال لحماية البائعين والمشترين.',
-    ok: 'تسجيل الدخول',
-    cancel: 'لاحقاً',
-  );
-  if (go) {
+  final register = await showDialog<bool>(context: context, builder: (_) => _SignInDialog(st: st));
+  if (register != null) {
     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-    st.logout();
+    st.openLogin(register: register);
   }
   return false;
+}
+
+/// نافذة الزائر: تسجيل الدخول أو حساب جديد. تعيد true للتسجيل وfalse للدخول وnull للإغلاق.
+class _SignInDialog extends StatelessWidget {
+  final HarajState st;
+  const _SignInDialog({required this.st});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    // بلا كلمة مرور يدخل الجميع برمز الجوال نفسه، فلا معنى لزرين.
+    final two = st.passwordLogin;
+    return AlertDialog(
+      scrollable: true,
+      icon: Icon(Icons.lock_person_rounded, size: 48, color: p.primary),
+      title: Text(st.tx('guest.title', 'سجّل الدخول أولاً'), textAlign: TextAlign.center),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(st.tx('guest.body', 'هذه الخطوة تحتاج حساباً. سجّل الدخول، أو أنشئ حساباً جديداً برقم جوالك.'),
+              textAlign: TextAlign.center, style: context.txBody),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, false),
+            icon: const Icon(Icons.login_rounded),
+            label: Text(two ? 'تسجيل الدخول' : 'الدخول أو إنشاء حساب'),
+          ),
+          if (two) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(context, true),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('إنشاء حساب جديد'),
+            ),
+          ],
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('لاحقاً')),
+        ],
+      ),
+    );
+  }
 }
 
 double? _parseMoney(String raw) =>
