@@ -221,7 +221,7 @@ test('fixed lists accept only their own items; banners can open an app screen', 
 
 test('main sections: seeded over the market categories, one place per sub-section, published and linked', async () => {
   const first = await pub();
-  assert.deepEqual(first.mainSections.map((s) => [s.label, s.kind]), [['حراج', 'market'], ['عقارات', 'market'], ['إيجار سيارة', 'services'], ['وظائف', 'jobs']]);
+  assert.deepEqual(first.mainSections.map((s) => [s.label, s.kind]), [['حراج', 'market'], ['عقارات', 'market'], ['مطاعم', 'market'], ['إيجار سيارة', 'services'], ['وظائف', 'jobs']]);
   const ids = store.content.categories.map((c) => c.id);
   assert.deepEqual(first.mainSections.filter((s) => s.kind === 'market').flatMap((s) => s.items).sort(), [...ids].sort(), 'every category has a main section');
   assert.equal(store.content.categories.find((c) => c.id === 'shared_housing').rental, true);
@@ -241,7 +241,7 @@ test('main sections: seeded over the market categories, one place per sub-sectio
   const rows = (n) => (TABLES[n] || Object.values(TABLES).find((t) => t.name === n)).rows(store);
   assert.deepEqual(rows('main_section_items').map((x) => x.category_id), ['phones', 'cars']);
   await rollbackLast();
-  assert.equal((await pub()).mainSections.length, 4);
+  assert.equal((await pub()).mainSections.length, 5);
 });
 
 test('listings: a main section asks for its categories, the first one for what is not in the others', async () => {
@@ -254,4 +254,37 @@ test('listings: a main section asks for its categories, the first one for what i
   assert.deepEqual(await cats('categories=shops_sale,shared_housing'), ['shared_housing', 'shops_sale']);
   const rest = await cats('notCategories=shops_sale,shared_housing');
   assert.ok(rest.includes('furniture') && !rest.includes('shops_sale'));
+});
+
+test('main sections: a whole new group with its sub-sections, publish options and button', async () => {
+  const saved = (await call('GET', '/api/admin/control/content/mainSections', undefined, await owner())).data;
+  assert.deepEqual([Object.keys(saved.styles).length, Object.keys(saved.modes).length], [4, 2]);
+  const before = store.content.categories.length;
+  const group = {
+    label: 'مزارع', kind: 'market', icon: 'food', items: ['new:a', 'new:b'], button: 'أضف محصول', buttonIcon: 'food', buttonColor: '#aa3300', buttonInk: '#FFFFFF', buttonStyle: 'ring', buttonSize: 80,
+    newItems: [{ id: 'new:a', name: 'تمور', icon: 'food' }, { id: 'new:b', name: 'خضار', icon: 'nope' }, { id: 'new:c', name: 'غير مختار' }],
+    publish: { mode: 'direct', auction: false, condition: false, minPhotos: 0, video: 'off', nameLabel: 'اسم المحصول' },
+  };
+  const send = async (extra) => setContent('mainSections', [...saved.items, { ...group, ...extra }]);
+  for (const bad of [{ buttonColor: 'red' }, { buttonStyle: 'x' }, { buttonSize: 500 }, { publish: { minPhotos: 99 } }, { publish: { video: 'x' } }, { publish: { title: 'ا'.repeat(41) } }, { newItems: [{ id: 'new:a', name: 'أثاث' }] }, { newItems: [{ id: '__proto__', name: 'اسم' }] }, { newItems: [] }]) {
+    assert.equal((await send(bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal(store.content.categories.length, before, 'a refused group leaves no sub-sections behind');
+  const r = await send({});
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(store.content.categories.length, before + 2);
+  const mine = (await pub()).mainSections.at(-1);
+  assert.deepEqual([mine.buttonColor, mine.buttonStyle, mine.buttonSize, mine.publish.minPhotos, mine.newItems], ['#AA3300', 'ring', 80, 0, undefined]);
+  const [dates] = mine.items;
+  assert.equal(store.content.categories.find((c) => c.id === dates).name, 'تمور');
+
+  // خيارات النشر يفرضها الخادم.
+  const u = await user(41);
+  const ok = await listing(u.token, { title: 'تمر سكري', categoryId: dates, images: [], videoUrl: '' });
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.listing.condition, '');
+  assert.equal((await listing(u.token, { title: 'تمر مزاد', categoryId: dates, isAuction: true, durationHours: 5, minIncrement: 5 })).status, 403);
+  assert.equal((await call('POST', `/api/listings/${ok.data.listing.id}/auction`, { durationHours: 5, minIncrement: 5 }, u.token)).status, 403);
+  assert.equal((await listing(u.token, { title: 'كنب بلا صور', images: [] })).status, 400, 'other sections keep the general rules');
+  await rollbackLast();
 });

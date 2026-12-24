@@ -77,6 +77,7 @@ class AppIcon extends StatelessWidget {
     Icons.sports_esports_rounded: 'game',
     Icons.photo_camera_rounded: 'camera',
     Icons.card_giftcard_rounded: 'gift',
+    Icons.restaurant_rounded: 'food',
     Icons.local_taxi_rounded: 'rides',
     Icons.work_rounded: 'jobs',
     Icons.inventory_2_rounded: 'parcel',

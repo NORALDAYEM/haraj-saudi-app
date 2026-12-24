@@ -21,7 +21,12 @@ class _Photo {
 /// (أقل عدد صور، أقصى عدد، الفيديو إجباري/اختياري/معطّل).
 class ListingMediaPicker extends StatefulWidget {
   final HarajState st;
-  const ListingMediaPicker({super.key, required this.st});
+  /// قواعد القسم المختار: أقل عدد صور، والفيديو.
+  final int minPhotos;
+  final String videoMode;
+  ListingMediaPicker({super.key, required this.st, int? minPhotos, String? videoMode})
+      : minPhotos = minPhotos ?? st.minPhotos,
+        videoMode = videoMode ?? st.videoMode;
 
   @override
   State<ListingMediaPicker> createState() => ListingMediaPickerState();
@@ -40,12 +45,11 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
 
   /// رسالة توضح الناقص قبل النشر، أو null إذا كل شيء مكتمل.
   String? validate() {
-    final st = widget.st;
     if (busy) return 'انتظر حتى يكتمل رفع الصور والفيديو';
-    if (photoUrls.length < st.minPhotos) {
-      return 'أضف ${st.minPhotos} صور على الأقل (أضفت ${photoUrls.length})';
+    if (photoUrls.length < widget.minPhotos) {
+      return 'أضف ${widget.minPhotos} صور على الأقل (أضفت ${photoUrls.length})';
     }
-    if (st.videoMode == 'required' && videoUrl.isEmpty) return 'أضف مقطع فيديو للإعلان';
+    if (widget.videoMode == 'required' && videoUrl.isEmpty) return 'أضف مقطع فيديو للإعلان';
     return null;
   }
 
@@ -156,14 +160,14 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
     final st = widget.st;
     final p = context.palette;
     final done = photoUrls.length;
-    final enough = done >= st.minPhotos;
+    final enough = done >= widget.minPhotos;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _heading(
           Icons.photo_library_rounded,
           'صور الإعلان',
-          TagChip(st.minPhotos > 0 ? '$done / ${st.minPhotos} إجباري' : '$done / ${st.maxPhotos}',
+          TagChip(widget.minPhotos > 0 ? '$done / ${widget.minPhotos} إجباري' : '$done / ${st.maxPhotos}',
               color: enough ? p.success : p.danger),
         ),
         const SizedBox(height: 4),
@@ -180,13 +184,13 @@ class ListingMediaPickerState extends State<ListingMediaPicker> {
             ],
           ),
         ),
-        if (st.videoMode != 'off') ...[
+        if (widget.videoMode != 'off') ...[
           const SizedBox(height: 16),
           _heading(
             Icons.videocam_rounded,
             'فيديو الإعلان',
-            TagChip(st.videoMode == 'required' ? 'إجباري' : 'اختياري',
-                color: st.videoMode == 'required' ? p.danger : p.muted),
+            TagChip(widget.videoMode == 'required' ? 'إجباري' : 'اختياري',
+                color: widget.videoMode == 'required' ? p.danger : p.muted),
           ),
           const SizedBox(height: 4),
           Text('حتى ${st.maxVideoSeconds} ث • ${st.maxVideoMB} ميجا', style: context.txSub),

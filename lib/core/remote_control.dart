@@ -28,6 +28,10 @@ class RemoteControl {
   final List<ListingField> listingFields;
   final List<CustomTile> tiles;
   final List<MainSection> mainSections;
+
+  /// خيارات النشر للقسم الفرعي من قسمه الرئيسي.
+  PublishRules publishRules(String category) =>
+      mainSections.where((m) => m.kind == 'market' && m.items.contains(category)).firstOrNull?.publish ?? const PublishRules();
   final List<CountryInfo> countries;
 
   const RemoteControl({

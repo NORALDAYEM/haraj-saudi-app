@@ -22,14 +22,18 @@ Future<void> openPublish(BuildContext context, HarajState st, {MainSection? sect
   final own = section == null || section.kind != 'market' ? null : [for (final id in section.items) if (id != 'auctions') id];
   // الوظائف لها قسمها الرئيسي، فلا تتكرر في زر الإعلانات إلا إن أخفته الإدارة.
   final jobsApart = own != null && st.mains.any((m) => m.kind == 'jobs');
+  final rules = section?.publish ?? const PublishRules();
+  final categories = st.may('publish') ? [for (final c in st.shownCategories) if (c.id != 'auctions' && (own == null || own.contains(c.id))) c] : const <CategoryItem>[];
+  // «النموذج مباشرة»: القسم الفرعي المفتوح أو الأول، ويتغير من داخل النموذج.
+  if (rules.direct && categories.isNotEmpty) return onListing((categories.where((c) => c.id == st.catId).firstOrNull ?? categories.first).id, false);
   final pick = section?.kind == 'jobs'
       ? await pickJobKind(context, st)
       : await _pick(
           context,
           st,
-          title: 'ماذا تريد أن تنشر؟',
-          kinds: [for (final k in publishKinds(st)) if (k == 'auction' || !jobsApart) k],
-          categories: st.may('publish') ? [for (final c in st.shownCategories) if (c.id != 'auctions' && (own == null || own.contains(c.id))) c] : const [],
+          title: rules.title.isEmpty ? 'ماذا تريد أن تنشر؟' : rules.title,
+          kinds: [for (final k in publishKinds(st)) if (k == 'auction' ? rules.auction : !jobsApart) k],
+          categories: categories,
         );
   if (pick == null || !context.mounted) return;
   switch (pick) {

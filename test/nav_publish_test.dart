@@ -189,6 +189,35 @@ void main() {
     await close(t);
   });
 
+  testWidgets('خيارات النشر وشكل الزر من القسم الرئيسي', (t) async {
+    await open(t, set: (st) => st.control = RemoteControl.fromJson({
+          'mainSections': [
+            section('m1', 'حراج', 'market', ['furniture'], 'نشر إعلان', 'add'),
+            {
+              ...section('m2', 'مطاعم', 'market', ['cars'], 'نشر وجبة', 'food'),
+              'buttonColor': '#C2410C',
+              'buttonStyle': 'flat',
+              'buttonSize': 60,
+              'publish': {'mode': 'direct', 'auction': false, 'condition': false, 'minPhotos': 1, 'video': 'off', 'formTitle': 'إضافة وجبة', 'nameLabel': 'اسم الوجبة'},
+            },
+          ],
+        }));
+    await t.tap(find.text('مطاعم'));
+    await settle(t);
+    final b = t.widget<NavBall>(ball('نشر وجبة'));
+    expect([b.item.color, b.item.style, b.size], [const Color(0xFFC2410C), 'flat', 60]);
+    await t.tap(ball('نشر وجبة'));
+    await settle(t);
+    // النموذج مباشرة بلا نافذة، وبخاناته الخاصة.
+    expect(find.text('إضافة وجبة'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'اسم الوجبة'), findsOneWidget);
+    expect(find.text('الحالة'), findsNothing);
+    expect(find.text('عرض في المزاد'), findsNothing);
+    expect(find.text('فيديو الإعلان'), findsNothing);
+    expect(find.text('0 / 1 إجباري'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('إيجار سيارة: خدماته بطاقات، وزره يطلبها، والسطحة تُفتح بمركبتها', (t) async {
     await open(t, set: (st) => st.control = mains());
     await t.tap(find.text('إيجار سيارة'));

@@ -5,6 +5,7 @@ import '../control_kit.dart';
 import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'color_picker.dart';
 import 'settings.dart' show categoryIconNames;
 import 'storage.dart';
 
@@ -32,7 +33,9 @@ class _CustomContentPageState extends State<CustomContentPage> {
   bool get _shown => _tiles || _mains;
 
   /// أسماء الأقسام الفرعية الممكنة لنوع القسم الرئيسي.
-  Map<String, String> _subs(Object? kind) => kind == 'market' ? _categories : _names('$kind');
+  /// والجديدة منها في المسودة قبل حفظها.
+  Map<String, String> _subs(Object? kind) => kind == 'market' ? {..._categories, for (final n in _newSubs) '${n['id']}': '${n['name']}'} : _names('$kind');
+  Iterable<Map<String, dynamic>> get _newSubs => _items.expand((i) => asMapList(i['newItems']));
   String get _path => '/api/admin/control/content/${widget.id}';
   List<Map<String, dynamic>> get _saved => asMapList(_data!['items']);
   List<Map<String, dynamic>> get _items => _draft ?? _saved;
@@ -106,7 +109,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
       useSafeArea: true,
       showDragHandle: true,
       builder: (ctx) => _mains
-          ? _MainForm(session: widget.session, item: item, others: [for (final i in _items) if (i['id'] != item?['id']) i], kinds: _names('kinds'), subs: _subs)
+          ? _MainForm(session: widget.session, item: item, others: [for (final i in _items) if (i['id'] != item?['id']) i], kinds: _names('kinds'), subs: _subs, styles: _names('styles'), modes: _names('modes'), video: _names('video'))
           : _tiles
           ? _TileForm(session: widget.session, item: item, places: _names('places'), targets: _names('targets'), screens: _names('screens'), categories: _categories)
           : _FieldForm(item: item, isNew: item == null || '${item['id']}'.startsWith('new-'), types: _names('types'), categories: _categories),
@@ -163,6 +166,12 @@ class _CustomContentPageState extends State<CustomContentPage> {
           final control = asMap(config['control']);
           control[widget.id] = [for (final i in _items) if (i['active'] != false) i];
           config['control'] = control;
+          // الأقسام الفرعية الجديدة تظهر في المعاينة قبل حفظها.
+          if (_mains && _newSubs.isNotEmpty) {
+            final content = asMap(config['content']);
+            content['categories'] = [...asMapList(content['categories']), for (final (i, n) in _newSubs.indexed) {...n, 'iconUrl': '', 'active': true, 'order': 900 + i}];
+            config['content'] = content;
+          }
         },
       );
 
@@ -428,7 +437,8 @@ class _MainForm extends StatefulWidget {
   final List<Map<String, dynamic>> others;
   final Map<String, String> kinds;
   final Map<String, String> Function(Object? kind) subs;
-  const _MainForm({required this.session, required this.item, required this.others, required this.kinds, required this.subs});
+  final Map<String, String> styles, modes, video;
+  const _MainForm({required this.styles, required this.modes, required this.video, required this.session, required this.item, required this.others, required this.kinds, required this.subs});
 
   @override
   State<_MainForm> createState() => _MainFormState();
@@ -442,6 +452,24 @@ class _MainFormState extends State<_MainForm> {
   late String _buttonIcon = '${widget.item?['buttonIcon'] ?? 'add'}';
   late String _image = '${widget.item?['imageUrl'] ?? ''}';
 
+  late String _buttonColor = '${widget.item?['buttonColor'] ?? ''}';
+  late String _buttonInk = '${widget.item?['buttonInk'] ?? ''}';
+  late String _buttonStyle = '${widget.item?['buttonStyle'] ?? ''}';
+  late int _buttonSize = (widget.item?['buttonSize'] as num?)?.toInt() ?? 0;
+
+  /// خيارات النشر، وتُحفظ معها القيم التي لا يعرضها النموذج.
+  late final Map<String, dynamic> _publish = {'mode': 'choose', 'auction': true, 'condition': true, 'minPhotos': null, 'video': '', ...asMap(widget.item?['publish'])};
+  static const _texts = {
+    'title': ('عنوان نافذة النشر', 'ماذا تريد أن تنشر؟', 40),
+    'formTitle': ('عنوان نموذج النشر', 'إضافة إعلان جديد', 40),
+    'nameLabel': ('اسم خانة العنوان', 'عنوان الإعلان', 30),
+    'priceLabel': ('اسم خانة السعر', 'السعر (ر.س)', 30),
+  };
+  late final Map<String, TextEditingController> _publishTexts = {for (final k in _texts.keys) k: TextEditingController(text: '${_publish[k] ?? ''}')};
+
+  /// أقسام فرعية أُنشئت هنا ولم تُحفظ بعد.
+  late final List<Map<String, dynamic>> _fresh = [for (final n in asMapList(widget.item?['newItems'])) {...n}];
+
   /// بترتيب اختيارها، وهو ترتيب ظهورها.
   late final List<String> _items = [for (final x in widget.item?['items'] as List? ?? const []) '$x'];
 
@@ -449,6 +477,9 @@ class _MainFormState extends State<_MainForm> {
   void dispose() {
     _label.dispose();
     _button.dispose();
+    for (final c in _publishTexts.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -464,37 +495,91 @@ class _MainFormState extends State<_MainForm> {
     final label = _label.text.trim();
     if (label.length < 2) return showMsg(context, 'اكتب اسم القسم الرئيسي', error: true);
     if (_items.isEmpty) return showMsg(context, 'اختر قسماً فرعياً واحداً على الأقل', error: true);
-    Navigator.pop(context, {'label': label, 'kind': _kind, 'icon': _icon, 'imageUrl': _image, 'items': [..._items], 'button': _button.text.trim(), 'buttonIcon': _buttonIcon});
+    Navigator.pop(context, {'label': label, 'kind': _kind, 'icon': _icon, 'imageUrl': _image, 'items': [..._items], 'button': _button.text.trim(), 'buttonIcon': _buttonIcon,
+      'buttonColor': _buttonColor,
+      'buttonInk': _buttonInk,
+      'buttonStyle': _buttonStyle,
+      'buttonSize': _buttonSize,
+      'newItems': [for (final n in _fresh) if (_items.contains(n['id'])) n],
+      if (_kind == 'market') 'publish': {..._publish, for (final e in _publishTexts.entries) e.key: e.value.text.trim()},
+    });
   }
 
-  Widget _icons(String title, String value, ValueChanged<String> onPick, {bool add = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final (id, icon, name) in [if (add) ('add', Icons.add_rounded, 'إضافة'), for (final e in categoryIconNames.entries) (e.key, e.value.$1, e.value.$2)])
-            Tooltip(
-              message: name,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => onPick(id)),
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: value == id ? AdminColors.primary.withValues(alpha: 0.14) : null,
-                    border: Border.all(color: value == id ? AdminColors.primary : AdminColors.muted.withValues(alpha: 0.3)),
-                  ),
-                  child: Icon(icon, color: value == id ? AdminColors.primary : AdminColors.muted),
-                ),
-              ),
+  Future<void> _newSub() async {
+    final taken = {...widget.subs('market').values, for (final n in _fresh) '${n['name']}'};
+    final r = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _SubDialog(taken: taken));
+    if (r == null || !mounted) return;
+    setState(() {
+      _fresh.add(r);
+      _items.add('${r['id']}');
+    });
+  }
+
+  Widget _color(String title, String value, ValueChanged<String> onPick) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: Text(value.isEmpty ? 'كما في الاستوديو' : value, textDirection: value.isEmpty ? null : TextDirection.ltr, textAlign: TextAlign.right),
+        trailing: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: value.isEmpty ? null : Color(0xFF000000 | int.parse(value.substring(1), radix: 16)), border: Border.all(color: AdminColors.muted.withValues(alpha: 0.5))),
+          child: value.isEmpty ? const Icon(Icons.palette_rounded, size: 18, color: AdminColors.muted) : null,
+        ),
+        onTap: () async {
+          final c = await showAdminColorPicker(context, initial: value, title: title);
+          if (c != null && mounted) setState(() => onPick(c.toUpperCase()));
+        },
+      );
+
+  Widget _buttonSection() => ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        leading: const Icon(Icons.radio_button_checked_rounded),
+        title: const Text('زر الوسط: الاسم والشكل', style: TextStyle(fontWeight: FontWeight.w800)),
+        children: [
+          TextField(controller: _button, maxLength: 16, decoration: const InputDecoration(labelText: 'اسم زر الوسط', hintText: 'مثال: طلب سيارة')),
+          _icons('رمز زر الوسط', _buttonIcon, (v) => _buttonIcon = v, add: true),
+          const SizedBox(height: 12),
+          _dropdown('شكل الزر', {'': 'كما في الاستوديو', ...widget.styles}, _buttonStyle, (v) => setState(() => _buttonStyle = v ?? '')),
+          _color('لون الزر', _buttonColor, (v) => _buttonColor = v),
+          _color('لون الرمز والاسم', _buttonInk, (v) => _buttonInk = v),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('حجم خاص بهذا القسم'),
+            subtitle: Text(_buttonSize == 0 ? 'كما في الاستوديو' : 'الحجم $_buttonSize'),
+            value: _buttonSize > 0,
+            onChanged: (v) => setState(() => _buttonSize = v ? 74 : 0),
+          ),
+          if (_buttonSize > 0) Slider(min: 36, max: 110, divisions: 74, label: '$_buttonSize', value: _buttonSize.clamp(36, 110).toDouble(), onChanged: (v) => setState(() => _buttonSize = v.round())),
+        ],
+      );
+
+  Widget _publishSection() => ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8, top: 4),
+        leading: const Icon(Icons.post_add_rounded),
+        title: const Text('خيارات نشر الإعلان', style: TextStyle(fontWeight: FontWeight.w800)),
+        children: [
+          _dropdown('عند ضغط الزر يفتح', widget.modes, '${_publish['mode']}', (v) => setState(() => _publish['mode'] = v ?? 'choose')),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('السماح بالمزاد'), value: _publish['auction'] != false, onChanged: (v) => setState(() => _publish['auction'] = v)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('خانة الحالة (جديد أو مستعمل)'), value: _publish['condition'] != false, onChanged: (v) => setState(() => _publish['condition'] = v)),
+          _dropdown('أقل عدد صور', {'': 'كالإعدادات العامة', for (var i = 0; i <= 10; i++) '$i': i == 0 ? 'بلا صور إجبارية' : '$i'}, '${_publish['minPhotos'] ?? ''}', (v) => setState(() => _publish['minPhotos'] = int.tryParse(v ?? ''))),
+          const SizedBox(height: 12),
+          _dropdown('الفيديو', {'': 'كالإعدادات العامة', ...widget.video}, '${_publish['video'] ?? ''}', (v) => setState(() => _publish['video'] = v ?? '')),
+          for (final e in _texts.entries)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: TextField(controller: _publishTexts[e.key], maxLength: e.value.$3, decoration: InputDecoration(labelText: e.value.$1, hintText: e.value.$2)),
             ),
-        ]),
-      ]);
+          const Text('خانات إضافية مثل «مدة التوصيل» تُضاف من «خانات إضافة الإعلان» وتُحدد للقسم الفرعي.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+        ],
+      );
+
+  Widget _icons(String title, String value, ValueChanged<String> onPick, {bool add = false}) => _IconPicker(title: title, value: value, add: add, onPick: (v) => setState(() => onPick(v)));
 
   @override
   Widget build(BuildContext context) {
-    final subs = widget.subs(_kind);
+    final subs = {...widget.subs(_kind), if (_kind == 'market') for (final n in _fresh) '${n['id']}': '${n['name']}'};
     return _FormSheet(title: widget.item == null ? 'قسم رئيسي جديد' : 'تعديل القسم الرئيسي', onDone: _done, children: [
       TextField(controller: _label, maxLength: 20, decoration: const InputDecoration(labelText: 'اسم القسم الرئيسي', hintText: 'مثال: عقارات')),
       _dropdown('ماذا يعرض؟', widget.kinds, _kind, (v) => setState(() {
@@ -513,7 +598,7 @@ class _MainFormState extends State<_MainForm> {
               onSelected: (v) => setState(() => v ? _items.add(e.key) : _items.remove(e.key)),
             ),
       ]),
-      if (_kind == 'market') const Text('قسم فرعي جديد يُضاف من صفحة «أقسام السوق» ثم يُختار هنا.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+      if (_kind == 'market') OutlinedButton.icon(onPressed: _newSub, icon: const Icon(Icons.add_rounded), label: const Text('قسم فرعي جديد')),
       _icons('رمز القسم', _icon, (v) => _icon = v),
       Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (_image.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(10), child: NetImage(_image, width: 48, height: 48)),
@@ -527,8 +612,94 @@ class _MainFormState extends State<_MainForm> {
         ),
         if (_image.isNotEmpty) TextButton(onPressed: () => setState(() => _image = ''), child: const Text('إزالة')),
       ]),
-      TextField(controller: _button, maxLength: 16, decoration: const InputDecoration(labelText: 'اسم زر الوسط', hintText: 'مثال: طلب سيارة')),
-      _icons('رمز زر الوسط', _buttonIcon, (v) => _buttonIcon = v, add: true),
+      _buttonSection(),
+      if (_kind == 'market') _publishSection(),
     ]);
   }
+}
+
+/// اختيار رمز من رموز الأقسام.
+class _IconPicker extends StatelessWidget {
+  final String title, value;
+  final bool add;
+  final ValueChanged<String> onPick;
+  const _IconPicker({required this.title, required this.value, required this.onPick, this.add = false});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (id, icon, name) in [if (add) ('add', Icons.add_rounded, 'إضافة'), for (final e in categoryIconNames.entries) (e.key, e.value.$1, e.value.$2)])
+            Tooltip(
+              message: name,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => onPick(id),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: value == id ? AdminColors.primary.withValues(alpha: 0.14) : null,
+                    border: Border.all(color: value == id ? AdminColors.primary : AdminColors.muted.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(icon, color: value == id ? AdminColors.primary : AdminColors.muted),
+                ),
+              ),
+            ),
+        ]),
+      ]);
+}
+
+/// قسم فرعي جديد من داخل نموذج القسم الرئيسي. يُنشأ في الخادم مع حفظ القسم.
+class _SubDialog extends StatefulWidget {
+  final Set<String> taken;
+  const _SubDialog({required this.taken});
+
+  @override
+  State<_SubDialog> createState() => _SubDialogState();
+}
+
+class _SubDialogState extends State<_SubDialog> {
+  final _name = TextEditingController();
+  String _icon = 'label';
+  bool _rental = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final name = _name.text.trim();
+    final error = name.length < 2
+        ? 'اكتب اسم القسم الفرعي'
+        : widget.taken.any((x) => normalizeArabic(x) == normalizeArabic(name))
+            ? 'يوجد قسم فرعي بهذا الاسم'
+            : null;
+    if (error != null) return setState(() => _error = error);
+    Navigator.pop(context, {'id': 'new:${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}', 'name': name, 'icon': _icon, 'rental': _rental});
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('قسم فرعي جديد'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextField(controller: _name, maxLength: 40, decoration: InputDecoration(labelText: 'اسم القسم الفرعي', hintText: 'مثال: مشويات', errorText: _error)),
+              _IconPicker(title: 'الرمز', value: _icon, onPick: (v) => setState(() => _icon = v)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('إعلاناته إيجار بمدة'), value: _rental, onChanged: (v) => setState(() => _rental = v)),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton(onPressed: _add, child: const Text('إضافة القسم')),
+        ],
+      );
 }

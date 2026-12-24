@@ -73,6 +73,7 @@ const categoryIconNames = <String, (IconData, String)>{
   'game': (Icons.sports_esports_rounded, 'ألعاب'),
   'camera': (Icons.photo_camera_rounded, 'كاميرا'),
   'gift': (Icons.card_giftcard_rounded, 'هدايا'),
+  'food': (Icons.restaurant_rounded, 'مطاعم'),
   'store': (Icons.store_rounded, 'متجر'),
   'business': (Icons.business_center_rounded, 'أعمال'),
   'jobs': (Icons.work_rounded, 'وظائف'),

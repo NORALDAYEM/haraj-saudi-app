@@ -112,7 +112,7 @@ test('كل خيار تصميم وكل زر في الشاشات سجل مستقل
   const one = async (t, id, who = token) => (await call('GET', `${D2}/${t}/rows/${encodeURIComponent(id)}`, undefined, who)).data.row;
   // قيم الإعدادات تُعرض بصيغة JSON.
   const value = async (id, who) => { const v = (await one('settings', id, who)).value; return v === null ? null : JSON.parse(v); };
-  assert.equal((await value('appearance.fine.topSkin')), 'theme');
+  assert.equal((await value('appearance.fine.topSkin')), 'navy');
   store.appearance = { ...store.appearance, fine: { ...(store.appearance || {}).fine, topSkin: 'gold' } };
   assert.equal((await value('appearance.fine.topSkin')), 'gold');
   assert.equal((await one('settings', 'appearance.fine.topSkin')).label, FIELDS.find((f) => f.key === 'fine.topSkin').label);
@@ -120,7 +120,7 @@ test('كل خيار تصميم وكل زر في الشاشات سجل مستقل
   assert.equal((await one('screen_items', 'nav.tabs:chats')).visible, true);
   store.control.layouts['nav.tabs'] = [{ id: 'chats', visible: false }];
   assert.equal((await one('screen_items', 'nav.tabs:chats')).visible, false);
-  assert.ok((await rows('screen_items', 'توصيل')).length > 0);
+  assert.ok((await rows('screen_items', 'زر الوسط')).length > 0);
   assert.equal((await value('layout.nav.tabs')).length, 1);
   store.control.history.push({ id: 'h-layout', at: new Date().toISOString(), by: 'x', source: 'layout', changes: [{ key: 'layout:nav.tabs', label: 'الشريط', from: null, to: [] }] });
   assert.equal((await one('setting_changes', 'h-layout:0')).setting_id, 'layout.nav.tabs');

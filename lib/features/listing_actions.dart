@@ -82,7 +82,7 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
           row(Icons.photo_rounded, 'تغيير صورة الغلاف', 'cover')
         else if (id == 'sold' && !item.isAuction && item.status == 'active')
           row(Icons.sell_rounded, 'تم البيع', 'sold', color: p.success),
-      if (!item.isAuction && !item.isRental && st.enableAuctions && st.may('toAuction')) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
+      if (!item.isAuction && !item.isRental && st.enableAuctions && st.publishRules(item.categoryId).auction && st.may('toAuction')) row(Icons.gavel_rounded, 'رفع في المزاد', 'auction'),
       if (cancellable) row(Icons.gavel_outlined, 'إلغاء المزاد', 'cancelAuction'),
       row(paused ? Icons.visibility_rounded : Icons.visibility_off_rounded, paused ? 'إظهار الإعلان' : 'إخفاء الإعلان', 'pause'),
       if (st.may('deleteListing')) row(Icons.delete_rounded, 'حذف الإعلان', 'delete', color: p.danger),
@@ -314,7 +314,7 @@ class _EditSheetState extends State<_EditSheet> {
           ),
         ),
         const SizedBox(height: 16),
-        ChoiceWrap(
+        if (RemoteControl.current.publishRules(item.categoryId).condition) ChoiceWrap(
           label: 'الحالة',
           options: {for (final o in RemoteControl.current.activeOptions('listing.conditions', keep: item.condition)) o.id: o.label},
           value: _cond,

@@ -654,7 +654,7 @@ const UI_SECTIONS = {
   'maps.satellite': 'الخرائط: زر القمر الصناعي',
 };
 
-const { ICONS } = require('./control_content');
+const { ICONS, CATEGORIES_MAX } = require('./control_content');
 
 // أحداث داخلية بين الوحدات (مثل: طلب شحن جديد ← تنبيه السائقين القريبين).
 const events = new (require('events').EventEmitter)();
@@ -2398,8 +2398,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     const body = req.body || {};
     const next = JSON.parse(JSON.stringify(store.content));
     if (body.categories !== undefined) {
-      if (!Array.isArray(body.categories) || body.categories.length > 40) {
-        return res.status(400).json({ error: 'categories must be a list (max 40).', code: 'INVALID_CONFIG' });
+      if (!Array.isArray(body.categories) || body.categories.length > CATEGORIES_MAX) {
+        return res.status(400).json({ error: `categories must be a list (max ${CATEGORIES_MAX}).`, code: 'INVALID_CONFIG' });
       }
       const seen = new Set();
       const cats = [];

@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
-const { CONTENT, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
+const { CONTENT, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
 const HISTORY_BYTES = 256 * 1024;
@@ -60,7 +60,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     compactHome(c);
     startMains(c);
   }
-  /** مرة واحدة: الأقسام الرئيسية الأولى، وزر الوسط بحجمه الجديد لمن لم يغيّر حجمه. */
+  /** مرة واحدة: الأقسام الرئيسية الأولى، وزر الوسط الواحد بحجم أكبر من الكرتين السابقتين. */
   function startMains(c) {
     const cats = isObj(store.content) && store.content.categories;
     if (c.mainsReady || !Array.isArray(cats)) return;
@@ -70,7 +70,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       store.content.categories = start.categories;
       c.content.mainSections = start.sections;
     }
-    if (isObj(store.appearance) && store.appearance.addButtonSize === 62) store.appearance.addButtonSize = 74;
+    if (isObj(store.appearance) && store.appearance.addButtonSize < 74) store.appearance.addButtonSize = 74;
   }
   /** مرة واحدة: البحث تحت الأقسام والمسافات الأضيق لمن حُفظ عنده ترتيب الرئيسية السابق. ما غيّرته الإدارة لاحقاً يبقى. */
   function compactHome(c) {
@@ -757,7 +757,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     };
     const contentView = (id) => ({ ok: true, rev: store.control.rev, id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
     app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {
@@ -765,7 +765,16 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const b = req.body || {};
       checkRev(b);
       if (b.items === undefined) throw invalid(`content:${id}`, 'قائمة العناصر غير صحيحة.');
-      apply(req, { [`content:${id}`]: b.items }, { source: 'content', note: b.note });
+      const before = store.content.categories;
+      const fresh = id === 'mainSections' ? newSubSections(b.items, before || [], (m) => invalid(`content:${id}`, m)) : { items: b.items, added: [] };
+      if (fresh.added.length) store.content.categories = [...(before || []), ...fresh.added];
+      try {
+        apply(req, { [`content:${id}`]: fresh.items }, { source: 'content', note: b.note });
+      } catch (e) {
+        // رُفض القسم الرئيسي: لا تبقى أقسامه الفرعية وحدها.
+        store.content.categories = before;
+        throw e;
+      }
       res.json(contentView(id));
     }));
 

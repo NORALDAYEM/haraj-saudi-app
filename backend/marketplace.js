@@ -7,7 +7,7 @@
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
-const { readAttributes, attributesView } = require('./control_content');
+const { publishRules, readAttributes, attributesView } = require('./control_content');
 const { reactionSummary } = require('./reactions');
 const { createPrivacy } = require('./privacy');
 const { featurePrice } = require('./feature_price');
@@ -299,11 +299,15 @@ function registerMarketplaceRoutes(app, deps) {
     if (!categoryExists(categoryId)) {
       return res.status(400).json({ error: 'Unknown category.', code: 'INVALID_INPUT' });
     }
+    // خيارات النشر الخاصة بالقسم الرئيسي تحل محل العامة.
+    const own = publishRules(control.content('mainSections'), categoryId) || {};
+    if (own.condition === false) base.value.condition = '';
+    if (own.auction === false && body.isAuction === true) return res.status(403).json({ error: 'المزاد غير متاح في هذا القسم.', code: 'FEATURE_DISABLED' });
     const attributes = readAttributes(control.content('listingFields'), categoryId, body.attributes);
     if (attributes.error) return res.status(400).json({ error: attributes.error, code: 'INVALID_FIELD' });
     const location = geo(body.location);
     if (!location) return res.status(400).json({ error: 'Location is required.', code: 'LOCATION_REQUIRED' });
-    const media = validateMedia(body, cfg);
+    const media = validateMedia(body, { ...cfg, ...(Number.isInteger(own.minPhotos) ? { minPhotos: Math.min(own.minPhotos, Number.isInteger(cfg.maxPhotos) ? cfg.maxPhotos : 10) } : {}), ...(own.video ? { videoMode: own.video } : {}) });
     if (media.error) return res.status(400).json({ error: media.error, code: media.code, ...media.extra });
     const isAuction = body.isAuction === true;
     const isRental = body.isRental === true && !isAuction;
@@ -470,6 +474,9 @@ function registerMarketplaceRoutes(app, deps) {
     if (!l) return;
     if ((store.appConfig || {}).enableAuctions === false) {
       return res.status(403).json({ error: 'المزادات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    }
+    if ((publishRules(control.content('mainSections'), l.categoryId) || {}).auction === false) {
+      return res.status(403).json({ error: 'المزاد غير متاح في هذا القسم.', code: 'FEATURE_DISABLED' });
     }
     if (!isLive(l)) return res.status(409).json({ error: 'الإعلان غير نشط.', code: 'CONFLICT' });
     if (auctionOpen(l)) return res.status(409).json({ error: 'الإعلان في مزاد بالفعل.', code: 'CONFLICT' });

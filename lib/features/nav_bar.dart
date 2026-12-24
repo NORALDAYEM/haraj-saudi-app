@@ -17,12 +17,16 @@ class NavItem {
   final int badge;
   final Color color;
 
+  /// لون الرمز والاسم في الكرة وشكلها إن خصّهما القسم المفتوح.
+  final Color? ink;
+  final String style;
+
   /// مزادات تعمل الآن: المطرقة تتحرك.
   final bool live;
 
   /// معرّف صورة الأيقونة في «أيقونات التطبيق».
   final String? slot;
-  const NavItem(this.slot, this.icon, this.selectedIcon, this.label, {this.ball, this.badge = 0, this.live = false, required this.color});
+  const NavItem(this.slot, this.icon, this.selectedIcon, this.label, {this.ball, this.ink, this.style = '', this.badge = 0, this.live = false, required this.color});
 }
 
 /// فجوة دائرية في أعلى الشريط: مركزها ونصف قطرها.
@@ -488,9 +492,9 @@ class _NavBallState extends State<NavBall> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final p = context.palette;
     final d = widget.size, c = widget.item.color;
-    final style = fineText('navBallStyle');
+    final style = widget.item.style.isEmpty ? fineText('navBallStyle') : widget.item.style;
     final round = style == 'sphere';
-    final ink = fineColor('navBallInk') ?? (style == 'ring' ? c : Colors.white);
+    final ink = widget.item.ink ?? fineColor('navBallInk') ?? (style == 'ring' ? c : Colors.white);
     final ball = Container(
       width: d,
       height: d,

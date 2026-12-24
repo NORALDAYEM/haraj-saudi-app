@@ -21,6 +21,7 @@
   {"key":"game","label":"ألعاب","group":"categories","glyph":"f01bc"},
   {"key":"camera","label":"كاميرات","group":"categories","glyph":"f008d"},
   {"key":"gift","label":"هدايا","group":"categories","glyph":"f61a"},
+  {"key":"food","label":"مطاعم","group":"categories","glyph":"f0108"},
   {"key":"rides","label":"مشاوير","group":"services","glyph":"f880"},
   {"key":"jobs","label":"وظائف","group":"services","glyph":"f02c7"},
   {"key":"parcel","label":"توصيل طرد","group":"services","glyph":"f822"},

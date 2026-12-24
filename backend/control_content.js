@@ -108,11 +108,67 @@ function checkTiles(v, { current, categories, fail }) {
 }
 
 // رموز الأقسام: المعرّفات نفسها في categoryIcons بتطبيق المستخدمين و_icons بتطبيق الإدارة.
-const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift', 'store', 'business', 'jobs', 'rides', 'parcel', 'truck'];
+const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift', 'food', 'store', 'business', 'jobs', 'rides', 'parcel', 'truck'];
+const CATEGORIES_MAX = 40;
 const SECTIONS_MAX = 12;
 const SECTION_KINDS = { market: 'إعلانات (أقسام السوق)', services: 'خدمات السيارات والتوصيل', jobs: 'وظائف' };
 const SECTION_SERVICES = { ride: 'مشوار', parcel: 'توصيل طرد', transport: 'نقل عفش وبضائع', flatbed: 'إيجار سطحة' };
 const SECTION_JOBS = { offer: 'وظائف شاغرة', seeker: 'باحثون عن عمل' };
+
+// أشكال زر الوسط نفسها في خانة navBallStyle. فارغ = الشكل العام من الاستوديو.
+const BUTTON_STYLES = { sphere: 'كرة مجسّمة', glass: 'زجاجي لامع', flat: 'دائرة بسيطة', ring: 'حلقة ملونة' };
+const PUBLISH_MODES = { choose: 'نافذة يختار منها القسم', direct: 'نموذج الإعلان مباشرة' };
+const PUBLISH_VIDEO = { required: 'إجباري', optional: 'اختياري', off: 'بلا فيديو' };
+const PUBLISH_PHOTOS = 10;
+const PUBLISH_TEXTS = { title: 40, formTitle: 40, nameLabel: 30, priceLabel: 30 };
+/** خيارات النشر في قسم إعلانات. ما لم يُذكر يتبع الإعدادات العامة. */
+function checkPublish(x, label, fail) {
+  const p = isObj(x) ? x : {};
+  const out = { mode: p.mode === 'direct' ? 'direct' : 'choose', auction: p.auction !== false, condition: p.condition !== false, minPhotos: null, video: '' };
+  for (const [k, max] of Object.entries(PUBLISH_TEXTS)) {
+    out[k] = clean(p[k], max + 1);
+    if (out[k].length > max) throw fail(`نصوص النشر في «${label}» حتى ${max} حرفاً.`);
+  }
+  if (p.minPhotos !== undefined && p.minPhotos !== null && p.minPhotos !== '') {
+    if (!Number.isInteger(p.minPhotos) || p.minPhotos < 0 || p.minPhotos > PUBLISH_PHOTOS) throw fail(`أقل عدد صور في «${label}» من 0 إلى ${PUBLISH_PHOTOS}.`);
+    out.minPhotos = p.minPhotos;
+  }
+  if (p.video) {
+    if (!Object.prototype.hasOwnProperty.call(PUBLISH_VIDEO, p.video)) throw fail(`خيار الفيديو في «${label}» غير صحيح.`);
+    out.video = p.video;
+  }
+  return out;
+}
+
+const NEW_SUBS_MAX = 20;
+/**
+ * أقسام سوق جديدة تُنشأ من نموذج القسم الرئيسي نفسه: [newItems] بمعرّف مؤقت `new:`، ويعود كل عنصر بمعرّفه الدائم.
+ * لا تُحفظ هنا، بل مع حفظ القسم الرئيسي أو لا شيء.
+ */
+function newSubSections(items, categories, fail) {
+  const added = [];
+  const names = new Set(categories.map((c) => c.name));
+  const list = !Array.isArray(items) ? items : items.map((x) => {
+    if (!isObj(x) || !Array.isArray(x.newItems) || !x.newItems.length) return x;
+    if (x.kind !== 'market' || x.newItems.length > NEW_SUBS_MAX) throw fail(`الأقسام الفرعية الجديدة لأقسام الإعلانات فقط، وحتى ${NEW_SUBS_MAX} في المرة.`);
+    const wanted = Array.isArray(x.items) ? x.items : [];
+    const ids = new Map();
+    for (const n of x.newItems) {
+      if (!isObj(n) || !/^new:[a-z0-9]{1,20}$/.test(String(n.id)) || ids.has(n.id)) throw fail('قسم فرعي جديد غير صحيح.');
+      if (!wanted.includes(n.id)) continue;
+      const name = clean(n.name, 41);
+      if (name.length < 2 || name.length > 40) throw fail('اسم القسم الفرعي من حرفين إلى 40 حرفاً.');
+      if (names.has(name)) throw fail(`القسم الفرعي «${name}» موجود.`);
+      names.add(name);
+      const id = 'c' + crypto.randomBytes(5).toString('hex');
+      ids.set(n.id, id);
+      added.push({ id, name, icon: ICONS.includes(n.icon) ? n.icon : 'label', iconUrl: '', active: true, rental: n.rental === true, order: categories.length + added.length + 1 });
+    }
+    return { ...x, items: wanted.map((i) => ids.get(i) || i) };
+  });
+  if (added.length && categories.length + added.length > CATEGORIES_MAX) throw fail(`الحد الأقصى ${CATEGORIES_MAX} قسماً في السوق.`);
+  return { items: list, added };
+}
 
 /** الأقسام الرئيسية: كل واحد يجمع أقساماً فرعية من نوع واحد، وزر الشريط السفلي يتبعه. */
 function checkSections(v, { current, categories, fail }) {
@@ -145,6 +201,16 @@ function checkSections(v, { current, categories, fail }) {
     if (button.length > 16) throw fail(`اسم الزر في «${label}» حتى 16 حرفاً.`);
     const imageUrl = clean(x.imageUrl, 300);
     if (imageUrl && !/^https:\/\/[^\s]+$/.test(imageUrl)) throw fail(`صورة القسم «${label}» غير صحيحة.`);
+    const buttonColors = {};
+    for (const k of ['buttonColor', 'buttonInk']) {
+      const c = clean(x[k], 10).toUpperCase();
+      if (c && !/^#[0-9A-F]{6}$/.test(c)) throw fail(`لون الزر في «${label}» غير صحيح.`);
+      buttonColors[k] = c;
+    }
+    const buttonStyle = clean(x.buttonStyle, 20);
+    if (buttonStyle && !Object.prototype.hasOwnProperty.call(BUTTON_STYLES, buttonStyle)) throw fail(`شكل الزر في «${label}» غير صحيح.`);
+    const buttonSize = x.buttonSize || 0;
+    if (buttonSize && !(Number.isInteger(buttonSize) && buttonSize >= 36 && buttonSize <= 110)) throw fail(`حجم الزر في «${label}» من 36 إلى 110.`);
     return {
       id,
       label,
@@ -154,6 +220,10 @@ function checkSections(v, { current, categories, fail }) {
       items,
       button,
       buttonIcon: x.buttonIcon === 'add' || ICONS.includes(x.buttonIcon) ? x.buttonIcon : 'add',
+      ...buttonColors,
+      buttonStyle,
+      buttonSize,
+      ...(x.kind === 'market' ? { publish: checkPublish(x.publish, label, fail) } : {}),
       active: x.active !== false,
     };
   });
@@ -164,23 +234,33 @@ const START_CATEGORIES = [
   { id: 'bedrooms', name: 'غرف نوم', icon: 'home' },
   { id: 'shared_housing', name: 'سكن مشترك', icon: 'apartment', rental: true },
   { id: 'shops_sale', name: 'بيع محلات', icon: 'store' },
+  { id: 'food_meals', name: 'وجبات وأطباق', icon: 'food' },
+  { id: 'food_places', name: 'مطاعم وكافيهات', icon: 'store' },
+  { id: 'food_sweets', name: 'حلويات ومخبوزات', icon: 'gift' },
+  { id: 'food_home', name: 'أسر منتجة', icon: 'home' },
 ];
 /** مرة واحدة: الأقسام الرئيسية الأولى فوق أقسام السوق الموجودة، مع الفرعية الناقصة. */
 function startSections(categories) {
-  const added = START_CATEGORIES.filter((c) => !categories.some((x) => x.id === c.id || x.name === c.name)).slice(0, Math.max(0, 40 - categories.length));
+  const added = START_CATEGORIES.filter((c) => !categories.some((x) => x.id === c.id || x.name === c.name)).slice(0, Math.max(0, CATEGORIES_MAX - categories.length));
   const all = [...categories, ...added.map((c, i) => ({ iconUrl: '', active: true, rental: false, ...c, order: categories.length + i + 1 }))];
   const idFor = (id) => { const c = START_CATEGORIES.find((x) => x.id === id); return (all.find((x) => x.id === id || (c && x.name === c.name)) || {}).id; };
   const homes = ['rentals', 'shared_housing', 'shops_sale'].map(idFor).filter(Boolean);
-  const rest = all.map((c) => c.id).filter((id) => !homes.includes(id));
+  const food = ['food_meals', 'food_places', 'food_sweets', 'food_home'].map(idFor).filter(Boolean);
+  const rest = all.map((c) => c.id).filter((id) => !homes.includes(id) && !food.includes(id));
   const one = (n, label, kind, icon, items, button, buttonIcon) => ({ id: `s000000000${n}`, label, kind, icon, imageUrl: '', items, button, buttonIcon, active: true });
   const sections = [
     one(1, 'حراج', 'market', 'gavel', rest, 'نشر إعلان', 'add'),
     one(2, 'عقارات', 'market', 'apartment', homes, 'نشر عقار', 'add'),
+    // الوجبة بلا مزاد ولا «جديد أو مستعمل»، وتكفيها صورة.
+    { ...one(5, 'مطاعم', 'market', 'food', food, 'نشر وجبة', 'food'), publish: { ...checkPublish({}), auction: false, condition: false, minPhotos: 1, video: 'optional', formTitle: 'إضافة وجبة أو مطعم', nameLabel: 'اسم الوجبة أو المطعم' } },
     one(3, 'إيجار سيارة', 'services', 'car', Object.keys(SECTION_SERVICES), 'طلب سيارة', 'car'),
     one(4, 'وظائف', 'jobs', 'jobs', Object.keys(SECTION_JOBS), 'طلب وظيفة', 'jobs'),
   ].filter((s) => s.items.length);
   return { categories: all, sections };
 }
+
+/** خيارات النشر للقسم الفرعي [categoryId] من قسمه الرئيسي، أو null إن كان بلا قسم. */
+const publishRules = (sections, categoryId) => (sections.find((s) => s.kind === 'market' && s.active !== false && s.items.includes(categoryId)) || {}).publish || null;
 
 const COUNTRIES = require('./countries.json');
 const COUNTRY = new Map(COUNTRIES.map((c) => [c.iso, c]));
@@ -257,4 +337,4 @@ function attributesView(fields, listing) {
     .map((f) => ({ id: f.id, label: f.label, type: f.type, unit: f.unit, value: values[f.id] }));
 }
 
-module.exports = { ICONS, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };
+module.exports = { ICONS, CATEGORIES_MAX, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, newSubSections, publishRules, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };

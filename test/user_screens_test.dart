@@ -245,6 +245,7 @@ void main() {
   final four = [
     main('m1', 'حراج', 'market', ['furniture', 'cars', 'phones'], 'نشر إعلان', 'gavel'),
     main('m2', 'عقارات', 'market', ['rentals'], 'نشر عقار', 'apartment'),
+    {...main('m7', 'مطاعم', 'market', ['auctions'], 'نشر وجبة', 'food', 'food'), 'buttonColor': '#C2410C', 'publish': {'auction': false, 'condition': false}},
     main('m3', 'إيجار سيارة', 'services', ['ride', 'parcel', 'transport', 'flatbed'], 'طلب سيارة', 'car', 'car'),
     main('m4', 'وظائف', 'jobs', ['offer', 'seeker'], 'طلب وظيفة', 'jobs', 'jobs'),
   ];

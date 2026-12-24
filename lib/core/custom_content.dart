@@ -1,6 +1,8 @@
 /// محتوى تنشئه الإدارة: خانات إضافية في الإعلان، ومربعات بوجهات تختارها (`control.listingFields` و`control.tiles`).
 library;
 
+import 'dart:ui' show Color;
+
 String _s(Object? v) => v?.toString() ?? '';
 List<String> _list(Object? v) => v is List ? [for (final x in v) x.toString()] : const [];
 
@@ -98,6 +100,33 @@ class CountryInfo {
       ];
 }
 
+/// خيارات النشر في قسم رئيسي من الإدارة. ما لم تحدده يتبع الإعدادات العامة.
+class PublishRules {
+  /// يفتح النموذج مباشرة بدل نافذة الاختيار.
+  final bool direct;
+  final bool auction, condition;
+  final int? minPhotos;
+  final String video;
+
+  /// نصوص هذا القسم بدل المعتادة: عنوان النافذة والنموذج واسم خانتي العنوان والسعر.
+  final String title, formTitle, nameLabel, priceLabel;
+  const PublishRules({this.direct = false, this.auction = true, this.condition = true, this.minPhotos, this.video = '', this.title = '', this.formTitle = '', this.nameLabel = '', this.priceLabel = ''});
+
+  factory PublishRules.from(Object? x) => x is! Map
+      ? const PublishRules()
+      : PublishRules(
+          direct: x['mode'] == 'direct',
+          auction: x['auction'] != false,
+          condition: x['condition'] != false,
+          minPhotos: x['minPhotos'] is int ? x['minPhotos'] as int : null,
+          video: _s(x['video']),
+          title: _s(x['title']),
+          formTitle: _s(x['formTitle']),
+          nameLabel: _s(x['nameLabel']),
+          priceLabel: _s(x['priceLabel']),
+        );
+}
+
 /// قسم رئيسي فوق أقسام السوق، وزر الشريط السفلي يتبعه.
 class MainSection {
   final String id, label, icon, imageUrl, button, buttonIcon;
@@ -107,7 +136,13 @@ class MainSection {
 
   /// الأقسام الفرعية بمعرّفاتها حسب النوع.
   final List<String> items;
-  const MainSection({required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
+
+  /// شكل الزر لهذا القسم. فارغ أو صفر = الشكل العام من الاستوديو.
+  final Color? buttonColor, buttonInk;
+  final String buttonStyle;
+  final double buttonSize;
+  final PublishRules publish;
+  const MainSection({this.buttonColor, this.buttonInk, this.buttonStyle = '', this.buttonSize = 0, this.publish = const PublishRules(), required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
 
   static List<MainSection> listFrom(Object? raw) => [
         if (raw is List)
@@ -123,8 +158,15 @@ class MainSection {
                 imageUrl: _s(x['imageUrl']).startsWith('https://') ? _s(x['imageUrl']) : '',
                 button: _s(x['button']),
                 buttonIcon: _s(x['buttonIcon']),
+                buttonColor: _hex(x['buttonColor']),
+                buttonInk: _hex(x['buttonInk']),
+                buttonStyle: _s(x['buttonStyle']),
+                buttonSize: x['buttonSize'] is num ? (x['buttonSize'] as num).toDouble() : 0,
+                publish: PublishRules.from(x['publish']),
               ),
       ];
 
-  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon);
+  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon, buttonColor: buttonColor, buttonInk: buttonInk, buttonStyle: buttonStyle, buttonSize: buttonSize, publish: publish);
+
+  static Color? _hex(Object? v) => v is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v) ? Color(0xFF000000 | int.parse(v.substring(1), radix: 16)) : null;
 }

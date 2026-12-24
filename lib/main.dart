@@ -1733,6 +1733,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
     return all.where((m) => m.id == _mainId).firstOrNull ?? all.firstOrNull;
   }
 
+  PublishRules publishRules(String category) => control.publishRules(category);
+
   void setMain(String id) {
     if (main?.id == id) return;
     _mainId = id;
@@ -1932,6 +1934,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     'game': Icons.sports_esports_rounded,
     'camera': Icons.photo_camera_rounded,
     'gift': Icons.card_giftcard_rounded,
+    'food': Icons.restaurant_rounded,
     'store': Icons.store_rounded,
     'business': Icons.business_center_rounded,
     'jobs': Icons.work_rounded,
@@ -2554,10 +2557,12 @@ class HarajState extends ChangeNotifier with ListingFinder {
       return listings.first;
     }
     _requireLiveSession();
-    if (images.length < minPhotos) {
-      throw AppValidationException('أضف $minPhotos صور على الأقل للإعلان.');
+    final rules = publishRules(categoryId);
+    final least = min(rules.minPhotos ?? minPhotos, maxPhotos);
+    if (images.length < least) {
+      throw AppValidationException('أضف $least صور على الأقل للإعلان.');
     }
-    if (videoMode == 'required' && videoUrl.isEmpty) {
+    if ((rules.video.isEmpty ? videoMode : rules.video) == 'required' && videoUrl.isEmpty) {
       throw const AppValidationException('أضف مقطع فيديو للإعلان.');
     }
     final data = await api.post('/api/listings', {
@@ -4594,7 +4599,10 @@ class _MainShellState extends State<MainShell> {
               live: hasLiveAuctions(widget.st), color: const Color(0xFFF59E0B)),
           'add' => NavItem(main == null || main.buttonIcon == 'add' ? 'nav_add' : null, sectionIcon(main?.buttonIcon ?? 'add'), sectionIcon(main?.buttonIcon ?? 'add'),
               main == null || main.button.isEmpty ? widget.st.tx('nav.add', 'أضف إعلان') : main.button,
-              ball: widget.st.addButtonSize, color: fineColor('navAddColor') ?? const Color(0xFF2563EB)),
+              ball: main == null || main.buttonSize == 0 ? widget.st.addButtonSize : main.buttonSize,
+              color: main?.buttonColor ?? fineColor('navAddColor') ?? const Color(0xFF2563EB),
+              ink: main?.buttonInk,
+              style: main?.buttonStyle ?? ''),
           'chats' => NavItem('nav_chats', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
               badge: widget.st.unreadChats, color: const Color(0xFF3B82F6)),
           'profile' => NavItem('nav_profile', Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
@@ -6405,6 +6413,8 @@ class _AddListingPageState extends State<AddListingPage> {
     final st = widget.st;
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
+    // قسم بلا مزاد اختير بعد تشغيل المفتاح.
+    if (!st.publishRules(cat).auction) isAuction = false;
     final title = titleCtrl.text.trim();
     final price = double.tryParse(
             normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
@@ -6531,11 +6541,16 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!periods.any((o) => o.id == rentalPeriod)) rentalPeriod = periods.first.id;
     final fields = [for (final f in st.control.listingFields) if (f.showsIn(cat)) f];
     if (!durations.containsKey(auctionHours)) auctionHours = durations.keys.last;
-    final parts = [...st.control.visibleIds('add.fields')];
+    final rules = st.publishRules(cat);
+    if (!rules.auction) isAuction = false;
+    final parts = [
+      for (final x in st.control.visibleIds('add.fields'))
+        if ((x != 'auction' || rules.auction) && (x != 'condition' || rules.condition)) x,
+    ];
     // الوصف الإلزامي يظهر ولو أُخفيت خانته، وإلا تعذر النشر.
     if (setting('listings.descMin', 0) > 0 && !parts.contains('description')) parts.insert(parts.indexOf('media'), 'description');
     return Scaffold(
-      appBar: AppBar(title: Text(widget.sections.isEmpty ? 'إضافة إعلان جديد' : 'إضافة منتج لمتجرك')),
+      appBar: AppBar(title: Text(widget.sections.isNotEmpty ? 'إضافة منتج لمتجرك' : rules.formTitle.isEmpty ? 'إضافة إعلان جديد' : rules.formTitle)),
       // كل الخانات مبنية دائماً (لا ListView): ما كُتب أو رُفع يبقى مهما كان ترتيبها.
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -6547,7 +6562,7 @@ class _AddListingPageState extends State<AddListingPage> {
           TextField(
             controller: titleCtrl,
             maxLength: setting('listings.titleMax', 100),
-            decoration: const InputDecoration(labelText: 'عنوان الإعلان'),
+            decoration: InputDecoration(labelText: rules.nameLabel.isEmpty ? 'عنوان الإعلان' : rules.nameLabel),
           ),
           ],
           'category' => [
@@ -6575,7 +6590,7 @@ class _AddListingPageState extends State<AddListingPage> {
             controller: priceCtrl,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
-                labelText: isAuction ? 'سعر بداية المزاد (ر.س)' : 'السعر (ر.س)'),
+                labelText: isAuction ? 'سعر بداية المزاد (ر.س)' : rules.priceLabel.isEmpty ? 'السعر (ر.س)' : rules.priceLabel),
           ),
           ],
           'condition' => [
@@ -6621,7 +6636,12 @@ class _AddListingPageState extends State<AddListingPage> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
-              child: ListingMediaPicker(key: mediaKey, st: st),
+              child: ListingMediaPicker(
+                key: mediaKey,
+                st: st,
+                minPhotos: min(rules.minPhotos ?? st.minPhotos, st.maxPhotos),
+                videoMode: rules.video.isEmpty ? null : rules.video,
+              ),
             ),
           ),
           ],
