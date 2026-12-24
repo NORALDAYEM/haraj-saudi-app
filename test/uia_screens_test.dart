@@ -459,9 +459,9 @@ void main() {
         null,
         900
       ),
-    for (final (kind, iso) in const [('sedan', 'SA'), ('motorcycle', 'SA'), ('dyna', 'SA'), ('sedan', 'AE'), ('sedan', 'EG')])
+    for (final (kind, iso) in const [('sedan', 'SA'), ('motorcycle', 'SA'), ('dyna', 'SA'), ('sedan', 'AE'), ('sedan', 'EG'), ('sedan', 'SD'), ('motorcycle', 'SD')])
       'plate_${kind}_$iso': (
-        (st) => Scaffold(body: Center(child: VehiclePlate(plate: 'أ ب ح 1234', iso: iso, kind: kind))),
+        (st) => Scaffold(body: Center(child: VehiclePlate(plate: iso == 'SD' ? '7 خ 10346' : 'أ ب ح 1234', iso: iso, kind: kind))),
         null,
         500
       ),

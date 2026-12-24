@@ -144,6 +144,23 @@ void main() {
     expect(FakeServer.calls, isEmpty);
   });
 
+  testWidgets('live preview opens a real popup inside the phone with the new look', (t) async {
+    for (final (focus, key, type) in [('popSheet', 'sheet', BottomSheet), ('popDialog', 'dlg', Dialog)]) {
+      for (final v in [1.0, 0.5]) {
+        await pump(t, config(look: {'fine': {'${key}Opacity': v, '${key}Height': v}}), focus);
+        for (final ms in [500, 300, 1000, 1000]) {
+          await t.pump(Duration(milliseconds: ms));
+        }
+        expect(find.descendant(of: find.byType(LiveAppPreview), matching: find.byType(type)), findsOneWidget, reason: '$focus $v');
+        final m = t.widget<Material>(find.descendant(of: find.byType(type), matching: find.byType(Material)).first);
+        expect(m.color!.a, closeTo(v, 0.01), reason: focus);
+      }
+    }
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('closing the preview gives the app its own settings back', (t) async {
     final owner = HarajState();
     addTearDown(owner.dispose);

@@ -293,7 +293,66 @@ void main() {
     await close(t);
   });
 
+  testWidgets('قسم الأكل: زر الوسط سلة بعددها، والنشر من أعلى القائمة', (t) async {
+    final dish = ListingItem.fromJson({'id': 'd1', 'title': 'بيتزا خضار', 'categoryId': 'pizza1', 'priceSar': 25, 'sellerId': 's1', 'seller': 'بائع', 'createdAt': DateTime.now().toIso8601String()})!;
+    final st = await open(t, set: (st) => st
+      ..paypalBackendUrl = 'https://server.test'
+      ..categories.add(CategoryItem('pizza1', 'بيتزا', Icons.local_pizza_rounded))
+      ..listings.insert(0, dish)
+      ..control = mains([
+        {...section('m8', 'مطاعم', 'market', ['pizza1'], 'السلة', 'food'), 'buttonIcon': 'cart', 'layout': 'grid', 'cart': true, 'publish': {'mode': 'direct', 'title': 'نشر وجبة', 'formTitle': 'إضافة وجبة'}},
+      ]));
+    st.setMain('m8');
+    await settle(t);
+    await t.tap(find.byTooltip('أضف إلى السلة').first);
+    await settle(t);
+    expect(find.text('عرض السلة'), findsNothing);
+    expect(find.descendant(of: ball('السلة'), matching: find.text('1')), findsOneWidget);
+    await t.tap(ball('السلة'));
+    await settle(t);
+    expect(find.text('إرسال الطلب'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await settle(t);
+    await t.tap(find.text('نشر وجبة'));
+    await settle(t);
+    // النشر يحتاج حساباً، والجلسة هنا بلا دخول.
+    expect(find.text('إنشاء حساب جديد'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('إخفاء زر لا يحرك بقية الأزرار، أو تتقارب إن اختارت الإدارة ذلك', (t) async {
+    Map<String, Object?> hide(List<String> ids) => {
+          'layouts': {
+            'nav.tabs': [for (final id in ['home', 'auctions', 'add', 'chats', 'profile']) {'id': id, 'visible': !ids.contains(id)}],
+          },
+        };
+    final st = await open(t);
+    Map<String, double> places() => {for (final x in ['الرئيسية', 'الرسائل', 'حسابي']) x: t.getCenter(find.descendant(of: find.byType(LuxNavBar), matching: find.text(x))).dx};
+    final before = places();
+    final middle = t.getCenter(find.byType(NavBall)).dx;
+    st
+      ..control = RemoteControl.fromJson(hide(['auctions']))
+      ..openTab('home');
+    st.setCategory('all');
+    await settle(t);
+    expect(find.descendant(of: find.byType(LuxNavBar), matching: find.text('المزاد')), findsNothing);
+    expect(places(), before);
+    expect(t.getCenter(find.byType(NavBall)).dx, middle);
+    await t.tap(find.descendant(of: find.byType(LuxNavBar), matching: find.text('حسابي')));
+    await settle(t);
+    expect(t.widget<LuxNavBar>(find.byType(LuxNavBar)).index, 4);
+    FineLook.current = FineLook.parse(const {'hideKeep': false});
+    addTearDown(() => FineLook.current = FineLook.parse(const {}));
+    st.setCategory('all');
+    await settle(t);
+    expect(places(), isNot(before));
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
   testWidgets('السلة: شريط أسفل الشاشة عند أول وجبة، وسلة واحدة لكل مطعم', (t) async {
+    FineLook.current = FineLook.parse(const {'cartBarWhen': 'always'});
+    addTearDown(() => FineLook.current = FineLook.parse(const {}));
     ListingItem dish(String id, String title, String seller, double price) => ListingItem.fromJson({
           'id': id, 'title': title, 'categoryId': 'pizza1', 'priceSar': price, 'sellerId': seller, 'seller': 'بائع $seller', 'createdAt': DateTime.now().toIso8601String(),
         })!;

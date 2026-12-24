@@ -2278,6 +2278,7 @@
   {"id":"a34e679ebfe6","text":"لا توجد إشعارات","group":"عام","file":"lib/features/notice_panel.dart"},
   {"id":"adbec8b32168","text":"لا توجد دولة بهذا الاسم","group":"عام","file":"lib/features/address_picker.dart"},
   {"id":"2f673ee53dac","text":"لا توجد مناطق مسجلة لهذه الدولة بعد، حدد المكان على الخريطة.","group":"عام","file":"lib/features/address_picker.dart"},
+  {"id":"2d2798b9fb2c","text":"لا يمكن التراجع بعد الحذف.","group":"عام","file":"lib/features/live_preview.dart"},
   {"id":"8155efb84f99","text":"لا يمكن المتابعة بدون الأذونات","group":"عام","file":"lib/features/experience/experience.dart"},
   {"id":"01f20d5196be","text":"لاحقاً","group":"عام","file":"lib/core/startup_permissions.dart"},
   {"id":"8e87ad2a1f34","text":"لتصلك الرسائل والطلبات والمشاوير والمزايدات والتطبيق مغلق.","group":"عام","file":"lib/features/notify_access_widgets.dart"},

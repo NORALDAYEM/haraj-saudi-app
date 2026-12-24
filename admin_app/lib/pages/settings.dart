@@ -79,6 +79,7 @@ const categoryIconNames = <String, (IconData, String)>{
   'pastry': (Icons.bakery_dining_rounded, 'فطائر'),
   'dessert': (Icons.cake_rounded, 'حلويات'),
   'juice': (Icons.local_drink_rounded, 'عصائر'),
+  'cart': (Icons.shopping_cart_rounded, 'سلة'),
   'store': (Icons.store_rounded, 'متجر'),
   'business': (Icons.business_center_rounded, 'أعمال'),
   'jobs': (Icons.work_rounded, 'وظائف'),

@@ -623,8 +623,8 @@ class ProfilePage extends StatelessWidget {
                     columns: columns,
                     gap: fine('tileGap'),
                     children: [
-                      for (final id in shownTiles)
-                        if (tiles[id]?.call() case final tile?) tile,
+                      for (final id in fineOn('hideKeep') ? st.control.allIds('profile.tiles') : shownTiles)
+                        if (tiles[id]?.call() case final tile?) shownTiles.contains(id) ? tile : const SizedBox.shrink(),
                       for (final t in st.control.tiles)
                         if (t.place == 'profile' && st.linkOn(t.target, t.value))
                           _ProfileTile(

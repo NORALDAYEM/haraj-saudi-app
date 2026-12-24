@@ -580,9 +580,18 @@ class _MainFormState extends State<_MainForm> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('سلة الطلبات'),
-            subtitle: const Text('يجمع المستخدم أصنافاً من مطعم أو متجر واحد ويرسلها طلباً واحداً، والدفع عند الاستلام'),
+            subtitle: const Text('للأكل والتسوق: زر الوسط يصبح سلة، يجمع فيها المستخدم أصنافاً من مطعم أو متجر واحد ويرسلها طلباً واحداً، والدفع عند الاستلام. ونشر الإعلان ينتقل إلى أعلى القائمة.'),
             value: _cart,
-            onChanged: (v) => setState(() => _cart = v),
+            onChanged: (v) => setState(() {
+              _cart = v;
+              if (v) {
+                _button.text = 'السلة';
+                _buttonIcon = 'cart';
+              } else if (_buttonIcon == 'cart') {
+                _button.text = 'نشر إعلان';
+                _buttonIcon = 'add';
+              }
+            }),
           ),
           const Text('أحجام البطاقات وشريط السلة وألوانها من الاستوديو: بطاقات الإعلانات.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
         ],

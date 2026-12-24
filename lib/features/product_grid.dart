@@ -23,7 +23,12 @@ class ProductGrid extends StatelessWidget {
     final width = (MediaQuery.sizeOf(context).width - side * 2 - gap * (columns - 1)) / columns;
     // ارتفاع النص حسب حجم خط الجوال، فلا يُقص اسم ولا سعر.
     double line(String key) => MediaQuery.textScalerOf(context).scale(fine(key)) * 1.35;
-    final text = 12 + line('gridTitle') + line('gridPrice') + (fineOn('gridStoreShow') ? line('gridStore') : 0);
+    final text = 12 +
+        line('gridTitle') * fine('gridTitleLines').round() +
+        line('gridPrice') +
+        (fineOn('gridStoreShow') ? line('gridStore') : 0) +
+        (fineOn('gridPlaceShow') ? line('gridInfo') : 0) +
+        (fineOn('gridFactsShow') ? line('gridInfo') : 0);
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
@@ -46,15 +51,21 @@ class _ProductTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     TextStyle look(String size, Color color, FontWeight w) => TextStyle(fontSize: fine(size), height: 1.35, color: color, fontWeight: w);
+    final line = fine('gridLine');
+    final info = look('gridInfo', p.muted, FontWeight.w600);
+    final place = [item.district, item.gov].where((x) => x.trim().isNotEmpty).join('، ');
+    Widget icon(IconData i) => Padding(padding: const EdgeInsetsDirectional.only(end: 2), child: Icon(i, size: fine('gridInfo') + 1, color: p.muted));
     return Material(
-      color: p.card,
+      color: p.card.withValues(alpha: p.card.a * fine('gridOpacity')),
       clipBehavior: Clip.antiAlias,
       elevation: fine('gridShadow'),
       shadowColor: Colors.black26,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(fine('gridRadius')),
-        side: BorderSide(color: item.isFeatured ? p.gold : p.border, width: item.isFeatured ? 1.6 : 1),
+        side: line == 0 && !item.isFeatured
+            ? BorderSide.none
+            : BorderSide(color: item.isFeatured ? p.gold : context.tint('gridLineInk') ?? p.border, width: item.isFeatured ? max(1.6, line) : line),
       ),
       child: InkWell(
         onTap: () => Navigator.push(context, stateRoute(st, () => ListingDetailPage(st, item))),
@@ -76,7 +87,7 @@ class _ProductTile extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(7, 5, 7, 7),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              RawText(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: look('gridTitle', p.ink, FontWeight.w800)),
+              RawText(item.title, maxLines: fine('gridTitleLines').round(), overflow: TextOverflow.ellipsis, style: look('gridTitle', p.ink, FontWeight.w800)),
               if (fineOn('gridStoreShow'))
                 RawText(item.storeName, maxLines: 1, overflow: TextOverflow.ellipsis, style: look('gridStore', fineColor('gridStoreInk') ?? p.muted, FontWeight.w700)),
               FittedBox(
@@ -84,6 +95,20 @@ class _ProductTile extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: RawText(item.priceLabel(item.displayPrice), maxLines: 1, style: look('gridPrice', fineColor('gridPriceInk') ?? p.primary, FontWeight.w900)),
               ),
+              if (fineOn('gridPlaceShow'))
+                Row(children: [icon(Icons.place_rounded), Expanded(child: RawText(place, maxLines: 1, overflow: TextOverflow.ellipsis, style: info))]),
+              if (fineOn('gridFactsShow'))
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    icon(Icons.schedule_rounded),
+                    Text(ListingCard.ago(item.bumpedAt), style: info),
+                    const SizedBox(width: 6),
+                    icon(Icons.visibility_outlined),
+                    Text(ListingCard.compact(item.views), style: info),
+                  ]),
+                ),
             ]),
           ),
         ]),

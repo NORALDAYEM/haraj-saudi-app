@@ -108,7 +108,7 @@ function checkTiles(v, { current, categories, fail }) {
 }
 
 // رموز الأقسام: المعرّفات نفسها في categoryIcons بتطبيق المستخدمين و_icons بتطبيق الإدارة.
-const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift', 'food', 'shawarma', 'pizza', 'pastry', 'dessert', 'juice', 'store', 'business', 'jobs', 'rides', 'parcel', 'truck'];
+const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift', 'food', 'shawarma', 'pizza', 'pastry', 'dessert', 'juice', 'cart', 'store', 'business', 'jobs', 'rides', 'parcel', 'truck'];
 const CATEGORIES_MAX = 40;
 const SECTIONS_MAX = 12;
 const SECTION_KINDS = { market: 'إعلانات (أقسام السوق)', services: 'خدمات السيارات والتوصيل', jobs: 'وظائف' };
@@ -251,6 +251,7 @@ const START_CATEGORIES = [
   { id: 'food_pies', name: 'فطائر', icon: 'pastry' },
   { id: 'food_sweets', name: 'حلويات', icon: 'dessert' },
   { id: 'food_juice', name: 'عصائر', icon: 'juice' },
+  { id: 'food_grocery', name: 'مواد غذائية', icon: 'cart' },
   { id: 'food_meals', name: 'وجبات أخرى', icon: 'food' },
   { id: 'food_home', name: 'أسر منتجة', icon: 'home' },
 ];
@@ -267,7 +268,7 @@ function startSections(categories) {
     one(1, 'حراج', 'market', 'gavel', rest, 'نشر إعلان', 'add'),
     one(2, 'عقارات', 'market', 'apartment', homes, 'نشر عقار', 'add'),
     // الوجبة بلا مزاد ولا «جديد أو مستعمل»، وتكفيها صورة.
-    { ...one(5, 'مطاعم', 'market', 'food', food, 'نشر وجبة', 'food'), publish: { ...checkPublish({}), auction: false, condition: false, minPhotos: 1, video: 'optional', formTitle: 'إضافة وجبة', nameLabel: 'اسم الوجبة' }, layout: 'grid', columns: 3, stores: true, cart: true, allLabel: 'كل المأكولات' },
+    { ...one(5, 'مطاعم', 'market', 'food', food, 'السلة', 'cart'), publish: { ...checkPublish({}), auction: false, condition: false, minPhotos: 1, video: 'optional', title: 'نشر وجبة', formTitle: 'إضافة وجبة', nameLabel: 'اسم الوجبة' }, layout: 'grid', columns: 3, stores: true, cart: true, allLabel: 'كل المأكولات' },
     one(3, 'إيجار سيارة', 'services', 'car', Object.keys(SECTION_SERVICES), 'بحث', 'search'),
     one(4, 'وظائف', 'jobs', 'jobs', Object.keys(SECTION_JOBS), 'طلب وظيفة', 'jobs'),
   ].filter((s) => s.items.length);

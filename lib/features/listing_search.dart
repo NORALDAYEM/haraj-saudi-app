@@ -58,8 +58,8 @@ class _ListingSearchFieldState extends State<ListingSearchField> {
         hintText: widget.st.tx('home.searchHint', 'ابحث عن سيارة، شقة، جوال...'),
         hintStyle: style.fine('homeFieldText', ink?.withValues(alpha: 0.6) ?? context.palette.muted),
         isDense: true,
-        prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 40),
-        suffixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 40),
+        prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 34),
+        suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 34),
         prefixIcon: Icon(Icons.search_rounded, size: fine('homeFieldIcon'), color: context.tint('homeFieldIconColor') ?? headTone(context)),
         suffixIcon: v.text.isEmpty
             ? null

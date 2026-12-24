@@ -144,6 +144,8 @@ class RemoteControl {
   }
 
   /// معرّفات عناصر الترتيب الظاهرة بترتيبها النهائي.
+  /// كل العناصر بترتيبها ومعها المخفي.
+  List<String> allIds(String layoutId) => resolveLayout(layoutId, layouts[layoutId], hidden: true);
   List<String> visibleIds(String layoutId) => resolveLayout(layoutId, layouts[layoutId]);
 
   /// كل خيارات القائمة (المعطّلة أيضاً): ترتيب الإدارة، ثم ما أضافه التطبيق ولم تعرفه بعد.

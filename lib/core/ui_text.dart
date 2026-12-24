@@ -12,18 +12,19 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' as m;
-import 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, PopupMenuItem, DropdownButtonFormField, Tooltip, Tab;
+import 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, PopupMenuItem, DropdownButtonFormField, Tooltip, Tab, AlertDialog, showDialog, showModalBottomSheet;
 
 import '../main.dart' show NetworkPhoto;
 import 'fine_look.dart';
 import 'menu_look.dart';
 import 'remote_control.dart';
 
-export 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, PopupMenuItem, DropdownButtonFormField, Tooltip, Tab;
+export 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, PopupMenuItem, DropdownButtonFormField, Tooltip, Tab, AlertDialog, showDialog, showModalBottomSheet;
 export '../features/shared/app_refresh.dart' show AppRefresh;
 export 'button_fx.dart' show FxBox;
 export 'fine_look.dart';
 export 'menu_look.dart' show DropdownButtonFormField, MenuLine, PopupMenuItem;
+export 'popup_look.dart' show AlertDialog, showDialog, showModalBottomSheet;
 
 /// نص لا يُستبدل أبداً (محتوى كتبه مستخدم).
 typedef RawText = m.Text;

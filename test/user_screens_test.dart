@@ -358,7 +358,7 @@ void main() {
             ..control = RemoteControl.fromJson({
               'mainSections': [
                 for (final m in four)
-                  if (m['id'] == 'm7') {...m, 'items': ['f1', 'f2', 'f3', 'f4', 'f5'], 'layout': 'grid', 'columns': 3, 'stores': true, 'cart': true, 'allLabel': 'كل المأكولات'} else m
+                  if (m['id'] == 'm7') {...m, 'items': ['f1', 'f2', 'f3', 'f4', 'f5'], 'layout': 'grid', 'columns': 3, 'stores': true, 'cart': true, 'button': 'السلة', 'buttonIcon': 'cart', 'publish': {'title': 'نشر وجبة'}, 'allLabel': 'كل المأكولات'} else m
               ]
             }));
         },
@@ -368,7 +368,7 @@ void main() {
           if (picked == 'cart' || picked == 'sheet') await t.tap(find.byTooltip('أضف إلى السلة').first);
           await t.pump(const Duration(milliseconds: 600));
           if (picked != 'sheet') return;
-          await t.tap(find.text('عرض السلة'));
+          await t.tap(find.byType(NavBall));
           await t.pump(const Duration(milliseconds: 600));
           await t.pump(const Duration(milliseconds: 600));
         },

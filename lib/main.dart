@@ -1970,6 +1970,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     'pastry': Icons.bakery_dining_rounded,
     'dessert': Icons.cake_rounded,
     'juice': Icons.local_drink_rounded,
+    'cart': Icons.shopping_cart_rounded,
     'store': Icons.store_rounded,
     'business': Icons.business_center_rounded,
     'jobs': Icons.work_rounded,
@@ -4543,6 +4544,8 @@ class _MainShellState extends State<MainShell> {
     // الزائر يرى نافذة الدخول بدل صفحة لا يستطيع إكمالها.
     final st = widget.st;
     final main = st.main;
+    // أقسام الأكل والتسوق: زر الوسط هو السلة، والنشر من أعلى القائمة.
+    if (id == 'add' && main != null && main.cart) return openCart(context, st);
     if (id == 'add' && main?.kind == 'services') {
       // الخريطة والتفاصيل مفتوحة في الرئيسية: الزر يبحث عن سائق. ومن تبويب آخر يعود إليها.
       final search = st.rideSearch;
@@ -4550,7 +4553,7 @@ class _MainShellState extends State<MainShell> {
       if (mounted) setState(() => tab = 'home');
       return;
     }
-    if (id == 'add' || id == 'publish') return openPublish(context, st, section: id == 'add' ? main : null, onListing: _write);
+    if (id == 'add' || id == 'publish' || id == 'publishHere') return openPublish(context, st, section: id == 'publish' ? null : main, onListing: _write);
     if (st.isGuest && st.previewFocus == null && id == 'chats' && !await ensureSignedIn(context, st)) return;
     if (mounted) setState(() => tab = id);
   }
@@ -4669,17 +4672,22 @@ class _MainShellState extends State<MainShell> {
           _ => HomePage(widget.st, onOpenProfile: () => _select('profile')),
         };
     final main = widget.st.main;
+    // المخفي يبقى مكانه فارغاً، أو يتقارب ما حوله حسب الاستوديو.
+    final slots = fineOn('hideKeep') ? widget.st.control.allIds('nav.tabs') : tabs;
+    final cartBall = main != null && main.cart && tabs.contains('add');
     NavItem item(String id) => switch (id) {
           'auctions' => NavItem('nav_auctions', Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
-              live: hasLiveAuctions(widget.st), color: const Color(0xFFF59E0B)),
+              live: hasLiveAuctions(widget.st), blank: !tabs.contains(id), color: const Color(0xFFF59E0B)),
           'add' => NavItem(main == null || main.buttonIcon == 'add' ? 'nav_add' : null, sectionIcon(main?.buttonIcon ?? 'add'), sectionIcon(main?.buttonIcon ?? 'add'),
               main == null || main.button.isEmpty ? widget.st.tx('nav.add', 'أضف إعلان') : main.button,
               ball: main == null || main.buttonSize == 0 ? widget.st.addButtonSize : main.buttonSize,
               color: main?.buttonColor ?? fineColor('navAddColor') ?? const Color(0xFF2563EB),
               ink: main?.buttonInk,
+              badge: cartBall ? widget.st.cart.count : 0,
+              blank: !tabs.contains(id),
               style: main?.buttonStyle ?? ''),
           'chats' => NavItem('nav_chats', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
-              badge: widget.st.unreadChats, color: const Color(0xFF3B82F6)),
+              badge: widget.st.unreadChats, blank: !tabs.contains(id), color: const Color(0xFF3B82F6)),
           'profile' => NavItem('nav_profile', Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
               color: const Color(0xFF8B5CF6)),
           _ => NavItem('nav_home', Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية'),
@@ -4748,8 +4756,8 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        // السلة فوق الشريط، وتبقى إن اختفى عند النزول.
-        if (tab == 'home' && (main == null || main.cart)) CartBar(st: widget.st, aboveNav: _navVisible || !widget.st.typography.navHideOnScroll),
+        // شريط السلة حين لا يكون زر الوسط هو السلة، أو دائماً حسب الاستوديو.
+        if (tab == 'home' && (main == null || main.cart) && (!cartBall || fineText('cartBarWhen') == 'always')) CartBar(st: widget.st, aboveNav: _navVisible || !widget.st.typography.navHideOnScroll),
         AnimatedSize(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
@@ -4758,12 +4766,15 @@ class _MainShellState extends State<MainShell> {
             : EditableRegion(
         st: widget.st,
         spec: EditSpecs.bottomNav,
-        child: LuxNavBar(
-        st: widget.st,
-        index: tabs.indexOf(tab),
-        onSelect: (i) => _select(tabs[i]),
-        items: [for (final id in tabs) item(id)],
-      ),
+        child: ListenableBuilder(
+          listenable: widget.st.cart,
+          builder: (_, __) => LuxNavBar(
+            st: widget.st,
+            index: slots.indexOf(tab),
+            onSelect: (i) => _select(slots[i]),
+            items: [for (final id in slots) item(id)],
+          ),
+        ),
       ),
       ),
       ]),
@@ -5012,24 +5023,27 @@ class HomePage extends StatelessWidget {
   Widget _headerButton(String label, IconData icon, VoidCallback onTap) => _HeaderButton(label: label, icon: icon, onTap: onTap);
 
   /// خانة البحث وزرا الخريطة والتصفية في سطر واحد.
-  Widget _searchRow(BuildContext context) => Row(
-          children: [
-            if (fineOn('homeFieldShow')) Expanded(child: ListingSearchField(st)),
-            // خريطة الإعلانات بصور المنتجات.
-            if (fineOn('homeMapShow')) ...[
-              if (fineOn('homeFieldShow')) SizedBox(width: fine('homeBtnGap')),
-              _headerButton('خريطة الإعلانات', Icons.map_rounded, () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st)))),
-            ],
-            if (fineOn('homeFilterShow')) ...[
-              if (fineOn('homeFieldShow') || fineOn('homeMapShow')) SizedBox(width: fine('homeBtnGap')),
-              Badge(
-                isLabelVisible: st.activeFilterCount > 0,
-                label: Text('${st.activeFilterCount}'),
-                child: _headerButton('تصفية الإعلانات', Icons.tune_rounded, () => _openFilters(context)),
-              ),
-            ],
-          ],
-        );
+  Widget _searchRow(BuildContext context) {
+    final keep = fineOn('hideKeep');
+    // زر مخفي: مكانه فارغ بحجمه، أو تتسع له خانة البحث.
+    Widget? button(String key, Widget child) => fineOn(key) ? child : keep ? Visibility.maintain(visible: false, child: child) : null;
+    final buttons = [
+      // خريطة الإعلانات بصور المنتجات.
+      button('homeMapShow', _headerButton('خريطة الإعلانات', Icons.map_rounded, () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st))))),
+      button(
+        'homeFilterShow',
+        Badge(
+          isLabelVisible: st.activeFilterCount > 0,
+          label: Text('${st.activeFilterCount}'),
+          child: _headerButton('تصفية الإعلانات', Icons.tune_rounded, () => _openFilters(context)),
+        ),
+      ),
+    ].nonNulls;
+    return Row(children: [
+      if (fineOn('homeFieldShow')) Expanded(child: ListingSearchField(st)) else if (keep) const Spacer(),
+      for (final (i, b) in buttons.indexed) ...[if (i > 0 || fineOn('homeFieldShow')) SizedBox(width: fine('homeBtnGap')), b],
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) => AmbienceStage(st: st, screen: 'home', videoTarget: 'home', child: _buildHome(context));
@@ -5336,12 +5350,14 @@ class HomePage extends StatelessWidget {
                   ),
           ),
         );
+    // زر الوسط هنا سلة، فالنشر بجوار عدد الإعلانات.
+    final publishHere = main != null && main.cart && st.may('publish') && st.layoutIds('nav.tabs').contains('add');
     // الإعلانات.
     final listSlivers = <Widget>[
         ...build((id) => !stays(id) && id != 'banner'),
         if (items.isEmpty && bannerSliver != null) bannerSliver,
         if (main != null && st.wantsStores) SliverToBoxAdapter(child: StoreStrip(st: st, section: main, side: side)),
-        if (fineOn('homeListShow') || st.hasSearch) SliverToBoxAdapter(
+        if (fineOn('homeListShow') || st.hasSearch || publishHere) SliverToBoxAdapter(
           child: EditableRegion(
             st: st,
             spec: EditSpecs.listingsTitle,
@@ -5358,6 +5374,13 @@ class HomePage extends StatelessWidget {
                     style: TextStyle(fontSize: fine('homeListText'), fontWeight: FontWeight.w800, color: context.tint('homeListInk') ?? context.palette.ink),
                   ),
                 ),
+                if (publishHere && !st.hasSearch)
+                  TextButton.icon(
+                    onPressed: () => st.openTab('publishHere'),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: main.publish.title.isEmpty ? const Text('أضف إعلان') : RawText(main.publish.title),
+                  ),
                 if (st.hasSearch)
                   TextButton.icon(
                     onPressed: st.clearFilters,
@@ -5586,7 +5609,7 @@ class ListingCard extends StatelessWidget {
 
   const ListingCard({super.key, required this.item, required this.onTap, this.st});
 
-  static String _ago(DateTime t) {
+  static String ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 1) return 'الآن';
     if (d.inMinutes < 60) return 'قبل ${d.inMinutes} د';
@@ -5595,7 +5618,7 @@ class ListingCard extends StatelessWidget {
     return 'قبل ${(d.inDays / 30).floor()} شهر';
   }
 
-  static String _compact(int n) => n >= 1000 ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}k' : '$n';
+  static String compact(int n) => n >= 1000 ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}k' : '$n';
 
   @override
   Widget build(BuildContext context) {
@@ -5782,7 +5805,7 @@ class ListingCard extends StatelessWidget {
                         ),
                         Icon(Icons.schedule_rounded, size: 14, color: p.muted),
                         const SizedBox(width: 3),
-                        Text(_ago(item.bumpedAt), style: TextStyle(color: p.muted, fontSize: 11.5)),
+                        Text(ago(item.bumpedAt), style: TextStyle(color: p.muted, fontSize: 11.5)),
                       ],
                     ),
                     if (showSeller || showStats) ...[
@@ -5807,9 +5830,9 @@ class ListingCard extends StatelessWidget {
                           ],
                           const Spacer(),
                           if (showStats) ...[
-                            if (item.views > 0) stat(Icons.visibility_outlined, _compact(item.views)),
-                            if (item.commentsCount > 0) stat(Icons.mode_comment_outlined, _compact(item.commentsCount)),
-                            if (item.reactionsTotal > 0) stat(Icons.favorite_border_rounded, _compact(item.reactionsTotal)),
+                            if (item.views > 0) stat(Icons.visibility_outlined, compact(item.views)),
+                            if (item.commentsCount > 0) stat(Icons.mode_comment_outlined, compact(item.commentsCount)),
+                            if (item.reactionsTotal > 0) stat(Icons.favorite_border_rounded, compact(item.reactionsTotal)),
                           ],
                         ],
                       ),
@@ -5890,19 +5913,36 @@ class _CompactListingCard extends StatelessWidget {
     // المشاهدات والتعليقات بجوار البائع، أو مع الوقت والحالة إن أُخفي.
     final stats = [
       if (s?.listingShowStats ?? true) ...[
-        if (item.views > 0) fact(Icons.visibility_outlined, ListingCard._compact(item.views)),
-        if (item.commentsCount > 0) fact(Icons.mode_comment_outlined, ListingCard._compact(item.commentsCount)),
+        if (item.views > 0) fact(Icons.visibility_outlined, ListingCard.compact(item.views)),
+        if (item.commentsCount > 0) fact(Icons.mode_comment_outlined, ListingCard.compact(item.commentsCount)),
       ],
     ];
     final km = distanceKm;
     final location = [
-      if (place.isNotEmpty) place,
+      if (place.isNotEmpty && fineOn('cardPlaceShow')) place,
       if (km != null) km < 1 ? 'قريب منك' : '${km.toStringAsFixed(km < 10 ? 1 : 0)} كم',
     ].join(' • ');
+    final time = !fineOn('cardTimeShow')
+        ? null
+        : auction != null && auction.isRunning
+            ? fact(Icons.timer_outlined, _left(auction.remaining))
+            : fact(Icons.schedule_rounded, ListingCard.ago(item.bumpedAt));
+    final state = fineOn('cardStateShow') && item.condition.isNotEmpty ? fact(Icons.sell_outlined, item.conditionLabel) : null;
+    // الأسطر المختصرة تجمع الوقت مع السعر والحالة مع الموقع. مع الخط الكبير أو الشاشة الضيقة تعود كل معلومة لسطرها.
+    final room = MediaQuery.sizeOf(context).width - imageW - fine('homeListSide') * 2 - pad * 2;
+    final dense = fineText('cardPlan') == 'dense' && room >= MediaQuery.textScalerOf(context).scale(205);
+    final photoEnd = fineText('cardSide') == 'end';
+    final below = [
+      if (!dense || location.isEmpty) ...[
+        if (time != null && !dense) time,
+        if (state != null) state,
+      ],
+      if (!seller) ...stats,
+    ];
     return MotionBox(
       radius: radius,
       child: Material(
-        color: p.card,
+        color: p.card.withValues(alpha: p.card.a * fine('cardOpacity')),
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
@@ -5918,7 +5958,8 @@ class _CompactListingCard extends StatelessWidget {
           child: Stack(children: [
             // الصورة بارتفاع البيانات مهما كبر الخط.
             PositionedDirectional(
-              start: 0,
+              start: photoEnd ? null : 0,
+              end: photoEnd ? 0 : null,
               top: 0,
               bottom: 0,
               width: imageW,
@@ -5949,7 +5990,7 @@ class _CompactListingCard extends StatelessWidget {
             ),
             Container(
               constraints: BoxConstraints(minHeight: fine('cardMin')),
-              padding: EdgeInsetsDirectional.fromSTEB(imageW + pad + 2, pad, menu ? 4 : pad + 2, pad),
+              padding: EdgeInsetsDirectional.fromSTEB(photoEnd ? pad + 2 : imageW + pad + 2, pad, pad + 2 + (photoEnd ? imageW : 0), pad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -5958,16 +5999,19 @@ class _CompactListingCard extends StatelessWidget {
                     Expanded(
                       child: RawText(
                         item.title,
-                        maxLines: 2,
+                        maxLines: fine('cardTitleLines').round(),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: s?.listingTitleSize ?? 15.5, fontWeight: FontWeight.w800, color: p.ink, height: 1.3),
                       ),
                     ),
-                    if (menu) SizedBox(width: 34, height: 30, child: ListingActionsButton(st: s, item: item, color: p.muted)),
+                    if (menu) SizedBox(width: 34, height: 24, child: ListingActionsButton(st: s, item: item, color: p.muted)),
                   ]),
                   gap,
-                  FittedBox(
+                  Row(children: [
+                    Expanded(
+                      child: FittedBox(
                     fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text(item.priceLabel(item.displayPrice),
                           maxLines: 1,
@@ -5977,7 +6021,10 @@ class _CompactListingCard extends StatelessWidget {
                         Text(auction.bidCount > 0 ? 'أعلى مزايدة' : 'يبدأ من', style: small),
                       ],
                     ]),
-                  ),
+                      ),
+                    ),
+                    if (dense && time != null) ...[const SizedBox(width: 6), time],
+                  ]),
                   if (location.isNotEmpty) ...[
                     gap,
                     Row(children: [
@@ -5987,17 +6034,10 @@ class _CompactListingCard extends StatelessWidget {
                         child: RawText(location,
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(color: p.ink, fontSize: fine('cardPlace'))),
                       ),
+                      if (dense && state != null) ...[const SizedBox(width: 6), state],
                     ]),
                   ],
-                  gap,
-                  Wrap(spacing: 10, runSpacing: 4, children: [
-                    if (auction != null && auction.isRunning)
-                      fact(Icons.timer_outlined, _left(auction.remaining))
-                    else
-                      fact(Icons.schedule_rounded, ListingCard._ago(item.bumpedAt)),
-                    if (item.condition.isNotEmpty) fact(Icons.sell_outlined, item.conditionLabel),
-                    if (!seller) ...stats,
-                  ]),
+                  if (below.isNotEmpty) ...[gap, Wrap(spacing: 10, runSpacing: 4, children: below)],
                   if (seller) ...[
                     gap,
                     Row(children: [

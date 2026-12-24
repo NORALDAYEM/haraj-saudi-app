@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide DropdownButtonFormField, Icon;
 import 'package:haraj_admin/live_preview.dart' show LivePreview;
 
-import '../auth/phone_auth_pages.dart' show LoginPage;
+import '../auth/phone_auth_pages.dart' show LoginPage, showCountryPicker;
 import '../core/ui_text.dart' show DropdownButtonFormField, FineLook, Icon, UiTextScope;
 import '../main.dart';
 import 'chats_page.dart' show ChatThreadPage;
@@ -13,6 +13,7 @@ import 'notice_panel.dart';
 import 'notifications_page.dart' show NotificationsPage;
 import 'profile_page.dart' show MyProfileMenuButton;
 import 'requests_pages.dart' show MyListingsPage;
+import 'shared/uia_widgets.dart' show confirmAction;
 import 'support_hub_page.dart' show SupportHubPage;
 import 'ui_kit.dart' show AppBackground, applyGlass;
 
@@ -130,7 +131,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
 
   /// الشاشة التي يظهر فيها أثر الخانة.
   static String _screen(String focus) => switch (focus) {
-        'login' || 'auctions' || 'add' || 'chats' || 'thread' || 'details' || 'bell' || 'notices' || 'jobs' || 'support' || 'requests' || 'map' || 'menuField' || 'menuDots' => focus,
+        'login' || 'auctions' || 'add' || 'chats' || 'thread' || 'details' || 'bell' || 'notices' || 'jobs' || 'support' || 'requests' || 'map' || 'menuField' || 'menuDots' || 'popSheet' || 'popDialog' => focus,
         'chat' => 'thread',
         _ => focus.startsWith('profile') ? 'profile' : 'home',
       };
@@ -140,13 +141,21 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
         'menuDots' => 'profile',
         _ => _tabs.contains(screen) ? screen : 'home',
       };
-  static bool _isMenu(String screen) => screen == 'menuField' || screen == 'menuDots';
+  static bool _isMenu(String screen) => screen == 'menuField' || screen == 'menuDots' || screen == 'popSheet' || screen == 'popDialog';
   Timer? _reopen;
 
   /// يفتح قائمة حقيقية من التطبيق ليظهر أثر الخانة عليها.
   void _openMenu(String screen) {
     final root = _nav.currentContext;
     if (!mounted || root == null) return;
+    if (screen == 'popSheet') {
+      showCountryPicker(_nav.currentState!.overlay!.context);
+      return;
+    }
+    if (screen == 'popDialog') {
+      confirmAction(_nav.currentState!.overlay!.context, title: 'حذف الإعلان؟', body: 'لا يمكن التراجع بعد الحذف.', ok: 'حذف', danger: true);
+      return;
+    }
     Element? found;
     void look(Element e, bool Function(Widget w) test) {
       if (found != null) return;

@@ -244,7 +244,7 @@ const FINE = require('./fine_look.json');
 const FINE_TYPE = { n: 'number', p: 'percent', c: 'color', b: 'bool', s: 'select' };
 const FINE_GROUPS = [
   { id: 'buttons', title: 'الأزرار والتأثيرات', icon: 'smart_button' },
-  { id: 'menus', title: 'القوائم المنسدلة', icon: 'menu_open' },
+  { id: 'menus', title: 'القوائم والنوافذ المنبثقة', icon: 'menu_open' },
   { id: 'chats', title: 'الرسائل والمحادثة', icon: 'forum' },
   { id: 'bell', title: 'نافذة الجرس', icon: 'notifications' },
   { id: 'details', title: 'صفحة الإعلان', icon: 'article' },

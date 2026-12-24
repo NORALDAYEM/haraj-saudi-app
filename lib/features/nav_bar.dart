@@ -21,12 +21,15 @@ class NavItem {
   final Color? ink;
   final String style;
 
+  /// أخفته الإدارة: مكانه يبقى فارغاً فلا يتحرك ما حوله.
+  final bool blank;
+
   /// مزادات تعمل الآن: المطرقة تتحرك.
   final bool live;
 
   /// معرّف صورة الأيقونة في «أيقونات التطبيق».
   final String? slot;
-  const NavItem(this.slot, this.icon, this.selectedIcon, this.label, {this.ball, this.ink, this.style = '', this.badge = 0, this.live = false, required this.color});
+  const NavItem(this.slot, this.icon, this.selectedIcon, this.label, {this.ball, this.ink, this.style = '', this.badge = 0, this.live = false, this.blank = false, required this.color});
 }
 
 /// فجوة دائرية في أعلى الشريط: مركزها ونصف قطرها.
@@ -212,7 +215,7 @@ class LuxNavBar extends StatelessWidget {
       final balls = <(int, double)>[];
       var at = pad;
       for (final (i, d) in size.indexed) {
-        if (d > 0) {
+        if (d > 0 && !items[i].blank) {
           final r = d / 2 + gap;
           final edge = corner + (dip ? sqrt(max(0, pow(r + shoulder, 2) - pow(shoulder - y, 2))) : r);
           final mid = at + slots[i] / 2;
@@ -263,7 +266,9 @@ class LuxNavBar extends StatelessWidget {
                             for (final (i, x) in items.indexed)
                               SizedBox(
                                 width: slots[i],
-                                child: x.ball != null
+                                child: x.blank
+                                    ? null
+                                    : x.ball != null
                                     ? (dip ? _BallLabel(label: x.label, color: skin.ink ?? (index == i ? p.primary : p.ink), onTap: () => onSelect(i)) : null)
                                     : _NavTile(item: x, ink: skin.ink, selected: index == i, colorful: st.navColorful, iconSize: st.navIconSize, onTap: () => onSelect(i)),
                               ),
@@ -571,9 +576,10 @@ class _NavBallState extends State<NavBall> with SingleTickerProviderStateMixin {
       ),
     );
     final grow = fine('navPulse');
+    final count = widget.item.badge;
     return Semantics(
       button: true,
-      label: widget.item.label,
+      label: count > 0 ? '${widget.item.label} $count' : widget.item.label,
       onTap: widget.onTap,
       excludeSemantics: true,
       child: GestureDetector(
@@ -586,7 +592,17 @@ class _NavBallState extends State<NavBall> with SingleTickerProviderStateMixin {
           duration: const Duration(milliseconds: 110),
           child: AnimatedBuilder(
             animation: _c,
-            child: RepaintBoundary(child: ball),
+            child: RepaintBoundary(
+              child: count == 0
+                  ? ball
+                  : Badge(
+                      label: RawText('$count'),
+                      backgroundColor: p.danger,
+                      largeSize: 20,
+                      offset: Offset(-d * 0.06, d * 0.04),
+                      child: ball,
+                    ),
+            ),
             builder: (_, child) => Transform.scale(scale: 1 + sin(_c.value * 2 * pi) * grow / 100, child: child),
           ),
         ),

@@ -50,6 +50,18 @@ String plateDigits(String s) => s.split('').map((c) {
     }).join();
 String _toArabic(String s) => s.split('').map((c) => _arabicDigits[int.parse(c)]).join();
 
+/// رموز ولايات السودان المؤكدة وما يقابلها بالإنجليزي. ولاية غيرها تُعرض بسطر عربي واحد.
+const _sudan = {'خ': 'KH'};
+
+/// اللوحة السودانية «7 خ 10346»: رقم الفئة ثم رمز الولاية ثم الرقم، بالعربي أو الإنجليزي.
+({String series, String state, String number})? _sudanPlate(String raw) {
+  final s = plateDigits(raw).toUpperCase().replaceAll(RegExp(r'[^0-9A-Z\u0621-\u064A]'), '');
+  final m = RegExp(r'^(\d{0,2})(\D{1,3})(\d{1,6})$').firstMatch(s);
+  if (m == null) return null;
+  final state = m[2]!;
+  return (series: m[1]!, state: {for (final e in _sudan.entries) e.value: e.key}[state] ?? state, number: m[3]!);
+}
+
 /// حروف اللوحة وأرقامها مما كُتب، بأي ترتيب.
 ({String letters, String digits}) splitPlate(String raw, String iso) {
   final s = plateDigits(raw).toUpperCase().replaceAll('ـ', '');
@@ -63,6 +75,9 @@ String _toArabic(String s) => s.split('').map((c) => _arabicDigits[int.parse(c)]
 
 /// ما يُحفظ: السعودية «أ ب ح 1234»، وغيرها كما كُتبت بأرقام موحدة.
 String plateText(String raw, String iso) {
+  if (iso == 'SD') {
+    if (_sudanPlate(raw) case final p?) return [p.series, p.state, p.number].where((x) => x.isNotEmpty).join(' ');
+  }
   if (iso != 'SA') return plateDigits(raw).trim().replaceAll(RegExp(r'\s+'), ' ');
   final v = splitPlate(raw, iso);
   return [v.letters.split('').join(' '), v.digits].where((x) => x.isNotEmpty).join(' ');
@@ -116,7 +131,7 @@ class PlateView extends StatelessWidget {
         ? truckBand ?? const Color(0xFF2B6CB0)
         : band ?? (switch (iso) { 'EG' => const Color(0xFF2E7BC4), 'QA' => const Color(0xFF7A1737), _ => bg });
     final onStrip = strip.computeLuminance() > 0.45 ? dark : Colors.white;
-    final top = bike || iso == 'EG';
+    final top = bike || iso == 'EG' || iso == 'SD';
     final v = splitPlate(plate, iso);
     final empty = v.letters.isEmpty && v.digits.isEmpty;
     final line = BorderSide(color: dark, width: 1.6);
@@ -151,6 +166,15 @@ class PlateView extends StatelessWidget {
         split(cell(digits.isEmpty ? '' : _toArabic(digits), faint: noD), cell(spaced, faint: noL)),
         Container(height: 1.6, color: dark),
         split(cell(digits, faint: noD), cell(latin, faint: noL)),
+      ]);
+    } else if (iso == 'SD' && (empty ? sample : _sudanPlate(plate) != null)) {
+      final p = _sudanPlate(empty ? '1 خ 12345' : plate)!;
+      final latin = _sudan[p.state];
+      String row(String state, [String Function(String)? digits]) =>
+          [p.series, state, p.number].where((x) => x.isNotEmpty).map((x) => digits != null && x != state ? digits(x) : x).join(' ');
+      body = Column(children: [
+        cell(row(p.state, _toArabic), faint: empty),
+        if (latin != null) ...[Container(height: 1.6, color: dark), cell(row(latin), faint: empty)],
       ]);
     } else {
       final text = empty ? (sample ? '12345' : '') : plateText(plate, iso);
