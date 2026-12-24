@@ -7,6 +7,7 @@ import 'chats_page.dart' show ChatThreadPage;
 import 'feature_days.dart';
 import 'jobs/cv_pages.dart';
 import 'promote.dart';
+import 'publish_sheet.dart';
 import 'requests_pages.dart' show ensureSignedIn;
 import 'shared/uia_widgets.dart';
 import 'ui_kit.dart';
@@ -117,7 +118,10 @@ String _ago(Object? iso) {
 /// قسم الوظائف: إعلانات وظائف شاغرة، وإعلانات باحثين عن عمل، والبحث في السير الذاتية.
 class JobsPage extends StatefulWidget {
   final HarajState st;
-  const JobsPage(this.st, {super.key});
+
+  /// القائمة التي تُفتح أولاً: offer أو seeker أو cv.
+  final String tab;
+  const JobsPage(this.st, {super.key, this.tab = ''});
 
   @override
   State<JobsPage> createState() => _JobsPageState();
@@ -140,31 +144,9 @@ class _JobsPageState extends State<JobsPage> {
   Future<void> _add() async {
     if (!await ensureSignedIn(context, st)) return;
     if (!mounted) return;
-    final meta = JobsMeta.instance;
-    final kind = !st.shows('jobs.seekers')
-        ? 'offer'
-        : await showUiaSheet<String>(
-            context,
-            builder: (ctx) {
-              final p = ctx.palette;
-              Widget tile(String k, IconData icon, String title, String sub, int cost) => Card(
-                    child: ListTile(
-                      leading: CircleAvatar(backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(icon, color: p.primary)),
-                      title: Text(title, style: ctx.txStrong),
-                      subtitle: Text('$sub • ${cost > 0 ? '$cost عملة' : 'مجاناً'}', style: ctx.txSub),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.pop(ctx, k),
-                    ),
-                  );
-              return SheetBody(title: 'أضف إعلاناً', children: [
-                tile('offer', Icons.campaign_rounded, 'أعلن عن وظيفة شاغرة', 'لأصحاب العمل والشركات', meta.postCost),
-                tile('seeker', Icons.person_search_rounded, 'أعلن أنك تبحث عن عمل', 'يراك أصحاب العمل ويتواصلون معك', meta.seekerPostCost),
-              ]);
-            },
-          );
+    final kind = await pickJobKind(context, st);
     if (kind == null || !mounted) return;
-    final created = await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st, kind: kind)));
-    if (created == true) {
+    if (await editJob(context, st, kind)) {
       (kind == 'seeker' ? _seekers : _offers).currentState?.reload();
     }
   }
@@ -189,10 +171,8 @@ class _JobsPageState extends State<JobsPage> {
           CandidatesView(st),
         ),
     };
-    final tabs = [
-      for (final id in st.control.visibleIds('jobs.tabs'))
-        if (all[id] case final (Tab, Widget) t) t,
-    ];
+    final ids = [for (final id in st.control.visibleIds('jobs.tabs')) if (all.containsKey(id)) id];
+    final tabs = [for (final id in ids) all[id]!];
     final scaffold = Scaffold(
       appBar: AppBar(
         title: const Text('الوظائف'),
@@ -207,14 +187,15 @@ class _JobsPageState extends State<JobsPage> {
         ],
         bottom: tabs.length > 1 ? TabBar(isScrollable: true, tabAlignment: TabAlignment.center, tabs: [for (final t in tabs) t.$1]) : null,
       ),
-      floatingActionButton: !st.may('postJob') ? null : FloatingActionButton.extended(
+      // النشر من زر الإضافة في الشريط السفلي، وهذا الزر بديله إن أخفته الإدارة.
+      floatingActionButton: !st.may('postJob') || st.layoutIds('nav.tabs').contains('add') ? null : FloatingActionButton.extended(
         onPressed: _add,
         icon: const Icon(Icons.add_rounded),
         label: const Text('أضف إعلاناً'),
       ),
       body: tabs.length > 1 ? TabBarView(children: [for (final t in tabs) t.$2]) : tabs.first.$2,
     );
-    return tabs.length > 1 ? DefaultTabController(length: tabs.length, child: scaffold) : scaffold;
+    return tabs.length > 1 ? DefaultTabController(length: tabs.length, initialIndex: ids.contains(widget.tab) ? ids.indexOf(widget.tab) : 0, child: scaffold) : scaffold;
   }
 }
 

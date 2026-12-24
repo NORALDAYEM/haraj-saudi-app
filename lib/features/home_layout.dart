@@ -1,0 +1,238 @@
+import 'package:flutter/rendering.dart' show ScrollDirection;
+
+import '../core/app_icons.dart';
+import '../core/fine_look.dart';
+import '../core/ui_text.dart';
+import '../main.dart';
+import 'home_banners.dart';
+import 'shared/uia_widgets.dart';
+
+/// أعلى الرئيسية الثابت وتحته الإعلانات. عند النزول تُطوى أجزاء من الأعلى لتتسع مساحة الإعلانات، وتعود عند الصعود.
+class HomeStage extends StatefulWidget {
+  /// يبني الجزء الثابت، و[folded] تعني أن المستخدم نزل في الإعلانات.
+  final Widget Function(bool folded) top;
+  final Widget list;
+  const HomeStage({super.key, required this.top, required this.list});
+
+  @override
+  State<HomeStage> createState() => _HomeStageState();
+}
+
+class _HomeStageState extends State<HomeStage> {
+  bool _folded = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    var next = _folded;
+    if (n is UserScrollNotification) {
+      // القائمة القصيرة لا تُطوى: لا فائدة من المساحة، وتغيّر الطول يعيدها فوراً.
+      if (n.direction == ScrollDirection.reverse && n.metrics.maxScrollExtent > 260) next = true;
+      if (n.direction == ScrollDirection.forward) next = false;
+    } else if (n.metrics.pixels <= 0) {
+      next = false;
+    }
+    if (next != _folded) setState(() => _folded = next);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: widget.top(_folded),
+          ),
+          Expanded(child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.list)),
+        ],
+      );
+}
+
+/// صورة القسم المرفوعة، أو أيقونته.
+class _EntryIcon extends StatelessWidget {
+  final CategoryEntry entry;
+  final double size;
+  final Color color;
+  const _EntryIcon(this.entry, this.size, this.color);
+
+  @override
+  Widget build(BuildContext context) => entry.iconUrl.startsWith('https://')
+      ? NetworkPhoto(url: entry.iconUrl, width: size, height: size, fit: BoxFit.contain)
+      : AppIcon(entry.icon, size: size, color: color);
+}
+
+/// الأقسام في شريط من سطر واحد: يُمرَّر بالسحب، والمختار يبقى ظاهراً، وزر في آخره يعرضها كلها.
+class CategoryStrip extends StatefulWidget {
+  final List<CategoryEntry> entries;
+  final String selectedId;
+  final String shape;
+  final ValueChanged<String> onSelect;
+  final EdgeInsetsGeometry margin;
+  const CategoryStrip({
+    super.key,
+    required this.entries,
+    required this.selectedId,
+    required this.onSelect,
+    this.shape = 'rounded',
+    this.margin = EdgeInsets.zero,
+  });
+
+  @override
+  State<CategoryStrip> createState() => _CategoryStripState();
+}
+
+class _CategoryStripState extends State<CategoryStrip> {
+  final _picked = GlobalKey();
+
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _picked.currentContext;
+        if (mounted && c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+      });
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selectedId != 'all') _reveal();
+  }
+
+  @override
+  void didUpdateWidget(CategoryStrip old) {
+    super.didUpdateWidget(old);
+    if (old.selectedId != widget.selectedId) _reveal();
+  }
+
+  Future<void> _showAll() async {
+    final id = await showUiaSheet<String>(context, builder: (ctx) => _AllCategories(entries: widget.entries, selectedId: widget.selectedId, shape: widget.shape));
+    if (id != null && mounted) widget.onSelect(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    final h = fine('catHeight') * scale;
+    final radius = BorderRadius.circular(fine('catRadius'));
+    final line = fine('catLine');
+    final gap = fine('catGap');
+
+    Widget chip(CategoryEntry e) {
+      final on = e.id == widget.selectedId;
+      final ink = on ? fineColor('catPickInk') ?? Colors.white : context.tint('catInk') ?? p.ink;
+      final pick = fineColor('catPickBg');
+      return Semantics(
+        key: on ? _picked : null,
+        button: true,
+        selected: on,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Ink(
+            height: h,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: on ? LinearGradient(colors: pick == null ? [p.primaryDark, p.primary] : [pick, pick]) : null,
+              color: on ? null : context.tint('catBg') ?? p.card,
+              border: line == 0 ? null : Border.all(color: on ? Colors.transparent : context.tint('catLineInk') ?? p.border, width: line),
+            ),
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () => widget.onSelect(e.id),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: fine('catPad')),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (fineOn('catIconShow')) ...[
+                      _EntryIcon(e, fine('catIcon') * scale, on ? ink : context.tint('catInk') ?? p.primary),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(e.label, maxLines: 1, style: TextStyle(color: ink, fontSize: fine('catText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: widget.margin,
+      child: SizedBox(
+        height: h,
+        child: Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: radius,
+                // كل الأقسام مبنية (وليست عند الظهور فقط) ليصل التمرير إلى المختار أينما كان.
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (i, e) in widget.entries.indexed) ...[if (i > 0) SizedBox(width: gap), chip(e)],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (fineOn('catAllShow')) ...[
+              SizedBox(width: gap),
+              Tooltip(
+                message: 'كل الأقسام',
+                child: Material(
+                  color: p.primary.withValues(alpha: 0.12),
+                  borderRadius: radius,
+                  child: InkWell(
+                    borderRadius: radius,
+                    onTap: _showAll,
+                    child: SizedBox(width: h, height: h, child: Icon(Icons.expand_more_rounded, color: p.primary)),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AllCategories extends StatelessWidget {
+  final List<CategoryEntry> entries;
+  final String selectedId;
+  final String shape;
+  const _AllCategories({required this.entries, required this.selectedId, required this.shape});
+
+  @override
+  Widget build(BuildContext context) {
+    final width = 84 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      child: Column(
+        children: [
+          Text('كل الأقسام', style: context.txTitle),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 14,
+            children: [
+              for (final e in entries)
+                CategoryTile(
+                  size: 74,
+                  width: width,
+                  label: e.label,
+                  icon: e.icon,
+                  iconUrl: e.iconUrl,
+                  shape: shape,
+                  selected: e.id == selectedId,
+                  onTap: () => Navigator.pop(context, e.id),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

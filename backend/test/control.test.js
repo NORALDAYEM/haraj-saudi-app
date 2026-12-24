@@ -473,3 +473,26 @@ test('catalog generator: joins adjacent strings, skips variables, comments and e
   assert.deepEqual(JSON.parse(fs.readFileSync(generator.OUT, 'utf8')), built, 'run: node scripts/build_control_catalog.js');
   assert.deepEqual(generator.build(path.join(__dirname, 'no-such-dir-parent', '..')).layouts, {}, 'works without control_layouts.dart');
 });
+
+test('the compact home reaches a store saved with the older order, once', () => {
+  const EventEmitter = require('node:events');
+  const { createControl } = require('../control');
+  const order = (s) => s.control.layouts['home.sections'].map((x) => x.id);
+  const old = ['search', 'banner', 'categories', 'tiles'].map((id) => ({ id, visible: id !== 'tiles' }));
+  const events = new EventEmitter();
+  const s = { control: {}, appearance: { topBarHeight: 66, listingCardSpacing: 20 } };
+  createControl({ store: s, saveStore() {}, events });
+  // ما في القاعدة يحل محل القسم عند الإقلاع
+  s.control = { layouts: { 'home.sections': old } };
+  s.appearance = { topBarHeight: 66, listingCardSpacing: 20 };
+  events.emit('store.loaded');
+  assert.deepEqual(order(s), ['banner', 'categories', 'search', 'tiles']);
+  assert.equal(s.control.layouts['home.sections'][3].visible, false);
+  assert.deepEqual(s.appearance, { topBarHeight: 54, listingCardSpacing: 20 });
+  // اختيار لاحق من الإدارة لا يُمس
+  s.control.layouts['home.sections'] = old;
+  s.appearance.topBarHeight = 66;
+  events.emit('store.loaded');
+  assert.deepEqual(order(s), ['search', 'banner', 'categories', 'tiles']);
+  assert.equal(s.appearance.topBarHeight, 66);
+});

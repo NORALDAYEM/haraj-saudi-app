@@ -49,7 +49,7 @@ test('postgres: tables, foreign keys, atomic wallet writes, and the second datab
   const settings = { 'database.syncSeconds': 3600, 'database.keepDays': 0, 'database.mirrorHours': 0 };
   let mirrorUrl = url('second');
   const database = createDatabase({
-    store, storage, wallet, events: { on() {} }, saveStore: (s) => storage.scheduleSave(s), control: { get: (k) => settings[k] },
+    store, storage, wallet, events: { on() {} }, saveStore: (s) => storage.scheduleSave(s), control: { get: (k) => settings[k], screenItems: () => [] },
     access: { PERMISSIONS: { 'users.view': 'ع' }, PERMISSION_GROUPS: { ن: ['users.view'] }, SENSITIVE_PERMISSIONS: [], effectivePermissions: () => [] }, keys: { get: () => mirrorUrl },
   });
   const q = async (sql, args) => (await storage.pool().query(sql, args)).rows;

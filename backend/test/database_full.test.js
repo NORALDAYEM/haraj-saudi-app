@@ -103,3 +103,30 @@ test('الدول بيانات عامة لمن يتصفح، وبقية الجدا
   assert.equal((await call('GET', `${D}/tables/countries`, undefined, none)).status, 403);
   assert.equal((await call('GET', `${D}/tables/countries`)).status, 401);
 });
+
+test('كل خيار تصميم وكل زر في الشاشات سجل مستقل يتغير في الجدول مع تغييره من الإدارة', async () => {
+  const token = await owner();
+  const D2 = `${D}/tables`;
+  const { FIELDS } = require('../appearance_schema');
+  const rows = async (t, q, who = token) => (await call('GET', `${D2}/${t}?q=${encodeURIComponent(q)}`, undefined, who)).data.rows;
+  const one = async (t, id, who = token) => (await call('GET', `${D2}/${t}/rows/${encodeURIComponent(id)}`, undefined, who)).data.row;
+  // قيم الإعدادات تُعرض بصيغة JSON.
+  const value = async (id, who) => { const v = (await one('settings', id, who)).value; return v === null ? null : JSON.parse(v); };
+  assert.equal((await value('appearance.fine.topSkin')), 'theme');
+  store.appearance = { ...store.appearance, fine: { ...(store.appearance || {}).fine, topSkin: 'gold' } };
+  assert.equal((await value('appearance.fine.topSkin')), 'gold');
+  assert.equal((await one('settings', 'appearance.fine.topSkin')).label, FIELDS.find((f) => f.key === 'fine.topSkin').label);
+  for (const f of FIELDS.filter((x) => x.key.startsWith('fine.nav'))) assert.ok(await one('settings', `appearance.${f.key}`), f.key);
+  assert.equal((await one('screen_items', 'nav.tabs:deliver')).visible, true);
+  store.control.layouts['nav.tabs'] = [{ id: 'deliver', visible: false }];
+  assert.equal((await one('screen_items', 'nav.tabs:deliver')).visible, false);
+  assert.ok((await rows('screen_items', 'توصيل')).length > 0);
+  assert.equal((await value('layout.nav.tabs')).length, 1);
+  store.control.history.push({ id: 'h-layout', at: new Date().toISOString(), by: 'x', source: 'layout', changes: [{ key: 'layout:nav.tabs', label: 'الشريط', from: null, to: [] }] });
+  assert.equal((await one('setting_changes', 'h-layout:0')).setting_id, 'layout.nav.tabs');
+  // القيمة لمن يملك صلاحية مجموعتها في الاستوديو فقط
+  const home = await makeAdmin('homelook', ['database.browse', 'control.export', 'appearance.home']);
+  const other = await makeAdmin('nolook', ['database.browse', 'control.export']);
+  assert.equal((await value('appearance.fine.topSkin', home)), 'gold');
+  assert.equal((await value('appearance.fine.topSkin', other)), null);
+});

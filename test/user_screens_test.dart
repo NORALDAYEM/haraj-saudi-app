@@ -11,6 +11,8 @@ import 'package:haraj_saudi_app/features/profile_page.dart';
 import 'package:haraj_saudi_app/features/report_sheet.dart';
 import 'package:haraj_saudi_app/features/support_hub_page.dart';
 import 'package:haraj_saudi_app/features/support_page.dart';
+import 'package:haraj_saudi_app/core/fine_look.dart';
+import 'package:haraj_saudi_app/features/nav_bar.dart';
 import 'package:haraj_saudi_app/main.dart';
 import 'package:haraj_saudi_app/theme/theme_settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -154,7 +156,7 @@ HarajState state({bool guest = false}) {
   RemoteControl.current = RemoteControl.fromJson({
     'layouts': {
       'home.sections': [
-        for (final id in ['search', 'announcement', 'banner', 'categories', 'partners']) {'id': id, 'visible': true}
+        for (final id in ['categories', 'search', 'announcement', 'banner', 'partners']) {'id': id, 'visible': true}
       ]
     }
   });
@@ -211,6 +213,12 @@ final attributes = [
   {'id': 'f3', 'label': 'فل كامل', 'type': 'bool', 'value': true},
 ];
 
+Widget barsLook(HarajState st, Map<String, dynamic> look) {
+  FineLook.current = FineLook.parse(look);
+  addTearDown(() => FineLook.current = FineLook.parse(const {}));
+  return MainShell(st..previewFocus = 'home');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -260,6 +268,17 @@ void main() {
     'details_other': ((st) => ListingDetailPage(st, other), null, 2200),
     'details_menu': ((st) => ListingDetailPage(st, mine), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).first), 900),
     'card_menu': ((st) => Scaffold(body: HomePage(st)), (t) => t.tap(find.byIcon(Icons.more_vert_rounded).at(1)), 1500),
+    'publish_sheet': ((st) => MainShell(st..previewFocus = 'home'), (t) async {
+        await t.tap(find.byType(NavBall).first);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+      }, 1100),
+    'nav_large': ((st) => MainShell(st..previewFocus = 'home'..addButtonSize = 110..navBarHeight = 84), null, 800),
+    'bars_gold': ((st) => barsLook(st, const {'topSkin': 'gold', 'topShape': 'round', 'navSkin': 'gold', 'navTile': 'line', 'navCut': 'dip'}), null, 700),
+    'bars_royal': ((st) => barsLook(st, const {'topSkin': 'royal', 'topShape': 'curve', 'navSkin': 'royal', 'navShape': 'dock', 'navTile': 'pill'}), null, 700),
+    'bars_pearl': ((st) => barsLook(st, const {'topSkin': 'pearl', 'topShape': 'leaf', 'navSkin': 'pearl', 'navTile': 'dot', 'navBallStyle': 'ring'}), null, 700),
+    'bars_neon': ((st) => barsLook(st, const {'topSkin': 'neon', 'topShape': 'cut', 'navSkin': 'neon', 'navTile': 'plain', 'navCut': 'none', 'navBallStyle': 'glass'}), null, 700),
+    'bars_glass': ((st) => barsLook(st, const {'topSkin': 'steel', 'topShape': 'full', 'navSkin': 'glass', 'navTile': 'box', 'navBallStyle': 'flat', 'navBallText': false}), null, 700),
     'add_reordered': ((st) => AddListingPage(st..control = arranged, onAdded: () {}), null, 2600),
     'details_arranged': ((st) => ListingDetailPage(st..control = arranged, other), null, 2200),
     'add': ((st) => AddListingPage(st, onAdded: () {}), null, 2600),

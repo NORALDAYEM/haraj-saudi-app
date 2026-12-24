@@ -57,6 +57,23 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     c.rev = Number.isInteger(c.rev) ? c.rev : 0;
     for (const k of ['values', 'texts', 'styles', 'layouts', 'options', 'content']) if (!isObj(c[k])) c[k] = {};
     for (const k of ['history', 'scheduled']) if (!Array.isArray(c[k])) c[k] = [];
+    compactHome(c);
+  }
+  /** مرة واحدة: البحث تحت الأقسام والمسافات الأضيق لمن حُفظ عنده ترتيب الرئيسية السابق. ما غيّرته الإدارة لاحقاً يبقى. */
+  function compactHome(c) {
+    if (c.homeCompact) return;
+    c.homeCompact = true;
+    const saved = c.layouts['home.sections'];
+    if (Array.isArray(saved)) {
+      const search = saved.find((x) => x && x.id === 'search');
+      const rest = saved.filter((x) => x !== search);
+      const at = rest.findIndex((x) => x && x.id === 'categories');
+      if (search && at >= 0) c.layouts['home.sections'] = [...rest.slice(0, at + 1), search, ...rest.slice(at + 1)];
+    }
+    const look = store.appearance;
+    if (!isObj(look)) return;
+    if (look.topBarHeight === 66) look.topBarHeight = 54;
+    if (look.listingCardSpacing === 14) look.listingCardSpacing = 10;
   }
   ensure();
   events.on('store.loaded', ensure);
@@ -747,7 +764,12 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     }, 30000).unref();
   }
 
-  return { get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
+  /** كل عناصر الشاشات القابلة للترتيب بوضعها الحالي، صف لكل عنصر (لجداول القاعدة). */
+  const screenItems = () => Object.keys(catalog.layouts).flatMap((id) => mergeLayout(id, store.control.layouts[id]).map((x, i) => ({
+    id: `${id}:${x.id}`, screen: id, screen_label: catalog.layouts[id].title, label: x.label, visible: x.visible, position: i,
+  })));
+
+  return { screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
 }
 
 module.exports = { createControl, ControlError };

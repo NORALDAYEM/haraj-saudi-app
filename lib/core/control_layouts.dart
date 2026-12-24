@@ -25,15 +25,16 @@ class ControlSlot {
 }
 
 const List<ControlItem> controlItems = [
-  ControlItem('home.sections', 'search', 'اسم التطبيق والبحث والتصفية', locked: false),
+  ControlItem('home.sections', 'categories', 'الأقسام', locked: false),
+  ControlItem('home.sections', 'search', 'البحث والخريطة والتصفية', locked: false),
   ControlItem('home.sections', 'announcement', 'شريط إعلان الإدارة', locked: false),
   ControlItem('home.sections', 'banner', 'البنر الرئيسي', locked: false),
-  ControlItem('home.sections', 'categories', 'الأقسام', locked: false),
   ControlItem('home.sections', 'tiles', 'مربعاتك المضافة', locked: false),
   ControlItem('home.sections', 'partners', 'بطاقة «انضم كشريك»', locked: false, visible: false),
   ControlItem('nav.tabs', 'home', 'الرئيسية', locked: true),
   ControlItem('nav.tabs', 'auctions', 'المزاد', locked: false),
-  ControlItem('nav.tabs', 'add', 'أضف إعلان', locked: false),
+  ControlItem('nav.tabs', 'add', 'أضف إعلان (كل أنواع النشر)', locked: false),
+  ControlItem('nav.tabs', 'deliver', 'توصيل (مشوار، طرد، نقل عفش)', locked: false),
   ControlItem('nav.tabs', 'chats', 'الرسائل', locked: false),
   ControlItem('nav.tabs', 'profile', 'حسابي', locked: true),
   ControlItem('profile.tiles', 'listings', 'إعلاناتي', locked: false),

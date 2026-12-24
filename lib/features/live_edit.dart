@@ -55,7 +55,7 @@ class EditSpecs {
     id: 'bottomNav',
     label: 'الشريط السفلي',
     fields: ['surfaces.bottomNav', 'navBarHeight', 'navIconSize', 'navColorful', 'addButtonSize'],
-    texts: ['nav.home', 'nav.auctions', 'nav.add', 'nav.chats', 'nav.profile'],
+    texts: ['nav.home', 'nav.auctions', 'nav.add', 'nav.deliver', 'nav.chats', 'nav.profile'],
   );
   static const profileHeader = EditSpec(
     id: 'profileHeader',
