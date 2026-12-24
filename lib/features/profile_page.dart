@@ -838,7 +838,7 @@ class _MyLocationCard extends StatelessWidget {
                   label: const Text('اختيار العنوان'),
                 ),
                 TextButton.icon(
-                  onPressed: () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st))),
+                  onPressed: () => Navigator.push(context, stateRoute(st, () => ListingsMapPage(st, near: true))),
                   icon: const Icon(Icons.map_rounded),
                   label: const Text('الإعلانات القريبة'),
                 ),

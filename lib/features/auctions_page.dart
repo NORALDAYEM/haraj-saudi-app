@@ -39,9 +39,13 @@ class _AuctionsPageState extends State<AuctionsPage> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    if (widget.st.liveMode && widget.st.listings.isEmpty) {
-      unawaited(widget.st.fetchListings());
-    }
+    if (widget.st.liveMode && widget.st.listings.isEmpty) unawaited(widget.st.fetchListings());
+    unawaited(widget.st.fetchAuctions());
+  }
+
+  Future<void> _refresh() async {
+    await widget.st.fetchListings();
+    await widget.st.fetchAuctions();
   }
 
   @override
@@ -53,7 +57,7 @@ class _AuctionsPageState extends State<AuctionsPage> {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final items = st.listings.where((l) => l.isAuction && l.isActive).toList()
+    final items = st.auctionListings.where((l) => l.isActive).toList()
       ..sort((a, b) {
         final ea = a.auction?.endsAt ?? DateTime(2100);
         final eb = b.auction?.endsAt ?? DateTime(2100);
@@ -66,14 +70,14 @@ class _AuctionsPageState extends State<AuctionsPage> {
       body = st.marketLoading
           ? const StateView.loading()
           : st.marketError != null
-              ? StateView.error(st.marketError!, st.fetchListings)
+              ? StateView.error(st.marketError!, _refresh)
               : AppRefresh(
-                  onRefresh: st.fetchListings,
+                  onRefresh: _refresh,
                   child: const StateView.empty(Icons.gavel_rounded, 'لا توجد مزادات جارية الآن', scrollable: true),
                 );
     } else {
       body = AppRefresh(
-        onRefresh: st.fetchListings,
+        onRefresh: _refresh,
         child: ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: items.length,

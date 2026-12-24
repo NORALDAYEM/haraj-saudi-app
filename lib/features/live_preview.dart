@@ -8,6 +8,7 @@ import '../core/ui_text.dart' show DropdownButtonFormField, FineLook, Icon, UiTe
 import '../main.dart';
 import 'chats_page.dart' show ChatThreadPage;
 import 'jobs_page.dart' show JobsPage;
+import 'listings_map_page.dart' show ListingsMapPage;
 import 'notice_panel.dart';
 import 'notifications_page.dart' show NotificationsPage;
 import 'profile_page.dart' show MyProfileMenuButton;
@@ -83,8 +84,9 @@ class _PreviewState extends HarajState {
     listings
       ..clear()
       ..addAll([
-        for (final l in (config['listings'] as List? ?? const []))
-          if (ListingItem.fromJson(l) case final ListingItem item) item,
+        for (final (i, l) in (config['listings'] as List? ?? const []).indexed)
+          // للمعاينة فقط: إعلان بلا موقع يوضع قرب وسط الخريطة ليظهر شكل صورته.
+          if (ListingItem.fromJson(l is Map && l['location'] == null ? {...l, 'location': {'lat': 24.7136 + i * 0.02, 'lng': 46.6753 + (i.isEven ? 0.012 : -0.02)}} : l) case final ListingItem item) item,
       ]);
     notifyListeners();
   }
@@ -128,7 +130,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
 
   /// الشاشة التي يظهر فيها أثر الخانة.
   static String _screen(String focus) => switch (focus) {
-        'login' || 'auctions' || 'add' || 'chats' || 'thread' || 'details' || 'bell' || 'notices' || 'jobs' || 'support' || 'requests' || 'menuField' || 'menuDots' => focus,
+        'login' || 'auctions' || 'add' || 'chats' || 'thread' || 'details' || 'bell' || 'notices' || 'jobs' || 'support' || 'requests' || 'map' || 'menuField' || 'menuDots' => focus,
         'chat' => 'thread',
         _ => focus.startsWith('profile') ? 'profile' : 'home',
       };
@@ -180,6 +182,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
   Widget Function()? _page(String screen) => switch (screen) {
         'thread' => () => ChatThreadPage(_st, threadId: 't0', title: 'بائع تجريبي'),
         'details' when _st.listings.isNotEmpty => () => ListingDetailPage(_st, _st.listings.first),
+        'map' => () => ListingsMapPage(_st),
         'notices' => () => NotificationsPage(_st),
         'jobs' => () => JobsPage(_st),
         'support' => () => SupportHubPage(_st),

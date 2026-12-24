@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
 import 'package:haraj_saudi_app/core/app_icons.dart';
 import 'package:haraj_saudi_app/core/ui_text.dart';
+import 'package:haraj_saudi_app/features/listings_map_page.dart';
 import 'package:haraj_saudi_app/features/live_preview.dart';
 import 'package:haraj_saudi_app/features/profile_page.dart';
 import 'package:haraj_saudi_app/main.dart';
@@ -102,6 +103,26 @@ void main() {
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     expect(FakeServer.calls.where((c) => c != 'GET /api/media/${'a' * 32}'), isEmpty);
+  });
+
+  testWidgets('خانات الخريطة تعرض الخريطة الحقيقية بصورة المنتج وسعره', (tester) async {
+    tester.view.physicalSize = const Size(390, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Widget preview(Map<String, dynamic> look) => MaterialApp(home: LiveAppPreview(config: config(look: look), focus: 'map'));
+    await tester.pumpWidget(preview(const {}));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(ListingsMapPage), findsOneWidget);
+    expect(find.textContaining('285,000'), findsWidgets);
+    await tester.pumpWidget(preview(const {'fine': {'mapPriceShow': false, 'mapCardsShow': false}}));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.textContaining('285,000'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('live preview opens a real menu and reopens it with the new look', (t) async {
