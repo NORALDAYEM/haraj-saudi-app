@@ -13,6 +13,7 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
   const repo = () => process.env.GITHUB_RELEASES_REPO || 'NORALDAYEM/haraj-saudi-app';
   let checkedAt = 0;
   let running = null;
+  let failed = '';
 
   function ensure() {
     const r = store.releases && typeof store.releases === 'object' ? store.releases : (store.releases = {});
@@ -82,7 +83,7 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
 
   /** يفحص الجديد الآن (طلب واحد مشترك مهما كثر المنتظرون). */
   function refresh() {
-    if (!running) running = load().finally(() => { running = null; });
+    if (!running) running = load().then((r) => { failed = ''; return r; }, (e) => { failed = 'تعذر الوصول إلى GitHub'; throw e; }).finally(() => { running = null; });
     return running;
   }
   /** فحص في الخلفية إن مرّت المدة، بلا تأخير لمن طلب. */
@@ -163,7 +164,7 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
     });
   }
 
-  return { net, latest, refresh, touch, auto, applyTo, register, checkedAt: () => checkedAt, list: () => ensure().list };
+  return { net, latest, refresh, touch, auto, applyTo, register, error: () => failed, checkedAt: () => checkedAt, list: () => ensure().list };
 }
 
 module.exports = { createReleases };

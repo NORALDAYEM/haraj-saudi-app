@@ -36,6 +36,8 @@ const { registerSharePages } = require('./share_pages');
 const { registerAccountRoutes } = require('./accounts');
 const { registerSoundRoutes } = require('./sounds');
 const { createReleases } = require('./releases');
+const { createAdminRelease } = require('./admin_release');
+const { createMonitor } = require('./monitor');
 const { createCloudOps, registerCloudRoutes } = require('./cloud_ops');
 const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
@@ -185,9 +187,12 @@ function saveStore(data) {
   }
   const dir = path.dirname(DATA_FILE_PATH);
   fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = `${DATA_FILE_PATH}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  const at = Date.now();
+  const tmpPath = `${DATA_FILE_PATH}.${process.pid}.${at}.tmp`;
+  const json = JSON.stringify(data, null, 2);
+  fs.writeFileSync(tmpPath, json, 'utf8');
   fs.renameSync(tmpPath, DATA_FILE_PATH);
+  storage.noteSave({ ms: Date.now() - at, bytes: Buffer.byteLength(json) });
 }
 
 const store = loadStore();
@@ -195,6 +200,8 @@ const control = createControl({ store, saveStore, events });
 
 const app = express();
 app.set('trust proxy', 1);
+const monitor = createMonitor({ store, saveStore, control, events, verifyToken: (t) => verifyToken(t) });
+app.use(monitor.watch);
 app.use(helmet());
 
 app.use(
@@ -218,10 +225,12 @@ app.use((req, res, next) => {
   const json = res.json.bind(res);
   res.json = (body) => {
     if (res.statusCode < 400 || !body || typeof body.error !== 'string') return json(body);
+    res.locals.errorCode = body.code;
     return json({ ...body, error: control.translate(body.error) });
   };
   next();
 });
+app.use(monitor.gate);
 app.use(express.json({ limit: '32kb' }));
 app.use(guardIds);
 
@@ -309,6 +318,7 @@ const adminApi = registerAdminAndRequestRoutes(app, {
   control,
   normalizePhone,
   userIdForPhone,
+  monitor,
 });
 control.register(app, adminApi);
 registerCountryRoutes(app, { store, saveStore, adminApi, rules: adminApi.countries, control });
@@ -359,6 +369,9 @@ registerSharePages(app, { store, control });
 registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
 const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys, control });
 const adminWeb = registerAdminWeb(app, { repo: adminV3.repo, open: adminApi.guard.webOpen });
+const adminRelease = createAdminRelease({ control, repo: adminV3.repo });
+adminRelease.register(app);
+adminApi.guard.useRelease(adminRelease);
 // تغيير رقم جوال مستخدم من الإدارة (حساس: صلاحية خاصة وتأكيد كلمة المرور). المعرّف لا يتغير.
 app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdit'), adminApi.requireReauth, (req, res) => {
   const user = own(store.users, String(req.params.userId || '').slice(0, 64));
@@ -388,6 +401,29 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
 });
 registerAccountRoutes(app, { store, saveStore, adminApi, control, hashPassword, normalizePhone, userIdForPhone, validNewPassword });
 const cloudOps = createCloudOps({ store, storage });
+monitor.register(app, {
+  adminApi,
+  requireAppKey,
+  saves: storage.saveStats,
+  database: storage.health,
+  caches: [
+    { id: 'release', label: 'إصدارات تطبيق المستخدمين', state: () => ({ at: releases.checkedAt() ? new Date(releases.checkedAt()).toISOString() : null, info: releases.latest() ? `النسخة ${releases.latest().build}` : '', error: releases.error() }), refresh: releases.refresh },
+    { id: 'adminRelease', label: 'إصدار تطبيق الإدارة', state: () => ({ at: adminRelease.state().checkedAt, info: adminRelease.state().build ? `النسخة ${adminRelease.state().build}` : '', error: adminRelease.state().error }), refresh: adminRelease.refresh },
+    { id: 'adminWeb', label: 'صفحة الإدارة في المتصفح', state: adminWeb.state, refresh: adminWeb.refresh },
+  ],
+  services: () => {
+    const b = cloudOps.state;
+    const cloud = Boolean(storage.objectStore());
+    return [
+      { id: 'db', label: 'قاعدة البيانات', ok: storage.usingDatabase(), note: storage.usingDatabase() ? '' : 'البيانات في ملف مؤقت يضيع مع إعادة التشغيل' },
+      { id: 'files', label: 'تخزين الملفات السحابي', ok: cloud, note: cloud ? '' : 'مفاتيحه غير مضبوطة' },
+      { id: 'backup', label: 'النسخ الاحتياطي', ok: cloud && !b.lastBackupError, at: b.lastBackup ? b.lastBackup.at : null, note: !cloud ? 'يحتاج التخزين السحابي' : b.lastBackupError ? 'فشلت آخر نسخة' : b.lastBackup ? '' : 'لم تُؤخذ نسخة منذ التشغيل' },
+      { id: 'sms', label: 'رسائل رمز التحقق', ok: !['none', 'dev'].includes(smsProvider()), note: smsProvider() === 'dev' ? 'وضع تجريبي' : '' },
+      { id: 'paypal', label: 'الدفع عبر PayPal', ok: isConfigured(), note: isConfigured() && paypalModeNow() !== 'live' ? 'وضع تجريبي' : '' },
+      { id: 'push', label: 'إشعارات الجوال', ok: adminApi.push.publicConfig().active, note: '' },
+    ];
+  },
+});
 registerCloudRoutes(app, { storage, adminApi, ops: cloudOps });
 // بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.
 events.on('storage.ready', () => cloudOps.startMigration());
@@ -2065,6 +2101,7 @@ if (require.main === module) {
       startKeepAlive();
       setInterval(() => releases.touch(), 10 * 60 * 1000).unref();
       cloudOps.startSchedule();
+      monitor.start();
       const shutdown = () => server.close(() => storage.close().finally(() => process.exit(0)));
       process.on('SIGTERM', shutdown);
       process.on('SIGINT', shutdown);
@@ -2076,4 +2113,4 @@ if (require.main === module) {
 }
 
 module.exports = {
-  adminApi, marketplace, adminWeb, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+  adminApi, marketplace, adminWeb, adminRelease, monitor, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };

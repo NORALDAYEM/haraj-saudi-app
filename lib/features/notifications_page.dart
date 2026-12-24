@@ -156,6 +156,7 @@ IconData noticeIcon(String kind) => switch (kind) {
       'chat' => Icons.chat_rounded,
       'handover' => Icons.pin_rounded,
       'late' => Icons.timer_off_rounded,
+      'monitor' => Icons.monitor_heart_rounded,
       'auction' => Icons.gavel_rounded,
       'kyc' => Icons.verified_user_rounded,
       'listing' => Icons.storefront_rounded,
@@ -216,7 +217,7 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
     case 'handover':
       return go(() => ShippingRequestsPage(st));
     // تنبيه للمشرفين بمندوب متأخر.
-    case 'late':
+    case 'late' || 'monitor':
       return go(() => ModeratorHubPage(st));
     case 'follow' || 'friend' || 'poke' || 'jobInvite':
       return id.isEmpty ? null : () async => openUserProfile(context, st, id);

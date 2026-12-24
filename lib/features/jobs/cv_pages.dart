@@ -536,7 +536,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
           const SizedBox(height: 12),
           TextField(controller: _salary, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراتب المتوقع (ر.س شهرياً)')),
           const SectionTitle('نبذة عنك', icon: Icons.notes_rounded),
-          TextField(controller: _summary, maxLines: 5, maxLength: 1500, decoration: const InputDecoration(hintText: 'عرّف بنفسك وبأهم إنجازاتك ومهاراتك', alignLabelWithHint: true)),
+          TextField(controller: _summary, maxLines: 5, maxLength: setting('jobs.cvSummaryMax', 1500), decoration: const InputDecoration(hintText: 'عرّف بنفسك وبأهم إنجازاتك ومهاراتك', alignLabelWithHint: true)),
           const SectionTitle('المهارات', icon: Icons.bolt_rounded),
           chipsInput(_skills, _skillInput, 'اكتب مهارة واضغط +', 25),
           const SectionTitle('اللغات', icon: Icons.translate_rounded),

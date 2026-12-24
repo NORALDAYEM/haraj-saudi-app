@@ -14,7 +14,8 @@ process.env.ADMIN_USERNAME = 'owner';
 process.env.ADMIN_PASSWORD = 'Fixture!pass1';
 for (const k of ['DATABASE_URL', 'TWILIO_ACCOUNT_SID', 'TEXTBEE_API_KEY', 'E2_ENDPOINT', 'GITHUB_TOKEN', 'KEEP_ALIVE_URL', 'RENDER_EXTERNAL_URL']) delete process.env[k];
 
-const { app } = require('../server');
+const { app, adminRelease } = require('../server');
+adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 172, apkSize: 69206016, builtAt: '2026-01-02T09:00:00Z' }) });
 
 (async () => {
   const server = await new Promise((r) => {
@@ -75,6 +76,12 @@ const { app } = require('../server');
   await call('PUT', '/api/admin/control/content/countries', { items: [{ id: 'SA', label: 'السعودية' }, { id: 'SD', label: 'السودان', active: false }] }, owner);
   await call('POST', '/api/admin/roles', { name: 'مراقب محتوى', permissions: ['listings.manage', 'reports.manage'] }, owner);
 
+  // المراقبة: محاولة فحص ومخالفة لفظ وخطأ من التطبيق.
+  await fetch(`${base}/wp-login.php`);
+  await call('POST', '/api/admin/login', { username: 'owner', password: 'wrong' });
+  if (listingIds[0]) await call('POST', `/api/listings/${listingIds[0]}/comments`, { text: 'يا كلب' }, users[3].token);
+  await call('POST', '/api/telemetry/health', { installId: 'fixture-install-0001', build: 170, openMs: 1900, apiMs: 260, errors: [{ message: 'Null check operator used on a null value', where: 'home' }] });
+
   const paths = [
     '/api/admin/me', '/api/admin/overview', '/api/admin/stats', '/api/admin/users', '/api/admin/name-requests', '/api/admin/kyc',
     '/api/admin/partners', '/api/admin/badges', '/api/admin/listings', '/api/admin/comments', '/api/admin/jobs', '/api/admin/cvs',
@@ -90,7 +97,8 @@ const { app } = require('../server');
     '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles', '/api/admin/control/content/countries',
     '/api/admin/sounds', '/api/admin/notifications/options', '/api/admin/countries', '/api/admin/countries/list', '/api/admin/countries/EG/appearance', '/api/admin/accounts/options',
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
-    '/api/admin/devices', '/api/public/admin-app',
+    '/api/admin/devices', '/api/public/admin-app', '/api/admin/admin-release',
+    '/api/admin/monitor/security', '/api/admin/monitor/abuse', '/api/admin/monitor/performance', '/api/admin/monitor/errors',
   ];
   const fixtures = {};
   for (const p of paths) {

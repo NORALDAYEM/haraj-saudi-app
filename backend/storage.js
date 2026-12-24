@@ -58,12 +58,30 @@ function usingDatabase() {
   return Boolean(pool);
 }
 
+// آخر حفظ وسرعته، لصفحة المراقبة.
+const saveState = { count: 0, failed: 0, ms: 0, maxMs: 0, bytes: 0, at: null, error: '' };
+function noteSave({ ms, bytes }) {
+  Object.assign(saveState, { count: saveState.count + 1, ms, maxMs: Math.max(saveState.maxMs, ms), bytes, at: new Date().toISOString(), error: '' });
+}
+/** سرعة الرد من القاعدة وحجمها. */
+async function health() {
+  if (!pool) return { ok: false, kind: 'file' };
+  const at = Date.now();
+  await pool.query('SELECT 1');
+  const ms = Date.now() - at;
+  const r = await pool.query('SELECT pg_database_size(current_database())::bigint AS bytes').catch(() => null);
+  return { ok: true, kind: 'postgres', ms, bytes: r ? Number(r.rows[0].bytes) : 0 };
+}
+
 async function writeNow(data) {
+  const at = Date.now();
+  const json = JSON.stringify(data);
   await pool.query(
     `INSERT INTO app_store (id, data, updated_at) VALUES (1, $1, now())
      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
-    [JSON.stringify(data)],
+    [json],
   );
+  noteSave({ ms: Date.now() - at, bytes: Buffer.byteLength(json) });
 }
 
 /** حفظ مجمّع: يكتب آخر نسخة بعد 300ms لتقليل الكتابات. */
@@ -77,6 +95,8 @@ function scheduleSave(data) {
     flushing = flushing
       .then(() => writeNow(snapshot))
       .catch((err) => {
+        saveState.failed += 1;
+        saveState.error = 'تعذر آخر حفظ، ويُعاد تلقائياً';
         console.error('Database save failed, retrying soon:', err.message);
         if (!pendingData) scheduleSave(snapshot);
       });
@@ -404,6 +424,9 @@ async function readLatestBackup() {
 }
 
 module.exports = {
+  noteSave,
+  saveStats: () => ({ ...saveState }),
+  health,
   listMedia,
   deleteMedia,
   mediaCounts,

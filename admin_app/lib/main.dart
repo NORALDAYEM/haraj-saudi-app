@@ -10,6 +10,7 @@ import 'brand.dart';
 import 'control_kit.dart';
 import 'nav.dart';
 import 'pages/admin_app.dart' show AdminLogo;
+import 'pages/admin_updates.dart' show AdminUpdateBanner;
 import 'pages/control_center.dart' show ControlCenterPage;
 import 'pages/storage.dart' show uploadMyAvatar;
 import 'sections.dart';
@@ -417,6 +418,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                       const SizedBox(height: 10),
                       Text(brand.note, textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.gold, fontWeight: FontWeight.w700)),
                     ],
+                    if (!widget.session.staffPortal) const AdminUpdateBanner(),
                     const SizedBox(height: 26),
                     Card(
                       child: Padding(
@@ -719,7 +721,10 @@ class _AdminShellState extends State<AdminShell> {
             ),
           ],
         );
-        final body = NodeView(key: ValueKey('group-${group.id}'), node: group, session: s);
+        final body = Column(children: [
+          const AdminUpdateBanner(),
+          Expanded(child: NodeView(key: ValueKey('group-${group.id}'), node: group, session: s)),
+        ]);
         if (wide) {
           return Scaffold(
             body: Row(children: [

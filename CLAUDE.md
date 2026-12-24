@@ -32,6 +32,7 @@
 - `core/push.dart`: تسجيل الجوال وقنوات الصوت (قناة لكل نوع). ضغط الإشعار يمر بـ`notificationTarget` في `features/notifications_page.dart`، فأضف وجهة أي `kind` جديد هناك. إذن الإشعارات في `core/notify_access.dart`: من لم يسمح يظهر له تنبيه في الجرس وتذكير دوري، ويعرف الخادم ذلك عبر `allowed`.
 - `core/app_sounds.dart`: أصوات الأحداث داخل التطبيق (`AppSounds.play('chatIn')`)، وحدث جديد يُضاف إلى `EVENTS` في `backend/sounds.js`. النغمات المرفوعة تُدمج وقت البناء عبر `.github/scripts/push_tones.py` و`PUSH_TONES`.
 - `core/fine_look.dart`: القياسات والألوان الدقيقة لكل شاشة (`fine('key')`). خانة جديدة = `FineItem` في سطر واحد ثم تشغيل المولّد، فتظهر في الاستوديو تلقائيًا. بروز الأزرار في `core/button_fx.dart`، ونافذة الجرس في `features/notice_panel.dart`، والوجوه في `features/emoji_panel.dart`. إدارة الإعلان في `features/listing_actions.dart` (النقاط الثلاث) فقط.
+- `core/health_log.dart`: زمن الفتح والرد والأخطاء البرمجية، تُرسل لصفحة المراقبة بلا نص كتبه المستخدم. شاشة جديدة في «كل شاشة على حدة»: `FinePage` في سطر واحد ومعرّفها في `_pageLookId`.
 - الزائر: `ensureSignedIn(context, st)` تعرض نافذة «تسجيل الدخول» و«إنشاء حساب جديد»؛ استدعها قبل أي إجراء يحتاج حسابًا.
 - الأقسام الموقوفة تُخفى بـ`screenOn` و`linkOn` و`categoryOn` في `HarajState`، فاستخدمها لكل مدخل جديد. الدول من `core/market_countries.dart` لا من `Countries` مباشرة.
 - الأذونات: `PermissionsFlow` في `features/experience/experience.dart`؛ الإجباري المرفوض يعرض `PermissionBlockPage`، ولا تضف رسالة قبل إذن دون فحص وضع `system`.
@@ -48,6 +49,7 @@
 - `brand.dart`: هوية تطبيق الإدارة ومهلة الخروج من `/api/public/admin-app`، وصفحات أجهزته وقيوده وشكله في `pages/admin_app.dart`.
 - `live_preview.dart`: ‏`LivePreview` للمعاينة قبل الحفظ؛ لا ترسم نسخة من واجهات التطبيق هنا.
 - `transport_io.dart` و`transport_web.dart`: الاتصال بالخادم على الجوال وفي المتصفح. لا تستورد `dart:io` في غير الأول.
+- `pages/monitor.dart`: قسم المراقبة. `pages/admin_updates.dart`: تثبيت تطبيق الإدارة وتحديثه، ورقم النسخة من `ADMIN_BUILD` الذي يمرره CI (صفر محليًا وفي المتصفح فلا يظهر تنبيه).
 - `pages/`: صفحات الأقسام.
 
 ### الخادم `backend/`
@@ -68,6 +70,8 @@
 - `admin_scope.js`: حدود كل حساب إداري (دول، قراءة فقط، حد يومي، ساعات) وتُفرض في `requirePerm`. كل قائمة إدارية جديدة تُصفّى بـ`inScope()`، وصلاحية يمكن حصرها بدولة تُضاف إلى `SCOPED`، ونوع عنصر جديد إلى `targetCountry`.
 - مجموعات الاستوديو لكل منها صلاحية `appearance.*` (`STUDIO_PERMS` و`GROUP_PERMS` في `appearance_schema.js`).
 - `safe.js`: ‏`own(map, id)` لكل بحث بمعرّف قادم من الطلب، بدل `map[id]` المباشر.
+- `monitor.js`: المراقبة (محاولات الاختراق وحظر الشبكات والأداء والتخزين المؤقت والأخطاء). `word_filter.js`: الكلمات المحظورة، ويفحصها `monitor.speech` في وسيط إجراءات المستخدم؛ مسار نص عام جديد يُضاف إليه. حظر شبكة المالك بالخطأ يُرفع بـ`ADMIN_SECURITY_OFF=true`.
+- `admin_release.js`: آخر نسخة من تطبيق الإدارة، ورابط `/download/admin`، والتحديث الإلزامي.
 - `releases.js`: الإصدارات والتحديث التلقائي و`/download`. `accounts.js`: نوع الحساب وحسابات الأعمال وكلمات المرور المولّدة (تظهر في الرد مرة واحدة ولا تُحفظ ولا تُسجَّل). `sounds.js` و`notice_extras.js`: الصوتيات وإضافات إشعار الإدارة. `share_page_html.js`: صفحة رابط المشاركة.
 - `admin_v3.js`: المكتبة والنوافذ المنبثقة والهوية والإصدارات. `ops.js`: الإحصاءات والدعم ومراقبة الدردشات.
 - `marketplace.js`: الإعلانات والمزادات والمحادثات وتوثيق الهوية. `partners.js` و`ride_pricing.js`: السائقون والمشاوير والأسعار.

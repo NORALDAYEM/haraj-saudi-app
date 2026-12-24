@@ -22,7 +22,7 @@ void main() {
     session.profile = const AdminProfile(
         username: 'Admin', role: 'owner', roleLabel: 'المالك', permissions: []);
     expect(session.can('admins.manage'), isTrue);
-    expect(kPermissionLabels.length, 140);
+    expect(kPermissionLabels.length, 150);
     // الصلاحيات الحساسة جزء من القائمة.
     expect(kSensitivePermissions.every(kPermissionLabels.containsKey), isTrue);
     // كل صلاحية في مجموعة واحدة.

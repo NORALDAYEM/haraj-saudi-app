@@ -607,7 +607,7 @@ class _MoreMenu extends StatelessWidget {
       itemBuilder: (_) => [
         if (c['hidden'] != true) const PopupMenuItem(value: 'copy', child: Text('نسخ النص')),
         if (c['canEdit'] == true) const PopupMenuItem(value: 'edit', child: Text('تعديل')),
-        if (c['canPin'] == true)
+        if (c['canPin'] == true && (c['pinned'] == true || ctrl.st.may('pinComment')))
           PopupMenuItem(
             value: c['pinned'] == true ? 'unpin' : 'pin',
             child: Text(c['pinned'] == true ? 'إلغاء التثبيت' : 'تثبيت أعلى التعليقات'),

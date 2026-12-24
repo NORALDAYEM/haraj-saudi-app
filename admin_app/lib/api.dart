@@ -24,6 +24,8 @@ class AdminApiException implements Exception {
 String adminError(Object e) =>
     e is AdminApiException ? e.message : 'حدث خطأ غير متوقع، حاول مرة أخرى.';
 
+const int _build = int.fromEnvironment('ADMIN_BUILD');
+
 class AdminApi {
   String baseUrl;
   String? token;
@@ -112,6 +114,7 @@ class AdminApi {
         uri,
         headers: {
           'accept': 'application/json',
+          if (_build > 0) 'x-admin-build': '$_build',
           if (t != null && t.isNotEmpty) 'authorization': 'Bearer $t',
           if (ra != null && until != null && DateTime.now().isBefore(until)) 'x-admin-reauth': ra,
           if (bytes != null) 'content-type': bytesType ?? 'application/octet-stream' else if (body != null) 'content-type': 'application/json; charset=utf-8',
@@ -232,6 +235,8 @@ class AdminApi {
         return 'يجب أن يبقى مالك واحد على الأقل.';
       case 'CONFLICT':
         return _arabic(data) ?? 'العملية غير ممكنة الآن. حدّث الصفحة ثم أعد المحاولة.';
+      case 'UPSTREAM':
+        return _arabic(data) ?? 'الخدمة الخارجية لا ترد الآن. أعد المحاولة بعد قليل.';
       case 'NOT_FOUND':
         return _arabic(data) ?? 'العنصر غير موجود.';
       case 'RATE_LIMITED':

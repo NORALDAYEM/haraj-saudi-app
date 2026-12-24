@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'health_log.dart';
 import 'location_service.dart';
 import 'orders.dart';
 
@@ -170,6 +171,7 @@ class ApiClient {
     }
 
     Timer? guard;
+    final took = Stopwatch()..start();
     try {
       // مهلة صارمة: الطلب المتأخر يُلغى ويُحرَّر اتصاله (لا تتراكم اتصالات معلقة).
       final opening = _client.openUrl(method, uri);
@@ -227,6 +229,8 @@ class ApiClient {
           data: data,
         );
       }
+      // رفع الملفات يتبع حجمها، فلا يدخل في قياس سرعة الخادم.
+      if (bytes == null) HealthLog.apiTook(took.elapsed);
       return data;
     } on ApiException {
       rethrow;

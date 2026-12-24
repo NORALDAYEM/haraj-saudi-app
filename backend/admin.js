@@ -140,6 +140,7 @@ const PERMISSIONS = {
   'adminApp.security': 'قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)',
   'adminApp.devices': 'أجهزة الإدارة: اعتمادها وحظرها (حساس)',
   'adminApp.identity': 'اسم تطبيق الإدارة وشعاره وألوانه',
+  'adminApp.updates': 'تثبيت تطبيق الإدارة وتحديثه: الرابط والرسالة والإلزام (حساس)',
   // الإصدار 7: تفصيل استوديو التصميم، والتحكم حسب الدولة.
   'appearance.fonts': 'التصميم: خطوط النصوص وأحجامها وألوانها',
   'appearance.icons': 'التصميم: الأيقونات والرموز وصورها',
@@ -160,6 +161,16 @@ const PERMISSIONS = {
   'actions.account': 'إجراءات الحساب: من يغيّر اسمه وصورته ورقمه ونبذته',
   'actions.jobs': 'إجراءات الوظائف: من ينشر ويتقدم ويضيف سيرته ويدعو المرشحين',
   'users.restrict': 'تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه',
+  // الإصدار 8: المراقبة، كل باب بصلاحيته.
+  'actions.service': 'إجراءات الخدمة: من يقيّم المشوار ويراسل الدعم',
+  'monitor.security': 'المراقبة: محاولات الاختراق والدخول الخاطئ (حساس)',
+  'monitor.block': 'المراقبة: حظر الشبكات المشبوهة ورفع حظرها (حساس)',
+  'monitor.abuse': 'المراقبة: السب والإساءة وما كُتب فيها (حساس)',
+  'words.manage': 'الكلمات المحظورة وما يحدث لمن يكتبها',
+  'monitor.performance': 'المراقبة: سرعة الخادم والذاكرة والحفظ والخدمات',
+  'monitor.cache': 'المراقبة: تحديث النسخ المخزنة مؤقتاً',
+  'monitor.errors': 'المراقبة: أخطاء الخادم والتطبيق ومسحها',
+  'monitor.tune': 'المراقبة: الحدود والتنبيهات والحظر التلقائي (حساس)',
 };
 
 // مجموعات الصلاحيات (نفس ترتيب أقسام تطبيق الإدارة، وكل صلاحية في مجموعة واحدة فقط).
@@ -168,21 +179,22 @@ const PERMISSION_GROUPS = {
   'المستخدمون والحسابات': ['users.view', 'users.edit', 'users.photos', 'users.bio', 'users.privacy', 'users.phone', 'users.phoneEdit', 'users.password', 'users.ban', 'users.unban', 'users.restrict', 'users.sessions', 'users.names', 'users.dossier', 'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.create', 'partners.suspend', 'badges.manage', 'badges.delete', 'badges.grant'],
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
-  'الدعم والمراقبة': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
+  'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
-  'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
+  'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
   'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
-  'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity'],
+  'المراقبة': ['monitor.security', 'monitor.block', 'monitor.abuse', 'words.manage', 'monitor.performance', 'monitor.cache', 'monitor.errors', 'monitor.tune'],
+  'تطبيق الإدارة': ['adminApp.devices', 'adminApp.security', 'adminApp.identity', 'adminApp.updates'],
   'الأمان والصلاحيات': ['admins.manage', 'moderators.manage', 'security.tune', 'keys.view', 'keys.manage', 'audit.view'],
 };
 // صلاحيات حساسة: تظهر بعلامة حمراء في محرر الصلاحيات، وأغلب عملياتها تطلب تأكيد كلمة المرور.
 const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'users.phoneEdit', 'users.phone', 'chats.monitor', 'coins.grant', 'coins.deduct', 'versions.manage', 'storage.manage', 'users.ban',
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
   'users.password', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
-  'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block'];
+  'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
 const PERMS_VERSION = 7;
 
@@ -312,7 +324,7 @@ const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_POR
 
 const ROLE_TEMPLATES = {
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
-  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune', 'adminApp.security', 'adminApp.devices'].includes(p)) },
+  manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune', 'adminApp.security', 'adminApp.devices', 'adminApp.updates', 'monitor.tune'].includes(p)) },
   support: {
     label: 'دعم فني',
     permissions: [
@@ -797,7 +809,7 @@ function publicAdmin(a) {
 }
 
 function registerAdminAndRequestRoutes(app, deps) {
-  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode, keys, control } = deps;
+  const { store, saveStore, signToken, verifyToken, requireAppKey, isConfigured, smsProvider, paypalMode, keys, control, monitor } = deps;
   customRole = (id) => (store.roles && Object.prototype.hasOwnProperty.call(store.roles, id) ? store.roles[id] : null);
 
   store.appConfig = { ...DEFAULT_APP_CONFIG, ...(store.appConfig || {}) };
@@ -848,6 +860,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!user) return next();
     const denied = req.method === 'GET' ? null : userActions.check({ store, control, user, method: req.method, path: req.path, body: req.body });
     if (denied) return res.status(403).json(denied);
+    const rude = req.method === 'GET' || !monitor ? null : monitor.speech(req, user);
+    if (rude) return res.status(400).json(rude);
     if (!section) return next();
     if (!moderatorOf(user) && countries.off(user.country || 'SA', section)) {
       return res.status(403).json({ error: 'هذا القسم غير متاح في دولتك.', code: 'FEATURE_DISABLED' });
@@ -1635,7 +1649,17 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ───────────── أجهزة الإدارة وهوية تطبيقها ─────────────
   app.get('/api/public/admin-app', (req, res) => {
-    res.set('Cache-Control', 'no-store').json({ ok: true, ...guard.identity() });
+    const base = keys().get('server.publicBaseUrl') || `https://${req.get('host')}`;
+    res.set('Cache-Control', 'no-store').json({ ok: true, ...guard.identity(), ...(guard.release() ? { update: guard.release().view(base) } : {}) });
+  });
+
+  app.get('/api/admin/admin-release', requirePerm('adminApp.updates'), async (req, res) => {
+    const rel = guard.release();
+    if (req.query.refresh === '1') await rel.refresh();
+    const base = keys().get('server.publicBaseUrl') || `https://${req.get('host')}`;
+    const devices = Object.values(store.admins).flatMap((a) => guard.devicesOf(a.username).filter((d) => !d.web && d.status === 'approved').map((d) => ({ name: a.name || a.username, device: d.name, build: d.build || 0, lastAt: d.lastAt })));
+    devices.sort((x, y) => x.build - y.build || String(y.lastAt).localeCompare(String(x.lastAt)));
+    res.json({ ok: true, release: rel.state(), update: rel.view(base), devices });
   });
 
   // عنوان الشبكة للمالك أو من يضبط القيود، ليعرف ما يكتبه في القائمة.
@@ -1806,6 +1830,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ? store.control.scheduled.filter((t) => t.status === 'failed' && Date.now() - Date.parse(t.finishedAt) < 7 * 86400000).length
       : 0;
     if (failed) out.push({ id: 'scheduleFailed', count: failed, text: `${failed} تغيير مجدول فشل تنفيذه أو إرجاعه.` });
+    if (monitor) out.push(...monitor.alerts(admin, { hasPerm, inScope }));
     return out;
   }
 

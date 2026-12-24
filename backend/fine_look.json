@@ -175,11 +175,18 @@
   {"id":"profile","label":"حسابي","preview":"profile"},
   {"id":"person","label":"ملف مستخدم آخر","preview":"app"},
   {"id":"jobs","label":"الوظائف","preview":"jobs"},
+  {"id":"cv","label":"السيرة الذاتية والمرشحون","preview":"app"},
   {"id":"rides","label":"طلب المشاوير","preview":"app"},
+  {"id":"track","label":"تتبع الطلب","preview":"app"},
+  {"id":"parcel","label":"بيانات الطرد","preview":"app"},
   {"id":"requests","label":"الطلبات","preview":"requests"},
   {"id":"business","label":"حساب الأعمال","preview":"app"},
   {"id":"store","label":"متجر الزينة والعملات","preview":"app"},
   {"id":"support","label":"الدعم الفني","preview":"support"},
+  {"id":"comments","label":"التعليقات والتفاعل","preview":"details"},
+  {"id":"auth","label":"رمز التحقق وكلمة المرور","preview":"app"},
+  {"id":"kyc","label":"توثيق الهوية","preview":"app"},
+  {"id":"staff","label":"لوحة الإشراف","preview":"app"},
   {"id":"settings","label":"بقية الصفحات","preview":"app"}
  ]
 }

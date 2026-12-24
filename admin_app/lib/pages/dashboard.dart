@@ -59,6 +59,9 @@ class DashboardPage extends StatelessWidget {
           if ((market['kycPending'] as num? ?? 0) > 0)
             (Icons.verified_user_outlined, AdminColors.info, 'طلبات توثيق بانتظارك',
                 '${fmtNum(market['kycPending'])} طلب توثيق هوية بحاجة لمراجعة.', 'kyc'),
+          for (final a in asMapList(d['alerts']))
+            if (a['id'] == 'monSecurity' || a['id'] == 'monAbuse')
+              (a['id'] == 'monSecurity' ? Icons.gpp_maybe_rounded : Icons.sentiment_very_dissatisfied_rounded, AdminColors.danger, a['id'] == 'monSecurity' ? 'محاولات مشبوهة' : 'مخالفات ألفاظ', '${a['text']}', '${a['id']}'),
         ];
         final width = MediaQuery.of(context).size.width;
         final cols = width > 1100 ? 6 : (width > 700 ? 4 : (width < 380 ? 2 : 3));

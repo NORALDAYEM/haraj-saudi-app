@@ -129,6 +129,7 @@
     "adminApp.security",
     "adminApp.devices",
     "adminApp.identity",
+    "adminApp.updates",
     "appearance.fonts",
     "appearance.icons",
     "appearance.buttons",
@@ -147,7 +148,16 @@
     "actions.social",
     "actions.account",
     "actions.jobs",
-    "users.restrict"
+    "users.restrict",
+    "actions.service",
+    "monitor.security",
+    "monitor.block",
+    "monitor.abuse",
+    "words.manage",
+    "monitor.performance",
+    "monitor.cache",
+    "monitor.errors",
+    "monitor.tune"
    ],
    "roleId": null,
    "roleName": "",
@@ -157,9 +167,9 @@
     "coinsPerGrant": 0
    },
    "active": true,
-   "createdAt": "2026-12-23T23:06:21.591Z",
+   "createdAt": "2026-12-24T06:58:28.771Z",
    "createdBy": "system",
-   "lastLoginAt": "2026-12-23T23:06:21.687Z",
+   "lastLoginAt": "2026-12-24T06:58:28.881Z",
    "passwordChangedAt": null,
    "staffUserProfile": false,
    "staffPortal": false,
@@ -287,6 +297,7 @@
    "adminApp.security": "قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)",
    "adminApp.devices": "أجهزة الإدارة: اعتمادها وحظرها (حساس)",
    "adminApp.identity": "اسم تطبيق الإدارة وشعاره وألوانه",
+   "adminApp.updates": "تثبيت تطبيق الإدارة وتحديثه: الرابط والرسالة والإلزام (حساس)",
    "appearance.fonts": "التصميم: خطوط النصوص وأحجامها وألوانها",
    "appearance.icons": "التصميم: الأيقونات والرموز وصورها",
    "appearance.buttons": "التصميم: شكل الأزرار والمربعات وبروزها وحركتها",
@@ -305,7 +316,16 @@
    "actions.social": "إجراءات التواصل: من يتابع ويرسل الوسائط ويعدّل تعليقه ويحذفه",
    "actions.account": "إجراءات الحساب: من يغيّر اسمه وصورته ورقمه ونبذته",
    "actions.jobs": "إجراءات الوظائف: من ينشر ويتقدم ويضيف سيرته ويدعو المرشحين",
-   "users.restrict": "تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه"
+   "users.restrict": "تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه",
+   "actions.service": "إجراءات الخدمة: من يقيّم المشوار ويراسل الدعم",
+   "monitor.security": "المراقبة: محاولات الاختراق والدخول الخاطئ (حساس)",
+   "monitor.block": "المراقبة: حظر الشبكات المشبوهة ورفع حظرها (حساس)",
+   "monitor.abuse": "المراقبة: السب والإساءة وما كُتب فيها (حساس)",
+   "words.manage": "الكلمات المحظورة وما يحدث لمن يكتبها",
+   "monitor.performance": "المراقبة: سرعة الخادم والذاكرة والحفظ والخدمات",
+   "monitor.cache": "المراقبة: تحديث النسخ المخزنة مؤقتاً",
+   "monitor.errors": "المراقبة: أخطاء الخادم والتطبيق ومسحها",
+   "monitor.tune": "المراقبة: الحدود والتنبيهات والحظر التلقائي (حساس)"
   },
   "permissionGroups": {
    "نظرة عامة": [
@@ -373,7 +393,7 @@
     "ridePricing.edit",
     "dues.settle"
    ],
-   "الدعم والمراقبة": [
+   "الدعم والبلاغات": [
     "support.view",
     "support.chat",
     "support.close",
@@ -410,6 +430,7 @@
     "actions.social",
     "actions.account",
     "actions.jobs",
+    "actions.service",
     "settings.edit",
     "app.critical",
     "limits.manage",
@@ -461,10 +482,21 @@
     "storage.delete",
     "storage.backup"
    ],
+   "المراقبة": [
+    "monitor.security",
+    "monitor.block",
+    "monitor.abuse",
+    "words.manage",
+    "monitor.performance",
+    "monitor.cache",
+    "monitor.errors",
+    "monitor.tune"
+   ],
    "تطبيق الإدارة": [
     "adminApp.devices",
     "adminApp.security",
-    "adminApp.identity"
+    "adminApp.identity",
+    "adminApp.updates"
    ],
    "الأمان والصلاحيات": [
     "admins.manage",
@@ -515,7 +547,12 @@
    "updates.auto",
    "adminApp.security",
    "adminApp.devices",
-   "countries.block"
+   "countries.block",
+   "adminApp.updates",
+   "monitor.security",
+   "monitor.block",
+   "monitor.abuse",
+   "monitor.tune"
   ],
   "roleTemplates": {
    "owner": {
@@ -642,6 +679,7 @@
      "adminApp.security",
      "adminApp.devices",
      "adminApp.identity",
+     "adminApp.updates",
      "appearance.fonts",
      "appearance.icons",
      "appearance.buttons",
@@ -660,7 +698,16 @@
      "actions.social",
      "actions.account",
      "actions.jobs",
-     "users.restrict"
+     "users.restrict",
+     "actions.service",
+     "monitor.security",
+     "monitor.block",
+     "monitor.abuse",
+     "words.manage",
+     "monitor.performance",
+     "monitor.cache",
+     "monitor.errors",
+     "monitor.tune"
     ]
    },
    "manager": {
@@ -800,7 +847,15 @@
      "actions.social",
      "actions.account",
      "actions.jobs",
-     "users.restrict"
+     "users.restrict",
+     "actions.service",
+     "monitor.security",
+     "monitor.block",
+     "monitor.abuse",
+     "words.manage",
+     "monitor.performance",
+     "monitor.cache",
+     "monitor.errors"
     ]
    },
    "support": {
@@ -946,7 +1001,13 @@
    "chats": 0,
    "kycPending": 0
   },
-  "alerts": [],
+  "alerts": [
+   {
+    "id": "monAbuse",
+    "count": 1,
+    "text": "1 مخالفة ألفاظ تنتظر المراجعة."
+   }
+  ],
   "appConfig": {
    "enableAuctions": true,
    "enableRentals": true,
@@ -1198,12 +1259,12 @@
   "sarPerUsd": 3.75,
   "recentAudit": [
    {
-    "at": "2026-12-23T23:06:21.818Z",
+    "at": "2026-12-24T06:58:29.021Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r6356ee69ecd9",
+     "id": "r7a59e5fabc7b",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -1212,7 +1273,7 @@
     }
    },
    {
-    "at": "2026-12-23T23:06:21.815Z",
+    "at": "2026-12-24T06:58:29.019Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1227,7 +1288,7 @@
     }
    },
    {
-    "at": "2026-12-23T23:06:21.812Z",
+    "at": "2026-12-24T06:58:29.016Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1242,7 +1303,7 @@
     }
    },
    {
-    "at": "2026-12-23T23:06:21.810Z",
+    "at": "2026-12-24T06:58:29.012Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1257,21 +1318,21 @@
     }
    },
    {
-    "at": "2026-12-23T23:06:21.807Z",
+    "at": "2026-12-24T06:58:29.008Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sb42458b6ce1cdfc2",
-     "at": "2026-12-24T23:06:21.805Z",
-     "revertAt": "2026-12-25T23:06:21.805Z",
+     "id": "s40b0bc80a9fb9a6c",
+     "at": "2026-12-25T06:58:29.006Z",
+     "revertAt": "2026-12-26T06:58:29.006Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "at": "2026-12-23T23:06:21.804Z",
+    "at": "2026-12-24T06:58:29.004Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1286,7 +1347,7 @@
     }
    },
    {
-    "at": "2026-12-23T23:06:21.801Z",
+    "at": "2026-12-24T06:58:29.001Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1306,7 +1367,7 @@
     }
    },
    {
-    "at": "2026-12-23T23:06:21.795Z",
+    "at": "2026-12-24T06:58:28.996Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1322,23 +1383,23 @@
     }
    },
    {
-    "at": "2026-12-23T23:06:21.790Z",
+    "at": "2026-12-24T06:58:28.991Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "1be7752b2f2cee2aa2038d5bf6545d51",
+     "id": "dcc6e15d0ffe1145186d3366ea2410f2",
      "kind": "image",
      "bytes": 72
     }
    },
    {
-    "at": "2026-12-23T23:06:21.786Z",
+    "at": "2026-12-24T06:58:28.987Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "pp93c57b10ddec",
+     "id": "pp75cfb9a34d72",
      "title": "عرض اليوم",
      "status": "active"
     }
@@ -1366,7 +1427,7 @@
   },
   "users": {
    "total": 4,
-   "onlineNow": 3,
+   "onlineNow": 4,
    "newToday": 4,
    "banned": 0
   },
@@ -1381,7 +1442,7 @@
      "role": "owner",
      "active": true,
      "online": true,
-     "lastActiveAt": "2026-12-23T23:06:21.826Z"
+     "lastActiveAt": "2026-12-24T06:58:29.083Z"
     }
    ]
   },
@@ -1391,11 +1452,6 @@
   },
   "platforms": {},
   "days": [
-   {
-    "day": "2026-12-10",
-    "opens": 0,
-    "installs": 0
-   },
    {
     "day": "2026-12-11",
     "opens": 0,
@@ -1460,6 +1516,11 @@
     "day": "2026-12-23",
     "opens": 0,
     "installs": 0
+   },
+   {
+    "day": "2026-12-24",
+    "opens": 0,
+    "installs": 0
    }
   ]
  },
@@ -1472,8 +1533,9 @@
     "name": "مستخدم تجريبي 4",
     "phone": "+966558100004",
     "country": "SA",
-    "createdAt": "2026-12-23T23:06:21.747Z",
-    "verifiedAt": "2026-12-23T23:06:21.747Z",
+    "createdAt": "2026-12-24T06:58:28.941Z",
+    "verifiedAt": "2026-12-24T06:58:28.941Z",
+    "lastSeenAt": "2026-12-24T06:58:29.071Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1494,9 +1556,9 @@
     "name": "مستخدم تجريبي 3",
     "phone": "+966558100003",
     "country": "SA",
-    "createdAt": "2026-12-23T23:06:21.741Z",
-    "verifiedAt": "2026-12-23T23:06:21.741Z",
-    "lastSeenAt": "2026-12-23T23:06:21.782Z",
+    "createdAt": "2026-12-24T06:58:28.933Z",
+    "verifiedAt": "2026-12-24T06:58:28.933Z",
+    "lastSeenAt": "2026-12-24T06:58:28.983Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1517,9 +1579,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-23T23:06:21.736Z",
-    "verifiedAt": "2026-12-23T23:06:21.736Z",
-    "lastSeenAt": "2026-12-23T23:06:21.776Z",
+    "createdAt": "2026-12-24T06:58:28.926Z",
+    "verifiedAt": "2026-12-24T06:58:28.926Z",
+    "lastSeenAt": "2026-12-24T06:58:28.975Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1540,9 +1602,9 @@
     "name": "مستخدم تجريبي 1",
     "phone": "+966558100001",
     "country": "SA",
-    "createdAt": "2026-12-23T23:06:21.728Z",
-    "verifiedAt": "2026-12-23T23:06:21.728Z",
-    "lastSeenAt": "2026-12-23T23:06:21.772Z",
+    "createdAt": "2026-12-24T06:58:28.918Z",
+    "verifiedAt": "2026-12-24T06:58:28.918Z",
+    "lastSeenAt": "2026-12-24T06:58:28.971Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1865,7 +1927,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L2fc96724998785f439",
+    "id": "L9d1c2580ad627f7d58",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -1901,9 +1963,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T23:06:21.769Z",
-    "createdAt": "2026-12-23T23:06:21.769Z",
-    "expiresAt": "2027-01-22T23:06:21.769Z",
+    "bumpedAt": "2026-12-24T06:58:28.968Z",
+    "createdAt": "2026-12-24T06:58:28.968Z",
+    "expiresAt": "2027-01-23T06:58:28.968Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1921,7 +1983,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L6963b95ee0c03fad05",
+    "id": "Lb5910de000ff037694",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -1957,9 +2019,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T23:06:21.765Z",
-    "createdAt": "2026-12-23T23:06:21.765Z",
-    "expiresAt": "2027-01-22T23:06:21.765Z",
+    "bumpedAt": "2026-12-24T06:58:28.965Z",
+    "createdAt": "2026-12-24T06:58:28.965Z",
+    "expiresAt": "2027-01-23T06:58:28.965Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -1977,7 +2039,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L02fd88e818374e61b3",
+    "id": "L78708bb333b08017d5",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -2013,9 +2075,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T23:06:21.762Z",
-    "createdAt": "2026-12-23T23:06:21.762Z",
-    "expiresAt": "2027-01-22T23:06:21.762Z",
+    "bumpedAt": "2026-12-24T06:58:28.962Z",
+    "createdAt": "2026-12-24T06:58:28.962Z",
+    "expiresAt": "2027-01-23T06:58:28.962Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2033,7 +2095,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L2cbb87869762f126f8",
+    "id": "L0a5be9a246ee9c6f85",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -2069,9 +2131,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T23:06:21.758Z",
-    "createdAt": "2026-12-23T23:06:21.758Z",
-    "expiresAt": "2027-01-22T23:06:21.758Z",
+    "bumpedAt": "2026-12-24T06:58:28.959Z",
+    "createdAt": "2026-12-24T06:58:28.959Z",
+    "expiresAt": "2027-01-23T06:58:28.959Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2089,7 +2151,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L178cf67072a9731f4d",
+    "id": "Ld2c714bca14449b8a3",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -2125,9 +2187,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T23:06:21.756Z",
-    "createdAt": "2026-12-23T23:06:21.756Z",
-    "expiresAt": "2027-01-22T23:06:21.756Z",
+    "bumpedAt": "2026-12-24T06:58:28.955Z",
+    "createdAt": "2026-12-24T06:58:28.955Z",
+    "expiresAt": "2027-01-23T06:58:28.955Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2137,7 +2199,7 @@
    },
    {
     "country": "SA",
-    "commentsCount": 1,
+    "commentsCount": 2,
     "reactions": {
      "counts": {},
      "total": 0,
@@ -2145,7 +2207,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L7a0c1bb60904bb5eff",
+    "id": "L99cceb77bdda4774a3",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -2181,9 +2243,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T23:06:21.752Z",
-    "createdAt": "2026-12-23T23:06:21.752Z",
-    "expiresAt": "2027-01-22T23:06:21.752Z",
+    "bumpedAt": "2026-12-24T06:58:28.950Z",
+    "createdAt": "2026-12-24T06:58:28.950Z",
+    "expiresAt": "2027-01-23T06:58:28.950Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2197,12 +2259,48 @@
   "ok": true,
   "comments": [
    {
-    "id": "K0cf9297ed2792dc2",
-    "listingId": "L7a0c1bb60904bb5eff",
+    "id": "K81a44cd63672d114",
+    "listingId": "L99cceb77bdda4774a3",
+    "parentId": null,
+    "text": "يا كلب",
+    "hidden": false,
+    "createdAt": "2026-12-24T06:58:29.071Z",
+    "editedAt": null,
+    "likes": 0,
+    "likedByMe": false,
+    "reactions": {
+     "counts": {},
+     "total": 0,
+     "top": []
+    },
+    "myReaction": null,
+    "pinned": false,
+    "replyTo": null,
+    "isMine": false,
+    "canEdit": false,
+    "canPin": false,
+    "bySeller": false,
+    "canDelete": false,
+    "author": {
+     "anonymous": false,
+     "id": "u2f50df75bc18ad654767",
+     "name": "مستخدم تجريبي 4",
+     "avatarUrl": "",
+     "verified": false,
+     "tier": 0,
+     "staff": false
+    },
+    "listingTitle": "إعلان تجريبي رقم 1",
+    "realUserId": "u2f50df75bc18ad654767",
+    "replies": []
+   },
+   {
+    "id": "Kaf4e1d425fc6af95",
+    "listingId": "L99cceb77bdda4774a3",
     "parentId": null,
     "text": "كم آخر سعر؟",
     "hidden": false,
-    "createdAt": "2026-12-23T23:06:21.779Z",
+    "createdAt": "2026-12-24T06:58:28.979Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -2245,7 +2343,7 @@
   },
   "jobs": [
    {
-    "id": "Jf90faf30a3c07e48",
+    "id": "J5746347b71d328d0",
     "kind": "offer",
     "kindLabel": "وظيفة شاغرة",
     "title": "مندوب مبيعات",
@@ -2267,10 +2365,10 @@
     "status": "active",
     "featured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-23T23:06:21.773Z",
+    "bumpedAt": "2026-12-24T06:58:28.971Z",
     "cv": null,
-    "createdAt": "2026-12-23T23:06:21.773Z",
-    "expiresAt": "2027-01-22T23:06:21.773Z",
+    "createdAt": "2026-12-24T06:58:28.971Z",
+    "expiresAt": "2027-01-23T06:58:28.971Z",
     "views": 0,
     "applicants": 0,
     "mine": false,
@@ -2464,7 +2562,7 @@
   "ok": true,
   "tickets": [
    {
-    "id": "T2088d4f05944f83c",
+    "id": "Tc23044c4d2cecda5",
     "number": 100001,
     "status": "waiting",
     "subject": "الشحنة ما وصلت حتى الآن",
@@ -2476,14 +2574,14 @@
     "userId": "uaa8d9c752cc5fb35177b",
     "userName": "مستخدم تجريبي 2",
     "phone": "+966558100002",
-    "createdAt": "2026-12-23T23:06:21.776Z",
-    "updatedAt": "2026-12-23T23:06:21.776Z",
+    "createdAt": "2026-12-24T06:58:28.975Z",
+    "updatedAt": "2026-12-24T06:58:28.975Z",
     "unread": 1,
     "lastMessage": {
-     "id": "S75757af53aed330d",
+     "id": "S4226884de66643c4",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-23T23:06:21.776Z"
+     "at": "2026-12-24T06:58:28.975Z"
     }
    }
   ]
@@ -2492,14 +2590,14 @@
   "ok": true,
   "reports": [
    {
-    "id": "R309e51ac7828",
+    "id": "Rdf75fbc484b1",
     "reporterId": "u212a08d1104ceabce7d9",
     "targetType": "listing",
-    "targetId": "L7a0c1bb60904bb5eff",
+    "targetId": "L99cceb77bdda4774a3",
     "reason": "spam",
     "details": "إعلان مكرر",
     "status": "open",
-    "createdAt": "2026-12-23T23:06:21.782Z",
+    "createdAt": "2026-12-24T06:58:28.983Z",
     "reasonLabel": "إزعاج أو تكرار",
     "reporterName": "مستخدم تجريبي 3",
     "reporterPhone": "+966558100003",
@@ -2530,100 +2628,100 @@
   "ok": true,
   "grants": [
    {
-    "id": "ge5afa66ffc480de7",
+    "id": "ga15eb123697c9a93",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L2fc96724998785f439",
-    "recordedAt": "2026-12-23T23:06:21.769Z"
+    "ref": "L9d1c2580ad627f7d58",
+    "recordedAt": "2026-12-24T06:58:28.968Z"
    },
    {
-    "id": "g7caa0a401d5baf4c",
+    "id": "g4b6a8f62115b783f",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L6963b95ee0c03fad05",
-    "recordedAt": "2026-12-23T23:06:21.765Z"
+    "ref": "Lb5910de000ff037694",
+    "recordedAt": "2026-12-24T06:58:28.965Z"
    },
    {
-    "id": "gc00b8b183e2f28d6",
+    "id": "g31bf202dffabf066",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L02fd88e818374e61b3",
-    "recordedAt": "2026-12-23T23:06:21.762Z"
+    "ref": "L78708bb333b08017d5",
+    "recordedAt": "2026-12-24T06:58:28.962Z"
    },
    {
-    "id": "g6956e3e2e4693d66",
+    "id": "g5d8ee4c39234d25b",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L2cbb87869762f126f8",
-    "recordedAt": "2026-12-23T23:06:21.758Z"
+    "ref": "L0a5be9a246ee9c6f85",
+    "recordedAt": "2026-12-24T06:58:28.959Z"
    },
    {
-    "id": "g80daca5b419beae0",
+    "id": "g464d4a3fc38ba86b",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L178cf67072a9731f4d",
-    "recordedAt": "2026-12-23T23:06:21.756Z"
+    "ref": "Ld2c714bca14449b8a3",
+    "recordedAt": "2026-12-24T06:58:28.955Z"
    },
    {
-    "id": "g4731b309051b0df5",
+    "id": "g26951446f4489bb5",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L7a0c1bb60904bb5eff",
-    "recordedAt": "2026-12-23T23:06:21.752Z"
+    "ref": "L99cceb77bdda4774a3",
+    "recordedAt": "2026-12-24T06:58:28.950Z"
    },
    {
-    "id": "g8f2b7eb11d2eb600",
+    "id": "g40f40ba6322d011c",
     "type": "WELCOME",
     "source": "system",
     "userId": "u2f50df75bc18ad654767",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T23:06:21.748Z"
+    "recordedAt": "2026-12-24T06:58:28.941Z"
    },
    {
-    "id": "g8e4c2cc601561e70",
+    "id": "gad22c45e1c2b0f67",
     "type": "WELCOME",
     "source": "system",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T23:06:21.741Z"
+    "recordedAt": "2026-12-24T06:58:28.933Z"
    },
    {
-    "id": "g6f0ce1e881e7b175",
+    "id": "g0ea259a7fb432131",
     "type": "WELCOME",
     "source": "system",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T23:06:21.736Z"
+    "recordedAt": "2026-12-24T06:58:28.926Z"
    },
    {
-    "id": "g16f9b4ab7c89e878",
+    "id": "g1c69b78bd744d110",
     "type": "WELCOME",
     "source": "system",
     "userId": "ua220fec29915f3161012",
     "coins": 50,
     "reason": "هدية الترحيب",
-    "recordedAt": "2026-12-23T23:06:21.728Z"
+    "recordedAt": "2026-12-24T06:58:28.918Z"
    }
   ]
  },
@@ -3353,7 +3451,7 @@
   "ok": true,
   "popups": [
    {
-    "id": "pp93c57b10ddec",
+    "id": "pp75cfb9a34d72",
     "title": "عرض اليوم",
     "body": "خصم على التمييز",
     "status": "active",
@@ -3397,8 +3495,8 @@
      "inbox": false,
      "tray": false
     },
-    "createdAt": "2026-12-23T23:06:21.786Z",
-    "updatedAt": "2026-12-23T23:06:21.786Z",
+    "createdAt": "2026-12-24T06:58:28.986Z",
+    "updatedAt": "2026-12-24T06:58:28.987Z",
     "by": "owner",
     "trayPending": false,
     "stats": {
@@ -7014,7 +7112,8 @@
        "g_f833": "لوحة مفاتيح",
        "g_f00c5": "كرة أرضية مشطوبة",
        "g_f023b": "ساعة متوقفة",
-       "g_f597": "سلة بساعة: حذف تلقائي"
+       "g_f597": "سلة بساعة: حذف تلقائي",
+       "g_f0354": "نبض القلب: مراقبة"
       },
       "images": {
        "g_f51f": "/app-icons/glyphs/f51f.webp",
@@ -7267,7 +7366,8 @@
        "g_f833": "/app-icons/glyphs/f833.webp",
        "g_f00c5": "/app-icons/glyphs/f00c5.webp",
        "g_f023b": "/app-icons/glyphs/f023b.webp",
-       "g_f597": "/app-icons/glyphs/f597.webp"
+       "g_f597": "/app-icons/glyphs/f597.webp",
+       "g_f0354": "/app-icons/glyphs/f0354.webp"
       },
       "imagesColor": {
        "g_f51f": "/app-icons/glyphs/f51f.webp",
@@ -7520,7 +7620,8 @@
        "g_f833": "/app-icons/glyphs/f833.webp",
        "g_f00c5": "/app-icons/glyphs/f00c5.webp",
        "g_f023b": "/app-icons/glyphs/f023b.webp",
-       "g_f597": "/app-icons/glyphs/f597.webp"
+       "g_f597": "/app-icons/glyphs/f597.webp",
+       "g_f0354": "/app-icons/glyphs/f0354.webp"
       },
       "preview": "home",
       "section": "الأزرار والتفاصيل الصغيرة",
@@ -9305,6 +9406,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_home_radius",
+      "type": "percent",
+      "label": "الرئيسية: استدارة البطاقات والخانات والأزرار",
+      "section": "الرئيسية",
+      "preview": "home",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_home_button",
+      "type": "percent",
+      "label": "الرئيسية: ارتفاع الأزرار",
+      "section": "الرئيسية",
+      "preview": "home",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_home_field",
+      "type": "percent",
+      "label": "الرئيسية: ارتفاع خانات الكتابة",
+      "section": "الرئيسية",
+      "preview": "home",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_home_bg",
       "type": "color",
       "label": "الرئيسية: لون الخلفية",
@@ -9344,6 +9478,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auctions_radius",
+      "type": "percent",
+      "label": "المزادات: استدارة البطاقات والخانات والأزرار",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auctions_button",
+      "type": "percent",
+      "label": "المزادات: ارتفاع الأزرار",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auctions_field",
+      "type": "percent",
+      "label": "المزادات: ارتفاع خانات الكتابة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -9389,6 +9556,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_add_radius",
+      "type": "percent",
+      "label": "إضافة إعلان: استدارة البطاقات والخانات والأزرار",
+      "section": "إضافة إعلان",
+      "preview": "add",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_add_button",
+      "type": "percent",
+      "label": "إضافة إعلان: ارتفاع الأزرار",
+      "section": "إضافة إعلان",
+      "preview": "add",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_add_field",
+      "type": "percent",
+      "label": "إضافة إعلان: ارتفاع خانات الكتابة",
+      "section": "إضافة إعلان",
+      "preview": "add",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_add_bg",
       "type": "color",
       "label": "إضافة إعلان: لون الخلفية",
@@ -9428,6 +9628,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_details_radius",
+      "type": "percent",
+      "label": "صفحة الإعلان: استدارة البطاقات والخانات والأزرار",
+      "section": "صفحة الإعلان",
+      "preview": "details",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_details_button",
+      "type": "percent",
+      "label": "صفحة الإعلان: ارتفاع الأزرار",
+      "section": "صفحة الإعلان",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_details_field",
+      "type": "percent",
+      "label": "صفحة الإعلان: ارتفاع خانات الكتابة",
+      "section": "صفحة الإعلان",
+      "preview": "details",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -9473,6 +9706,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_chats_radius",
+      "type": "percent",
+      "label": "الرسائل: استدارة البطاقات والخانات والأزرار",
+      "section": "الرسائل",
+      "preview": "chats",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_chats_button",
+      "type": "percent",
+      "label": "الرسائل: ارتفاع الأزرار",
+      "section": "الرسائل",
+      "preview": "chats",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_chats_field",
+      "type": "percent",
+      "label": "الرسائل: ارتفاع خانات الكتابة",
+      "section": "الرسائل",
+      "preview": "chats",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_chats_bg",
       "type": "color",
       "label": "الرسائل: لون الخلفية",
@@ -9512,6 +9778,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_thread_radius",
+      "type": "percent",
+      "label": "داخل المحادثة: استدارة البطاقات والخانات والأزرار",
+      "section": "داخل المحادثة",
+      "preview": "thread",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_thread_button",
+      "type": "percent",
+      "label": "داخل المحادثة: ارتفاع الأزرار",
+      "section": "داخل المحادثة",
+      "preview": "thread",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_thread_field",
+      "type": "percent",
+      "label": "داخل المحادثة: ارتفاع خانات الكتابة",
+      "section": "داخل المحادثة",
+      "preview": "thread",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -9557,6 +9856,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_notices_radius",
+      "type": "percent",
+      "label": "الإشعارات: استدارة البطاقات والخانات والأزرار",
+      "section": "الإشعارات",
+      "preview": "notices",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_notices_button",
+      "type": "percent",
+      "label": "الإشعارات: ارتفاع الأزرار",
+      "section": "الإشعارات",
+      "preview": "notices",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_notices_field",
+      "type": "percent",
+      "label": "الإشعارات: ارتفاع خانات الكتابة",
+      "section": "الإشعارات",
+      "preview": "notices",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_notices_bg",
       "type": "color",
       "label": "الإشعارات: لون الخلفية",
@@ -9596,6 +9928,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_profile_radius",
+      "type": "percent",
+      "label": "حسابي: استدارة البطاقات والخانات والأزرار",
+      "section": "حسابي",
+      "preview": "profile",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_profile_button",
+      "type": "percent",
+      "label": "حسابي: ارتفاع الأزرار",
+      "section": "حسابي",
+      "preview": "profile",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_profile_field",
+      "type": "percent",
+      "label": "حسابي: ارتفاع خانات الكتابة",
+      "section": "حسابي",
+      "preview": "profile",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -9641,6 +10006,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_person_radius",
+      "type": "percent",
+      "label": "ملف مستخدم آخر: استدارة البطاقات والخانات والأزرار",
+      "section": "ملف مستخدم آخر",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_person_button",
+      "type": "percent",
+      "label": "ملف مستخدم آخر: ارتفاع الأزرار",
+      "section": "ملف مستخدم آخر",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_person_field",
+      "type": "percent",
+      "label": "ملف مستخدم آخر: ارتفاع خانات الكتابة",
+      "section": "ملف مستخدم آخر",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_person_bg",
       "type": "color",
       "label": "ملف مستخدم آخر: لون الخلفية",
@@ -9683,6 +10081,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_jobs_radius",
+      "type": "percent",
+      "label": "الوظائف: استدارة البطاقات والخانات والأزرار",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_jobs_button",
+      "type": "percent",
+      "label": "الوظائف: ارتفاع الأزرار",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_jobs_field",
+      "type": "percent",
+      "label": "الوظائف: ارتفاع خانات الكتابة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_jobs_bg",
       "type": "color",
       "label": "الوظائف: لون الخلفية",
@@ -9698,6 +10129,81 @@
       "label": "الوظائف: لون البطاقات",
       "section": "الوظائف",
       "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_cv_text",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: حجم الكتابة",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_icons",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: حجم الرموز",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_radius",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: استدارة البطاقات والخانات والأزرار",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_button",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: ارتفاع الأزرار",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_field",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: ارتفاع خانات الكتابة",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_bg",
+      "type": "color",
+      "label": "السيرة الذاتية والمرشحون: لون الخلفية",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_cv_card",
+      "type": "color",
+      "label": "السيرة الذاتية والمرشحون: لون البطاقات",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
       "default": null
@@ -9725,6 +10231,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_rides_radius",
+      "type": "percent",
+      "label": "طلب المشاوير: استدارة البطاقات والخانات والأزرار",
+      "section": "طلب المشاوير",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_rides_button",
+      "type": "percent",
+      "label": "طلب المشاوير: ارتفاع الأزرار",
+      "section": "طلب المشاوير",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_rides_field",
+      "type": "percent",
+      "label": "طلب المشاوير: ارتفاع خانات الكتابة",
+      "section": "طلب المشاوير",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_rides_bg",
       "type": "color",
       "label": "طلب المشاوير: لون الخلفية",
@@ -9739,6 +10278,156 @@
       "type": "color",
       "label": "طلب المشاوير: لون البطاقات",
       "section": "طلب المشاوير",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_track_text",
+      "type": "percent",
+      "label": "تتبع الطلب: حجم الكتابة",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_icons",
+      "type": "percent",
+      "label": "تتبع الطلب: حجم الرموز",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_radius",
+      "type": "percent",
+      "label": "تتبع الطلب: استدارة البطاقات والخانات والأزرار",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_button",
+      "type": "percent",
+      "label": "تتبع الطلب: ارتفاع الأزرار",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_field",
+      "type": "percent",
+      "label": "تتبع الطلب: ارتفاع خانات الكتابة",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_bg",
+      "type": "color",
+      "label": "تتبع الطلب: لون الخلفية",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_track_card",
+      "type": "color",
+      "label": "تتبع الطلب: لون البطاقات",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_parcel_text",
+      "type": "percent",
+      "label": "بيانات الطرد: حجم الكتابة",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_icons",
+      "type": "percent",
+      "label": "بيانات الطرد: حجم الرموز",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_radius",
+      "type": "percent",
+      "label": "بيانات الطرد: استدارة البطاقات والخانات والأزرار",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_button",
+      "type": "percent",
+      "label": "بيانات الطرد: ارتفاع الأزرار",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_field",
+      "type": "percent",
+      "label": "بيانات الطرد: ارتفاع خانات الكتابة",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_bg",
+      "type": "color",
+      "label": "بيانات الطرد: لون الخلفية",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_parcel_card",
+      "type": "color",
+      "label": "بيانات الطرد: لون البطاقات",
+      "section": "بيانات الطرد",
       "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
@@ -9764,6 +10453,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_requests_radius",
+      "type": "percent",
+      "label": "الطلبات: استدارة البطاقات والخانات والأزرار",
+      "section": "الطلبات",
+      "preview": "requests",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_requests_button",
+      "type": "percent",
+      "label": "الطلبات: ارتفاع الأزرار",
+      "section": "الطلبات",
+      "preview": "requests",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_requests_field",
+      "type": "percent",
+      "label": "الطلبات: ارتفاع خانات الكتابة",
+      "section": "الطلبات",
+      "preview": "requests",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -9809,6 +10531,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_business_radius",
+      "type": "percent",
+      "label": "حساب الأعمال: استدارة البطاقات والخانات والأزرار",
+      "section": "حساب الأعمال",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_business_button",
+      "type": "percent",
+      "label": "حساب الأعمال: ارتفاع الأزرار",
+      "section": "حساب الأعمال",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_business_field",
+      "type": "percent",
+      "label": "حساب الأعمال: ارتفاع خانات الكتابة",
+      "section": "حساب الأعمال",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_business_bg",
       "type": "color",
       "label": "حساب الأعمال: لون الخلفية",
@@ -9848,6 +10603,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_store_radius",
+      "type": "percent",
+      "label": "متجر الزينة والعملات: استدارة البطاقات والخانات والأزرار",
+      "section": "متجر الزينة والعملات",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_store_button",
+      "type": "percent",
+      "label": "متجر الزينة والعملات: ارتفاع الأزرار",
+      "section": "متجر الزينة والعملات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_store_field",
+      "type": "percent",
+      "label": "متجر الزينة والعملات: ارتفاع خانات الكتابة",
+      "section": "متجر الزينة والعملات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -9893,6 +10681,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_support_radius",
+      "type": "percent",
+      "label": "الدعم الفني: استدارة البطاقات والخانات والأزرار",
+      "section": "الدعم الفني",
+      "preview": "support",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_support_button",
+      "type": "percent",
+      "label": "الدعم الفني: ارتفاع الأزرار",
+      "section": "الدعم الفني",
+      "preview": "support",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_support_field",
+      "type": "percent",
+      "label": "الدعم الفني: ارتفاع خانات الكتابة",
+      "section": "الدعم الفني",
+      "preview": "support",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_support_bg",
       "type": "color",
       "label": "الدعم الفني: لون الخلفية",
@@ -9908,6 +10729,306 @@
       "label": "الدعم الفني: لون البطاقات",
       "section": "الدعم الفني",
       "preview": "support",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_comments_text",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: حجم الكتابة",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_icons",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: حجم الرموز",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_radius",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: استدارة البطاقات والخانات والأزرار",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_button",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: ارتفاع الأزرار",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_field",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: ارتفاع خانات الكتابة",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_bg",
+      "type": "color",
+      "label": "التعليقات والتفاعل: لون الخلفية",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_comments_card",
+      "type": "color",
+      "label": "التعليقات والتفاعل: لون البطاقات",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_auth_text",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: حجم الكتابة",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_icons",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: حجم الرموز",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_radius",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: استدارة البطاقات والخانات والأزرار",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_button",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: ارتفاع الأزرار",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_field",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: ارتفاع خانات الكتابة",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_bg",
+      "type": "color",
+      "label": "رمز التحقق وكلمة المرور: لون الخلفية",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_auth_card",
+      "type": "color",
+      "label": "رمز التحقق وكلمة المرور: لون البطاقات",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_kyc_text",
+      "type": "percent",
+      "label": "توثيق الهوية: حجم الكتابة",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_icons",
+      "type": "percent",
+      "label": "توثيق الهوية: حجم الرموز",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_radius",
+      "type": "percent",
+      "label": "توثيق الهوية: استدارة البطاقات والخانات والأزرار",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_button",
+      "type": "percent",
+      "label": "توثيق الهوية: ارتفاع الأزرار",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_field",
+      "type": "percent",
+      "label": "توثيق الهوية: ارتفاع خانات الكتابة",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_bg",
+      "type": "color",
+      "label": "توثيق الهوية: لون الخلفية",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_kyc_card",
+      "type": "color",
+      "label": "توثيق الهوية: لون البطاقات",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_staff_text",
+      "type": "percent",
+      "label": "لوحة الإشراف: حجم الكتابة",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_icons",
+      "type": "percent",
+      "label": "لوحة الإشراف: حجم الرموز",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_radius",
+      "type": "percent",
+      "label": "لوحة الإشراف: استدارة البطاقات والخانات والأزرار",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_button",
+      "type": "percent",
+      "label": "لوحة الإشراف: ارتفاع الأزرار",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_field",
+      "type": "percent",
+      "label": "لوحة الإشراف: ارتفاع خانات الكتابة",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_bg",
+      "type": "color",
+      "label": "لوحة الإشراف: لون الخلفية",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_staff_card",
+      "type": "color",
+      "label": "لوحة الإشراف: لون البطاقات",
+      "section": "لوحة الإشراف",
+      "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
       "default": null
@@ -9932,6 +11053,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_settings_radius",
+      "type": "percent",
+      "label": "بقية الصفحات: استدارة البطاقات والخانات والأزرار",
+      "section": "بقية الصفحات",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_settings_button",
+      "type": "percent",
+      "label": "بقية الصفحات: ارتفاع الأزرار",
+      "section": "بقية الصفحات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_settings_field",
+      "type": "percent",
+      "label": "بقية الصفحات: ارتفاع خانات الكتابة",
+      "section": "بقية الصفحات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -9966,11 +11120,18 @@
      "حسابي",
      "ملف مستخدم آخر",
      "الوظائف",
+     "السيرة الذاتية والمرشحون",
      "طلب المشاوير",
+     "تتبع الطلب",
+     "بيانات الطرد",
      "الطلبات",
      "حساب الأعمال",
      "متجر الزينة والعملات",
      "الدعم الفني",
+     "التعليقات والتفاعل",
+     "رمز التحقق وكلمة المرور",
+     "توثيق الهوية",
+     "لوحة الإشراف",
      "بقية الصفحات"
     ]
    }
@@ -10938,8 +12099,8 @@
   "ok": true,
   "items": [
    {
-    "id": "1be7752b2f2cee2aa2038d5bf6545d51",
-    "url": "https://127.0.0.1:38827/api/media/1be7752b2f2cee2aa2038d5bf6545d51",
+    "id": "dcc6e15d0ffe1145186d3366ea2410f2",
+    "url": "https://127.0.0.1:40603/api/media/dcc6e15d0ffe1145186d3366ea2410f2",
     "mime": "image/png",
     "kind": "image",
     "bytes": 72,
@@ -10947,8 +12108,8 @@
     "folder": "brand",
     "tags": [],
     "by": "owner",
-    "createdAt": "2026-12-23T23:06:21.790Z",
-    "updatedAt": "2026-12-23T23:06:21.790Z",
+    "createdAt": "2026-12-24T06:58:28.991Z",
+    "updatedAt": "2026-12-24T06:58:28.991Z",
     "usage": []
    }
   ],
@@ -11001,13 +12162,13 @@
   },
   "items": [
    {
-    "id": "1be7752b2f2cee2aa2038d5bf6545d51",
+    "id": "dcc6e15d0ffe1145186d3366ea2410f2",
     "mime": "image/png",
     "cloud": false,
     "bytes": 72,
-    "createdAt": "2026-12-23T23:06:21.787Z",
+    "createdAt": "2026-12-24T06:58:28.987Z",
     "kind": "image",
-    "url": "https://127.0.0.1:38827/api/media/1be7752b2f2cee2aa2038d5bf6545d51",
+    "url": "https://127.0.0.1:40603/api/media/dcc6e15d0ffe1145186d3366ea2410f2",
     "type": "library",
     "label": "مكتبة التطبيق",
     "name": "شعار"
@@ -11145,6 +12306,7 @@
      "adminApp.security",
      "adminApp.devices",
      "adminApp.identity",
+     "adminApp.updates",
      "appearance.fonts",
      "appearance.icons",
      "appearance.buttons",
@@ -11163,7 +12325,16 @@
      "actions.social",
      "actions.account",
      "actions.jobs",
-     "users.restrict"
+     "users.restrict",
+     "actions.service",
+     "monitor.security",
+     "monitor.block",
+     "monitor.abuse",
+     "words.manage",
+     "monitor.performance",
+     "monitor.cache",
+     "monitor.errors",
+     "monitor.tune"
     ],
     "roleId": null,
     "roleName": "",
@@ -11173,9 +12344,9 @@
      "coinsPerGrant": 0
     },
     "active": true,
-    "createdAt": "2026-12-23T23:06:21.591Z",
+    "createdAt": "2026-12-24T06:58:28.771Z",
     "createdBy": "system",
-    "lastLoginAt": "2026-12-23T23:06:21.687Z",
+    "lastLoginAt": "2026-12-24T06:58:28.881Z",
     "passwordChangedAt": null
    }
   ],
@@ -11301,6 +12472,7 @@
    "adminApp.security": "قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)",
    "adminApp.devices": "أجهزة الإدارة: اعتمادها وحظرها (حساس)",
    "adminApp.identity": "اسم تطبيق الإدارة وشعاره وألوانه",
+   "adminApp.updates": "تثبيت تطبيق الإدارة وتحديثه: الرابط والرسالة والإلزام (حساس)",
    "appearance.fonts": "التصميم: خطوط النصوص وأحجامها وألوانها",
    "appearance.icons": "التصميم: الأيقونات والرموز وصورها",
    "appearance.buttons": "التصميم: شكل الأزرار والمربعات وبروزها وحركتها",
@@ -11319,7 +12491,16 @@
    "actions.social": "إجراءات التواصل: من يتابع ويرسل الوسائط ويعدّل تعليقه ويحذفه",
    "actions.account": "إجراءات الحساب: من يغيّر اسمه وصورته ورقمه ونبذته",
    "actions.jobs": "إجراءات الوظائف: من ينشر ويتقدم ويضيف سيرته ويدعو المرشحين",
-   "users.restrict": "تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه"
+   "users.restrict": "تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه",
+   "actions.service": "إجراءات الخدمة: من يقيّم المشوار ويراسل الدعم",
+   "monitor.security": "المراقبة: محاولات الاختراق والدخول الخاطئ (حساس)",
+   "monitor.block": "المراقبة: حظر الشبكات المشبوهة ورفع حظرها (حساس)",
+   "monitor.abuse": "المراقبة: السب والإساءة وما كُتب فيها (حساس)",
+   "words.manage": "الكلمات المحظورة وما يحدث لمن يكتبها",
+   "monitor.performance": "المراقبة: سرعة الخادم والذاكرة والحفظ والخدمات",
+   "monitor.cache": "المراقبة: تحديث النسخ المخزنة مؤقتاً",
+   "monitor.errors": "المراقبة: أخطاء الخادم والتطبيق ومسحها",
+   "monitor.tune": "المراقبة: الحدود والتنبيهات والحظر التلقائي (حساس)"
   },
   "permissionGroups": {
    "نظرة عامة": [
@@ -11387,7 +12568,7 @@
     "ridePricing.edit",
     "dues.settle"
    ],
-   "الدعم والمراقبة": [
+   "الدعم والبلاغات": [
     "support.view",
     "support.chat",
     "support.close",
@@ -11424,6 +12605,7 @@
     "actions.social",
     "actions.account",
     "actions.jobs",
+    "actions.service",
     "settings.edit",
     "app.critical",
     "limits.manage",
@@ -11475,10 +12657,21 @@
     "storage.delete",
     "storage.backup"
    ],
+   "المراقبة": [
+    "monitor.security",
+    "monitor.block",
+    "monitor.abuse",
+    "words.manage",
+    "monitor.performance",
+    "monitor.cache",
+    "monitor.errors",
+    "monitor.tune"
+   ],
    "تطبيق الإدارة": [
     "adminApp.devices",
     "adminApp.security",
-    "adminApp.identity"
+    "adminApp.identity",
+    "adminApp.updates"
    ],
    "الأمان والصلاحيات": [
     "admins.manage",
@@ -11529,7 +12722,12 @@
    "updates.auto",
    "adminApp.security",
    "adminApp.devices",
-   "countries.block"
+   "countries.block",
+   "adminApp.updates",
+   "monitor.security",
+   "monitor.block",
+   "monitor.abuse",
+   "monitor.tune"
   ],
   "roleTemplates": {
    "owner": {
@@ -11656,6 +12854,7 @@
      "adminApp.security",
      "adminApp.devices",
      "adminApp.identity",
+     "adminApp.updates",
      "appearance.fonts",
      "appearance.icons",
      "appearance.buttons",
@@ -11674,7 +12873,16 @@
      "actions.social",
      "actions.account",
      "actions.jobs",
-     "users.restrict"
+     "users.restrict",
+     "actions.service",
+     "monitor.security",
+     "monitor.block",
+     "monitor.abuse",
+     "words.manage",
+     "monitor.performance",
+     "monitor.cache",
+     "monitor.errors",
+     "monitor.tune"
     ]
    },
    "manager": {
@@ -11814,7 +13022,15 @@
      "actions.social",
      "actions.account",
      "actions.jobs",
-     "users.restrict"
+     "users.restrict",
+     "actions.service",
+     "monitor.security",
+     "monitor.block",
+     "monitor.abuse",
+     "words.manage",
+     "monitor.performance",
+     "monitor.cache",
+     "monitor.errors"
     ]
    },
    "support": {
@@ -11994,12 +13210,12 @@
    {
     "key": "support.chat",
     "label": "الرد على دردشات الدعم الفني",
-    "group": "الدعم والمراقبة"
+    "group": "الدعم والبلاغات"
    },
    {
     "key": "chats.monitor",
     "label": "مراقبة دردشات المستخدمين (بدون علم الأطراف)",
-    "group": "الدعم والمراقبة"
+    "group": "الدعم والبلاغات"
    },
    {
     "key": "badges.manage",
@@ -12009,7 +13225,7 @@
    {
     "key": "reports.manage",
     "label": "مراجعة البلاغات والشكاوى",
-    "group": "الدعم والمراقبة"
+    "group": "الدعم والبلاغات"
    },
    {
     "key": "store.manage",
@@ -12309,12 +13525,12 @@
    {
     "key": "support.view",
     "label": "عرض دردشات الدعم الفني فقط بدون رد",
-    "group": "الدعم والمراقبة"
+    "group": "الدعم والبلاغات"
    },
    {
     "key": "reports.view",
     "label": "عرض البلاغات والشكاوى فقط",
-    "group": "الدعم والمراقبة"
+    "group": "الدعم والبلاغات"
    },
    {
     "key": "payments.resolve",
@@ -12449,7 +13665,7 @@
    {
     "key": "support.close",
     "label": "إغلاق محادثات الدعم الفني",
-    "group": "الدعم والمراقبة"
+    "group": "الدعم والبلاغات"
    },
    {
     "key": "store.delete",
@@ -12514,6 +13730,11 @@
    {
     "key": "adminApp.identity",
     "label": "اسم تطبيق الإدارة وشعاره وألوانه",
+    "group": "تطبيق الإدارة"
+   },
+   {
+    "key": "adminApp.updates",
+    "label": "تثبيت تطبيق الإدارة وتحديثه: الرابط والرسالة والإلزام (حساس)",
     "group": "تطبيق الإدارة"
    },
    {
@@ -12610,6 +13831,51 @@
     "key": "users.restrict",
     "label": "تقييد مستخدم عن إجراءات محددة لمدة دون حظر حسابه",
     "group": "المستخدمون والحسابات"
+   },
+   {
+    "key": "actions.service",
+    "label": "إجراءات الخدمة: من يقيّم المشوار ويراسل الدعم",
+    "group": "التحكم بالتطبيق"
+   },
+   {
+    "key": "monitor.security",
+    "label": "المراقبة: محاولات الاختراق والدخول الخاطئ (حساس)",
+    "group": "المراقبة"
+   },
+   {
+    "key": "monitor.block",
+    "label": "المراقبة: حظر الشبكات المشبوهة ورفع حظرها (حساس)",
+    "group": "المراقبة"
+   },
+   {
+    "key": "monitor.abuse",
+    "label": "المراقبة: السب والإساءة وما كُتب فيها (حساس)",
+    "group": "المراقبة"
+   },
+   {
+    "key": "words.manage",
+    "label": "الكلمات المحظورة وما يحدث لمن يكتبها",
+    "group": "المراقبة"
+   },
+   {
+    "key": "monitor.performance",
+    "label": "المراقبة: سرعة الخادم والذاكرة والحفظ والخدمات",
+    "group": "المراقبة"
+   },
+   {
+    "key": "monitor.cache",
+    "label": "المراقبة: تحديث النسخ المخزنة مؤقتاً",
+    "group": "المراقبة"
+   },
+   {
+    "key": "monitor.errors",
+    "label": "المراقبة: أخطاء الخادم والتطبيق ومسحها",
+    "group": "المراقبة"
+   },
+   {
+    "key": "monitor.tune",
+    "label": "المراقبة: الحدود والتنبيهات والحظر التلقائي (حساس)",
+    "group": "المراقبة"
    }
   ]
  },
@@ -13039,12 +14305,12 @@
   "total": 11,
   "entries": [
    {
-    "at": "2026-12-23T23:06:21.818Z",
+    "at": "2026-12-24T06:58:29.021Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r6356ee69ecd9",
+     "id": "r7a59e5fabc7b",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -13054,7 +14320,7 @@
     "category": "security"
    },
    {
-    "at": "2026-12-23T23:06:21.815Z",
+    "at": "2026-12-24T06:58:29.019Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -13070,7 +14336,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.812Z",
+    "at": "2026-12-24T06:58:29.016Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -13086,7 +14352,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.810Z",
+    "at": "2026-12-24T06:58:29.012Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -13102,14 +14368,14 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.807Z",
+    "at": "2026-12-24T06:58:29.008Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sb42458b6ce1cdfc2",
-     "at": "2026-12-24T23:06:21.805Z",
-     "revertAt": "2026-12-25T23:06:21.805Z",
+     "id": "s40b0bc80a9fb9a6c",
+     "at": "2026-12-25T06:58:29.006Z",
+     "revertAt": "2026-12-26T06:58:29.006Z",
      "keys": [
       "comments.perMinute"
      ]
@@ -13117,7 +14383,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.804Z",
+    "at": "2026-12-24T06:58:29.004Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -13133,7 +14399,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.801Z",
+    "at": "2026-12-24T06:58:29.001Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -13154,7 +14420,7 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.795Z",
+    "at": "2026-12-24T06:58:28.996Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -13171,31 +14437,31 @@
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.790Z",
+    "at": "2026-12-24T06:58:28.991Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "1be7752b2f2cee2aa2038d5bf6545d51",
+     "id": "dcc6e15d0ffe1145186d3366ea2410f2",
      "kind": "image",
      "bytes": 72
     },
     "category": "content"
    },
    {
-    "at": "2026-12-23T23:06:21.786Z",
+    "at": "2026-12-24T06:58:28.987Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "pp93c57b10ddec",
+     "id": "pp75cfb9a34d72",
      "title": "عرض اليوم",
      "status": "active"
     },
     "category": "app"
    },
    {
-    "at": "2026-12-23T23:06:21.687Z",
+    "at": "2026-12-24T06:58:28.881Z",
     "action": "admin.login",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -13896,6 +15162,31 @@
       "modified": false
      },
      {
+      "key": "act.pinComment",
+      "label": "تثبيت تعليق أعلى الإعلان",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "كل المسجلين"
+       },
+       {
+        "id": "verified",
+        "label": "الموثقون فقط"
+       },
+       {
+        "id": "off",
+        "label": "متوقف"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
       "key": "act.changeName",
       "label": "طلب تغيير الاسم",
       "help": "",
@@ -14099,6 +15390,56 @@
       "key": "act.inviteCandidate",
       "label": "دعوة المرشحين للتقديم",
       "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "كل المسجلين"
+       },
+       {
+        "id": "verified",
+        "label": "الموثقون فقط"
+       },
+       {
+        "id": "off",
+        "label": "متوقف"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "act.rateRide",
+      "label": "تقييم السائق بعد المشوار",
+      "help": "",
+      "type": "enum",
+      "default": "everyone",
+      "value": "everyone",
+      "unit": "",
+      "options": [
+       {
+        "id": "everyone",
+        "label": "كل المسجلين"
+       },
+       {
+        "id": "verified",
+        "label": "الموثقون فقط"
+       },
+       {
+        "id": "off",
+        "label": "متوقف"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "act.askSupport",
+      "label": "مراسلة الدعم الفني",
+      "help": "إيقافها يقطع وصول شكاوى المسجلين إليك.",
       "type": "enum",
       "default": "everyone",
       "value": "everyone",
@@ -14809,6 +16150,58 @@
       "unit": "يوم",
       "sensitive": false,
       "modified": false
+     },
+     {
+      "key": "jobs.titleMax",
+      "label": "أقصى طول لعنوان الوظيفة",
+      "help": "",
+      "type": "int",
+      "default": 90,
+      "value": 90,
+      "min": 20,
+      "max": 120,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "jobs.descMax",
+      "label": "أقصى طول لوصف الوظيفة",
+      "help": "",
+      "type": "int",
+      "default": 3000,
+      "value": 3000,
+      "min": 200,
+      "max": 5000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "jobs.applyMax",
+      "label": "أقصى طول لرسالة التقديم",
+      "help": "",
+      "type": "int",
+      "default": 1500,
+      "value": 1500,
+      "min": 100,
+      "max": 3000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "jobs.cvSummaryMax",
+      "label": "أقصى طول لنبذة السيرة الذاتية",
+      "help": "",
+      "type": "int",
+      "default": 1500,
+      "value": 1500,
+      "min": 100,
+      "max": 3000,
+      "unit": "حرف",
+      "sensitive": false,
+      "modified": false
      }
     ]
    },
@@ -15122,6 +16515,19 @@
       "value": 60,
       "min": 10,
       "max": 120,
+      "unit": "ثانية",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "chat.voiceSec",
+      "label": "أقصى مدة للرسالة الصوتية",
+      "help": "",
+      "type": "int",
+      "default": 120,
+      "value": 120,
+      "min": 10,
+      "max": 300,
       "unit": "ثانية",
       "sensitive": false,
       "modified": false
@@ -16261,6 +17667,304 @@
     ]
    },
    {
+    "id": "words",
+    "title": "الكلمات المحظورة",
+    "icon": "block",
+    "fields": [
+     {
+      "key": "words.list",
+      "label": "الكلمات والعبارات",
+      "help": "افصل بينها بفاصلة أو سطر. تُكتشف ولو كُتبت بتشكيل أو نقاط بين الحروف أو حرف مكرر.",
+      "type": "text",
+      "default": "يا كلب، يا حمار، يا حيوان، يا حقير، يا وسخ، يا تافه، ابن الكلب، بنت الكلب، عديم الشرف، قليل الأدب، الله يلعنك، يلعن أبوك، يلعن أمك",
+      "value": "يا كلب، يا حمار، يا حيوان، يا حقير، يا وسخ، يا تافه، ابن الكلب، بنت الكلب، عديم الشرف، قليل الأدب، الله يلعنك، يلعن أبوك، يلعن أمك",
+      "max": 8000,
+      "unit": "",
+      "multiline": true,
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "words.chat",
+      "label": "رسائل المحادثات",
+      "help": "",
+      "type": "enum",
+      "default": "flag",
+      "value": "flag",
+      "unit": "",
+      "options": [
+       {
+        "id": "off",
+        "label": "بلا فحص"
+       },
+       {
+        "id": "flag",
+        "label": "تُرسل وتُسجّل للمراجعة"
+       },
+       {
+        "id": "mask",
+        "label": "تُستبدل بنجوم وتُسجّل"
+       },
+       {
+        "id": "block",
+        "label": "يُرفض النص ويُسجّل"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "words.comments",
+      "label": "التعليقات",
+      "help": "",
+      "type": "enum",
+      "default": "flag",
+      "value": "flag",
+      "unit": "",
+      "options": [
+       {
+        "id": "off",
+        "label": "بلا فحص"
+       },
+       {
+        "id": "flag",
+        "label": "تُرسل وتُسجّل للمراجعة"
+       },
+       {
+        "id": "mask",
+        "label": "تُستبدل بنجوم وتُسجّل"
+       },
+       {
+        "id": "block",
+        "label": "يُرفض النص ويُسجّل"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "words.listings",
+      "label": "عناوين الإعلانات وأوصافها",
+      "help": "",
+      "type": "enum",
+      "default": "flag",
+      "value": "flag",
+      "unit": "",
+      "options": [
+       {
+        "id": "off",
+        "label": "بلا فحص"
+       },
+       {
+        "id": "flag",
+        "label": "تُرسل وتُسجّل للمراجعة"
+       },
+       {
+        "id": "mask",
+        "label": "تُستبدل بنجوم وتُسجّل"
+       },
+       {
+        "id": "block",
+        "label": "يُرفض النص ويُسجّل"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "words.profile",
+      "label": "أسماء المستخدمين ونبذاتهم",
+      "help": "",
+      "type": "enum",
+      "default": "flag",
+      "value": "flag",
+      "unit": "",
+      "options": [
+       {
+        "id": "off",
+        "label": "بلا فحص"
+       },
+       {
+        "id": "flag",
+        "label": "تُرسل وتُسجّل للمراجعة"
+       },
+       {
+        "id": "mask",
+        "label": "تُستبدل بنجوم وتُسجّل"
+       },
+       {
+        "id": "block",
+        "label": "يُرفض النص ويُسجّل"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "words.jobs",
+      "label": "الوظائف والسير الذاتية",
+      "help": "",
+      "type": "enum",
+      "default": "flag",
+      "value": "flag",
+      "unit": "",
+      "options": [
+       {
+        "id": "off",
+        "label": "بلا فحص"
+       },
+       {
+        "id": "flag",
+        "label": "تُرسل وتُسجّل للمراجعة"
+       },
+       {
+        "id": "mask",
+        "label": "تُستبدل بنجوم وتُسجّل"
+       },
+       {
+        "id": "block",
+        "label": "يُرفض النص ويُسجّل"
+       }
+      ],
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "words.strikes",
+      "label": "تقييد المستخدم بعد مخالفات في يوم",
+      "help": "0 = لا يُقيّد تلقائياً. التقييد يوقف المراسلة والتعليقات فقط.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 50,
+      "unit": "مخالفة",
+      "sensitive": false,
+      "modified": false
+     },
+     {
+      "key": "words.strikeDays",
+      "label": "مدة التقييد التلقائي",
+      "help": "",
+      "type": "int",
+      "default": 1,
+      "value": 1,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": false,
+      "modified": false
+     }
+    ]
+   },
+   {
+    "id": "monitor",
+    "title": "المراقبة والتنبيهات",
+    "icon": "monitor_heart",
+    "fields": [
+     {
+      "key": "monitor.alerts",
+      "label": "تنبيه المشرفين على جوالهم",
+      "help": "يصل لمن يملك صلاحية الباب نفسه، مرة لكل محاولة.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "monitor.alertCount",
+      "label": "المحاولات قبل اعتبارها خطرة",
+      "help": "من الشبكة نفسها خلال نصف ساعة.",
+      "type": "int",
+      "default": 5,
+      "value": 5,
+      "min": 2,
+      "max": 100,
+      "unit": "محاولة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "monitor.autoBlock",
+      "label": "حظر الشبكة المشبوهة تلقائياً",
+      "help": "لا تُحظر شبكة استخدمها ثلاثة مستخدمين أو أكثر خلال ساعة، لأن شبكات الجوال مشتركة.",
+      "type": "bool",
+      "default": false,
+      "value": false,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "monitor.autoBlockCount",
+      "label": "المحاولات قبل الحظر التلقائي",
+      "help": "خلال ساعة.",
+      "type": "int",
+      "default": 20,
+      "value": 20,
+      "min": 5,
+      "max": 500,
+      "unit": "محاولة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "monitor.autoBlockMinutes",
+      "label": "مدة الحظر التلقائي",
+      "help": "",
+      "type": "int",
+      "default": 60,
+      "value": 60,
+      "min": 5,
+      "max": 10080,
+      "unit": "دقيقة",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "monitor.slowMs",
+      "label": "الطلب البطيء يبدأ من",
+      "help": "ألف = ثانية واحدة.",
+      "type": "int",
+      "default": 1000,
+      "value": 1000,
+      "min": 100,
+      "max": 30000,
+      "unit": "جزء من الألف",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "monitor.memoryMb",
+      "label": "ذاكرة الخادم المتاحة",
+      "help": "512 في خطة Render المجانية.",
+      "type": "int",
+      "default": 512,
+      "value": 512,
+      "min": 128,
+      "max": 65536,
+      "unit": "ميجا",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "monitor.keepDays",
+      "label": "مدة حفظ السجلات",
+      "help": "",
+      "type": "int",
+      "default": 30,
+      "value": 30,
+      "min": 1,
+      "max": 365,
+      "unit": "يوم",
+      "sensitive": true,
+      "modified": false
+     }
+    ]
+   },
+   {
     "id": "adminApp",
     "title": "أمان تطبيق الإدارة وهويته",
     "icon": "admin_panel_settings",
@@ -16538,6 +18242,67 @@
       ],
       "sensitive": false,
       "modified": false
+     },
+     {
+      "key": "adminApp.installLink",
+      "label": "رابط التثبيت المباشر",
+      "help": "إيقافه يعطل ‎/download/admin‎ وزر التحديث. الملف نفسه يبقى في صفحة الإصدارات العامة.",
+      "type": "bool",
+      "default": true,
+      "value": true,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.updateMode",
+      "label": "تحديث تطبيق الإدارة",
+      "help": "الإلزامي يوقف النسخ الأقدم عند كل المسؤولين. المالك مستثنى ما دام «استثناء المالك» مفعّلاً.",
+      "type": "enum",
+      "default": "optional",
+      "value": "optional",
+      "unit": "",
+      "options": [
+       {
+        "id": "off",
+        "label": "بلا رسالة"
+       },
+       {
+        "id": "optional",
+        "label": "اختياري"
+       },
+       {
+        "id": "required",
+        "label": "إلزامي لآخر نسخة"
+       }
+      ],
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.minBuild",
+      "label": "أقل نسخة مسموحة",
+      "help": "0 = كل النسخ. تُطبّق مهما كان الخيار السابق.",
+      "type": "int",
+      "default": 0,
+      "value": 0,
+      "min": 0,
+      "max": 1000000,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
+     },
+     {
+      "key": "adminApp.updateMessage",
+      "label": "رسالة التحديث",
+      "help": "",
+      "type": "text",
+      "default": "نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.",
+      "value": "نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.",
+      "max": 300,
+      "unit": "",
+      "sensitive": true,
+      "modified": false
      }
     ]
    }
@@ -16548,8 +18313,8 @@
   "total": 6,
   "items": [
    {
-    "id": "ha8f0dde09f80f26d",
-    "at": "2026-12-23T23:06:21.815Z",
+    "id": "h9883a9f323ff1680",
+    "at": "2026-12-24T06:58:29.018Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -16576,8 +18341,8 @@
     ]
    },
    {
-    "id": "h1e8da2c6279e2467",
-    "at": "2026-12-23T23:06:21.812Z",
+    "id": "h6fc78463ba7878dc",
+    "at": "2026-12-24T06:58:29.016Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -16588,7 +18353,7 @@
       "from": null,
       "to": [
        {
-        "id": "t5d9823ce5d",
+        "id": "t75b4ff5de7",
         "label": "سيارات اليوم",
         "place": "home",
         "target": "category",
@@ -16601,8 +18366,8 @@
     ]
    },
    {
-    "id": "h962409023bc8c588",
-    "at": "2026-12-23T23:06:21.810Z",
+    "id": "ha1048eebbae2e002",
+    "at": "2026-12-24T06:58:29.012Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -16613,7 +18378,7 @@
       "from": null,
       "to": [
        {
-        "id": "f8848310505",
+        "id": "f33f6d3be75",
         "label": "الموديل",
         "type": "number",
         "hint": "",
@@ -16626,7 +18391,7 @@
         ]
        },
        {
-        "id": "fe9339f253f",
+        "id": "f552940d657",
         "label": "اللون",
         "type": "choice",
         "hint": "",
@@ -16644,8 +18409,8 @@
     ]
    },
    {
-    "id": "h48b7e5a94b9e3554",
-    "at": "2026-12-23T23:06:21.804Z",
+    "id": "h903fa02f7d63f1de",
+    "at": "2026-12-24T06:58:29.004Z",
     "by": "owner",
     "source": "options",
     "note": "",
@@ -16680,8 +18445,8 @@
     ]
    },
    {
-    "id": "h739943a7cbd7c405",
-    "at": "2026-12-23T23:06:21.800Z",
+    "id": "h3e2fd5ae6007344f",
+    "at": "2026-12-24T06:58:29.001Z",
     "by": "owner",
     "source": "texts",
     "note": "",
@@ -16704,8 +18469,8 @@
     ]
    },
    {
-    "id": "h0191b8b90bc28d27",
-    "at": "2026-12-23T23:06:21.795Z",
+    "id": "ha20b35835918e998",
+    "at": "2026-12-24T06:58:28.996Z",
     "by": "owner",
     "source": "admin",
     "note": "تجربة",
@@ -16724,9 +18489,9 @@
   "ok": true,
   "items": [
    {
-    "id": "sb42458b6ce1cdfc2",
-    "at": "2026-12-24T23:06:21.805Z",
-    "revertAt": "2026-12-25T23:06:21.805Z",
+    "id": "s40b0bc80a9fb9a6c",
+    "at": "2026-12-25T06:58:29.006Z",
+    "revertAt": "2026-12-26T06:58:29.006Z",
     "changes": [
      {
       "key": "comments.perMinute",
@@ -16739,7 +18504,7 @@
     "by": "owner",
     "status": "pending",
     "error": "",
-    "createdAt": "2026-12-23T23:06:21.807Z",
+    "createdAt": "2026-12-24T06:58:29.008Z",
     "finishedAt": null
    }
   ]
@@ -16748,7 +18513,7 @@
   "ok": true,
   "v": 1,
   "rev": 6,
-  "exportedAt": "2026-12-23T23:06:21.960Z",
+  "exportedAt": "2026-12-24T06:58:29.216Z",
   "values": {
    "appConfig.enableAuctions": true,
    "appConfig.enableRentals": true,
@@ -16787,6 +18552,10 @@
    "appConfig.maxCvsPerUser": 5,
    "jobs.invitesPerDay": 30,
    "jobs.reinviteDays": 7,
+   "jobs.titleMax": 90,
+   "jobs.descMax": 3000,
+   "jobs.applyMax": 1500,
+   "jobs.cvSummaryMax": 1500,
    "appConfig.driverRadiusKm": 30,
    "appConfig.rideSearchTimeoutSec": 180,
    "rides.rideCodes": true,
@@ -16801,6 +18570,7 @@
    "chat.listingCard": true,
    "chat.textMax": 1000,
    "chat.videoSec": 60,
+   "chat.voiceSec": 120,
    "chat.deleteMessage": true,
    "chat.deleteChat": true,
    "chat.autoDeleteUser": true,
@@ -16859,6 +18629,7 @@
    "act.chatMedia": "everyone",
    "act.editComment": "everyone",
    "act.deleteComment": "everyone",
+   "act.pinComment": "everyone",
    "act.changeName": "everyone",
    "act.changePhoto": "everyone",
    "act.editBio": "everyone",
@@ -16868,6 +18639,8 @@
    "act.applyJob": "everyone",
    "act.addCv": "everyone",
    "act.inviteCandidate": "everyone",
+   "act.rateRide": "everyone",
+   "act.askSupport": "everyone",
    "privacy.userControl": true,
    "privacy.follow": "everyone",
    "privacy.friend": "everyone",
@@ -16886,13 +18659,21 @@
    "adminApp.logoUrl": "",
    "adminApp.installName": "",
    "adminApp.accent": "user",
-   "adminApp.tone": "user"
+   "adminApp.tone": "user",
+   "words.list": "يا كلب، يا حمار، يا حيوان، يا حقير، يا وسخ، يا تافه، ابن الكلب، بنت الكلب، عديم الشرف، قليل الأدب، الله يلعنك، يلعن أبوك، يلعن أمك",
+   "words.chat": "flag",
+   "words.comments": "flag",
+   "words.listings": "flag",
+   "words.profile": "flag",
+   "words.jobs": "flag",
+   "words.strikes": 0,
+   "words.strikeDays": 1
   }
  },
  "/api/admin/control/texts": {
   "ok": true,
   "rev": 6,
-  "total": 2201,
+  "total": 2229,
   "groups": [
    "أخطاء الاتصال والتحقق",
    "الإشعارات",
@@ -18452,15 +20233,15 @@
   "ok": true,
   "roles": [
    {
-    "id": "r6356ee69ecd9",
+    "id": "r7a59e5fabc7b",
     "name": "مراقب محتوى",
     "permissions": [
      "listings.manage",
      "reports.manage"
     ],
     "members": 0,
-    "createdAt": "2026-12-23T23:06:21.818Z",
-    "updatedAt": "2026-12-23T23:06:21.818Z"
+    "createdAt": "2026-12-24T06:58:29.021Z",
+    "updatedAt": "2026-12-24T06:58:29.021Z"
    }
   ]
  },
@@ -18472,7 +20253,7 @@
   "max": 40,
   "items": [
    {
-    "id": "f8848310505",
+    "id": "f33f6d3be75",
     "label": "الموديل",
     "type": "number",
     "hint": "",
@@ -18485,7 +20266,7 @@
     ]
    },
    {
-    "id": "fe9339f253f",
+    "id": "f552940d657",
     "label": "اللون",
     "type": "choice",
     "hint": "",
@@ -18536,7 +20317,7 @@
   "max": 24,
   "items": [
    {
-    "id": "t5d9823ce5d",
+    "id": "t75b4ff5de7",
     "label": "سيارات اليوم",
     "place": "home",
     "target": "category",
@@ -24842,7 +26623,8 @@
        "g_f833": "لوحة مفاتيح",
        "g_f00c5": "كرة أرضية مشطوبة",
        "g_f023b": "ساعة متوقفة",
-       "g_f597": "سلة بساعة: حذف تلقائي"
+       "g_f597": "سلة بساعة: حذف تلقائي",
+       "g_f0354": "نبض القلب: مراقبة"
       },
       "images": {
        "g_f51f": "/app-icons/glyphs/f51f.webp",
@@ -25095,7 +26877,8 @@
        "g_f833": "/app-icons/glyphs/f833.webp",
        "g_f00c5": "/app-icons/glyphs/f00c5.webp",
        "g_f023b": "/app-icons/glyphs/f023b.webp",
-       "g_f597": "/app-icons/glyphs/f597.webp"
+       "g_f597": "/app-icons/glyphs/f597.webp",
+       "g_f0354": "/app-icons/glyphs/f0354.webp"
       },
       "imagesColor": {
        "g_f51f": "/app-icons/glyphs/f51f.webp",
@@ -25348,7 +27131,8 @@
        "g_f833": "/app-icons/glyphs/f833.webp",
        "g_f00c5": "/app-icons/glyphs/f00c5.webp",
        "g_f023b": "/app-icons/glyphs/f023b.webp",
-       "g_f597": "/app-icons/glyphs/f597.webp"
+       "g_f597": "/app-icons/glyphs/f597.webp",
+       "g_f0354": "/app-icons/glyphs/f0354.webp"
       },
       "preview": "home",
       "section": "الأزرار والتفاصيل الصغيرة",
@@ -27133,6 +28917,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_home_radius",
+      "type": "percent",
+      "label": "الرئيسية: استدارة البطاقات والخانات والأزرار",
+      "section": "الرئيسية",
+      "preview": "home",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_home_button",
+      "type": "percent",
+      "label": "الرئيسية: ارتفاع الأزرار",
+      "section": "الرئيسية",
+      "preview": "home",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_home_field",
+      "type": "percent",
+      "label": "الرئيسية: ارتفاع خانات الكتابة",
+      "section": "الرئيسية",
+      "preview": "home",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_home_bg",
       "type": "color",
       "label": "الرئيسية: لون الخلفية",
@@ -27172,6 +28989,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auctions_radius",
+      "type": "percent",
+      "label": "المزادات: استدارة البطاقات والخانات والأزرار",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auctions_button",
+      "type": "percent",
+      "label": "المزادات: ارتفاع الأزرار",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auctions_field",
+      "type": "percent",
+      "label": "المزادات: ارتفاع خانات الكتابة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -27217,6 +29067,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_add_radius",
+      "type": "percent",
+      "label": "إضافة إعلان: استدارة البطاقات والخانات والأزرار",
+      "section": "إضافة إعلان",
+      "preview": "add",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_add_button",
+      "type": "percent",
+      "label": "إضافة إعلان: ارتفاع الأزرار",
+      "section": "إضافة إعلان",
+      "preview": "add",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_add_field",
+      "type": "percent",
+      "label": "إضافة إعلان: ارتفاع خانات الكتابة",
+      "section": "إضافة إعلان",
+      "preview": "add",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_add_bg",
       "type": "color",
       "label": "إضافة إعلان: لون الخلفية",
@@ -27256,6 +29139,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_details_radius",
+      "type": "percent",
+      "label": "صفحة الإعلان: استدارة البطاقات والخانات والأزرار",
+      "section": "صفحة الإعلان",
+      "preview": "details",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_details_button",
+      "type": "percent",
+      "label": "صفحة الإعلان: ارتفاع الأزرار",
+      "section": "صفحة الإعلان",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_details_field",
+      "type": "percent",
+      "label": "صفحة الإعلان: ارتفاع خانات الكتابة",
+      "section": "صفحة الإعلان",
+      "preview": "details",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -27301,6 +29217,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_chats_radius",
+      "type": "percent",
+      "label": "الرسائل: استدارة البطاقات والخانات والأزرار",
+      "section": "الرسائل",
+      "preview": "chats",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_chats_button",
+      "type": "percent",
+      "label": "الرسائل: ارتفاع الأزرار",
+      "section": "الرسائل",
+      "preview": "chats",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_chats_field",
+      "type": "percent",
+      "label": "الرسائل: ارتفاع خانات الكتابة",
+      "section": "الرسائل",
+      "preview": "chats",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_chats_bg",
       "type": "color",
       "label": "الرسائل: لون الخلفية",
@@ -27340,6 +29289,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_thread_radius",
+      "type": "percent",
+      "label": "داخل المحادثة: استدارة البطاقات والخانات والأزرار",
+      "section": "داخل المحادثة",
+      "preview": "thread",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_thread_button",
+      "type": "percent",
+      "label": "داخل المحادثة: ارتفاع الأزرار",
+      "section": "داخل المحادثة",
+      "preview": "thread",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_thread_field",
+      "type": "percent",
+      "label": "داخل المحادثة: ارتفاع خانات الكتابة",
+      "section": "داخل المحادثة",
+      "preview": "thread",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -27385,6 +29367,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_notices_radius",
+      "type": "percent",
+      "label": "الإشعارات: استدارة البطاقات والخانات والأزرار",
+      "section": "الإشعارات",
+      "preview": "notices",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_notices_button",
+      "type": "percent",
+      "label": "الإشعارات: ارتفاع الأزرار",
+      "section": "الإشعارات",
+      "preview": "notices",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_notices_field",
+      "type": "percent",
+      "label": "الإشعارات: ارتفاع خانات الكتابة",
+      "section": "الإشعارات",
+      "preview": "notices",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_notices_bg",
       "type": "color",
       "label": "الإشعارات: لون الخلفية",
@@ -27424,6 +29439,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_profile_radius",
+      "type": "percent",
+      "label": "حسابي: استدارة البطاقات والخانات والأزرار",
+      "section": "حسابي",
+      "preview": "profile",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_profile_button",
+      "type": "percent",
+      "label": "حسابي: ارتفاع الأزرار",
+      "section": "حسابي",
+      "preview": "profile",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_profile_field",
+      "type": "percent",
+      "label": "حسابي: ارتفاع خانات الكتابة",
+      "section": "حسابي",
+      "preview": "profile",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -27469,6 +29517,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_person_radius",
+      "type": "percent",
+      "label": "ملف مستخدم آخر: استدارة البطاقات والخانات والأزرار",
+      "section": "ملف مستخدم آخر",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_person_button",
+      "type": "percent",
+      "label": "ملف مستخدم آخر: ارتفاع الأزرار",
+      "section": "ملف مستخدم آخر",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_person_field",
+      "type": "percent",
+      "label": "ملف مستخدم آخر: ارتفاع خانات الكتابة",
+      "section": "ملف مستخدم آخر",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_person_bg",
       "type": "color",
       "label": "ملف مستخدم آخر: لون الخلفية",
@@ -27511,6 +29592,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_jobs_radius",
+      "type": "percent",
+      "label": "الوظائف: استدارة البطاقات والخانات والأزرار",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_jobs_button",
+      "type": "percent",
+      "label": "الوظائف: ارتفاع الأزرار",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_jobs_field",
+      "type": "percent",
+      "label": "الوظائف: ارتفاع خانات الكتابة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_jobs_bg",
       "type": "color",
       "label": "الوظائف: لون الخلفية",
@@ -27526,6 +29640,81 @@
       "label": "الوظائف: لون البطاقات",
       "section": "الوظائف",
       "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_cv_text",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: حجم الكتابة",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_icons",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: حجم الرموز",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_radius",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: استدارة البطاقات والخانات والأزرار",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_button",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: ارتفاع الأزرار",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_field",
+      "type": "percent",
+      "label": "السيرة الذاتية والمرشحون: ارتفاع خانات الكتابة",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_cv_bg",
+      "type": "color",
+      "label": "السيرة الذاتية والمرشحون: لون الخلفية",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_cv_card",
+      "type": "color",
+      "label": "السيرة الذاتية والمرشحون: لون البطاقات",
+      "section": "السيرة الذاتية والمرشحون",
+      "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
       "default": null
@@ -27553,6 +29742,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_rides_radius",
+      "type": "percent",
+      "label": "طلب المشاوير: استدارة البطاقات والخانات والأزرار",
+      "section": "طلب المشاوير",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_rides_button",
+      "type": "percent",
+      "label": "طلب المشاوير: ارتفاع الأزرار",
+      "section": "طلب المشاوير",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_rides_field",
+      "type": "percent",
+      "label": "طلب المشاوير: ارتفاع خانات الكتابة",
+      "section": "طلب المشاوير",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_rides_bg",
       "type": "color",
       "label": "طلب المشاوير: لون الخلفية",
@@ -27567,6 +29789,156 @@
       "type": "color",
       "label": "طلب المشاوير: لون البطاقات",
       "section": "طلب المشاوير",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_track_text",
+      "type": "percent",
+      "label": "تتبع الطلب: حجم الكتابة",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_icons",
+      "type": "percent",
+      "label": "تتبع الطلب: حجم الرموز",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_radius",
+      "type": "percent",
+      "label": "تتبع الطلب: استدارة البطاقات والخانات والأزرار",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_button",
+      "type": "percent",
+      "label": "تتبع الطلب: ارتفاع الأزرار",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_field",
+      "type": "percent",
+      "label": "تتبع الطلب: ارتفاع خانات الكتابة",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_track_bg",
+      "type": "color",
+      "label": "تتبع الطلب: لون الخلفية",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_track_card",
+      "type": "color",
+      "label": "تتبع الطلب: لون البطاقات",
+      "section": "تتبع الطلب",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_parcel_text",
+      "type": "percent",
+      "label": "بيانات الطرد: حجم الكتابة",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_icons",
+      "type": "percent",
+      "label": "بيانات الطرد: حجم الرموز",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_radius",
+      "type": "percent",
+      "label": "بيانات الطرد: استدارة البطاقات والخانات والأزرار",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_button",
+      "type": "percent",
+      "label": "بيانات الطرد: ارتفاع الأزرار",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_field",
+      "type": "percent",
+      "label": "بيانات الطرد: ارتفاع خانات الكتابة",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_parcel_bg",
+      "type": "color",
+      "label": "بيانات الطرد: لون الخلفية",
+      "section": "بيانات الطرد",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_parcel_card",
+      "type": "color",
+      "label": "بيانات الطرد: لون البطاقات",
+      "section": "بيانات الطرد",
       "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
@@ -27592,6 +29964,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_requests_radius",
+      "type": "percent",
+      "label": "الطلبات: استدارة البطاقات والخانات والأزرار",
+      "section": "الطلبات",
+      "preview": "requests",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_requests_button",
+      "type": "percent",
+      "label": "الطلبات: ارتفاع الأزرار",
+      "section": "الطلبات",
+      "preview": "requests",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_requests_field",
+      "type": "percent",
+      "label": "الطلبات: ارتفاع خانات الكتابة",
+      "section": "الطلبات",
+      "preview": "requests",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -27637,6 +30042,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_business_radius",
+      "type": "percent",
+      "label": "حساب الأعمال: استدارة البطاقات والخانات والأزرار",
+      "section": "حساب الأعمال",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_business_button",
+      "type": "percent",
+      "label": "حساب الأعمال: ارتفاع الأزرار",
+      "section": "حساب الأعمال",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_business_field",
+      "type": "percent",
+      "label": "حساب الأعمال: ارتفاع خانات الكتابة",
+      "section": "حساب الأعمال",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_business_bg",
       "type": "color",
       "label": "حساب الأعمال: لون الخلفية",
@@ -27676,6 +30114,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_store_radius",
+      "type": "percent",
+      "label": "متجر الزينة والعملات: استدارة البطاقات والخانات والأزرار",
+      "section": "متجر الزينة والعملات",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_store_button",
+      "type": "percent",
+      "label": "متجر الزينة والعملات: ارتفاع الأزرار",
+      "section": "متجر الزينة والعملات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_store_field",
+      "type": "percent",
+      "label": "متجر الزينة والعملات: ارتفاع خانات الكتابة",
+      "section": "متجر الزينة والعملات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -27721,6 +30192,39 @@
       "step": 0.01
      },
      {
+      "key": "fine.pg_support_radius",
+      "type": "percent",
+      "label": "الدعم الفني: استدارة البطاقات والخانات والأزرار",
+      "section": "الدعم الفني",
+      "preview": "support",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_support_button",
+      "type": "percent",
+      "label": "الدعم الفني: ارتفاع الأزرار",
+      "section": "الدعم الفني",
+      "preview": "support",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_support_field",
+      "type": "percent",
+      "label": "الدعم الفني: ارتفاع خانات الكتابة",
+      "section": "الدعم الفني",
+      "preview": "support",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
       "key": "fine.pg_support_bg",
       "type": "color",
       "label": "الدعم الفني: لون الخلفية",
@@ -27736,6 +30240,306 @@
       "label": "الدعم الفني: لون البطاقات",
       "section": "الدعم الفني",
       "preview": "support",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_comments_text",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: حجم الكتابة",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_icons",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: حجم الرموز",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_radius",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: استدارة البطاقات والخانات والأزرار",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_button",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: ارتفاع الأزرار",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_field",
+      "type": "percent",
+      "label": "التعليقات والتفاعل: ارتفاع خانات الكتابة",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_comments_bg",
+      "type": "color",
+      "label": "التعليقات والتفاعل: لون الخلفية",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_comments_card",
+      "type": "color",
+      "label": "التعليقات والتفاعل: لون البطاقات",
+      "section": "التعليقات والتفاعل",
+      "preview": "details",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_auth_text",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: حجم الكتابة",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_icons",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: حجم الرموز",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_radius",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: استدارة البطاقات والخانات والأزرار",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_button",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: ارتفاع الأزرار",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_field",
+      "type": "percent",
+      "label": "رمز التحقق وكلمة المرور: ارتفاع خانات الكتابة",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_auth_bg",
+      "type": "color",
+      "label": "رمز التحقق وكلمة المرور: لون الخلفية",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_auth_card",
+      "type": "color",
+      "label": "رمز التحقق وكلمة المرور: لون البطاقات",
+      "section": "رمز التحقق وكلمة المرور",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_kyc_text",
+      "type": "percent",
+      "label": "توثيق الهوية: حجم الكتابة",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_icons",
+      "type": "percent",
+      "label": "توثيق الهوية: حجم الرموز",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_radius",
+      "type": "percent",
+      "label": "توثيق الهوية: استدارة البطاقات والخانات والأزرار",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_button",
+      "type": "percent",
+      "label": "توثيق الهوية: ارتفاع الأزرار",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_field",
+      "type": "percent",
+      "label": "توثيق الهوية: ارتفاع خانات الكتابة",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_kyc_bg",
+      "type": "color",
+      "label": "توثيق الهوية: لون الخلفية",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_kyc_card",
+      "type": "color",
+      "label": "توثيق الهوية: لون البطاقات",
+      "section": "توثيق الهوية",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_staff_text",
+      "type": "percent",
+      "label": "لوحة الإشراف: حجم الكتابة",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_icons",
+      "type": "percent",
+      "label": "لوحة الإشراف: حجم الرموز",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_radius",
+      "type": "percent",
+      "label": "لوحة الإشراف: استدارة البطاقات والخانات والأزرار",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_button",
+      "type": "percent",
+      "label": "لوحة الإشراف: ارتفاع الأزرار",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_field",
+      "type": "percent",
+      "label": "لوحة الإشراف: ارتفاع خانات الكتابة",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_staff_bg",
+      "type": "color",
+      "label": "لوحة الإشراف: لون الخلفية",
+      "section": "لوحة الإشراف",
+      "preview": "app",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
+      "default": null
+     },
+     {
+      "key": "fine.pg_staff_card",
+      "type": "color",
+      "label": "لوحة الإشراف: لون البطاقات",
+      "section": "لوحة الإشراف",
+      "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.",
       "default": null
@@ -27760,6 +30564,39 @@
       "default": 1,
       "min": 0.7,
       "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_settings_radius",
+      "type": "percent",
+      "label": "بقية الصفحات: استدارة البطاقات والخانات والأزرار",
+      "section": "بقية الصفحات",
+      "preview": "app",
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_settings_button",
+      "type": "percent",
+      "label": "بقية الصفحات: ارتفاع الأزرار",
+      "section": "بقية الصفحات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.6,
+      "step": 0.01
+     },
+     {
+      "key": "fine.pg_settings_field",
+      "type": "percent",
+      "label": "بقية الصفحات: ارتفاع خانات الكتابة",
+      "section": "بقية الصفحات",
+      "preview": "app",
+      "default": 1,
+      "min": 0.5,
+      "max": 2,
       "step": 0.01
      },
      {
@@ -27794,11 +30631,18 @@
      "حسابي",
      "ملف مستخدم آخر",
      "الوظائف",
+     "السيرة الذاتية والمرشحون",
      "طلب المشاوير",
+     "تتبع الطلب",
+     "بيانات الطرد",
      "الطلبات",
      "حساب الأعمال",
      "متجر الزينة والعملات",
      "الدعم الفني",
+     "التعليقات والتفاعل",
+     "رمز التحقق وكلمة المرور",
+     "توثيق الهوية",
+     "لوحة الإشراف",
      "بقية الصفحات"
     ]
    }
@@ -28175,11 +31019,12 @@
    {
     "id": "fixture-device-0001",
     "status": "approved",
-    "firstAt": "2026-12-23T23:06:21.686Z",
+    "firstAt": "2026-12-24T06:58:28.880Z",
     "name": "owner",
     "web": false,
+    "build": 0,
     "ip": "127.0.0.1",
-    "lastAt": "2026-12-23T23:06:21.993Z",
+    "lastAt": "2026-12-24T06:58:29.254Z",
     "username": "owner",
     "deviceName": "تطبيق أندرويد",
     "owner": true,
@@ -28199,12 +31044,630 @@
   "accent": "user",
   "tone": "user",
   "installName": "",
-  "idleMinutes": 0
+  "idleMinutes": 0,
+  "update": {
+   "mode": "optional",
+   "latest": 0,
+   "min": 0,
+   "message": "نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.",
+   "url": "https://127.0.0.1:40603/download/admin"
+  }
+ },
+ "/api/admin/admin-release": {
+  "ok": true,
+  "release": {
+   "build": 172,
+   "size": 69206016,
+   "publishedAt": "2026-01-02T09:00:00Z",
+   "checkedAt": "2026-12-24T06:58:29.256Z",
+   "error": ""
+  },
+  "update": {
+   "mode": "optional",
+   "latest": 172,
+   "min": 0,
+   "message": "نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.",
+   "url": "https://127.0.0.1:40603/download/admin"
+  },
+  "devices": [
+   {
+    "name": "owner",
+    "device": "تطبيق أندرويد",
+    "build": 0,
+    "lastAt": "2026-12-24T06:58:29.257Z"
+   }
+  ]
+ },
+ "/api/admin/monitor/security": {
+  "ok": true,
+  "kinds": {
+   "probe": "فحص ثغرات في الخادم",
+   "adminLogin": "دخول خاطئ إلى الإدارة",
+   "adminPlace": "دخول إدارة من جهاز أو شبكة أو وقت ممنوع",
+   "reauth": "كلمة مرور خاطئة عند تأكيد إجراء حساس",
+   "forbidden": "مسؤول حاول ما لا يملك صلاحيته",
+   "userLogin": "دخول مستخدم بكلمة مرور خاطئة",
+   "otp": "رموز تحقق خاطئة أو كثيرة",
+   "appKey": "طلب من خارج التطبيق",
+   "flood": "طلبات كثيرة جداً"
+  },
+  "events": [
+   {
+    "id": "sea9270dd85aad54b6",
+    "kind": "adminLogin",
+    "ip": "127.0.0.1",
+    "who": "owner",
+    "count": 1,
+    "firstAt": "2026-12-24T06:58:29.069Z",
+    "lastAt": "2026-12-24T06:58:29.069Z",
+    "path": "POST /api/admin/login",
+    "agent": "node",
+    "level": "low",
+    "blocked": false,
+    "users": 4
+   },
+   {
+    "id": "se834b3829a093e323",
+    "kind": "probe",
+    "ip": "127.0.0.1",
+    "who": "",
+    "count": 1,
+    "firstAt": "2026-12-24T06:58:29.025Z",
+    "lastAt": "2026-12-24T06:58:29.025Z",
+    "path": "GET /wp-login.php",
+    "agent": "node",
+    "level": "medium",
+    "blocked": false,
+    "users": 4
+   }
+  ],
+  "day": {
+   "attempts": 2,
+   "networks": 1,
+   "high": 0
+  },
+  "blocks": [],
+  "autoBlock": false,
+  "ip": "127.0.0.1"
+ },
+ "/api/admin/monitor/abuse": {
+  "ok": true,
+  "open": 1,
+  "total": 1,
+  "places": {
+   "chat": "رسائل المحادثات",
+   "comments": "التعليقات",
+   "listings": "عناوين الإعلانات وأوصافها",
+   "profile": "أسماء المستخدمين ونبذاتهم",
+   "jobs": "الوظائف والسير الذاتية"
+  },
+  "items": [
+   {
+    "id": "ab0d57df9c3b671126",
+    "at": "2026-12-24T06:58:29.071Z",
+    "userId": "u2f50df75bc18ad654767",
+    "place": "comments",
+    "action": "flag",
+    "words": [
+     "يا كلب"
+    ],
+    "excerpt": "يا كلب",
+    "status": "open",
+    "userName": "مستخدم تجريبي 4",
+    "avatarUrl": "",
+    "banned": false,
+    "restriction": null,
+    "month": 1
+   }
+  ]
+ },
+ "/api/admin/monitor/performance": {
+  "ok": true,
+  "upSince": "2026-12-24T06:58:28.721Z",
+  "boots": [],
+  "now": {
+   "active": 1,
+   "rss": 145448960,
+   "heap": 31836312,
+   "memoryLimit": 536870912,
+   "cpu": 130,
+   "lag": 0
+  },
+  "requests": {
+   "total": 108,
+   "avg": 3,
+   "errors": 0,
+   "slowMs": 1000
+  },
+  "series": [
+   {
+    "t": "2026-12-24T06:58:28.721Z",
+    "n": 108,
+    "errors": 0,
+    "avg": 3,
+    "max": 55,
+    "rss": 145448960,
+    "cpu": 130,
+    "lag": 0
+   }
+  ],
+  "routes": [
+   {
+    "route": "POST /api/admin/login",
+    "n": 2,
+    "errors": 0,
+    "avg": 49,
+    "p95": 55,
+    "max": 55,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/ids",
+    "n": 1,
+    "errors": 0,
+    "avg": 31,
+    "p95": 31,
+    "max": 31,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/auth/otp/send",
+    "n": 4,
+    "errors": 0,
+    "avg": 4,
+    "p95": 11,
+    "max": 11,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/users",
+    "n": 1,
+    "errors": 0,
+    "avg": 10,
+    "p95": 10,
+    "max": 10,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/auth/otp/verify",
+    "n": 4,
+    "errors": 0,
+    "avg": 4,
+    "p95": 7,
+    "max": 7,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/listings",
+    "n": 6,
+    "errors": 0,
+    "avg": 3,
+    "p95": 7,
+    "max": 7,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/appearance/schema",
+    "n": 1,
+    "errors": 0,
+    "avg": 4,
+    "p95": 4,
+    "max": 4,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/jobs",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/support/ticket",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/listings/:id/comments",
+    "n": 2,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/admin/popups",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/admin/library",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "PUT /api/admin/control",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "PUT /api/admin/control/options/:id",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/admin/control/schedule",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "PUT /api/admin/control/content/:id",
+    "n": 3,
+    "errors": 0,
+    "avg": 2,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/control",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/countries/:iso/appearance",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/reports",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "PUT /api/admin/control/texts",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/admin/roles",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/overview",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/control/texts",
+    "n": 2,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET صفحات الويب",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/telemetry/health",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/me",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/stats",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/name-requests",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/kyc",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/partners",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/badges",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/listings",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/comments",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/jobs",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/cvs",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/requests",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/ride-pricing",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/driver-dues",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/live-locations",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/support",
+    "n": 1,
+    "errors": 0,
+    "avg": 1,
+    "p95": 1,
+    "max": 1,
+    "lastSlowAt": null
+   }
+  ],
+  "saves": {
+   "count": 28,
+   "failed": 0,
+   "ms": 1,
+   "maxMs": 1,
+   "bytes": 63602,
+   "at": "2026-12-24T06:58:29.072Z",
+   "error": ""
+  },
+  "database": {
+   "ok": false,
+   "kind": "file"
+  },
+  "records": {
+   "المستخدمون": 4,
+   "الإعلانات": 6,
+   "المحادثات": 0,
+   "التعليقات": 2,
+   "الوظائف": 1,
+   "المشاوير والطرود": 0,
+   "الإشعارات": 2,
+   "سجل العمليات": 12,
+   "الأجهزة": 0
+  },
+  "caches": [
+   {
+    "id": "release",
+    "label": "إصدارات تطبيق المستخدمين",
+    "at": null,
+    "info": "",
+    "error": ""
+   },
+   {
+    "id": "adminRelease",
+    "label": "إصدار تطبيق الإدارة",
+    "at": "2026-12-24T06:58:29.256Z",
+    "info": "النسخة 172",
+    "error": ""
+   },
+   {
+    "id": "adminWeb",
+    "label": "صفحة الإدارة في المتصفح",
+    "at": null,
+    "info": "تُحمّل عند أول فتح",
+    "error": ""
+   }
+  ],
+  "services": [
+   {
+    "id": "db",
+    "label": "قاعدة البيانات",
+    "ok": false,
+    "note": "البيانات في ملف مؤقت يضيع مع إعادة التشغيل"
+   },
+   {
+    "id": "files",
+    "label": "تخزين الملفات السحابي",
+    "ok": false,
+    "note": "مفاتيحه غير مضبوطة"
+   },
+   {
+    "id": "backup",
+    "label": "النسخ الاحتياطي",
+    "ok": false,
+    "at": null,
+    "note": "يحتاج التخزين السحابي"
+   },
+   {
+    "id": "sms",
+    "label": "رسائل رمز التحقق",
+    "ok": false,
+    "note": "وضع تجريبي"
+   },
+   {
+    "id": "paypal",
+    "label": "الدفع عبر PayPal",
+    "ok": false,
+    "note": ""
+   },
+   {
+    "id": "push",
+    "label": "إشعارات الجوال",
+    "ok": false,
+    "note": ""
+   }
+  ],
+  "app": {
+   "samples": 1,
+   "open": 1900,
+   "openSlow": 1900,
+   "api": 260,
+   "apiSlow": 260
+  }
+ },
+ "/api/admin/monitor/errors": {
+  "ok": true,
+  "errors": [
+   {
+    "id": "er2d176104850114e9",
+    "source": "app",
+    "message": "Null check operator used on a null value",
+    "where": "home",
+    "count": 1,
+    "firstAt": "2026-12-24T06:58:29.075Z",
+    "lastAt": "2026-12-24T06:58:29.075Z",
+    "build": 170
+   }
+  ],
+  "server": 0,
+  "app": 1
  },
  "/api/admin/support/:id": {
   "ok": true,
   "ticket": {
-   "id": "T2088d4f05944f83c",
+   "id": "Tc23044c4d2cecda5",
    "number": 100001,
    "status": "waiting",
    "subject": "الشحنة ما وصلت حتى الآن",
@@ -28216,27 +31679,27 @@
    "userId": "uaa8d9c752cc5fb35177b",
    "userName": "مستخدم تجريبي 2",
    "phone": "+966558100002",
-   "createdAt": "2026-12-23T23:06:21.776Z",
-   "updatedAt": "2026-12-23T23:06:21.776Z",
+   "createdAt": "2026-12-24T06:58:28.975Z",
+   "updatedAt": "2026-12-24T06:58:28.975Z",
    "unread": 1,
    "lastMessage": {
-    "id": "S75757af53aed330d",
+    "id": "S4226884de66643c4",
     "from": "user",
     "text": "الشحنة ما وصلت حتى الآن",
-    "at": "2026-12-23T23:06:21.776Z"
+    "at": "2026-12-24T06:58:28.975Z"
    },
    "messages": [
     {
-     "id": "S2389c4827e07e78e",
+     "id": "S7429bee61516a9c9",
      "from": "system",
      "text": "تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.",
-     "at": "2026-12-23T23:06:21.776Z"
+     "at": "2026-12-24T06:58:28.975Z"
     },
     {
-     "id": "S75757af53aed330d",
+     "id": "S4226884de66643c4",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-23T23:06:21.776Z"
+     "at": "2026-12-24T06:58:28.975Z"
     }
    ]
   },
@@ -28246,9 +31709,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-23T23:06:21.736Z",
-    "verifiedAt": "2026-12-23T23:06:21.736Z",
-    "lastSeenAt": "2026-12-23T23:06:21.776Z",
+    "createdAt": "2026-12-24T06:58:28.926Z",
+    "verifiedAt": "2026-12-24T06:58:28.926Z",
+    "lastSeenAt": "2026-12-24T06:58:28.975Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -28289,7 +31752,7 @@
    "hideOnline": false,
    "details": {},
    "phone": "+966558100001",
-   "createdAt": "2026-12-23T23:06:21.728Z"
+   "createdAt": "2026-12-24T06:58:28.918Z"
   },
   "privacy": {
    "follow": "everyone",

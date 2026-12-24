@@ -633,7 +633,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       _recTick = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
         setState(() {});
-        if (_voice.elapsed.inSeconds >= 120) _finishVoice();
+        if (_voice.elapsed.inSeconds >= setting('chat.voiceSec', 120)) _finishVoice();
       });
     } catch (_) {
       if (mounted) showAppSnack(context, 'تعذر بدء التسجيل', error: true);

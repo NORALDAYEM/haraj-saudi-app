@@ -665,7 +665,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
           TextField(
             controller: msg,
             maxLines: 4,
-            maxLength: 1500,
+            maxLength: setting('jobs.applyMax', 1500),
             decoration: const InputDecoration(
               labelText: 'نبذة عنك ولماذا تناسب الوظيفة',
               hintText: 'مثال: خبرة سنتين في المبيعات الميدانية، ولدي رخصة قيادة',
@@ -1104,7 +1104,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
         children: [
           TextField(
               controller: _title,
-              maxLength: 90,
+              maxLength: setting('jobs.titleMax', 90),
               decoration: InputDecoration(
                 labelText: _seeker ? 'المسمى أو المجال الذي تبحث عنه' : 'مسمى الوظيفة',
                 hintText: _seeker ? 'مثال: محاسب، سائق خاص، مصمم جرافيك' : null,
@@ -1165,7 +1165,7 @@ class _JobEditorPageState extends State<JobEditorPage> {
           TextField(
             controller: _desc,
             maxLines: 6,
-            maxLength: 3000,
+            maxLength: setting('jobs.descMax', 3000),
             decoration: InputDecoration(
               labelText: _seeker ? 'نبذة عنك وخبراتك ومهاراتك' : 'وصف الوظيفة والمهام',
               alignLabelWithHint: true,

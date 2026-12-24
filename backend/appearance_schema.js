@@ -267,6 +267,9 @@ for (const { id, label, preview } of FINE.pages) {
   SCHEMA.find((x) => x.id === 'pages').fields.push(
     fineField(`pg_${id}_text`, 'p', `${label}: حجم الكتابة`, label, preview, scale),
     fineField(`pg_${id}_icons`, 'p', `${label}: حجم الرموز`, label, preview, scale),
+    fineField(`pg_${id}_radius`, 'p', `${label}: استدارة البطاقات والخانات والأزرار`, label, preview, { ...scale, min: 0, max: 2.5 }),
+    fineField(`pg_${id}_button`, 'p', `${label}: ارتفاع الأزرار`, label, preview, scale),
+    fineField(`pg_${id}_field`, 'p', `${label}: ارتفاع خانات الكتابة`, label, preview, { ...scale, min: 0.5, max: 2 }),
     fineField(`pg_${id}_bg`, 'c', `${label}: لون الخلفية`, label, preview, tint),
     fineField(`pg_${id}_card`, 'c', `${label}: لون البطاقات`, label, preview, tint),
   );

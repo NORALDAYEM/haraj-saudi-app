@@ -377,7 +377,7 @@ jobs:
       - name: Build admin APK
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
-        run: flutter build apk --release -t lib/admin_main.dart --dart-define=BACKEND_URL="$BACKEND_URL"
+        run: flutter build apk --release -t lib/admin_main.dart --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=ADMIN_BUILD="$GITHUB_RUN_NUMBER"
 
       - name: Verify APK signature
         env:
@@ -395,7 +395,7 @@ jobs:
         run: |
           python3 .github/scripts/admin_web.py prepare
           flutter build web --release -t lib/admin_main.dart --base-href /admin/ --pwa-strategy=none --no-web-resources-cdn
-          python3 .github/scripts/admin_web.py pack
+          ADMIN_BUILD="$GITHUB_RUN_NUMBER" python3 .github/scripts/admin_web.py pack
 
       - name: Upload admin APK artifact
         uses: actions/upload-artifact@v4

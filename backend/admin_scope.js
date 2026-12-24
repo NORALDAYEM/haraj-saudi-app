@@ -9,7 +9,7 @@ const SCOPED = new Set([
   'kyc.view', 'kyc.documents', 'kyc.review', 'kyc.revoke', 'partners.view', 'partners.documents', 'partners.manage', 'partners.suspend',
   'listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel',
   'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage',
-  'requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage',
+  'requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'monitor.abuse',
   'notifications.send', 'notifications.broadcast', 'geo.edit',
   'countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design',
 ]);
@@ -114,6 +114,8 @@ function targetCountry(store, req) {
       const r = own(p.kind === 'purchase' ? store.purchaseRequests : p.kind === 'shipping' ? store.shippingRequests : null, id);
       return of((r || {}).userId);
     }
+    case 'monitor':
+      return of((((store.monitor || {}).abuse || []).find((x) => x.id === id) || {}).userId);
     case 'design-library':
       return undefined;
     default:
