@@ -197,7 +197,7 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
                     ),
                   if (!d.owner) IconButton(tooltip: 'مغادرة المتجر', onPressed: () => _leave(d), icon: const Icon(Icons.logout_rounded)),
                 ],
-                bottom: tabs.length < 2 ? null : TabBar(isScrollable: tabs.length > 3, tabAlignment: tabs.length > 3 ? TabAlignment.start : null, tabs: [for (final t in tabs) Tab(text: t.$1)]),
+                bottom: tabs.length < 2 ? null : TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in tabs) Tab(text: t.$1)]),
               ),
               body: TabBarView(children: [for (final t in tabs) t.$2]),
             ),
