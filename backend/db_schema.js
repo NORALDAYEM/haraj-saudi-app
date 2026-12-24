@@ -3,6 +3,9 @@
 // أعمدة الأسرار (كلمات المرور، رموز الاستلام، بصمة الهوية) لا تدخل أي جدول.
 const crypto = require('crypto');
 const walletLib = require('./wallet');
+const COUNTRIES = require('./countries.json');
+const { GEO } = require('./geo_data');
+const { pricingOf: ridePricing } = require('./ride_pricing');
 
 const GROUPS = {
   accounts: 'الحسابات',
@@ -13,13 +16,18 @@ const GROUPS = {
   rides: 'الطلبات والمشاوير',
   social: 'التواصل والمحادثات',
   support: 'الدعم والبلاغات',
+  geo: 'الدول والمدن',
+  content: 'المحتوى',
+  settings: 'الإعدادات',
+  monitor: 'المراقبة والإحصاءات',
   logs: 'السجلات',
   custom: 'جداول خاصة',
 };
 
 /**
  * mode: sync يطابق التطبيق تماماً، keep لا يُحذف منه (تُعلَّم السجلات المحذوفة)، append سجل دائم لا يُعدَّل.
- * العمود: [الاسم، النوع، التسمية، خيارات]. الخيارات: fk جدول الربط، soft لا يُحسب نقص المربوط خللاً، mask رقم جوال.
+ * perm الفارغة: بيانات عامة يراها كل من يتصفح الجداول.
+ * العمود: [الاسم، النوع، التسمية، خيارات]. الخيارات: secretOf عمود يحمل مفتاح الإعداد الذي تُفحص صلاحيته قبل عرض القيمة، fk جدول الربط، soft لا يُحسب نقص المربوط خللاً، mask رقم جوال.
  */
 const TABLES = {};
 const table = (name, group, label, perm, mode, cols, rows) => {
@@ -28,6 +36,10 @@ const table = (name, group, label, perm, mode, cols, rows) => {
 const user = (n, label, o = {}) => [n, 'text', label, { fk: 'users', ...o }];
 const listing = (n = 'listing_id', o = {}) => [n, 'text', 'الإعلان', { fk: 'listings', ...o }];
 const admin = (n, label) => [n, 'text', label, { fk: 'admins', soft: true }];
+const country = (n, label = 'الدولة') => [n, 'text', label, { fk: 'countries', soft: true }];
+const up = (v) => (v ? String(v).toUpperCase() : null);
+const city = ['city_id', 'text', 'سجل المدينة', { fk: 'cities', soft: true }];
+const vehicle = ['vehicle', 'text', 'المركبة', { fk: 'vehicles', soft: true }];
 const vals = (m) => (m && typeof m === 'object' ? Object.values(m).filter((x) => x && typeof x === 'object') : []);
 const entries = (m) => (m && typeof m === 'object' ? Object.entries(m) : []);
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -36,24 +48,27 @@ const hash = (...p) => crypto.createHash('sha1').update(JSON.stringify(p)).diges
 
 // ───── الحسابات ─────
 table('users', 'accounts', 'المستخدمون', 'users.view', 'keep', [
-  ['name', 'text', 'الاسم'], ['phone', 'text', 'الجوال', { mask: true }], ['country', 'text', 'الدولة'], ['city', 'text', 'المدينة'], ['gender', 'text', 'الجنس'],
+  ['name', 'text', 'الاسم'], ['phone', 'text', 'الجوال', { mask: true }], country('country'), ['city', 'text', 'المدينة'], city, ['gender', 'text', 'الجنس'],
   ['public_id', 'text', 'الرقم الظاهر'], ['premium_id', 'text', 'الرقم المميز'], ['verified_at', 'time', 'توثيق الجوال'], ['banned', 'bool', 'محظور'], ['banned_reason', 'text', 'سبب الحظر'],
   ['is_moderator', 'bool', 'مشرف'], ['created_at', 'time', 'التسجيل'], ['last_login_at', 'time', 'آخر دخول'], ['last_seen_at', 'time', 'آخر ظهور'],
-], (s) => entries(s.users).map(([id, u]) => ({
-  id, name: u.name, phone: u.phone, country: u.country || 'SA', city: u.city, gender: u.gender, public_id: u.publicId, premium_id: (u.premiumId || {}).id, verified_at: u.verifiedAt,
+], (s) => {
+  const cityId = cityFinder(s);
+  return entries(s.users).map(([id, u]) => ({
+  id, name: u.name, phone: u.phone, country: up(u.country || 'SA'), city: u.city, city_id: cityId(u.country, u.city), gender: u.gender, public_id: u.publicId, premium_id: (u.premiumId || {}).id, verified_at: u.verifiedAt,
   banned: u.banned === true, banned_reason: u.bannedReason, is_moderator: Boolean(u.moderator && u.moderator.active), created_at: u.createdAt, last_login_at: u.lastLoginAt, last_seen_at: u.lastSeenAt,
-})));
+  }));
+});
 table('user_restrictions', 'accounts', 'قيود المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['action', 'text', 'الإجراء الممنوع'], ['reason', 'text', 'السبب'], ['until', 'time', 'حتى']],
   (s) => vals(s.users).flatMap((u) => arr((u.restriction || {}).ids).map((a) => ({ id: `${u.userId}:${a}`, user_id: u.userId, action: a, reason: u.restriction.reason, until: u.restriction.until }))));
-table('devices', 'accounts', 'أجهزة المستخدمين', 'stats.view', 'sync', [user('user_id', 'المستخدم'), ['platform', 'text', 'النظام'], ['app_version', 'text', 'نسخة التطبيق'], ['build', 'int', 'رقم البناء'], ['opens', 'int', 'مرات الفتح'], ['first_seen', 'time', 'أول ظهور'], ['last_seen', 'time', 'آخر ظهور']],
-  (s) => entries(s.devices).map(([id, d]) => ({ id: hash(id), user_id: d.userId, platform: d.platform, app_version: d.appVersion, build: d.build, opens: d.opens, first_seen: d.firstSeen, last_seen: d.lastSeen })));
+table('devices', 'accounts', 'أجهزة المستخدمين', 'stats.view', 'sync', [user('user_id', 'المستخدم'), ['platform', 'text', 'النظام'], ['app_version', 'text', 'نسخة التطبيق'], ['build', 'int', 'رقم البناء'], ['release_id', 'text', 'الإصدار', { fk: 'releases', soft: true }], ['opens', 'int', 'مرات الفتح'], ['first_seen', 'time', 'أول ظهور'], ['last_seen', 'time', 'آخر ظهور']],
+  (s) => entries(s.devices).map(([id, d]) => ({ id: hash(id), user_id: d.userId, platform: d.platform, app_version: d.appVersion, build: d.build, release_id: d.build, opens: d.opens, first_seen: d.firstSeen, last_seen: d.lastSeen })));
 table('kyc_requests', 'accounts', 'طلبات التوثيق', 'kyc.view', 'sync', [user('user_id', 'المستخدم'), ['doc_type', 'text', 'نوع الوثيقة'], ['status', 'text', 'الحالة'], ['submitted_at', 'time', 'الإرسال'], ['reviewed_at', 'time', 'المراجعة'], admin('reviewed_by', 'راجعه'), ['note', 'text', 'ملاحظة']],
   (s) => entries(s.kyc).map(([id, k]) => ({ id, user_id: id, doc_type: k.docType, status: k.status, submitted_at: k.submittedAt, reviewed_at: k.reviewedAt, reviewed_by: low(k.reviewedBy), note: k.note })));
 table('partners', 'accounts', 'حسابات الأعمال والسائقون', 'partners.view', 'sync', [
-  user('user_id', 'المستخدم'), ['type', 'text', 'النوع'], ['business_name', 'text', 'الاسم التجاري'], ['city', 'text', 'المدينة'], ['status', 'text', 'الحالة'], ['vehicle', 'text', 'المركبة'], ['plate', 'text', 'اللوحة'],
+  user('user_id', 'المستخدم'), ['type', 'text', 'النوع'], ['business_name', 'text', 'الاسم التجاري'], ['city', 'text', 'المدينة'], city, ['status', 'text', 'الحالة'], vehicle, ['plate', 'text', 'اللوحة'],
   ['fee_paid', 'int', 'الرسوم المدفوعة'], ['completed_jobs', 'int', 'الطلبات المكتملة'], ['rating_sum', 'int', 'مجموع التقييم'], ['rating_count', 'int', 'عدد التقييمات'], ['created_at', 'time', 'الإنشاء'], ['reviewed_at', 'time', 'المراجعة'], admin('reviewed_by', 'راجعه'),
-], (s) => entries(s.partners).map(([id, p]) => ({
-  id, user_id: id, type: p.type, business_name: p.businessName, city: p.city, status: p.status, vehicle: (p.vehicle || {}).kind, plate: (p.vehicle || {}).plate, fee_paid: p.feePaid, completed_jobs: p.completedJobs,
+], (s, x, cityId = cityFinder(s)) => entries(s.partners).map(([id, p]) => ({
+  id, city_id: cityId(((s.users || {})[id] || {}).country, p.city), user_id: id, type: p.type, business_name: p.businessName, city: p.city, status: p.status, vehicle: (p.vehicle || {}).kind, plate: (p.vehicle || {}).plate, fee_paid: p.feePaid, completed_jobs: p.completedJobs,
   rating_sum: p.ratingSum, rating_count: p.ratingCount, created_at: p.createdAt, reviewed_at: p.reviewedAt, reviewed_by: low(p.reviewedBy),
 })));
 table('badges', 'accounts', 'الشارات', 'badges.manage', 'sync', [['name', 'text', 'الاسم'], ['kind', 'text', 'النوع'], ['metric', 'text', 'المقياس'], ['active', 'bool', 'مفعّلة']],
@@ -124,20 +139,22 @@ table('categories', 'market', 'أقسام السوق', 'listings.view', 'sync', 
   (s) => arr((s.content || {}).categories).map((c) => ({ id: c.id, name: c.name, active: c.active !== false, sort: c.order })));
 table('listings', 'market', 'الإعلانات', 'listings.view', 'sync', [
   user('user_id', 'صاحب الإعلان'), ['category_id', 'text', 'القسم', { fk: 'categories', soft: true }], ['title', 'text', 'العنوان'], ['price', 'num', 'السعر بالريال'], ['condition', 'text', 'الحالة'], ['status', 'text', 'حالة النشر'],
-  ['country', 'text', 'الدولة'], ['region', 'text', 'المنطقة'], ['city', 'text', 'المدينة'], ['district', 'text', 'الحي'], ['is_auction', 'bool', 'مزاد'], ['is_rental', 'bool', 'إيجار'], ['views', 'int', 'المشاهدات'],
+  country('country'), ['region', 'text', 'المنطقة'], ['city', 'text', 'المدينة'], ['district', 'text', 'الحي'],
+  ['region_id', 'text', 'سجل المنطقة', { fk: 'regions', soft: true }], city, ['district_id', 'text', 'سجل الحي', { fk: 'districts', soft: true }], ['is_auction', 'bool', 'مزاد'], ['is_rental', 'bool', 'إيجار'], ['views', 'int', 'المشاهدات'],
   ['featured_until', 'time', 'مميز حتى'], ['created_at', 'time', 'النشر'], ['expires_at', 'time', 'الانتهاء'],
 ], (s) => entries(s.listings).map(([id, l]) => ({
-  id, user_id: l.userId, category_id: l.categoryId, title: l.title, price: l.priceSar ?? l.price, condition: l.condition, status: l.status, country: l.country, region: l.region, city: l.gov, district: l.district,
+  id, user_id: l.userId, category_id: l.categoryId, title: l.title, price: l.priceSar ?? l.price, condition: l.condition, status: l.status, country: up(l.country || 'SA'), region: l.region, city: l.gov, district: l.district,
+  region_id: geoId(up(l.country || 'SA'), l.region), city_id: geoId(up(l.country || 'SA'), l.region, l.gov), district_id: geoId(up(l.country || 'SA'), l.region, l.gov, l.district),
   is_auction: l.isAuction === true, is_rental: l.isRental === true, views: l.views, featured_until: l.featuredUntil, created_at: l.createdAt, expires_at: l.expiresAt,
 })));
 table('listing_images', 'market', 'صور الإعلانات', 'listings.view', 'sync', [listing(), ['position', 'int', 'الترتيب'], ['url', 'text', 'الرابط']],
   (s) => vals(s.listings).flatMap((l) => arr(l.images).map((url, i) => ({ id: `${l.id}:${i}`, listing_id: l.id, position: i, url }))));
-table('listing_attributes', 'market', 'خانات الإعلانات', 'listings.view', 'sync', [listing(), ['field', 'text', 'الخانة'], ['value', 'text', 'القيمة']],
+table('listing_attributes', 'market', 'خانات الإعلانات', 'listings.view', 'sync', [listing(), ['field', 'text', 'الخانة', { fk: 'listing_fields', soft: true }], ['value', 'text', 'القيمة']],
   (s) => vals(s.listings).flatMap((l) => entries(l.attributes).map(([k, v]) => ({ id: `${l.id}:${k}`, listing_id: l.id, field: k, value: typeof v === 'object' ? JSON.stringify(v) : v }))));
 table('listing_reactions', 'market', 'التفاعل مع الإعلانات', 'listings.view', 'sync', [listing(), user('user_id', 'المستخدم'), ['kind', 'text', 'التفاعل']],
   (s) => vals(s.listings).flatMap((l) => entries(l.reactions).map(([uid, k]) => ({ id: `${l.id}:${uid}`, listing_id: l.id, user_id: uid, kind: typeof k === 'string' ? k : 'like' }))));
-table('auctions', 'market', 'المزادات', 'auctions.bidders', 'sync', [listing(), ['start_price', 'num', 'سعر البداية'], ['buy_now', 'num', 'الشراء الفوري'], ['min_increment', 'num', 'أقل زيادة'], ['current_bid', 'num', 'السعر الحالي'], user('leader_id', 'المتصدر'), ['bid_count', 'int', 'عدد المزايدات'], ['closed', 'bool', 'منتهٍ'], ['ends_at', 'time', 'الانتهاء']],
-  (s) => vals(s.listings).filter((l) => l.auction).map((l) => ({ id: l.id, listing_id: l.id, start_price: l.auction.startPrice, buy_now: l.auction.buyNowPrice, min_increment: l.auction.minIncrement, current_bid: l.auction.currentBid, leader_id: l.auction.leaderId, bid_count: l.auction.bidCount, closed: l.auction.closed === true, ends_at: l.auction.endsAt })));
+table('auctions', 'market', 'المزادات', 'auctions.bidders', 'sync', [listing(), ['start_price', 'num', 'سعر البداية'], ['buy_now', 'num', 'الشراء الفوري'], ['min_increment', 'num', 'أقل زيادة'], ['current_bid', 'num', 'السعر الحالي'], user('leader_id', 'المتصدر'), user('winner_id', 'الفائز'), ['bid_count', 'int', 'عدد المزايدات'], ['closed', 'bool', 'منتهٍ'], ['ends_at', 'time', 'الانتهاء']],
+  (s) => vals(s.listings).filter((l) => l.auction).map((l) => ({ id: l.id, listing_id: l.id, start_price: l.auction.startPrice, buy_now: l.auction.buyNowPrice, min_increment: l.auction.minIncrement, current_bid: l.auction.currentBid, leader_id: l.auction.leaderId, winner_id: l.auction.winnerId, bid_count: l.auction.bidCount, closed: l.auction.closed === true, ends_at: l.auction.endsAt })));
 table('auction_entrants', 'market', 'الداخلون في المزادات', 'auctions.bidders', 'sync', [['auction_id', 'text', 'المزاد', { fk: 'auctions' }], user('user_id', 'المستخدم')],
   (s) => vals(s.listings).filter((l) => l.auction).flatMap((l) => [...new Set(arr(l.auction.entrants))].map((u) => ({ id: `${l.id}:${u}`, auction_id: l.id, user_id: u }))));
 table('bids', 'market', 'المزايدات', 'auctions.bidders', 'sync', [['auction_id', 'text', 'المزاد', { fk: 'auctions' }], user('user_id', 'المزايد'), ['amount', 'num', 'المبلغ'], ['at', 'time', 'الوقت']],
@@ -146,8 +163,8 @@ table('comments', 'market', 'التعليقات', 'comments.moderate', 'sync', [
   (s) => entries(s.comments).map(([id, c]) => ({ id, listing_id: c.listingId, user_id: c.userId, parent_id: c.parentId, text: c.deleted ? '' : c.text, hidden: c.hidden === true, deleted: c.deleted === true, created_at: c.createdAt })));
 
 // ───── الوظائف ─────
-table('jobs', 'jobs', 'الوظائف', 'jobs.manage', 'sync', [user('user_id', 'الناشر'), ['kind', 'text', 'النوع'], ['title', 'text', 'العنوان'], ['company', 'text', 'الجهة'], ['category', 'text', 'التصنيف'], ['city', 'text', 'المدينة'], ['country', 'text', 'الدولة'], ['status', 'text', 'الحالة'], ['views', 'int', 'المشاهدات'], ['featured_until', 'time', 'مميزة حتى'], ['created_at', 'time', 'النشر'], ['expires_at', 'time', 'الانتهاء']],
-  (s) => entries(s.jobs).map(([id, j]) => ({ id, user_id: j.userId, kind: j.kind, title: j.title, company: j.company, category: j.category, city: j.city, country: j.country, status: j.status, views: j.views, featured_until: j.featuredUntil, created_at: j.createdAt, expires_at: j.expiresAt })));
+table('jobs', 'jobs', 'الوظائف', 'jobs.manage', 'sync', [user('user_id', 'الناشر'), ['kind', 'text', 'النوع'], ['title', 'text', 'العنوان'], ['company', 'text', 'الجهة'], ['category', 'text', 'التصنيف'], ['city', 'text', 'المدينة'], city, country('country'), ['cv_id', 'text', 'السيرة', { fk: 'cvs', soft: true }], ['type', 'text', 'الدوام'], ['experience', 'text', 'الخبرة'], ['salary_min', 'num', 'أقل راتب'], ['salary_max', 'num', 'أعلى راتب'], ['status', 'text', 'الحالة'], ['views', 'int', 'المشاهدات'], ['featured_until', 'time', 'مميزة حتى'], ['created_at', 'time', 'النشر'], ['expires_at', 'time', 'الانتهاء']],
+  (s, x, cityId = cityFinder(s)) => entries(s.jobs).map(([id, j]) => ({ id, city_id: geoId(up(j.country || 'SA'), j.region, j.city) || cityId(j.country, j.city), cv_id: j.cvId, type: j.type, experience: j.experience, salary_min: j.salaryMin, salary_max: j.salaryMax, user_id: j.userId, kind: j.kind, title: j.title, company: j.company, category: j.category, city: j.city, country: up(j.country || 'SA'), status: j.status, views: j.views, featured_until: j.featuredUntil, created_at: j.createdAt, expires_at: j.expiresAt })));
 table('cvs', 'jobs', 'السير الذاتية', 'cvs.view', 'sync', [user('user_id', 'صاحبها'), ['title', 'text', 'العنوان'], ['headline', 'text', 'المسمى'], ['category', 'text', 'التصنيف'], ['city', 'text', 'المدينة'], ['public', 'bool', 'ظاهرة'], ['created_at', 'time', 'الإنشاء']],
   (s) => entries(s.cvs).flatMap(([uid, l]) => arr(l).map((c) => ({ id: c.id, user_id: uid, title: c.title, headline: c.headline, category: c.category, city: c.city, public: c.public === true, created_at: c.createdAt }))));
 table('job_applications', 'jobs', 'التقديم على الوظائف', 'cvs.view', 'sync', [['job_id', 'text', 'الوظيفة', { fk: 'jobs' }], user('user_id', 'المتقدم'), ['cv_id', 'text', 'السيرة', { fk: 'cvs', soft: true }], ['status', 'text', 'الحالة'], ['created_at', 'time', 'التقديم']],
@@ -157,15 +174,15 @@ table('job_invites', 'jobs', 'دعوات التوظيف', 'jobs.manage', 'sync',
 
 // ───── الطلبات والمشاوير ─────
 table('shipping_requests', 'rides', 'الشحن والمشاوير', 'requests.view', 'sync', [
-  user('user_id', 'صاحب الطلب'), user('driver_id', 'السائق'), listing('listing_id', { soft: true }), ['title', 'text', 'الطلب'], ['service', 'text', 'الخدمة'], ['vehicle', 'text', 'المركبة'], ['status', 'text', 'الحالة'], ['distance_km', 'num', 'المسافة كم'],
+  user('user_id', 'صاحب الطلب'), user('driver_id', 'السائق'), listing('listing_id', { soft: true }), ['title', 'text', 'الطلب'], ['service', 'text', 'الخدمة'], vehicle, ['pickup', 'text', 'من'], ['dropoff', 'text', 'إلى'], ['status', 'text', 'الحالة'], ['distance_km', 'num', 'المسافة كم'],
   ['estimated_cost', 'num', 'التقدير'], ['final_cost', 'num', 'التكلفة'], ['commission', 'num', 'عمولة التطبيق'], ['payment_method', 'text', 'الدفع'], ['rating', 'int', 'التقييم'], ['cancel_reason', 'text', 'سبب الإلغاء'],
   ['created_at', 'time', 'الإنشاء'], ['assigned_at', 'time', 'التعيين'], ['picked_up_at', 'time', 'الاستلام'], ['delivered_at', 'time', 'التسليم'],
 ], (s) => entries(s.shippingRequests).map(([id, r]) => ({
-  id, user_id: r.userId, driver_id: r.driverId, listing_id: r.listingId, title: r.itemTitle, service: r.service, vehicle: r.vehicle, status: r.status, distance_km: r.distanceKm, estimated_cost: r.estimatedCost, final_cost: r.finalCost,
+  id, user_id: r.userId, driver_id: r.driverId, listing_id: r.listingId, title: r.itemTitle, service: r.service, vehicle: r.vehicle, pickup: r.pickupLabel, dropoff: r.dropoffLabel, status: r.status, distance_km: r.distanceKm, estimated_cost: r.estimatedCost, final_cost: r.finalCost,
   commission: r.commission, payment_method: r.paymentMethod, rating: (r.rating || {}).stars, cancel_reason: r.cancelReason, created_at: r.createdAt, assigned_at: r.assignedAt, picked_up_at: r.pickedUpAt, delivered_at: r.deliveredAt,
 })));
-table('shipping_offers', 'rides', 'عروض السائقين', 'requests.view', 'sync', [['shipping_id', 'text', 'الطلب', { fk: 'shipping_requests' }], user('driver_id', 'السائق'), ['price', 'num', 'السعر'], ['at', 'time', 'الوقت']],
-  (s) => entries(s.shippingRequests).flatMap(([id, r]) => arr(r.offers).map((o) => ({ id: `${id}:${o.driverId}`, shipping_id: id, driver_id: o.driverId, price: o.price, at: o.at }))));
+table('shipping_offers', 'rides', 'عروض السائقين', 'requests.view', 'sync', [['shipping_id', 'text', 'الطلب', { fk: 'shipping_requests' }], user('driver_id', 'السائق'), vehicle, ['price', 'num', 'السعر'], ['at', 'time', 'الوقت']],
+  (s) => entries(s.shippingRequests).flatMap(([id, r]) => arr(r.offers).map((o) => ({ id: `${id}:${o.driverId}`, shipping_id: id, driver_id: o.driverId, vehicle: o.vehicle, price: o.price, at: o.at }))));
 table('purchase_requests', 'rides', 'طلبات الشراء', 'requests.view', 'sync', [user('user_id', 'المشتري'), listing('listing_id', { soft: true }), ['title', 'text', 'السلعة'], ['status', 'text', 'الحالة'], ['created_at', 'time', 'الإنشاء'], ['updated_at', 'time', 'التعديل']],
   (s) => entries(s.purchaseRequests).map(([id, r]) => ({ id, user_id: r.userId, listing_id: r.listingId, title: r.itemTitle || r.listingTitle, status: r.status, created_at: r.createdAt, updated_at: r.updatedAt })));
 
@@ -178,8 +195,8 @@ table('friend_requests', 'social', 'طلبات الصداقة', 'users.view', 's
 table('blocks', 'social', 'الحظر بين المستخدمين', 'users.view', 'sync', [user('user_id', 'الحاظر'), user('blocked_id', 'المحظور')], (s) => pairs(s.blocks, 'user_id', 'blocked_id'));
 table('chats', 'social', 'المحادثات', 'chats.monitor', 'sync', [user('buyer_id', 'الطرف الأول'), user('seller_id', 'الطرف الثاني'), listing('listing_id', { soft: true }), ['created_at', 'time', 'البداية'], ['updated_at', 'time', 'آخر رسالة']],
   (s) => entries(s.chats).map(([id, c]) => ({ id, buyer_id: c.buyerId, seller_id: c.sellerId, listing_id: c.listingId, created_at: c.createdAt, updated_at: c.updatedAt })));
-table('chat_messages', 'social', 'رسائل المحادثات', 'chats.monitor', 'sync', [['chat_id', 'text', 'المحادثة', { fk: 'chats' }], user('from_id', 'المرسل', { soft: true }), listing('listing_id', { soft: true }), ['text', 'text', 'النص'], ['attachment', 'text', 'المرفق'], ['at', 'time', 'الوقت']],
-  (s) => entries(s.chats).flatMap(([id, c]) => arr(c.messages).map((m, i) => ({ id: m.id || `${id}:${i}`, chat_id: id, from_id: m.from === 'system' ? null : m.from, listing_id: (m.listing || {}).id, text: m.text, attachment: (m.attachment || {}).type, at: m.at }))));
+table('chat_messages', 'social', 'رسائل المحادثات', 'chats.monitor', 'sync', [['chat_id', 'text', 'المحادثة', { fk: 'chats' }], user('from_id', 'المرسل', { soft: true }), listing('listing_id', { soft: true }), ['text', 'text', 'النص'], ['attachment', 'text', 'المرفق'], ['read', 'bool', 'مقروءة'], ['at', 'time', 'الوقت']],
+  (s) => entries(s.chats).flatMap(([id, c]) => arr(c.messages).map((m, i) => ({ id: m.id || `${id}:${i}`, chat_id: id, from_id: m.from === 'system' ? null : m.from, listing_id: (m.listing || {}).id, text: m.text, attachment: (m.attachment || {}).type, read: arr(m.readBy).some((u) => u !== m.from), at: m.at }))));
 
 // ───── الدعم والبلاغات ─────
 table('support_tickets', 'support', 'تذاكر الدعم', 'support.view', 'sync', [['number', 'int', 'رقم التذكرة'], user('user_id', 'المستخدم'), ['category', 'text', 'التصنيف'], ['subject', 'text', 'الموضوع'], ['status', 'text', 'الحالة'], ['agent', 'text', 'الموظف'], ['created_at', 'time', 'الفتح'], ['updated_at', 'time', 'آخر تحديث']],
@@ -194,6 +211,157 @@ table('notifications', 'logs', 'الإشعارات', 'notifications.send', 'sync
   (s) => arr(s.notifications).map((n) => ({ id: n.id, user_id: Object.prototype.hasOwnProperty.call(s.users || {}, n.audience) ? n.audience : null, audience: n.audience, title: n.title, kind: n.kind, ref: n.ref, by: n.by, created_at: n.createdAt })));
 table('audit_log', 'logs', 'سجل عمليات الإدارة', 'audit.view', 'append', [admin('admin_id', 'المنفذ'), ['by', 'text', 'الاسم'], ['action', 'text', 'العملية'], user('user_id', 'المستخدم المعني', { soft: true }), ['details', 'json', 'التفاصيل'], ['at', 'time', 'الوقت']],
   (s) => arr(s.auditLog).map((a) => ({ id: a.id || hash(a.at, a.action, a.by, a.details), admin_id: low(a.by), by: a.by, action: a.action, user_id: (a.details || {}).userId, details: a.details, at: a.at })));
+
+// ───── الدول والمدن: بيانات عامة يراها كل من يتصفح الجداول ─────
+const GEO_SEP = '|';
+const geoId = (...p) => (p.every(Boolean) ? p.join(GEO_SEP) : null);
+/** المناطق كما يستخدمها التطبيق: ما عدّلته الإدارة لدولة يحل محل القائمة الأساسية لها. */
+const geoOf = (s) => ({ ...GEO, ...(s.geo && typeof s.geo === 'object' ? s.geo : {}) });
+const geoRows = (s) => entries(geoOf(s)).flatMap(([cc, regions]) => entries(regions).flatMap(([r, cities]) => entries(cities).map(([c, districts]) => ({ cc, r, c, districts: arr(districts) }))));
+/** معرّف المدينة من اسمها ودولتها. الاسم المكرر في أكثر من منطقة لا يُخمَّن. */
+function cityFinder(s) {
+  const m = new Map();
+  for (const x of geoRows(s)) {
+    const k = geoId(x.cc, x.c);
+    m.set(k, m.has(k) ? null : geoId(x.cc, x.r, x.c));
+  }
+  return (cc, city) => m.get(geoId(up(cc || 'SA'), city)) || null;
+}
+table('countries', 'geo', 'الدول', null, 'sync', [['name', 'text', 'الاسم'], ['dial', 'text', 'مفتاح الاتصال'], ['listed', 'bool', 'معروضة في التطبيق']], (s) => {
+  const out = new Map(COUNTRIES.map((c) => [c.iso, { id: c.iso, name: c.name, dial: c.dial, listed: false }]));
+  for (const c of arr(((s.control || {}).content || {}).countries)) out.set(c.id, { dial: '', ...out.get(c.id), id: c.id, name: c.label, listed: c.active !== false });
+  for (const cc of Object.keys(geoOf(s))) if (!out.has(cc)) out.set(cc, { id: cc, name: cc });
+  return [...out.values()];
+});
+table('regions', 'geo', 'المناطق', null, 'sync', [country('country_id'), ['name', 'text', 'الاسم']],
+  (s) => entries(geoOf(s)).flatMap(([cc, m]) => Object.keys(m || {}).map((r) => ({ id: geoId(cc, r), country_id: cc, name: r }))));
+table('cities', 'geo', 'المدن', null, 'sync', [country('country_id'), ['region_id', 'text', 'المنطقة', { fk: 'regions' }], ['name', 'text', 'الاسم']],
+  (s) => geoRows(s).map((x) => ({ id: geoId(x.cc, x.r, x.c), country_id: x.cc, region_id: geoId(x.cc, x.r), name: x.c })));
+table('districts', 'geo', 'الأحياء', null, 'sync', [['city_id', 'text', 'المدينة', { fk: 'cities' }], ['name', 'text', 'الاسم']],
+  (s) => geoRows(s).flatMap((x) => x.districts.map((d) => ({ id: geoId(x.cc, x.r, x.c, d), city_id: geoId(x.cc, x.r, x.c), name: d }))));
+table('country_rules', 'geo', 'قواعد الدول', 'countries.visibility', 'sync', [country('country_id', 'الدولة (فارغة = كل الدول)'), ['see', 'text', 'رؤية الإعلانات'], ['blocked', 'bool', 'محظورة'], ['block_signup', 'bool', 'التسجيل موقوف'], ['announcement', 'text', 'الإعلان'], ['welcome_title', 'text', 'عنوان الترحيب'], ['theme_id', 'text', 'الثيم', { fk: 'themes', soft: true }], ['tone', 'text', 'النغمة']],
+  (s) => entries(s.countryRules).map(([id, r]) => ({ id, country_id: id === '*' ? null : id, see: r.see, blocked: r.blocked === true, block_signup: r.blockSignup === true, announcement: r.announcement, welcome_title: r.welcomeTitle, theme_id: r.themeId, tone: r.tone })));
+table('country_rule_countries', 'geo', 'دول مسموح رؤيتها', 'countries.visibility', 'sync', [['rule_id', 'text', 'القاعدة', { fk: 'country_rules' }], country('country_id', 'ترى إعلانات')],
+  (s) => entries(s.countryRules).flatMap(([id, r]) => [...new Set(arr(r.seeList))].map((c) => ({ id: `${id}:${c}`, rule_id: id, country_id: c }))));
+table('country_rule_sections', 'geo', 'أقسام موقوفة في الدول', 'countries.sections', 'sync', [['rule_id', 'text', 'القاعدة', { fk: 'country_rules' }], ['section', 'text', 'القسم']],
+  (s) => entries(s.countryRules).flatMap(([id, r]) => [...new Set(arr(r.off))].map((x) => ({ id: `${id}:${x}`, rule_id: id, section: x }))));
+
+// ───── تفاصيل المستخدمين ─────
+table('user_phones', 'accounts', 'جوالات المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['platform', 'text', 'النظام'], ['brand', 'text', 'الشركة'], ['model', 'text', 'الطراز'], ['os_version', 'text', 'نسخة النظام'], ['app_version', 'text', 'نسخة التطبيق'], ['updated_at', 'time', 'آخر تحديث']],
+  (s) => entries(s.users).filter(([, u]) => u.device).map(([id, { device: d }]) => ({ id, user_id: id, platform: d.platform, brand: d.brand, model: d.model, os_version: d.osVersion, app_version: d.appVersion, updated_at: d.updatedAt })));
+table('user_privacy', 'accounts', 'خصوصية المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['follow', 'text', 'من يتابعه'], ['message', 'text', 'من يراسله'], ['friend', 'text', 'من يطلب صداقته'], ['details', 'text', 'من يرى بياناته'], ['followers', 'text', 'من يرى متابعيه'], ['following', 'text', 'من يرى من يتابعهم'], ['poke', 'text', 'من ينكزه'], ['read_receipts', 'text', 'علامات القراءة'], ['hide_online', 'bool', 'يخفي ظهوره'], ['phone_visibility', 'text', 'ظهور الجوال'], ['chat_auto_days', 'int', 'حذف الرسائل بعد أيام']],
+  (s) => entries(s.users).filter(([, u]) => u.privacy || u.hideOnline !== undefined || u.phoneVisibility !== undefined || u.chatAutoDays).map(([id, u, p = u.privacy || {}]) => ({ id, user_id: id, follow: p.follow, message: p.message, friend: p.friend, details: p.details, followers: p.followers, following: p.following, poke: p.poke, read_receipts: p.readReceipts, hide_online: u.hideOnline === true, phone_visibility: typeof u.phoneVisibility === 'object' ? JSON.stringify(u.phoneVisibility) : u.phoneVisibility, chat_auto_days: u.chatAutoDays })));
+table('name_requests', 'accounts', 'طلبات تغيير الاسم', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['name', 'text', 'الاسم المطلوب'], ['fee', 'int', 'الرسوم'], ['status', 'text', 'الحالة'], ['note', 'text', 'ملاحظة'], ['at', 'time', 'الطلب'], ['reviewed_at', 'time', 'المراجعة'], admin('reviewed_by', 'راجعه')],
+  (s) => entries(s.users).filter(([, u]) => u.nameRequest).map(([id, { nameRequest: r }]) => ({ id, user_id: id, name: r.name, fee: r.fee, status: r.status, note: r.note, at: r.at, reviewed_at: r.reviewedAt, reviewed_by: low(r.reviewedBy) })));
+table('user_locations', 'accounts', 'مواقع المستخدمين', 'users.location', 'sync', [user('user_id', 'المستخدم'), ['kind', 'text', 'النوع'], ['lat', 'num', 'خط العرض'], ['lng', 'num', 'خط الطول'], ['sharing', 'bool', 'يشاركه الآن'], ['at', 'time', 'الوقت']],
+  (s) => entries(s.users).flatMap(([id, u]) => [['saved', u.location], ['live', u.liveLocation]].filter(([, l]) => l && typeof l === 'object').map(([kind, l]) => ({ id: `${id}:${kind}`, user_id: id, kind, lat: l.lat, lng: l.lng, sharing: l.sharing === true, at: l.at }))));
+table('hidden_badges', 'accounts', 'شارات أخفاها أصحابها', 'badges.manage', 'sync', [user('user_id', 'المستخدم'), ['badge_id', 'text', 'الشارة', { fk: 'badges', soft: true }]],
+  (s) => pairs((s.badges || {}).hidden, 'user_id', 'badge_id'));
+table('push_devices', 'accounts', 'جوالات تستقبل الإشعارات', 'push.manage', 'sync', [user('user_id', 'المستخدم'), ['allowed', 'bool', 'سمح بالإشعارات'], ['at', 'time', 'آخر تسجيل']],
+  (s) => entries((s.push || {}).devices).map(([t, d]) => ({ id: hash(t), user_id: d.userId, allowed: d.allowed !== false, at: d.at })));
+table('push_preferences', 'accounts', 'تفضيلات الإشعارات', 'push.manage', 'sync', [user('user_id', 'المستخدم'), ['muted', 'text', 'أنواع أوقفها'], ['hide_text', 'bool', 'يخفي النص']],
+  (s) => entries((s.push || {}).prefs).map(([id, p]) => ({ id, user_id: id, muted: arr(p.muted).join('، '), hide_text: p.hideText === true })));
+
+// ───── أجهزة المشرفين وحدودهم ─────
+table('admin_devices', 'access', 'أجهزة الإدارة', 'adminApp.devices', 'sync', [admin('admin_id', 'الحساب'), ['name', 'text', 'الجهاز'], ['status', 'text', 'الحالة'], ['web', 'bool', 'متصفح'], ['build', 'int', 'رقم النسخة'], ['ip', 'text', 'الشبكة'], ['first_at', 'time', 'أول دخول'], ['last_at', 'time', 'آخر استخدام']],
+  (s) => entries(s.adminDevices).flatMap(([a, l]) => arr(l).map((d) => ({ id: hash(a, d.id), admin_id: low(a), name: d.name, status: d.status, web: d.web === true, build: d.build, ip: d.ip, first_at: d.firstAt, last_at: d.lastAt }))));
+table('admin_limits', 'access', 'حدود حسابات الإدارة', 'admins.manage', 'sync', [['admin_id', 'text', 'الحساب', { fk: 'admins' }], ['read_only', 'bool', 'قراءة فقط'], ['actions_per_day', 'int', 'عمليات اليوم'], ['used_today', 'int', 'المنفذ'], ['usage_day', 'text', 'يوم العد'], ['coins_per_day', 'int', 'عملات اليوم'], ['coins_per_grant', 'int', 'عملات المرة'], ['hour_from', 'int', 'من الساعة'], ['hour_to', 'int', 'إلى الساعة']],
+  (s) => entries(s.admins).filter(([, a]) => a.limits).map(([k, { limits: l }]) => {
+    const u = (s.adminUsage || {})[low(k)] || {};
+    return { id: low(k), admin_id: low(k), read_only: l.readOnly === true, actions_per_day: l.actionsPerDay, used_today: u.n, usage_day: u.day, coins_per_day: l.coinsPerDay, coins_per_grant: l.coinsPerGrant, hour_from: (l.hours || {}).from, hour_to: (l.hours || {}).to };
+  }));
+table('admin_countries', 'access', 'دول حسابات الإدارة', 'admins.manage', 'sync', [['admin_id', 'text', 'الحساب', { fk: 'admins' }], country('country_id')],
+  (s) => entries(s.admins).flatMap(([k, a]) => [...new Set(arr((a.limits || {}).countries))].map((c) => ({ id: `${low(k)}:${c}`, admin_id: low(k), country_id: c }))));
+table('moderator_countries', 'access', 'دول مشرفي التطبيق', 'admins.manage', 'sync', [user('user_id', 'المشرف'), country('country_id')],
+  (s) => entries(s.users).filter(([, u]) => u.moderator && u.moderator.active).flatMap(([id, u]) => [...new Set(arr((u.moderator.limits || {}).countries))].map((c) => ({ id: `${id}:${c}`, user_id: id, country_id: c }))));
+
+// ───── تفاصيل الأقسام ─────
+table('user_store_items', 'money', 'ممتلكات متجر الزينة', 'payments.view', 'sync', [user('user_id', 'المستخدم'), ['item_id', 'text', 'القطعة', { fk: 'store_items', soft: true }], ['equipped', 'bool', 'يستخدمها'], ['expires_at', 'time', 'تنتهي']],
+  (s) => entries((s.cosmetics || {}).owned).flatMap(([uid, l]) => [...new Set(arr(l))].map((i) => ({ id: `${uid}:${i}`, user_id: uid, item_id: i, equipped: Object.values(((s.cosmetics.equipped || {})[uid]) || {}).includes(i), expires_at: ((s.cosmetics.expiry || {})[uid] || {})[i] }))));
+table('listing_fields', 'market', 'خانات الإعلان المضافة', 'listings.view', 'sync', [['label', 'text', 'الاسم'], ['type', 'text', 'النوع'], ['unit', 'text', 'الوحدة'], ['required', 'bool', 'إلزامية'], ['active', 'bool', 'مفعّلة']],
+  (s) => arr(((s.control || {}).content || {}).listingFields).map((f) => ({ id: f.id, label: f.label, type: f.type, unit: f.unit, required: f.required === true, active: f.active !== false })));
+table('listing_field_categories', 'market', 'أقسام خانات الإعلان', 'listings.view', 'sync', [['field_id', 'text', 'الخانة', { fk: 'listing_fields' }], ['category_id', 'text', 'القسم', { fk: 'categories', soft: true }]],
+  (s) => arr(((s.control || {}).content || {}).listingFields).flatMap((f) => [...new Set(arr(f.categories))].map((c) => ({ id: `${f.id}:${c}`, field_id: f.id, category_id: c }))));
+table('comment_reactions', 'market', 'التفاعل مع التعليقات', 'comments.moderate', 'sync', [['comment_id', 'text', 'التعليق', { fk: 'comments' }], user('user_id', 'المستخدم'), ['kind', 'text', 'التفاعل']],
+  (s) => entries(s.comments).flatMap(([id, c]) => entries(c.reactions).map(([uid, k]) => ({ id: `${id}:${uid}`, comment_id: id, user_id: uid, kind: typeof k === 'string' ? k : 'like' }))));
+table('vehicles', 'rides', 'المركبات وأسعارها', 'requests.view', 'sync', [['name', 'text', 'الاسم'], ['base', 'num', 'فتح العداد'], ['per_km', 'num', 'سعر الكيلو'], ['min_fare', 'num', 'أقل أجرة'], ['active', 'bool', 'مفعّلة']],
+  (s) => entries(ridePricing(s).vehicles).map(([id, v]) => ({ id, name: v.label, base: v.base, per_km: v.perKm, min_fare: v.minFare, active: v.active !== false })));
+table('shipping_photos', 'rides', 'صور الاستلام والتسليم', 'requests.view', 'sync', [['shipping_id', 'text', 'الطلب', { fk: 'shipping_requests' }], ['kind', 'text', 'المرحلة'], ['position', 'int', 'الترتيب'], ['url', 'text', 'الرابط']],
+  (s) => entries(s.shippingRequests).flatMap(([id, r]) => [['request', r.photos], ['parcel', (r.parcel || {}).photos], ['pickup', r.pickupPhotos], ['delivery', r.deliveryPhotos]].flatMap(([kind, l]) => arr(l).filter((x) => typeof x === 'string').map((url, i) => ({ id: `${id}:${kind}:${i}`, shipping_id: id, kind, position: i, url })))));
+table('shipping_track', 'rides', 'مسار التوصيل', 'requests.view', 'sync', [['shipping_id', 'text', 'الطلب', { fk: 'shipping_requests' }], ['lat', 'num', 'خط العرض'], ['lng', 'num', 'خط الطول'], ['at', 'time', 'الوقت']],
+  (s) => entries(s.shippingRequests).flatMap(([id, r]) => arr(r.track).map((p) => ({ id: `${id}:${p.at}`, shipping_id: id, lat: p.lat, lng: p.lng, at: p.at }))));
+table('late_deliveries', 'rides', 'الطلبات المتأخرة', 'requests.view', 'sync', [['shipping_id', 'text', 'الطلب', { fk: 'shipping_requests' }], ['stage', 'text', 'المرحلة'], ['alerts', 'int', 'عدد التنبيهات'], ['since', 'time', 'منذ'], ['last_at', 'time', 'آخر تنبيه'], ['ack_by', 'text', 'يتابعه']],
+  (s) => entries(s.shippingRequests).filter(([, r]) => r.late).map(([id, { late: l }]) => ({ id, shipping_id: id, stage: l.stage, alerts: l.count, since: l.since, last_at: l.lastAt, ack_by: l.ackBy && typeof l.ackBy === 'object' ? l.ackBy.name || l.ackBy.username : l.ackBy })));
+table('hidden_chats', 'social', 'محادثات حذفها أصحابها', 'chats.monitor', 'sync', [['chat_id', 'text', 'المحادثة', { fk: 'chats' }], user('user_id', 'المستخدم')],
+  (s) => entries(s.chats).flatMap(([id, c]) => [...new Set(arr(c.hidden))].filter((u) => typeof u === 'string').map((u) => ({ id: `${id}:${u}`, chat_id: id, user_id: u }))));
+
+// ───── المحتوى ─────
+table('banners', 'content', 'البنرات', 'content.edit', 'sync', [['title', 'text', 'العنوان'], ['subtitle', 'text', 'الوصف'], ['image', 'text', 'الصورة'], ['link_type', 'text', 'نوع الوجهة'], ['link', 'text', 'الوجهة'], ['active', 'bool', 'مفعّل'], ['position', 'int', 'الترتيب']],
+  (s) => arr((s.content || {}).banners).map((b, i) => ({ id: b.id || `b${i}`, title: b.title, subtitle: b.subtitle, image: b.imageUrl, link_type: b.linkType, link: b.link, active: b.active !== false, position: i })));
+table('tiles', 'content', 'المربعات المضافة', 'tiles.edit', 'sync', [['title', 'text', 'الاسم'], ['active', 'bool', 'مفعّل'], ['details', 'json', 'الشكل والوجهة']],
+  (s) => arr(((s.control || {}).content || {}).tiles).map((t) => ({ id: t.id, title: t.label || t.title, active: t.active !== false, details: t })));
+table('popups', 'content', 'النوافذ المنبثقة', 'popups.manage', 'sync', [['title', 'text', 'العنوان'], ['body', 'text', 'النص'], ['status', 'text', 'الحالة'], ['audience', 'text', 'الجمهور'], country('country_id'), user('user_id', 'المستخدم المقصود', { soft: true }), ['views', 'int', 'المشاهدات'], ['clicks', 'int', 'الضغطات'], ['dismissed', 'int', 'الإغلاق'], admin('created_by', 'أنشأها'), ['created_at', 'time', 'الإنشاء'], ['updated_at', 'time', 'التعديل']],
+  (s, x, stats = s.popupStats || {}) => arr(s.popups).map((p) => {
+    const a = p.audience || {};
+    const st = stats[p.id] || {};
+    return { id: p.id, title: p.title, body: p.body, status: p.status, audience: a.who, country_id: a.country, user_id: a.userId, views: st.views, clicks: st.clicks, dismissed: st.dismiss, created_by: low(p.by), created_at: p.createdAt, updated_at: p.updatedAt };
+  }));
+table('media_files', 'content', 'مكتبة الصور والملفات', 'storage.view', 'sync', [['name', 'text', 'الاسم'], ['kind', 'text', 'النوع'], ['mime', 'text', 'الصيغة'], ['bytes', 'int', 'الحجم'], ['folder', 'text', 'المجلد'], ['url', 'text', 'الرابط'], admin('uploaded_by', 'رفعها'), ['created_at', 'time', 'الرفع'], ['updated_at', 'time', 'التعديل']],
+  (s) => entries(s.mediaLibrary).map(([id, f]) => ({ id, name: f.name, kind: f.kind, mime: f.mime, bytes: f.bytes, folder: f.folder, url: f.url, uploaded_by: low(f.by), created_at: f.createdAt, updated_at: f.updatedAt })));
+table('themes', 'content', 'الثيمات', 'themes.manage', 'sync', [['name', 'text', 'الاسم'], ['tagline', 'text', 'الوصف'], ['builtin', 'bool', 'أساسي'], ['enabled', 'bool', 'مفعّل'], ['light', 'json', 'ألوان الفاتح'], ['dark', 'json', 'ألوان الداكن'], ['season', 'json', 'الموسم']],
+  (s) => arr(s.themes).map((t) => ({ id: t.id, name: t.name, tagline: t.tagline, builtin: t.builtin === true, enabled: t.enabled !== false, light: t.light, dark: t.dark, season: t.season })));
+table('tones', 'content', 'النغمات المرفوعة', 'sounds.manage', 'sync', [['label', 'text', 'الاسم'], ['url', 'text', 'الملف'], ['created_at', 'time', 'الرفع']],
+  (s) => entries((s.sounds || {}).tones).map(([id, t]) => ({ id, label: t.label, url: t.url, created_at: t.createdAt })));
+table('releases', 'content', 'إصدارات التطبيق', 'stats.view', 'sync', [['tag', 'text', 'الإصدار'], ['build', 'int', 'رقم البناء'], ['bytes', 'int', 'الحجم'], ['url', 'text', 'رابط التحميل'], ['published_at', 'time', 'النشر']],
+  (s) => arr((s.releases || {}).list).map((r) => ({ id: String(r.build), tag: r.tag, build: r.build, bytes: r.size, url: r.apkUrl, published_at: r.publishedAt })));
+
+// ───── الإعدادات ─────
+// أعمدة `value`: كل قيمة لا تُعرض إلا لمن يملك صلاحية إعدادها (secretOf، ويطبقها clean في database.js).
+const SETTING_DOCS = { appearance: 'التصميم', branding: 'هوية التطبيق', ambience: 'الأجواء', appPermissions: 'أذونات الجهاز', messageControl: 'رسائل التطبيق', appConfig: 'التشغيل', pricingRules: 'الأسعار', content: 'المحتوى', ridePricing: 'أسعار المشاوير' };
+const TABLED = new Set(['content.categories', 'content.banners', 'ridePricing.vehicles']);
+table('settings', 'settings', 'الإعدادات', 'control.export', 'sync', [['label', 'text', 'الإعداد'], ['section', 'text', 'القسم'], ['value', 'json', 'القيمة', { secretOf: 'id' }]], (s, x) => {
+  const out = new Map();
+  const put = (id, label, section, value) => {
+    if (out.has(id) || TABLED.has(id) || value === undefined) return;
+    out.set(id, { id, label: label || id, section, value });
+  };
+  for (const d of x.settings ? x.settings() : []) put(d.id, d.label, d.section, d.value);
+  for (const [doc, section] of entries(SETTING_DOCS)) for (const [k, v] of entries(s[doc])) put(`${doc}.${k}`, '', section, v);
+  for (const [k, v] of entries((s.control || {}).layouts)) put(`layout.${k}`, '', 'ترتيب الشاشات', v);
+  for (const [k, v] of entries((s.sounds || {}).events)) put(`sound.${k}`, '', 'أصوات التطبيق', v);
+  for (const [k, v] of entries((s.push || {}).config)) put(`push.${k}`, '', 'إشعارات الجوال', v);
+  for (const [k, v] of entries((s.ids || {}).settings)) put(`ids.${k}`, '', 'الأرقام المميزة', v);
+  return [...out.values()];
+});
+table('setting_options', 'settings', 'قوائم الاختيار', 'control.export', 'sync', [['list', 'text', 'القائمة'], ['label', 'text', 'الخيار'], ['active', 'bool', 'مفعّل'], ['position', 'int', 'الترتيب']],
+  (s) => entries((s.control || {}).options).flatMap(([list, l]) => arr(l).map((o, i) => ({ id: `${list}:${o.id}`, list, label: o.label, active: o.active !== false, position: i }))));
+table('text_overrides', 'settings', 'نصوص وأشكال معدّلة', 'texts.edit', 'sync', [['kind', 'text', 'النوع'], ['value', 'json', 'التعديل']],
+  (s) => [['text', 'texts'], ['style', 'styles']].flatMap(([kind, box]) => entries((s.control || {})[box]).map(([id, value]) => ({ id: `${kind}:${id}`, kind, value }))));
+table('setting_changes', 'settings', 'سجل تغييرات الإعدادات', 'control.history', 'sync', [['setting_id', 'text', 'الإعداد', { fk: 'settings', soft: true }], ['label', 'text', 'الاسم'], ['key', 'text', 'المفتاح'], ['old_value', 'json', 'قبل', { secretOf: 'key' }], ['new_value', 'json', 'بعد', { secretOf: 'key' }], ['source', 'text', 'المصدر'], ['note', 'text', 'ملاحظة'], admin('admin_id', 'غيّره'), ['at', 'time', 'الوقت']],
+  (s, x) => arr((s.control || {}).history).flatMap((h) => arr(h.changes).map((c, i) => ({ id: `${h.id}:${i}`, setting_id: x.settingId ? x.settingId(c.key) : c.key, key: c.key, label: c.label, old_value: c.from, new_value: c.to, source: h.source, note: h.note, admin_id: low(h.by), at: h.at }))));
+table('setting_schedules', 'settings', 'تغييرات مجدولة', 'control.schedule', 'sync', [['label', 'text', 'الإعدادات'], ['status', 'text', 'الحالة'], ['note', 'text', 'ملاحظة'], admin('admin_id', 'جدولها'), ['at', 'time', 'التنفيذ'], ['revert_at', 'time', 'التراجع'], ['created_at', 'time', 'الإنشاء']],
+  (s) => arr((s.control || {}).scheduled).map((t) => ({ id: t.id, label: arr(t.changes).map((c) => c.label || c.key).join('، '), status: t.status, note: t.note, admin_id: low(t.by), at: t.at, revert_at: t.revertAt, created_at: t.createdAt })));
+
+// ───── المراقبة والإحصاءات ─────
+table('abuse_reports', 'monitor', 'مخالفات السب والإساءة', 'monitor.abuse', 'sync', [user('user_id', 'المستخدم'), ['place', 'text', 'المكان'], ['action', 'text', 'الإجراء'], ['words', 'text', 'الكلمات'], ['excerpt', 'text', 'المقتطف'], ['status', 'text', 'الحالة'], admin('closed_by', 'أغلقها'), ['at', 'time', 'الوقت']],
+  (s) => arr((s.monitor || {}).abuse).map((a) => ({ id: a.id, user_id: a.userId, place: a.place, action: a.action, words: arr(a.words).join('، '), excerpt: a.excerpt, status: a.status, closed_by: low(a.by), at: a.at })));
+table('security_events', 'monitor', 'محاولات الاختراق', 'monitor.security', 'sync', [['kind', 'text', 'النوع'], ['ip', 'text', 'الشبكة'], ['who', 'text', 'الحساب المستهدف'], admin('admin_id', 'حساب الإدارة'), ['count', 'int', 'المرات'], ['path', 'text', 'المسار'], ['agent', 'text', 'البرنامج'], ['first_at', 'time', 'أول مرة'], ['at', 'time', 'آخر مرة']],
+  (s) => arr((s.monitor || {}).events).map((e) => ({ id: e.id, kind: e.kind, ip: e.ip, who: e.who, admin_id: low(e.who), count: e.count, path: e.path, agent: e.agent, first_at: e.firstAt, at: e.lastAt })));
+table('blocked_networks', 'monitor', 'الشبكات المحظورة', 'monitor.block', 'sync', [['ip', 'text', 'الشبكة'], ['reason', 'text', 'السبب'], ['hits', 'int', 'المحاولات بعد الحظر'], admin('admin_id', 'حظرها'), ['at', 'time', 'الحظر'], ['until', 'time', 'حتى']],
+  (s) => entries((s.monitor || {}).blocks).map(([ip, b]) => ({ id: ip, ip, reason: b.reason, hits: b.hits, admin_id: low(b.by), at: b.at, until: b.until })));
+table('app_errors', 'monitor', 'الأخطاء البرمجية', 'monitor.errors', 'sync', [['source', 'text', 'المصدر'], ['message', 'text', 'الرسالة'], ['place', 'text', 'المكان'], ['count', 'int', 'المرات'], ['release_id', 'text', 'الإصدار', { fk: 'releases', soft: true }], ['first_at', 'time', 'أول مرة'], ['at', 'time', 'آخر مرة']],
+  (s) => arr((s.monitor || {}).errors).map((e) => ({ id: e.id, source: e.source, message: e.message, place: e.where, count: e.count, release_id: e.build, first_at: e.firstAt, at: e.lastAt })));
+table('server_starts', 'monitor', 'مرات تشغيل الخادم', 'monitor.performance', 'sync', [['at', 'time', 'الوقت']], (s) => arr((s.monitor || {}).boots).map((at) => ({ id: String(at), at })));
+table('daily_stats', 'monitor', 'الإحصاءات اليومية', 'stats.view', 'sync', [['at', 'time', 'اليوم'], ['opens', 'int', 'مرات الفتح'], ['installs', 'int', 'التثبيت']],
+  (s) => entries(s.dailyStats).map(([day, d]) => ({ id: day, at: day, opens: d.opens, installs: d.installs })));
+
+/** أقسام في التخزين لا تدخل الجداول، وسبب كل منها. قسم جديد إما جدول أو سطر هنا، ويتأكد من ذلك الاختبار. */
+const NOT_TABLED = {
+  integrations: 'مفاتيح الربط السرية',
+  phoneIndex: 'فهرس داخلي مكرر من أرقام المستخدمين',
+  supportSeq: 'عدّاد أرقام التذاكر',
+  database: 'تعريف الجداول والروابط الخاصة نفسها',
+};
 
 const TYPE_LABELS = { text: 'نص', int: 'رقم صحيح', num: 'رقم', bool: 'نعم أو لا', time: 'تاريخ ووقت', json: 'بيانات' };
 const TYPE_SQL = { text: 'TEXT', int: 'BIGINT', num: 'DOUBLE PRECISION', bool: 'BOOLEAN', time: 'TIMESTAMPTZ', json: 'JSONB' };
@@ -215,4 +383,4 @@ function cast(type, v) {
   return String(v).replace(/\u0000/g, '');
 }
 
-module.exports = { GROUPS, TABLES, TYPE_LABELS, TYPE_SQL, cast, entryId };
+module.exports = { GROUPS, TABLES, NOT_TABLED, TYPE_LABELS, TYPE_SQL, cast, entryId };

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../control_kit.dart' show toLatinDigits;
@@ -28,6 +30,7 @@ String _show(Map<String, dynamic> col, Object? v, Map<String, dynamic> names) {
     'time' => fmtDate(v),
     'int' || 'num' => v is num ? fmtNum(v) : '$v',
     'link' => ltr(v),
+    'json' => v is String ? v : jsonEncode(v),
     _ => col['id'] == 'id' || col['id'] == 'phone' ? ltr(v) : '$v',
   };
 }
@@ -86,7 +89,13 @@ class _DatabasePageState extends State<DatabasePage> {
             Card(
               child: ListTile(
                 leading: Icon(!pg || error.isNotEmpty ? Icons.warning_amber_rounded : Icons.verified_rounded, color: !pg || error.isNotEmpty ? AdminColors.gold : AdminColors.primary),
-                title: Text(!pg ? 'لا توجد قاعدة PostgreSQL مربوطة' : error.isNotEmpty ? 'تعذرت آخر مطابقة للجداول' : 'الجداول مطابقة للتطبيق', style: _strong),
+                title: Text(
+                    !pg
+                        ? 'لا توجد قاعدة PostgreSQL مربوطة'
+                        : error.isNotEmpty
+                            ? 'تعذرت آخر مطابقة للجداول'
+                            : 'الجداول مطابقة للتطبيق',
+                    style: _strong),
                 subtitle: Text(!pg
                     ? 'الخادم يحفظ في ملف، والجداول تُعرض من بياناته الحالية.'
                     : error.isNotEmpty
@@ -98,23 +107,32 @@ class _DatabasePageState extends State<DatabasePage> {
             TextField(onChanged: (v) => setState(() => _q = v.trim()), decoration: const InputDecoration(labelText: 'ابحث عن جدول أو خانة', prefixIcon: Icon(Icons.search_rounded))),
             if (hit.isEmpty) const EmptyView('لا يوجد جدول بهذا الاسم', icon: Icons.search_off_rounded),
             for (final g in asMap(d['groups']).entries)
-              if (hit.any((t) => t['group'] == g.key)) ...[
-                SectionHeader('${g.value}'),
-                for (final t in hit.where((t) => t['group'] == g.key))
-                  Card(
-                    child: ListTile(
-                      title: Text('${t['label']}', style: _strong),
-                      subtitle: Text([
-                        '${fmtNum(t['rows'])} سجل',
-                        '${asMapList(t['columns']).length} خانة',
-                        '${relations.where((r) => r['from'] == t['id'] || r['to'] == t['id']).length} ربط',
-                        if ((t['bytes'] as num? ?? 0) > 0) _size(t['bytes']),
-                      ].join(' • ')),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _open(context, '${t['label']}', _TableInfo(session: _s, table: t, tables: tables, relations: relations)),
-                    ),
+              if (hit.any((t) => t['group'] == g.key))
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    // البحث يفتح المجموعات التي فيها نتائج.
+                    key: ValueKey('${g.key}|${_q.isNotEmpty}'),
+                    initiallyExpanded: _q.isNotEmpty,
+                    shape: const Border(),
+                    title: Text('${g.value}', style: _strong),
+                    subtitle: Text('عدد الجداول: ${fmtNum(hit.where((t) => t['group'] == g.key).length)}'),
+                    children: [
+                      for (final t in hit.where((t) => t['group'] == g.key))
+                        ListTile(
+                          title: Text('${t['label']}', style: _strong),
+                          subtitle: Text([
+                            '${fmtNum(t['rows'])} سجل',
+                            '${asMapList(t['columns']).length} خانة',
+                            '${relations.where((r) => r['from'] == t['id'] || r['to'] == t['id']).length} ربط',
+                            if ((t['bytes'] as num? ?? 0) > 0) _size(t['bytes']),
+                          ].join(' • ')),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _open(context, '${t['label']}', _TableInfo(session: _s, table: t, tables: tables, relations: relations)),
+                        ),
+                    ],
                   ),
-              ],
+                ),
           ]);
         },
       );
@@ -347,7 +365,11 @@ class _RecordPage extends StatelessWidget {
                 child: ListTile(
                   leading: const Icon(Icons.link_rounded, color: AdminColors.gold),
                   title: Text('${r['label']} (${fmtNum(r['total'])})', style: _strong),
-                  subtitle: Text(['${r['columnLabel']}', for (final x in asMapList(r['rows']).take(3)) if ('${x[r['titleColumn']] ?? ''}'.isNotEmpty) '• ${x[r['titleColumn']]}'].join('\n')),
+                  subtitle: Text([
+                    '${r['columnLabel']}',
+                    for (final x in asMapList(r['rows']).take(3))
+                      if ('${x[r['titleColumn']] ?? ''}'.isNotEmpty) '• ${x[r['titleColumn']]}'
+                  ].join('\n')),
                   trailing: r['builtin'] == true || r['column'] == 'id' ? const Icon(Icons.chevron_right_rounded) : null,
                   onTap: r['builtin'] == true || r['column'] == 'id'
                       ? () => _open(context, '${r['label']}', DatabaseRowsPage(session: session, table: '${r['table']}', column: '${r['column']}', value: '${r['value']}'))
@@ -525,8 +547,7 @@ class _DatabaseDesignPageState extends State<DatabaseDesignPage> {
           final links = asMapList(d['relations']).where((r) => r['builtin'] != true).toList();
           final types = asMapList(d['columnTypes']);
           String nameOf(Object? id) => '${tables.firstWhere((t) => t['id'] == id, orElse: () => {'label': id})['label']}';
-          String colOf(Object? table, Object? col) =>
-              '${asMapList(tables.firstWhere((t) => t['id'] == table, orElse: () => {})['columns']).firstWhere((c) => c['id'] == col, orElse: () => {'label': col})['label']}';
+          String colOf(Object? table, Object? col) => '${asMapList(tables.firstWhere((t) => t['id'] == table, orElse: () => {})['columns']).firstWhere((c) => c['id'] == col, orElse: () => {'label': col})['label']}';
           return ListView(padding: const EdgeInsets.all(14), children: [
             const Text('الجداول الأساسية وروابطها مبنية في التطبيق وتُعدَّل بياناتها من صفحاتها. هنا تضيف روابط وجداول من عندك.', style: _muted),
             SectionHeader('الروابط المضافة', trailing: TextButton.icon(onPressed: () => _addLink(tables), icon: const Icon(Icons.add_link_rounded), label: const Text('ربط جديد'))),
@@ -612,17 +633,25 @@ class _LinkDialogState extends State<_LinkDialog> {
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: _label, maxLength: 60, decoration: const InputDecoration(labelText: 'اسم الربط')),
-              _pick('من جدول', _from, _tableNames(widget.tables), (v) => setState(() {
-                    _from = v;
-                    _column = null;
-                  })),
+              _pick(
+                  'من جدول',
+                  _from,
+                  _tableNames(widget.tables),
+                  (v) => setState(() {
+                        _from = v;
+                        _column = null;
+                      })),
               const SizedBox(height: 10),
               _pick('الخانة', _column, _cols(_from), _from == null ? null : (v) => setState(() => _column = v)),
               const SizedBox(height: 10),
-              _pick('إلى جدول', _to, _tableNames(widget.tables), (v) => setState(() {
-                    _to = v;
-                    _toColumn = 'id';
-                  })),
+              _pick(
+                  'إلى جدول',
+                  _to,
+                  _tableNames(widget.tables),
+                  (v) => setState(() {
+                        _to = v;
+                        _toColumn = 'id';
+                      })),
               const SizedBox(height: 10),
               _pick('تطابق خانة', _toColumn, _cols(_to), _to == null ? null : (v) => setState(() => _toColumn = v ?? 'id')),
               if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: AdminColors.danger))),
@@ -824,7 +853,13 @@ class _DatabaseMirrorPageState extends State<DatabaseMirrorPage> {
   }
 
   Future<void> _saveUrl(String value) async {
-    final ok = await runAction(context, _s, () => _s.api.put('/api/admin/keys', {'values': {'server.mirrorUrl': value}}), success: value.isEmpty ? 'حُذف الرابط' : 'حُفظ الرابط مشفراً');
+    final ok = await runAction(
+        context,
+        _s,
+        () => _s.api.put('/api/admin/keys', {
+              'values': {'server.mirrorUrl': value}
+            }),
+        success: value.isEmpty ? 'حُذف الرابط' : 'حُفظ الرابط مشفراً');
     if (!ok || !mounted) return;
     _url.clear();
     setState(() => _tested = '');
@@ -900,7 +935,13 @@ class _DatabaseMirrorPageState extends State<DatabaseMirrorPage> {
               const SizedBox(height: 8),
               Card(
                 child: ListTile(
-                  leading: Icon(running ? Icons.hourglass_top_rounded : error.isNotEmpty ? Icons.error_outline_rounded : Icons.history_rounded, color: error.isNotEmpty ? AdminColors.danger : AdminColors.info),
+                  leading: Icon(
+                      running
+                          ? Icons.hourglass_top_rounded
+                          : error.isNotEmpty
+                              ? Icons.error_outline_rounded
+                              : Icons.history_rounded,
+                      color: error.isNotEmpty ? AdminColors.danger : AdminColors.info),
                   title: Text(
                     running
                         ? 'جارٍ النسخ: ${m['step']}'
