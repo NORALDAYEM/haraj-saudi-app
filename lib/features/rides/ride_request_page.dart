@@ -26,9 +26,9 @@ Future<void> openRideService(BuildContext context, HarajState st, String id) => 
           }),
     );
 
-/// طلب سيارة: مشوار أو طرد أو نقل عفش أو سطحة (حسب ما تفعّله الإدارة). [only] خدمات القسم الرئيسي المفتوح.
-Future<void> showRideChooser(BuildContext context, HarajState st, {List<String>? only}) async {
-  final services = only ?? st.rideServices;
+/// طلب سيارة: مشوار أو طرد أو نقل عفش أو سطحة (حسب ما تفعّله الإدارة).
+Future<void> showRideChooser(BuildContext context, HarajState st) async {
+  final services = st.rideServices;
   if (services.isEmpty) {
     showAppSnack(context, 'خدمة المشاوير متوقفة مؤقتاً', error: true);
     return;

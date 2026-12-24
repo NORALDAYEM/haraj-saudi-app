@@ -143,7 +143,7 @@ class _MainTabsState extends State<MainTabs> {
   }
 }
 
-/// محتوى قسم رئيسي ليس إعلانات: خدمات السيارات بطاقات، والوظائف قائمتها.
+/// محتوى قسم رئيسي ليس إعلانات: شريط فرعياته يُمرَّر تحت الأقسام الرئيسية، وتحته المختار منها.
 class MainSectionBody extends StatelessWidget {
   final HarajState st;
   final MainSection section;
@@ -153,73 +153,47 @@ class MainSectionBody extends StatelessWidget {
   const MainSectionBody({super.key, required this.st, required this.section, this.bottom = 0});
 
   @override
-  Widget build(BuildContext context) => section.kind == 'jobs' ? _jobs(context) : _services(context);
-
-  Widget _jobs(BuildContext context) {
-    final kind = section.items.contains(st.jobKind) ? st.jobKind : section.items.first;
-    return Column(children: [
+  Widget build(BuildContext context) {
+    final jobs = section.kind == 'jobs', now = st.subItemOf(section);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       CategoryStrip(
         entries: [
-          for (final k in section.items)
-            k == 'offer'
-                ? const CategoryEntry(id: 'offer', label: 'وظائف شاغرة', icon: Icons.work_rounded)
-                : const CategoryEntry(id: 'seeker', label: 'باحثون عن عمل', icon: Icons.person_search_rounded),
-          const CategoryEntry(id: '__mine', label: 'إعلاناتي وطلباتي', icon: Icons.folder_shared_rounded),
+          for (final x in section.items)
+            switch (x) {
+              'offer' => const CategoryEntry(id: 'offer', label: 'وظائف شاغرة', icon: Icons.work_rounded),
+              'seeker' => const CategoryEntry(id: 'seeker', label: 'باحثون عن عمل', icon: Icons.person_search_rounded),
+              _ => CategoryEntry(id: x, label: serviceLabel(x), icon: serviceIcon(x)),
+            },
+          jobs
+              ? const CategoryEntry(id: '__mine', label: 'إعلاناتي وطلباتي', icon: Icons.folder_shared_rounded)
+              : const CategoryEntry(id: '__mine', label: 'طلباتي', icon: Icons.receipt_long_rounded),
         ],
-        selectedId: kind,
+        selectedId: now,
         shape: st.categoryIconShape,
         margin: EdgeInsets.fromLTRB(st.homeSideMargin, fine('homeStack'), st.homeSideMargin, 0),
         onSelect: (id) async {
-          if (id != '__mine') return st.setJobKind(id);
+          if (id != '__mine') return st.setSubItem(id);
           if (!await ensureSignedIn(context, st) || !context.mounted) return;
-          await Navigator.push(context, stateRoute(st, () => MyJobsPage(st)));
+          await Navigator.push(context, stateRoute(st, () => jobs ? MyJobsPage(st) : ShippingRequestsPage(st)));
         },
       ),
-      Expanded(child: JobsFeed(key: ValueKey(kind), st: st, kind: kind)),
+      Expanded(
+        child: jobs
+            ? JobsFeed(key: ValueKey(now), st: st, kind: now)
+            : ListView(
+                padding: EdgeInsets.fromLTRB(st.homeSideMargin, 12, st.homeSideMargin, 16 + bottom),
+                children: [_ServiceCard(service: now, onTap: () => openRideService(context, st, now))],
+              ),
+      ),
     ]);
-  }
-
-  Widget _services(BuildContext context) {
-    final cards = [
-      for (final s in section.items) _ServiceCard(icon: serviceIcon(s), title: serviceLabel(s), hint: serviceHint(s), onTap: () => openRideService(context, st, s)),
-    ];
-    return ListView(
-      padding: EdgeInsets.fromLTRB(st.homeSideMargin, 14, st.homeSideMargin, 16 + bottom),
-      children: [
-        Text('السعر بالكيلو تلقائياً • يصل الطلب لأقرب سائق • الدفع كاش', textAlign: TextAlign.center, style: context.txSub),
-        const SizedBox(height: 12),
-        for (var i = 0; i < cards.length; i += 2) ...[
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: cards[i]),
-              if (i + 1 < cards.length) ...[const SizedBox(width: 10), Expanded(child: cards[i + 1])],
-            ]),
-          ),
-          const SizedBox(height: 10),
-        ],
-        Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: Icon(Icons.receipt_long_rounded, color: context.palette.primary),
-            title: Text('طلباتي', style: context.txStrong),
-            subtitle: Text('متابعة الطلب الجاري والطلبات السابقة', style: context.txSub),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () async {
-              if (!await ensureSignedIn(context, st) || !context.mounted) return;
-              await Navigator.push(context, stateRoute(st, () => ShippingRequestsPage(st)));
-            },
-          ),
-        ),
-      ],
-    );
   }
 }
 
+/// الخدمة المختارة من الشريط. الضغط يفتح طلبها مثل زر الوسط.
 class _ServiceCard extends StatelessWidget {
-  final IconData icon;
-  final String title, hint;
+  final String service;
   final VoidCallback onTap;
-  const _ServiceCard({required this.icon, required this.title, required this.hint, required this.onTap});
+  const _ServiceCard({required this.service, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -231,19 +205,19 @@ class _ServiceCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 16, 10, 14),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 20),
+          child: Column(children: [
             Container(
-              width: 60,
-              height: 60,
+              width: 84,
+              height: 84,
               alignment: Alignment.center,
               decoration: BoxDecoration(shape: BoxShape.circle, color: p.gold.withValues(alpha: 0.12), border: Border.all(color: p.gold.withValues(alpha: 0.5))),
-              child: AppIcon(icon, size: 32, color: tone),
+              child: AppIcon(serviceIcon(service), size: 44, color: tone),
             ),
-            const SizedBox(height: 10),
-            Text(title, textAlign: TextAlign.center, style: context.txCard),
-            const SizedBox(height: 2),
-            Text(hint, textAlign: TextAlign.center, style: context.txSub),
+            const SizedBox(height: 14),
+            Text(serviceHint(service), textAlign: TextAlign.center, style: context.txCard),
+            const SizedBox(height: 6),
+            Text('السعر بالكيلو تلقائياً • يصل الطلب لأقرب سائق • الدفع كاش', textAlign: TextAlign.center, style: context.txSub),
           ]),
         ),
       ),

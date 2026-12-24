@@ -2218,7 +2218,6 @@
   {"id":"40a6ff4701ab","text":"لوري","group":"عام","file":"lib/core/orders.dart"},
   {"id":"289acec23c22","text":"ليس الآن","group":"عام","file":"lib/features/experience/experience.dart"},
   {"id":"4fda967863c0","text":"ماذا تريد أن تنشر؟","group":"عام","file":"lib/features/publish_sheet.dart"},
-  {"id":"2d04f2841d9b","text":"متابعة الطلب الجاري والطلبات السابقة","group":"عام","file":"lib/features/main_sections.dart"},
   {"id":"8c6cac4ac82b","text":"متابعتي","group":"عام","file":"lib/features/privacy_page.dart"},
   {"id":"a2d565fed853","text":"متى يناسبك المعاينة؟","group":"عام","file":"lib/features/live_preview.dart"},
   {"id":"ae6454d07c4e","text":"مثال: 1234567","group":"عام","file":"lib/features/share_qr.dart"},

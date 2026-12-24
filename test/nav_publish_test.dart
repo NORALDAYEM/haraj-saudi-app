@@ -218,16 +218,23 @@ void main() {
     await close(t);
   });
 
-  testWidgets('إيجار سيارة: خدماته بطاقات، وزره يطلبها، والسطحة تُفتح بمركبتها', (t) async {
+  testWidgets('إيجار سيارة: خدماته شريط يُمرَّر، وزر الوسط يفتح المختارة', (t) async {
     await open(t, set: (st) => st.control = mains());
     await t.tap(find.text('إيجار سيارة'));
     await settle(t);
-    for (final x in ['مشوار', 'توصيل طرد', 'نقل عفش وبضائع', 'إيجار سطحة']) {
-      expect(find.text(x), findsOneWidget);
+    final strip = find.byType(CategoryStrip);
+    Finder chip(String x) => find.descendant(of: strip, matching: find.text(x));
+    for (final x in ['مشوار', 'توصيل طرد', 'نقل عفش وبضائع', 'إيجار سطحة', 'طلباتي']) {
+      expect(chip(x), findsOneWidget);
     }
-    await t.tap(ball('طلب سيارة'));
+    // ما لا يتسع يصل إليه المستخدم بالسحب.
+    expect(t.getRect(chip('إيجار سطحة')).left, lessThan(0));
+    await t.drag(chip('مشوار'), const Offset(500, 0));
     await settle(t);
-    await t.tap(find.descendant(of: find.byType(SheetBody), matching: find.text('إيجار سطحة')));
+    await t.tap(chip('إيجار سطحة'));
+    await settle(t);
+    expect(find.text('نقل السيارات والمعدات'), findsOneWidget);
+    await t.tap(ball('طلب سيارة'));
     await settle(t);
     expect(t.widget<RideRequestPage>(find.byType(RideRequestPage)).initialVehicle, 'carCarrier');
     await close(t);

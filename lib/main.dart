@@ -1706,7 +1706,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       ];
 
   String _mainId = '';
-  String jobKind = '';
+  String _subItem = '';
 
   /// الأقسام الرئيسية الظاهرة وفيها ما هو مشغّل فقط. فارغة إن أخفتها الإدارة أو بقي منها واحد: تعرض الرئيسية الأقسام الفرعية وحدها.
   List<MainSection> get mains {
@@ -1743,8 +1743,10 @@ class HarajState extends ChangeNotifier with ListingFinder {
     notifyListeners();
   }
 
-  void setJobKind(String kind) {
-    jobKind = kind;
+  /// الفرعي المختار في قسم خدمات أو وظائف، وهو ما يطلبه زر الوسط.
+  String subItemOf(MainSection m) => m.items.contains(_subItem) ? _subItem : m.items.first;
+  void setSubItem(String id) {
+    _subItem = id;
     notifyListeners();
   }
 
@@ -4474,7 +4476,7 @@ class _MainShellState extends State<MainShell> {
     // الزائر يرى نافذة الدخول بدل صفحة لا يستطيع إكمالها.
     final st = widget.st;
     final main = st.main;
-    if (id == 'add' && main?.kind == 'services') return showRideChooser(context, st, only: main!.items);
+    if (id == 'add' && main?.kind == 'services') return openRideService(context, st, st.subItemOf(main!));
     if (id == 'add' || id == 'publish') return openPublish(context, st, section: id == 'add' ? main : null, onListing: _write);
     if (st.isGuest && st.previewFocus == null && id == 'chats' && !await ensureSignedIn(context, st)) return;
     if (mounted) setState(() => tab = id);
