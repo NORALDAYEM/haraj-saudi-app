@@ -2618,6 +2618,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   const business = require('./business_store').createBusinessStore({ store, saveStore, control, notify });
   const cart = require('./cart_orders').createCartOrders({ store, saveStore, control, notify, geo, str, business, handover, newShipping: (s) => events.emit('shipping.created', s), returnAcceptFee });
   cart.register(app, { requireAppKey, requireUser });
+  require('./order_screens').createOrderScreens({ store, saveStore, control, business, cart, signToken, verifyToken }).register(app, { requireAppKey, requireUser, requirePerm, audit, inScope, notify });
 
   function collection(kind) {
     if (kind === 'purchase') return store.purchaseRequests;

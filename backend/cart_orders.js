@@ -219,6 +219,9 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
         return bad(res, { error: 'لديك طلبات كثيرة بانتظار القبول.', code: 'RATE_LIMITED', status: 429 });
       }
       const o = r.value;
+      // رقم قصير متسلسل لكل متجر، يُنادى به ويُطبع على ورقة التحضير.
+      const last = Object.values(all()).filter((x) => x.sellerId === o.sellerId && x.no).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+      o.no = ((last ? last.no : 0) % 999) + 1;
       all()[o.id] = o;
       syncStock(o);
       saveStore(store);
@@ -233,29 +236,35 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       const uid = req.user.userId;
       const selling = Boolean(o) && o.userId !== uid && sells(o, uid);
       if (!o || (o.userId !== uid && !selling)) return bad(res, { error: 'الطلب غير موجود.', code: 'NOT_FOUND', status: 404 });
-      const next = String((req.body || {}).status || '');
-      const allowed = selling ? NEXT[o.status] || [] : o.status === 'pending' ? ['cancelled'] : [];
-      if (!allowed.includes(next)) return bad(res, { error: 'لا يمكن تغيير حالة الطلب الآن.', code: 'CONFLICT', status: 409 });
-      const r = shippingOf(o);
-      if (selling && next === 'delivered' && r && ['assigned', 'onTheWay'].includes(r.status)) return bad(res, { error: 'المندوب يوصل هذا الطلب، ويكتمل عند إدخال رمز التسليم.', code: 'CONFLICT', status: 409 });
-      const reason = str((req.body || {}).reason, 150);
-      if (next === 'rejected' && !reason && control.get('store.rejectReason')) return bad(res, { error: 'اكتب سبب الاعتذار للعميل.', code: 'REASON_REQUIRED' });
-      const prep = (req.body || {}).prepMinutes;
-      if (next === 'accepted' && control.get('store.prepTime') !== 'off') {
-        if (prep !== undefined && !(Number.isInteger(prep) && prep >= 1 && prep <= 600)) return bad(res, { error: 'مدة التحضير بالدقائق من 1 إلى 600.' });
-        if (prep === undefined && control.get('store.prepTime') === 'required') return bad(res, { error: 'حدد مدة تحضير الطلب.', code: 'PREP_REQUIRED' });
-        if (prep) o.readyAt = new Date(Date.now() + prep * 60000).toISOString();
-      }
-      o.status = next;
-      o.reason = reason;
-      o.updatedAt = new Date().toISOString();
-      if (selling && o.sellerId !== uid) o.handledBy = { userId: uid, name: req.user.name || '' };
-      closeCourier(o);
-      if (next === 'ready' || (next === 'accepted' && control.get('cart.courierWhen') === 'accepted')) callCourier(o);
-      saveStore(store);
-      announce(o, selling ? o.sellerId : uid);
-      return res.json({ ok: true, order: view(o, uid) });
+      const r = change(o, { uid, selling, by: selling && o.sellerId !== uid ? { userId: uid, name: req.user.name || '' } : null }, req.body || {});
+      return r ? bad(res, r) : res.json({ ok: true, order: view(o, uid) });
     });
+  }
+
+  /** ينقل الطلب إلى حالته التالية: { error, code, status } عند الرفض، أو null. [by] من عالجه غير صاحب المتجر. */
+  function change(o, { uid, selling, by }, body) {
+    const next = String(body.status || '');
+    const allowed = selling ? NEXT[o.status] || [] : o.status === 'pending' ? ['cancelled'] : [];
+    if (!allowed.includes(next)) return { error: 'لا يمكن تغيير حالة الطلب الآن.', code: 'CONFLICT', status: 409 };
+    const r = shippingOf(o);
+    if (selling && next === 'delivered' && r && ['assigned', 'onTheWay'].includes(r.status)) return { error: 'المندوب يوصل هذا الطلب، ويكتمل عند إدخال رمز التسليم.', code: 'CONFLICT', status: 409 };
+    const reason = str(body.reason, 150);
+    if (next === 'rejected' && !reason && control.get('store.rejectReason')) return { error: 'اكتب سبب الاعتذار للعميل.', code: 'REASON_REQUIRED' };
+    const prep = body.prepMinutes;
+    if (next === 'accepted' && control.get('store.prepTime') !== 'off') {
+      if (prep !== undefined && !(Number.isInteger(prep) && prep >= 1 && prep <= 600)) return { error: 'مدة التحضير بالدقائق من 1 إلى 600.' };
+      if (prep === undefined && control.get('store.prepTime') === 'required') return { error: 'حدد مدة تحضير الطلب.', code: 'PREP_REQUIRED' };
+      if (prep) o.readyAt = new Date(Date.now() + prep * 60000).toISOString();
+    }
+    o.status = next;
+    o.reason = reason;
+    o.updatedAt = new Date().toISOString();
+    if (by) o.handledBy = by;
+    closeCourier(o);
+    if (next === 'ready' || (next === 'accepted' && control.get('cart.courierWhen') === 'accepted')) callCourier(o);
+    saveStore(store);
+    announce(o, selling ? o.sellerId : uid);
+    return null;
   }
 
   /** طلب لم يرد عليه المتجر ضمن المهلة التي تحددها الإدارة: يُعتذر عنه ويعود مخزونه. */
@@ -282,7 +291,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     }
   }
 
-  return { register, announce, expire, closeCourier, followCourier, all, STATUSES: CART_STATUSES };
+  return { register, view, change, announce, expire, closeCourier, followCourier, all, STATUSES: CART_STATUSES };
 }
 
 module.exports = { createCartOrders };
