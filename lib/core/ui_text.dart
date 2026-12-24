@@ -12,16 +12,18 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' as m;
-import 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
+import 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, PopupMenuItem, DropdownButtonFormField, Tooltip, Tab;
 
 import '../main.dart' show NetworkPhoto;
 import 'fine_look.dart';
+import 'menu_look.dart';
 import 'remote_control.dart';
 
-export 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, Tooltip, Tab;
+export 'package:flutter/material.dart' hide Text, Icon, InputDecoration, IconButton, PopupMenuButton, PopupMenuItem, DropdownButtonFormField, Tooltip, Tab;
 export '../features/shared/app_refresh.dart' show AppRefresh;
 export 'button_fx.dart' show FxBox;
 export 'fine_look.dart';
+export 'menu_look.dart' show DropdownButtonFormField, MenuLine, PopupMenuItem;
 
 /// نص لا يُستبدل أبداً (محتوى كتبه مستخدم).
 typedef RawText = m.Text;
@@ -322,6 +324,12 @@ class PopupMenuButton<T> extends m.PopupMenuButton<T> {
     super.style,
   });
 
+  @override
+  ShapeBorder? get shape => menuShape(super.shape);
+  @override
+  BoxConstraints get constraints => super.constraints ?? menuConstraints();
+  @override
+  Offset get offset => super.offset + Offset(0, fine('popGap'));
   @override
   String? get tooltip => uiText(super.tooltip);
 }

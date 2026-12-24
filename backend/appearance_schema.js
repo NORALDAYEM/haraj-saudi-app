@@ -244,6 +244,7 @@ const FINE = require('./fine_look.json');
 const FINE_TYPE = { n: 'number', p: 'percent', c: 'color', b: 'bool', s: 'select' };
 const FINE_GROUPS = [
   { id: 'buttons', title: 'الأزرار والتأثيرات', icon: 'smart_button' },
+  { id: 'menus', title: 'القوائم المنسدلة', icon: 'menu_open' },
   { id: 'chats', title: 'الرسائل والمحادثة', icon: 'forum' },
   { id: 'bell', title: 'نافذة الجرس', icon: 'notifications' },
   { id: 'details', title: 'صفحة الإعلان', icon: 'article' },
@@ -252,6 +253,16 @@ const FINE_GROUPS = [
 const FINE_HELP = {
   navReturn: 'يعمل مع «إخفاء الشريط السفلي أثناء التمرير». 0 = لا يعود إلا عند التمرير لأعلى.',
   navStay: 'تُحسب من لحظة عودته بعد رفع الإصبع. 0 = يبقى ظاهراً حتى التمرير التالي.',
+  menuOpacity: '100% = غير شفافة. كلما قلّت ظهر ما خلف القائمة.',
+  menuBg: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.',
+  menuInk: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح، وخيارات الحذف والحظر تبقى بلونها.',
+  menuIconInk: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح، وخيارات الحذف والحظر تبقى بلونها.',
+  menuRow: 'أقل ارتفاع للسطر، ويزيد وحده إن كبر الخط.',
+  dropMax: '1000 = بلا حد. ما زاد عن الطول يظهر بالتمرير داخل القائمة.',
+  popMax: '1000 = بلا حد. ما زاد عن الطول يظهر بالتمرير داخل القائمة.',
+  dropShadow: 'لا يظهر الظل إن كانت القائمة شفافة.',
+  dropPicked: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.',
+  dropArrowInk: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.',
   btnHaptic: 'يعمل في الجوالات التي تدعم الاهتزاز.',
 };
 const fineField = (key, type, label, section, preview, extra) =>
@@ -277,7 +288,7 @@ for (const { id, label, preview } of FINE.pages) {
 
 // صلاحية كل مجموعة في الاستوديو: من يملك واحدة لا يرى غيرها ولا يحفظه.
 const GROUP_PERMS = {
-  brand: 'appearance.edit', colors: 'appearance.edit', surfaces: 'appearance.edit', shape: 'appearance.edit', boxes: 'appearance.buttons', buttons: 'appearance.buttons',
+  brand: 'appearance.edit', colors: 'appearance.edit', surfaces: 'appearance.edit', shape: 'appearance.edit', boxes: 'appearance.buttons', buttons: 'appearance.buttons', menus: 'appearance.buttons',
   typography: 'appearance.fonts', icons: 'appearance.icons', home: 'appearance.home', nav: 'appearance.home', listingCards: 'appearance.listings',
   details: 'appearance.listings', profile: 'appearance.profile', chats: 'appearance.chats', bell: 'appearance.chats', pages: 'appearance.pages', login: 'appearance.login',
 };

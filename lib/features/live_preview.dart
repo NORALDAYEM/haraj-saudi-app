@@ -1,13 +1,16 @@
-import 'package:flutter/material.dart' hide Icon;
+import 'dart:async';
+
+import 'package:flutter/material.dart' hide DropdownButtonFormField, Icon;
 import 'package:haraj_admin/live_preview.dart' show LivePreview;
 
 import '../auth/phone_auth_pages.dart' show LoginPage;
-import '../core/ui_text.dart' show FineLook, Icon, UiTextScope;
+import '../core/ui_text.dart' show DropdownButtonFormField, FineLook, Icon, UiTextScope;
 import '../main.dart';
 import 'chats_page.dart' show ChatThreadPage;
 import 'jobs_page.dart' show JobsPage;
 import 'notice_panel.dart';
 import 'notifications_page.dart' show NotificationsPage;
+import 'profile_page.dart' show MyProfileMenuButton;
 import 'requests_pages.dart' show MyListingsPage;
 import 'support_hub_page.dart' show SupportHubPage;
 import 'ui_kit.dart' show AppBackground, applyGlass;
@@ -125,12 +128,53 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
 
   /// الشاشة التي يظهر فيها أثر الخانة.
   static String _screen(String focus) => switch (focus) {
-        'login' || 'auctions' || 'add' || 'chats' || 'thread' || 'details' || 'bell' || 'notices' || 'jobs' || 'support' || 'requests' => focus,
+        'login' || 'auctions' || 'add' || 'chats' || 'thread' || 'details' || 'bell' || 'notices' || 'jobs' || 'support' || 'requests' || 'menuField' || 'menuDots' => focus,
         'chat' => 'thread',
         _ => focus.startsWith('profile') ? 'profile' : 'home',
       };
   static const _tabs = {'auctions', 'add', 'chats', 'profile'};
-  static String _tab(String screen) => _tabs.contains(screen) ? screen : 'home';
+  static String _tab(String screen) => switch (screen) {
+        'menuField' => 'add',
+        'menuDots' => 'profile',
+        _ => _tabs.contains(screen) ? screen : 'home',
+      };
+  static bool _isMenu(String screen) => screen == 'menuField' || screen == 'menuDots';
+  Timer? _reopen;
+
+  /// يفتح قائمة حقيقية من التطبيق ليظهر أثر الخانة عليها.
+  void _openMenu(String screen) {
+    final root = _nav.currentContext;
+    if (!mounted || root == null) return;
+    Element? found;
+    void look(Element e, bool Function(Widget w) test) {
+      if (found != null) return;
+      if (test(e.widget)) {
+        found = e;
+      } else {
+        e.visitChildren((c) => look(c, test));
+      }
+    }
+
+    void within(bool Function(Widget w) test) {
+      final from = found ?? root as Element;
+      found = null;
+      from.visitChildren((c) => look(c, test));
+    }
+
+    if (screen == 'menuDots') {
+      within((w) => w is MyProfileMenuButton);
+      if (found != null) within((w) => w is PopupMenuButton<String>);
+      if (found case StatefulElement(state: final PopupMenuButtonState<String> menu)) menu.showButtonMenu();
+      return;
+    }
+    within((w) => w is AddListingPage);
+    if (found != null) within((w) => w is DropdownButtonFormField<String>);
+    if (found == null) return;
+    // أعمق من مستمع الفتح داخل الزر.
+    within((w) => w is DropdownButton<String>);
+    if (found != null) within((w) => w is GestureDetector);
+    if (found case final button?) Actions.maybeInvoke(button, const ActivateIntent());
+  }
 
   /// صفحة فوق الشريط السفلي، أو null لما هو تبويب.
   Widget Function()? _page(String screen) => switch (screen) {
@@ -143,6 +187,16 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
         _ => null,
       };
 
+  /// القائمة المفتوحة لا يتغير شكلها، فتُفتح من جديد بعد أن يهدأ تحريك الخانة.
+  void _reopenMenu(String screen) {
+    _reopen?.cancel();
+    _reopen = Timer(const Duration(milliseconds: 400), () {
+      _nav.currentState?.popUntil((r) => r.isFirst);
+      // القائمة السابقة تُغلق أولاً.
+      _reopen = Timer(const Duration(milliseconds: 200), () => _openMenu(screen));
+    });
+  }
+
   void _show(String screen) {
     final nav = _nav.currentState;
     if (nav == null) return;
@@ -151,6 +205,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
     _st.openTab(_tab(screen));
     if (_page(screen) case final page?) nav.push(stateRoute(_st, page));
     if (screen == 'bell') showNoticePanel(nav.overlay!.context, _st);
+    if (_isMenu(screen)) _reopenMenu(screen);
   }
 
   @override
@@ -172,13 +227,19 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _st.show(widget.config, widget.focus);
-      if (from != to) _show(to);
+      if (from != to) {
+        _reopen?.cancel();
+        _show(to);
+      } else if (_isMenu(to)) {
+        _reopenMenu(to);
+      }
     });
   }
 
   @override
   void dispose() {
     final owner = widget.owner;
+    _reopen?.cancel();
     _st.dispose();
     // الخطوط والثيمات والأيقونات مشتركة بين الحالتين.
     if (owner != null && owner.lastRemoteConfig.isNotEmpty) {

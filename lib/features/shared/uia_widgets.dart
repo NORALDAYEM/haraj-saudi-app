@@ -74,17 +74,20 @@ class IconLine extends StatelessWidget {
   const IconLine(this.icon, this.text, {super.key, this.color, this.style, this.trailing, this.raw = false});
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: color ?? context.palette.primary),
-            const SizedBox(width: 8),
-            Expanded(child: (raw ? RawText.new : Text.new)(text, style: style ?? context.txBody)),
-            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final danger = color == context.palette.danger;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: (danger ? null : MenuLine.iconInk(context)) ?? color ?? context.palette.primary),
+          const SizedBox(width: 8),
+          Expanded(child: (raw ? RawText.new : Text.new)(text, style: MenuLine.styled(context, style ?? context.txBody, danger: danger))),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+        ],
+      ),
+    );
+  }
 }
 
 /// صندوق تنبيه أو شرح بلون خفيف.

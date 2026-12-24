@@ -88,3 +88,25 @@ test('versions: build numbers from telemetry and update settings', async () => {
   assert.equal(cfg.appConfig.minBuild, 106);
   assert.equal(cfg.appConfig.updateUrl, 'https://example.com/app.apk');
 });
+test('dropdown menus: values saved within limits, sent to the app, and only for its permission', async () => {
+  const owner = await ownerAuth();
+  const make = async (username, permissions) => {
+    const r = await call('POST', '/api/admin/admins', { username, password: 'Test!pass9', name: username, permissions, reauthPassword: 'S3cure!pass' }, owner);
+    assert.ok(r.ok, await r.clone().text());
+    return { Authorization: `Bearer ${(await (await call('POST', '/api/admin/login', { username, password: 'Test!pass9' })).json()).token}` };
+  };
+  const designer = await make('menus1', ['appearance.buttons']);
+  const other = await make('menus2', ['appearance.chats']);
+  const ids = async (auth) => (await (await call('GET', '/api/admin/appearance/schema', undefined, auth)).json()).groups.map((g) => g.id);
+  assert.ok((await ids(designer)).includes('menus'));
+  assert.ok(!(await ids(other)).includes('menus'));
+
+  const fine = { menuBg: '#102030', menuOpacity: 0.6, menuText: 1.3, dropWidth: 0.7, popMax: 300 };
+  assert.equal((await call('PUT', '/api/admin/appearance', { fine }, {})).status, 401);
+  assert.equal((await call('PUT', '/api/admin/appearance', { fine }, other)).status, 403);
+  for (const bad of [{ menuOpacity: 0 }, { dropWidth: 2 }, { menuBg: 'red' }, { popMax: 5 }]) {
+    assert.equal((await call('PUT', '/api/admin/appearance', { fine: bad }, designer)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await call('PUT', '/api/admin/appearance', { fine }, designer)).status, 200);
+  assert.deepEqual((await (await call('GET', '/api/config')).json()).appearance.fine, fine);
+});

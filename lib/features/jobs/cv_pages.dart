@@ -516,7 +516,7 @@ class _CvEditorPageState extends State<CvEditorPage> {
             decoration: const InputDecoration(labelText: 'المجال'),
             items: [
               for (final e in meta.categories.entries)
-                DropdownMenuItem(value: e.key, child: Row(children: [Icon(jobCategoryIcon(e.key), size: 18, color: p.primary), const SizedBox(width: 8), Expanded(child: Text(e.value, overflow: TextOverflow.ellipsis))])),
+                DropdownMenuItem(value: e.key, child: Row(children: [Builder(builder: (c) => Icon(jobCategoryIcon(e.key), size: 18, color: MenuLine.iconInk(c) ?? p.primary)), const SizedBox(width: 8), Expanded(child: Text(e.value, overflow: TextOverflow.ellipsis))])),
             ],
             onChanged: (v) => setState(() => _category = v ?? 'other'),
           ),

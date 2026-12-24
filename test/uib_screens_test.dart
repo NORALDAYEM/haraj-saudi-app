@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide DropdownButtonFormField;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
 import 'package:haraj_saudi_app/core/market_models.dart';
@@ -17,6 +17,7 @@ import 'package:haraj_saudi_app/features/promote.dart';
 import 'package:haraj_saudi_app/features/share_qr.dart';
 import 'package:haraj_saudi_app/features/ui_kit.dart';
 import 'package:haraj_saudi_app/features/user_profile_page.dart';
+import 'package:haraj_saudi_app/core/menu_look.dart' show DropdownButtonFormField;
 import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/features/privacy_page.dart';
 import 'package:haraj_saudi_app/main.dart';
@@ -360,6 +361,16 @@ Map<String, Object> routes() => {
 
 Future<void> tapText(WidgetTester t, String s) => t.tap(find.text(s).hitTestable().first);
 
+/// قوائم منسدلة بشكل مخصص من الاستوديو.
+Widget menuLook(Widget page) {
+  FineLook.current = const {
+    'menuBg': Color(0xFF0F2A43), 'menuOpacity': 0.85, 'menuText': 1.2, 'menuInk': Color(0xFFFFFFFF), 'menuIconInk': Color(0xFFF5B942), 'menuBold': true, 'menuRow': 58.0,
+    'dropWidth': 0.7, 'dropMax': 320.0, 'dropRadius': 18.0, 'dropPicked': Color(0xFF1F6FEB), 'popMin': 240.0, 'popGap': 10.0, 'popLine': 1.5, 'popLineInk': Color(0xFFF5B942),
+  };
+  addTearDown(() => FineLook.current = const {});
+  return page;
+}
+
 /// صفحة بزر واحد يفتح النافذة المطلوبة.
 Widget opener(void Function(BuildContext c) open) => Scaffold(
       body: Builder(builder: (c) => TextButton(onPressed: () => open(c), child: const Text('فتح'))),
@@ -426,6 +437,9 @@ void main() {
       null,
       500
     ),
+    'menu_dots': ((st) => menuLook(UserProfilePage(st, userId: 'u2')), (t) => t.tap(find.byIcon(Icons.more_vert_rounded)), 760),
+    'menu_field': ((st) => menuLook(AddListingPage(st, onAdded: () {})), (t) => t.tap(find.byType(DropdownButtonFormField<String>).first), 900),
+    'menu_field_usual': ((st) => AddListingPage(st, onAdded: () {}), (t) => t.tap(find.byType(DropdownButtonFormField<String>).first), 900),
     'country_blocked': ((st) => MainShell(st..countryBlocked = true..countryMessage = 'نعود إليكم قريباً بإذن الله'), null, 760),
     'thread': ((st) => ChatThreadPage(st, threadId: 'c0', listing: item, title: longName), null, 1000),
     'comments_post': (post, null, 1500),
