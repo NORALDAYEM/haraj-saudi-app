@@ -556,6 +556,16 @@ void main() {
     'ride_chooser': ((st) => opener((c) => showRideChooser(c, st)), open, 760),
     'map_picker': ((st) => MapPointPickerPage(st: st, initial: here, title: 'موقع الاستلام'), null, 760),
     'handover': ((st) => opener((c) => showHandoverSheet(c, st, pickup: false, onSubmit: (_) async {})), open, 760),
+    'handover_receipt': (
+      (st) => opener((c) => showHandoverSheet(c, st, pickup: true, photos: false, cart: const {'goods': 61.5, 'receiptMode': 'required'}, onSubmit: (_) async {})),
+      (t) async {
+        await open(t);
+        await settle(t);
+        await t.enterText(find.byType(TextField).last, '75');
+        await t.pump();
+      },
+      760
+    ),
     'handover_ride': ((st) => opener((c) => showHandoverSheet(c, st, pickup: true, ride: true, onSubmit: (_) async {})), open, 760),
     'track_shared': ((st) => TrackShipmentPage(st, requestId: 'h', title: longTitle), null, 2600),
     'track_ride': ((st) => TrackShipmentPage(st, requestId: 'r', title: longTitle), null, 2200),
@@ -603,6 +613,19 @@ void main() {
     'partner_apply': ((st) => BusinessModePage(st), (t) => tapText(t, 'سائق توصيل ومشاوير'), 1700),
     'driver_jobs': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), null, 2300),
     'driver_trips': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('رحلاتي'), 3400),
+    'driver_receipt': (
+      (st) {
+        final job = {
+          ...driverJob('n', 'onTheWay'),
+          'service': 'delivery', 'itemTitle': 'مطعم البيت الشامي: شاورما عربي ×2', 'needsCode': true, 'needsPhotos': false, 'photos': [], 'helpers': 0, 'note': '',
+          'cart': {'sellerName': 'مطعم البيت الشامي', 'goods': 61.5, 'collect': 79.5, 'receiptMode': 'optional', 'receipt': {'amount': 61.5, 'photos': [photo]}},
+        };
+        FakeServer.routes['/api/partner/jobs'] = {'ok': true, 'available': [], 'mine': [job]};
+        return DriverHome(st: st, ps: ps(st, 'driver'));
+      },
+      tab('رحلاتي'),
+      1100
+    ),
     'driver_wallet': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('المحفظة'), 760),
     'driver_account': ((st) => DriverHome(st: st, ps: ps(st, 'driver')), tab('حسابي'), 900),
     'incoming_job': (
@@ -719,6 +742,27 @@ void main() {
     await tester.tap(find.text('بدء المشوار').last);
     await settle(tester);
     expect(sent?.code, '4821');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('فاتورة المتجر: المبلغ يصل مع رمز الاستلام', (tester) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final st = liveState();
+    HandoverProof? sent;
+    await tester.pumpWidget(MaterialApp(
+        theme: st.buildTheme(ThemePreset.emerald, Brightness.light),
+        home: opener((c) => showHandoverSheet(c, st, pickup: true, photos: false, cart: const {'goods': 60, 'receiptMode': 'optional'}, onSubmit: (p) async => sent = p))));
+    await tester.tap(find.text('فتح'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).first, '4821');
+    await tester.enterText(find.byType(TextField).last, '٦٠٫٥');
+    await settle(tester);
+    expect(find.textContaining('مختلف عن قيمة الطلب'), findsOneWidget);
+    await tester.tap(find.text('تأكيد الاستلام والانطلاق'));
+    await settle(tester);
+    expect(sent?.receipt?['amount'], 60.5);
     await tester.pumpWidget(const SizedBox());
   });
 

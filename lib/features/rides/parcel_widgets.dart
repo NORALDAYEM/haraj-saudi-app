@@ -610,21 +610,154 @@ class IncomingHandoverCard extends StatelessWidget {
 class HandoverProof {
   final String code;
   final List<String> photos;
-  const HandoverProof(this.code, this.photos);
+
+  /// فاتورة المتجر كما تُرسل للخادم، أو null إن لم يُدخل منها شيء.
+  final Map<String, dynamic>? receipt;
+  const HandoverProof(this.code, this.photos, [this.receipt]);
+}
+
+/// فاتورة الدفع للمتجر: المبلغ الذي دفعه المندوب وصورتها.
+class ReceiptFields extends StatefulWidget {
+  final HarajState st;
+  final num goods;
+  final bool required;
+  final ValueChanged<Map<String, dynamic>?> onChanged;
+  const ReceiptFields({super.key, required this.st, required this.goods, this.required = false, required this.onChanged});
+
+  @override
+  State<ReceiptFields> createState() => _ReceiptFieldsState();
+}
+
+class _ReceiptFieldsState extends State<ReceiptFields> {
+  final _amount = TextEditingController();
+  List<String> _photos = const [];
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  double? get _value => double.tryParse(normalizeDigits(_amount.text).replaceAll('٫', '.').replaceAll(',', '.').trim());
+
+  void _emit() {
+    setState(() {});
+    widget.onChanged(_amount.text.trim().isEmpty && _photos.isEmpty ? null : {'amount': _value ?? 0, 'photos': _photos});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final v = _value;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: p.gold.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(16), border: Border.all(color: p.gold.withValues(alpha: 0.4))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        IconLine(Icons.receipt_long_rounded, widget.required ? 'فاتورة الدفع للمتجر (إجبارية)' : 'فاتورة الدفع للمتجر (اختيارية)', style: context.txStrong),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => _emit(),
+          decoration: InputDecoration(labelText: 'المبلغ المدفوع', suffixText: 'ر.س', helperText: 'قيمة الطلب ${sarText(widget.goods)}', prefixIcon: const Icon(Icons.payments_rounded)),
+        ),
+        if (v != null && v > 0 && (v - widget.goods).abs() >= 0.01) ...[
+          const SizedBox(height: 8),
+          InfoNote(Icons.info_outline_rounded, 'المبلغ مختلف عن قيمة الطلب. تأكد من الفاتورة قبل الدفع.', color: p.danger),
+        ],
+        const SizedBox(height: 12),
+        PhotoUploadStrip(
+          st: widget.st,
+          max: 3,
+          label: 'صورة الفاتورة',
+          onChanged: (x) {
+            _photos = x;
+            _emit();
+          },
+        ),
+      ]),
+    );
+  }
+}
+
+/// الفاتورة المرفوعة: المبلغ وصورها، لكل أطراف الطلب.
+class ReceiptView extends StatelessWidget {
+  final Object? receipt;
+  const ReceiptView(this.receipt, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = receipt;
+    if (r is! Map) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        IconLine(Icons.receipt_long_rounded, 'دفع المندوب للمتجر ${sarText(r['amount'])}', style: context.txStrong),
+        NetPhotosRow(title: 'صورة الفاتورة', urls: [for (final x in (r['photos'] as List? ?? const [])) '$x']),
+      ]),
+    );
+  }
+}
+
+/// إضافة الفاتورة أو تصحيحها بعد الاستلام. تعيد true عند الحفظ في الخادم.
+Future<bool> showReceiptSheet(BuildContext context, HarajState st, {required num goods, required Future<void> Function(Map<String, dynamic>) onSubmit}) async =>
+    await showUiaSheet<bool>(context, builder: (_) => _ReceiptSheet(st: st, goods: goods, onSubmit: onSubmit)) ?? false;
+
+class _ReceiptSheet extends StatefulWidget {
+  final HarajState st;
+  final num goods;
+  final Future<void> Function(Map<String, dynamic>) onSubmit;
+  const _ReceiptSheet({required this.st, required this.goods, required this.onSubmit});
+
+  @override
+  State<_ReceiptSheet> createState() => _ReceiptSheetState();
+}
+
+class _ReceiptSheetState extends State<_ReceiptSheet> {
+  Map<String, dynamic>? _receipt;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubmit(_receipt!);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SheetBody(title: 'فاتورة المتجر', subtitle: 'اكتب المبلغ الذي دفعته وصوّر الفاتورة. يمكنك تصحيحها حتى تسليم الطلب.', children: [
+        ReceiptFields(st: widget.st, goods: widget.goods, required: true, onChanged: (r) => setState(() => _receipt = r)),
+        if (_error != null) ...[const SizedBox(height: 12), InfoNote(Icons.error_outline_rounded, _error!, color: context.palette.danger)],
+        const SizedBox(height: 16),
+        BusyButton(busy: _busy, onPressed: _receipt == null ? null : _submit, icon: Icons.receipt_long_rounded, label: 'حفظ الفاتورة'),
+      ]);
 }
 
 /// نافذة السائق لإثبات الاستلام أو التسليم: إدخال الرمز وتصوير الطرد (المشوار بالرمز فقط).
 /// تبقى مفتوحة بما أُدخل فيها حتى يؤكد السيرفر عبر [onSubmit]، وتعيد true عند النجاح.
 Future<bool> showHandoverSheet(BuildContext context, HarajState st,
-        {required bool pickup, bool ride = false, required Future<void> Function(HandoverProof) onSubmit}) async =>
-    await showUiaSheet<bool>(context, builder: (_) => _HandoverSheet(st: st, pickup: pickup, ride: ride, onSubmit: onSubmit)) ?? false;
+        {required bool pickup, bool ride = false, bool? photos, Map? cart, required Future<void> Function(HandoverProof) onSubmit}) async =>
+    await showUiaSheet<bool>(context, builder: (_) => _HandoverSheet(st: st, pickup: pickup, ride: ride, photos: photos ?? !ride, cart: cart, onSubmit: onSubmit)) ?? false;
 
 class _HandoverSheet extends StatefulWidget {
   final HarajState st;
   final bool pickup;
   final bool ride;
+  final bool photos;
+
+  /// طلب متجر: معه خانة فاتورة الدفع عند الاستلام.
+  final Map? cart;
   final Future<void> Function(HandoverProof) onSubmit;
-  const _HandoverSheet({required this.st, required this.pickup, required this.ride, required this.onSubmit});
+  const _HandoverSheet({required this.st, required this.pickup, required this.ride, required this.photos, this.cart, required this.onSubmit});
 
   @override
   State<_HandoverSheet> createState() => _HandoverSheetState();
@@ -633,6 +766,7 @@ class _HandoverSheet extends StatefulWidget {
 class _HandoverSheetState extends State<_HandoverSheet> {
   final _code = TextEditingController();
   List<String> _photos = const [];
+  Map<String, dynamic>? _receipt;
   bool _busy = false;
   String? _error;
 
@@ -642,7 +776,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
     super.dispose();
   }
 
-  bool get _ready => normalizeDigits(_code.text).trim().length == 4 && (widget.ride || _photos.isNotEmpty);
+  bool get _ready => normalizeDigits(_code.text).trim().length == 4 && (!widget.photos || _photos.isNotEmpty);
 
   Future<void> _submit() async {
     setState(() {
@@ -650,7 +784,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
       _error = null;
     });
     try {
-      await widget.onSubmit(HandoverProof(normalizeDigits(_code.text).trim(), _photos));
+      await widget.onSubmit(HandoverProof(normalizeDigits(_code.text).trim(), _photos, _receipt));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
@@ -668,8 +802,8 @@ class _HandoverSheetState extends State<_HandoverSheet> {
       subtitle: widget.ride
           ? (widget.pickup ? 'اطلب من الراكب رمز الركوب قبل التحرك.' : 'اطلب من الراكب رمز الوصول بعد استلام الأجرة كاش.')
           : widget.pickup
-          ? 'اطلب رمز الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.'
-          : 'اطلب من المستلم رمز التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
+          ? (widget.photos ? 'اطلب رمز الاستلام عند استلام الطلبية، وصوّرها قبل التحرك.' : 'اطلب رمز الاستلام من المتجر بعد الدفع واستلام الطلب.')
+          : !widget.photos ? 'اطلب من العميل رمز التسليم بعد استلام المبلغ منه.' : 'اطلب من المستلم رمز التسليم بعد أن يتأكد من الطلبية، وصوّرها عند التسليم.',
       children: [
         TextField(
           controller: _code,
@@ -686,14 +820,18 @@ class _HandoverSheetState extends State<_HandoverSheet> {
             prefixIcon: const Icon(Icons.pin_rounded),
           ),
         ),
-        if (!widget.ride) const SizedBox(height: 12),
-        if (!widget.ride) PhotoUploadStrip(
+        if (widget.photos) const SizedBox(height: 12),
+        if (widget.photos) PhotoUploadStrip(
           st: widget.st,
           max: 4,
           cameraOnly: true,
           label: widget.pickup ? 'صور الطلبية عند الاستلام (إجباري)' : 'صور الطلبية عند التسليم (إجباري)',
           onChanged: (v) => setState(() => _photos = v),
         ),
+        if (widget.cart case final Map c when widget.pickup && const ['required', 'optional'].contains(c['receiptMode'])) ...[
+          const SizedBox(height: 12),
+          ReceiptFields(st: widget.st, goods: c['goods'] as num? ?? 0, required: c['receiptMode'] == 'required', onChanged: (r) => _receipt = r),
+        ],
         if (_error != null) ...[
           const SizedBox(height: 12),
           InfoNote(Icons.error_outline_rounded, _error!, color: context.palette.danger),

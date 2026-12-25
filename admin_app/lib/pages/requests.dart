@@ -445,6 +445,11 @@ class _RequestSheetState extends State<_RequestSheet> {
               row('الحمولة', '${r['itemTitle'] ?? ''}'),
               row('الدفع', 'كاش عند الاستلام • العمولة ${r['commissionPercent'] ?? '—'}%'),
               if (r['driverName'] != null && '${r['driverName']}'.isNotEmpty) row('السائق', '${r['driverName']} ${ltr(r['driverPhone'])}'),
+              if (r['goodsTotal'] != null) row('قيمة طلب المتجر', '${fmtNum(r['goodsTotal'])} ر.س'),
+              if (r['receipt'] case final Map x) ...[
+                row('مبلغ الفاتورة', x['amount'] == r['goodsTotal'] ? '${fmtNum(x['amount'])} ر.س، مطابق للطلب' : '${fmtNum(x['amount'])} ر.س ⚠️ مختلف عن قيمة الطلب'),
+                _photos('فاتورة المتجر من المندوب', x['photos']),
+              ],
               // الطرد: الإفصاح والصور قبل وبعد التوصيل (أكواد التسليم سرية ولا تظهر للإدارة).
               if (r['parcel'] is Map) ...[
                 row('محتوى الطرد', '${(r['parcel'] as Map)['contents'] ?? ''}'),

@@ -5,7 +5,7 @@ import '../core/ui_text.dart';
 import '../main.dart';
 import 'cart.dart';
 import 'business/order_parts.dart';
-import 'rides/parcel_widgets.dart' show IncomingHandoverCard, kServiceVehicles;
+import 'rides/parcel_widgets.dart' show IncomingHandoverCard, ReceiptView, kServiceVehicles;
 import 'rides/ride_request_page.dart';
 import 'location_gate.dart';
 import 'shared/uia_widgets.dart';
@@ -600,6 +600,7 @@ class _OrderCardState extends State<_OrderCard> {
           if (o.readyAt != null && o.status == 'accepted') IconLine(Icons.schedule_rounded, 'يجهز تقريباً الساعة ${TimeOfDay.fromDateTime(o.readyAt!).format(context)}', color: p.gold),
           if (o.reason.isNotEmpty) IconLine(Icons.info_outline_rounded, 'السبب: ${o.reason}', color: p.danger),
           if (o.byCourier && o.isOpen) CourierBox(o, selling: widget.selling),
+          ReceiptView(o.delivery['receipt']),
           if (o.address.isNotEmpty) IconLine(Icons.place_rounded, o.address, raw: true),
           if (o.note.isNotEmpty) IconLine(Icons.notes_rounded, o.note, raw: true),
           if (widget.selling && o.handledBy.isNotEmpty) IconLine(Icons.badge_rounded, o.handledBy, raw: true),

@@ -192,13 +192,20 @@ class PartnerState extends ChangeNotifier {
     await loadJobs();
   }
 
-  Future<void> setJobStatus(String id, String status, {String? code, List<String> photos = const []}) async {
+  Future<void> setJobStatus(String id, String status, {String? code, List<String> photos = const [], Map<String, dynamic>? receipt}) async {
     if (locationRequired && status == 'onTheWay') await st.driver.ensure();
     await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/status', {
       'status': status,
       if (code != null) 'code': code,
       if (photos.isNotEmpty) 'photos': photos,
+      if (receipt != null) 'receipt': receipt,
     });
+    await loadJobs();
+  }
+
+  /// فاتورة المتجر بعد الاستلام: إضافة أو تصحيح.
+  Future<void> setReceipt(String id, Map<String, dynamic> receipt) async {
+    await st.api.post('/api/partner/jobs/${Uri.encodeComponent(id)}/receipt', receipt);
     await loadJobs();
   }
 
