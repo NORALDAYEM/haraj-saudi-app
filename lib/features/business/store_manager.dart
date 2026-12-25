@@ -244,7 +244,7 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
       ],
       const SizedBox(height: 12),
       if (shown.isEmpty) const StateView.empty(Icons.restaurant_menu_rounded, 'لا توجد أصناف هنا بعد'),
-      for (final l in shown) Padding(padding: const EdgeInsets.only(bottom: 10), child: _item(context, d, l)),
+      for (final l in shown) Padding(padding: EdgeInsets.only(bottom: fine('stGap')), child: _item(context, d, l)),
     ]);
   }
 
@@ -263,20 +263,20 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
               }
             : null,
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: EdgeInsets.all(fine('stPad')),
           child: Row(children: [
-            Opacity(opacity: active ? 1 : 0.5, child: NetworkPhoto(url: l.primaryImage, width: 64, height: 64, borderRadius: BorderRadius.circular(12))),
+            Opacity(opacity: active ? 1 : 0.5, child: NetworkPhoto(url: l.primaryImage, width: fine('stPhoto'), height: fine('stPhoto'), borderRadius: BorderRadius.circular(fine('stPhotoRadius')))),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                RawText(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
-                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [RawText(formatSar(l.displayPrice), style: context.txStrong.copyWith(color: p.primary)), OldPrice(l, size: 12)]),
+                RawText(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong.fine('stTitle')),
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [RawText(formatSar(l.displayPrice), style: context.txStrong.fine('stPrice', context.tint('stPriceInk') ?? p.primary)), OldPrice(l, size: 12)]),
                 const SizedBox(height: 4),
                 Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (l.section.isNotEmpty) TagChip(l.section, raw: true),
-                  if (l.sale != null) TagChip('خصم ${l.sale!.percent}%', color: p.danger),
-                  if (l.stock != null) TagChip('المتبقي: ${l.stock}', color: l.stock! <= setting('store.lowStock', 5) ? p.danger : p.muted),
-                  if (extras > 0) TagChip('إضافات: $extras', color: p.gold),
+                  if (fineOn('stSection') && l.section.isNotEmpty) TagChip(l.section, raw: true),
+                  if (fineOn('stSale') && l.sale != null) TagChip('خصم ${l.sale!.percent}%', color: p.danger),
+                  if (fineOn('stStock') && l.stock != null) TagChip('المتبقي: ${l.stock}', color: l.stock! <= setting('store.lowStock', 5) ? p.danger : p.muted),
+                  if (fineOn('stExtras') && extras > 0) TagChip('إضافات: $extras', color: p.gold),
                   if (expired) TagChip('انتهت مدته', color: p.danger) else if (!active) TagChip(l.status == 'sold' ? 'مباع' : 'غير متوفر', color: p.muted),
                 ]),
               ]),

@@ -22,6 +22,14 @@ const LAYOUT_TITLES = {
   'add.fields': 'خانات «إضافة إعلان»',
   'jobs.tabs': 'تبويبات الوظائف',
   'support.items': 'خيارات الدعم الفني',
+  'track.sections': 'أجزاء شاشة التتبع',
+  'ride.sections': 'أجزاء شاشة طلب السيارة',
+  'job.parts': 'بطاقة الرحلة عند السائق والمندوب',
+  'order.parts': 'بطاقة طلب المتجر',
+  'trip.parts': 'بطاقة طلب السيارة',
+  'login.sections': 'أجزاء شاشة الدخول',
+  'login.quick': 'الأزرار الدائرية في شاشة الدخول',
+  'auction.sections': 'أجزاء صفحة المزاد',
 };
 const GROUPS = [
   [/auth|login|phone|password|otp/i, 'الدخول والحساب'],

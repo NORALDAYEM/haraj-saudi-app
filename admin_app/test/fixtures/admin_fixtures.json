@@ -178,9 +178,9 @@
     "coinsPerGrant": 0
    },
    "active": true,
-   "createdAt": "2026-12-25T14:23:23.326Z",
+   "createdAt": "2026-12-25T18:16:30.396Z",
    "createdBy": "system",
-   "lastLoginAt": "2026-12-25T14:23:23.488Z",
+   "lastLoginAt": "2026-12-25T18:16:30.565Z",
    "passwordChangedAt": null,
    "staffUserProfile": false,
    "staffPortal": false,
@@ -1680,13 +1680,13 @@
   "sarPerUsd": 3.75,
   "recentAudit": [
    {
-    "id": "acb46c97bda059564",
-    "at": "2026-12-25T14:23:23.621Z",
+    "id": "a3d8a5cf451235301",
+    "at": "2026-12-25T18:16:30.724Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r0449c00bdefd",
+     "id": "r605972e4f338",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -1695,8 +1695,8 @@
     }
    },
    {
-    "id": "a72866214479f26a1",
-    "at": "2026-12-25T14:23:23.618Z",
+    "id": "a97a62be8cd3c7191",
+    "at": "2026-12-25T18:16:30.721Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1711,8 +1711,8 @@
     }
    },
    {
-    "id": "ab28d8f1994515cd6",
-    "at": "2026-12-25T14:23:23.615Z",
+    "id": "a5962ee75acce2cee",
+    "at": "2026-12-25T18:16:30.718Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1727,8 +1727,8 @@
     }
    },
    {
-    "id": "a6fd9ac816a2624ba",
-    "at": "2026-12-25T14:23:23.612Z",
+    "id": "a02329b20af506dcb",
+    "at": "2026-12-25T18:16:30.715Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1743,8 +1743,8 @@
     }
    },
    {
-    "id": "a3da33c1de01786b9",
-    "at": "2026-12-25T14:23:23.608Z",
+    "id": "af4114d329a257500",
+    "at": "2026-12-25T18:16:30.710Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1759,23 +1759,23 @@
     }
    },
    {
-    "id": "afd1fe5c4914db683",
-    "at": "2026-12-25T14:23:23.604Z",
+    "id": "a9fa470a36374784b",
+    "at": "2026-12-25T18:16:30.706Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s4e9f2bfdeab2ebc8",
-     "at": "2026-12-26T14:23:23.603Z",
-     "revertAt": "2026-12-27T14:23:23.603Z",
+     "id": "s5f1c5ba65617a5b3",
+     "at": "2026-12-26T18:16:30.705Z",
+     "revertAt": "2026-12-27T18:16:30.705Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "id": "ab1596e75c7b20d20",
-    "at": "2026-12-25T14:23:23.601Z",
+    "id": "ab8a4eecf91efbb2c",
+    "at": "2026-12-25T18:16:30.702Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1790,8 +1790,8 @@
     }
    },
    {
-    "id": "a6f2d8ce4bca93068",
-    "at": "2026-12-25T14:23:23.597Z",
+    "id": "a040444f9dd0b369b",
+    "at": "2026-12-25T18:16:30.699Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1811,8 +1811,8 @@
     }
    },
    {
-    "id": "ad8c6e2e4c5c11b97",
-    "at": "2026-12-25T14:23:23.592Z",
+    "id": "a129e702d619f5af3",
+    "at": "2026-12-25T18:16:30.692Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1828,13 +1828,13 @@
     }
    },
    {
-    "id": "a3c3b7d2c7b9e72b9",
-    "at": "2026-12-25T14:23:23.588Z",
+    "id": "afdc435fd4056a071",
+    "at": "2026-12-25T18:16:30.688Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "5e7d561f71ccf3376d9fd5c7bc450022",
+     "id": "7fcbce288f878c796cf8e03b6c9f32fb",
      "kind": "image",
      "bytes": 72
     }
@@ -1846,7 +1846,7 @@
   "days": 7,
   "step": 1,
   "country": "",
-  "at": "2026-12-25T14:23:23.674Z",
+  "at": "2026-12-25T18:16:30.783Z",
   "labels": [
    "2026-12-19",
    "2026-12-20",
@@ -1937,11 +1937,11 @@
    0,
    0,
    0,
+   0,
+   0,
+   0,
+   0,
    6,
-   0,
-   0,
-   0,
-   0,
    0,
    0
   ],
@@ -2078,13 +2078,13 @@
   },
   "audit": [
    {
-    "id": "acb46c97bda059564",
-    "at": "2026-12-25T14:23:23.621Z",
+    "id": "a3d8a5cf451235301",
+    "at": "2026-12-25T18:16:30.724Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r0449c00bdefd",
+     "id": "r605972e4f338",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -2093,8 +2093,8 @@
     }
    },
    {
-    "id": "a72866214479f26a1",
-    "at": "2026-12-25T14:23:23.618Z",
+    "id": "a97a62be8cd3c7191",
+    "at": "2026-12-25T18:16:30.721Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2109,8 +2109,8 @@
     }
    },
    {
-    "id": "ab28d8f1994515cd6",
-    "at": "2026-12-25T14:23:23.615Z",
+    "id": "a5962ee75acce2cee",
+    "at": "2026-12-25T18:16:30.718Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2125,8 +2125,8 @@
     }
    },
    {
-    "id": "a6fd9ac816a2624ba",
-    "at": "2026-12-25T14:23:23.612Z",
+    "id": "a02329b20af506dcb",
+    "at": "2026-12-25T18:16:30.715Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2141,8 +2141,8 @@
     }
    },
    {
-    "id": "a3da33c1de01786b9",
-    "at": "2026-12-25T14:23:23.608Z",
+    "id": "af4114d329a257500",
+    "at": "2026-12-25T18:16:30.710Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2157,23 +2157,23 @@
     }
    },
    {
-    "id": "afd1fe5c4914db683",
-    "at": "2026-12-25T14:23:23.604Z",
+    "id": "a9fa470a36374784b",
+    "at": "2026-12-25T18:16:30.706Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s4e9f2bfdeab2ebc8",
-     "at": "2026-12-26T14:23:23.603Z",
-     "revertAt": "2026-12-27T14:23:23.603Z",
+     "id": "s5f1c5ba65617a5b3",
+     "at": "2026-12-26T18:16:30.705Z",
+     "revertAt": "2026-12-27T18:16:30.705Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "id": "ab1596e75c7b20d20",
-    "at": "2026-12-25T14:23:23.601Z",
+    "id": "ab8a4eecf91efbb2c",
+    "at": "2026-12-25T18:16:30.702Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2188,8 +2188,8 @@
     }
    },
    {
-    "id": "a6f2d8ce4bca93068",
-    "at": "2026-12-25T14:23:23.597Z",
+    "id": "a040444f9dd0b369b",
+    "at": "2026-12-25T18:16:30.699Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2215,7 +2215,7 @@
   "days": 30,
   "step": 1,
   "country": "",
-  "at": "2026-12-25T14:23:23.677Z",
+  "at": "2026-12-25T18:16:30.786Z",
   "labels": [
    "2026-11-26",
    "2026-11-27",
@@ -2421,11 +2421,11 @@
    0,
    0,
    0,
+   0,
+   0,
+   0,
+   0,
    6,
-   0,
-   0,
-   0,
-   0,
    0,
    0
   ],
@@ -2562,13 +2562,13 @@
   },
   "audit": [
    {
-    "id": "acb46c97bda059564",
-    "at": "2026-12-25T14:23:23.621Z",
+    "id": "a3d8a5cf451235301",
+    "at": "2026-12-25T18:16:30.724Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r0449c00bdefd",
+     "id": "r605972e4f338",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -2577,8 +2577,8 @@
     }
    },
    {
-    "id": "a72866214479f26a1",
-    "at": "2026-12-25T14:23:23.618Z",
+    "id": "a97a62be8cd3c7191",
+    "at": "2026-12-25T18:16:30.721Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2593,8 +2593,8 @@
     }
    },
    {
-    "id": "ab28d8f1994515cd6",
-    "at": "2026-12-25T14:23:23.615Z",
+    "id": "a5962ee75acce2cee",
+    "at": "2026-12-25T18:16:30.718Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2609,8 +2609,8 @@
     }
    },
    {
-    "id": "a6fd9ac816a2624ba",
-    "at": "2026-12-25T14:23:23.612Z",
+    "id": "a02329b20af506dcb",
+    "at": "2026-12-25T18:16:30.715Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2625,8 +2625,8 @@
     }
    },
    {
-    "id": "a3da33c1de01786b9",
-    "at": "2026-12-25T14:23:23.608Z",
+    "id": "af4114d329a257500",
+    "at": "2026-12-25T18:16:30.710Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2641,23 +2641,23 @@
     }
    },
    {
-    "id": "afd1fe5c4914db683",
-    "at": "2026-12-25T14:23:23.604Z",
+    "id": "a9fa470a36374784b",
+    "at": "2026-12-25T18:16:30.706Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s4e9f2bfdeab2ebc8",
-     "at": "2026-12-26T14:23:23.603Z",
-     "revertAt": "2026-12-27T14:23:23.603Z",
+     "id": "s5f1c5ba65617a5b3",
+     "at": "2026-12-26T18:16:30.705Z",
+     "revertAt": "2026-12-27T18:16:30.705Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "id": "ab1596e75c7b20d20",
-    "at": "2026-12-25T14:23:23.601Z",
+    "id": "ab8a4eecf91efbb2c",
+    "at": "2026-12-25T18:16:30.702Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2672,8 +2672,8 @@
     }
    },
    {
-    "id": "a6f2d8ce4bca93068",
-    "at": "2026-12-25T14:23:23.597Z",
+    "id": "a040444f9dd0b369b",
+    "at": "2026-12-25T18:16:30.699Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2730,7 +2730,7 @@
      "role": "owner",
      "active": true,
      "online": true,
-     "lastActiveAt": "2026-12-25T14:23:23.680Z"
+     "lastActiveAt": "2026-12-25T18:16:30.788Z"
     }
    ]
   },
@@ -2821,9 +2821,9 @@
     "name": "مستخدم تجريبي 4",
     "phone": "+966558100004",
     "country": "SA",
-    "createdAt": "2026-12-25T14:23:23.538Z",
-    "verifiedAt": "2026-12-25T14:23:23.538Z",
-    "lastSeenAt": "2026-12-25T14:23:23.661Z",
+    "createdAt": "2026-12-25T18:16:30.632Z",
+    "verifiedAt": "2026-12-25T18:16:30.632Z",
+    "lastSeenAt": "2026-12-25T18:16:30.770Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -2844,9 +2844,9 @@
     "name": "مستخدم تجريبي 3",
     "phone": "+966558100003",
     "country": "SA",
-    "createdAt": "2026-12-25T14:23:23.532Z",
-    "verifiedAt": "2026-12-25T14:23:23.532Z",
-    "lastSeenAt": "2026-12-25T14:23:23.580Z",
+    "createdAt": "2026-12-25T18:16:30.625Z",
+    "verifiedAt": "2026-12-25T18:16:30.625Z",
+    "lastSeenAt": "2026-12-25T18:16:30.678Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -2867,9 +2867,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-25T14:23:23.526Z",
-    "verifiedAt": "2026-12-25T14:23:23.526Z",
-    "lastSeenAt": "2026-12-25T14:23:23.573Z",
+    "createdAt": "2026-12-25T18:16:30.618Z",
+    "verifiedAt": "2026-12-25T18:16:30.618Z",
+    "lastSeenAt": "2026-12-25T18:16:30.668Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -2890,9 +2890,9 @@
     "name": "مستخدم تجريبي 1",
     "phone": "+966558100001",
     "country": "SA",
-    "createdAt": "2026-12-25T14:23:23.518Z",
-    "verifiedAt": "2026-12-25T14:23:23.518Z",
-    "lastSeenAt": "2026-12-25T14:23:23.569Z",
+    "createdAt": "2026-12-25T18:16:30.609Z",
+    "verifiedAt": "2026-12-25T18:16:30.609Z",
+    "lastSeenAt": "2026-12-25T18:16:30.663Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -3223,7 +3223,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L71e8d1a609c7c5dc4c",
+    "id": "L330823ee0cf1cc3f33",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -3260,9 +3260,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T14:23:23.566Z",
-    "createdAt": "2026-12-25T14:23:23.566Z",
-    "expiresAt": "2027-01-24T14:23:23.566Z",
+    "bumpedAt": "2026-12-25T18:16:30.659Z",
+    "createdAt": "2026-12-25T18:16:30.659Z",
+    "expiresAt": "2027-01-24T18:16:30.659Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3280,7 +3280,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lc31592f88babd0f8c4",
+    "id": "L515541a851a87fbb67",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -3317,9 +3317,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T14:23:23.563Z",
-    "createdAt": "2026-12-25T14:23:23.563Z",
-    "expiresAt": "2027-01-24T14:23:23.563Z",
+    "bumpedAt": "2026-12-25T18:16:30.656Z",
+    "createdAt": "2026-12-25T18:16:30.656Z",
+    "expiresAt": "2027-01-24T18:16:30.656Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3337,7 +3337,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L54c9b65c038e2a187c",
+    "id": "L0197317f69e624ea71",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -3374,9 +3374,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T14:23:23.560Z",
-    "createdAt": "2026-12-25T14:23:23.560Z",
-    "expiresAt": "2027-01-24T14:23:23.560Z",
+    "bumpedAt": "2026-12-25T18:16:30.652Z",
+    "createdAt": "2026-12-25T18:16:30.652Z",
+    "expiresAt": "2027-01-24T18:16:30.652Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3394,7 +3394,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Le61aea2d1b91d78fb6",
+    "id": "L9b8d97341baf660c43",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -3431,9 +3431,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T14:23:23.557Z",
-    "createdAt": "2026-12-25T14:23:23.557Z",
-    "expiresAt": "2027-01-24T14:23:23.557Z",
+    "bumpedAt": "2026-12-25T18:16:30.649Z",
+    "createdAt": "2026-12-25T18:16:30.649Z",
+    "expiresAt": "2027-01-24T18:16:30.649Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3451,7 +3451,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lf0d7f27a50c33835a5",
+    "id": "L99ad2c658e01c9a56c",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -3488,9 +3488,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T14:23:23.554Z",
-    "createdAt": "2026-12-25T14:23:23.554Z",
-    "expiresAt": "2027-01-24T14:23:23.554Z",
+    "bumpedAt": "2026-12-25T18:16:30.646Z",
+    "createdAt": "2026-12-25T18:16:30.646Z",
+    "expiresAt": "2027-01-24T18:16:30.646Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3508,7 +3508,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "La1cd733fc9fd63d3b2",
+    "id": "L52cc107d7c437a2ab9",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -3545,9 +3545,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T14:23:23.550Z",
-    "createdAt": "2026-12-25T14:23:23.550Z",
-    "expiresAt": "2027-01-24T14:23:23.550Z",
+    "bumpedAt": "2026-12-25T18:16:30.642Z",
+    "createdAt": "2026-12-25T18:16:30.642Z",
+    "expiresAt": "2027-01-24T18:16:30.642Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3561,12 +3561,12 @@
   "ok": true,
   "comments": [
    {
-    "id": "K2171b2e3800db999",
-    "listingId": "La1cd733fc9fd63d3b2",
+    "id": "K38f6e52b68b53cc6",
+    "listingId": "L52cc107d7c437a2ab9",
     "parentId": null,
     "text": "يا كلب",
     "hidden": false,
-    "createdAt": "2026-12-25T14:23:23.661Z",
+    "createdAt": "2026-12-25T18:16:30.770Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -3597,12 +3597,12 @@
     "replies": []
    },
    {
-    "id": "K88c511ae4082f55a",
-    "listingId": "La1cd733fc9fd63d3b2",
+    "id": "Kc323d957b5c966ad",
+    "listingId": "L52cc107d7c437a2ab9",
     "parentId": null,
     "text": "كم آخر سعر؟",
     "hidden": false,
-    "createdAt": "2026-12-25T14:23:23.577Z",
+    "createdAt": "2026-12-25T18:16:30.673Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -3645,7 +3645,7 @@
   },
   "jobs": [
    {
-    "id": "Ja49275a3eaf45926",
+    "id": "J1f8daba965fb7bab",
     "kind": "offer",
     "kindLabel": "وظيفة شاغرة",
     "title": "مندوب مبيعات",
@@ -3667,10 +3667,10 @@
     "status": "active",
     "featured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T14:23:23.570Z",
+    "bumpedAt": "2026-12-25T18:16:30.664Z",
     "cv": null,
-    "createdAt": "2026-12-25T14:23:23.570Z",
-    "expiresAt": "2027-01-24T14:23:23.570Z",
+    "createdAt": "2026-12-25T18:16:30.664Z",
+    "expiresAt": "2027-01-24T18:16:30.664Z",
     "views": 0,
     "applicants": 0,
     "mine": false,
@@ -3891,7 +3891,7 @@
   },
   "tickets": [
    {
-    "id": "T912aee11370a6206",
+    "id": "Tdc3d7bb7b88d0526",
     "number": 100001,
     "status": "waiting",
     "subject": "الشحنة ما وصلت حتى الآن",
@@ -3905,14 +3905,14 @@
     "userId": "uaa8d9c752cc5fb35177b",
     "userName": "مستخدم تجريبي 2",
     "phone": "+966558100002",
-    "createdAt": "2026-12-25T14:23:23.573Z",
-    "updatedAt": "2026-12-25T14:23:23.573Z",
+    "createdAt": "2026-12-25T18:16:30.668Z",
+    "updatedAt": "2026-12-25T18:16:30.668Z",
     "unread": 1,
     "lastMessage": {
-     "id": "S7c24a5f797877f24",
+     "id": "S9d7ff121bdaaeb92",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-25T14:23:23.573Z"
+     "at": "2026-12-25T18:16:30.668Z"
     }
    }
   ]
@@ -3921,14 +3921,14 @@
   "ok": true,
   "reports": [
    {
-    "id": "R32e8c6a7ce41",
+    "id": "R815f6d55ef85",
     "reporterId": "u212a08d1104ceabce7d9",
     "targetType": "listing",
-    "targetId": "La1cd733fc9fd63d3b2",
+    "targetId": "L52cc107d7c437a2ab9",
     "reason": "spam",
     "details": "إعلان مكرر",
     "status": "open",
-    "createdAt": "2026-12-25T14:23:23.581Z",
+    "createdAt": "2026-12-25T18:16:30.678Z",
     "reasonLabel": "إزعاج أو تكرار",
     "reporterName": "مستخدم تجريبي 3",
     "reporterPhone": "+966558100003",
@@ -3959,85 +3959,85 @@
   "ok": true,
   "grants": [
    {
-    "id": "gb1cbf6f9ffe773d7",
+    "id": "g730192437d883d0c",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L71e8d1a609c7c5dc4c",
+    "ref": "L330823ee0cf1cc3f33",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T14:23:23.566Z"
+    "recordedAt": "2026-12-25T18:16:30.659Z"
    },
    {
-    "id": "g313dd3409b19d494",
+    "id": "g66355b0fa8753571",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lc31592f88babd0f8c4",
+    "ref": "L515541a851a87fbb67",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T14:23:23.563Z"
+    "recordedAt": "2026-12-25T18:16:30.656Z"
    },
    {
-    "id": "g938345156de6a43e",
+    "id": "gb7113b25035c00d6",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L54c9b65c038e2a187c",
+    "ref": "L0197317f69e624ea71",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T14:23:23.560Z"
+    "recordedAt": "2026-12-25T18:16:30.652Z"
    },
    {
-    "id": "g2cf736cbd28ec771",
+    "id": "g404dab183ccee78c",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Le61aea2d1b91d78fb6",
+    "ref": "L9b8d97341baf660c43",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T14:23:23.557Z"
+    "recordedAt": "2026-12-25T18:16:30.649Z"
    },
    {
-    "id": "gb770e095754fd0b0",
+    "id": "g393059a80feff851",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lf0d7f27a50c33835a5",
+    "ref": "L99ad2c658e01c9a56c",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T14:23:23.554Z"
+    "recordedAt": "2026-12-25T18:16:30.646Z"
    },
    {
-    "id": "gd830d45d75e5b85f",
+    "id": "ga3f7fc293b39f443",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "La1cd733fc9fd63d3b2",
+    "ref": "L52cc107d7c437a2ab9",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T14:23:23.550Z"
+    "recordedAt": "2026-12-25T18:16:30.642Z"
    },
    {
-    "id": "gca7a9a2c2015570f",
+    "id": "gc0a221c41b9566c7",
     "key": "welcome:u2f50df75bc18ad654767",
     "type": "WELCOME",
     "source": "system",
@@ -4047,10 +4047,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T14:23:23.538Z"
+    "recordedAt": "2026-12-25T18:16:30.632Z"
    },
    {
-    "id": "g053518a1780ab3bc",
+    "id": "g19067d948e1e3978",
     "key": "welcome:u212a08d1104ceabce7d9",
     "type": "WELCOME",
     "source": "system",
@@ -4060,10 +4060,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T14:23:23.532Z"
+    "recordedAt": "2026-12-25T18:16:30.625Z"
    },
    {
-    "id": "g7d2c01f42c1aca71",
+    "id": "g2ffa1b27e56e4fb2",
     "key": "welcome:uaa8d9c752cc5fb35177b",
     "type": "WELCOME",
     "source": "system",
@@ -4073,10 +4073,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T14:23:23.526Z"
+    "recordedAt": "2026-12-25T18:16:30.618Z"
    },
    {
-    "id": "g6a49ebf571607977",
+    "id": "g9e3ad11d248a3e28",
     "key": "welcome:ua220fec29915f3161012",
     "type": "WELCOME",
     "source": "system",
@@ -4086,7 +4086,7 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T14:23:23.519Z"
+    "recordedAt": "2026-12-25T18:16:30.610Z"
    }
   ]
  },
@@ -4816,7 +4816,7 @@
   "ok": true,
   "popups": [
    {
-    "id": "ppcd141397a7a3",
+    "id": "ppe38a16116671",
     "title": "عرض اليوم",
     "body": "خصم على التمييز",
     "status": "active",
@@ -4860,8 +4860,8 @@
      "inbox": false,
      "tray": false
     },
-    "createdAt": "2026-12-25T14:23:23.584Z",
-    "updatedAt": "2026-12-25T14:23:23.584Z",
+    "createdAt": "2026-12-25T18:16:30.682Z",
+    "updatedAt": "2026-12-25T18:16:30.682Z",
     "by": "owner",
     "trayPending": false,
     "stats": {
@@ -8659,52 +8659,6 @@
       }
      },
      {
-      "key": "fine.ridePanel",
-      "type": "number",
-      "label": "ارتفاع لوح التفاصيل",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "unit": "px",
-      "default": 292,
-      "min": 140,
-      "max": 460,
-      "step": 4
-     },
-     {
-      "key": "fine.rideCardW",
-      "type": "number",
-      "label": "أقل عرض لبطاقة السيارة",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "unit": "px",
-      "default": 118,
-      "min": 90,
-      "max": 240,
-      "step": 2
-     },
-     {
-      "key": "fine.rideCardIcon",
-      "type": "number",
-      "label": "حجم رمز السيارة",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "unit": "px",
-      "default": 30,
-      "min": 18,
-      "max": 56,
-      "step": 1
-     },
-     {
-      "key": "fine.rideCardPick",
-      "type": "color",
-      "label": "لون السيارة المختارة",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
       "key": "fine.mainHeight",
       "type": "number",
       "label": "ارتفاع الصف",
@@ -9241,210 +9195,6 @@
       "label": "لون كتابة المختار",
       "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.jobPicks",
-      "type": "select",
-      "label": "طريقة عرض المجالات",
-      "section": "الوظائف",
-      "preview": "jobs",
-      "default": "button",
-      "options": {
-       "button": "داخل زر التصفية",
-       "strip": "شريط صغير تحت البحث"
-      }
-     },
-     {
-      "key": "fine.jobGap",
-      "type": "number",
-      "label": "المسافة بين إعلانات الوظائف",
-      "section": "الوظائف",
-      "preview": "jobs",
-      "unit": "px",
-      "default": 10,
-      "min": 0,
-      "max": 30,
-      "step": 1
-     },
-     {
-      "key": "fine.plateWidth",
-      "type": "number",
-      "label": "عرض لوحة المركبة",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "unit": "px",
-      "default": 260,
-      "min": 180,
-      "max": 320,
-      "step": 2
-     },
-     {
-      "key": "fine.plateBg",
-      "type": "color",
-      "label": "لون خلفية اللوحة",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.plateInk",
-      "type": "color",
-      "label": "لون حروف اللوحة وإطارها",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.plateBand",
-      "type": "color",
-      "label": "لون شريط الدولة للسيارات والدباب",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.driverMap",
-      "type": "number",
-      "label": "ارتفاع خريطة الطلبات القريبة",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "unit": "px",
-      "default": 210,
-      "min": 0,
-      "max": 420,
-      "step": 5
-     },
-     {
-      "key": "fine.jobMap",
-      "type": "number",
-      "label": "مساحة الخريطة في الطلب الوارد (من الشاشة ٪)",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "unit": "px",
-      "default": 42,
-      "min": 15,
-      "max": 65,
-      "step": 1
-     },
-     {
-      "key": "fine.jobPrice",
-      "type": "number",
-      "label": "حجم مبلغ الطلب",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "unit": "px",
-      "default": 26,
-      "min": 16,
-      "max": 48,
-      "step": 1
-     },
-     {
-      "key": "fine.jobYes",
-      "type": "color",
-      "label": "لون زر القبول وبدء الاستقبال",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.jobNo",
-      "type": "color",
-      "label": "لون زر الرفض وإيقاف الاستقبال",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardBg",
-      "type": "color",
-      "label": "لون خلفية الشاشة",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardNo",
-      "type": "number",
-      "label": "حجم رقم الطلب",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "unit": "px",
-      "default": 34,
-      "min": 18,
-      "max": 72,
-      "step": 1
-     },
-     {
-      "key": "fine.boardNew",
-      "type": "color",
-      "label": "لون الطلب الجديد",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardPrep",
-      "type": "color",
-      "label": "لون قيد التحضير",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardReady",
-      "type": "color",
-      "label": "لون الطلب الجاهز",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardYes",
-      "type": "color",
-      "label": "لون زر القبول",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardNo2",
-      "type": "color",
-      "label": "لون زر الاعتذار",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.plateTruckBand",
-      "type": "color",
-      "label": "لون شريط الدولة للنقل (ونيت، دينا، لوري، سطحة)",
-      "section": "لوحة المركبة",
-      "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد.",
       "default": null
@@ -10443,13 +10193,8 @@
      "مساحة الإعلانات",
      "معالم الدولة مكان البنر الفارغ",
      "الأقسام الرئيسية",
-     "شاشة طلب السيارة",
      "شريط الأقسام",
      "البحث وأزرار التصفية في كل الصفحات",
-     "الوظائف",
-     "لوحة المركبة",
-     "شاشة طلبات السائق والمندوب",
-     "شاشة طلبات المتجر",
      "مستطيل البحث: الشعار والاسم",
      "مستطيل البحث: خانة البحث",
      "مستطيل البحث: زرا الخريطة والتصفية",
@@ -13122,13 +12867,213 @@
       "preview": "login",
       "section": "الخانات والأزرار",
       "default": 300
+     },
+     {
+      "key": "fine.lgLogo",
+      "type": "number",
+      "label": "حجم شعار التطبيق أعلى الشاشة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "help": "0 = بلا شعار. الصورة هي «شعار التطبيق» من الهوية.",
+      "default": 0,
+      "min": 0,
+      "max": 160,
+      "step": 2
+     },
+     {
+      "key": "fine.lgLogoRadius",
+      "type": "number",
+      "label": "استدارة الشعار",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 20,
+      "min": 0,
+      "max": 80,
+      "step": 1
+     },
+     {
+      "key": "fine.lgName",
+      "type": "number",
+      "label": "حجم اسم التطبيق",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 32,
+      "min": 16,
+      "max": 60,
+      "step": 1
+     },
+     {
+      "key": "fine.lgNameInk",
+      "type": "color",
+      "label": "لون اسم التطبيق",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.lgTag",
+      "type": "percent",
+      "label": "حجم الجملة تحت الاسم",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.lgCard",
+      "type": "number",
+      "label": "عرض بطاقة الدخول",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 360,
+      "min": 280,
+      "max": 440,
+      "step": 4
+     },
+     {
+      "key": "fine.lgCardRadius",
+      "type": "number",
+      "label": "استدارة بطاقة الدخول",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 24,
+      "min": 0,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.lgCardPad",
+      "type": "number",
+      "label": "المسافة داخل البطاقة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 16,
+      "min": 8,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.lgCardLine",
+      "type": "number",
+      "label": "سماكة إطار البطاقة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 1.6,
+      "min": 0,
+      "max": 6,
+      "step": 0.1
+     },
+     {
+      "key": "fine.lgHead",
+      "type": "percent",
+      "label": "حجم عنوان البطاقة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.lgTabH",
+      "type": "number",
+      "label": "ارتفاع زري «تسجيل الدخول» و«مستخدم جديد»",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 44,
+      "min": 36,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.lgQuick",
+      "type": "number",
+      "label": "حجم الأزرار الدائرية أسفل الشاشة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 52,
+      "min": 36,
+      "max": 88,
+      "step": 1
+     },
+     {
+      "key": "fine.lgQuickIcon",
+      "type": "number",
+      "label": "حجم رمز الأزرار الدائرية",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 26,
+      "min": 14,
+      "max": 52,
+      "step": 1
+     },
+     {
+      "key": "fine.lgQuickText",
+      "type": "percent",
+      "label": "حجم كتابة الأزرار الدائرية",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.lgQuickBg",
+      "type": "color",
+      "label": "لون الأزرار الدائرية",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.lgOtpFace",
+      "type": "number",
+      "label": "حجم الرمز أعلى شاشة كود التأكيد",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "help": "0 = بلا رمز.",
+      "default": 36,
+      "min": 0,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.lgOtp",
+      "type": "number",
+      "label": "حجم أرقام كود التأكيد",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 28,
+      "min": 18,
+      "max": 48,
+      "step": 1
      }
     ],
     "sections": [
      "الخلفية",
      "الخطوط والألوان",
      "الخانات والأزرار",
-     "البطاقة"
+     "البطاقة",
+     "أحجام شاشة الدخول"
     ]
    },
    {
@@ -14705,6 +14650,1340 @@
      "صاحب الإعلان والموقع",
      "الوصف والمواصفات",
      "الأزرار أسفل الصفحة"
+    ]
+   },
+   {
+    "id": "rides",
+    "title": "المشاوير والتتبع والسائق",
+    "icon": "local_taxi",
+    "fields": [
+     {
+      "key": "fine.ridePanel",
+      "type": "number",
+      "label": "ارتفاع لوح التفاصيل",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "help": "في الرئيسية، فوق الشريط السفلي.",
+      "default": 292,
+      "min": 140,
+      "max": 460,
+      "step": 4
+     },
+     {
+      "key": "fine.rideCardW",
+      "type": "number",
+      "label": "أقل عرض لبطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 118,
+      "min": 90,
+      "max": 240,
+      "step": 2
+     },
+     {
+      "key": "fine.rideCardIcon",
+      "type": "number",
+      "label": "حجم رمز السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 30,
+      "min": 18,
+      "max": 56,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardPick",
+      "type": "color",
+      "label": "لون السيارة المختارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateWidth",
+      "type": "number",
+      "label": "عرض لوحة المركبة",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "unit": "px",
+      "default": 260,
+      "min": 180,
+      "max": 320,
+      "step": 2
+     },
+     {
+      "key": "fine.plateBg",
+      "type": "color",
+      "label": "لون خلفية اللوحة",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateInk",
+      "type": "color",
+      "label": "لون حروف اللوحة وإطارها",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateBand",
+      "type": "color",
+      "label": "لون شريط الدولة للسيارات والدباب",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.driverMap",
+      "type": "number",
+      "label": "ارتفاع خريطة الطلبات القريبة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 210,
+      "min": 0,
+      "max": 420,
+      "step": 5
+     },
+     {
+      "key": "fine.jobMap",
+      "type": "number",
+      "label": "مساحة الخريطة في الطلب الوارد (من الشاشة ٪)",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 42,
+      "min": 15,
+      "max": 65,
+      "step": 1
+     },
+     {
+      "key": "fine.jobPrice",
+      "type": "number",
+      "label": "حجم مبلغ الطلب",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 26,
+      "min": 16,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.jobYes",
+      "type": "color",
+      "label": "لون زر القبول وبدء الاستقبال",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.jobNo",
+      "type": "color",
+      "label": "لون زر الرفض وإيقاف الاستقبال",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateTruckBand",
+      "type": "color",
+      "label": "لون شريط الدولة للنقل (ونيت، دينا، لوري، سطحة)",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.rideWhereH",
+      "type": "number",
+      "label": "ارتفاع سطر «من» و«إلى»",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 48,
+      "min": 40,
+      "max": 80,
+      "step": 1
+     },
+     {
+      "key": "fine.rideWhereRadius",
+      "type": "number",
+      "label": "استدارة بطاقة «من» و«إلى»",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 18,
+      "min": 0,
+      "max": 40,
+      "step": 1
+     },
+     {
+      "key": "fine.rideWhereBg",
+      "type": "color",
+      "label": "لون بطاقة «من» و«إلى»",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.rideHeadIcon",
+      "type": "number",
+      "label": "حجم مربع رمز الخدمة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 42,
+      "min": 28,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardRadius",
+      "type": "number",
+      "label": "استدارة بطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 18,
+      "min": 0,
+      "max": 36,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 10,
+      "min": 4,
+      "max": 24,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardGap",
+      "type": "number",
+      "label": "المسافة بين بطاقات السيارات",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 10,
+      "min": 2,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardPrice",
+      "type": "percent",
+      "label": "حجم السعر في بطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.rideCardOnline",
+      "type": "bool",
+      "label": "إظهار عدد السائقين المتاحين",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "default": true
+     },
+     {
+      "key": "fine.rideQuickPad",
+      "type": "number",
+      "label": "ارتفاع مربعات الموعد والملاحظة والدفع",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 8,
+      "min": 2,
+      "max": 24,
+      "step": 1
+     },
+     {
+      "key": "fine.rideQuickBg",
+      "type": "color",
+      "label": "لون مربعات الموعد والملاحظة والدفع",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.rideTotalText",
+      "type": "percent",
+      "label": "حجم مبلغ السعر التقديري",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.rideTotalInk",
+      "type": "color",
+      "label": "لون مبلغ السعر التقديري",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.routeWidth",
+      "type": "number",
+      "label": "سماكة خط المسار",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 5,
+      "min": 2,
+      "max": 14,
+      "step": 0.5
+     },
+     {
+      "key": "fine.routeColor",
+      "type": "color",
+      "label": "لون خط المسار",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.routePoint",
+      "type": "number",
+      "label": "حجم نقطتي الانطلاق والوصول",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 28,
+      "min": 16,
+      "max": 52,
+      "step": 1
+     },
+     {
+      "key": "fine.panelRadius",
+      "type": "number",
+      "label": "استدارة أعلى اللوح السفلي",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 24,
+      "min": 0,
+      "max": 44,
+      "step": 1
+     },
+     {
+      "key": "fine.panelPad",
+      "type": "number",
+      "label": "المسافة يمين اللوح ويساره",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 16,
+      "min": 6,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.panelGrip",
+      "type": "bool",
+      "label": "إظهار مقبض السحب أعلى اللوح",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "default": true
+     },
+     {
+      "key": "fine.trackOpen",
+      "type": "number",
+      "label": "ارتفاع اللوح عند الفتح (من الشاشة ٪)",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 44,
+      "min": 24,
+      "max": 70,
+      "step": 1
+     },
+     {
+      "key": "fine.trackGap",
+      "type": "number",
+      "label": "المسافة بين أجزاء اللوح",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 12,
+      "min": 2,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.trackCar",
+      "type": "number",
+      "label": "حجم علامة السيارة على الخريطة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 50,
+      "min": 30,
+      "max": 90,
+      "step": 1
+     },
+     {
+      "key": "fine.trackCarBg",
+      "type": "color",
+      "label": "لون علامة السيارة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackCarInk",
+      "type": "color",
+      "label": "لون رمز السيارة وإطارها",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackHeadBg",
+      "type": "color",
+      "label": "لون شريط الحالة أعلى الخريطة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackHeadText",
+      "type": "percent",
+      "label": "حجم كتابة شريط الحالة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.trackStep",
+      "type": "number",
+      "label": "سماكة خط مراحل الطلب",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 4,
+      "min": 2,
+      "max": 16,
+      "step": 1
+     },
+     {
+      "key": "fine.trackStepOn",
+      "type": "color",
+      "label": "لون المراحل المكتملة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackFace",
+      "type": "number",
+      "label": "حجم صورة الكابتن",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 28,
+      "min": 16,
+      "max": 56,
+      "step": 1
+     },
+     {
+      "key": "fine.trackName",
+      "type": "percent",
+      "label": "حجم اسم الكابتن",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.trackRate",
+      "type": "bool",
+      "label": "إظهار تقييم الكابتن",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": true
+     },
+     {
+      "key": "fine.trackSms",
+      "type": "bool",
+      "label": "إظهار زر «رسالة» بجانب «اتصال»",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": true
+     },
+     {
+      "key": "fine.trackPlate",
+      "type": "percent",
+      "label": "حجم لوحة المركبة في التتبع",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 0.6,
+      "min": 0.4,
+      "max": 1,
+      "step": 0.01
+     },
+     {
+      "key": "fine.trackCode",
+      "type": "number",
+      "label": "حجم أرقام رمز التسليم",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 28,
+      "min": 18,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.trackCodePick",
+      "type": "color",
+      "label": "لون رمز الاستلام أو الركوب",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackCodeDrop",
+      "type": "color",
+      "label": "لون رمز التسليم أو الوصول",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackPrice",
+      "type": "percent",
+      "label": "حجم السعر في ملخص الرحلة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.jobRing",
+      "type": "number",
+      "label": "حجم عداد مهلة القبول",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 64,
+      "min": 48,
+      "max": 120,
+      "step": 1
+     },
+     {
+      "key": "fine.jobFace",
+      "type": "number",
+      "label": "حجم رمز الخدمة في الطلب الوارد",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 24,
+      "min": 16,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.jobTitle",
+      "type": "percent",
+      "label": "حجم عنوان بطاقة الرحلة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.jobPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة الرحلة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.jobCall",
+      "type": "number",
+      "label": "حجم رمز الاتصال في بطاقة الرحلة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 20,
+      "min": 14,
+      "max": 36,
+      "step": 1
+     }
+    ],
+    "sections": [
+     "شاشة طلب السيارة",
+     "لوحة المركبة",
+     "شاشة طلبات السائق والمندوب",
+     "الخريطة ولوحها السفلي",
+     "شاشة التتبع"
+    ]
+   },
+   {
+    "id": "orders",
+    "title": "الطلبات وإدارة المتجر",
+    "icon": "receipt_long",
+    "fields": [
+     {
+      "key": "fine.boardBg",
+      "type": "color",
+      "label": "لون خلفية الشاشة",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardNo",
+      "type": "number",
+      "label": "حجم رقم الطلب",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "unit": "px",
+      "default": 34,
+      "min": 18,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.boardNew",
+      "type": "color",
+      "label": "لون الطلب الجديد",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardPrep",
+      "type": "color",
+      "label": "لون قيد التحضير",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardReady",
+      "type": "color",
+      "label": "لون الطلب الجاهز",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardYes",
+      "type": "color",
+      "label": "لون زر القبول",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardNo2",
+      "type": "color",
+      "label": "لون زر الاعتذار",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.ordPhoto",
+      "type": "number",
+      "label": "حجم صورة الطلب",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 56,
+      "min": 32,
+      "max": 120,
+      "step": 1
+     },
+     {
+      "key": "fine.ordPhotoRadius",
+      "type": "number",
+      "label": "استدارة صورة الطلب",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 60,
+      "step": 1
+     },
+     {
+      "key": "fine.ordPad",
+      "type": "number",
+      "label": "المسافة داخل البطاقة",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.ordGap",
+      "type": "number",
+      "label": "المسافة بين البطاقات",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.ordTitle",
+      "type": "percent",
+      "label": "حجم عنوان الطلب",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.ordOpen",
+      "type": "color",
+      "label": "لون حالة الطلب المفتوح",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.ordDone",
+      "type": "color",
+      "label": "لون حالة الطلب المنتهي",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.ordPrice",
+      "type": "percent",
+      "label": "حجم المبلغ",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.ordPriceInk",
+      "type": "color",
+      "label": "لون المبلغ",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.stPhoto",
+      "type": "number",
+      "label": "حجم صورة الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 64,
+      "min": 36,
+      "max": 130,
+      "step": 1
+     },
+     {
+      "key": "fine.stPhotoRadius",
+      "type": "number",
+      "label": "استدارة صورة الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 65,
+      "step": 1
+     },
+     {
+      "key": "fine.stPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 10,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.stGap",
+      "type": "number",
+      "label": "المسافة بين الأصناف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 10,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.stTitle",
+      "type": "percent",
+      "label": "حجم اسم الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.stPrice",
+      "type": "percent",
+      "label": "حجم سعر الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.stPriceInk",
+      "type": "color",
+      "label": "لون سعر الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.stSection",
+      "type": "bool",
+      "label": "إظهار قسم الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     },
+     {
+      "key": "fine.stSale",
+      "type": "bool",
+      "label": "إظهار الخصم",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     },
+     {
+      "key": "fine.stStock",
+      "type": "bool",
+      "label": "إظهار الكمية المتبقية",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     },
+     {
+      "key": "fine.stExtras",
+      "type": "bool",
+      "label": "إظهار عدد الإضافات",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     }
+    ],
+    "sections": [
+     "شاشة طلبات المتجر",
+     "بطاقة الطلب",
+     "أصناف المتجر في الإدارة"
+    ]
+   },
+   {
+    "id": "market",
+    "title": "التعليقات والمزادات والوظائف",
+    "icon": "gavel",
+    "fields": [
+     {
+      "key": "fine.jobPicks",
+      "type": "select",
+      "label": "طريقة عرض المجالات",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": "button",
+      "options": {
+       "button": "داخل زر التصفية",
+       "strip": "شريط صغير تحت البحث"
+      }
+     },
+     {
+      "key": "fine.jobGap",
+      "type": "number",
+      "label": "المسافة بين إعلانات الوظائف",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 10,
+      "min": 0,
+      "max": 30,
+      "step": 1
+     },
+     {
+      "key": "fine.cmFace",
+      "type": "number",
+      "label": "حجم صورة صاحب التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 17,
+      "min": 12,
+      "max": 36,
+      "step": 1
+     },
+     {
+      "key": "fine.cmReplyFace",
+      "type": "number",
+      "label": "حجم صورة صاحب الرد",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 14,
+      "min": 10,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.cmIndent",
+      "type": "number",
+      "label": "بعد الرد عن الحافة",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 44,
+      "min": 0,
+      "max": 80,
+      "step": 2
+     },
+     {
+      "key": "fine.cmGap",
+      "type": "number",
+      "label": "المسافة بين التعليقات",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 10,
+      "min": 2,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.cmRadius",
+      "type": "number",
+      "label": "استدارة فقاعة التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 16,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.cmPad",
+      "type": "number",
+      "label": "المسافة داخل الفقاعة",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.cmText",
+      "type": "percent",
+      "label": "حجم نص التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.cmName",
+      "type": "percent",
+      "label": "حجم اسم صاحب التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.cmBg",
+      "type": "color",
+      "label": "لون فقاعة التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.cmSellerBg",
+      "type": "color",
+      "label": "لون فقاعة البائع",
+      "section": "التعليقات",
+      "preview": "comments",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.cmTime",
+      "type": "bool",
+      "label": "إظهار وقت التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "default": true
+     },
+     {
+      "key": "fine.cmFieldRadius",
+      "type": "number",
+      "label": "استدارة خانة كتابة التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 22,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.aucPhoto",
+      "type": "number",
+      "label": "حجم صورة المزاد في القائمة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 96,
+      "min": 56,
+      "max": 180,
+      "step": 2
+     },
+     {
+      "key": "fine.aucPhotoRadius",
+      "type": "number",
+      "label": "استدارة الصورة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 60,
+      "step": 1
+     },
+     {
+      "key": "fine.aucPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة المزاد",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.aucGap",
+      "type": "number",
+      "label": "المسافة بين المزادات",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.aucPrice",
+      "type": "percent",
+      "label": "حجم السعر",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.aucPriceInk",
+      "type": "color",
+      "label": "لون السعر",
+      "section": "المزادات",
+      "preview": "auctions",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.aucTimer",
+      "type": "bool",
+      "label": "إظهار الوقت المتبقي في القائمة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": true
+     },
+     {
+      "key": "fine.aucCount",
+      "type": "bool",
+      "label": "إظهار عدد المزايدات",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": true
+     },
+     {
+      "key": "fine.aucTop",
+      "type": "bool",
+      "label": "إظهار أعلى مزايد في القائمة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": true
+     },
+     {
+      "key": "fine.aucCover",
+      "type": "number",
+      "label": "ارتفاع الصورة في صفحة المزاد",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 200,
+      "min": 120,
+      "max": 420,
+      "step": 4
+     },
+     {
+      "key": "fine.aucFigure",
+      "type": "percent",
+      "label": "حجم السعر والوقت في صفحة المزاد",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.aucBtn",
+      "type": "color",
+      "label": "لون زر «زايد الآن»",
+      "section": "المزادات",
+      "preview": "auctions",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.aucFace",
+      "type": "number",
+      "label": "حجم صورة المزايد في السجل",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 20,
+      "min": 12,
+      "max": 40,
+      "step": 1
+     },
+     {
+      "key": "fine.wkLogo",
+      "type": "number",
+      "label": "حجم شعار الجهة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 48,
+      "min": 28,
+      "max": 96,
+      "step": 1
+     },
+     {
+      "key": "fine.wkLogoRadius",
+      "type": "number",
+      "label": "استدارة الشعار",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.wkPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة الوظيفة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.wkTitle",
+      "type": "percent",
+      "label": "حجم المسمى الوظيفي",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.wkPay",
+      "type": "percent",
+      "label": "حجم الراتب",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.wkPayInk",
+      "type": "color",
+      "label": "لون الراتب",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.wkType",
+      "type": "bool",
+      "label": "إظهار نوع الدوام",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     },
+     {
+      "key": "fine.wkCity",
+      "type": "bool",
+      "label": "إظهار المدينة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     },
+     {
+      "key": "fine.wkExp",
+      "type": "bool",
+      "label": "إظهار الخبرة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     },
+     {
+      "key": "fine.wkAgo",
+      "type": "bool",
+      "label": "إظهار وقت النشر",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     }
+    ],
+    "sections": [
+     "الوظائف",
+     "التعليقات",
+     "المزادات"
     ]
    },
    {
@@ -19612,8 +20891,8 @@
   "ok": true,
   "items": [
    {
-    "id": "5e7d561f71ccf3376d9fd5c7bc450022",
-    "url": "https://127.0.0.1:41171/api/media/5e7d561f71ccf3376d9fd5c7bc450022",
+    "id": "7fcbce288f878c796cf8e03b6c9f32fb",
+    "url": "https://127.0.0.1:45155/api/media/7fcbce288f878c796cf8e03b6c9f32fb",
     "mime": "image/png",
     "kind": "image",
     "bytes": 72,
@@ -19621,8 +20900,8 @@
     "folder": "brand",
     "tags": [],
     "by": "owner",
-    "createdAt": "2026-12-25T14:23:23.588Z",
-    "updatedAt": "2026-12-25T14:23:23.588Z",
+    "createdAt": "2026-12-25T18:16:30.687Z",
+    "updatedAt": "2026-12-25T18:16:30.687Z",
     "usage": []
    }
   ],
@@ -19724,7 +21003,7 @@
    }
   ],
   "last": {},
-  "nextAt": "2026-12-25T14:23:23.773Z",
+  "nextAt": "2026-12-25T18:16:30.881Z",
   "permanent": [],
   "points": [],
   "safety": [],
@@ -19740,13 +21019,13 @@
   },
   "items": [
    {
-    "id": "5e7d561f71ccf3376d9fd5c7bc450022",
+    "id": "7fcbce288f878c796cf8e03b6c9f32fb",
     "mime": "image/png",
     "cloud": false,
     "bytes": 72,
-    "createdAt": "2026-12-25T14:23:23.587Z",
+    "createdAt": "2026-12-25T18:16:30.685Z",
     "kind": "image",
-    "url": "https://127.0.0.1:41171/api/media/5e7d561f71ccf3376d9fd5c7bc450022",
+    "url": "https://127.0.0.1:45155/api/media/7fcbce288f878c796cf8e03b6c9f32fb",
     "type": "library",
     "label": "مكتبة التطبيق",
     "name": "شعار"
@@ -19933,9 +21212,9 @@
      "coinsPerGrant": 0
     },
     "active": true,
-    "createdAt": "2026-12-25T14:23:23.326Z",
+    "createdAt": "2026-12-25T18:16:30.396Z",
     "createdBy": "system",
-    "lastLoginAt": "2026-12-25T14:23:23.488Z",
+    "lastLoginAt": "2026-12-25T18:16:30.565Z",
     "passwordChangedAt": null
    }
   ],
@@ -22267,13 +23546,13 @@
   "total": 12,
   "entries": [
    {
-    "id": "acb46c97bda059564",
-    "at": "2026-12-25T14:23:23.621Z",
+    "id": "a3d8a5cf451235301",
+    "at": "2026-12-25T18:16:30.724Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r0449c00bdefd",
+     "id": "r605972e4f338",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -22283,8 +23562,8 @@
     "category": "security"
    },
    {
-    "id": "a72866214479f26a1",
-    "at": "2026-12-25T14:23:23.618Z",
+    "id": "a97a62be8cd3c7191",
+    "at": "2026-12-25T18:16:30.721Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22300,8 +23579,8 @@
     "category": "app"
    },
    {
-    "id": "ab28d8f1994515cd6",
-    "at": "2026-12-25T14:23:23.615Z",
+    "id": "a5962ee75acce2cee",
+    "at": "2026-12-25T18:16:30.718Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22317,8 +23596,8 @@
     "category": "app"
    },
    {
-    "id": "a6fd9ac816a2624ba",
-    "at": "2026-12-25T14:23:23.612Z",
+    "id": "a02329b20af506dcb",
+    "at": "2026-12-25T18:16:30.715Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22334,8 +23613,8 @@
     "category": "app"
    },
    {
-    "id": "a3da33c1de01786b9",
-    "at": "2026-12-25T14:23:23.608Z",
+    "id": "af4114d329a257500",
+    "at": "2026-12-25T18:16:30.710Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22351,15 +23630,15 @@
     "category": "app"
    },
    {
-    "id": "afd1fe5c4914db683",
-    "at": "2026-12-25T14:23:23.604Z",
+    "id": "a9fa470a36374784b",
+    "at": "2026-12-25T18:16:30.706Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s4e9f2bfdeab2ebc8",
-     "at": "2026-12-26T14:23:23.603Z",
-     "revertAt": "2026-12-27T14:23:23.603Z",
+     "id": "s5f1c5ba65617a5b3",
+     "at": "2026-12-26T18:16:30.705Z",
+     "revertAt": "2026-12-27T18:16:30.705Z",
      "keys": [
       "comments.perMinute"
      ]
@@ -22367,8 +23646,8 @@
     "category": "app"
    },
    {
-    "id": "ab1596e75c7b20d20",
-    "at": "2026-12-25T14:23:23.601Z",
+    "id": "ab8a4eecf91efbb2c",
+    "at": "2026-12-25T18:16:30.702Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22384,8 +23663,8 @@
     "category": "app"
    },
    {
-    "id": "a6f2d8ce4bca93068",
-    "at": "2026-12-25T14:23:23.597Z",
+    "id": "a040444f9dd0b369b",
+    "at": "2026-12-25T18:16:30.699Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22406,8 +23685,8 @@
     "category": "app"
    },
    {
-    "id": "ad8c6e2e4c5c11b97",
-    "at": "2026-12-25T14:23:23.592Z",
+    "id": "a129e702d619f5af3",
+    "at": "2026-12-25T18:16:30.692Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22424,34 +23703,34 @@
     "category": "app"
    },
    {
-    "id": "a3c3b7d2c7b9e72b9",
-    "at": "2026-12-25T14:23:23.588Z",
+    "id": "afdc435fd4056a071",
+    "at": "2026-12-25T18:16:30.688Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "5e7d561f71ccf3376d9fd5c7bc450022",
+     "id": "7fcbce288f878c796cf8e03b6c9f32fb",
      "kind": "image",
      "bytes": 72
     },
     "category": "content"
    },
    {
-    "id": "a0bfcc6fbfc86c4b1",
-    "at": "2026-12-25T14:23:23.584Z",
+    "id": "a0cdec84466fc5645",
+    "at": "2026-12-25T18:16:30.682Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "ppcd141397a7a3",
+     "id": "ppe38a16116671",
      "title": "عرض اليوم",
      "status": "active"
     },
     "category": "app"
    },
    {
-    "id": "a60213ff4d1e1feb7",
-    "at": "2026-12-25T14:23:23.488Z",
+    "id": "a312b0fbb05d331e2",
+    "at": "2026-12-25T18:16:30.565Z",
     "action": "admin.login",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -26979,8 +28258,8 @@
   "total": 7,
   "items": [
    {
-    "id": "he0b095878b20c0dd",
-    "at": "2026-12-25T14:23:23.618Z",
+    "id": "haaa9c1610e77fcdc",
+    "at": "2026-12-25T18:16:30.721Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -27007,8 +28286,8 @@
     ]
    },
    {
-    "id": "h5ece6103829e4b30",
-    "at": "2026-12-25T14:23:23.615Z",
+    "id": "h10a71cae12451a13",
+    "at": "2026-12-25T18:16:30.718Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -27019,7 +28298,7 @@
       "from": null,
       "to": [
        {
-        "id": "ta34bce8fa3",
+        "id": "ta2f2ebd230",
         "label": "سيارات اليوم",
         "place": "home",
         "target": "category",
@@ -27032,8 +28311,8 @@
     ]
    },
    {
-    "id": "h64fd71c4301d0151",
-    "at": "2026-12-25T14:23:23.612Z",
+    "id": "h03d5b477aa3215e9",
+    "at": "2026-12-25T18:16:30.715Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -27044,7 +28323,7 @@
       "from": null,
       "to": [
        {
-        "id": "b146b90544b",
+        "id": "bb2142aac5c",
         "label": "عروض الصيف",
         "slides": [
          {
@@ -27092,8 +28371,8 @@
     ]
    },
    {
-    "id": "h53361f9619ebe4a8",
-    "at": "2026-12-25T14:23:23.608Z",
+    "id": "h95a33919f96f5bb6",
+    "at": "2026-12-25T18:16:30.710Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -27104,7 +28383,7 @@
       "from": null,
       "to": [
        {
-        "id": "f8ef78ba9c7",
+        "id": "f6cd60072d0",
         "label": "الموديل",
         "type": "number",
         "hint": "",
@@ -27117,7 +28396,7 @@
         ]
        },
        {
-        "id": "f6d4f2a4432",
+        "id": "f88a9b53a10",
         "label": "اللون",
         "type": "choice",
         "hint": "",
@@ -27135,8 +28414,8 @@
     ]
    },
    {
-    "id": "h0a8caef63ce8c39b",
-    "at": "2026-12-25T14:23:23.601Z",
+    "id": "hfe95b0d364a27133",
+    "at": "2026-12-25T18:16:30.702Z",
     "by": "owner",
     "source": "options",
     "note": "",
@@ -27171,8 +28450,8 @@
     ]
    },
    {
-    "id": "h23a14f703064f1de",
-    "at": "2026-12-25T14:23:23.597Z",
+    "id": "hc65c4fa78947c860",
+    "at": "2026-12-25T18:16:30.699Z",
     "by": "owner",
     "source": "texts",
     "note": "",
@@ -27195,8 +28474,8 @@
     ]
    },
    {
-    "id": "hc2823ac55f6f5fef",
-    "at": "2026-12-25T14:23:23.592Z",
+    "id": "hf6ca612ce46287a3",
+    "at": "2026-12-25T18:16:30.692Z",
     "by": "owner",
     "source": "admin",
     "note": "تجربة",
@@ -27215,9 +28494,9 @@
   "ok": true,
   "items": [
    {
-    "id": "s4e9f2bfdeab2ebc8",
-    "at": "2026-12-26T14:23:23.603Z",
-    "revertAt": "2026-12-27T14:23:23.603Z",
+    "id": "s5f1c5ba65617a5b3",
+    "at": "2026-12-26T18:16:30.705Z",
+    "revertAt": "2026-12-27T18:16:30.705Z",
     "changes": [
      {
       "key": "comments.perMinute",
@@ -27230,7 +28509,7 @@
     "by": "owner",
     "status": "pending",
     "error": "",
-    "createdAt": "2026-12-25T14:23:23.604Z",
+    "createdAt": "2026-12-25T18:16:30.706Z",
     "finishedAt": null
    }
   ]
@@ -27239,7 +28518,7 @@
   "ok": true,
   "v": 1,
   "rev": 7,
-  "exportedAt": "2026-12-25T14:23:23.794Z",
+  "exportedAt": "2026-12-25T18:16:30.904Z",
   "values": {
    "appConfig.enableAuctions": true,
    "appConfig.enableRentals": true,
@@ -27444,7 +28723,7 @@
  "/api/admin/control/texts": {
   "ok": true,
   "rev": 7,
-  "total": 2694,
+  "total": 2719,
   "groups": [
    "أخطاء الاتصال والتحقق",
    "الإشعارات",
@@ -28431,6 +29710,362 @@
       "visible": true
      }
     ]
+   },
+   {
+    "id": "track.sections",
+    "title": "أجزاء شاشة التتبع",
+    "modified": false,
+    "items": [
+     {
+      "id": "steps",
+      "label": "مراحل الطلب",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "driver",
+      "label": "بطاقة الكابتن والاتصال به",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "codes",
+      "label": "رموز الاستلام والتسليم",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "summary",
+      "label": "ملخص الرحلة والسعر",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "photos",
+      "label": "صور الكابتن",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "parcel",
+      "label": "تفاصيل الطرد",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "rating",
+      "label": "التقييم",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "ride.sections",
+    "title": "أجزاء شاشة طلب السيارة",
+    "modified": false,
+    "items": [
+     {
+      "id": "recent",
+      "label": "الوجهات السابقة",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "service",
+      "label": "اسم الخدمة والمسافة",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "details",
+      "label": "تفاصيل الطرد أو النقل أو السطحة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "vehicles",
+      "label": "السيارات وأسعارها",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "quick",
+      "label": "الموعد والملاحظة والدفع",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "total",
+      "label": "السعر التقديري",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "job.parts",
+    "title": "بطاقة الرحلة عند السائق والمندوب",
+    "modified": false,
+    "items": [
+     {
+      "id": "tags",
+      "label": "الخدمة والبعد والرمز",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "route",
+      "label": "الاستلام والتوصيل",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "info",
+      "label": "المسافة والعمال والموعد",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "note",
+      "label": "ملاحظة العميل",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "customer",
+      "label": "العميل والاتصال به",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "store",
+      "label": "المتجر والمبالغ والفاتورة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "photos",
+      "label": "الطرد والصور",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "support",
+      "label": "مشكلة؟ تواصل مع الدعم",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "order.parts",
+    "title": "بطاقة طلب المتجر",
+    "modified": false,
+    "items": [
+     {
+      "id": "items",
+      "label": "الأصناف",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "total",
+      "label": "المجموع",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "state",
+      "label": "وقت الجاهزية وسبب الاعتذار",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "courier",
+      "label": "المندوب والفاتورة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "address",
+      "label": "العنوان",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "note",
+      "label": "ملاحظة العميل",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "staff",
+      "label": "الموظف الذي استلمه",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "actions",
+      "label": "أزرار الطلب",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "support",
+      "label": "مشكلة؟ تواصل مع الدعم",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "trip.parts",
+    "title": "بطاقة طلب السيارة",
+    "modified": false,
+    "items": [
+     {
+      "id": "route",
+      "label": "من وإلى",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "distance",
+      "label": "المسافة وعمال التحميل",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "driver",
+      "label": "السائق وجواله",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "cost",
+      "label": "التكلفة",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "actions",
+      "label": "التتبع والإلغاء",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "support",
+      "label": "مشكلة؟ تواصل مع الدعم",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "login.sections",
+    "title": "أجزاء شاشة الدخول",
+    "modified": false,
+    "items": [
+     {
+      "id": "name",
+      "label": "الشعار واسم التطبيق",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "tagline",
+      "label": "الجملة تحت الاسم",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "tabs",
+      "label": "تسجيل الدخول ومستخدم جديد",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "card",
+      "label": "بطاقة الدخول",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "quick",
+      "label": "الأزرار الدائرية",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "login.quick",
+    "title": "الأزرار الدائرية في شاشة الدخول",
+    "modified": false,
+    "items": [
+     {
+      "id": "guest",
+      "label": "دخول الزائر",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "support",
+      "label": "الدعم الفني",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "screens",
+      "label": "شاشة طلبات",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "business",
+      "label": "حساب أعمال",
+      "locked": false,
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "auction.sections",
+    "title": "أجزاء صفحة المزاد",
+    "modified": false,
+    "items": [
+     {
+      "id": "photo",
+      "label": "الصورة",
+      "locked": false,
+      "visible": true
+     },
+     {
+      "id": "title",
+      "label": "العنوان والبائع",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "figures",
+      "label": "السعر والوقت المتبقي",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "bid",
+      "label": "المزايدة والشراء الفوري",
+      "locked": true,
+      "visible": true
+     },
+     {
+      "id": "history",
+      "label": "سجل المزايدات",
+      "locked": false,
+      "visible": true
+     }
+    ]
    }
   ]
  },
@@ -29040,15 +30675,15 @@
   "ok": true,
   "roles": [
    {
-    "id": "r0449c00bdefd",
+    "id": "r605972e4f338",
     "name": "مراقب محتوى",
     "permissions": [
      "listings.manage",
      "reports.manage"
     ],
     "members": 0,
-    "createdAt": "2026-12-25T14:23:23.621Z",
-    "updatedAt": "2026-12-25T14:23:23.621Z"
+    "createdAt": "2026-12-25T18:16:30.724Z",
+    "updatedAt": "2026-12-25T18:16:30.724Z"
    }
   ],
   "supportCategories": {
@@ -29070,7 +30705,7 @@
   "max": 40,
   "items": [
    {
-    "id": "f8ef78ba9c7",
+    "id": "f6cd60072d0",
     "label": "الموديل",
     "type": "number",
     "hint": "",
@@ -29083,7 +30718,7 @@
     ]
    },
    {
-    "id": "f6d4f2a4432",
+    "id": "f88a9b53a10",
     "label": "اللون",
     "type": "choice",
     "hint": "",
@@ -29179,7 +30814,7 @@
   "max": 24,
   "items": [
    {
-    "id": "ta34bce8fa3",
+    "id": "ta2f2ebd230",
     "label": "سيارات اليوم",
     "place": "home",
     "target": "category",
@@ -29292,7 +30927,7 @@
   "max": 20,
   "items": [
    {
-    "id": "b146b90544b",
+    "id": "bb2142aac5c",
     "label": "عروض الصيف",
     "slides": [
      {
@@ -37542,52 +39177,6 @@
       }
      },
      {
-      "key": "fine.ridePanel",
-      "type": "number",
-      "label": "ارتفاع لوح التفاصيل",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "unit": "px",
-      "default": 292,
-      "min": 140,
-      "max": 460,
-      "step": 4
-     },
-     {
-      "key": "fine.rideCardW",
-      "type": "number",
-      "label": "أقل عرض لبطاقة السيارة",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "unit": "px",
-      "default": 118,
-      "min": 90,
-      "max": 240,
-      "step": 2
-     },
-     {
-      "key": "fine.rideCardIcon",
-      "type": "number",
-      "label": "حجم رمز السيارة",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "unit": "px",
-      "default": 30,
-      "min": 18,
-      "max": 56,
-      "step": 1
-     },
-     {
-      "key": "fine.rideCardPick",
-      "type": "color",
-      "label": "لون السيارة المختارة",
-      "section": "شاشة طلب السيارة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
       "key": "fine.mainHeight",
       "type": "number",
       "label": "ارتفاع الصف",
@@ -38124,210 +39713,6 @@
       "label": "لون كتابة المختار",
       "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.jobPicks",
-      "type": "select",
-      "label": "طريقة عرض المجالات",
-      "section": "الوظائف",
-      "preview": "jobs",
-      "default": "button",
-      "options": {
-       "button": "داخل زر التصفية",
-       "strip": "شريط صغير تحت البحث"
-      }
-     },
-     {
-      "key": "fine.jobGap",
-      "type": "number",
-      "label": "المسافة بين إعلانات الوظائف",
-      "section": "الوظائف",
-      "preview": "jobs",
-      "unit": "px",
-      "default": 10,
-      "min": 0,
-      "max": 30,
-      "step": 1
-     },
-     {
-      "key": "fine.plateWidth",
-      "type": "number",
-      "label": "عرض لوحة المركبة",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "unit": "px",
-      "default": 260,
-      "min": 180,
-      "max": 320,
-      "step": 2
-     },
-     {
-      "key": "fine.plateBg",
-      "type": "color",
-      "label": "لون خلفية اللوحة",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.plateInk",
-      "type": "color",
-      "label": "لون حروف اللوحة وإطارها",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.plateBand",
-      "type": "color",
-      "label": "لون شريط الدولة للسيارات والدباب",
-      "section": "لوحة المركبة",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.driverMap",
-      "type": "number",
-      "label": "ارتفاع خريطة الطلبات القريبة",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "unit": "px",
-      "default": 210,
-      "min": 0,
-      "max": 420,
-      "step": 5
-     },
-     {
-      "key": "fine.jobMap",
-      "type": "number",
-      "label": "مساحة الخريطة في الطلب الوارد (من الشاشة ٪)",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "unit": "px",
-      "default": 42,
-      "min": 15,
-      "max": 65,
-      "step": 1
-     },
-     {
-      "key": "fine.jobPrice",
-      "type": "number",
-      "label": "حجم مبلغ الطلب",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "unit": "px",
-      "default": 26,
-      "min": 16,
-      "max": 48,
-      "step": 1
-     },
-     {
-      "key": "fine.jobYes",
-      "type": "color",
-      "label": "لون زر القبول وبدء الاستقبال",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.jobNo",
-      "type": "color",
-      "label": "لون زر الرفض وإيقاف الاستقبال",
-      "section": "شاشة طلبات السائق والمندوب",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardBg",
-      "type": "color",
-      "label": "لون خلفية الشاشة",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardNo",
-      "type": "number",
-      "label": "حجم رقم الطلب",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "unit": "px",
-      "default": 34,
-      "min": 18,
-      "max": 72,
-      "step": 1
-     },
-     {
-      "key": "fine.boardNew",
-      "type": "color",
-      "label": "لون الطلب الجديد",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardPrep",
-      "type": "color",
-      "label": "لون قيد التحضير",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardReady",
-      "type": "color",
-      "label": "لون الطلب الجاهز",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardYes",
-      "type": "color",
-      "label": "لون زر القبول",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.boardNo2",
-      "type": "color",
-      "label": "لون زر الاعتذار",
-      "section": "شاشة طلبات المتجر",
-      "preview": "app",
-      "allowEmpty": true,
-      "help": "فارغ = اللون المعتاد.",
-      "default": null
-     },
-     {
-      "key": "fine.plateTruckBand",
-      "type": "color",
-      "label": "لون شريط الدولة للنقل (ونيت، دينا، لوري، سطحة)",
-      "section": "لوحة المركبة",
-      "preview": "app",
       "allowEmpty": true,
       "help": "فارغ = اللون المعتاد.",
       "default": null
@@ -39326,13 +40711,8 @@
      "مساحة الإعلانات",
      "معالم الدولة مكان البنر الفارغ",
      "الأقسام الرئيسية",
-     "شاشة طلب السيارة",
      "شريط الأقسام",
      "البحث وأزرار التصفية في كل الصفحات",
-     "الوظائف",
-     "لوحة المركبة",
-     "شاشة طلبات السائق والمندوب",
-     "شاشة طلبات المتجر",
      "مستطيل البحث: الشعار والاسم",
      "مستطيل البحث: خانة البحث",
      "مستطيل البحث: زرا الخريطة والتصفية",
@@ -42005,13 +43385,213 @@
       "preview": "login",
       "section": "الخانات والأزرار",
       "default": 300
+     },
+     {
+      "key": "fine.lgLogo",
+      "type": "number",
+      "label": "حجم شعار التطبيق أعلى الشاشة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "help": "0 = بلا شعار. الصورة هي «شعار التطبيق» من الهوية.",
+      "default": 0,
+      "min": 0,
+      "max": 160,
+      "step": 2
+     },
+     {
+      "key": "fine.lgLogoRadius",
+      "type": "number",
+      "label": "استدارة الشعار",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 20,
+      "min": 0,
+      "max": 80,
+      "step": 1
+     },
+     {
+      "key": "fine.lgName",
+      "type": "number",
+      "label": "حجم اسم التطبيق",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 32,
+      "min": 16,
+      "max": 60,
+      "step": 1
+     },
+     {
+      "key": "fine.lgNameInk",
+      "type": "color",
+      "label": "لون اسم التطبيق",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.lgTag",
+      "type": "percent",
+      "label": "حجم الجملة تحت الاسم",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.lgCard",
+      "type": "number",
+      "label": "عرض بطاقة الدخول",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 360,
+      "min": 280,
+      "max": 440,
+      "step": 4
+     },
+     {
+      "key": "fine.lgCardRadius",
+      "type": "number",
+      "label": "استدارة بطاقة الدخول",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 24,
+      "min": 0,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.lgCardPad",
+      "type": "number",
+      "label": "المسافة داخل البطاقة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 16,
+      "min": 8,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.lgCardLine",
+      "type": "number",
+      "label": "سماكة إطار البطاقة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 1.6,
+      "min": 0,
+      "max": 6,
+      "step": 0.1
+     },
+     {
+      "key": "fine.lgHead",
+      "type": "percent",
+      "label": "حجم عنوان البطاقة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.lgTabH",
+      "type": "number",
+      "label": "ارتفاع زري «تسجيل الدخول» و«مستخدم جديد»",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 44,
+      "min": 36,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.lgQuick",
+      "type": "number",
+      "label": "حجم الأزرار الدائرية أسفل الشاشة",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 52,
+      "min": 36,
+      "max": 88,
+      "step": 1
+     },
+     {
+      "key": "fine.lgQuickIcon",
+      "type": "number",
+      "label": "حجم رمز الأزرار الدائرية",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 26,
+      "min": 14,
+      "max": 52,
+      "step": 1
+     },
+     {
+      "key": "fine.lgQuickText",
+      "type": "percent",
+      "label": "حجم كتابة الأزرار الدائرية",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.lgQuickBg",
+      "type": "color",
+      "label": "لون الأزرار الدائرية",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.lgOtpFace",
+      "type": "number",
+      "label": "حجم الرمز أعلى شاشة كود التأكيد",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "help": "0 = بلا رمز.",
+      "default": 36,
+      "min": 0,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.lgOtp",
+      "type": "number",
+      "label": "حجم أرقام كود التأكيد",
+      "section": "أحجام شاشة الدخول",
+      "preview": "login",
+      "unit": "px",
+      "default": 28,
+      "min": 18,
+      "max": 48,
+      "step": 1
      }
     ],
     "sections": [
      "الخلفية",
      "الخطوط والألوان",
      "الخانات والأزرار",
-     "البطاقة"
+     "البطاقة",
+     "أحجام شاشة الدخول"
     ]
    },
    {
@@ -43588,6 +45168,1340 @@
      "صاحب الإعلان والموقع",
      "الوصف والمواصفات",
      "الأزرار أسفل الصفحة"
+    ]
+   },
+   {
+    "id": "rides",
+    "title": "المشاوير والتتبع والسائق",
+    "icon": "local_taxi",
+    "fields": [
+     {
+      "key": "fine.ridePanel",
+      "type": "number",
+      "label": "ارتفاع لوح التفاصيل",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "help": "في الرئيسية، فوق الشريط السفلي.",
+      "default": 292,
+      "min": 140,
+      "max": 460,
+      "step": 4
+     },
+     {
+      "key": "fine.rideCardW",
+      "type": "number",
+      "label": "أقل عرض لبطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 118,
+      "min": 90,
+      "max": 240,
+      "step": 2
+     },
+     {
+      "key": "fine.rideCardIcon",
+      "type": "number",
+      "label": "حجم رمز السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 30,
+      "min": 18,
+      "max": 56,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardPick",
+      "type": "color",
+      "label": "لون السيارة المختارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateWidth",
+      "type": "number",
+      "label": "عرض لوحة المركبة",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "unit": "px",
+      "default": 260,
+      "min": 180,
+      "max": 320,
+      "step": 2
+     },
+     {
+      "key": "fine.plateBg",
+      "type": "color",
+      "label": "لون خلفية اللوحة",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateInk",
+      "type": "color",
+      "label": "لون حروف اللوحة وإطارها",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateBand",
+      "type": "color",
+      "label": "لون شريط الدولة للسيارات والدباب",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.driverMap",
+      "type": "number",
+      "label": "ارتفاع خريطة الطلبات القريبة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 210,
+      "min": 0,
+      "max": 420,
+      "step": 5
+     },
+     {
+      "key": "fine.jobMap",
+      "type": "number",
+      "label": "مساحة الخريطة في الطلب الوارد (من الشاشة ٪)",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 42,
+      "min": 15,
+      "max": 65,
+      "step": 1
+     },
+     {
+      "key": "fine.jobPrice",
+      "type": "number",
+      "label": "حجم مبلغ الطلب",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 26,
+      "min": 16,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.jobYes",
+      "type": "color",
+      "label": "لون زر القبول وبدء الاستقبال",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.jobNo",
+      "type": "color",
+      "label": "لون زر الرفض وإيقاف الاستقبال",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.plateTruckBand",
+      "type": "color",
+      "label": "لون شريط الدولة للنقل (ونيت، دينا، لوري، سطحة)",
+      "section": "لوحة المركبة",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.rideWhereH",
+      "type": "number",
+      "label": "ارتفاع سطر «من» و«إلى»",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 48,
+      "min": 40,
+      "max": 80,
+      "step": 1
+     },
+     {
+      "key": "fine.rideWhereRadius",
+      "type": "number",
+      "label": "استدارة بطاقة «من» و«إلى»",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 18,
+      "min": 0,
+      "max": 40,
+      "step": 1
+     },
+     {
+      "key": "fine.rideWhereBg",
+      "type": "color",
+      "label": "لون بطاقة «من» و«إلى»",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.rideHeadIcon",
+      "type": "number",
+      "label": "حجم مربع رمز الخدمة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 42,
+      "min": 28,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardRadius",
+      "type": "number",
+      "label": "استدارة بطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 18,
+      "min": 0,
+      "max": 36,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 10,
+      "min": 4,
+      "max": 24,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardGap",
+      "type": "number",
+      "label": "المسافة بين بطاقات السيارات",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 10,
+      "min": 2,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.rideCardPrice",
+      "type": "percent",
+      "label": "حجم السعر في بطاقة السيارة",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.rideCardOnline",
+      "type": "bool",
+      "label": "إظهار عدد السائقين المتاحين",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "default": true
+     },
+     {
+      "key": "fine.rideQuickPad",
+      "type": "number",
+      "label": "ارتفاع مربعات الموعد والملاحظة والدفع",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "unit": "px",
+      "default": 8,
+      "min": 2,
+      "max": 24,
+      "step": 1
+     },
+     {
+      "key": "fine.rideQuickBg",
+      "type": "color",
+      "label": "لون مربعات الموعد والملاحظة والدفع",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.rideTotalText",
+      "type": "percent",
+      "label": "حجم مبلغ السعر التقديري",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.rideTotalInk",
+      "type": "color",
+      "label": "لون مبلغ السعر التقديري",
+      "section": "شاشة طلب السيارة",
+      "preview": "ride",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.routeWidth",
+      "type": "number",
+      "label": "سماكة خط المسار",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 5,
+      "min": 2,
+      "max": 14,
+      "step": 0.5
+     },
+     {
+      "key": "fine.routeColor",
+      "type": "color",
+      "label": "لون خط المسار",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.routePoint",
+      "type": "number",
+      "label": "حجم نقطتي الانطلاق والوصول",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 28,
+      "min": 16,
+      "max": 52,
+      "step": 1
+     },
+     {
+      "key": "fine.panelRadius",
+      "type": "number",
+      "label": "استدارة أعلى اللوح السفلي",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 24,
+      "min": 0,
+      "max": 44,
+      "step": 1
+     },
+     {
+      "key": "fine.panelPad",
+      "type": "number",
+      "label": "المسافة يمين اللوح ويساره",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "unit": "px",
+      "default": 16,
+      "min": 6,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.panelGrip",
+      "type": "bool",
+      "label": "إظهار مقبض السحب أعلى اللوح",
+      "section": "الخريطة ولوحها السفلي",
+      "preview": "track",
+      "default": true
+     },
+     {
+      "key": "fine.trackOpen",
+      "type": "number",
+      "label": "ارتفاع اللوح عند الفتح (من الشاشة ٪)",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 44,
+      "min": 24,
+      "max": 70,
+      "step": 1
+     },
+     {
+      "key": "fine.trackGap",
+      "type": "number",
+      "label": "المسافة بين أجزاء اللوح",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 12,
+      "min": 2,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.trackCar",
+      "type": "number",
+      "label": "حجم علامة السيارة على الخريطة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 50,
+      "min": 30,
+      "max": 90,
+      "step": 1
+     },
+     {
+      "key": "fine.trackCarBg",
+      "type": "color",
+      "label": "لون علامة السيارة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackCarInk",
+      "type": "color",
+      "label": "لون رمز السيارة وإطارها",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackHeadBg",
+      "type": "color",
+      "label": "لون شريط الحالة أعلى الخريطة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackHeadText",
+      "type": "percent",
+      "label": "حجم كتابة شريط الحالة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.trackStep",
+      "type": "number",
+      "label": "سماكة خط مراحل الطلب",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 4,
+      "min": 2,
+      "max": 16,
+      "step": 1
+     },
+     {
+      "key": "fine.trackStepOn",
+      "type": "color",
+      "label": "لون المراحل المكتملة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackFace",
+      "type": "number",
+      "label": "حجم صورة الكابتن",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 28,
+      "min": 16,
+      "max": 56,
+      "step": 1
+     },
+     {
+      "key": "fine.trackName",
+      "type": "percent",
+      "label": "حجم اسم الكابتن",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.trackRate",
+      "type": "bool",
+      "label": "إظهار تقييم الكابتن",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": true
+     },
+     {
+      "key": "fine.trackSms",
+      "type": "bool",
+      "label": "إظهار زر «رسالة» بجانب «اتصال»",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": true
+     },
+     {
+      "key": "fine.trackPlate",
+      "type": "percent",
+      "label": "حجم لوحة المركبة في التتبع",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 0.6,
+      "min": 0.4,
+      "max": 1,
+      "step": 0.01
+     },
+     {
+      "key": "fine.trackCode",
+      "type": "number",
+      "label": "حجم أرقام رمز التسليم",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "unit": "px",
+      "default": 28,
+      "min": 18,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.trackCodePick",
+      "type": "color",
+      "label": "لون رمز الاستلام أو الركوب",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackCodeDrop",
+      "type": "color",
+      "label": "لون رمز التسليم أو الوصول",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.trackPrice",
+      "type": "percent",
+      "label": "حجم السعر في ملخص الرحلة",
+      "section": "شاشة التتبع",
+      "preview": "track",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.jobRing",
+      "type": "number",
+      "label": "حجم عداد مهلة القبول",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 64,
+      "min": 48,
+      "max": 120,
+      "step": 1
+     },
+     {
+      "key": "fine.jobFace",
+      "type": "number",
+      "label": "حجم رمز الخدمة في الطلب الوارد",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 24,
+      "min": 16,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.jobTitle",
+      "type": "percent",
+      "label": "حجم عنوان بطاقة الرحلة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.jobPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة الرحلة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.jobCall",
+      "type": "number",
+      "label": "حجم رمز الاتصال في بطاقة الرحلة",
+      "section": "شاشة طلبات السائق والمندوب",
+      "preview": "driverJob",
+      "unit": "px",
+      "default": 20,
+      "min": 14,
+      "max": 36,
+      "step": 1
+     }
+    ],
+    "sections": [
+     "شاشة طلب السيارة",
+     "لوحة المركبة",
+     "شاشة طلبات السائق والمندوب",
+     "الخريطة ولوحها السفلي",
+     "شاشة التتبع"
+    ]
+   },
+   {
+    "id": "orders",
+    "title": "الطلبات وإدارة المتجر",
+    "icon": "receipt_long",
+    "fields": [
+     {
+      "key": "fine.boardBg",
+      "type": "color",
+      "label": "لون خلفية الشاشة",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardNo",
+      "type": "number",
+      "label": "حجم رقم الطلب",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "unit": "px",
+      "default": 34,
+      "min": 18,
+      "max": 72,
+      "step": 1
+     },
+     {
+      "key": "fine.boardNew",
+      "type": "color",
+      "label": "لون الطلب الجديد",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardPrep",
+      "type": "color",
+      "label": "لون قيد التحضير",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardReady",
+      "type": "color",
+      "label": "لون الطلب الجاهز",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardYes",
+      "type": "color",
+      "label": "لون زر القبول",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.boardNo2",
+      "type": "color",
+      "label": "لون زر الاعتذار",
+      "section": "شاشة طلبات المتجر",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.ordPhoto",
+      "type": "number",
+      "label": "حجم صورة الطلب",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 56,
+      "min": 32,
+      "max": 120,
+      "step": 1
+     },
+     {
+      "key": "fine.ordPhotoRadius",
+      "type": "number",
+      "label": "استدارة صورة الطلب",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 60,
+      "step": 1
+     },
+     {
+      "key": "fine.ordPad",
+      "type": "number",
+      "label": "المسافة داخل البطاقة",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.ordGap",
+      "type": "number",
+      "label": "المسافة بين البطاقات",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.ordTitle",
+      "type": "percent",
+      "label": "حجم عنوان الطلب",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.ordOpen",
+      "type": "color",
+      "label": "لون حالة الطلب المفتوح",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.ordDone",
+      "type": "color",
+      "label": "لون حالة الطلب المنتهي",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.ordPrice",
+      "type": "percent",
+      "label": "حجم المبلغ",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.ordPriceInk",
+      "type": "color",
+      "label": "لون المبلغ",
+      "section": "بطاقة الطلب",
+      "preview": "orders",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.stPhoto",
+      "type": "number",
+      "label": "حجم صورة الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 64,
+      "min": 36,
+      "max": 130,
+      "step": 1
+     },
+     {
+      "key": "fine.stPhotoRadius",
+      "type": "number",
+      "label": "استدارة صورة الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 65,
+      "step": 1
+     },
+     {
+      "key": "fine.stPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 10,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.stGap",
+      "type": "number",
+      "label": "المسافة بين الأصناف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "unit": "px",
+      "default": 10,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.stTitle",
+      "type": "percent",
+      "label": "حجم اسم الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.stPrice",
+      "type": "percent",
+      "label": "حجم سعر الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.stPriceInk",
+      "type": "color",
+      "label": "لون سعر الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.stSection",
+      "type": "bool",
+      "label": "إظهار قسم الصنف",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     },
+     {
+      "key": "fine.stSale",
+      "type": "bool",
+      "label": "إظهار الخصم",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     },
+     {
+      "key": "fine.stStock",
+      "type": "bool",
+      "label": "إظهار الكمية المتبقية",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     },
+     {
+      "key": "fine.stExtras",
+      "type": "bool",
+      "label": "إظهار عدد الإضافات",
+      "section": "أصناف المتجر في الإدارة",
+      "preview": "storeItems",
+      "default": true
+     }
+    ],
+    "sections": [
+     "شاشة طلبات المتجر",
+     "بطاقة الطلب",
+     "أصناف المتجر في الإدارة"
+    ]
+   },
+   {
+    "id": "market",
+    "title": "التعليقات والمزادات والوظائف",
+    "icon": "gavel",
+    "fields": [
+     {
+      "key": "fine.jobPicks",
+      "type": "select",
+      "label": "طريقة عرض المجالات",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": "button",
+      "options": {
+       "button": "داخل زر التصفية",
+       "strip": "شريط صغير تحت البحث"
+      }
+     },
+     {
+      "key": "fine.jobGap",
+      "type": "number",
+      "label": "المسافة بين إعلانات الوظائف",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 10,
+      "min": 0,
+      "max": 30,
+      "step": 1
+     },
+     {
+      "key": "fine.cmFace",
+      "type": "number",
+      "label": "حجم صورة صاحب التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 17,
+      "min": 12,
+      "max": 36,
+      "step": 1
+     },
+     {
+      "key": "fine.cmReplyFace",
+      "type": "number",
+      "label": "حجم صورة صاحب الرد",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 14,
+      "min": 10,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.cmIndent",
+      "type": "number",
+      "label": "بعد الرد عن الحافة",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 44,
+      "min": 0,
+      "max": 80,
+      "step": 2
+     },
+     {
+      "key": "fine.cmGap",
+      "type": "number",
+      "label": "المسافة بين التعليقات",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 10,
+      "min": 2,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.cmRadius",
+      "type": "number",
+      "label": "استدارة فقاعة التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 16,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.cmPad",
+      "type": "number",
+      "label": "المسافة داخل الفقاعة",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.cmText",
+      "type": "percent",
+      "label": "حجم نص التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.cmName",
+      "type": "percent",
+      "label": "حجم اسم صاحب التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.cmBg",
+      "type": "color",
+      "label": "لون فقاعة التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.cmSellerBg",
+      "type": "color",
+      "label": "لون فقاعة البائع",
+      "section": "التعليقات",
+      "preview": "comments",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.cmTime",
+      "type": "bool",
+      "label": "إظهار وقت التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "default": true
+     },
+     {
+      "key": "fine.cmFieldRadius",
+      "type": "number",
+      "label": "استدارة خانة كتابة التعليق",
+      "section": "التعليقات",
+      "preview": "comments",
+      "unit": "px",
+      "default": 22,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.aucPhoto",
+      "type": "number",
+      "label": "حجم صورة المزاد في القائمة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 96,
+      "min": 56,
+      "max": 180,
+      "step": 2
+     },
+     {
+      "key": "fine.aucPhotoRadius",
+      "type": "number",
+      "label": "استدارة الصورة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 60,
+      "step": 1
+     },
+     {
+      "key": "fine.aucPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة المزاد",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.aucGap",
+      "type": "number",
+      "label": "المسافة بين المزادات",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 32,
+      "step": 1
+     },
+     {
+      "key": "fine.aucPrice",
+      "type": "percent",
+      "label": "حجم السعر",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.aucPriceInk",
+      "type": "color",
+      "label": "لون السعر",
+      "section": "المزادات",
+      "preview": "auctions",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.aucTimer",
+      "type": "bool",
+      "label": "إظهار الوقت المتبقي في القائمة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": true
+     },
+     {
+      "key": "fine.aucCount",
+      "type": "bool",
+      "label": "إظهار عدد المزايدات",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": true
+     },
+     {
+      "key": "fine.aucTop",
+      "type": "bool",
+      "label": "إظهار أعلى مزايد في القائمة",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": true
+     },
+     {
+      "key": "fine.aucCover",
+      "type": "number",
+      "label": "ارتفاع الصورة في صفحة المزاد",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 200,
+      "min": 120,
+      "max": 420,
+      "step": 4
+     },
+     {
+      "key": "fine.aucFigure",
+      "type": "percent",
+      "label": "حجم السعر والوقت في صفحة المزاد",
+      "section": "المزادات",
+      "preview": "auctions",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.aucBtn",
+      "type": "color",
+      "label": "لون زر «زايد الآن»",
+      "section": "المزادات",
+      "preview": "auctions",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.aucFace",
+      "type": "number",
+      "label": "حجم صورة المزايد في السجل",
+      "section": "المزادات",
+      "preview": "auctions",
+      "unit": "px",
+      "default": 20,
+      "min": 12,
+      "max": 40,
+      "step": 1
+     },
+     {
+      "key": "fine.wkLogo",
+      "type": "number",
+      "label": "حجم شعار الجهة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 48,
+      "min": 28,
+      "max": 96,
+      "step": 1
+     },
+     {
+      "key": "fine.wkLogoRadius",
+      "type": "number",
+      "label": "استدارة الشعار",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 12,
+      "min": 0,
+      "max": 48,
+      "step": 1
+     },
+     {
+      "key": "fine.wkPad",
+      "type": "number",
+      "label": "المسافة داخل بطاقة الوظيفة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 12,
+      "min": 4,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.wkTitle",
+      "type": "percent",
+      "label": "حجم المسمى الوظيفي",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.wkPay",
+      "type": "percent",
+      "label": "حجم الراتب",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": 1,
+      "min": 0.6,
+      "max": 2,
+      "step": 0.01
+     },
+     {
+      "key": "fine.wkPayInk",
+      "type": "color",
+      "label": "لون الراتب",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.wkType",
+      "type": "bool",
+      "label": "إظهار نوع الدوام",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     },
+     {
+      "key": "fine.wkCity",
+      "type": "bool",
+      "label": "إظهار المدينة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     },
+     {
+      "key": "fine.wkExp",
+      "type": "bool",
+      "label": "إظهار الخبرة",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     },
+     {
+      "key": "fine.wkAgo",
+      "type": "bool",
+      "label": "إظهار وقت النشر",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": true
+     }
+    ],
+    "sections": [
+     "الوظائف",
+     "التعليقات",
+     "المزادات"
     ]
    },
    {
@@ -54659,12 +57573,12 @@
    {
     "id": "fixture-device-0001",
     "status": "approved",
-    "firstAt": "2026-12-25T14:23:23.487Z",
+    "firstAt": "2026-12-25T18:16:30.565Z",
     "name": "owner",
     "web": false,
     "build": 0,
     "ip": "127.0.0.1",
-    "lastAt": "2026-12-25T14:23:23.850Z",
+    "lastAt": "2026-12-25T18:16:30.953Z",
     "username": "owner",
     "deviceName": "تطبيق أندرويد",
     "owner": true,
@@ -54693,7 +57607,7 @@
    "title": "تحديث جديد لتطبيق الإدارة",
    "style": "sheet",
    "remindHours": 24,
-   "url": "https://127.0.0.1:41171/download/admin"
+   "url": "https://127.0.0.1:45155/download/admin"
   }
  },
  "/api/admin/admin-release": {
@@ -54702,7 +57616,7 @@
    "build": 172,
    "size": 69206016,
    "publishedAt": "2026-01-02T09:00:00Z",
-   "checkedAt": "2026-12-25T14:23:23.852Z",
+   "checkedAt": "2026-12-25T18:16:30.954Z",
    "error": ""
   },
   "update": {
@@ -54713,14 +57627,14 @@
    "title": "تحديث جديد لتطبيق الإدارة",
    "style": "sheet",
    "remindHours": 24,
-   "url": "https://127.0.0.1:41171/download/admin"
+   "url": "https://127.0.0.1:45155/download/admin"
   },
   "devices": [
    {
     "name": "owner",
     "device": "تطبيق أندرويد",
     "build": 0,
-    "lastAt": "2026-12-25T14:23:23.854Z"
+    "lastAt": "2026-12-25T18:16:30.959Z"
    }
   ]
  },
@@ -54739,13 +57653,13 @@
   },
   "events": [
    {
-    "id": "seb0b867bd621a8218",
+    "id": "se149dca4874d4a762",
     "kind": "adminLogin",
     "ip": "127.0.0.1",
     "who": "owner",
     "count": 1,
-    "firstAt": "2026-12-25T14:23:23.659Z",
-    "lastAt": "2026-12-25T14:23:23.659Z",
+    "firstAt": "2026-12-25T18:16:30.768Z",
+    "lastAt": "2026-12-25T18:16:30.768Z",
     "path": "POST /api/admin/login",
     "agent": "node",
     "level": "low",
@@ -54753,13 +57667,13 @@
     "users": 4
    },
    {
-    "id": "se6f26b3c81432c8c4",
+    "id": "se4fc27764a324f742",
     "kind": "probe",
     "ip": "127.0.0.1",
     "who": "",
     "count": 1,
-    "firstAt": "2026-12-25T14:23:23.624Z",
-    "lastAt": "2026-12-25T14:23:23.624Z",
+    "firstAt": "2026-12-25T18:16:30.727Z",
+    "lastAt": "2026-12-25T18:16:30.727Z",
     "path": "GET /wp-login.php",
     "agent": "node",
     "level": "medium",
@@ -54789,8 +57703,8 @@
   },
   "items": [
    {
-    "id": "ab64fc4717da5f87dd",
-    "at": "2026-12-25T14:23:23.661Z",
+    "id": "ab9ab5362033aa1361",
+    "at": "2026-12-25T18:16:30.770Z",
     "userId": "u2f50df75bc18ad654767",
     "place": "comments",
     "action": "flag",
@@ -54809,31 +57723,31 @@
  },
  "/api/admin/monitor/performance": {
   "ok": true,
-  "upSince": "2026-12-25T14:23:23.321Z",
+  "upSince": "2026-12-25T18:16:30.391Z",
   "boots": [],
   "now": {
    "active": 1,
-   "rss": 159735808,
-   "heap": 38916176,
+   "rss": 159113216,
+   "heap": 36807256,
    "memoryLimit": 536870912,
-   "cpu": 120,
+   "cpu": 119,
    "lag": 0
   },
   "requests": {
    "total": 115,
-   "avg": 2,
+   "avg": 3,
    "errors": 0,
    "slowMs": 1000
   },
   "series": [
    {
-    "t": "2026-12-25T14:23:23.321Z",
+    "t": "2026-12-25T18:16:30.391Z",
     "n": 115,
     "errors": 0,
-    "avg": 2,
-    "max": 46,
-    "rss": 159735808,
-    "cpu": 120,
+    "avg": 3,
+    "max": 55,
+    "rss": 159113216,
+    "cpu": 119,
     "lag": 0
    }
   ],
@@ -54842,9 +57756,9 @@
     "route": "POST /api/admin/login",
     "n": 2,
     "errors": 0,
-    "avg": 40,
-    "p95": 46,
-    "max": 46,
+    "avg": 46,
+    "p95": 55,
+    "max": 55,
     "lastSlowAt": null
    },
    {
@@ -54860,9 +57774,9 @@
     "route": "POST /api/auth/otp/send",
     "n": 4,
     "errors": 0,
-    "avg": 3,
-    "p95": 11,
-    "max": 11,
+    "avg": 4,
+    "p95": 12,
+    "max": 12,
     "lastSlowAt": null
    },
    {
@@ -54870,15 +57784,6 @@
     "n": 6,
     "errors": 0,
     "avg": 3,
-    "p95": 8,
-    "max": 8,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/themes",
-    "n": 1,
-    "errors": 0,
-    "avg": 8,
     "p95": 8,
     "max": 8,
     "lastSlowAt": null
@@ -54893,6 +57798,15 @@
     "lastSlowAt": null
    },
    {
+    "route": "POST /api/listings/:id/comments",
+    "n": 2,
+    "errors": 0,
+    "avg": 4,
+    "p95": 5,
+    "max": 5,
+    "lastSlowAt": null
+   },
+   {
     "route": "GET /api/admin/appearance/schema",
     "n": 1,
     "errors": 0,
@@ -54902,7 +57816,7 @@
     "lastSlowAt": null
    },
    {
-    "route": "GET /api/admin/countries/:iso/appearance",
+    "route": "GET /api/admin/themes",
     "n": 1,
     "errors": 0,
     "avg": 5,
@@ -54914,9 +57828,36 @@
     "route": "POST /api/jobs",
     "n": 1,
     "errors": 0,
+    "avg": 4,
+    "p95": 4,
+    "max": 4,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/admin/library",
+    "n": 1,
+    "errors": 0,
+    "avg": 4,
+    "p95": 4,
+    "max": 4,
+    "lastSlowAt": null
+   },
+   {
+    "route": "PUT /api/admin/control/content/:id",
+    "n": 4,
+    "errors": 0,
     "avg": 3,
-    "p95": 3,
-    "max": 3,
+    "p95": 4,
+    "max": 4,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/countries/:iso/appearance",
+    "n": 1,
+    "errors": 0,
+    "avg": 4,
+    "p95": 4,
+    "max": 4,
     "lastSlowAt": null
    },
    {
@@ -54929,8 +57870,8 @@
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/listings/:id/comments",
-    "n": 2,
+    "route": "POST /api/reports",
+    "n": 1,
     "errors": 0,
     "avg": 3,
     "p95": 3,
@@ -54947,7 +57888,7 @@
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/admin/library",
+    "route": "PUT /api/admin/control",
     "n": 1,
     "errors": 0,
     "avg": 3,
@@ -54956,7 +57897,7 @@
     "lastSlowAt": null
    },
    {
-    "route": "PUT /api/admin/control",
+    "route": "PUT /api/admin/control/texts",
     "n": 1,
     "errors": 0,
     "avg": 3,
@@ -54983,33 +57924,6 @@
     "lastSlowAt": null
    },
    {
-    "route": "PUT /api/admin/control/content/:id",
-    "n": 4,
-    "errors": 0,
-    "avg": 3,
-    "p95": 3,
-    "max": 3,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/dashboard",
-    "n": 2,
-    "errors": 0,
-    "avg": 2,
-    "p95": 3,
-    "max": 3,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/users",
-    "n": 1,
-    "errors": 0,
-    "avg": 3,
-    "p95": 3,
-    "max": 3,
-    "lastSlowAt": null
-   },
-   {
     "route": "GET /api/admin/control",
     "n": 1,
     "errors": 0,
@@ -55019,25 +57933,25 @@
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/reports",
-    "n": 1,
-    "errors": 0,
-    "avg": 2,
-    "p95": 2,
-    "max": 2,
-    "lastSlowAt": null
-   },
-   {
-    "route": "PUT /api/admin/control/texts",
-    "n": 1,
-    "errors": 0,
-    "avg": 2,
-    "p95": 2,
-    "max": 2,
-    "lastSlowAt": null
-   },
-   {
     "route": "POST /api/admin/roles",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/dashboard",
+    "n": 2,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/users",
     "n": 1,
     "errors": 0,
     "avg": 2,
@@ -55202,10 +58116,10 @@
   "saves": {
    "count": 29,
    "failed": 0,
-   "ms": 2,
-   "maxMs": 2,
+   "ms": 1,
+   "maxMs": 10,
    "bytes": 184700,
-   "at": "2026-12-25T14:23:23.663Z",
+   "at": "2026-12-25T18:16:30.771Z",
    "error": ""
   },
   "database": {
@@ -55234,7 +58148,7 @@
    {
     "id": "adminRelease",
     "label": "إصدار تطبيق الإدارة",
-    "at": "2026-12-25T14:23:23.852Z",
+    "at": "2026-12-25T18:16:30.954Z",
     "info": "النسخة 172",
     "error": ""
    },
@@ -55297,13 +58211,13 @@
   "ok": true,
   "errors": [
    {
-    "id": "er9377a66e299f30a0",
+    "id": "erfc4d738148a5805e",
     "source": "app",
     "message": "Null check operator used on a null value",
     "where": "home",
     "count": 1,
-    "firstAt": "2026-12-25T14:23:23.665Z",
-    "lastAt": "2026-12-25T14:23:23.665Z",
+    "firstAt": "2026-12-25T18:16:30.773Z",
+    "lastAt": "2026-12-25T18:16:30.773Z",
     "build": 170
    }
   ],
@@ -64632,7 +67546,7 @@
       "report": false
      }
     ],
-    "rows": 1239,
+    "rows": 1361,
     "bytes": 0,
     "readable": true
    },
@@ -64694,7 +67608,7 @@
       "report": true
      }
     ],
-    "rows": 69,
+    "rows": 119,
     "bytes": 0,
     "readable": true
    },
@@ -83268,13 +86182,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T14:23:23.538Z",
+    "verified_at": "2026-12-25T18:16:30.632Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T14:23:23.538Z",
+    "created_at": "2026-12-25T18:16:30.632Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T14:23:23.661Z",
+    "last_seen_at": "2026-12-25T18:16:30.770Z",
     "must_change_password": false
    },
    {
@@ -83287,13 +86201,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T14:23:23.532Z",
+    "verified_at": "2026-12-25T18:16:30.625Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T14:23:23.532Z",
+    "created_at": "2026-12-25T18:16:30.625Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T14:23:23.580Z",
+    "last_seen_at": "2026-12-25T18:16:30.678Z",
     "must_change_password": false
    },
    {
@@ -83306,13 +86220,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T14:23:23.526Z",
+    "verified_at": "2026-12-25T18:16:30.618Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T14:23:23.526Z",
+    "created_at": "2026-12-25T18:16:30.618Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T14:23:23.573Z",
+    "last_seen_at": "2026-12-25T18:16:30.668Z",
     "must_change_password": false
    },
    {
@@ -83325,13 +86239,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T14:23:23.518Z",
+    "verified_at": "2026-12-25T18:16:30.609Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T14:23:23.518Z",
+    "created_at": "2026-12-25T18:16:30.609Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T14:23:23.569Z",
+    "last_seen_at": "2026-12-25T18:16:30.663Z",
     "must_change_password": false
    }
   ],
@@ -83354,7 +86268,7 @@
    "other": "أخرى"
   },
   "ticket": {
-   "id": "T912aee11370a6206",
+   "id": "Tdc3d7bb7b88d0526",
    "number": 100001,
    "status": "waiting",
    "subject": "الشحنة ما وصلت حتى الآن",
@@ -83368,27 +86282,27 @@
    "userId": "uaa8d9c752cc5fb35177b",
    "userName": "مستخدم تجريبي 2",
    "phone": "+966558100002",
-   "createdAt": "2026-12-25T14:23:23.573Z",
-   "updatedAt": "2026-12-25T14:23:23.573Z",
+   "createdAt": "2026-12-25T18:16:30.668Z",
+   "updatedAt": "2026-12-25T18:16:30.668Z",
    "unread": 1,
    "lastMessage": {
-    "id": "S7c24a5f797877f24",
+    "id": "S9d7ff121bdaaeb92",
     "from": "user",
     "text": "الشحنة ما وصلت حتى الآن",
-    "at": "2026-12-25T14:23:23.573Z"
+    "at": "2026-12-25T18:16:30.668Z"
    },
    "messages": [
     {
-     "id": "S9b9e76a736cb4ec0",
+     "id": "S8c2af8ffe17a6683",
      "from": "system",
      "text": "تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.",
-     "at": "2026-12-25T14:23:23.573Z"
+     "at": "2026-12-25T18:16:30.668Z"
     },
     {
-     "id": "S7c24a5f797877f24",
+     "id": "S9d7ff121bdaaeb92",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-25T14:23:23.573Z"
+     "at": "2026-12-25T18:16:30.668Z"
     }
    ]
   },
@@ -83398,9 +86312,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-25T14:23:23.526Z",
-    "verifiedAt": "2026-12-25T14:23:23.526Z",
-    "lastSeenAt": "2026-12-25T14:23:23.573Z",
+    "createdAt": "2026-12-25T18:16:30.618Z",
+    "verifiedAt": "2026-12-25T18:16:30.618Z",
+    "lastSeenAt": "2026-12-25T18:16:30.668Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -83441,7 +86355,7 @@
    "hideOnline": false,
    "details": {},
    "phone": "+966558100001",
-   "createdAt": "2026-12-25T14:23:23.518Z"
+   "createdAt": "2026-12-25T18:16:30.609Z"
   },
   "privacy": {
    "follow": "everyone",
@@ -83611,7 +86525,7 @@
   "total": 3,
   "items": [
    {
-    "id": "g938345156de6a43e",
+    "id": "gb7113b25035c00d6",
     "type": "SPEND",
     "typeLabel": "شراء داخل التطبيق",
     "section": "listings",
@@ -83621,15 +86535,15 @@
     "balanceBefore": 35,
     "balanceAfter": 20,
     "reason": "نشر إعلان",
-    "ref": "L54c9b65c038e2a187c",
+    "ref": "L0197317f69e624ea71",
     "by": "",
-    "at": "2026-12-25T14:23:23.560Z",
+    "at": "2026-12-25T18:16:30.652Z",
     "refundOf": "",
     "refunded": false,
     "refundable": true
    },
    {
-    "id": "gd830d45d75e5b85f",
+    "id": "ga3f7fc293b39f443",
     "type": "SPEND",
     "typeLabel": "شراء داخل التطبيق",
     "section": "listings",
@@ -83639,15 +86553,15 @@
     "balanceBefore": 50,
     "balanceAfter": 35,
     "reason": "نشر إعلان",
-    "ref": "La1cd733fc9fd63d3b2",
+    "ref": "L52cc107d7c437a2ab9",
     "by": "",
-    "at": "2026-12-25T14:23:23.550Z",
+    "at": "2026-12-25T18:16:30.642Z",
     "refundOf": "",
     "refunded": false,
     "refundable": true
    },
    {
-    "id": "g6a49ebf571607977",
+    "id": "g9e3ad11d248a3e28",
     "type": "WELCOME",
     "typeLabel": "هدية الترحيب",
     "section": "gifts",
@@ -83659,7 +86573,7 @@
     "reason": "هدية الترحيب",
     "ref": "",
     "by": "",
-    "at": "2026-12-25T14:23:23.519Z",
+    "at": "2026-12-25T18:16:30.610Z",
     "refundOf": "",
     "refunded": false,
     "refundable": false
@@ -83883,13 +86797,13 @@
    "gender": null,
    "public_id": null,
    "premium_id": null,
-   "verified_at": "2026-12-25T14:23:23.518Z",
+   "verified_at": "2026-12-25T18:16:30.609Z",
    "banned": false,
    "banned_reason": null,
    "is_moderator": false,
-   "created_at": "2026-12-25T14:23:23.518Z",
+   "created_at": "2026-12-25T18:16:30.609Z",
    "last_login_at": null,
-   "last_seen_at": "2026-12-25T14:23:23.569Z",
+   "last_seen_at": "2026-12-25T18:16:30.663Z",
    "must_change_password": false
   },
   "names": {
@@ -83914,7 +86828,7 @@
       "credited": 50,
       "debited": 30,
       "entries": 3,
-      "last_entry_at": "2026-12-25T14:23:23.560Z"
+      "last_entry_at": "2026-12-25T18:16:30.652Z"
      }
     ],
     "titleColumn": ""
@@ -83929,7 +86843,7 @@
     "total": 3,
     "rows": [
      {
-      "id": "g938345156de6a43e",
+      "id": "gb7113b25035c00d6",
       "user_id": "ua220fec29915f3161012",
       "type": "SPEND",
       "section": "listings",
@@ -83938,16 +86852,16 @@
       "balance_after": 20,
       "reason": "نشر إعلان",
       "payment_id": null,
-      "listing_id": "L54c9b65c038e2a187c",
+      "listing_id": "L0197317f69e624ea71",
       "shipping_id": null,
       "job_id": null,
       "refund_of": null,
-      "ref": "L54c9b65c038e2a187c",
+      "ref": "L0197317f69e624ea71",
       "admin_id": null,
-      "at": "2026-12-25T14:23:23.560Z"
+      "at": "2026-12-25T18:16:30.652Z"
      },
      {
-      "id": "gd830d45d75e5b85f",
+      "id": "ga3f7fc293b39f443",
       "user_id": "ua220fec29915f3161012",
       "type": "SPEND",
       "section": "listings",
@@ -83956,16 +86870,16 @@
       "balance_after": 35,
       "reason": "نشر إعلان",
       "payment_id": null,
-      "listing_id": "La1cd733fc9fd63d3b2",
+      "listing_id": "L52cc107d7c437a2ab9",
       "shipping_id": null,
       "job_id": null,
       "refund_of": null,
-      "ref": "La1cd733fc9fd63d3b2",
+      "ref": "L52cc107d7c437a2ab9",
       "admin_id": null,
-      "at": "2026-12-25T14:23:23.550Z"
+      "at": "2026-12-25T18:16:30.642Z"
      },
      {
-      "id": "g6a49ebf571607977",
+      "id": "g9e3ad11d248a3e28",
       "user_id": "ua220fec29915f3161012",
       "type": "WELCOME",
       "section": "gifts",
@@ -83980,7 +86894,7 @@
       "refund_of": null,
       "ref": null,
       "admin_id": null,
-      "at": "2026-12-25T14:23:23.519Z"
+      "at": "2026-12-25T18:16:30.610Z"
      }
     ],
     "titleColumn": ""
@@ -83995,7 +86909,7 @@
     "total": 2,
     "rows": [
      {
-      "id": "L54c9b65c038e2a187c",
+      "id": "L0197317f69e624ea71",
       "user_id": "ua220fec29915f3161012",
       "category_id": "phones",
       "title": "إعلان تجريبي رقم 4",
@@ -84015,11 +86929,11 @@
       "views": 0,
       "stock": null,
       "featured_until": null,
-      "created_at": "2026-12-25T14:23:23.560Z",
-      "expires_at": "2027-01-24T14:23:23.560Z"
+      "created_at": "2026-12-25T18:16:30.652Z",
+      "expires_at": "2027-01-24T18:16:30.652Z"
      },
      {
-      "id": "La1cd733fc9fd63d3b2",
+      "id": "L52cc107d7c437a2ab9",
       "user_id": "ua220fec29915f3161012",
       "category_id": "furniture",
       "title": "إعلان تجريبي رقم 1",
@@ -84039,8 +86953,8 @@
       "views": 0,
       "stock": null,
       "featured_until": null,
-      "created_at": "2026-12-25T14:23:23.550Z",
-      "expires_at": "2027-01-24T14:23:23.550Z"
+      "created_at": "2026-12-25T18:16:30.642Z",
+      "expires_at": "2027-01-24T18:16:30.642Z"
      }
     ],
     "titleColumn": "title"
@@ -84055,7 +86969,7 @@
     "total": 1,
     "rows": [
      {
-      "id": "Ja49275a3eaf45926",
+      "id": "J1f8daba965fb7bab",
       "user_id": "ua220fec29915f3161012",
       "kind": "offer",
       "title": "مندوب مبيعات",
@@ -84075,8 +86989,8 @@
       "status": "active",
       "views": 0,
       "featured_until": null,
-      "created_at": "2026-12-25T14:23:23.570Z",
-      "expires_at": "2027-01-24T14:23:23.570Z"
+      "created_at": "2026-12-25T18:16:30.664Z",
+      "expires_at": "2027-01-24T18:16:30.664Z"
      }
     ],
     "titleColumn": "title"
@@ -84091,24 +87005,24 @@
     "total": 2,
     "rows": [
      {
-      "id": "n4bdfd820332f26ca",
+      "id": "n5aaeca45defcb11f",
       "user_id": "ua220fec29915f3161012",
       "audience": "ua220fec29915f3161012",
       "title": "تعليق جديد على «إعلان تجريبي رقم 1»",
       "kind": "comment",
-      "ref": "La1cd733fc9fd63d3b2",
+      "ref": "L52cc107d7c437a2ab9",
       "by": "system",
-      "created_at": "2026-12-25T14:23:23.661Z"
+      "created_at": "2026-12-25T18:16:30.770Z"
      },
      {
-      "id": "nccf5ca940dfbcef3",
+      "id": "n92fbea2056d94ef0",
       "user_id": "ua220fec29915f3161012",
       "audience": "ua220fec29915f3161012",
       "title": "تعليق جديد على «إعلان تجريبي رقم 1»",
       "kind": "comment",
-      "ref": "La1cd733fc9fd63d3b2",
+      "ref": "L52cc107d7c437a2ab9",
       "by": "system",
-      "created_at": "2026-12-25T14:23:23.577Z"
+      "created_at": "2026-12-25T18:16:30.673Z"
      }
     ],
     "titleColumn": "title"

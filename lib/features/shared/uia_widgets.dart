@@ -632,6 +632,18 @@ class MapButton extends StatelessWidget {
 }
 
 /// اللوح السفلي القابل للسحب فوق الخريطة، بمقبض وحواف موحدة.
+/// أجزاء شاشة أو بطاقة بترتيب الإدارة [ids]؛ والجزء الفارغ لا يترك مسافة.
+List<Widget> laidOut(List<String> ids, Map<String, List<Widget>> parts, {double gap = 0}) {
+  final out = <Widget>[];
+  for (final id in ids) {
+    final part = parts[id];
+    if (part == null || part.isEmpty) continue;
+    if (gap > 0 && out.isNotEmpty) out.add(SizedBox(height: gap));
+    out.addAll(part);
+  }
+  return out;
+}
+
 class MapPanel extends StatelessWidget {
   final ScrollController scroll;
   final List<Widget> children;
@@ -644,12 +656,12 @@ class MapPanel extends StatelessWidget {
       color: p.card,
       elevation: 12,
       clipBehavior: Clip.antiAlias,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(fine('panelRadius'))),
       child: ListView(
         controller: scroll,
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.of(context).padding.bottom),
+        padding: EdgeInsets.fromLTRB(fine('panelPad'), 8, fine('panelPad'), 16 + MediaQuery.of(context).padding.bottom),
         children: [
-          Center(
+          if (!fineOn('panelGrip')) const SizedBox(height: 8) else Center(
             child: Container(
               width: 44,
               height: 4,

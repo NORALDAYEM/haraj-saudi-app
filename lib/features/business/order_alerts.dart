@@ -489,10 +489,10 @@ class _IncomingJobPageState extends State<IncomingJobPage> with _Ringing {
                   shape: const CircleBorder(),
                   elevation: 3,
                   child: SizedBox(
-                    width: 64,
-                    height: 64,
+                    width: fineValue('jobRing'),
+                    height: fineValue('jobRing'),
                     child: Stack(alignment: Alignment.center, children: [
-                      SizedBox(width: 56, height: 56, child: CircularProgressIndicator(value: _total <= 0 ? null : (_left / _total).clamp(0.0, 1.0), strokeWidth: 5, color: _left > 10 ? p.success : p.danger, backgroundColor: p.border)),
+                      SizedBox(width: fineValue('jobRing') - 8, height: fineValue('jobRing') - 8, child: CircularProgressIndicator(value: _total <= 0 ? null : (_left / _total).clamp(0.0, 1.0), strokeWidth: 5, color: _left > 10 ? p.success : p.danger, backgroundColor: p.border)),
                       RawText('$_left', style: context.txTitle.copyWith(color: _left > 10 ? p.ink : p.danger)),
                     ]),
                   ),
@@ -503,7 +503,7 @@ class _IncomingJobPageState extends State<IncomingJobPage> with _Ringing {
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 8), children: [
             Row(children: [
-              CircleAvatar(radius: 24, backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(serviceIcon(service), color: p.primary)),
+              CircleAvatar(radius: fineValue('jobFace'), backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(serviceIcon(service), size: fineValue('jobFace'), color: p.primary)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

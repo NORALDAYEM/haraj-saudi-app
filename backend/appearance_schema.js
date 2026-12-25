@@ -248,11 +248,17 @@ const FINE_GROUPS = [
   { id: 'chats', title: 'الرسائل والمحادثة', icon: 'forum' },
   { id: 'bell', title: 'نافذة الجرس', icon: 'notifications' },
   { id: 'details', title: 'صفحة الإعلان', icon: 'article' },
+  { id: 'rides', title: 'المشاوير والتتبع والسائق', icon: 'local_taxi' },
+  { id: 'orders', title: 'الطلبات وإدارة المتجر', icon: 'receipt_long' },
+  { id: 'market', title: 'التعليقات والمزادات والوظائف', icon: 'gavel' },
   { id: 'map', title: 'خريطة الإعلانات', icon: 'map' },
   { id: 'refresh', title: 'السحب للتحديث', icon: 'refresh' },
   { id: 'pages', title: 'كل شاشة على حدة', icon: 'devices' },
 ];
 const FINE_HELP = {
+  lgLogo: '0 = بلا شعار. الصورة هي «شعار التطبيق» من الهوية.',
+  lgOtpFace: '0 = بلا رمز.',
+  ridePanel: 'في الرئيسية، فوق الشريط السفلي.',
   navHideWhen: 'يعمل مع «إخفاء الشريط السفلي أثناء التمرير». «أي حركة» يخفيه في الصعود أيضاً حتى ترفع إصبعك.',
   navHideAfter: '0 = يختفي فور بدء السحب.',
   navHideTime: '0 = يختفي فوراً بلا حركة.',
@@ -330,7 +336,7 @@ for (const { id, label, preview } of FINE.pages) {
 // صلاحية كل مجموعة في الاستوديو: من يملك واحدة لا يرى غيرها ولا يحفظه.
 const GROUP_PERMS = {
   brand: 'appearance.edit', colors: 'appearance.edit', surfaces: 'appearance.edit', shape: 'appearance.edit', boxes: 'appearance.buttons', buttons: 'appearance.buttons', menus: 'appearance.buttons',
-  typography: 'appearance.fonts', icons: 'appearance.icons', home: 'appearance.home', nav: 'appearance.home', listingCards: 'appearance.listings',
+  typography: 'appearance.fonts', icons: 'appearance.icons', home: 'appearance.home', nav: 'appearance.home', rides: 'appearance.home', orders: 'appearance.home', market: 'appearance.home', listingCards: 'appearance.listings',
   details: 'appearance.listings', map: 'appearance.listings', refresh: 'appearance.buttons', profile: 'appearance.profile', chats: 'appearance.chats', bell: 'appearance.chats', pages: 'appearance.pages', login: 'appearance.login',
 };
 const STUDIO_PERMS = [...new Set(Object.values(GROUP_PERMS))];

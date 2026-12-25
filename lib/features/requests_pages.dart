@@ -365,7 +365,7 @@ class _RequestList extends StatelessWidget {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(16, 16, 16, bottom),
                 itemCount: count,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                separatorBuilder: (_, __) => SizedBox(height: fine('ordGap')),
                 itemBuilder: itemBuilder,
               ),
       );
@@ -392,11 +392,11 @@ class _RequestHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              RawText(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
+              RawText(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong.fine('ordTitle')),
               const SizedBox(height: 4),
               Text(subtitle, style: context.txSub),
               const SizedBox(height: 8),
-              TagChip(status, color: open ? p.gold : p.muted),
+              TagChip(status, color: open ? context.tint('ordOpen') ?? p.gold : context.tint('ordDone') ?? p.muted),
             ],
           ),
         ),
@@ -484,19 +484,19 @@ class _PurchaseRequestsPageState extends State<PurchaseRequestsPage> with Single
   Widget _card(BuildContext context, PurchaseRequest r) => Card(
         margin: EdgeInsets.zero,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.all(fine('ordPad')),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _RequestHeader(
-                leading: NetworkPhoto(url: r.imageUrl, width: 56, height: 56, borderRadius: BorderRadius.circular(12)),
+                leading: NetworkPhoto(url: r.imageUrl, width: fine('ordPhoto'), height: fine('ordPhoto'), borderRadius: BorderRadius.circular(fine('ordPhotoRadius'))),
                 title: r.listingTitle,
                 subtitle: 'البائع: ${r.sellerName} • ${formatAgo(r.createdAt)}',
                 status: r.status.label,
                 open: r.isOpen,
               ),
               const SizedBox(height: 12),
-              Text('عرضك: ${formatSar(r.offerPrice)}', style: context.txStrong.copyWith(color: context.palette.primary)),
+              Text('عرضك: ${formatSar(r.offerPrice)}', style: context.txStrong.fine('ordPrice', context.tint('ordPriceInk') ?? context.palette.primary)),
               Text('سعر الإعلان: ${formatSar(r.listedPrice)}', style: context.txSub),
               if (r.note.isNotEmpty) IconLine(Icons.notes_rounded, r.note, raw: true),
               if (r.adminNote.isNotEmpty) _AdminNote(r.adminNote),
@@ -581,32 +581,33 @@ class _OrderCardState extends State<_OrderCard> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(fine('ordPad')),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _RequestHeader(
-            leading: NetworkPhoto(url: o.items.firstOrNull?.imageUrl ?? '', width: 56, height: 56, borderRadius: BorderRadius.circular(12)),
+            leading: NetworkPhoto(url: o.items.firstOrNull?.imageUrl ?? '', width: fine('ordPhoto'), height: fine('ordPhoto'), borderRadius: BorderRadius.circular(fine('ordPhotoRadius'))),
             title: widget.selling ? o.userName : o.sellerName,
             subtitle: '${o.no > 0 ? '#${o.no} • ' : ''}${delivery ? uiText('توصيل') : uiText('استلام من المتجر')} • ${formatAgo(o.createdAt)}',
             status: orderStatusLabel(o),
             open: o.isOpen,
           ),
           const Divider(height: 20),
-          OrderItems(o),
-          const SizedBox(height: 6),
-          Row(children: [
+          ...laidOut(widget.st.control.visibleIds('order.parts'), {
+          'items': [OrderItems(o), const SizedBox(height: 6)],
+          'total': [Row(children: [
             Expanded(child: Text(o.deliveryFee > 0 ? 'المجموع مع التوصيل (${formatSar(o.deliveryFee)})' : 'المجموع', style: context.txStrong)),
-            RawText(formatSar(o.total + o.deliveryFee), style: context.txStrong.copyWith(color: p.primary)),
-          ]),
-          if (o.readyAt != null && o.status == 'accepted') IconLine(Icons.schedule_rounded, 'يجهز تقريباً الساعة ${TimeOfDay.fromDateTime(o.readyAt!).format(context)}', color: p.gold),
-          if (o.reason.isNotEmpty) IconLine(Icons.info_outline_rounded, 'السبب: ${o.reason}', color: p.danger),
-          if (o.byCourier && o.isOpen) CourierBox(o, selling: widget.selling),
-          ReceiptView(o.delivery['receipt']),
-          if (o.address.isNotEmpty) IconLine(Icons.place_rounded, o.address, raw: true),
-          if (o.note.isNotEmpty) IconLine(Icons.notes_rounded, o.note, raw: true),
-          if (widget.selling && o.handledBy.isNotEmpty) IconLine(Icons.badge_rounded, o.handledBy, raw: true),
+            RawText(formatSar(o.total + o.deliveryFee), style: context.txStrong.fine('ordPrice', context.tint('ordPriceInk') ?? p.primary)),
+          ])],
+          'state': [if (o.readyAt != null && o.status == 'accepted') IconLine(Icons.schedule_rounded, 'يجهز تقريباً الساعة ${TimeOfDay.fromDateTime(o.readyAt!).format(context)}', color: p.gold),
+          if (o.reason.isNotEmpty) IconLine(Icons.info_outline_rounded, 'السبب: ${o.reason}', color: p.danger)],
+          'courier': [if (o.byCourier && o.isOpen) CourierBox(o, selling: widget.selling),
+          ReceiptView(o.delivery['receipt'])],
+          'address': [if (o.address.isNotEmpty) IconLine(Icons.place_rounded, o.address, raw: true)],
+          'note': [if (o.note.isNotEmpty) IconLine(Icons.notes_rounded, o.note, raw: true)],
+          'staff': [if (widget.selling && o.handledBy.isNotEmpty) IconLine(Icons.badge_rounded, o.handledBy, raw: true)],
+          'actions': [if (actions.isNotEmpty) ...[const SizedBox(height: 10), Wrap(spacing: 8, runSpacing: 4, children: actions)]],
+          'support': [SupportButton(widget.st, kind: 'cart', id: o.id, title: widget.selling ? o.userName : o.sellerName)],
+          }),
           if (o.adminNote.isNotEmpty) _AdminNote(o.adminNote),
-          if (actions.isNotEmpty) ...[const SizedBox(height: 10), Wrap(spacing: 8, runSpacing: 4, children: actions)],
-          SupportButton(widget.st, kind: 'cart', id: o.id, title: widget.selling ? o.userName : o.sellerName),
         ]),
       ),
     );
@@ -665,7 +666,7 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(fine('ordPad')),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -680,7 +681,8 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
               open: r.isOpen,
             ),
             const SizedBox(height: 8),
-            IconLine(Icons.trip_origin_rounded, 'من: ${r.pickupLabel}'),
+            ...laidOut(st.control.visibleIds('trip.parts'), {
+            'route': [IconLine(Icons.trip_origin_rounded, 'من: ${r.pickupLabel}'),
             IconLine(
               Icons.flag_rounded,
               'إلى: ${r.dropoff.label}',
@@ -690,7 +692,8 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
                 onPressed: () => openInMaps(context, r.dropoff),
               ),
             ),
-            if (r.distanceKm != null || r.helpers > 0)
+            ],
+            'distance': [if (r.distanceKm != null || r.helpers > 0)
               IconLine(
                 Icons.straighten_rounded,
                 [
@@ -698,15 +701,16 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
                   if (r.helpers > 0) 'عمال التحميل: ${r.helpers}',
                 ].join(' • '),
               ),
-            if (r.driverName.isNotEmpty)
+            ],
+            'driver': [if (r.driverName.isNotEmpty)
               IconLine(Icons.badge_outlined, 'السائق: ${[r.driverName, if (r.driverPhone.isNotEmpty) r.driverPhone].join(' • ')}'),
-            if (r.adminNote.isNotEmpty) _AdminNote(r.adminNote),
-            const SizedBox(height: 4),
+            ],
+            'cost': [const SizedBox(height: 4),
             Text(
               r.finalCost != null ? 'التكلفة المعتمدة: ${formatSar(r.cost)}' : 'التكلفة التقديرية: ${formatSar(r.estimatedCost)}',
-              style: context.txStrong.copyWith(color: p.primary),
-            ),
-            const SizedBox(height: 8),
+              style: context.txStrong.fine('ordPrice', context.tint('ordPriceInk') ?? p.primary),
+            )],
+            'actions': [const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -731,8 +735,10 @@ class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
                   _CancelButton(
                       () => _cancelRequest(context, st, kind: 'shipping', id: r.id, synced: r.synced, what: 'طلب السيارة')),
               ],
-            ),
-            if (r.synced) SupportButton(st, kind: 'shipping', id: r.id, title: r.itemTitle),
+            )],
+            'support': [if (r.synced) SupportButton(st, kind: 'shipping', id: r.id, title: r.itemTitle)],
+            }),
+            if (r.adminNote.isNotEmpty) _AdminNote(r.adminNote),
           ],
         ),
       ),

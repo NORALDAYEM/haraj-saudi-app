@@ -81,7 +81,7 @@ class _AuctionsPageState extends State<AuctionsPage> {
         child: ListView.separated(
           padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
           itemCount: items.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          separatorBuilder: (_, __) => SizedBox(height: fine('aucGap')),
           itemBuilder: (_, i) => _AuctionCard(
             st,
             items[i],
@@ -112,13 +112,13 @@ class _AuctionCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.all(fine('aucPad')),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: NetworkPhoto(url: l.primaryImage, width: 96, height: 96),
+                borderRadius: BorderRadius.circular(fine('aucPhotoRadius')),
+                child: NetworkPhoto(url: l.primaryImage, width: fine('aucPhoto'), height: fine('aucPhoto')),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -128,17 +128,17 @@ class _AuctionCard extends StatelessWidget {
                     RawText(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txStrong),
                     const SizedBox(height: 4),
                     Text(a?.currentBid == null ? 'يبدأ من' : 'أعلى مزايدة', style: context.txSub),
-                    Text(formatSar(l.displayPrice), style: context.txCard.copyWith(color: p.primary)),
+                    Text(formatSar(l.displayPrice), style: context.txCard.fine('aucPrice', context.tint('aucPriceInk') ?? p.primary)),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 8,
                       runSpacing: 4,
                       children: [
-                        TagChip(formatCountdown(left), icon: Icons.timer_outlined, color: tone),
-                        HammerSwing(active: a?.isRunning ?? false, child: TagChip('${a?.bidCount ?? 0} مزايدة', icon: Icons.gavel_rounded, color: p.primary)),
+                        if (fineOn('aucTimer')) TagChip(formatCountdown(left), icon: Icons.timer_outlined, color: tone),
+                        if (fineOn('aucCount')) HammerSwing(active: a?.isRunning ?? false, child: TagChip('${a?.bidCount ?? 0} مزايدة', icon: Icons.gavel_rounded, color: p.primary)),
                       ],
                     ),
-                    if (TopBidderChip.shows(l)) ...[const SizedBox(height: 8), TopBidderChip(st: st, item: l)],
+                    if (fineOn('aucTop') && TopBidderChip.shows(l)) ...[const SizedBox(height: 8), TopBidderChip(st: st, item: l)],
                   ],
                 ),
               ),
@@ -300,13 +300,13 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(16),
-          children: [
-            ClipRRect(
+          children: laidOut(widget.st.control.visibleIds('auction.sections'), {
+            'photo': [ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: NetworkPhoto(url: item.primaryImage, height: 200, width: double.infinity),
+              child: NetworkPhoto(url: item.primaryImage, height: fine('aucCover'), width: double.infinity),
             ),
-            const SizedBox(height: 12),
-            RawText(item.title, style: context.txTitle),
+            const SizedBox(height: 12)],
+            'title': [RawText(item.title, style: context.txTitle),
             const SizedBox(height: 4),
             RawText('${item.seller} • ${item.locationLabel}', style: context.txSub),
             // الوصف وبقية الصور والتعليقات في صفحة الإعلان.
@@ -318,8 +318,8 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                 label: const Text('الوصف والصور والتعليقات'),
               ),
             ),
-            const SizedBox(height: 4),
-            Container(
+            const SizedBox(height: 4)],
+            'figures': [Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: tone.withValues(alpha: 0.08),
@@ -348,8 +348,8 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                 trailing: TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
               ),
             ],
-            const SizedBox(height: 16),
-            if (own)
+            const SizedBox(height: 16)],
+            'bid': [if (own)
               Column(children: [
                 InfoNote(Icons.storefront_rounded, 'هذا مزادك • عدد المزايدات: ${a?.bidCount ?? 0}'),
                 if (sellerControlsBidders && a != null) HideBiddersSwitch(value: a.hideBidders, onChanged: _hiding ? null : _setHidden),
@@ -381,7 +381,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
               ),
               const SizedBox(height: 12),
               BusyButton(
-                color: p.danger,
+                color: fineColor('aucBtn') ?? p.danger,
                 busy: _bidding,
                 onPressed: _loading ? null : _bid,
                 icon: Icons.gavel_rounded,
@@ -418,7 +418,8 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                 ),
               ],
             ],
-            SectionTitle(bids.isEmpty
+            ],
+            'history': [SectionTitle(bids.isEmpty
                 ? 'سجل المزايدات'
                 : 'سجل المزايدات • ${{for (final b in bids) b.userId.isEmpty ? b.name : b.userId}.length} مزايد'),
             if (_loading && bids.isEmpty)
@@ -435,7 +436,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                         onTap: b.userId.isEmpty
                             ? null
                             : () => openUserProfile(context, widget.st, b.userId, name: b.name, avatar: b.avatarUrl),
-                        avatar: AppAvatar(source: b.avatarUrl, name: b.name, radius: 20),
+                        avatar: AppAvatar(source: b.avatarUrl, name: b.name, radius: fine('aucFace')),
                         name: b.name,
                         verified: b.verified,
                         subtitle: formatAgo(b.at),
@@ -444,7 +445,8 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
                   ],
                 ),
               ),
-          ],
+            ],
+          }),
         ),
       ),
     );
@@ -455,7 +457,7 @@ class _AuctionDetailPageState extends State<AuctionDetailPage> {
         children: [
           Text(label, style: context.txSub),
           Text(value,
-              style: context.txTitle.copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()])),
+              style: context.txTitle.fine('aucFigure').copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()])),
         ],
       );
 }
