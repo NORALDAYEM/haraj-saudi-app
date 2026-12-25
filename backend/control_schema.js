@@ -365,10 +365,6 @@ add('privacy', 'privacy.tune', {}, [
   ['privacy.poke', 'enum', 'everyone', 'من ينكزه (افتراضي)', { options: AUDIENCE }],
   ['chat.readReceipts', 'bool', true, 'علامات قراءة الرسائل', { public: true, help: 'صح للمرسلة وصحّان للمقروءة. ومن يوقفها من خصوصيته لا يراها عند غيره.' }],
 ]);
-add('client', 'limits.manage', { public: true }, [
-  ['refresh.style', 'enum', 'globe', 'علامة السحب للتحديث', { options: [{ id: 'globe', label: 'كرة أرضية تدور' }, { id: 'ring', label: 'دائرة عادية' }] }],
-  ['refresh.size', 'int', 26, 'حجم علامة التحديث', r(16, 48, 'نقطة')],
-]);
 const { parseIps } = require('./admin_guard');
 add('adminApp', 'adminApp.security', { sensitive: true }, [
   ['adminApp.deviceApproval', 'bool', false, 'الأجهزة الجديدة تحتاج موافقة', { help: 'أول دخول من جهاز جديد يُسجَّل طلباً في «أجهزة الإدارة»، ولا يفتح إلا بعد اعتماده.' }],

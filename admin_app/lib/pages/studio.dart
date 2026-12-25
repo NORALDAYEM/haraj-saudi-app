@@ -68,6 +68,7 @@ const _iconByName = {
   'smart_button': Icons.smart_button_rounded,
   'menu_open': Icons.menu_open_rounded,
   'map': Icons.map_rounded,
+  'refresh': Icons.refresh_rounded,
   'forum': Icons.forum_rounded,
   'notifications': Icons.notifications_rounded,
   'article': Icons.article_rounded,

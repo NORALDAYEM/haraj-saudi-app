@@ -14,6 +14,7 @@ import 'notifications_page.dart' show NotificationsPage;
 import 'profile_page.dart' show MyProfileMenuButton;
 import 'requests_pages.dart' show MyListingsPage;
 import 'shared/uia_widgets.dart' show confirmAction;
+import 'shared/app_refresh.dart' show RefreshPreview;
 import 'support_hub_page.dart' show SupportHubPage;
 import 'ui_kit.dart' show AppBackground, applyGlass;
 
@@ -279,7 +280,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
                 (_st.themeMode == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
             return MediaQuery(
               data: mq.copyWith(textScaler: TextScaler.linear(_st.fontScale)),
-              child: UiTextScope(
+              child: RefreshPreview(on: widget.focus == 'refresh', child: UiTextScope(
                 texts: _st.control.texts,
                 looks: _st.control.looks,
                 icons: Icon.custom,
@@ -308,7 +309,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
                     ),
                   ),
                 ),
-              ),
+              )),
             );
           },
         ),

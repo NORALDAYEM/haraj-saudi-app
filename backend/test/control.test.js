@@ -496,3 +496,13 @@ test('the compact home reaches a store saved with the older order, once', () => 
   assert.deepEqual(order(s), ['search', 'banner', 'categories', 'tiles']);
   assert.equal(s.appearance.topBarHeight, 66);
 });
+
+test('pull-to-refresh look moves once from the control centre to the studio, keeping saved values', () => {
+  const events = new (require('node:events'))();
+  const fresh = { control: { values: { 'refresh.style': 'ring', 'refresh.size': 40 } }, appearance: { fine: { refSize: 50 } } };
+  require('../control').createControl({ store: fresh, saveStore() {}, events });
+  assert.deepEqual(fresh.appearance.fine, { refShape: 'ring', refSize: 50 });
+  assert.deepEqual(fresh.control.values, {});
+  events.emit('store.loaded');
+  assert.deepEqual(fresh.appearance.fine, { refShape: 'ring', refSize: 50 });
+});

@@ -59,6 +59,16 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     for (const k of ['history', 'scheduled']) if (!Array.isArray(c[k])) c[k] = [];
     compactHome(c);
     startMains(c);
+    moveRefresh(c);
+  }
+  /** مرة واحدة: شكل السحب للتحديث وحجمه انتقلا من مركز التحكم إلى الاستوديو، بقيمتهما المحفوظة. */
+  function moveRefresh(c) {
+    for (const [from, to] of [['refresh.style', 'refShape'], ['refresh.size', 'refSize']]) {
+      if (!has(c.values, from)) continue;
+      const look = (store.appearance = isObj(store.appearance) ? store.appearance : {});
+      look.fine = { [to]: c.values[from], ...(isObj(look.fine) ? look.fine : {}) };
+      delete c.values[from];
+    }
   }
   /** مرة واحدة: الأقسام الرئيسية الأولى، وزر الوسط الواحد بحجم أكبر من الكرتين السابقتين. */
   function startMains(c) {
