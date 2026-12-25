@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
 import '../../theme/app_theme.dart';
+import 'refresh_art.dart';
 
 /// السحب للتحديث في كل صفحات التطبيق. الشكل والحركة والسرعة والمكان من الاستوديو (الخانات `ref*`).
 class AppRefresh extends StatefulWidget {
@@ -89,7 +90,7 @@ class _AppRefreshState extends State<AppRefresh> {
   }
 }
 
-/// أشكال من الرموز، مع الحركة التي تناسب كلاً منها.
+/// رموز نمط «لون واحد»، مع الحركة التي تناسب كلاً منها.
 const _icons = <String, (IconData, String)>{
   'gavel': (Icons.gavel_rounded, 'swing'),
   'car': (Icons.directions_car_rounded, 'slide'),
@@ -101,6 +102,12 @@ const _icons = <String, (IconData, String)>{
   'bell': (Icons.notifications_rounded, 'swing'),
   'rocket': (Icons.rocket_launch_rounded, 'bounce'),
   'store': (Icons.storefront_rounded, 'bounce'),
+  'coffee': (Icons.local_cafe_rounded, 'swing'),
+  'moon': (Icons.nightlight_round, 'swing'),
+  'balloon': (Icons.air_rounded, 'slide'),
+  'gift': (Icons.card_giftcard_rounded, 'bounce'),
+  'palm': (Icons.park_rounded, 'swing'),
+  'rainbow': (Icons.looks_rounded, 'pulse'),
 };
 
 /// علامة التحديث: الشكل داخل خلفيته، يتحرك ما دام [running].
@@ -188,7 +195,9 @@ class _MovingState extends State<_Moving> with SingleTickerProviderStateMixin {
     final picked = fineColor('refInk');
     final ink = picked ?? p.primary;
     final second = fineColor('refInk2') ?? p.gold;
-    final icon = _icons[kind];
+    // الرسمة الملونة حركتها داخلها، وما يختاره المشرف يُضاف فوقها.
+    final colorful = fineText('refTone') == 'color';
+    final icon = colorful ? null : _icons[kind];
     final asked = fineText('refMotion');
     final motion = asked == 'auto' ? icon?.$2 ?? 'none' : asked;
     final size = widget.size;
@@ -200,7 +209,7 @@ class _MovingState extends State<_Moving> with SingleTickerProviderStateMixin {
         builder: (_, child) {
           final t = _turn.value;
           final drawn = child == null
-              ? CustomPaint(size: Size.square(size), painter: kind == 'globe' ? GlobePainter(t, sea: picked) : RefreshPainter(kind, t, ink, second))
+              ? CustomPaint(size: Size.square(size), painter: kind == 'globe' ? GlobePainter(t, sea: picked) : colorful ? RefreshArt(kind, t, picked) : RefreshPainter(kind, t, ink, second))
               : Center(child: child);
           return _move(motion, t, size, drawn);
         },

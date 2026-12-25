@@ -34,14 +34,14 @@ void main() {
 
   testWidgets('كل شكل مع كل حركة يُرسم بلا خطأ', (t) async {
     phone(t);
-    for (final s in options('refShape').keys) {
+    for (final (s, tone) in [for (final s in options('refShape').keys) for (final x in options('refTone').keys) (s, x)]) {
       for (final m in options('refMotion').keys) {
-        FineLook.current = {'refShape': s, 'refMotion': m, 'refSize': 60.0};
+        FineLook.current = {'refShape': s, 'refTone': tone, 'refMotion': m, 'refSize': 60.0};
         await t.pumpWidget(app(Center(key: UniqueKey(), child: const RefreshMark(running: true))));
         for (var i = 0; i < 5; i++) {
           await t.pump(const Duration(milliseconds: 370));
         }
-        expect(t.takeException(), isNull, reason: '$s $m');
+        expect(t.takeException(), isNull, reason: '$s $tone $m');
       }
     }
     await t.pumpWidget(const SizedBox());
@@ -80,10 +80,30 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('كل شكل له رسمة ملونة ورمز بلون واحد مختلفان، والحجم يتبع الخانة', (t) async {
+    phone(t);
+    final key = GlobalKey();
+    for (final s in options('refShape').keys.where((x) => x != 'globe')) {
+      final shots = <List<int>>[];
+      for (final tone in options('refTone').keys) {
+        FineLook.current = {'refShape': s, 'refTone': tone, 'refSize': 150.0, 'refPad': 10.0};
+        await t.pumpWidget(app(Center(key: UniqueKey(), child: RepaintBoundary(key: key, child: const RefreshMark(running: true)))));
+        await t.pump(const Duration(milliseconds: 200));
+        expect(t.getSize(find.byType(RefreshMark)), const Size.square(170));
+        await t.runAsync(() async {
+          final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
+          shots.add((await img.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List());
+        });
+      }
+      expect(shots.first, isNot(shots.last), reason: s);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('المكان يتبع الاختيار، والمعاينة تبقيه ظاهراً', (t) async {
     phone(t);
     Future<Offset> at(String y, String x) async {
-      FineLook.current = {'refY': y, 'refX': x, 'refGap': 50.0};
+      FineLook.current = {'refY': y, 'refX': x, 'refGap': 50.0, 'refSize': 26.0};
       await t.pumpWidget(app(RefreshPreview(on: true, child: KeyedSubtree(key: UniqueKey(), child: list()))));
       await t.pump(const Duration(milliseconds: 400));
       return t.getCenter(find.byType(RefreshMark));

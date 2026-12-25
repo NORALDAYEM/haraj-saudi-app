@@ -107,7 +107,7 @@ void main() {
   });
 
   testWidgets('معاينة السحب للتحديث: العلامة ظاهرة بالشكل المختار، ولا تظهر في غيرها', (t) async {
-    final look = {'fine': {'refShape': 'gavel', 'refSize': 60, 'refY': 'middle'}};
+    final look = {'fine': {'refShape': 'gavel', 'refTone': 'theme', 'refSize': 60, 'refY': 'middle'}};
     double shown() => t.widget<AnimatedOpacity>(find.ancestor(of: find.byType(RefreshMark), matching: find.byType(AnimatedOpacity)).first).opacity;
     await pump(t, config(look: look), 'refresh');
     expect(find.byType(HomePage), findsOneWidget);
