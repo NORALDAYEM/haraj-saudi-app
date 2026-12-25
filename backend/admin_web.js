@@ -55,7 +55,7 @@ function untar(buf) {
   return files;
 }
 
-function registerAdminWeb(app, { repo, open = () => true }) {
+function registerAdminWeb(app, { files, open = () => true }) {
   const net = { fetch: (...a) => global.fetch(...a) };
   let current = null; // { version, dir, files: Set }
   let checkedAt = 0;
@@ -63,7 +63,7 @@ function registerAdminWeb(app, { repo, open = () => true }) {
   let failed = '';
 
   async function get(name, max) {
-    const res = await net.fetch(`https://github.com/${repo()}/releases/download/admin-app/${name}`, { signal: AbortSignal.timeout(60000) });
+    const res = await net.fetch(await files.link('admin-app', name), { signal: AbortSignal.timeout(60000) });
     if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > max) throw new Error(`${name}: too large`);

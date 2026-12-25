@@ -13,7 +13,7 @@ process.env.ADMIN_USERNAME = 'boss';
 process.env.ADMIN_PASSWORD = 'S3cure!pass';
 for (const k of ['DATABASE_URL', 'TWILIO_ACCOUNT_SID', 'TEXTBEE_API_KEY', 'GITHUB_TOKEN', 'PUBLIC_BASE_URL']) delete process.env[k];
 
-const { app, releases, store } = require('../server');
+const { app, releases, githubFiles, adminRelease, store } = require('../server');
 let server;
 let base;
 let owner;
@@ -22,6 +22,7 @@ const apk = (n) => `https://github.com/NORALDAYEM/haraj-saudi-app/releases/downl
 const rel = (n, hoursAgo) => ({ tag_name: `v1.0.0-demo.${n}`, published_at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), assets: [{ name: 'app-release.apk', size: 1000, browser_download_url: apk(n) }] });
 let published = [];
 let calls = 0;
+
 releases.net.fetch = async () => {
   calls += 1;
   return { ok: true, status: 200, json: async () => published };
@@ -169,6 +170,54 @@ test('GitHub API limit: the public releases page gives the same list, and a rele
     assert.equal((await req('GET', '/download', undefined, undefined, ANDROID)).headers.get('location'), apk(202));
   } finally {
     releases.net.fetch = saved;
+    store.releases.list = list;
+  }
+});
+
+test('private repository: files come through the server key, which never leaves it, and no GitHub page is shown', async () => {
+  const saved = [releases.net.fetch, adminRelease.net.fetch];
+  const list = store.releases.list;
+  store.releases.list = [150, 152].reverse().map((n) => ({ build: n, tag: `v1.0.0-demo.${n}`, apkUrl: apk(n), size: 1, publishedAt: '2026-12-01T10:00:00Z' }));
+  process.env.GITHUB_TOKEN = `github_pat_${'x'.repeat(30)}`;
+  const seen = [];
+  let allowed = true;
+  let to = 'https://release-assets.githubusercontent.com/file?sig=1';
+  githubFiles.net.fetch = async (url, opts) => {
+    seen.push([url, opts]);
+    assert.match(url, /^https:\/\/api\.github\.com\/repos\/NORALDAYEM\/haraj-saudi-app\/releases\//);
+    if (!allowed) return new Response('{}', { status: 404 });
+    if (url.includes('/tags/')) return new Response(JSON.stringify({ assets: [{ id: url.includes('admin-app') ? 9 : 7, name: url.includes('admin-app') ? 'haraj-admin.apk' : 'app-release.apk' }] }));
+    return new Response(null, { status: 302, headers: { location: to } });
+  };
+  const where = async (p) => {
+    const r = await req('GET', p, undefined, undefined, ANDROID);
+    return [r.status, r.headers.get('location')];
+  };
+  try {
+    assert.deepEqual(await where('/download'), [302, to]);
+    assert.match(seen[0][0], /tags\/v1\.0\.0-demo\.152$/);
+    assert.equal(seen[1][1].redirect, 'manual');
+    await where('/download');
+    assert.equal(seen.length, 2, 'one link serves the crowd');
+    assert.deepEqual(await where('/download/build/150'), [302, to]);
+    assert.deepEqual(await where('/download/admin'), [302, to]);
+    for (const p of ['/download/build/999', '/download/build/toString']) assert.ok([400, 404].includes((await where(p))[0]), p);
+    assert.equal((await req('GET', '/health')).data.releaseFiles, 'token');
+    const v = (await req('GET', '/api/admin/versions', undefined, owner)).data;
+    assert.deepEqual([v.latestRelease.apkUrl, v.releases[1].apkUrl], [`${base}/download/build/152`, `${base}/download/build/150`]);
+    assert.doesNotMatch(JSON.stringify([v, (await req('GET', '/health')).data]), /github_pat_/);
+    // تحويل إلى خارج GitHub مرفوض.
+    githubFiles.reset();
+    to = 'https://evil.example/file';
+    assert.deepEqual(await where('/download'), [302, apk(152)]);
+    // مفتاح بلا صلاحية: الرابط العام، وتظهر الحالة.
+    allowed = false;
+    assert.deepEqual(await where('/download'), [302, apk(152)]);
+    assert.equal((await req('GET', '/health')).data.releaseFiles, 'public');
+  } finally {
+    delete process.env.GITHUB_TOKEN;
+    githubFiles.reset();
+    [releases.net.fetch, adminRelease.net.fetch] = saved;
     store.releases.list = list;
   }
 });

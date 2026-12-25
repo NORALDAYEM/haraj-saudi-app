@@ -36,6 +36,7 @@ const { registerBlockRoutes } = require('./blocks');
 const { registerSharePages } = require('./share_pages');
 const { registerAccountRoutes } = require('./accounts');
 const { registerSoundRoutes } = require('./sounds');
+const { createGithubFiles } = require('./github_files');
 const { createReleases } = require('./releases');
 const { createAdminRelease } = require('./admin_release');
 const { createMonitor } = require('./monitor');
@@ -350,7 +351,8 @@ const marketplace = registerMarketplaceRoutes(app, {
   events,
   kycSecret: () => SESSION_SECRET,
 });
-const releases = createReleases({ store, saveStore, control, keys, notify: adminApi.notify, events });
+const githubFiles = createGithubFiles({ keys });
+const releases = createReleases({ store, saveStore, control, keys, files: githubFiles, baseOf: getBaseUrl, notify: adminApi.notify, events });
 releases.register(app);
 registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control, releases });
 registerDashboardRoutes(app, { store, adminApi, control });
@@ -386,9 +388,9 @@ registerMessageRoutes(app, { store, saveStore, adminApi });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 registerSharePages(app, { store, control });
 registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
-const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys, control });
-const adminWeb = registerAdminWeb(app, { repo: adminV3.repo, open: adminApi.guard.webOpen });
-const adminRelease = createAdminRelease({ control, repo: adminV3.repo });
+const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys, control, files: githubFiles });
+const adminWeb = registerAdminWeb(app, { files: githubFiles, open: adminApi.guard.webOpen });
+const adminRelease = createAdminRelease({ control, files: githubFiles });
 adminRelease.register(app);
 adminApi.guard.useRelease(adminRelease);
 // تغيير رقم جوال مستخدم من الإدارة (حساس: صلاحية خاصة وتأكيد كلمة المرور). المعرّف لا يتغير.
@@ -659,6 +661,7 @@ app.get('/health', (req, res) => {
     smsProvider: smsProvider(),
     storage: storage.usingDatabase() ? 'postgres' : 'file',
     mediaStorage: storage.objectStore() ? 'cloud' : 'database',
+    releaseFiles: githubFiles.source(),
     time: new Date().toISOString(),
   });
 });
@@ -2158,4 +2161,4 @@ if (require.main === module) {
 }
 
 module.exports = {
-  database, adminApi, marketplace, adminWeb, adminRelease, monitor, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
+  database, adminApi, marketplace, adminWeb, adminRelease, githubFiles, monitor, releases, app, control, store, initStorage, applyLoadedStore, storage, normalizeStore, sanitizeUserId, parseCustomId, normalizePhone, verifyToken, signToken };
