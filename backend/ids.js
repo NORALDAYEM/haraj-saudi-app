@@ -370,18 +370,19 @@ function registerIdRoutes(app, deps) {
   app.get('/api/admin/ids', requirePerm('ids.manage', 'ids.grant'), (req, res) => {
     const tiers = tierSettings();
     const owners = Object.values(store.users || {})
-      .filter((u) => premiumActive(u))
+      .filter((u) => premiumActive(u) && adminApi.inScope(req.admin, u))
       .map((u) => ({ userId: u.userId, name: u.name || '', ...u.premiumId }))
       .sort((a, b) => String(b.since).localeCompare(String(a.since)))
       .slice(0, 300);
-    const revenue = S.sales.reduce((sum, x) => sum + (Number(x.price) || 0), 0);
+    const sales = S.sales.filter((x) => adminApi.inScope(req.admin, x.userId));
+    const revenue = sales.reduce((sum, x) => sum + (Number(x.price) || 0), 0);
     res.json({
       ok: true,
       tiers: TIERS.map((t) => ({ id: t, label: TIER_LABELS[t], ...tiers[t], available: catalog().filter((x) => x.tier === t).length })),
       roles: ROLES.map((r) => ({ id: r, label: ROLE_LABELS[r] })),
       reserved: S.reserved,
       owners,
-      sales: S.sales.slice(-100).reverse(),
+      sales: sales.slice(-100).reverse(),
       revenue,
       totalPatterns: catalog().length,
     });
@@ -422,6 +423,7 @@ function registerIdRoutes(app, deps) {
     const uid = str(b.userId, 64);
     const u = own(store.users, uid);
     if (!u) return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
+    if (!adminApi.inScope(req.admin, u)) return adminApi.forbidden(res, 'هذا المستخدم خارج الدول المحددة لحسابك.');
     if (b.role && !ROLES.includes(b.role)) return res.status(400).json({ error: 'Invalid role.', code: 'INVALID_INPUT' });
     ensureUserId(uid);
     if (b.id === null || b.id === '') {

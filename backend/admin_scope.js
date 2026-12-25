@@ -12,15 +12,20 @@ const SCOPED = new Set([
   'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage',
   'requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'monitor.abuse',
   'notifications.send', 'notifications.broadcast', 'geo.edit',
+  'users.phoneEdit', 'users.location', 'partners.create', 'payments.view', 'payments.resolve', 'coins.grant', 'coins.deduct', 'coins.refund', 'dues.settle',
+  'badges.grant', 'ids.grant', 'chats.monitor', 'push.test', 'popups.manage', 'popups.delete', 'moderators.manage', 'audit.view',
   'countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design',
 ]);
 // ما يُضبط لكل دولة وحدها. يعمل لمن حُصر بدول داخل بيئة دولة من دوله فقط، ولا يمس بقية الدول.
 const ENV = new Set([
   'features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'limits.manage', 'pricing.edit', 'ridePricing.edit',
   'auctions.tune', 'privacy.tune', 'texts.edit', 'layout.edit', 'options.edit', 'tiles.edit', 'ads.boards', 'fields.edit', 'categories.edit',
+  'content.edit', 'ambience.manage', 'appPermissions.manage', 'messages.edit', 'sounds.manage', 'themes.default',
 ]);
+/** كل ما يعمل على دولة وحدها: دور «مدير دولة». */
+const COUNTRY_PERMS = [...SCOPED, ...ENV];
 /** مسارات تحفظ لدولة واحدة عند إرسال رمزها في x-admin-country. */
-const isEnvPath = (path) => /^\/api\/admin\/(preview|control(\/reset|\/copy|\/(texts|layouts|options|content)(\/[^/]+)?)?)\/?$/i.test(path);
+const isEnvPath = (path) => /^\/api\/admin\/(preview|overview|library|content|ui|ambience|app-permissions|messages|sounds(\/events)?|ride-pricing|themes(\/[^/]+\/default)?|control(\/reset|\/copy|\/(texts|layouts|options|content)(\/[^/]+)?)?)\/?$/i.test(path);
 const list = (l) => (l && Array.isArray(l.countries) ? l.countries : []);
 /** الدول المسموحة للحساب، أو null لكل الدول. */
 const scopeOf = (a) => (a && a.env ? new Set([a.env]) : a && a.role !== 'owner' && list(a.limits).length ? new Set(list(a.limits)) : null);
@@ -101,8 +106,10 @@ function targetCountry(store, req) {
     return u ? String(u.country || 'SA').toUpperCase() : '';
   };
   // إعدادات التحكم: من حُصر بدول لا يصلها إلا داخل بيئة إحداها، وما سواها يخص كل الدول.
-  if (isEnvPath(req.path) || /^\/api\/admin\/control\b/i.test(req.path)) return req.admin && req.admin.envPath ? req.admin.env : '';
+  if (req.admin && req.admin.envPath) return req.admin.env;
+  if (/^\/api\/admin\/(control|preview)\b/i.test(req.path)) return '';
   if (p.userId !== undefined) return of(p.userId);
+  if (p.driverId !== undefined) return of(p.driverId);
   if (p.country !== undefined) return String(p.country).toUpperCase();
   if (p.id === undefined) return undefined;
   const kind = (/^\/api\/admin\/([a-z-]+)/.exec(req.path) || [])[1];
@@ -135,11 +142,32 @@ function targetCountry(store, req) {
     }
     case 'monitor':
       return of((((store.monitor || {}).abuse || []).find((x) => x.id === id) || {}).userId);
+    case 'payment-reviews':
+      return of(((store.paymentReviews || []).find((x) => x.id === id) || {}).userId);
+    case 'badges': {
+      // المنح لمستخدم، وتعريف الشارة نفسها يخص كل الدول.
+      return /\/grant$/.test(req.path) ? of((req.body || {}).userId) : '';
+    }
+    case 'popups':
+      return popupCountry(store, (store.popups || []).find((x) => x.id === id));
+    case 'chats': {
+      // يراها مدير دولة أيٍّ من طرفيها.
+      const t = item('chats') || {};
+      const [a, b] = [of(t.buyerId), of(t.sellerId)];
+      const mine = scopeOf(req.admin);
+      return mine && mine.has(b) ? b : a;
+    }
     case 'design-library':
       return undefined;
     default:
       return '';
   }
+}
+/** الدولة التي يصلها الإشعار المنبثق، و'' إن كان لأكثر من دولة. */
+function popupCountry(store, p) {
+  const a = (p && p.audience) || {};
+  const u = a.who === 'user' ? own(store.users, String(a.userId || '')) : null;
+  return a.who === 'country' ? String(a.country).toUpperCase() : u ? String(u.country || 'SA').toUpperCase() : '';
 }
 /** دولة من بُلّغ عنه. */
 function reportCountry(store, r) {
@@ -149,4 +177,4 @@ function reportCountry(store, r) {
   return l && l.country ? String(l.country).toUpperCase() : u ? String(u.country || 'SA').toUpperCase() : '';
 }
 
-module.exports = { scopeOf, scopedPerms, readLimits, looser, hasAny, check, targetCountry, reportCountry, SCOPED, ENV, NAMES, isEnvPath, usable };
+module.exports = { scopeOf, scopedPerms, readLimits, looser, hasAny, check, targetCountry, reportCountry, popupCountry, SCOPED, ENV, COUNTRY_PERMS, NAMES, isEnvPath, usable };

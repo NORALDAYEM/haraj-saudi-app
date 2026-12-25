@@ -4,13 +4,16 @@ import '../api.dart';
 import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
+import '../flag.dart';
 import 'access_fields.dart';
+import 'country_rules.dart' show pickCountries;
 import 'dashboard.dart';
 import 'storage.dart' show uploadMyAvatar;
 import 'users.dart' show ModeratorEditPage;
 
 const _roleLabels = {
   'owner': 'المالك',
+  'country': 'مدير دولة',
   'manager': 'مدير',
   'support': 'دعم فني',
   'supportOrders': 'دعم الطلبات',
@@ -77,6 +80,15 @@ class AdminsPage extends StatelessWidget {
               label: const Text('إضافة مسؤول'),
             ),
             const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const ValueKey('add-country-admin'),
+              onPressed: () async {
+                if (await openCountryAdmin(context, session)) reload();
+              },
+              icon: const Icon(Icons.flag_rounded),
+              label: const Text('إضافة مدير دولة'),
+            ),
+            const SizedBox(height: 8),
             // مشرف من المستخدمين: يدخل بنفس حسابه في تطبيق المستخدمين.
             OutlinedButton.icon(
               onPressed: () async {
@@ -133,12 +145,25 @@ class AdminsPage extends StatelessWidget {
   }
 }
 
+/// نافذة إضافة حساب محصور بدولة أو أكثر: بكل صلاحياتها، أو بصلاحيات محددة منها.
+Future<bool> openCountryAdmin(BuildContext context, AdminSession session, {List<String> countries = const []}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AdminColors.surface,
+      builder: (_) => _AdminEditor(session: session, permissions: PermissionCatalog.labels, roles: const [], countries: countries),
+    ) ==
+    true;
+
 class _AdminEditor extends StatefulWidget {
   final AdminSession session;
   final Map<String, String> permissions;
   final List<Map<String, dynamic>> roles;
   final Map<String, dynamic>? existing;
-  const _AdminEditor({required this.session, required this.permissions, required this.roles, this.existing});
+  /// غير فارغ المرجع: إضافة مدير دولة، ومعه الدول المختارة مسبقاً.
+  final List<String>? countries;
+  const _AdminEditor({required this.session, required this.permissions, required this.roles, this.existing, this.countries});
 
   @override
   State<_AdminEditor> createState() => _AdminEditorState();
@@ -148,7 +173,8 @@ class _AdminEditorState extends State<_AdminEditor> {
   late final bool _isNew = widget.existing == null;
   late final userCtrl = TextEditingController(text: widget.existing?['username']?.toString() ?? '');
   final passCtrl = TextEditingController();
-  late String _role = widget.existing?['role']?.toString() ?? 'support';
+  late final bool _forCountry = widget.countries != null;
+  late String _role = widget.existing?['role']?.toString() ?? (_forCountry ? 'country' : 'support');
   late final Set<String> _perms = {
     ...((widget.existing?['permissions'] as List?) ?? const []).map((e) => e.toString()),
   };
@@ -157,7 +183,7 @@ class _AdminEditorState extends State<_AdminEditor> {
 
   /// الدور المخصص المختار (فارغ = دور ثابت أو صلاحيات يدوية).
   late String _roleId = '${widget.existing?['roleId'] ?? ''}';
-  late final AccessLimits _limits = AccessLimits.from(widget.existing ?? const {});
+  late final AccessLimits _limits = AccessLimits.from(widget.existing ?? const {})..countries = widget.countries == null ? [for (final c in asMap(widget.existing?['limits'])['countries'] as List? ?? const []) '$c'] : [...widget.countries!];
 
   @override
   void dispose() {
@@ -193,6 +219,7 @@ class _AdminEditorState extends State<_AdminEditor> {
       return;
     }
     final owner = _role == 'owner' && _roleId.isEmpty;
+    if (_limits.countries.isEmpty && (_forCountry || (_role == 'country' && _roleId.isEmpty))) return showMsg(context, 'اختر الدولة التي يديرها هذا الحساب', error: true);
     if (!owner && _limits.error != null) return showMsg(context, _limits.error!, error: true);
     if (_roleId.isEmpty && _role == 'custom' && _perms.isEmpty) return showMsg(context, 'اختر صلاحية واحدة على الأقل', error: true);
     final oldRoleId = '${widget.existing?['roleId'] ?? ''}';
@@ -227,6 +254,14 @@ class _AdminEditorState extends State<_AdminEditor> {
     if (ok && mounted) Navigator.pop(context, true);
   }
 
+  List<Widget> _permsEditor() => [if (_roleId.isEmpty && _role == 'custom') PermissionGroupsEditor(
+                key: ValueKey('perms-${_limits.countries.isEmpty}'),
+                labels: widget.permissions,
+                selected: _perms,
+                allowed: _allowed,
+                onChanged: () => setState(() {}),
+              ),];
+
   Future<void> _revoke() async {
     final name = widget.existing!['username'].toString();
     if (!await confirm(context, 'إنهاء الجلسات', 'سيخرج «$name» من كل أجهزته ويحتاج لتسجيل الدخول من جديد.', ok: 'إنهاء الجلسات', danger: true)) return;
@@ -257,7 +292,7 @@ class _AdminEditorState extends State<_AdminEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(_isNew ? 'إضافة مسؤول' : 'تعديل ${widget.existing!['username']}',
+            Text(_forCountry ? 'إضافة مدير دولة' : _isNew ? 'إضافة مسؤول' : 'تعديل ${widget.existing!['username']}',
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
             if (_isNew) ...[
@@ -276,14 +311,29 @@ class _AdminEditorState extends State<_AdminEditor> {
                 labelText: _isNew ? 'كلمة المرور' : 'كلمة مرور جديدة (اتركها فارغة لعدم التغيير)',
               ),
             ),
-            const SectionHeader('الدور'),
+            if (_forCountry) ...[
+              const SectionHeader('الدولة'),
+              ListTile(
+                key: const ValueKey('admin-country'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.public_rounded),
+                title: Text(_limits.countries.isEmpty ? 'اختر الدولة أو أكثر من دولة' : 'يدير ${_limits.countries.length == 1 ? 'هذه الدولة وحدها' : 'هذه الدول وحدها'}'),
+                subtitle: _limits.countries.isEmpty ? null : Wrap(spacing: 8, runSpacing: 4, children: [for (final c in _limits.countries) FlagImage(c, size: 18)]),
+                trailing: const Icon(Icons.edit_location_alt_rounded),
+                onTap: () async {
+                  final r = await pickCountries(context, widget.session, _limits.countries);
+                  if (r != null && mounted) setState(() => _limits.countries = r);
+                },
+              ),
+            ],
+            SectionHeader(_forCountry ? 'الصلاحيات' : 'الدور'),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final r in roles)
+                for (final r in _forCountry ? const ['country', 'custom'] : roles)
                   ChoiceChip(
-                    label: Text(_roleLabels[r]!),
+                    label: Text(_forCountry ? (r == 'country' ? 'كل الصلاحيات' : 'صلاحيات محددة') : _roleLabels[r]!),
                     selected: _roleId.isEmpty && _role == r,
                     onSelected: (_) => setState(() {
                       _role = r;
@@ -305,19 +355,17 @@ class _AdminEditorState extends State<_AdminEditor> {
                   ? 'صلاحياته من الدور المختار، وتتغير تلقائياً عند تعديل الدور من صفحة «الأدوار».'
                   : _role == 'custom'
                   ? 'اختر الصلاحيات بدقة من القائمة:'
+                  : _role == 'country'
+                  ? 'يفتح لوحة الإدارة بكل صلاحيات دولته: مستخدموها وإعلاناتها وطلباتها ومدفوعاتها، وتصميم تطبيقها وأقسامه ونصوصه وأسعاره. لا يصل إلى دولة أخرى، ولا إلى المفاتيح والنسخ الاحتياطي والإصدارات وحسابات الإدارة.'
                   : 'صلاحيات هذا الدور محددة تلقائياً. اختر «مخصص» لتحديدها بنفسك.',
               style: const TextStyle(color: AdminColors.muted, fontSize: 12.5),
             ),
+            if (_forCountry) ..._permsEditor(),
             // الدول أولاً: تُعرض بعدها الصلاحيات التي تعمل لمن حُصر بدول.
-            if (_roleId.isNotEmpty || _role != 'owner') AccessLimitsFields(session: widget.session, value: _limits, onChanged: () => setState(() {})),
-            if (_roleId.isEmpty && _role == 'custom')
-              PermissionGroupsEditor(
-                key: ValueKey('perms-${_limits.countries.isEmpty}'),
-                labels: widget.permissions,
-                selected: _perms,
-                allowed: _allowed,
-                onChanged: () => setState(() {}),
-              ),
+            if (_roleId.isNotEmpty || _role != 'owner') AccessLimitsFields(
+              pickCountry: !_forCountry,
+              session: widget.session, value: _limits, onChanged: () => setState(() {})),
+            if (!_forCountry) ..._permsEditor(),
             if (!_isNew && !_isSelf)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

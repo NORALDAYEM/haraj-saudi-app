@@ -134,6 +134,8 @@ function registerAccountRoutes(app, { store, saveStore, adminApi, control, hashP
     const b = req.body || {};
     const normalized = readPhone(b);
     if (!normalized) return bad(res, PHONE_HELP, 'INVALID_PHONE');
+    const mine = scopeOf(req.admin);
+    if (mine && !mine.has(String(normalized.country).toUpperCase())) return forbidden(res, 'حسابك مخصص لدول محددة، وهذا الرقم من دولة أخرى.');
     const type = control.activeOption('partner.types', String(b.type || '')) ? String(b.type) : '';
     if (!type) return bad(res, 'اختر نوع الحساب.');
     // الإدارة تتجاوز الخانات: ما تُرك فارغاً يأخذ اسم صاحبه أو نوع الحساب، ويُكمَّل لاحقاً.

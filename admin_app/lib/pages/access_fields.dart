@@ -124,7 +124,9 @@ class AccessLimitsFields extends StatelessWidget {
   final AccessLimits value;
   final VoidCallback onChanged;
   final AdminSession session;
-  const AccessLimitsFields({super.key, required this.session, required this.value, required this.onChanged});
+  /// الدولة تُختار أعلى النافذة عند إضافة مدير دولة، فلا تتكرر هنا.
+  final bool pickCountry;
+  const AccessLimitsFields({super.key, required this.session, required this.value, required this.onChanged, this.pickCountry = true});
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +181,7 @@ class AccessLimitsFields extends StatelessWidget {
         child: Text('يسري الحد على منح العملات فقط لمن يملك صلاحيتها. الفارغ يعني بلا حد.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
       ),
       const SizedBox(height: 12),
-      ListTile(
+      if (pickCountry) ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.public_rounded),
         title: const Text('الدول التي يعمل عليها'),
@@ -192,7 +194,7 @@ class AccessLimitsFields extends StatelessWidget {
           onChanged();
         },
       ),
-      if (value.countries.isNotEmpty)
+      if (pickCountry && value.countries.isNotEmpty)
         const Text('يعمل كمدير لهذه الدول وحدها: مستخدموها وإعلاناتها وطلباتها، ويعدّل واجهة تطبيقها وأسعارها ونصوصها وأقسامها حسب صلاحياته بعد اختيار الدولة من أعلى التطبيق. ما يخص كل الدول (المفاتيح، المدفوعات، المسؤولون...) لا يصله.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
       ListTile(
         contentPadding: EdgeInsets.zero,

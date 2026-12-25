@@ -320,7 +320,8 @@ class AdminSession extends ChangeNotifier {
   bool can(String permission) {
     final p = profile;
     if (p == null) return false;
-    if (country.isNotEmpty && !PermissionCatalog.scoped.contains(permission) && !PermissionCatalog.env.contains(permission)) return false;
+    // من يدير كل الدول تبقى له كل صلاحياته داخل أي دولة.
+    if (country.isNotEmpty && scoped && !PermissionCatalog.scoped.contains(permission) && !PermissionCatalog.env.contains(permission)) return false;
     return p.isOwner || p.permissions.contains(permission) || (country.isNotEmpty && p.envPermissions.contains(permission));
   }
 

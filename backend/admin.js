@@ -4,7 +4,8 @@
 // (الإعدادات، المحتوى، المظهر، الإشعارات، المستخدمين، العملات، الطلبات).
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
-const { settingsOf } = require('./country_env');
+const { settingsOf, pageOf, countryNow } = require('./country_env');
+const scope = require('./admin_scope');
 const { createHandover } = require('./handover');
 const { own } = require('./safe');
 const { createAdminGuard } = require('./admin_guard');
@@ -343,6 +344,7 @@ function effectivePermissions(a) {
 const staffPermissions = (a) => effectivePermissions(a).filter((p) => !STAFF_PORTAL_BLOCKED.includes(p));
 
 const ROLE_TEMPLATES = {
+  country: { label: 'مدير دولة (كل الصلاحيات)', permissions: scope.COUNTRY_PERMS },
   owner: { label: 'المالك', permissions: ALL_PERMISSIONS },
   manager: { label: 'مدير', permissions: ALL_PERMISSIONS.filter((p) => !['admins.manage', 'moderators.manage', 'security.tune', 'adminApp.security', 'adminApp.devices', 'adminApp.updates', 'monitor.tune', 'database.mirror'].includes(p)) },
   support: {
@@ -425,7 +427,6 @@ const {
 } = require('./ride_pricing');
 const appearanceSchema = require('./appearance_schema');
 const { STUDIO_PERMS } = appearanceSchema;
-const scope = require('./admin_scope');
 const { createCountryRules, sectionOf } = require('./country_rules');
 const userActions = require('./user_actions');
 const { routePath } = userActions;
@@ -957,6 +958,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       action,
       by: (req.admin && req.admin.username) || 'system',
       ip: req.ip,
+      ...(countryNow() ? { country: countryNow() } : {}),
       details,
     });
     if (store.auditLog.length > 3000) store.auditLog.splice(0, store.auditLog.length - 3000);
@@ -1111,9 +1113,18 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
         return res.status(401).json({ error: 'Admin login required.', code: 'UNAUTHORIZED' });
       }
-      const env = perms.length ? envOf(req, admin) : null;
+      let env = perms.length ? envOf(req, admin) : null;
       if (env === false) return forbidden(res, 'هذه الدولة خارج نطاق حسابك.');
-      if (env) admin = { ...admin, env, envPath: scope.isEnvPath(req.path) };
+      if (env) {
+        const whole = admin;
+        admin = { ...admin, env, envPath: scope.isEnvPath(req.path) };
+        // من يدير كل الدول يفتح كل الصفحات وهو داخل دولة: ما لا يُضبط لها وحدها يعمل كما في «كل الدول».
+        req.admin = admin;
+        if (!scopeOf(whole) && (!perms.some((p) => hasPerm(admin, p)) || scope.targetCountry(store, req) === '')) {
+          admin = whole;
+          env = null;
+        }
+      }
       req.admin = admin;
       if (perms.length && !perms.some((p) => hasPerm(admin, p))) {
         return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
@@ -1562,6 +1573,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ───────────────────── إدارة حسابات المسؤولين ─────────────────────
 
+  const NEED_COUNTRY = 'اختر دولة واحدة على الأقل لمدير الدولة.';
   function ownersCount() {
     return Object.values(store.admins).filter((a) => a.role === 'owner' && a.active !== false).length;
   }
@@ -1607,6 +1619,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const deny = canManage(req.admin, { username, role: 'custom', permissions: [] }, permissions);
     if (deny) return forbidden(res, deny);
     const bounds = constraintsFor(req.admin, null, limitsIn.value).value;
+    if (role === 'country' && !(bounds.limits.countries || []).length) return res.status(400).json({ error: NEED_COUNTRY, code: 'INVALID_INPUT' });
     const admin = {
       username,
       ...hashPassword(password),
@@ -1651,6 +1664,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (constraints.error) return res.status(400).json({ error: constraints.error, code: 'INVALID_INPUT' });
     const bounds = constraintsFor(req.admin, admin, constraints.value);
     if (bounds.error) return forbidden(res, bounds.error);
+    if (nextRole === 'country' && !roleId && !admin.roleId && !(bounds.value.limits.countries || []).length) return res.status(400).json({ error: NEED_COUNTRY, code: 'INVALID_INPUT' });
     if (body.accessExpiresAt && nextRole === 'owner' && !roleId) {
       return res.status(400).json({ error: 'حساب المالك لا تنتهي صلاحيته.', code: 'INVALID_INPUT' });
     }
@@ -1916,7 +1930,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   /** ما يحتاج تدخلاً الآن: مدفوعات لم تُضف عملاتها، وتغييرات مجدولة فشلت خلال أسبوع. */
   function alertsFor(admin) {
     const out = [];
-    const payments = hasPerm(admin, 'payments.view') ? store.paymentReviews.filter((x) => x.status === 'open').length : 0;
+    const payments = hasPerm(admin, 'payments.view') ? store.paymentReviews.filter((x) => x.status === 'open' && inScope(admin, x.userId)).length : 0;
     if (payments) out.push({ id: 'paymentReviews', count: payments, text: `${payments} عملية دفع وصلت ولم تُضف عملاتها، وتحتاج مراجعة.` });
     const failed = hasPerm(admin, 'control.schedule')
       ? store.control.scheduled.filter((t) => t.status === 'failed' && Date.now() - Date.parse(t.finishedAt) < 7 * 86400000).length
@@ -1941,7 +1955,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     list.push({ id: 'pr' + crypto.randomBytes(8).toString('hex'), status: 'open', at: new Date().toISOString(), ...entry });
     audit({}, 'payment.review', { orderId: entry.orderId, amount: entry.amount, currency: entry.currency, reason: entry.reason });
     for (const u of Object.values(store.users)) {
-      if (u.moderator && hasPerm(moderatorOf(u), 'payments.view')) {
+      if (u.moderator && hasPerm(moderatorOf(u), 'payments.view') && inScope(moderatorOf(u), entry.userId)) {
         notify({ title: 'عملية دفع تحتاج مراجعة', body: `وصل ${entry.amount} ${entry.currency} ولم تُضف عملاته.`, audience: u.userId, kind: 'payment', ref: entry.orderId });
       }
     }
@@ -1949,7 +1963,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   }
   app.get('/api/admin/payment-reviews', requirePerm('payments.view', 'payments.resolve'), (req, res) => {
     const all = req.query.status === 'all';
-    const list = store.paymentReviews.filter((x) => all || x.status === 'open').slice(-300).reverse();
+    const list = store.paymentReviews.filter((x) => (all || x.status === 'open') && inScope(req.admin, x.userId)).slice(-300).reverse();
     res.json({ ok: true, reviews: list.map((x) => ({ ...x, userName: (own(store.users, x.userId) || {}).name || '' })) });
   });
   // الإغلاق بعد المعالجة (منح العملات من صفحة المنح أو إرجاع المبلغ من PayPal) مع ملاحظة تبقى في السجل.
@@ -1981,7 +1995,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     const full = hasPerm(req.admin, 'dashboard.view') && !scopeOf(req.admin);
     const config = {};
     for (const [k, perms] of Object.entries(CONFIG_READERS)) {
-      if (full || perms.some((p) => hasPerm(req.admin, p))) config[k] = store[k];
+      if (full || perms.some((p) => hasPerm(req.admin, p))) config[k] = k === 'content' ? pageOf(store, k) : settingsOf(store, k);
     }
     // لعرض أسعار الباقات والإيرادات بالريال.
     if (config.packages) config.sarPerUsd = control.get('payments.sarPerUsd');
@@ -2223,7 +2237,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.get('/api/admin/moderators', requirePerm('admins.manage', 'moderators.manage'), (req, res) => {
     const list = Object.values(store.users)
-      .filter((u) => u.moderator && u.moderator.active !== false)
+      .filter((u) => u.moderator && u.moderator.active !== false && inScope(req.admin, u))
       .map((u) => ({ userId: u.userId, name: u.name || '', phone: phoneFor(req.admin, u.phone), ...u.moderator, permissions: MODERATOR_PERMS(u.moderator), permsVersion: PERMS_VERSION, roleId: u.moderator.roleId || null }));
     res.json({
       ok: true,
@@ -2302,7 +2316,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.get('/api/admin/grants', requirePerm('coins.grant', 'payments.view'), (req, res) => {
     const userId = str(req.query.userId, 64);
-    const list = store.grants.filter((g) => !userId || g.userId === userId).slice(-500).reverse();
+    const list = store.grants.filter((g) => (!userId || g.userId === userId) && inScope(req.admin, g.userId)).slice(-500).reverse();
     res.json({ ok: true, grants: list });
   });
 
@@ -2331,6 +2345,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!own(store.users, userId)) {
       return res.status(404).json({ error: 'User not found.', code: 'NOT_FOUND' });
     }
+    if (!inScope(req.admin, userId)) return forbidden(res, 'هذا المستخدم خارج الدول المحددة لحسابك.');
     if (coins === null || !Number.isInteger(coins) || coins === 0) {
       return res.status(400).json({ error: 'coins must be a non-zero integer.', code: 'INVALID_INPUT' });
     }
@@ -2379,7 +2394,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     for (const cap of Object.values(store.capturedOrders)) {
       if (!store.orders[cap.orderId]) list.push({ ...cap });
     }
-    const filtered = status ? list.filter((o) => o.status === status) : list;
+    const filtered = list.filter((o) => (!status || o.status === status) && inScope(req.admin, o.userId));
     filtered.sort((a, b) => String(b.createdAt || b.capturedAt).localeCompare(String(a.createdAt || a.capturedAt)));
     res.json({ ok: true, total: filtered.length, orders: filtered.slice(0, 500) });
   });
@@ -2455,7 +2470,8 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   app.put('/api/admin/content', requirePerm('content.edit', 'categories.edit'), (req, res) => {
     const body = req.body || {};
-    const next = JSON.parse(JSON.stringify(store.content));
+    const now = pageOf(store, 'content');
+    const next = JSON.parse(JSON.stringify(now));
     if (body.categories !== undefined) {
       if (!Array.isArray(body.categories) || body.categories.length > CATEGORIES_MAX) {
         return res.status(400).json({ error: `categories must be a list (max ${CATEGORIES_MAX}).`, code: 'INVALID_CONFIG' });
@@ -2562,9 +2578,14 @@ function registerAdminAndRequestRoutes(app, deps) {
     // الأقسام بصلاحيتها وبقية المحتوى بصلاحيته. تُقارن القيم لأن النسخ القديمة ترسل ما لم يتغير أيضاً.
     const catsOf = (c) => JSON.stringify((c.categories || []).map((x) => [x.id, x.name, x.icon || 'label', x.iconUrl || '', x.active !== false, Number(x.order) || 0]));
     const restOf = (c) => JSON.stringify(Object.keys(DEFAULT_CONTENT).filter((k) => !['categories', 'categoryIconShape'].includes(k)).map((k) => c[k] ?? null));
-    const catsChanged = catsOf(next) !== catsOf(store.content) || next.categoryIconShape !== store.content.categoryIconShape;
+    const catsChanged = catsOf(next) !== catsOf(now) || next.categoryIconShape !== now.categoryIconShape;
+    if (catsChanged && countryNow()) return res.status(400).json({ error: 'أقسام السوق الفرعية واحدة لكل الدول. أخفِ ما لا تريده لهذه الدولة من «الأقسام الرئيسية» أو «التحكم حسب الدولة».', code: 'SHARED_SETTING' });
     if (catsChanged && !hasPerm(req.admin, 'categories.edit')) return forbidden(res, 'لا تملك صلاحية تعديل أقسام السوق.');
-    if (restOf(next) !== restOf(store.content) && !hasPerm(req.admin, 'content.edit')) return forbidden(res, 'لا تملك صلاحية تعديل المحتوى.');
+    if (restOf(next) !== restOf(now) && !hasPerm(req.admin, 'content.edit')) return forbidden(res, 'لا تملك صلاحية تعديل المحتوى.');
+    if (countryNow()) {
+      next.categories = now.categories;
+      return res.json({ ok: true, content: control.savePage(req, 'content', next) });
+    }
     store.content = next;
     audit(req, 'content.update', { keys: Object.keys(body) });
     saveStore(store);
@@ -2573,7 +2594,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   // ─────────────────────── نصوص وأقسام الواجهة ───────────────────────
   app.get('/api/admin/ui', requirePerm('texts.edit'), (req, res) => {
-    const ui = store.content.ui || { texts: {}, hidden: [] };
+    const ui = { texts: {}, hidden: [], ...pageOf(store, 'ui') };
     res.json({ ok: true, texts: UI_TEXTS, sections: UI_SECTIONS, current: ui });
   });
 
@@ -2586,6 +2607,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       if (t && t !== UI_TEXTS[k].def) texts[k] = t;
     }
     const hidden = [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter((k) => UI_SECTIONS[k]))];
+    if (countryNow()) return res.json({ ok: true, current: control.savePage(req, 'ui', { texts, hidden }) });
     store.content = { ...store.content, ui: { texts, hidden } };
     audit(req, 'ui.update', { texts: Object.keys(texts), hidden });
     saveStore(store);
@@ -3005,7 +3027,13 @@ function registerAdminAndRequestRoutes(app, deps) {
     const to = Date.parse(String(req.query.to || '')) || 0;
     const limit = Math.max(10, Math.min(300, parseInt(req.query.limit, 10) || 100));
     const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
-    const all = store.auditLog.slice().reverse();
+    // سجل الدولة: ما نُفذ داخل بيئتها، وما خص أحد مستخدميها.
+    const mine = scopeOf(req.admin);
+    const ofMine = (e) => {
+      const d = e.details || {};
+      return mine.has(String(e.country || d.country || '')) || (d.userId && inScope(req.admin, String(d.userId)));
+    };
+    const all = store.auditLog.filter((e) => !mine || ofMine(e)).reverse();
     const actors = {};
     const categories = {};
     for (const e of all) {
@@ -3050,7 +3078,11 @@ function registerAdminAndRequestRoutes(app, deps) {
   /// مسؤول صالح يملك صلاحية معينة (لعرض مرفقات التوثيق الخاصة).
   function adminWithPerm(req, perm) {
     const admin = resolveAdmin(req);
-    return admin && hasPerm(admin, perm) ? admin : null;
+    const env = admin && envOf(req, admin);
+    if (!admin || env === false) return null;
+    const here = env ? { ...admin, env, envPath: true } : admin;
+    if (hasPerm(here, perm)) return here;
+    return env && !scopeOf(admin) && hasPerm(admin, perm) ? admin : null;
   }
 
   /** صاحب المتجر الذي تعمل شاشة الطلبات باسمه، لتقرأ إعدادات دولته. */

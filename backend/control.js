@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { BOXES, countryNow, inCountry, layerOf } = require('./country_env');
+const { BOXES, PAGES, pageOf, countryNow, inCountry, layerOf } = require('./country_env');
 const { perCountry, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
 const { boardMeta, LANDMARKS, landmarksFor, activeBoards, imageOf } = require('./ad_boards');
 const { CONTENT, SECTION_LAYOUTS, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, PUBLISH_WHO, PUBLISH_DESC, PUBLISH_FIELDS, ACCESS_ACCOUNTS, SCREEN_PARTS, SCREEN_SORTS, SUB_STYLES, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
@@ -258,9 +258,31 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     const layer = (all[cc] = isObj(all[cc]) ? all[cc] : { rev: 0 });
     return (layer[box] = isObj(layer[box]) ? layer[box] : {});
   }
+  /** قيم الصفحات تُقبل بعد أن يفحصها مسار صفحتها، أو من سجل حفظه الخادم. */
+  let pagesChecked = false;
   /** ما تتبعه الدولة إن لم يُخصّص لها شيء. */
   const base = (box, id) => (has(store.control[box], id) ? store.control[box][id] : null);
   function refOf(key) {
+    const page = /^page:(.+)$/.exec(String(key));
+    if (page) {
+      const [, id] = page;
+      if (!has(PAGES, id)) return null;
+      const label = PAGES[id].title;
+      // قيمتها لكل الدول في مكانها الأصلي، ولا تُكتب من هنا.
+      if (!countryNow()) return { key, label, perms: [PAGES[id].perm], sensitive: false, read: () => null, check: () => { throw invalid(key, `«${label}» تُضبط من هنا لدولة محددة فقط.`); }, write: () => {} };
+      return {
+        key, label, perms: [PAGES[id].perm], sensitive: false,
+        read: () => (custom('pages', id) ? layerOf(store).pages[id] : null),
+        check: (v) => {
+          if (v !== null && !(pagesChecked && isObj(v))) throw invalid(key, `عدّل «${label}» من صفحتها.`);
+          return v;
+        },
+        write: (v) => {
+          if (v === null) delete own('pages')[id];
+          else own('pages')[id] = v;
+        },
+      };
+    }
     const def = DEF_BY_KEY.get(key);
     const cc = countryNow();
     if (cc && (def ? !perCountry(def) : /^content:countries$/.test(String(key)))) throw invalid(key, `«${def ? def.label : 'الدول'}» إعداد واحد لكل الدول، ويُعدّل من بيئة «كل الدول».`);
@@ -548,6 +570,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
 
   // ─────────────────────────── المسارات ───────────────────────────
   let copyEnvironment;
+  let savePage;
   function register(app, adminApi) {
     const { requirePerm, hasPerm, reauthOk, audit } = adminApi;
     actorCan = adminApi.actorCan;
@@ -583,7 +606,13 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     });
     /** يفحص ويكتب ويسجل ويحفظ مرة واحدة. */
     function apply(req, changes, meta, opts = {}) {
-      const list = plan(changes, { ...opts, allowed: (ref) => can(req.admin, ref) });
+      let list;
+      pagesChecked = opts.pages === true;
+      try {
+        list = plan(changes, { ...opts, allowed: (ref) => can(req.admin, ref) });
+      } finally {
+        pagesChecked = false;
+      }
       needReauth(req, list);
       if (commit(list, { by: req.admin.username, ...meta })) {
         audit(req, `control.${meta.source}`, { note: clean(meta.note, 200) || undefined, changes: view(list).slice(0, 30).map((x) => ({ key: x.key, from: brief(x.from), to: brief(x.to) })) });
@@ -591,6 +620,13 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       }
       return list;
     }
+    /** يحفظ لدولة الطلب ما اختلف في الصفحة عن «كل الدول». القيمة [next] فحصها مسار الصفحة. */
+    savePage = (req, name, next, more = {}) => {
+      const base = PAGES[name].base(store) || {};
+      const diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => !same(v, base[k])));
+      apply(req, { [`page:${name}`]: Object.keys(diff).length ? JSON.parse(JSON.stringify(diff)) : null, ...more }, { source: 'page' }, { pages: true });
+      return pageOf(store, name);
+    };
     const brief = (v) => (typeof v === 'string' ? v.slice(0, 80) : isObj(v) || Array.isArray(v) ? '…' : v);
 
     app.get('/api/admin/control', requirePerm(...KEY_PERMS), (req, res) => {
@@ -624,13 +660,17 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       res.json({ ok: true, rev: revNow(), changed: list.length });
     }));
 
-    app.post('/api/admin/control/reset', requirePerm(...KEY_PERMS), route((req, res) => {
+    app.post('/api/admin/control/reset', requirePerm(...KEY_PERMS, ...Object.values(PAGES).map((p) => p.perm)), route((req, res) => {
       const b = req.body || {};
       checkRev(b);
       if (!Array.isArray(b.keys)) throw new ControlError(400, 'INVALID_INPUT', 'حدد الإعدادات المطلوب استرجاعها.');
       const changes = {};
       for (const k of b.keys) {
         const def = DEF_BY_KEY.get(k);
+        if (/^page:/.test(String(k)) && refOf(k)) {
+          changes[k] = null;
+          continue;
+        }
         if (!def) throw invalid(String(k).slice(0, 80), 'إعداد غير معروف.');
         changes[k] = countryNow() ? inCountry('', () => read(def)) : def.default;
       }
@@ -641,7 +681,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
 
     // ينسخ بيئة دولة إلى الدولة الحالية، أو يعيدها كما في «كل الدول» إن كان المصدر فارغاً. التغيير يُسجَّل ويقبل التراجع.
     copyEnvironment = (req, from) => {
-      const kinds = { texts: 'text', styles: 'style', layouts: 'layout', options: 'options', content: 'content' };
+      const kinds = { texts: 'text', styles: 'style', layouts: 'layout', options: 'options', content: 'content', pages: 'page' };
       const changes = {};
       const mine = layerOf(store) || {};
       const other = (from && layerOf(store, from)) || {};
@@ -652,7 +692,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         for (const [id, v] of Object.entries(other[box] || {})) changes[`${kind}:${id}`] = v;
       }
       if (!Object.keys(changes).length) return [];
-      return apply(req, changes, { source: from ? 'copy' : 'reset', note: from ? `نسخ من ${from}` : 'كما في كل الدول' }, { max: 5000 });
+      return apply(req, changes, { source: from ? 'copy' : 'reset', note: from ? `نسخ من ${from}` : 'كما في كل الدول' }, { max: 5000, pages: true });
     };
 
     app.get('/api/admin/control/history', requirePerm('control.history', 'control.rollback'), (req, res) => {
@@ -685,7 +725,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         changes[c.key] = c.from;
       }
       // سجل قديم من مسار آخر قد يفوق الحد العام لعدد التغييرات.
-      return apply(req, changes, { source: 'rollback', note: `تراجع عن تعديل ${entry.at.slice(0, 16).replace('T', ' ')}` }, { max: 1000 });
+      return apply(req, changes, { source: 'rollback', note: `تراجع عن تعديل ${entry.at.slice(0, 16).replace('T', ' ')}` }, { max: 1000, pages: true });
       });
       res.json({ ok: true, rev: revNow(), changed: list.length });
     }));
@@ -900,7 +940,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   /** عدد ما خُصّص لدولة في بيئتها. */
   const countCustom = (cc) => BOXES.reduce((n, b) => n + Object.keys((layerOf(store, cc) || {})[b] || {}).length, 0);
 
-  return { countCustom, copyEnvironment: (req, from) => copyEnvironment(req, from), allFields, inCountry, screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
+  return { countCustom, copyEnvironment: (req, from) => copyEnvironment(req, from), savePage: (...args) => savePage(...args), allFields, inCountry, screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
 }
 
 module.exports = { createControl, ControlError };

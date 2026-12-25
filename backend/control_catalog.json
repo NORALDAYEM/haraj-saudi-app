@@ -2158,6 +2158,7 @@
   {"id":"4cdfbc742d6d","text":"أضف ملف حساب الخدمة من Firebase أولاً.","group":"رسائل الخطأ من الخادم","file":"backend/push.js","server":true,"app":false},
   {"id":"c494170a6c73","text":"أضف نبذة عنك أو ارفع ملف سيرتك PDF.","group":"رسائل الخطأ من الخادم","file":"backend/jobs.js","server":true,"app":false},
   {"id":"a0f0c92b453f","text":"أقرّ بأن الطرد لا يحتوي على ممنوعات.","group":"رسائل الخطأ من الخادم","file":"backend/ride_pricing.js","server":true,"app":false},
+  {"id":"2b8445e011eb","text":"أقسام السوق الفرعية واحدة لكل الدول. أخفِ ما لا تريده لهذه الدولة من «الأقسام الرئيسية» أو «التحكم حسب الدولة».","group":"رسائل الخطأ من الخادم","file":"backend/admin.js","server":true,"app":false},
   {"id":"2b398f441c8f","text":"أقصى منحة مسموحة لك {العملات} عملة.","group":"رسائل الخطأ من الخادم","file":"backend/admin.js","vars":["العملات"],"server":true,"app":false},
   {"id":"3e772d28952e","text":"أقل عدد صور لا يتجاوز الأكثر.","group":"رسائل الخطأ من الخادم","file":"backend/admin.js","server":true,"app":false},
   {"id":"5b16927295a3","text":"أنت مسجل لدينا. ادخل لحسابك ثم قم بترقية حسابك إلى حساب أعمال من ملفك الشخصي.","group":"رسائل الخطأ من الخادم","file":"backend/server.js","server":true,"app":false},

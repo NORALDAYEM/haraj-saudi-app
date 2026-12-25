@@ -3,7 +3,8 @@
 // ورسائل الأخطاء): تعديل النص، إيقاف رسالة بعينها، وطريقة الظهور (المكان والمدة والأنواع).
 const fs = require('fs');
 const path = require('path');
-const { str, events, liveSection } = require('./admin');
+const { str, events } = require('./admin');
+const { pageOf, countryNow } = require('./country_env');
 
 const CATALOG_FILE = path.join(__dirname, 'messages_catalog.json');
 let catalog = [];
@@ -23,7 +24,7 @@ const DEFAULT_SETTINGS = {
   floating: true,
 };
 
-function registerMessageRoutes(app, { store, saveStore, adminApi }) {
+function registerMessageRoutes(app, { store, saveStore, adminApi, control }) {
   const { requirePerm, audit } = adminApi;
   const ensure = () => {
     const m = store.messageControl && typeof store.messageControl === 'object' ? store.messageControl : {};
@@ -34,9 +35,9 @@ function registerMessageRoutes(app, { store, saveStore, adminApi }) {
   };
   ensure();
   events.on('store.loaded', ensure);
-  const M = liveSection(store, 'messageControl');
 
   app.get('/api/admin/messages', requirePerm('messages.edit'), (req, res) => {
+    const M = pageOf(store, 'messageControl');
     res.json({
       ok: true,
       settings: M.settings,
@@ -55,6 +56,7 @@ function registerMessageRoutes(app, { store, saveStore, adminApi }) {
   // تعديل جزئي: {overrides:{id:text|''}, muted:{id:bool}, settings:{...}, resetAll}
   app.put('/api/admin/messages', requirePerm('messages.edit'), (req, res) => {
     const b = req.body || {};
+    const M = JSON.parse(JSON.stringify(pageOf(store, 'messageControl')));
     if (b.resetAll === true) {
       M.overrides = {};
       M.muted = [];
@@ -89,6 +91,11 @@ function registerMessageRoutes(app, { store, saveStore, adminApi }) {
         if (typeof s[k] === 'boolean') M.settings[k] = s[k];
       }
     }
+    if (countryNow()) {
+      const mine = control.savePage(req, 'messageControl', M);
+      return res.json({ ok: true, settings: mine.settings, overrides: mine.overrides, muted: mine.muted });
+    }
+    store.messageControl = M;
     audit(req, 'messages.update', {
       overrides: Object.keys(M.overrides).length,
       muted: M.muted.length,
@@ -101,7 +108,7 @@ function registerMessageRoutes(app, { store, saveStore, adminApi }) {
 
 /** ما يُنشر للتطبيق: مفتاح كل رسالة نصها الأصلي، ليطابقها التطبيق مباشرة. */
 function publicMessages(store) {
-  const m = store.messageControl || {};
+  const m = pageOf(store, 'messageControl');
   const replace = {};
   for (const [id, t] of Object.entries(m.overrides || {})) {
     const def = byId.get(id);

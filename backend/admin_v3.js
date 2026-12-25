@@ -10,6 +10,8 @@ const { createPrivacy } = require('./privacy');
 const crypto = require('crypto');
 const express = require('express');
 const { str, events } = require('./admin');
+const { pageOf, countryNow } = require('./country_env');
+const { scopeOf, popupCountry } = require('./admin_scope');
 
 const MEDIA = /^https:\/\/[^/\s]+\/api\/media\/([a-f0-9]{32})$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -461,14 +463,14 @@ function registerAdminV3Routes(app, deps) {
   app.get('/api/admin/popups', requirePerm('popups.manage', 'popups.delete'), (req, res) => {
     res.json({
       ok: true,
-      popups: [...store.popups].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).map(popupView),
+      popups: store.popups.filter((p) => { const mine = scopeOf(req.admin); return !mine || mine.has(popupCountry(store, p)); }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).map(popupView),
       options: { layouts: POPUP_LAYOUTS, animations: POPUP_ANIMATIONS, icons: POPUP_ICONS, sounds: POPUP_SOUNDS, audiences: AUDIENCES, frequencies: FREQUENCIES, screens: SCREENS },
     });
   });
   const deliverInbox = (p, by) => {
     if (!p.delivery.inbox || p.status !== 'active') return;
     const a = p.audience;
-    const audience = a.who === 'user' ? a.userId : ['all', 'users'].includes(a.who) ? 'all' : null;
+    const audience = a.who === 'user' ? a.userId : ['all', 'users'].includes(a.who) ? 'all' : a.who === 'country' ? `country:${a.country}` : null;
     if (!audience) return;
     notify({ title: p.title || 'إشعار', body: p.body, audience, kind: 'popup', ref: p.id, by, imageUrl: p.style.imageUrl, raw: 'all' });
     p.inboxSentAt = iso();
@@ -497,6 +499,13 @@ function registerAdminV3Routes(app, deps) {
   setInterval(() => {
     if (store.popups.filter(pushTray).length) saveStore(store);
   }, 60000).unref();
+  /** مدير الدولة يرسل لدولته: «الجميع» عنده تعني مستخدمي الدولة. */
+  function narrow(req, v) {
+    const mine = scopeOf(req.admin);
+    if (!mine) return '';
+    if (['all', 'users'].includes(v.audience.who) && (req.admin.env || mine.size === 1)) v.audience = { who: 'country', country: req.admin.env || [...mine][0], userId: '' };
+    return mine.has(popupCountry(store, v)) ? '' : 'اختر جمهوراً من الدول المحددة لحسابك.';
+  }
   /** فحص يعتمد على البيانات: المستخدم المستهدف موجود، والوصول لصندوق الجميع بصلاحيته. */
   function popupDenied(req, res, v, delivers) {
     if (v.audience.who === 'user' && !own(store.users, v.audience.userId)) {
@@ -505,7 +514,7 @@ function registerAdminV3Routes(app, deps) {
     }
     const wide = ['all', 'users'].includes(v.audience.who);
     // delivers: ما سيُرسل فعلاً بهذا الحفظ (صندوق الإشعارات و/أو شريط الجوال).
-    if (v.status === 'active' && ((delivers.inbox && v.delivery.inbox && wide) || (delivers.tray && v.delivery.tray && (wide || v.audience.who === 'country')))) {
+    if (v.status === 'active' && ((delivers.inbox && v.delivery.inbox && (wide || v.audience.who === 'country')) || (delivers.tray && v.delivery.tray && (wide || v.audience.who === 'country')))) {
       if (!hasPerm(req.admin, 'notifications.broadcast')) {
         forbidden(res, 'لا تملك صلاحية الإرسال لكل المستخدمين.');
         return true;
@@ -520,6 +529,8 @@ function registerAdminV3Routes(app, deps) {
   app.post('/api/admin/popups', requirePerm('popups.manage'), (req, res) => {
     const r = sanitizePopup(req.body || {});
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
+    const away = narrow(req, r.value);
+    if (away) return forbidden(res, away);
     if (popupDenied(req, res, r.value, { inbox: true, tray: true })) return;
     const p = { id: 'pp' + crypto.randomBytes(6).toString('hex'), ...r.value, createdAt: iso(), updatedAt: iso(), by: req.admin.name || req.admin.username };
     store.popups.push(p);
@@ -536,6 +547,8 @@ function registerAdminV3Routes(app, deps) {
     if (!p) return res.status(404).json({ error: 'غير موجود.', code: 'NOT_FOUND' });
     const r = sanitizePopup({ ...p, ...(req.body || {}) }, p);
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
+    const away = narrow(req, r.value);
+    if (away) return forbidden(res, away);
     const wasActive = p.status === 'active';
     const resend = (req.body || {}).resend === true;
     if (popupDenied(req, res, r.value, { inbox: !wasActive && !p.inboxSentAt, tray: !wasActive || resend })) return;
@@ -594,11 +607,12 @@ function registerAdminV3Routes(app, deps) {
 
   // ── الخلفيات الحية: موسيقى، فيديو، تأثيرات ──
   app.get('/api/admin/ambience', requirePerm('ambience.manage'), (req, res) => {
-    res.json({ ok: true, ambience: store.ambience, options: { effects: EFFECTS, places: PLACES } });
+    res.json({ ok: true, ambience: pageOf(store, 'ambience'), options: { effects: EFFECTS, places: PLACES } });
   });
   app.put('/api/admin/ambience', requirePerm('ambience.manage'), (req, res) => {
-    const r = sanitizeAmbience(req.body || {}, store.ambience);
+    const r = sanitizeAmbience(req.body || {}, pageOf(store, 'ambience'));
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
+    if (countryNow()) return res.json({ ok: true, ambience: control.savePage(req, 'ambience', r.value) });
     store.ambience = r.value;
     audit(req, 'ambience.update', { music: r.value.music.enabled, video: r.value.video.enabled, effect: r.value.effect.enabled ? r.value.effect.type : false });
     saveStore(store);
@@ -607,11 +621,12 @@ function registerAdminV3Routes(app, deps) {
 
   // ── أذونات الجهاز ──
   app.get('/api/admin/app-permissions', requirePerm('appPermissions.manage'), (req, res) => {
-    res.json({ ok: true, appPermissions: store.appPermissions });
+    res.json({ ok: true, appPermissions: pageOf(store, 'appPermissions') });
   });
   app.put('/api/admin/app-permissions', requirePerm('appPermissions.manage'), (req, res) => {
-    const r = sanitizeAppPermissions(req.body || {}, store.appPermissions);
+    const r = sanitizeAppPermissions(req.body || {}, pageOf(store, 'appPermissions'));
     if (r.error) return res.status(400).json({ error: r.error, code: 'INVALID_INPUT' });
+    if (countryNow()) return res.json({ ok: true, appPermissions: control.savePage(req, 'appPermissions', r.value) });
     store.appPermissions = r.value;
     audit(req, 'appPermissions.update', { enabled: r.value.enabled, items: r.value.items.filter((x) => x.enabled).map((x) => `${x.id}:${x.when}`) });
     saveStore(store);
@@ -809,7 +824,7 @@ function registerAdminV3Routes(app, deps) {
     });
   });
 
-  return { repo, publicConfig: () => ({ ambience: store.ambience, appPermissions: store.appPermissions }) };
+  return { repo, publicConfig: () => ({ ambience: pageOf(store, 'ambience'), appPermissions: pageOf(store, 'appPermissions') }) };
 }
 
 module.exports = { registerAdminV3Routes, launcherFor, LOOK_SLOTS, sanitizePopup, sanitizeAmbience, sanitizeAppPermissions, detectAudioMime, EFFECTS, PERMISSION_IDS };

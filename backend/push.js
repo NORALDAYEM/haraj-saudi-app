@@ -317,7 +317,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
     return { active: c.enabled && configured(), categories: tone ? c.categories.map((x) => ({ ...x, tone })) : c.categories };
   };
 
-  function register(app, { requireAppKey, requireUser, requirePerm, audit }) {
+  function register(app, { requireAppKey, requireUser, requirePerm, audit, inScope, forbidden }) {
     const TOKEN = /^[A-Za-z0-9_:.-]{60,400}$/;
     const prefsOf = (id) => ({ muted: [], hideText: false, ...map(own(ensure().prefs, id)) });
     const mine = (id) => ({ ok: true, ...publicConfig((store.users[id] || {}).country || 'SA'), prefs: prefsOf(id) });
@@ -431,6 +431,7 @@ function createPush({ store, saveStore, keys, events, sounds, accountOf = () => 
       const userId = String((req.body || {}).userId || '');
       const category = String((req.body || {}).category || 'general');
       if (!own(store.users, userId)) return res.status(404).json({ error: 'المستخدم غير موجود.', code: 'NOT_FOUND' });
+      if (!inScope(req.admin, userId)) return forbidden(res, 'هذا المستخدم خارج الدول المحددة لحسابك.');
       if (!CAT.has(category)) return res.status(400).json({ error: 'نوع الإشعار غير معروف.', code: 'INVALID_INPUT' });
       if (!configured()) return res.status(409).json({ error: 'أضف ملف حساب الخدمة من Firebase أولاً.', code: 'PUSH_NOT_CONFIGURED' });
       const r = await deliver({ id: `test${Date.now()}`, title: `تجربة إشعار: ${CAT.get(category).label}`, body: 'هكذا يظهر الإشعار على الجوال حتى والتطبيق مغلق.', kind: 'admin', category }, userId, { force: true });

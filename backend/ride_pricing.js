@@ -47,7 +47,7 @@ const NUM_RANGES = {
   customerOfferTimeoutSec: [30, 1800],
   maxDriverDuesSar: [0, 100000],
 };
-const { settingsOf } = require('./country_env');
+const { settingsOf, pageOf } = require('./country_env');
 const VEHICLE_RANGES = { base: [0, 10000], perKm: [0, 500], minFare: [0, 20000] };
 
 const round = (v, step) => Math.round(v / step) * step;
@@ -55,9 +55,10 @@ const round2 = (v) => Math.round(v * 100) / 100;
 
 function pricingOf(store) {
   const saved = store ? settingsOf(store, 'ridePricing') : {};
+  const cars = store ? pageOf(store, 'ridePricing').vehicles || {} : {};
   const vehicles = {};
   for (const id of RIDE_VEHICLES) {
-    vehicles[id] = { ...DEFAULT_RIDE_PRICING.vehicles[id], ...((saved.vehicles || {})[id] || {}) };
+    vehicles[id] = { ...DEFAULT_RIDE_PRICING.vehicles[id], ...(cars[id] || {}) };
   }
   return { ...DEFAULT_RIDE_PRICING, ...saved, vehicles };
 }
