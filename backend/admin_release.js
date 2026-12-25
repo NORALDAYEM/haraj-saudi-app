@@ -2,16 +2,16 @@
 // إصدار تطبيق الإدارة نفسه: آخر نسخة منشورة، ورابط تثبيت ثابت، وطلب التحديث من المسؤولين.
 const CHECK_MS = 10 * 60 * 1000;
 
-function createAdminRelease({ control, repo }) {
+function createAdminRelease({ control, files }) {
   const net = { fetch: (...a) => global.fetch(...a) };
-  const file = (name) => `https://github.com/${repo()}/releases/download/admin-app/${name}`;
+  const file = (name) => files.link('admin-app', name);
   let info = { build: 0, size: 0, publishedAt: '' };
   let checkedAt = 0;
   let error = '';
   let running = null;
 
   async function load() {
-    const res = await net.fetch(file('admin-web.json'), { signal: AbortSignal.timeout(10000) });
+    const res = await net.fetch(await file('admin-web.json'), { signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = await res.json();
     info = { build: Number.isInteger(d.build) && d.build > 0 ? d.build : 0, size: Number(d.apkSize) || 0, publishedAt: String(d.builtAt || '').slice(0, 30) };
@@ -41,9 +41,9 @@ function createAdminRelease({ control, repo }) {
   }
 
   function register(app) {
-    app.get('/download/admin', (req, res) => {
+    app.get('/download/admin', async (req, res) => {
       res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
-      if (control.get('adminApp.installLink')) return res.redirect(302, file('haraj-admin.apk'));
+      if (control.get('adminApp.installLink')) return res.redirect(302, await file('haraj-admin.apk'));
       return res.status(403).type('html').send('<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تطبيق الإدارة</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px"><h2>رابط التثبيت متوقف</h2><p>اطلب من مالك التطبيق تشغيله.</p></body></html>');
     });
   }

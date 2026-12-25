@@ -70,7 +70,7 @@ function registerOpsRoutes(app, deps) {
   });
 
   // ── الإصدارات والتحديثات ──
-  function versionsReport() {
+  function versionsReport(req) {
     const now = Date.now();
     const recent = Object.values(store.devices).filter((d) => d.lastSeen && now - Date.parse(d.lastSeen) <= 30 * DAY);
     const byBuild = {};
@@ -92,8 +92,8 @@ function registerOpsRoutes(app, deps) {
         .sort((a, b) => (Number(b.build) || 0) - (Number(a.build) || 0)),
       upToDate: latest > 0 ? recent.filter((d) => (d.build || 0) >= latest).length : null,
       config: { latestBuild: latest, minBuild: min, updateUrl: c.updateUrl || '', updateMessage: c.updateMessage || '' },
-      latestRelease: releases.latest(),
-      releases: releases.list(),
+      latestRelease: releases.listFor(req)[0] || null,
+      releases: releases.listFor(req),
       auto: { enabled: control.get('update.auto'), mode: control.get('update.mode'), build: auto.latest, minBuild: auto.min },
       latestCheckedAt: releases.checkedAt() ? new Date(releases.checkedAt()).toISOString() : null,
     };
@@ -104,10 +104,10 @@ function registerOpsRoutes(app, deps) {
       try {
         await releases.refresh();
       } catch (e) {
-        return res.json({ ok: true, ...versionsReport(), releaseError: 'تعذر الوصول إلى صفحة الإصدارات الآن.' });
+        return res.json({ ok: true, ...versionsReport(req), releaseError: 'تعذر الوصول إلى صفحة الإصدارات الآن.' });
       }
     }
-    res.json({ ok: true, ...versionsReport() });
+    res.json({ ok: true, ...versionsReport(req) });
   });
 
   // اعتماد آخر إصدار منشور كأحدث نسخة (اختياري: وجعله إلزامياً).
@@ -127,7 +127,7 @@ function registerOpsRoutes(app, deps) {
     control.recordDiff(req, before);
     audit(req, 'versions.useLatest', { build: rel.build, force: req.body && req.body.force === true });
     saveStore(store);
-    res.json({ ok: true, ...versionsReport() });
+    res.json({ ok: true, ...versionsReport(req) });
   });
 
   app.get('/api/admin/stats', requirePerm('stats.view'), (req, res) => {

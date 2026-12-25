@@ -7,6 +7,11 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# دقائق البناء محدودة للمستودع الخاص: دفعة جديدة على الفرع نفسه توقف فحص السابقة، ولا يُوقف بناء main أبداً.
+concurrency:
+  group: build-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: write
 
@@ -17,6 +22,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # الطلب يُختبر كاملاً، ولا تُبنى ملفات أندرويد فيه إلا إن مسّ التعديل ما يخص البناء نفسه؛ فالدمج في main يبنيها دائماً.
+      - name: Decide whether Android files need building
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          build=true
+          if [ -n "$BASE" ]; then
+            git fetch -q --depth=1 origin "$BASE"
+            git diff --name-only "$BASE" HEAD > changed.txt
+            grep -qE '^(\.github/|branding/|(admin_app/)?pubspec\.(yaml|lock)$)' changed.txt || build=false
+            rm changed.txt
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java 21
         uses: actions/setup-java@v5
@@ -189,6 +209,7 @@ jobs:
         run: flutter test
 
       - name: Sign with the fixed release key
+        if: steps.scope.outputs.build == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -199,6 +220,7 @@ jobs:
       # مكتبات أندرويد تُحفظ بين مرات البناء بدل تنزيلها كل مرة. لا أسرار في هذه المجلدات.
       # المفتاح يتغير مع إصدارات الحزم وGradle فقط، وما نُزّل قبل فشل سابق يُكمل عليه.
       - name: Restore Android build libraries
+        if: steps.scope.outputs.build == 'true'
         id: libs
         uses: actions/cache/restore@v5
         continue-on-error: true
@@ -212,6 +234,7 @@ jobs:
             android-libs-v1-
 
       - name: Build Release APK (Direct Install)
+        if: steps.scope.outputs.build == 'true'
         id: apk
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
@@ -219,6 +242,7 @@ jobs:
         run: bash .github/scripts/build_retry.sh flutter build apk --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
 
       - name: Verify APK signature
+        if: steps.scope.outputs.build == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -237,24 +261,11 @@ jobs:
           key: ${{ steps.libs.outputs.cache-primary-key }}${{ steps.apk.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
       - name: Build Release AAB (Google Play Store)
+        if: steps.scope.outputs.build == 'true'
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
           APP_API_KEY: ${{ vars.APP_API_KEY }}
         run: bash .github/scripts/build_retry.sh flutter build appbundle --release --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=APP_API_KEY="$APP_API_KEY" --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=PUSH_TONES="$PUSH_TONES"
-
-      - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: haraj-saudi-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
-
-      - name: Upload Google Play AAB Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: haraj-saudi-google-play-aab
-          path: build/app/outputs/bundle/release/app-release.aab
-          retention-days: 30
 
       - name: Publish experimental Android release
         if: github.event_name != 'pull_request'
@@ -277,6 +288,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # الطلب يُختبر كاملاً، ولا تُبنى ملفات أندرويد فيه إلا إن مسّ التعديل ما يخص البناء نفسه؛ فالدمج في main يبنيها دائماً.
+      - name: Decide whether Android files need building
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          build=true
+          if [ -n "$BASE" ]; then
+            git fetch -q --depth=1 origin "$BASE"
+            git diff --name-only "$BASE" HEAD > changed.txt
+            grep -qE '^(\.github/|branding/|(admin_app/)?pubspec\.(yaml|lock)$)' changed.txt || build=false
+            rm changed.txt
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java 21
         uses: actions/setup-java@v5
@@ -304,6 +330,7 @@ jobs:
 
       # يُبنى من جذر المستودع (lib/admin_main.dart) لتعرض المعاينة واجهات تطبيق المستخدمين نفسها.
       - name: Create Android project for the admin app
+        if: steps.scope.outputs.build == 'true'
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
         run: |
@@ -349,6 +376,7 @@ jobs:
           flutter pub get
 
       - name: Sign with the fixed release key
+        if: steps.scope.outputs.build == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -359,6 +387,7 @@ jobs:
       # مكتبات أندرويد تُحفظ بين مرات البناء بدل تنزيلها كل مرة. لا أسرار في هذه المجلدات.
       # المفتاح يتغير مع إصدارات الحزم وGradle فقط، وما نُزّل قبل فشل سابق يُكمل عليه.
       - name: Restore Android build libraries
+        if: steps.scope.outputs.build == 'true'
         id: libs
         uses: actions/cache/restore@v5
         continue-on-error: true
@@ -372,12 +401,14 @@ jobs:
             android-libs-v1-
 
       - name: Build admin APK
+        if: steps.scope.outputs.build == 'true'
         id: apk
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
         run: bash .github/scripts/build_retry.sh flutter build apk --release -t lib/admin_main.dart --dart-define=BACKEND_URL="$BACKEND_URL" --dart-define=ADMIN_BUILD="$GITHUB_RUN_NUMBER"
 
       - name: Verify APK signature
+        if: steps.scope.outputs.build == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -396,21 +427,16 @@ jobs:
           key: ${{ steps.libs.outputs.cache-primary-key }}${{ steps.apk.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
       - name: Rename admin APK
+        if: steps.scope.outputs.build == 'true'
         run: cp build/app/outputs/flutter-apk/app-release.apk haraj-admin.apk
 
       # نسخة المتصفح: ينزّلها الخادم من الإصدار ويتحقق من بصمتها ثم يعرضها على /admin.
       - name: Build admin web app
+        if: steps.scope.outputs.build == 'true'
         run: |
           python3 .github/scripts/admin_web.py prepare
           flutter build web --release -t lib/admin_main.dart --base-href /admin/ --pwa-strategy=none --no-web-resources-cdn
           ADMIN_BUILD="$GITHUB_RUN_NUMBER" python3 .github/scripts/admin_web.py pack
-
-      - name: Upload admin APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: haraj-admin-apk
-          path: haraj-admin.apk
-          retention-days: 90
 
       # رابط مباشر ثابت لتطبيق الإدارة (بطلب المالك): إصدار منفصل باسم admin-app
       # يُستبدل ملفه مع كل بناء، فيبقى الرابط نفسه دائماً:

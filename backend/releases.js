@@ -7,10 +7,10 @@ const CHECK_MS = 10 * 60 * 1000;
 const HOUR = 3600000;
 const APK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/[\w.-]+\/[\w.-]+\.apk$/;
 
-function createReleases({ store, saveStore, control, keys, notify, events }) {
+function createReleases({ store, saveStore, control, keys, files, baseOf, notify, events }) {
   // يُستبدل في الاختبارات.
   const net = { fetch: (...a) => fetch(...a) };
-  const repo = () => process.env.GITHUB_RELEASES_REPO || 'NORALDAYEM/haraj-saudi-app';
+  const { repo } = files;
   let checkedAt = 0;
   let running = null;
   let failed = '';
@@ -57,8 +57,8 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
       signal: AbortSignal.timeout(8000),
     });
     let res = await ask(token);
-    // المفتاح منتهٍ أو بلا صلاحية: الإصدارات عامة فتُقرأ بدونه.
-    if (token && (res.status === 401 || res.status === 403)) res = await ask('');
+    // المفتاح منتهٍ أو بلا صلاحية: تُقرأ بدونه إن كان المستودع عاماً.
+    if (token && [401, 403, 404].includes(res.status)) res = await ask('');
     const body = res.ok ? await res.json() : await fromPage(res.status);
     const list = (Array.isArray(body) ? body : [])
       .map((r) => {
@@ -143,6 +143,9 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
     };
   }
 
+  /** للإدارة: رابط التحميل يمر بالخادم، فيعمل من أي متصفح والمستودع خاص. */
+  const shown = (r, req) => r && { ...r, apkUrl: `${baseOf(req)}/download/build/${r.build}` };
+
   function register(app) {
     // رابط ثابت يبدأ تنزيل آخر ملف مباشرة، بلا صفحة وسيطة.
     app.get('/download', async (req, res) => {
@@ -153,8 +156,9 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
       if (store_) return res.redirect(302, store_);
       if (!latest()) await refresh().catch((e) => console.warn('releases:', e && e.message));
       else touch(true);
-      const to = (latest() || {}).apkUrl || (/^https:\/\//.test(custom) ? custom : '');
-      if (to && !ios) return res.redirect(302, to);
+      const newest = latest();
+      const to = ios ? '' : newest ? await files.link(newest.tag, 'app-release.apk') : /^https:\/\//.test(custom) ? custom : '';
+      if (to) return res.redirect(302, to);
       const appName = (store.appearance || {}).appName || 'حراج السعودية';
       page(res, ios ? 200 : 503, {
         title: ios ? `${appName} على الآيفون قريباً` : 'التحميل غير متاح الآن',
@@ -162,9 +166,16 @@ function createReleases({ store, saveStore, control, keys, notify, events }) {
         body: ios ? '<h1>نسخة الآيفون قريباً</h1><p>التطبيق متاح الآن لجوالات أندرويد. افتح الرابط من جوال أندرويد لتحميله.</p>' : '<h1>التحميل غير متاح الآن</h1><p>أعد المحاولة بعد دقائق.</p>',
       });
     });
+    // إصدار محدد من المعروض في الإدارة.
+    app.get('/download/build/:build', async (req, res, next) => {
+      const r = ensure().list.find((x) => String(x.build) === req.params.build);
+      if (!r) return next();
+      res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+      return res.redirect(302, await files.link(r.tag, 'app-release.apk'));
+    });
   }
 
-  return { net, latest, refresh, touch, auto, applyTo, register, error: () => failed, checkedAt: () => checkedAt, list: () => ensure().list };
+  return { net, latest, refresh, touch, auto, applyTo, register, error: () => failed, checkedAt: () => checkedAt, list: () => ensure().list, listFor: (req) => ensure().list.map((r) => shown(r, req)) };
 }
 
 module.exports = { createReleases };

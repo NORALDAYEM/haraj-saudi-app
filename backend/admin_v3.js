@@ -274,7 +274,7 @@ function sanitizeAppPermissions(b, cur) {
 
 // ─────────────────────────── المسارات ───────────────────────────
 function registerAdminV3Routes(app, deps) {
-  const { store, saveStore, requireAppKey, adminApi, storage, keys, control } = deps;
+  const { store, saveStore, requireAppKey, adminApi, storage, keys, control, files } = deps;
   const { requirePerm, requireUser, optionalUser, audit, notify, hasPerm, requireReauth, reauthOk, forbidden, push } = adminApi;
 
   const privacy = createPrivacy({ store, control });
@@ -667,7 +667,7 @@ function registerAdminV3Routes(app, deps) {
   });
 
   // ── بناء إصدار جديد من لوحة الإدارة (GitHub Actions) ──
-  const repo = () => (keys().get('github.repo') || process.env.GITHUB_RELEASES_REPO || 'NORALDAYEM/haraj-saudi-app').trim();
+  const { repo } = files;
   const gh = (path, opts = {}) =>
     fetch(`https://api.github.com/repos/${repo()}${path}`, {
       ...opts,
