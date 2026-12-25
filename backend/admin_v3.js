@@ -293,7 +293,7 @@ function registerAdminV3Routes(app, deps) {
 
   const host = (req) => `https://${req.get('host')}`;
   const mediaUrl = (req, id) => `${host(req)}/api/media/${id}`;
-  const PICKER_PERMS = ['users.photos', 'sounds.tones', 'tiles.edit', 'adminApp.identity', 'storage.view', 'storage.manage', 'storage.delete', 'categories.edit', ...require('./appearance_schema').STUDIO_PERMS, 'countries.design', 'content.edit', 'popups.manage', 'sounds.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
+  const PICKER_PERMS = ['users.photos', 'sounds.tones', 'tiles.edit', 'ads.boards', 'adminApp.identity', 'storage.view', 'storage.manage', 'storage.delete', 'categories.edit', ...require('./appearance_schema').STUDIO_PERMS, 'countries.design', 'content.edit', 'popups.manage', 'sounds.manage', 'ambience.manage', 'branding.manage', 'notifications.send', 'badges.manage', 'store.manage', 'appPermissions.manage', 'users.edit'];
 
   /** أماكن استخدام الملف (المظهر، المحتوى، الإشعارات المنبثقة، الخلفيات...). */
   function usageOf(id) {
@@ -334,7 +334,7 @@ function registerAdminV3Routes(app, deps) {
     if (q) list = list.filter((x) => `${x.name} ${x.folder} ${(x.tags || []).join(' ')}`.toLowerCase().includes(q));
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const totalBytes = Object.values(store.mediaLibrary).reduce((s, x) => s + (Number(x.bytes) || 0), 0);
-    res.json({ ok: true, items: list.slice(0, 300).map(libView), folders, counts, total: Object.keys(store.mediaLibrary).length, totalBytes, canManage: hasPerm(req.admin, 'storage.manage') });
+    res.json({ ok: true, items: list.slice(0, 300).map((x) => ({ ...libView(x), url: x.url.startsWith('/') ? host(req) + x.url : x.url })), folders, counts, total: Object.keys(store.mediaLibrary).length, totalBytes, canManage: hasPerm(req.admin, 'storage.manage') });
   });
 
   // عرض المخزن لا يكفي للإضافة إليه.

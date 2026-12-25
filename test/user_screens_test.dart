@@ -225,6 +225,30 @@ final attributes = [
   {'id': 'f3', 'label': 'فل كامل', 'type': 'bool', 'value': true},
 ];
 
+/// لوحات إعلانات ومعالم مكان البنر، ومستخدم يرى أكثر من دولة.
+HarajState boarded(HarajState st) {
+  Map<String, dynamic> b(String id, Map<String, dynamic> x) => {
+        'id': id, 'label': id, 'place': 'home', 'height': 110, 'seconds': 5, //
+        'slides': [
+          {'type': 'text', 'title': 'توصيل مجاني لكل الطلبات', 'body': 'حتى نهاية الشهر على كل المطاعم', 'button': 'اطلب الآن', 'target': 'screen', 'value': 'auctions', 'spot': 'center', 'size': 18, 'bg': '#7C2D12', 'bg2': '#EA580C'},
+          {'type': 'text', 'title': 'عرض آخر'},
+        ],
+        ...x,
+      };
+  st.applyRemoteConfig({
+    'viewing': {'choices': ['SA', 'EG', 'SD'], 'view': 'ALL'},
+    'control': {
+      'boards': [
+        b('b1', {'shape': 'ticket', 'close': true}),
+        b('b2', {'place': 'list', 'after': 1, 'shape': 'leaf', 'border': 2, 'height': 130, 'slides': [{'type': 'image', 'url': 'https://cdn.test/a.jpg', 'title': 'أثاث بخصم 40%', 'body': 'اضغط لمشاهدة العروض', 'size': 20}]}),
+        b('b3', {'place': 'list', 'after': 2, 'shape': 'pill', 'width': 70, 'height': 64, 'slides': [{'type': 'text', 'title': 'انضم كسائق', 'align': 'center', 'spot': 'center', 'bg': '#0F766E', 'bg2': '#14B8A6'}]}),
+      ],
+      'landmarks': [{'id': 'x', 'label': 'معلم للاختبار', 'place': 'المدينة', 'credit': 'Photographer, CC BY-SA 4.0', 'imageUrl': 'https://cdn.test/l.jpg'}],
+    },
+  }, notify: false);
+  return st..homeBannerImageUrl = '';
+}
+
 Widget barsLook(HarajState st, Map<String, dynamic> look) {
   FineLook.current = FineLook.parse(look);
   addTearDown(() => FineLook.current = FineLook.parse(const {}));
@@ -425,6 +449,7 @@ void main() {
     'bars_clear': ((st) => barsLook(st, const {'topSkin': 'navy', 'navBg1': '#0EA5E9', 'navBg2': '#1E3A8A', 'navOpacity': .35, 'navBlur': 14, 'navInk': '#FFFFFF', 'navPickInk': '#FDE047', 'navTile': 'pill'}), null, 700),
     'bars_bare_coin': ((st) => barsLook(st, const {'topSkin': 'navy', 'navShape': 'bare', 'navBareStyle': 'coin'}), null, 700),
     'bars_bare_tile': ((st) => barsLook(st, const {'topSkin': 'navy', 'navShape': 'bare', 'navBareStyle': 'tile', 'navBareText': true}), null, 700),
+    'home_boards': ((st) => barsLook(boarded(st), const {'topSkin': 'navy'}), null, 1500),
     'bars_bare_names': ((st) => barsLook(st, const {'topSkin': 'navy', 'navShape': 'bare', 'navBareText': true, 'navBareStyle': 'flat'}), null, 700),
     'bars_glass': ((st) => barsLook(st, const {'topSkin': 'steel', 'topShape': 'full', 'navSkin': 'glass', 'navTile': 'box', 'navBallStyle': 'flat', 'navBallText': false}), null, 700),
     'add_reordered': ((st) => AddListingPage(st..control = arranged, onAdded: () {}), null, 2600),

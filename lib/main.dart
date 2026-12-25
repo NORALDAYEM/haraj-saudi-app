@@ -24,6 +24,7 @@ import 'package:geolocator/geolocator.dart' show Position;
 import 'core/local_notify.dart';
 import 'core/startup_permissions.dart';
 import 'features/experience/experience.dart';
+import 'core/ad_board.dart';
 import 'core/app_icons.dart';
 import 'core/geo.dart';
 import 'core/health_log.dart';
@@ -64,6 +65,7 @@ import 'features/live_preview.dart' show installLivePreview;
 import 'features/comments_page.dart';
 import 'features/rides/ride_request_page.dart';
 import 'features/auctions_page.dart';
+import 'features/ad_board_view.dart';
 import 'features/cart.dart';
 import 'features/chats_page.dart';
 import 'features/custom_content.dart';
@@ -186,6 +188,7 @@ class _Keys {
   static const pendingOrderId = 'pending_order_id';
   static const pendingOrderCoins = 'pending_order_coins';
   static const countryIso = 'country_iso';
+  static const viewCountry = 'view_country';
   static const phoneVerified = 'phone_verified';
   static const hasPassword = 'has_password';
   static const mustChangePassword = 'must_change_password';
@@ -662,6 +665,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
         baseUrl: paypalBackendUrl,
         appKey: appApiKey,
         userToken: sessionToken ?? '',
+        viewCountry: viewCountry,
         onMaintenance: _onMaintenance,
       );
 
@@ -1132,6 +1136,37 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   Country get country => Countries.byIso(countryIso);
 
+  // ─────────────── تبديل الدول أعلى الرئيسية ───────────────
+  /// ما اختاره المستخدم: رمز دولة، أو `ALL`، أو فارغ إن لم يختر.
+  @override
+  String viewCountry = '';
+
+  /// الدول التي سمحت له الإدارة برؤيتها، ودولته أولها. فارغة لمن يرى دولة واحدة فلا يظهر التبديل.
+  List<String> countryChoices = const [];
+
+  /// المعروض الآن كما يراه الخادم.
+  String viewing = 'ALL';
+
+  /// الدولة التي تُعرض مدنها وشكلها: المختارة، أو دولته.
+  String get shownCountry => countryChoices.contains(viewCountry) ? viewCountry : countryIso;
+  bool get viewingAway => shownCountry != countryIso;
+
+  /// لوحات أغلقها المستخدم حتى يفتح التطبيق من جديد.
+  final closedBoards = <String>{};
+  void closeBoard(String id) {
+    closedBoards.add(id);
+    notifyListeners();
+  }
+
+  /// يعرض دولة بإعلاناتها وثيمها وأقسامها، أو «الكل» بثيم دولته.
+  Future<void> showCountry(String iso) async {
+    if (iso == viewing && viewCountry.isNotEmpty) return;
+    viewCountry = viewing = iso;
+    setCategory('all');
+    clearFilters();
+    await Future.wait([syncConfigFromBackend(silent: true), fetchListings(), loadGeo()]);
+  }
+
   void setCountry(String iso) {
     countryIso = Countries.byIso(iso).iso;
     notifyListeners();
@@ -1153,9 +1188,10 @@ class HarajState extends ChangeNotifier with ListingFinder {
   static const allDistricts = 'كل الأحياء';
 
   Future<void> loadGeo({bool force = false}) async {
-    if (!liveMode || (!force && _geoCountry == countryIso)) return;
+    if (!liveMode || (!force && _geoCountry == shownCountry)) return;
     try {
-      final data = await api.get('/api/geo?country=$countryIso');
+      final asked = shownCountry;
+      final data = await api.get('/api/geo?country=$asked');
       final raw = data['regions'];
       if (raw is! Map) return;
       final next = <String, Map<String, List<String>>>{
@@ -1166,7 +1202,8 @@ class HarajState extends ChangeNotifier with ListingFinder {
                 c.key.toString(): (c.value is List) ? (c.value as List).map((e) => e.toString()).toList() : <String>[],
             },
       };
-      _geoCountry = countryIso;
+      if (asked != shownCountry) return;
+      _geoCountry = asked;
       geo = next;
       if (!geo.containsKey(region)) {
         region = geo.keys.isEmpty ? '' : geo.keys.first;
@@ -1662,8 +1699,10 @@ class HarajState extends ChangeNotifier with ListingFinder {
     _lastConfigAttempt = DateTime.now();
     _configSyncing = true;
     try {
-      final asked = countryIso;
+      final asked = countryIso, seen = viewCountry;
       final data = await api.get('/api/config?country=$asked');
+      // بدّل الدولة أثناء الجلب: الرد الأقدم لا يعيد شكل السابقة.
+      if (seen != viewCountry) return false;
       _configCountry = asked;
       // بدأ مشرف «التحرير المباشر» أثناء الجلب: لا نمسح معاينته.
       if (silent && LiveEdit.instance.enabled) return false;
@@ -1710,7 +1749,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   /// ما يُحفظ على الجهاز من `/api/config` ليعمل التطبيق بآخر إعدادات الإدارة دون اتصال.
   static const _cachedConfigKeys = [
-    'appConfig', 'appearance', 'content', 'control', 'messages', 'ambience', 'appPermissions', 'themes', 'push', 'country', //
+    'appConfig', 'appearance', 'content', 'control', 'messages', 'ambience', 'appPermissions', 'themes', 'push', 'country', 'viewing', //
   ];
 
   /// يحوّل باقات السيرفر ({"50": {coins, amount, currency}}) إلى باقات التطبيق.
@@ -2076,6 +2115,12 @@ class HarajState extends ChangeNotifier with ListingFinder {
     if (!preview) ThemeLibrary.apply(data['themes']);
     if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
     if (data['appPermissions'] is Map) appPermissionsCfg = Map<String, dynamic>.from(data['appPermissions'] as Map);
+    if (data['viewing'] case final Map v when !preview) {
+      countryChoices = [for (final x in v['choices'] as List? ?? const []) '$x'];
+      viewing = '${v['view'] ?? 'ALL'}';
+      // سحبت الإدارة رؤية الدولة المختارة: يعود لما يراه الآن.
+      if (viewCountry.isNotEmpty && viewCountry != viewing) viewCountry = '';
+    }
     final land = data['country'];
     countryBlocked = land is Map && land['blocked'] == true;
     countryMessage = land is Map ? '${land['message'] ?? ''}' : '';
@@ -3504,6 +3549,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     pendingOrderCoins = store.getInt(_Keys.pendingOrderCoins);
     if (pendingOrderId == null) pendingOrderCoins = null;
     countryIso = Countries.byIso(store.getString(_Keys.countryIso)).iso;
+    viewCountry = store.getString(_Keys.viewCountry) ?? '';
     phoneVerified = store.getBool(_Keys.phoneVerified) ?? false;
     hasPassword = store.getBool(_Keys.hasPassword) ?? false;
     mustChangePassword = store.getBool(_Keys.mustChangePassword) ?? false;
@@ -3590,6 +3636,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       _Keys.pendingOrderId: pendingOrderId,
       _Keys.pendingOrderCoins: pendingOrderCoins,
       _Keys.countryIso: countryIso,
+      _Keys.viewCountry: viewCountry,
       _Keys.phoneVerified: phoneVerified,
       _Keys.hasPassword: hasPassword,
       _Keys.mustChangePassword: mustChangePassword,
@@ -4020,6 +4067,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
     myPid = null;
     cosmeticExpiry = const {};
     pendingName = null;
+    viewCountry = '';
+    viewing = 'ALL';
+    countryChoices = const [];
     isLoggedIn = false;
     isGuest = false;
     phoneVerified = false;
@@ -5223,6 +5273,13 @@ class HomePage extends StatelessWidget {
     }
 
     // الجزء العلوي: ترتيبه وظهوره من الإدارة (home.sections)، وأعلام الإخفاء القديمة تبقى سارية فوقه.
+    // معالم الدولة مكان البنر إن لم ترفع الإدارة صورة.
+    final land = st.homeBannerImageUrl.isEmpty ? landmarksBanner(context, st) : null;
+    Widget boardOf(AdBoard b) => Padding(
+          key: ValueKey(b.id),
+          padding: EdgeInsets.symmetric(horizontal: b.shape == 'wide' ? 0 : st.homeSideMargin),
+          child: AdBoardView(st: st, board: b),
+        );
     final sections = <String, Widget? Function()>{
         'search': () => SliverToBoxAdapter(
           child: EditableRegion(
@@ -5325,7 +5382,18 @@ class HomePage extends StatelessWidget {
               ),
             ),
           )
-        : !st.homeBannerActive ? null :
+        : !st.homeBannerActive ? null : st.homeBannerImageUrl.isEmpty && land != null ?
+          SliverToBoxAdapter(
+            child: EditableRegion(
+              st: st,
+              spec: EditSpecs.banner,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
+                child: Opacity(opacity: st.bannerOpacity, child: land),
+              ),
+            ),
+          )
+        :
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
@@ -5429,6 +5497,11 @@ class HomePage extends StatelessWidget {
                   ),
           ),
         ),
+        // لوحات إعلانات الإدارة أعلى الصفحة، تتحرك مع الإعلانات.
+        'boards': () {
+          final boards = boardsIn(st, 'home', section: main?.id);
+          return boards.isEmpty ? null : SliverToBoxAdapter(child: Column(children: [for (final b in boards) boardOf(b)]));
+        },
         // مربعات أضافتها الإدارة بوجهات تختارها.
         'tiles': () {
           final tiles = [for (final t in st.control.tiles) if (t.place == 'home' && st.linkOn(t.target, t.value)) t];
@@ -5490,6 +5563,17 @@ class HomePage extends StatelessWidget {
                   ),
           ),
         );
+    // ما يقطع قائمة الإعلانات: البنر إن كان بينها، ثم لوحات الإعلانات كل منها بعد عددها. في الشبكة لا يُقطع صف في وسطه.
+    final between = <int, List<Widget>>{};
+    int row(int n) => (n / columns).ceil() * columns;
+    if (bannerSliver != null) between[bannerAfter] = [bannerSliver];
+    for (final b in boardsIn(st, 'list', section: main?.id)) {
+      for (var at = row(b.after), n = 0; at <= items.length && n < 30; at += row(b.every), n++) {
+        (between[at] ??= []).add(SliverToBoxAdapter(child: boardOf(b)));
+        if (b.every == 0) break;
+      }
+    }
+    final cuts = ({0, ...between.keys}.toList())..sort();
     // زر الوسط هنا سلة، فالنشر بجوار عدد الإعلانات.
     final publishHere = main != null && main.cart && main.publish.allowed && st.may('publish') && st.layoutIds('nav.tabs').contains('add');
     // الإعلانات.
@@ -5576,13 +5660,9 @@ class HomePage extends StatelessWidget {
           )
         else ...[
           if (st.searching) const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
-          if (bannerSliver == null || bannerAfter == 0) ...[
-            if (bannerSliver != null) bannerSliver,
-            cards(0, items.length, last: true),
-          ] else ...[
-            cards(0, bannerAfter),
-            bannerSliver,
-            cards(bannerAfter, items.length, last: true),
+          for (final (i, at) in cuts.indexed) ...[
+            for (final w in between[at] ?? const <Widget>[]) w,
+            if (i == cuts.length - 1) cards(at, items.length, last: true) else cards(at, cuts[i + 1]),
           ],
         ],
     ];
@@ -6492,6 +6572,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   ),
                 ],
                       ],
+                    'boards' => [for (final b in boardsIn(widget.st, 'listing')) AdBoardView(key: ValueKey(b.id), st: widget.st, board: b)],
                     'post' => [
                 // مثل منشور فيسبوك: التفاعلات والتعليقات مباشرة تحت الإعلان.
                 if (widget.st.liveMode && (widget.st.enableComments || widget.st.enableReactions)) ...[
@@ -7492,7 +7573,7 @@ class _HomeTopPill extends StatelessWidget {
               children: [
                 if (fineOn('pillNameShow')) Flexible(child: name),
                 // علم الدولة صغير جداً بجوار الاسم.
-                if (fineOn('pillFlagShow')) ...[const SizedBox(width: 4), CountryFlag(st.country, size: fine('pillFlag') * _soft(k))],
+                if (fineOn('pillFlagShow') && !CountrySwitch.shown(st)) ...[const SizedBox(width: 4), CountryFlag(st.country, size: fine('pillFlag') * _soft(k))],
               ],
             ),
             if (below) ...hello,
@@ -7508,6 +7589,7 @@ class _HomeTopPill extends StatelessWidget {
     ];
     final first = layout == 'swap' ? coins : bell, last = layout == 'swap' ? bell : coins;
     final tools = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (CountrySwitch.shown(st)) ...[CountrySwitch(st: st, ink: ink), SizedBox(width: fine('pillGapEnd'))],
       ...first,
       if (first.isNotEmpty && last.isNotEmpty) SizedBox(width: fine('pillGapEnd')),
       ...last,

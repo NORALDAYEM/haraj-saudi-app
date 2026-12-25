@@ -5,6 +5,7 @@ import '../control_kit.dart';
 import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'ad_boards.dart';
 import 'color_picker.dart';
 import 'settings.dart' show categoryIconNames;
 import 'storage.dart';
@@ -31,7 +32,11 @@ class _CustomContentPageState extends State<CustomContentPage> {
 
   bool get _tiles => widget.id == 'tiles';
   bool get _mains => widget.id == 'mainSections';
-  bool get _shown => _tiles || _mains;
+  bool get _boards => widget.id == 'boards';
+  bool get _shown => _tiles || _mains || _boards;
+
+  /// مكان آخر لوحة عُدّلت، فتعرضه المعاينة.
+  String? _place;
 
   /// أسماء الأقسام الفرعية الممكنة لنوع القسم الرئيسي.
   /// والجديدة منها في المسودة قبل حفظها.
@@ -110,14 +115,17 @@ class _CustomContentPageState extends State<CustomContentPage> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => _mains
+      builder: (ctx) => _boards
+          ? AdBoardForm(session: widget.session, item: item, names: _names, categories: _categories)
+          : _mains
           ? _MainForm(session: widget.session, item: item, others: [for (final i in _items) if (i['id'] != item?['id']) i], kinds: _names('kinds'), subs: _subs, styles: _names('styles'), modes: _names('modes'), video: _names('video'), layouts: _names('layouts'), names: _names, access: _access)
           : _tiles
           ? _TileForm(session: widget.session, item: item, places: _names('places'), targets: _names('targets'), screens: _names('screens'), categories: _categories)
           : _FieldForm(item: item, isNew: item == null || '${item['id']}'.startsWith('new-'), types: _names('types'), categories: _categories),
     );
     if (r == null || !mounted) return;
-    if (_items.any((i) => i['id'] != item?['id'] && !_tiles && normalizeArabic('${i['label']}') == normalizeArabic('${r['label']}'))) {
+    if (_boards) _place = '${r['place']}';
+    if (_items.any((i) => i['id'] != item?['id'] && !_tiles && !_boards && normalizeArabic('${i['label']}') == normalizeArabic('${r['label']}'))) {
       return showMsg(context, _mains ? 'يوجد قسم رئيسي بهذا الاسم' : 'توجد خانة بهذا الاسم', error: true);
     }
     _change((l) {
@@ -131,7 +139,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
 
   Future<void> _remove(Map<String, dynamic> it) async {
     if (!'${it['id']}'.startsWith('new-') &&
-        !await confirm(context, 'حذف «${it['label']}»', _mains ? 'أقسامه الفرعية وإعلاناتها تبقى وتظهر في أول قسم إعلانات.' : _tiles ? 'يختفي المربع من التطبيق بعد الحفظ.' : 'تختفي الخانة وقيمها من كل الإعلانات بعد الحفظ. لإخفائها مؤقتاً أوقفها بدل الحذف.', ok: 'حذف', danger: true)) {
+        !await confirm(context, 'حذف «${it['label']}»', _boards ? 'تختفي اللوحة وإعلاناتها من التطبيق بعد الحفظ.' : _mains ? 'أقسامه الفرعية وإعلاناتها تبقى وتظهر في أول قسم إعلانات.' : _tiles ? 'يختفي المربع من التطبيق بعد الحفظ.' : 'تختفي الخانة وقيمها من كل الإعلانات بعد الحفظ. لإخفائها مؤقتاً أوقفها بدل الحذف.', ok: 'حذف', danger: true)) {
       return;
     }
     if (mounted) _change((l) => l.removeWhere((x) => x['id'] == it['id']));
@@ -147,6 +155,15 @@ class _CustomContentPageState extends State<CustomContentPage> {
   }
 
   String _details(Map<String, dynamic> it) {
+    if (_boards) {
+      final to = DateTime.tryParse('${it['to'] ?? ''}');
+      return [
+        _names('places')[it['place']] ?? '',
+        '${(it['slides'] as List? ?? const []).length} إعلان',
+        _names('shapes')[it['shape']] ?? '',
+        if (to != null && to.isBefore(DateTime.now())) 'انتهت مدتها',
+      ].where((x) => x.isNotEmpty).join(' • ');
+    }
     if (_mains) {
       final names = _subs(it['kind']);
       return '${[for (final x in it['items'] as List? ?? const []) names['$x'] ?? '$x'].join('، ')}\nالزر: ${'${it['button'] ?? ''}'.isEmpty ? 'أضف إعلان' : it['button']}';
@@ -172,7 +189,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
   Widget _preview() => LivePreview(
         session: widget.session,
         revision: _saves,
-        focus: _mains || _items.any((i) => i['place'] == 'home') || _items.isEmpty ? 'app' : 'profileTiles',
+        focus: _boards ? const {'listing': 'details', 'profile': 'profileTiles'}[_place ?? _items.firstOrNull?['place']] ?? 'app' : _mains || _items.any((i) => i['place'] == 'home') || _items.isEmpty ? 'app' : 'profileTiles',
         patch: (config) {
           final control = asMap(config['control']);
           control[widget.id] = [for (final i in _items) if (i['active'] != false) i];
@@ -200,7 +217,9 @@ class _CustomContentPageState extends State<CustomContentPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Text(
-            _mains
+            _boards
+                ? 'لوحات بحجم وشكل ومكان تختاره، وكل لوحة تعرض صوراً أو فيديو أو كتابة تتقلب. البنر الرئيسي أعلى الصفحة من «البنرات وبيانات التواصل».'
+                : _mains
                 ? 'كل قسم رئيسي يجمع أقساماً فرعية تظهر تحته، وزر الوسط في الشريط السفلي يأخذ اسمه ورمزه. اسحب للترتيب. قسم سوق لم تضعه في أي رئيسي يظهر في أول قسم إعلانات.'
                 : _tiles
                 ? 'أضف مربعاً باسم وصورة ووجهة تختارها. مكان المجموعة في الرئيسية يُغيَّر من «ترتيب الشاشات».'
@@ -222,13 +241,13 @@ class _CustomContentPageState extends State<CustomContentPage> {
                 buildDefaultDragHandles: false,
                 itemCount: items.length,
                 onReorder: (a, b) => _change((l) => l.insert(b > a ? b - 1 : b, l.removeAt(a))),
-                header: items.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(_mains ? 'لا توجد أقسام رئيسية' : _tiles ? 'لا توجد مربعات مضافة بعد' : 'لا توجد خانات مضافة بعد', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted))) : null,
+                header: items.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(_boards ? 'لا توجد لوحات بعد' : _mains ? 'لا توجد أقسام رئيسية' : _tiles ? 'لا توجد مربعات مضافة بعد' : 'لا توجد خانات مضافة بعد', textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted))) : null,
                 footer: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: FilledButton.icon(
                     onPressed: items.length >= max ? null : () => _edit(),
                     icon: const Icon(Icons.add_rounded),
-                    label: Text(_mains ? 'إضافة قسم رئيسي' : _tiles ? 'إضافة مربع' : 'إضافة خانة'),
+                    label: Text(_boards ? 'إضافة لوحة' : _mains ? 'إضافة قسم رئيسي' : _tiles ? 'إضافة مربع' : 'إضافة خانة'),
                   ),
                 ),
                 itemBuilder: (_, i) => _row(items[i], i),
@@ -244,7 +263,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
 
   Widget _row(Map<String, dynamic> it, int i) {
     final on = it['active'] != false;
-    final image = '${it['imageUrl'] ?? ''}';
+    final image = _boards ? '${asMapList(it['slides']).where((x) => x['type'] == 'image').firstOrNull?['url'] ?? ''}' : '${it['imageUrl'] ?? ''}';
     return Card(
       key: ValueKey('c-${it['id']}'),
       child: Row(children: [
@@ -276,11 +295,12 @@ class _CustomContentPageState extends State<CustomContentPage> {
 }
 
 /// إطار نافذة التعديل: عنوان وحقول وزر الإضافة للمسودة.
-class _FormSheet extends StatelessWidget {
+class ContentFormSheet extends StatelessWidget {
   final String title;
+  final String doneLabel;
   final List<Widget> children;
   final VoidCallback onDone;
-  const _FormSheet({required this.title, required this.children, required this.onDone});
+  const ContentFormSheet({super.key, this.doneLabel = 'إضافة للمسودة', required this.title, required this.children, required this.onDone});
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -289,7 +309,7 @@ class _FormSheet extends StatelessWidget {
           Text(title, style: Theme.of(context).textTheme.titleLarge),
           for (final c in children) Padding(padding: const EdgeInsets.only(top: 12), child: c),
           const SizedBox(height: 16),
-          FilledButton(onPressed: onDone, child: const Text('إضافة للمسودة')),
+          FilledButton(onPressed: onDone, child: Text(doneLabel)),
         ]),
       );
 }
@@ -348,7 +368,7 @@ class _FieldFormState extends State<_FieldForm> {
   }
 
   @override
-  Widget build(BuildContext context) => _FormSheet(title: widget.item == null ? 'خانة جديدة' : 'تعديل الخانة', onDone: _done, children: [
+  Widget build(BuildContext context) => ContentFormSheet(title: widget.item == null ? 'خانة جديدة' : 'تعديل الخانة', onDone: _done, children: [
         TextField(controller: _label, maxLength: 40, decoration: const InputDecoration(labelText: 'اسم الخانة', hintText: 'مثال: الموديل')),
         _dropdown('نوع الخانة', widget.types, _type, widget.isNew ? (v) => setState(() => _type = v ?? _type) : null, helper: widget.isNew ? null : 'لا يتغير النوع بعد الحفظ حتى تبقى قيم الإعلانات سليمة. أضف خانة جديدة بدلها.'),
         if (_type == 'choice') TextField(controller: _options, minLines: 3, maxLines: 8, decoration: const InputDecoration(labelText: 'الخيارات', helperText: 'كل خيار في سطر', alignLabelWithHint: true)),
@@ -408,7 +428,7 @@ class _TileFormState extends State<_TileForm> {
   }
 
   @override
-  Widget build(BuildContext context) => _FormSheet(title: widget.item == null ? 'مربع جديد' : 'تعديل المربع', onDone: _done, children: [
+  Widget build(BuildContext context) => ContentFormSheet(title: widget.item == null ? 'مربع جديد' : 'تعديل المربع', onDone: _done, children: [
         TextField(controller: _label, maxLength: 24, decoration: const InputDecoration(labelText: 'اسم المربع', hintText: 'مثال: سيارات للإيجار')),
         _dropdown('مكانه', widget.places, _place, (v) => setState(() => _place = v ?? _place)),
         _dropdown('ماذا يفتح؟', widget.targets, _target, (v) => setState(() {
@@ -759,7 +779,7 @@ class _MainFormState extends State<_MainForm> {
   @override
   Widget build(BuildContext context) {
     final subs = {...widget.subs(_kind), if (_kind == 'market') for (final n in _fresh) '${n['id']}': '${n['name']}'};
-    return _FormSheet(title: widget.item == null ? 'قسم رئيسي جديد' : 'تعديل القسم الرئيسي', onDone: _done, children: [
+    return ContentFormSheet(title: widget.item == null ? 'قسم رئيسي جديد' : 'تعديل القسم الرئيسي', onDone: _done, children: [
       TextField(controller: _label, maxLength: 20, decoration: const InputDecoration(labelText: 'اسم القسم الرئيسي', hintText: 'مثال: عقارات')),
       _dropdown('ماذا يعرض؟', widget.kinds, _kind, (v) => setState(() {
             if (v != null && v != _kind) _items.clear();

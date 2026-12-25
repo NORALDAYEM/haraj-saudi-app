@@ -6,6 +6,7 @@
 
 const { AD_CHECKS } = require('./dashboard');
 const { settingsOf } = require('./country_env');
+const { ALL_COUNTRIES } = require('./country_rules');
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
@@ -201,13 +202,17 @@ function registerMarketplaceRoutes(app, deps) {
     const asked = /^[A-Z]{2}$/.test(qc) && !(isMod && req.query.allCountries === '1') ? qc : '';
     const modScope = isMod ? scopeOf(moderatorOf(viewer)) : null;
     // null = كل الدول. وللإدارة أن توسّع ما تراه كل دولة من «التحكم حسب الدولة».
-    const visible = isMod ? (asked ? new Set([asked]) : modScope) : countries.visible(viewer ? viewer.country || 'SA' : asked || 'SA', viewer);
-    const viewerCountry = viewer ? viewer.country || 'SA' : asked || 'SA';
-    const offNow = (s) => (viewer ? countries.offFor(viewer, s) : countries.off(viewerCountry, s));
+    // اختار دولة من أعلى التطبيق: إعلاناتها وحدها بأقسامها، و«الكل» كل ما يراه.
+    const view = countries.viewOf(req, viewer);
+    const one = view && view !== ALL_COUNTRIES ? view : '';
+    const seer = one ? { ...viewer, country: one } : viewer;
+    const visible = one ? new Set([one]) : isMod ? (asked && !view ? new Set([asked]) : modScope) : countries.visible(viewer ? viewer.country || 'SA' : asked || 'SA', viewer);
+    const viewerCountry = seer ? seer.country || 'SA' : asked || 'SA';
+    const offNow = (s) => (seer ? countries.offFor(seer, s) : countries.off(viewerCountry, s));
     const auctionsOff = cfg.enableAuctions === false || (!isMod && offNow('auctions'));
     const rentalsOff = cfg.enableRentals === false || (!isMod && offNow('rentals'));
     const hidden = hiddenFor(store, viewerId);
-    const hiddenItems = isMod ? new Set() : countries.hiddenFor(viewer, viewerCountry);
+    const hiddenItems = isMod ? new Set() : countries.hiddenFor(seer, viewerCountry);
     // أقسام القسم الرئيسي، أو كل ما ليس في غيره.
     const idSet = (v) => (typeof v === 'string' && v ? new Set(v.split(',').slice(0, 40)) : null);
     const among = idSet(req.query.categories);

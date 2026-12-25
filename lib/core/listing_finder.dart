@@ -21,6 +21,7 @@ mixin ListingFinder on ChangeNotifier {
   String? get previewFocus;
   ApiClient get api;
   String get countryIso;
+  String get viewCountry;
   GeoPoint? get userLocation;
   List<ListingItem> get listings;
 
@@ -77,7 +78,7 @@ mixin ListingFinder on ChangeNotifier {
 
   bool get hasSearch => listingFilters.isNotEmpty || nearbyKm > 0 || sortMode != 'newest';
   bool get _asks => hasSearch || _sort != 'newest' || sectionFilters.isNotEmpty || wantsStores;
-  String get _key => Uri(queryParameters: {...sectionFilters, ...listingFilters, 'km': '$nearbyKm', 'sort': _sort, 'c': countryIso}).query;
+  String get _key => Uri(queryParameters: {...sectionFilters, ...listingFilters, 'km': '$nearbyKm', 'sort': _sort, 'c': '$countryIso$viewCountry'}).query;
 
   /// نتائج الخادم للمعايير الحالية، أو null إن لم تصل بعد.
   List<ListingItem>? get serverResults => _online && _asks && _foundFor == _key ? [for (final id in _found) if (knownListing(id) case final l?) l] : null;
@@ -173,7 +174,10 @@ mixin ListingFinder on ChangeNotifier {
   /// أول دفعة للرئيسية.
   @protected
   Future<void> loadFeed() async {
+    final seen = viewCountry;
     final b = await _ask({'limit': '$_page'});
+    // بدّل الدولة أثناء الطلب: يُهمل الرد الأقدم.
+    if (seen != viewCountry) return;
     _run++;
     searching = loadingMore = false;
     listings

@@ -8,6 +8,7 @@ import '../core/app_icons.dart';
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
 import 'business/store_manager.dart' show StoreWorkCard;
+import 'ad_board_view.dart';
 import 'custom_content.dart';
 import 'address_picker.dart';
 import 'maps/app_map.dart' show AppTileLayer;
@@ -637,6 +638,7 @@ class ProfilePage extends StatelessWidget {
                     ],
                   ),
                 ),
+                for (final b in boardsIn(st, 'profile')) AdBoardView(key: ValueKey(b.id), st: st, board: b),
                 const SizedBox(height: 12),
                 if (st.isGuest)
                   MenuCard([

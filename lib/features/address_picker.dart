@@ -122,7 +122,7 @@ class _AddressSheetState extends State<_AddressSheet> {
 
   Future<void> _loadGeo() async {
     final cc = _country.iso;
-    if (cc == widget.st.countryIso && widget.st.geo.isNotEmpty) {
+    if (cc == widget.st.shownCountry && widget.st.geo.isNotEmpty) {
       setState(() => _geo = widget.st.geo);
       _fixSelection();
       return;

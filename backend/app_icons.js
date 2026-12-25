@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { registerLandmarkImages } = require('./ad_boards');
 
 const DIR = path.join(__dirname, 'app_icons');
 const LIB = path.join(__dirname, 'design_library');
@@ -37,6 +38,7 @@ const schemaFields = () => Object.entries(GROUPS).map(([id, title]) => {
 function registerAppIcons(app, { store, saveStore, storage, requirePerm, viewPerms, usePerms, host, audit, view }) {
   const files = (dir) => express.static(dir, { index: false, maxAge: '7d', setHeaders: (res) => res.set('Cross-Origin-Resource-Policy', 'cross-origin') });
   app.use('/app-icons', files(DIR));
+  registerLandmarkImages(app);
   app.use('/design-library', files(path.join(LIB, 'images')));
 
   app.get('/api/admin/design-library', requirePerm(...viewPerms), (req, res) => {

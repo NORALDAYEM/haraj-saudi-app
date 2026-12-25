@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { BOXES, countryNow, inCountry, layerOf } = require('./country_env');
 const { perCountry, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
+const { boardMeta, LANDMARKS, landmarksFor, activeBoards, imageOf } = require('./ad_boards');
 const { CONTENT, SECTION_LAYOUTS, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, PUBLISH_WHO, PUBLISH_DESC, PUBLISH_FIELDS, ACCESS_ACCOUNTS, SCREEN_PARTS, SCREEN_SORTS, SUB_STYLES, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
@@ -239,6 +240,8 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       listingFields: content('listingFields').filter((x) => x.active),
       countries: content('countries'),
       tiles: content('tiles').filter((x) => x.active),
+      boards: activeBoards(content('boards')),
+      landmarks: landmarksFor(content('landmarks'), countryNow() || 'SA', store.mediaLibrary),
       // من يرى القسم يُفرض في الخادم، وقائمة المستخدمين لا تُنشر.
       mainSections: content('mainSections').filter((x) => x.active).map(({ access, subs, ...x }) => x),
       layouts: Object.fromEntries(Object.keys(layouts).filter((id) => has(catalog.layouts, id)).map((id) => [id, slots(mergeLayout(id, layouts[id]))])),
@@ -312,7 +315,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         ...stored('content'),
         check: (v) => {
           if (v === null) return null;
-          const list = CONTENT[id].check(v, { current: content(id), categories, userExists: (u) => has(store.users || {}, u), fail: (m) => invalid(key, m) });
+          const list = CONTENT[id].check(v, { current: content(id), categories, sections: new Set(content('mainSections').map((m) => m.id)), userExists: (u) => has(store.users || {}, u), fail: (m) => invalid(key, m) });
           return list.length || cc ? list : null;
         },
       };
@@ -849,7 +852,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     };
     const contentView = (id) => ({ ok: true, rev: revNow(), id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id), modified: custom('content', id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'boards' ? { ...boardMeta, targets: { none: 'لا شيء', ...TILE_TARGETS }, screens: TILE_SCREENS, mains: Object.fromEntries(content('mainSections').map((m) => [m.id, m.label])) } : req.params.id === 'landmarks' ? { countries: Object.fromEntries(COUNTRIES.map((c) => [c.id || c.iso, c.name || c.label])), builtin: LANDMARKS.map(({ file, ...x }) => ({ ...x, imageUrl: imageOf({ ...x, file }, store.mediaLibrary) })) } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
     app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {

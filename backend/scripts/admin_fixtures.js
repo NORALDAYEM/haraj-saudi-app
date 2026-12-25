@@ -72,6 +72,7 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
     { label: 'الموديل', type: 'number', required: true, categories: ['cars'] },
     { label: 'اللون', type: 'choice', options: ['أبيض', 'أسود'], active: false },
   ] }, owner);
+  await call('PUT', '/api/admin/control/content/boards', { items: [{ label: 'عروض الصيف', place: 'home', slides: [{ type: 'text', title: 'خصومات الصيف', body: 'حتى نهاية الشهر', target: 'screen', value: 'auctions', button: 'شاهد' }] }] }, owner);
   await call('PUT', '/api/admin/control/content/tiles', { items: [{ label: 'سيارات اليوم', place: 'home', target: 'category', value: 'cars' }] }, owner);
   await call('PUT', '/api/admin/control/content/countries', { items: [{ id: 'SA', label: 'السعودية' }, { id: 'SD', label: 'السودان', active: false }] }, owner);
   await call('POST', '/api/admin/roles', { name: 'مراقب محتوى', permissions: ['listings.manage', 'reports.manage'] }, owner);
@@ -94,7 +95,7 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
     '/api/admin/keys', '/api/admin/integrations', '/api/admin/audit', '/api/admin/promotions', '/api/admin/setup-status',
     '/api/admin/control', '/api/admin/control/history', '/api/admin/control/schedule', '/api/admin/control/export',
     '/api/admin/control/texts', '/api/admin/control/layouts', '/api/admin/control/options', '/api/admin/roles',
-    '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles', '/api/admin/control/content/mainSections', '/api/admin/control/content/countries',
+    '/api/admin/control/content/listingFields', '/api/admin/control/content/tiles', '/api/admin/control/content/boards', '/api/admin/control/content/landmarks', '/api/admin/control/content/mainSections', '/api/admin/control/content/countries',
     '/api/admin/sounds', '/api/admin/notifications/options', '/api/admin/countries', '/api/admin/countries/list', '/api/admin/countries/EG/appearance', '/api/admin/accounts/options',
     '/api/admin/users/lookup?q=055', '/api/admin/push', '/api/admin/themes', '/api/admin/signing',
     '/api/admin/devices', '/api/public/admin-app', '/api/admin/admin-release',

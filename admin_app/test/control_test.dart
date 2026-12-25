@@ -11,6 +11,7 @@ import 'package:haraj_admin/nav.dart';
 import 'package:haraj_admin/pages/control_center.dart';
 import 'package:haraj_admin/pages/control_content.dart';
 import 'package:haraj_admin/pages/admins.dart';
+import 'package:haraj_admin/pages/ad_boards.dart';
 import 'package:haraj_admin/pages/custom_content.dart';
 import 'package:haraj_admin/pages/control_history.dart';
 import 'package:haraj_admin/pages/payment_reviews.dart';
@@ -305,6 +306,54 @@ void main() {
     await _tapText(t, 'إضافة للمسودة');
     expect(find.text('اختر الوجهة التي يفتحها المربع'), findsOneWidget);
     expect(calls, isEmpty);
+  });
+
+  testWidgets('boards: a new one with a text ad is sent with its size and shape', (t) async {
+    final saved = (_fx['/api/admin/control/content/boards'] as Map)['items'] as List;
+    _server(onWrite: (_) => (200, {'items': saved}));
+    await _pump(t, CustomContentPage(session: _session(), id: 'boards'));
+    expect(find.text('عروض الصيف'), findsWidgets);
+    await _tapText(t, 'إضافة لوحة');
+    await t.enterText(find.widgetWithText(TextField, 'اسم اللوحة (للإدارة فقط)'), 'لوحة رمضان');
+    await t.ensureVisible(find.text('إضافة للمسودة'));
+    await _tapText(t, 'إضافة للمسودة');
+    expect(find.text('أضف إعلاناً واحداً على الأقل'), findsOneWidget);
+    await t.ensureVisible(find.text('إضافة صورة أو فيديو أو كتابة'));
+    await _tapText(t, 'إضافة صورة أو فيديو أو كتابة');
+    await _tapText(t, 'كتابة');
+    await t.enterText(find.widgetWithText(TextField, 'العنوان'), 'مبارك عليكم الشهر');
+    await t.ensureVisible(find.text('تم'));
+    await _tapText(t, 'تم');
+    await t.ensureVisible(find.text('الحجم والشكل'));
+    await _tapText(t, 'الحجم والشكل');
+    await t.ensureVisible(find.byTooltip('زيادة الطول (الارتفاع)'));
+    await t.tap(find.byTooltip('زيادة الطول (الارتفاع)'));
+    await _settle(t);
+    await t.ensureVisible(find.text('إضافة للمسودة'));
+    await _tapText(t, 'إضافة للمسودة');
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    final sent = (calls.single.body!['items'] as List).last as Map;
+    expect([sent['label'], sent['height'], sent['shape'], (sent['slides'] as List).single['title']], ['لوحة رمضان', 141, 'card', 'مبارك عليكم الشهر']);
+  });
+
+  testWidgets('landmarks: switching a ready one off sends only its id', (t) async {
+    final data = Map<String, dynamic>.from(_fx['/api/admin/control/content/landmarks'] as Map)
+      ..['items'] = []
+      ..['builtin'] = [
+        {'id': 'sa-x', 'label': 'معلم جاهز', 'country': 'SA', 'place': 'الرياض', 'credit': '', 'imageUrl': '/landmarks/x.webp'},
+      ];
+    final old = _fx['/api/admin/control/content/landmarks'];
+    _fx['/api/admin/control/content/landmarks'] = data;
+    addTearDown(() => _fx['/api/admin/control/content/landmarks'] = old);
+    _server(onWrite: (_) => (200, data));
+    await _pump(t, LandmarksPage(session: _session()));
+    expect(find.text('معلم جاهز'), findsOneWidget);
+    await t.ensureVisible(find.byType(Switch).first);
+    await t.tap(find.byType(Switch).first);
+    await _settle(t);
+    await _tapText(t, 'حفظ');
+    expect(calls.single.body!['items'], [{'id': 'sa-x', 'active': false}]);
   });
 
   testWidgets('main sections: a new one takes free sub sections and names the middle button', (t) async {

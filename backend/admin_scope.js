@@ -17,7 +17,7 @@ const SCOPED = new Set([
 // ما يُضبط لكل دولة وحدها. يعمل لمن حُصر بدول داخل بيئة دولة من دوله فقط، ولا يمس بقية الدول.
 const ENV = new Set([
   'features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'limits.manage', 'pricing.edit', 'ridePricing.edit',
-  'auctions.tune', 'privacy.tune', 'texts.edit', 'layout.edit', 'options.edit', 'tiles.edit', 'fields.edit', 'categories.edit',
+  'auctions.tune', 'privacy.tune', 'texts.edit', 'layout.edit', 'options.edit', 'tiles.edit', 'ads.boards', 'fields.edit', 'categories.edit',
 ]);
 /** مسارات تحفظ لدولة واحدة عند إرسال رمزها في x-admin-country. */
 const isEnvPath = (path) => /^\/api\/admin\/(preview|control(\/reset|\/copy|\/(texts|layouts|options|content)(\/[^/]+)?)?)\/?$/i.test(path);

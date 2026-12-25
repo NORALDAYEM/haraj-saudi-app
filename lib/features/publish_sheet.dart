@@ -19,6 +19,7 @@ List<String> publishKinds(HarajState st, {bool jobsOnly = false}) => [
 /// [onListing] يفتح نموذج الإعلان بقسمه (فارغ = بلا تحديد). [section] القسم الرئيسي المفتوح، فيُعرض ما يخصه وحده.
 Future<void> openPublish(BuildContext context, HarajState st, {MainSection? section, required void Function(String category, bool auction) onListing}) async {
   if (!await ensureSignedIn(context, st) || !context.mounted) return;
+  if (st.viewingAway) return _backHome(context, st);
   final own = section == null || section.kind != 'market' ? null : [for (final id in section.items) if (id != 'auctions') id];
   // الوظائف لها قسمها الرئيسي، فلا تتكرر في زر الإعلانات إلا إن أخفته الإدارة.
   final jobsApart = own != null && st.mains.any((m) => m.kind == 'jobs');
@@ -62,8 +63,20 @@ Future<String?> pickJobKind(BuildContext context, HarajState st) async {
   return kinds.length < 2 ? kinds.firstOrNull : _pick(context, st, title: 'أضف إعلاناً', kinds: kinds);
 }
 
-Future<bool> editJob(BuildContext context, HarajState st, String kind) async =>
-    await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st, kind: kind))) == true;
+Future<bool> editJob(BuildContext context, HarajState st, String kind) async {
+  if (st.viewingAway) {
+    await _backHome(context, st);
+    return false;
+  }
+  if (!context.mounted) return false;
+  return await Navigator.push<bool>(context, stateRoute(st, () => JobEditorPage(st, kind: kind))) == true;
+}
+
+/// النشر يكون في دولة صاحبه بأقسامها وأسعارها، فيعود إليها قبل أن يبدأ.
+Future<void> _backHome(BuildContext context, HarajState st) async {
+  showAppSnack(context, 'تنشر في دولتك فقط. عدنا بك إليها، اضغط النشر مرة أخرى.');
+  await st.showCountry(st.countryIso);
+}
 
 Future<String?> _pick(BuildContext context, HarajState st, {required String title, required List<String> kinds, List<CategoryItem> categories = const []}) {
   // تكلفة نشر الوظيفة من الخادم.

@@ -2,6 +2,7 @@
 // قسم الوظائف: صاحب العمل ينشر وظيفة، والباحث يتصفح ويصفّي ويتقدم،
 // وصاحب الوظيفة يدير المتقدمين (قائمة مختصرة، قبول، رفض) مع إشعارات، والإدارة تشرف.
 const { settingsOf } = require('./country_env');
+const { ALL_COUNTRIES } = require('./country_rules');
 const { own } = require('./safe');
 const { featurePrice } = require('./feature_price');
 const crypto = require('crypto');
@@ -179,7 +180,8 @@ function registerJobRoutes(app, deps) {
     const isMod = viewerUser && moderatorPermissions && moderatorPermissions(viewerUser).length > 0;
     const asked = str(req.query.country, 2).toUpperCase();
     const modScope = isMod ? scopeOf(moderatorOf(viewerUser)) : null;
-    const visible = isMod ? (asked ? new Set([asked]) : modScope) : viewerUser || asked ? countries.visible(viewerUser ? viewerUser.country || 'SA' : asked, viewerUser) : null;
+    const view = countries.viewOf(req, viewerUser);
+    const visible = view && view !== ALL_COUNTRIES ? new Set([view]) : isMod ? (asked && !view ? new Set([asked]) : modScope) : viewerUser || asked ? countries.visible(viewerUser ? viewerUser.country || 'SA' : asked, viewerUser) : null;
     const page = Math.max(0, parseInt(req.query.page, 10) || 0);
     const viewer = req.viewerId;
     const hidden = hiddenFor(store, viewer);
@@ -579,10 +581,12 @@ function registerJobRoutes(app, deps) {
     const viewerUser = req.viewerId ? (store.users || {})[req.viewerId] : null;
     const isMod = viewerUser && moderatorPermissions && moderatorPermissions(viewerUser).length > 0;
     const hidden = hiddenFor(store, req.viewerId);
+    const view = countries.viewOf(req, viewerUser);
     let list = [];
     for (const [uid, cvs] of Object.entries(store.cvs || {})) {
       const u = (store.users || {})[uid];
       if (!u || u.banned || hidden.has(uid) || uid === req.viewerId) continue;
+      if (view && view !== ALL_COUNTRIES && (u.country || 'SA') !== view) continue;
       if (viewerUser && !isMod && !countries.sees(viewerUser.country || 'SA', u.country || 'SA', viewerUser)) continue;
       if (isMod && scopeOf(moderatorOf(viewerUser)) && !scopeOf(moderatorOf(viewerUser)).has(u.country || 'SA')) continue;
       const c = (Array.isArray(cvs) ? cvs : []).find((x) => x.public);

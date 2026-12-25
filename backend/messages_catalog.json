@@ -1057,6 +1057,13 @@
   "file": "lib/features/share_qr.dart"
  },
  {
+  "id": "6eb11b427a45",
+  "text": "تنشر في دولتك فقط. عدنا بك إليها، اضغط النشر مرة أخرى.",
+  "kind": "success",
+  "group": "عام",
+  "file": "lib/features/publish_sheet.dart"
+ },
+ {
   "id": "60504f487144",
   "text": "نسخنا رقم الجوال، اتصل به من هاتفك",
   "kind": "success",

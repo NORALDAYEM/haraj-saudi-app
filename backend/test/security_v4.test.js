@@ -20,7 +20,7 @@ const T = require('./helpers').start('sec4', {
   PAYPAL_CLIENT_ID: 'c', PAYPAL_CLIENT_SECRET: 's', PAYPAL_MODE: 'sandbox', PAYPAL_WEBHOOK_ID: 'WH1', PUBLIC_BASE_URL: 'https://example.test',
 });
 const { call, raw, loginUser, owner, makeAdmin, aged, store, PASSWORD, verifyToken, signToken } = T;
-const { MODERATOR_PERMS, PERMISSIONS, ROLE_TEMPLATES } = require('../admin');
+const { MODERATOR_PERMS, PERMS_VERSION, PERMISSIONS, ROLE_TEMPLATES } = require('../admin');
 const user = (n, name) => loginUser(`+96655700${String(n).padStart(4, '0')}`, name);
 const forbidden = (r, msg) => {
   assert.equal(r.status, 403, `${msg || ''} ${JSON.stringify(r.data)}`);
@@ -268,7 +268,7 @@ test('moderators and user lists return effective permissions, so saving them bac
   const m = (await call('GET', '/api/admin/moderators', undefined, await owner())).data.moderators.find((x) => x.userId === u.userId);
   assert.ok(m.permissions.includes('pricing.edit'));
   await call('PUT', `/api/admin/users/${u.userId}/moderator`, { permissions: m.permissions }, await owner());
-  assert.equal(store.users[u.userId].moderator.permsVersion, 8);
+  assert.equal(store.users[u.userId].moderator.permsVersion, PERMS_VERSION);
   assert.ok(MODERATOR_PERMS(store.users[u.userId].moderator).includes('pricing.edit'));
 });
 

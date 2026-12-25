@@ -2,6 +2,7 @@
 // محتوى تنشئه الإدارة من الصفر: خانات إضافية في نموذج الإعلان، ومربعات بوجهات تختارها.
 // يُحفظ في store.control.content ويمر بسجل التغييرات والتراجع مثل بقية التحكم.
 const crypto = require('crypto');
+const boards = require('./ad_boards');
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -79,6 +80,23 @@ function checkFields(v, { current, categories, fail }) {
   });
 }
 
+/** وجهة الضغط لمربع أو لوحة إعلان. */
+function targetOk(target, value, categories) {
+  const ok = {
+    screen: () => Object.prototype.hasOwnProperty.call(TILE_SCREENS, value),
+    category: () => categories.has(value),
+    listing: () => /^[A-Za-z0-9_-]{3,64}$/.test(value),
+    url: () => /^https:\/\/[^\s]+$/.test(value),
+  };
+  return Object.prototype.hasOwnProperty.call(ok, target) && ok[target]();
+}
+
+/** قسم سوق حُذف بعد حفظ اللوحة لا يمنع حفظ غيرها. */
+function checkBoards(v, ctx) {
+  const saved = new Set(ctx.current.flatMap((b) => b.slides).filter((s) => s.target === 'category').map((s) => s.value));
+  return boards.checkBoards(v, { ...ctx, targetOk: (t, value) => targetOk(t, value, ctx.categories) || (t === 'category' && saved.has(value)) });
+}
+
 function checkTiles(v, { current, categories, fail }) {
   if (!Array.isArray(v) || v.length > TILES_MAX) throw fail(`الحد الأقصى ${TILES_MAX} مربعاً.`);
   const known = new Map(current.map((x) => [x.id, x]));
@@ -94,13 +112,7 @@ function checkTiles(v, { current, categories, fail }) {
     const target = String(x.target || '');
     const value = clean(x.value, 300);
     const was = known.get(id);
-    const ok = {
-      screen: () => Object.prototype.hasOwnProperty.call(TILE_SCREENS, value),
-      category: () => categories.has(value) || Boolean(was && was.target === 'category' && was.value === value),
-      listing: () => /^[A-Za-z0-9_-]{3,64}$/.test(value),
-      url: () => /^https:\/\/[^\s]+$/.test(value),
-    };
-    if (!Object.prototype.hasOwnProperty.call(ok, target) || !ok[target]()) throw fail(`اختر وجهة صحيحة للمربع «${label}».`);
+    if (!targetOk(target, value, categories) && !(was && was.target === 'category' && target === 'category' && was.value === value)) throw fail(`اختر وجهة صحيحة للمربع «${label}».`);
     const imageUrl = clean(x.imageUrl, 300);
     if (imageUrl && !/^https:\/\/[^\s]+$/.test(imageUrl)) throw fail(`صورة المربع «${label}» غير صحيحة.`);
     return { id, label, place: x.place, target, value, imageUrl, active: x.active !== false };
@@ -370,6 +382,8 @@ const CONTENT = {
   countries: { title: 'الدول', perm: 'geo.edit', max: COUNTRIES.length, check: checkCountries },
   listingFields: { title: 'خانات إضافة الإعلان', perm: 'fields.edit', max: FIELDS_MAX, check: checkFields },
   tiles: { title: 'المربعات المضافة', perm: 'tiles.edit', max: TILES_MAX, check: checkTiles },
+  boards: { title: 'لوحات الإعلانات', perm: 'ads.boards', max: boards.BOARDS_MAX, check: checkBoards },
+  landmarks: { title: 'معالم الدول', perm: 'ads.boards', max: boards.LANDMARKS_MAX, check: boards.checkLandmarks },
 };
 
 const digits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));

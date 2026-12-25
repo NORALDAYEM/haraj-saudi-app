@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'nav.dart';
+import 'pages/ad_boards.dart';
 import 'pages/admin_app.dart';
 import 'pages/admin_updates.dart';
 import 'pages/admins.dart';
@@ -134,6 +135,10 @@ final List<AdminNode> adminTree = [
       AdminNode('texts', 'النصوص وإظهار العناصر', Icons.toggle_on_rounded, permission: 'texts.edit', page: _texts),
     ]),
     AdminNode('layouts', 'ترتيب الشاشات', Icons.reorder_rounded, permission: 'layout.edit', page: _layouts),
+    AdminNode('adBoards', 'لوحات الإعلانات', Icons.featured_video_rounded, hint: 'إعلان صورة فيديو كتابة لوحة حجم شكل بنر معالم سياحية', children: [
+      AdminNode('boards', 'اللوحات', Icons.view_carousel_rounded, hint: 'إضافة لوحة إعلان بحجم وعرض وشكل', permission: 'ads.boards', page: _boards),
+      AdminNode('landmarks', 'معالم الدول', Icons.landscape_rounded, hint: 'صور سياحية مكان البنر الفارغ', permission: 'ads.boards', page: _landmarks),
+    ]),
     AdminNode('tiles', 'المربعات المضافة', Icons.add_box_rounded, hint: 'زر مربع جديد وجهة رابط', permission: 'tiles.edit', page: _tiles),
     AdminNode('options', 'قوائم الاختيار', Icons.checklist_rounded, hint: 'تصنيفات الوظائف الطرود حسابات الأعمال', permission: 'options.edit', page: _options),
     AdminNode('ambience', 'الخلفيات الحية', Icons.music_video_rounded, children: [
@@ -203,6 +208,8 @@ Widget _layouts(AdminSession s) => LayoutsPage(session: s);
 Widget _pushTexts(AdminSession s) => AppTextsPage(key: const ValueKey('pushTexts'), session: s, group: 'الإشعارات');
 Widget _listingFields(AdminSession s) => CustomContentPage(key: const ValueKey('listingFields'), session: s, id: 'listingFields');
 Widget _mainSections(AdminSession s) => CustomContentPage(key: const ValueKey('mainSections'), session: s, id: 'mainSections');
+Widget _boards(AdminSession s) => CustomContentPage(key: const ValueKey('boards'), session: s, id: 'boards');
+Widget _landmarks(AdminSession s) => LandmarksPage(session: s);
 Widget _tiles(AdminSession s) => CustomContentPage(key: const ValueKey('tiles'), session: s, id: 'tiles');
 Widget _options(AdminSession s) => OptionsPage(session: s);
 Widget _history(AdminSession s) => ControlHistoryPage(session: s);

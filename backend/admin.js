@@ -140,6 +140,7 @@ const PERMISSIONS = {
   'themes.default': 'اختيار الثيم الافتراضي للتطبيق',
   'themes.delete': 'حذف الثيمات المضافة',
   'tiles.edit': 'المربعات المضافة ووجهاتها',
+  'ads.boards': 'لوحات الإعلانات ومعالم الدول',
   'adminApp.security': 'قيود دخول تطبيق الإدارة: الأجهزة والشبكات والساعات (حساس)',
   'adminApp.devices': 'أجهزة الإدارة: اعتمادها وحظرها (حساس)',
   'adminApp.identity': 'اسم تطبيق الإدارة وشعاره وألوانه',
@@ -194,7 +195,7 @@ const PERMISSION_GROUPS = {
   'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
-  'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'content.edit', 'texts.edit', 'geo.edit'],
+  'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'ads.boards', 'content.edit', 'texts.edit', 'geo.edit'],
   'الدول': ['countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design'],
   'المخازن': ['storage.view', 'storage.manage', 'storage.delete', 'storage.backup'],
   'قاعدة البيانات': ['database.view', 'database.browse', 'database.check', 'database.design', 'database.records', 'database.tune', 'database.mirror'],
@@ -209,7 +210,7 @@ const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'use
   'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
   'coins.refund', 'database.browse', 'database.design', 'database.mirror'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
-const PERMS_VERSION = 8;
+const PERMS_VERSION = 9;
 
 // صلاحيات جديدة تُمنح ضمنياً لمن كان يملك الصلاحية الأوسع قبل تقسيمها
 // (حتى لا يفقد أي مشرف حالي قدرته)، إلى أن تُعدَّل صلاحياته من جديد.
@@ -300,6 +301,8 @@ const SPLIT_V7 = {
 };
 // الإصدار 8: من كان يمنح العملات يستطيع إعادة عملية بعينها.
 const SPLIT_V8 = { 'coins.grant': ['coins.refund'] };
+// الإصدار 9: من كان يعدّل البنرات يدير لوحات الإعلانات.
+const SPLIT_V9 = { 'content.edit': ['ads.boards'] };
 function withLegacy(perms, version) {
   const list = Array.isArray(perms) ? perms : [];
   const v = Number(version) || 0;
@@ -311,6 +314,7 @@ function withLegacy(perms, version) {
   if (v < 6) for (const p of [...out]) for (const extra of SPLIT_V6[p] || []) out.add(extra);
   if (v < 7) for (const p of [...out]) for (const extra of SPLIT_V7[p] || []) out.add(extra);
   if (v < 8) for (const p of [...out]) for (const extra of SPLIT_V8[p] || []) out.add(extra);
+  if (v < 9) for (const p of [...out]) for (const extra of SPLIT_V9[p] || []) out.add(extra);
   return [...out].filter((p) => PERMISSIONS[p]);
 }
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS);
@@ -922,7 +926,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   const guard = createAdminGuard({ store, control });
   const sounds = createSounds({ store });
   const accounts = createAccounts({ store, control });
-  const countries = createCountryRules({ store, events, control });
+  const countries = createCountryRules({ store, events, control, moderatorOf: (u) => moderatorOf(u), scopeOf: scope.scopeOf });
   const push = createPush({ store, saveStore, keys, events, sounds, accountOf: accounts.of, toneFor: (cc) => countries.tone(cc) });
 
   // قسم موقوف لدولة المستخدم، أو إجراء أوقفته الإدارة عنه، يرفضه الخادم لا الواجهة فقط.
@@ -937,7 +941,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     const rude = req.method === 'GET' || !monitor ? null : monitor.speech(req, user);
     if (rude) return res.status(400).json(rude);
     if (moderatorOf(user)) return next();
-    if ((section && countries.offFor(user, section)) || countries.denied(user, req.method, req.path, req.body, req.query)) {
+    // من يتصفح دولة سُمح له برؤيتها يتعامل مع أقسامها، والنشر يبقى بقواعد دولته.
+    const view = req.method === 'POST' && /^\/api\/(listings|jobs)\/?$/i.test(req.path) ? '' : countries.viewOf(req, user);
+    const seer = view ? { ...user, country: view } : user;
+    if ((section && countries.offFor(seer, section)) || countries.denied(seer, req.method, req.path, req.body, req.query)) {
       return res.status(403).json({ error: 'هذا القسم غير متاح لك.', code: 'FEATURE_DISABLED' });
     }
     return next();
