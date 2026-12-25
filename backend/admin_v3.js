@@ -58,7 +58,7 @@ const AUDIENCES = ['all', 'guests', 'users', 'country', 'user', 'moderators'];
 const FREQUENCIES = ['once', 'every_open', 'daily'];
 const BUTTON_ACTIONS = ['close', 'link', 'screen'];
 const SCREENS = Object.keys(TILE_SCREENS);
-const EFFECTS = ['snow', 'stars', 'confetti', 'bubbles', 'hearts', 'rain', 'sparkles', 'leaves', 'balloons', 'lanterns'];
+const EFFECTS = ['snow', 'stars', 'confetti', 'bubbles', 'hearts', 'rain', 'sparkles', 'leaves', 'balloons', 'lanterns', 'fanous', 'crescents', 'petals', 'fireflies', 'sand'];
 const PLACES = ['all', 'home', 'login'];
 const PERMISSION_IDS = ['location', 'notifications', 'camera', 'photos', 'microphone'];
 
@@ -303,6 +303,7 @@ function registerAdminV3Routes(app, deps) {
       popups: 'الإشعارات المنبثقة',
       sounds: 'الصوتيات',
       ambience: 'الخلفيات الحية',
+      themes: 'مكتبة الثيمات',
       branding: 'هوية التطبيق',
       appPermissions: 'أذونات الجهاز',
       badges: 'الشارات',

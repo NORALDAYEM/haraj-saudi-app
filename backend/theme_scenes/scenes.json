@@ -1,0 +1,865 @@
+[
+{
+"id": "ramadan",
+"credit": "Petar Milošević, CC BY-SA 4.0",
+"range": [
+2,
+148
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "eidfitr",
+"credit": "Benh LIEU SONG (Flickr), CC BY-SA 3.0",
+"range": [
+77,
+170
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "hajj",
+"credit": "Adli Wahid Minor modifications made by Basile , CC BY-SA 4.0",
+"range": [
+46,
+202
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "eidadha",
+"credit": "CEphoto, Uwe Aranas, CC BY-SA 3.0",
+"range": [
+20,
+179
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "makkah",
+"credit": "Richard Mortel from Riyadh, Saudi Arabia, CC BY 2.0",
+"range": [
+19,
+211
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "marble",
+"credit": "No machine-readable author provided. Maccoinni, CC BY-SA 3.0",
+"range": [
+83,
+209
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "goldleaf",
+"credit": "Ian and Wendy Sewell, CC BY 2.5",
+"range": [
+32,
+171
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "silk",
+"credit": "Anilbhardwajnoida, CC BY-SA 3.0",
+"range": [
+67,
+159
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "arabesque",
+"credit": "مانفی, CC BY-SA 3.0",
+"range": [
+61,
+179
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "waterfall",
+"credit": "Dietmar Rabich, CC BY-SA 4.0",
+"range": [
+16,
+215
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "forest",
+"credit": "Pudelek, CC BY 3.0",
+"range": [
+45,
+178
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "mountains",
+"credit": "Chensiyuan, CC BY-SA 4.0",
+"range": [
+29,
+235
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "lake",
+"credit": "Hansueli Krapf, CC BY-SA 3.0",
+"range": [
+64,
+227
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true,
+"videoCredit": "Nesnad, CC BY-SA 4.0"
+},
+{
+"id": "dunes",
+"credit": "Giles Laurent, CC BY-SA 4.0",
+"range": [
+45,
+201
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "aurora",
+"credit": "United States Air Force photo by Senior Airman, Public domain",
+"range": [
+77,
+233
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "milkyway",
+"credit": "Giles Laurent, CC BY-SA 4.0",
+"range": [
+12,
+127
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "lavender",
+"credit": "Eric Bauer from Freising, Germany, CC BY-SA 2.0",
+"range": [
+25,
+235
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "autumn",
+"credit": "Ermell, CC BY-SA 4.0",
+"range": [
+15,
+211
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "sunset",
+"credit": "Carlos Valenzuela Montuy, CC BY 4.0",
+"range": [
+6,
+228
+],
+"shadeLight": 61,
+"shadeDark": 60,
+"video": true,
+"videoCredit": "Steven Pavlov, CC BY 3.0"
+},
+{
+"id": "rain",
+"credit": "Tomascastelazo, CC BY-SA 4.0",
+"range": [
+68,
+246
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true,
+"videoCredit": "Gnangarra, CC BY 2.5 au"
+},
+{
+"id": "mall",
+"credit": "Diliff, CC BY 2.5",
+"range": [
+45,
+169
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "towers",
+"credit": "Basile Morin, CC BY-SA 4.0",
+"range": [
+31,
+204
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "motors",
+"credit": "Norbert Aepli, Switzerland (User:Noebu), CC BY 4.0",
+"range": [
+3,
+184
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "spices",
+"credit": "Wilfredo Rodríguez (Wilfredor), CC BY-SA 4.0",
+"range": [
+40,
+197
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "jewelry",
+"credit": "Joi, CC BY 2.0",
+"range": [
+50,
+234
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "textiles",
+"credit": "Thamizhpparithi Maari, CC BY-SA 3.0",
+"range": [
+100,
+204
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "coffee",
+"credit": "MarkSweep, Public domain",
+"range": [
+7,
+171
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "tech",
+"credit": "Aisart, CC BY-SA 3.0",
+"range": [
+51,
+197
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "saudi",
+"credit": "B.alotaby, CC BY-SA 4.0",
+"range": [
+55,
+140
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "emirates",
+"credit": "Robert Bock robertbock, CC0",
+"range": [
+1,
+203
+],
+"shadeLight": 62,
+"shadeDark": 60
+},
+{
+"id": "kuwait",
+"credit": "Francisco Anzola from United States, CC BY 2.0",
+"range": [
+98,
+249
+],
+"shadeLight": 60,
+"shadeDark": 61
+},
+{
+"id": "qatar",
+"credit": "Thameur Belghith, CC BY-SA 4.0",
+"range": [
+21,
+150
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "bahrain",
+"credit": "B.alotaby, CC BY-SA 4.0",
+"range": [
+31,
+112
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "oman",
+"credit": "Diego Delso, CC BY-SA 4.0",
+"range": [
+79,
+199
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "egypt",
+"credit": "Abdo tahoon, CC BY-SA 4.0",
+"range": [
+46,
+178
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "jordan",
+"credit": "Bernard Gagnon, CC BY-SA 3.0",
+"range": [
+31,
+197
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "yemen",
+"credit": "Hamza Shiban, CC BY-SA 3.0",
+"range": [
+24,
+226
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "iraq",
+"credit": "Ask Gudmundsen, CC BY-SA 3.0",
+"range": [
+37,
+226
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "syria",
+"credit": "Bernard Gagnon, CC BY-SA 4.0",
+"range": [
+51,
+230
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "lebanon",
+"credit": "Heretiq, CC BY-SA 2.5",
+"range": [
+33,
+176
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "palestine",
+"credit": "Godot13, CC BY-SA 4.0",
+"range": [
+61,
+220
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "sudan",
+"credit": "Ron Van Oers, CC BY-SA 3.0 igo",
+"range": [
+32,
+192
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "morocco",
+"credit": "Baca12, CC BY-SA 4.0",
+"range": [
+36,
+173
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "algeria",
+"credit": "habib kaki 2 from Zeralda, Public domain",
+"range": [
+29,
+217
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "tunisia",
+"credit": "Habib M'henni, CC BY 4.0",
+"range": [
+72,
+208
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "libya",
+"credit": "Papageizichta, CC BY-SA 3.0",
+"range": [
+73,
+216
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "turkey",
+"credit": "Benh LIEU SONG (Flickr), CC BY-SA 4.0",
+"range": [
+38,
+221
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "pakistan",
+"credit": "Ali Imran, CC BY-SA 2.5",
+"range": [
+38,
+255
+],
+"shadeLight": 60,
+"shadeDark": 62
+},
+{
+"id": "india",
+"credit": "Yann; edited by King of Hearts, CC BY-SA 4.0",
+"range": [
+46,
+198
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "britain",
+"credit": "Fuzzypiggy, CC BY-SA 3.0",
+"range": [
+18,
+185
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "america",
+"credit": "Radomianin, CC BY-SA 4.0",
+"range": [
+29,
+188
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "oud",
+"credit": "Wikimedia Commons, CC BY-SA 3.0",
+"range": [
+107,
+165
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "celebration",
+"credit": "chensiyuan, CC BY-SA 4.0",
+"range": [
+4,
+188
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "dates",
+"credit": "Hans Hillewaert, CC BY-SA 3.0",
+"range": [
+9,
+155
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "rose",
+"credit": "Hamachidori, CC BY-SA 3.0",
+"range": [
+21,
+113
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "tulips",
+"credit": "John O'Neill, CC BY-SA 3.0",
+"range": [
+43,
+208
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "citynight",
+"credit": "Benh LIEU SONG (Flickr), CC BY-SA 4.0",
+"range": [
+36,
+181
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "snow",
+"credit": "Trougnouf (Benoit Brummer), CC BY 4.0",
+"range": [
+51,
+214
+],
+"shadeLight": 60,
+"shadeDark": 60
+},
+{
+"id": "clouds",
+"credit": "FreeSwissVideo, CC BY 3.0",
+"range": [
+78,
+248
+],
+"shadeLight": 60,
+"shadeDark": 61,
+"video": true,
+"videoCredit": "FreeSwissVideo, CC BY 3.0"
+},
+{
+"id": "beach",
+"credit": "Marcin Konsek, CC BY-SA 4.0",
+"range": [
+71,
+216
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true,
+"videoCredit": "Nature video, HD - 4K, CC BY 3.0"
+},
+{
+"id": "flag-sa",
+"credit": "flag-icons, MIT",
+"range": [
+19,
+123
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-ae",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+228
+],
+"shadeLight": 62,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-kw",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+214
+],
+"shadeLight": 62,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-qa",
+"credit": "flag-icons, MIT",
+"range": [
+16,
+240
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-bh",
+"credit": "flag-icons, MIT",
+"range": [
+18,
+242
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-om",
+"credit": "flag-icons, MIT",
+"range": [
+17,
+219
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-eg",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+237
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-jo",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+171
+],
+"shadeLight": 62,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-ye",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+244
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-iq",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+234
+],
+"shadeLight": 61,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-sy",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+229
+],
+"shadeLight": 62,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-lb",
+"credit": "flag-icons, MIT",
+"range": [
+18,
+250
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-ps",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+206
+],
+"shadeLight": 61,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-sd",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+207
+],
+"shadeLight": 62,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-ma",
+"credit": "flag-icons, MIT",
+"range": [
+18,
+106
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-dz",
+"credit": "flag-icons, MIT",
+"range": [
+18,
+254
+],
+"shadeLight": 60,
+"shadeDark": 62,
+"video": true
+},
+{
+"id": "flag-tn",
+"credit": "flag-icons, MIT",
+"range": [
+17,
+142
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-ly",
+"credit": "flag-icons, MIT",
+"range": [
+0,
+106
+],
+"shadeLight": 62,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-tr",
+"credit": "flag-icons, MIT",
+"range": [
+17,
+103
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-pk",
+"credit": "flag-icons, MIT",
+"range": [
+14,
+238
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-in",
+"credit": "flag-icons, MIT",
+"range": [
+24,
+233
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-gb",
+"credit": "flag-icons, MIT",
+"range": [
+11,
+231
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+},
+{
+"id": "flag-us",
+"credit": "flag-icons, MIT",
+"range": [
+13,
+227
+],
+"shadeLight": 60,
+"shadeDark": 60,
+"video": true
+}
+]

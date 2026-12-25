@@ -188,7 +188,8 @@ function createCountryRules({ store, events, control, moderatorOf, scopeOf }) {
     return all.length && (v === ALL_COUNTRIES || all.includes(v)) ? v : '';
   }
   /** ثيم الدولة المتصفَّحة يظهر حتى لمن اختار ثيماً لنفسه، ويعود ثيمه حين يرجع. */
-  const wearTheme = (themes, cc) => (rule(cc).themeId && themes.defaultId === rule(cc).themeId ? { ...themes, season: { id: themes.defaultId, force: true, to: '2100-01-01T00:00:00.000Z' } } : themes);
+  // المناسبة السارية (رمضان والأعياد) تتقدم على ثيم الدولة، ثم يعود.
+  const wearTheme = (themes, cc) => (rule(cc).themeId && themes.defaultId === rule(cc).themeId ? { ...themes, season: themes.season ? { ...themes.season, force: true } : { id: themes.defaultId, force: true, to: '2100-01-01T00:00:00.000Z' } } : themes);
   const blockNote = (cc) => rule(cc).blockMessage || 'التطبيق غير متاح في دولتك حالياً.';
   const blockError = (cc) => ({ error: blockNote(cc), code: 'COUNTRY_BLOCKED' });
   const tone = (cc) => rule(cc).tone || '';

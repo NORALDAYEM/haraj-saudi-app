@@ -276,6 +276,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
           listenable: _st,
           builder: (context, _) {
             final preset = _st.themePreset;
+            _st.wearPreset(preset);
             final dark = _st.themeMode == ThemeMode.dark ||
                 (_st.themeMode == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
             return MediaQuery(

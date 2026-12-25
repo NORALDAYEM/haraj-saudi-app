@@ -18,7 +18,12 @@ class AppIcon extends StatelessWidget {
   static Map<String, String> custom = const {};
 
   /// المجموعة المجسّمة الملوّنة بدل الشكل المعتاد.
-  static bool colorful = false;
+  static bool _colorful = false;
+  static set colorful(bool v) => _colorful = v;
+
+  /// مجموعة الثيم الحالي (`classic` أو `color`)، وتسبق اختيار الإدارة العام.
+  static String? themed;
+  static bool get colorful => themed == null ? _colorful : themed == 'color';
 
   static Iterable<IconData> get known => _keys.keys;
 

@@ -71,6 +71,17 @@ test('design: theme, tone, texts and studio values reach that country only, and 
   assert.notEqual(s.appearance.appName, 'حراج مصر');
   assert.equal(e.themes.defaultId, theme);
   assert.equal(e.themes.season.force, true);
+  // من يتصفح دولة أخرى يرى ثيمها، والمناسبة السارية تتقدم عليه ثم يعود.
+  const now = Date.now();
+  store.themes[2].season = { from: new Date(now - 6e4).toISOString(), to: new Date(now + 6e4).toISOString(), force: false };
+  await rule('EG', { themeForce: null });
+  store.users[sa.userId].view = { see: 'list', seeList: ['EG'] };
+  const visit = async () => (await call('GET', '/api/config', undefined, sa.token, { 'x-view-country': 'EG' })).data.themes;
+  const feast = await visit();
+  assert.deepEqual([feast.defaultId, feast.season.id, feast.season.force], [theme, store.themes[2].id, true]);
+  store.themes[2].season = null;
+  assert.equal((await visit()).season.id, theme);
+  delete store.users[sa.userId].view;
   assert.equal(e.appConfig.announcement, 'أهلاً مصر');
   assert.ok(e.push.categories.every((c) => c.tone === 'bell'));
   assert.ok(!s.push.categories.every((c) => c.tone === 'bell'));

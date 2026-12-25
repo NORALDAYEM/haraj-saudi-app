@@ -76,6 +76,7 @@ void main() {
       'push': () => PushSettingsPage(session: _session()),
       'themes': () => ThemesPage(session: _session()),
       'editor': () => ThemeEditorPage(session: _session(), theme: {...asMapList(d['themes']).first, 'season': {'from': '2026-09-22T21:00:00Z', 'to': '2026-09-24T21:00:00Z', 'force': true}}, options: asMap(d['options'])),
+      'editor_scene': () => ThemeEditorPage(session: _session(), theme: asMapList(d['themes']).firstWhere((t) => t['id'] == 'ramadan'), options: asMap(d['options'])),
     };
     for (final p in pages.entries) {
       for (final (w, s) in [(320.0, 1.3), (412.0, 1.0)]) {
@@ -119,6 +120,59 @@ void main() {
     await _settle(t);
     expect((calls.single.$1, calls.single.$2, calls.single.$3['name']), ('POST', '/api/admin/themes', 'رمضان'));
     expect(find.byType(ThemeEditorPage), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('الأقسام والبحث يصفّيان القائمة، وإخفاء قسم كامل يحتاج تأكيداً', (t) async {
+    final all = asMapList(asMap(_fx['/api/admin/themes'])['themes']);
+    await _pump(t, ThemesPage(session: _session()));
+    final nature = all.where((x) => x['group'] == 'nature').toList();
+    expect(nature.length, greaterThan(9));
+    await t.dragUntilVisible(find.text('طبيعة (${nature.length})'), find.byType(SingleChildScrollView).first, const Offset(80, 0));
+    await t.tap(find.text('طبيعة (${nature.length})'));
+    await _settle(t);
+    expect(find.text('${nature.first['name']}'), findsOneWidget);
+    expect(find.text('الزمردي'), findsNothing);
+    await t.tap(find.text('إخفاء القسم كله'));
+    await _settle(t);
+    expect(calls, isEmpty);
+    await t.tap(find.widgetWithText(FilledButton, 'إخفاء'));
+    await _settle(t);
+    expect((calls.single.$2, calls.single.$3['enabled']), ('/api/admin/themes/groups/nature', false));
+    // السهم ينقل الثيم إلى مكان جاره الظاهر، لا جاره في القائمة الكاملة.
+    calls.clear();
+    await t.tap(find.byTooltip('أسفل').first);
+    await _settle(t);
+    final ids = [for (final x in calls.single.$3['ids'] as List) '$x'];
+    expect(ids.length, all.length);
+    expect(ids.indexOf('${nature[0]['id']}'), ids.indexOf('${nature[1]['id']}') + 1);
+    await t.enterText(find.byType(TextField), 'لا يوجد هذا');
+    await _settle(t);
+    expect(find.text('لا يوجد ثيم بهذا البحث.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('محرر الخلفية: الحركة والمناسبة تُحفظ مع الثيم', (t) async {
+    final d = asMap(_fx['/api/admin/themes']);
+    final theme = asMapList(d['themes']).firstWhere((x) => x['id'] == 'ramadan');
+    await _pump(t, ThemesPage(session: _session()));
+    await t.enterText(find.byType(TextField), '${theme['name']}');
+    await _settle(t);
+    await t.tap(find.text('${theme['name']}').last);
+    await _settle(t);
+    await t.scrollUntilVisible(find.text('حركة الصورة'), 300, scrollable: find.descendant(of: find.byType(ThemeEditorPage), matching: find.byType(Scrollable)).first);
+    await t.tap(find.text('تكبير بطيء').first);
+    await _settle(t);
+    await t.tap(find.text('طفو هادئ').last);
+    await _settle(t);
+    await t.scrollUntilVisible(find.text('مناسبة سنوية'), 300, scrollable: find.descendant(of: find.byType(ThemeEditorPage), matching: find.byType(Scrollable)).first);
+    expect(find.text('شهر رمضان'), findsOneWidget);
+    await t.tap(find.text('حفظ'));
+    await _settle(t);
+    final body = calls.single.$3;
+    expect(asMap(body['scene'])['motion'], 'float');
+    expect(asMap(body['scene'])['image'], 'scene:ramadan');
+    expect(asMap(body['yearly'])['when'], 'ramadan');
     await t.pump(const Duration(seconds: 6));
   });
 

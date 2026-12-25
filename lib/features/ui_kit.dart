@@ -9,13 +9,14 @@ import '../core/app_icons.dart';
 
 import '../main.dart';
 import 'experience/experience.dart' show AmbienceStage;
+import 'theme_scene.dart';
 
 /// يطبق مظهر الزجاج على الثيم: خلفية الصفحات شفافة لتظهر الخلفية الفاخرة،
 /// والبطاقات والشريط السفلي شبه شفافة حسب إعداد الإدارة.
 ThemeData applyGlass(ThemeData t, HarajState st) {
   final p = t.extension<HarajPalette>();
   if (p == null) return t;
-  final card = p.card.withValues(alpha: st.glassOpacity.clamp(0.55, 1.0));
+  final card = p.card.withValues(alpha: ((st.themePreset.scene?.card ?? st.glassOpacity * 100) / 100).clamp(0.55, 1.0));
   return t.copyWith(
     scaffoldBackgroundColor: Colors.transparent,
     cardTheme: t.cardTheme.copyWith(color: card),
@@ -86,6 +87,10 @@ class AppBackground extends StatelessWidget {
     // الخلفيات الحية من الإدارة: فيديو خلف كل الشاشات وتأثيرات «كل التطبيق».
     final child = AmbienceStage(st: st, screen: 'all', videoTarget: 'appBackground', child: this.child);
     // خلفية من استوديو التصميم تتقدم على النمط الافتراضي.
+    // خلفية الثيم المختار تسبقهما.
+    if (st.themePreset.scene case final scene?) {
+      return Stack(fit: StackFit.expand, children: [ColoredBox(color: p.surface), ThemeSceneView(scene, moving: st.themeMotion), child]);
+    }
     final custom = context.surface('appBackground');
     if (custom != null) {
       return Stack(fit: StackFit.expand, children: [ColoredBox(color: p.surface), SurfaceFill(custom), child]);

@@ -177,6 +177,7 @@ class _FriendlyErrorBox extends StatelessWidget {
 class _Keys {
   static const themeMode = 'theme_mode';
   static const themePreset = 'theme_preset';
+  static const themeMotion = 'theme_motion';
   static const backendUrl = 'backend_url';
   static const appKey = 'app_api_key';
   static const goldCoins = 'gold_coins';
@@ -569,6 +570,19 @@ class HarajState extends ChangeNotifier with ListingFinder {
     final season = ThemeLibrary.season;
     if (season != null && (season.force || !allowUserThemeChange || !themeChosenByUser)) return ThemePreset.byId(season.id);
     return ThemePreset.byId(themePresetId);
+  }
+
+  /// يوقف المستخدم حركة الخلفية (الفيديو والحركة والتأثير) وتبقى صورتها.
+  bool themeMotion = true;
+  void setThemeMotion(bool on) {
+    themeMotion = on;
+    notifyListeners();
+  }
+
+  /// نمط الشريطين والأيقونات كما يطلبها الثيم المطبّق.
+  void wearPreset(ThemePreset p) {
+    FineLook.theme = {if (p.topSkin != null) 'topSkin': p.topSkin!, if (p.navSkin != null) 'navSkin': p.navSkin!};
+    AppIcon.themed = p.iconStyle;
   }
 
   /// ألوان الاستوديو تخص الثيم الافتراضي؛ بقية الثيمات تظهر بألوانها هي وإلا بدا اختيارها بلا أثر.
@@ -2112,7 +2126,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     if (!preview) RemoteControl.current = control = RemoteControl.fromJson(data['control']);
     AppSounds.configure(data['sounds']);
     if (!preview && previewFocus == null && PushService.instance.applyConfig(data['push'])) unawaited(syncPush());
-    if (!preview) ThemeLibrary.apply(data['themes']);
+    if (!preview) ThemeLibrary.apply(data['themes'], base: paypalBackendUrl);
     if (data['ambience'] is Map) ambienceCfg = Map<String, dynamic>.from(data['ambience'] as Map);
     if (data['appPermissions'] is Map) appPermissionsCfg = Map<String, dynamic>.from(data['appPermissions'] as Map);
     if (data['viewing'] case final Map v when !preview) {
@@ -3525,6 +3539,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     // المعرّف كما حُفظ: ثيمات الإدارة تُحمّل بعده من آخر إعدادات محفوظة.
     themePresetId = store.getString(_Keys.themePreset) ?? themePresetId;
     themeChosenByUser = store.getBool(_Keys.themeChosen) ?? false;
+    themeMotion = store.getBool(_Keys.themeMotion) ?? true;
     // الرابط المحفوظ يُستخدم فقط إذا لم يُثبّت رابط في نسخة البناء.
     final url = hasBuiltInBackend ? '' : (store.getString(_Keys.backendUrl) ?? '');
     if (url.isNotEmpty) {
@@ -3620,6 +3635,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     await store.writeAll({
       _Keys.themeMode: themeMode.name,
       _Keys.themePreset: themePresetId,
+      _Keys.themeMotion: themeMotion,
       _Keys.themeChosen: themeChosenByUser,
       _Keys.backendUrl: hasBuiltInBackend ? null : paypalBackendUrl,
       _Keys.appKey: _envAppKey.isNotEmpty ? null : appApiKey,
@@ -4358,6 +4374,7 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
       animation: Listenable.merge([state, fullWidthScreens]),
       builder: (context, _) {
         final preset = state.themePreset;
+        state.wearPreset(preset);
         return UiTextScope(texts: state.control.texts, looks: state.control.looks, icons: Icon.custom, fine: FineLook.current, child: MaterialApp(
           navigatorKey: appNavigatorKey,
           scrollBehavior: const AppScrollBehavior(),
@@ -5351,7 +5368,7 @@ class HomePage extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: context.palette.gold.withValues(alpha: 0.12),
+                  color: Color.alphaBlend(context.palette.gold.withValues(alpha: 0.12), context.palette.card),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                       color: context.palette.gold.withValues(alpha: 0.4)),
@@ -5756,7 +5773,7 @@ class _PartnersCard extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(st.homeSideMargin, st.homeGap, st.homeSideMargin, 0),
       child: Material(
-        color: p.gold.withValues(alpha: 0.12),
+        color: Color.alphaBlend(p.gold.withValues(alpha: 0.12), p.card),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: p.gold.withValues(alpha: 0.5)),
