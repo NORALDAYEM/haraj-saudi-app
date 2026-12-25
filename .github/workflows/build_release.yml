@@ -23,6 +23,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Free disk space
+        run: bash .github/scripts/free_disk.sh
+
       # الطلب يُختبر كاملاً، ولا تُبنى ملفات أندرويد فيه إلا إن مسّ التعديل ما يخص البناء نفسه؛ فالدمج في main يبنيها دائماً.
       - name: Decide whether Android files need building
         id: scope
@@ -289,6 +292,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Free disk space
+        run: bash .github/scripts/free_disk.sh
+
       # الطلب يُختبر كاملاً، ولا تُبنى ملفات أندرويد فيه إلا إن مسّ التعديل ما يخص البناء نفسه؛ فالدمج في main يبنيها دائماً.
       - name: Decide whether Android files need building
         id: scope
@@ -434,8 +440,12 @@ jobs:
       - name: Build admin web app
         if: steps.scope.outputs.build == 'true'
         run: |
+          # ذاكرة خادم البناء للمستودع الخاص صغيرة: نغلق برنامج بناء أندرويد الذي أنهى عمله، ونلغي ترجمة wasm التجريبية.
+          pkill -f '[G]radleDaemon' || true
+          sleep 3
+          free -h
           python3 .github/scripts/admin_web.py prepare
-          flutter build web --release -t lib/admin_main.dart --base-href /admin/ --pwa-strategy=none --no-web-resources-cdn
+          flutter build web --release -t lib/admin_main.dart --base-href /admin/ --pwa-strategy=none --no-web-resources-cdn --no-wasm-dry-run
           ADMIN_BUILD="$GITHUB_RUN_NUMBER" python3 .github/scripts/admin_web.py pack
 
       # رابط مباشر ثابت لتطبيق الإدارة (بطلب المالك): إصدار منفصل باسم admin-app
