@@ -476,7 +476,7 @@ class JobCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(fine('wkPad')),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -484,7 +484,7 @@ class JobCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (seeker)
-                      AppAvatar(source: '${emp['avatarUrl'] ?? ''}', name: '${emp['name'] ?? ''}', radius: 24)
+                      AppAvatar(source: '${emp['avatarUrl'] ?? ''}', name: '${emp['name'] ?? ''}', radius: fine('wkLogo') / 2)
                     else
                       _Logo(url: '${job['logoUrl'] ?? ''}', category: '${job['category'] ?? ''}'),
                     const SizedBox(width: 12),
@@ -492,7 +492,7 @@ class JobCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          RawText('${job['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txCard),
+                          RawText('${job['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.txCard.fine('wkTitle')),
                           _EmployerLine(job, emp),
                         ],
                       ),
@@ -503,9 +503,9 @@ class JobCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   if (featured) TagChip('مميز', icon: Icons.star_rounded, color: p.gold, solid: true),
-                  if ('${job['typeLabel'] ?? ''}'.isNotEmpty) TagChip('${job['typeLabel']}', icon: Icons.schedule_rounded, ink: p.ink),
-                  if ('${job['city'] ?? ''}'.isNotEmpty) TagChip('${job['city']}', icon: Icons.place_rounded, ink: p.ink, raw: true),
-                  if ('${job['experienceLabel'] ?? ''}'.isNotEmpty)
+                  if (fineOn('wkType') && '${job['typeLabel'] ?? ''}'.isNotEmpty) TagChip('${job['typeLabel']}', icon: Icons.schedule_rounded, ink: p.ink),
+                  if (fineOn('wkCity') && '${job['city'] ?? ''}'.isNotEmpty) TagChip('${job['city']}', icon: Icons.place_rounded, ink: p.ink, raw: true),
+                  if (fineOn('wkExp') && '${job['experienceLabel'] ?? ''}'.isNotEmpty)
                     TagChip('${job['experienceLabel']}', icon: Icons.timeline_rounded, ink: p.ink),
                   if (applied != null)
                     TagChip('تقدمت • ${applied['statusLabel'] ?? ''}', icon: Icons.check_rounded)
@@ -517,9 +517,9 @@ class JobCard extends StatelessWidget {
                   children: [
                     Icon(Icons.payments_rounded, size: 20, color: p.success),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(salaryText(job), style: context.txStrong.copyWith(color: p.success))),
+                    Expanded(child: Text(salaryText(job), style: context.txStrong.fine('wkPay', context.tint('wkPayInk') ?? p.success))),
                     const SizedBox(width: 8),
-                    Text(_ago(job['createdAt']), style: context.txSub),
+                    if (fineOn('wkAgo')) Text(_ago(job['createdAt']), style: context.txSub),
                   ],
                 ),
               ],
@@ -565,14 +565,14 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(fine('wkLogoRadius')),
       child: Container(
-        width: 48,
-        height: 48,
+        width: fine('wkLogo'),
+        height: fine('wkLogo'),
         color: p.primary.withValues(alpha: 0.12),
         child: url.startsWith('https://')
             ? Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(jobCategoryIcon(category), color: p.primary))
-            : Icon(jobCategoryIcon(category), color: p.primary, size: 26),
+            : Icon(jobCategoryIcon(category), color: p.primary, size: fine('wkLogo') * 0.54),
       ),
     );
   }

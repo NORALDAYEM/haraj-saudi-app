@@ -547,7 +547,7 @@ class _OrderPageState extends State<_OrderPage> {
   /// الشاشة التي يظهر فيها ترتيب القائمة المفتوحة.
   String? get _previewFocus => _opt
       ? null
-      : const {'home.sections': 'app', 'nav.tabs': 'bottomNav', 'profile.tiles': 'profileTiles', 'profile.menu': 'profile'}[_id];
+      : const {'home.sections': 'app', 'nav.tabs': 'bottomNav', 'profile.tiles': 'profileTiles', 'profile.menu': 'profile', 'track.sections': 'track', 'ride.sections': 'ride', 'job.parts': 'driverJob', 'trip.parts': 'orders', 'login.sections': 'login', 'login.quick': 'login', 'auction.sections': 'auctionPage'}[_id];
 
   int _saves = 0;
 

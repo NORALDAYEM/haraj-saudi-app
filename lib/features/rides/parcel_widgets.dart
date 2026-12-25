@@ -454,12 +454,12 @@ class HandoverCodesCard extends StatelessWidget {
                           showAppSnack(context, 'نُسخ الرمز');
                         },
                   child: elsewhere && !done
-                      ? Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Icon(Icons.lock_person_rounded, color: color, size: 28))
+                      ? Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Icon(Icons.lock_person_rounded, color: color, size: fine('trackCode')))
                       : FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       done ? '✓' : (code.isEmpty ? '----' : code),
-                      style: context.txTitle.copyWith(fontSize: 28, letterSpacing: 4),
+                      style: context.txTitle.copyWith(fontSize: fine('trackCode'), letterSpacing: 4),
                     ),
                   ),
                 ),
@@ -470,6 +470,8 @@ class HandoverCodesCard extends StatelessWidget {
           ),
         );
     final picked = status == 'onTheWay' || status == 'delivered';
+    final pick = context.tint('trackCodePick') ?? p.success;
+    final drop = context.tint('trackCodeDrop') ?? p.primary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -477,15 +479,15 @@ class HandoverCodesCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (ride)
-              box('رمز الركوب', 'أعطه للكابتن عند ركوبك', pickupCode, p.success, picked)
+              box('رمز الركوب', 'أعطه للكابتن عند ركوبك', pickupCode, pick, picked)
             else
-              box('رمز الاستلام', pickupElsewhere ? 'عند البائع: يظهر في تطبيقه' : 'أعطه للمندوب عند استلامه الطلبية', pickupCode, p.success, picked,
+              box('رمز الاستلام', pickupElsewhere ? 'عند البائع: يظهر في تطبيقه' : 'أعطه للمندوب عند استلامه الطلبية', pickupCode, pick, picked,
                   pickupElsewhere),
             const SizedBox(width: 8),
             if (ride)
-              box('رمز الوصول', 'أعطه للكابتن عند وصولك', deliveryCode, p.primary, status == 'delivered')
+              box('رمز الوصول', 'أعطه للكابتن عند وصولك', deliveryCode, drop, status == 'delivered')
             else
-              box('رمز التسليم', deliveryElsewhere ? 'عند المستلم: يظهر في تطبيقه' : 'أعطه للمندوب بعد استلام الطلبية', deliveryCode, p.primary,
+              box('رمز التسليم', deliveryElsewhere ? 'عند المستلم: يظهر في تطبيقه' : 'أعطه للمندوب بعد استلام الطلبية', deliveryCode, drop,
                   status == 'delivered', deliveryElsewhere),
           ],
         ),
@@ -868,7 +870,7 @@ class VehicleOfferTile extends StatelessWidget {
       child: Material(
         color: selected ? Color.alphaBlend(p.primary.withValues(alpha: 0.1), p.card) : p.card,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(fine('rideCardRadius')),
           side: BorderSide(color: selected ? p.primary : p.border, width: selected ? 2 : 1),
         ),
         clipBehavior: Clip.antiAlias,
@@ -889,14 +891,14 @@ class VehicleOfferTile extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(child: Text('${quote['label']}', style: context.txCard)),
                     const SizedBox(width: 8),
-                    Text(formatSar((quote['price'] as num? ?? 0).toDouble()), style: context.txCard.copyWith(color: p.primary)),
+                    Text(formatSar((quote['price'] as num? ?? 0).toDouble()), style: context.txCard.fine('rideCardPrice', p.primary)),
                   ],
                 ),
                 const SizedBox(height: 8),
                 if (hint.isNotEmpty) Text(hint, style: context.txSub),
                 Row(
                   children: [
-                    Expanded(
+                    if (!fineOn('rideCardOnline')) const Spacer() else Expanded(
                       child: Text(
                         online > 0 ? 'سائقون متاحون الآن: $online' : 'يصل الطلب لأقرب سائق عند اتصاله',
                         style: context.txSub.copyWith(color: online > 0 ? p.success : null),
@@ -943,16 +945,16 @@ class VehicleStrip extends StatelessWidget {
             type: MaterialType.transparency,
             child: Ink(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(fine('rideCardRadius')),
                 gradient: on ? LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: pick == null ? [p.primary, p.primaryDark] : [pick, pick]) : null,
                 color: on ? null : p.card,
                 border: Border.all(color: on ? Colors.transparent : p.border),
               ),
               child: InkWell(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(fine('rideCardRadius')),
                 onTap: () => onSelect(id),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  padding: EdgeInsets.symmetric(horizontal: fine('rideCardPad') + 2, vertical: fine('rideCardPad')),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Icon(vehicleIcon(id), size: icon, color: on ? Colors.white : p.primary),
@@ -961,8 +963,8 @@ class VehicleStrip extends StatelessWidget {
                     ]),
                     const SizedBox(height: 6),
                     Text('${q['label']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong.copyWith(color: ink)),
-                    Text(formatSar((q['price'] as num? ?? 0).toDouble()), maxLines: 1, style: context.txCard.copyWith(color: on ? Colors.white : p.primary)),
-                    Text(online > 0 ? 'متاح الآن: $online' : 'لأقرب سائق',
+                    Text(formatSar((q['price'] as num? ?? 0).toDouble()), maxLines: 1, style: context.txCard.fine('rideCardPrice', on ? Colors.white : p.primary)),
+                    if (fineOn('rideCardOnline')) Text(online > 0 ? 'متاح الآن: $online' : 'لأقرب سائق',
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txTiny.copyWith(color: on ? Colors.white : online > 0 ? p.success : null)),
                   ]),
                 ),
@@ -978,13 +980,13 @@ class VehicleStrip extends StatelessWidget {
       return VehicleOfferTile(quote: q, selected: selected == '${q['vehicle']}', onTap: () => onSelect('${q['vehicle']}'));
     }
     return LayoutBuilder(builder: (context, box) {
-      const gap = 10.0;
+      final gap = fine('rideCardGap');
       final least = fine('rideCardW') * scale;
       final even = (box.maxWidth - gap * (quotes.length - 1)) / quotes.length;
       final width = even >= least ? even : least;
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Row(children: [for (final (i, q) in quotes.indexed) ...[if (i > 0) const SizedBox(width: gap), card(q, width)]]),
+        child: Row(children: [for (final (i, q) in quotes.indexed) ...[if (i > 0) SizedBox(width: gap), card(q, width)]]),
       );
     });
   }

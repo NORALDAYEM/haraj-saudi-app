@@ -84,7 +84,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       final key = '$coming$pickup$dropoff${pickup == null && at != null}';
       if (from != null && to != null && key != _routeFor) {
         _routeFor = key;
-        RoutePath.fetch(from, to).then((r) {
+        (st.previewFocus == null ? RoutePath.fetch(from, to) : Future.value(RoutePath.straight(from, to))).then((r) {
           if (!mounted) return;
           setState(() => _route = r);
           _fitAll();
@@ -121,7 +121,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
     try {
       _map.fitCamera(CameraFit.bounds(
         bounds: LatLngBounds.fromPoints(pts),
-        padding: EdgeInsets.fromLTRB(50, 120, 50, MediaQuery.of(context).size.height * 0.48),
+        padding: EdgeInsets.fromLTRB(50, 120, 50, MediaQuery.of(context).size.height * (fine('trackOpen') / 100 + 0.04)),
         maxZoom: 16,
       ));
     } catch (_) {}
@@ -269,14 +269,14 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                 PolylineLayer(polylines: [
                   Polyline(
                     points: _route!.points,
-                    strokeWidth: 5,
-                    color: kMapInk.withValues(alpha: 0.75),
+                    strokeWidth: fine('routeWidth'),
+                    color: fineColor('routeColor') ?? kMapInk.withValues(alpha: 0.75),
                     borderStrokeWidth: 2,
                     borderColor: Colors.white,
                   ),
                 ]),
               if (track.length > 1)
-                PolylineLayer(polylines: [Polyline(points: track, strokeWidth: 5, color: p.primary)]),
+                PolylineLayer(polylines: [Polyline(points: track, strokeWidth: fine('routeWidth'), color: p.primary)]),
               MarkerLayer(
                 markers: [
                   if (pickup != null && status == 'pending')
@@ -289,8 +289,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                         builder: (_, __) => CustomPaint(painter: _RadarPainter(_pulse.value, p.primary)),
                       ),
                     ),
-                  if (pickup != null) Marker(point: pickup, width: 28, height: 28, child: const RouteDot(end: false, onMap: true)),
-                  if (dropoff != null) Marker(point: dropoff, width: 28, height: 28, child: const RouteDot(end: true, onMap: true)),
+                  if (pickup != null) Marker(point: pickup, width: fine('routePoint'), height: fine('routePoint'), child: RouteDot(end: false, size: fine('routePoint') * 24 / 28, onMap: true)),
+                  if (dropoff != null) Marker(point: dropoff, width: fine('routePoint'), height: fine('routePoint'), child: RouteDot(end: true, size: fine('routePoint') * 24 / 28, onMap: true)),
                 ],
               ),
               // تنتقل السيارة بسلاسة بين تحديث وآخر بدل القفز.
@@ -301,18 +301,18 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                   builder: (context, at, _) => MarkerLayer(markers: [
                     Marker(
                       point: at,
-                      width: 50,
-                      height: 50,
+                      width: fine('trackCar'),
+                      height: fine('trackCar'),
                       child: Transform.rotate(
                         angle: (((d?['driver'] as Map?)?['heading'] as num?)?.toDouble() ?? 0) * math.pi / 180,
                         child: Container(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: p.ink,
-                            border: Border.all(color: p.card, width: 3),
+                            color: fineColor('trackCarBg') ?? p.ink,
+                            border: Border.all(color: fineColor('trackCarInk') ?? p.card, width: 3),
                             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 10, spreadRadius: 2)],
                           ),
-                          child: Icon(isRide ? Icons.local_taxi_rounded : Icons.local_shipping_rounded, color: p.card, size: 24),
+                          child: Icon(isRide ? Icons.local_taxi_rounded : Icons.local_shipping_rounded, color: fineColor('trackCarInk') ?? p.card, size: fine('trackCar') * 0.48),
                         ),
                       ),
                     ),
@@ -330,7 +330,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                   const SizedBox(width: 8),
                   Expanded(
                     child: Material(
-                      color: p.card,
+                      color: context.tint('trackHeadBg') ?? p.card,
                       elevation: 4,
                       borderRadius: BorderRadius.circular(24),
                       child: Padding(
@@ -339,7 +339,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                           _headline(status, isRide, d),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: context.txStrong,
+                          style: context.txStrong.fine('trackHeadText'),
                         ),
                       ),
                     ),
@@ -361,7 +361,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
             ),
           ),
           DraggableScrollableSheet(
-            initialChildSize: 0.44,
+            key: ValueKey(fine('trackOpen')),
+            initialChildSize: fine('trackOpen') / 100,
             minChildSize: 0.2,
             maxChildSize: 0.88,
             snap: true,
@@ -406,16 +407,14 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
     final price = d['price'];
     // المستلم والبائع يتتبعان المندوب بلا سعر الطلب.
     final mine = d['viewer'] == null || d['viewer'] == 'owner';
-    return [
-      if (status == 'pending') ..._searching(p, d, offers),
-      if (status == 'assigned' || status == 'onTheWay' || status == 'delivered') ...[
-        _steps(p, status, isRide),
-        const SizedBox(height: 16),
-        _driverCard(p, d, status),
-      ],
+    final gap = fine('trackGap');
+    final moving = status == 'assigned' || status == 'onTheWay' || status == 'delivered';
+    final parts = <String, List<Widget>>{
+      if (moving) 'steps': [_steps(p, status, isRide)],
+      if (moving) 'driver': [_driverCard(p, d, status)],
       // الرمز أول ما يحتاجه العميل عند وصول الكابتن.
-      if (hasCodes && status != 'cancelled' && !(isRide && status == 'delivered')) ...[
-        const SizedBox(height: 12),
+      if (hasCodes && status != 'cancelled' && !(isRide && status == 'delivered'))
+        'codes': [
         HandoverCodesCard(
           pickupCode: d['pickupCode']?.toString() ?? '',
           deliveryCode: d['deliveryCode']?.toString() ?? '',
@@ -428,9 +427,8 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           onRemind: !mine ? null : () => widget.st.api.post('/api/requests/shipping/${Uri.encodeComponent(widget.requestId)}/remind-code', {}),
         ),
       ],
-      if (status == 'cancelled') InfoNote(Icons.cancel_rounded, 'أُلغي هذا الطلب', color: p.danger),
-      const SizedBox(height: 12),
       // ملخص الرحلة: من وإلى، والسعر، وطريقة الدفع.
+      'summary': [
       Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: p.border)),
@@ -446,28 +444,24 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                 'الدفع كاش للكابتن',
                 color: p.success,
                 style: context.txStrong,
-                trailing: Text(price == null ? '—' : formatSar((price as num).toDouble()), style: context.txCard),
+                trailing: Text(price == null ? '—' : formatSar((price as num).toDouble()), style: context.txCard.fine('trackPrice')),
               ),
             ],
           ],
         ),
       ),
-      if (pickupPhotos.isNotEmpty || deliveryPhotos.isNotEmpty) ...[
-        const SizedBox(height: 12),
+      ],
+      if (pickupPhotos.isNotEmpty || deliveryPhotos.isNotEmpty)
+        'photos': [
         NetPhotosRow(title: 'صور الكابتن عند الاستلام', urls: pickupPhotos),
         if (pickupPhotos.isNotEmpty) const SizedBox(height: 8),
         NetPhotosRow(title: 'صور الكابتن عند التسليم', urls: deliveryPhotos),
       ],
-      if (parcel != null) ...[
-        const SizedBox(height: 12),
-        ParcelSummary(parcel: parcel),
-      ],
-      if (st.may('rateRide') && status == 'delivered' && d['rated'] != true && d['driverId'] != null) ...[
-        const SizedBox(height: 12),
+      if (parcel != null) 'parcel': [ParcelSummary(parcel: parcel)],
+      'rating': [
+        if (st.may('rateRide') && status == 'delivered' && d['rated'] != true && d['driverId'] != null)
         BusyButton(onPressed: _rate, busy: _busy, icon: Icons.star_rounded, label: 'قيّم الكابتن'),
-      ],
-      if (status == 'delivered' && d['myRating'] is Map) ...[
-        const SizedBox(height: 12),
+        if (status == 'delivered' && d['myRating'] is Map)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text('تقييمك: ', style: context.txSub),
           for (var i = 1; i <= 5; i++)
@@ -475,6 +469,12 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
                 color: p.gold, size: 20),
         ]),
       ],
+    };
+    final body = laidOut(st.control.visibleIds('track.sections'), parts, gap: gap);
+    return [
+      if (status == 'pending') ...[..._searching(p, d, offers), if (body.isNotEmpty) SizedBox(height: gap)],
+      if (status == 'cancelled') ...[InfoNote(Icons.cancel_rounded, 'أُلغي هذا الطلب', color: p.danger), SizedBox(height: gap)],
+      ...body,
       if (d['cancelable'] == true) ...[
         const SizedBox(height: 16),
         OutlinedButton.icon(
@@ -572,10 +572,10 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
             child: Column(
               children: [
                 Container(
-                  height: 4,
+                  height: fine('trackStep'),
                   decoration: BoxDecoration(
-                    color: i <= at ? p.primary : p.border,
-                    borderRadius: BorderRadius.circular(2),
+                    color: i <= at ? fineColor('trackStepOn') ?? p.primary : p.border,
+                    borderRadius: BorderRadius.circular(fine('trackStep') / 2),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -607,15 +607,15 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
       children: [
         Row(
           children: [
-            _avatar(d, 28),
+            _avatar(d, fine('trackFace')),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  RawText('${d['driverName'] ?? uiText('الكابتن')}', style: context.txCard),
+                  RawText('${d['driverName'] ?? uiText('الكابتن')}', style: context.txCard.fine('trackName')),
                   if (carLine.isNotEmpty) RawText(carLine, style: context.txSub),
-                  if (rating['avg'] != null && reviews > 0)
+                  if (fineOn('trackRate') && rating['avg'] != null && reviews > 0)
                     Text('★ ${rating['avg']} • $reviews تقييم', style: context.txSub.copyWith(color: p.gold)),
                 ],
               ),
@@ -624,13 +624,13 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
         ),
         if (phone.isNotEmpty && status != 'delivered') ...[
           const SizedBox(height: 12),
-          EvenGrid(columns: 2, children: [
+          EvenGrid(columns: fineOn('trackSms') ? 2 : 1, children: [
             FilledButton.icon(
               onPressed: () => contactPhone(context, phone),
               icon: const Icon(Icons.call_rounded, size: 20),
               label: const Text('اتصال'),
             ),
-            OutlinedButton.icon(
+            if (fineOn('trackSms')) OutlinedButton.icon(
               onPressed: () => contactPhone(context, phone, sms: true),
               icon: const Icon(Icons.sms_rounded, size: 20),
               label: const Text('رسالة'),
@@ -645,7 +645,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
           children: [
             // بشكل لوحة الدولة ليسهل التعرف على السيارة.
             if (plate.isNotEmpty)
-              VehiclePlate(plate: plate, iso: '${v['country'] ?? widget.st.countryIso}', kind: '${v['kind'] ?? ''}', scale: 0.6),
+              VehiclePlate(plate: plate, iso: '${v['country'] ?? widget.st.countryIso}', kind: '${v['kind'] ?? ''}', scale: fine('trackPlate')),
             if (d['remainingKm'] != null && status != 'delivered') TagChip('على بعد ${d['remainingKm']} كم', icon: Icons.near_me_rounded),
             if (d['driver'] != null && d['stale'] == true)
               TagChip('انقطع موقع الكابتن منذ ${math.max(1, ((d['locationAgeSec'] as num? ?? 120) / 60).round())} د', icon: Icons.location_off_rounded, color: p.gold)

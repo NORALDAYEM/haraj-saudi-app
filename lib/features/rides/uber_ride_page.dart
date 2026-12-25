@@ -25,9 +25,13 @@ class RoutePath {
   final bool real;
   const RoutePath(this.points, this.km, this.minutes, this.real);
 
+  factory RoutePath.straight(LatLng a, LatLng b) {
+    final km = const Distance().as(LengthUnit.Meter, a, b) / 1000 * 1.25;
+    return RoutePath([a, b], km, math.max(1, (km / 32 * 60).round()), false);
+  }
+
   static Future<RoutePath> fetch(LatLng a, LatLng b) async {
-    final straightKm = const Distance().as(LengthUnit.Meter, a, b) / 1000;
-    final fallback = RoutePath([a, b], straightKm * 1.25, math.max(1, (straightKm * 1.25 / 32 * 60).round()), false);
+    final fallback = RoutePath.straight(a, b);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final uri = Uri.parse('https://router.project-osrm.org/route/v1/driving/'
@@ -465,16 +469,16 @@ class _UberRidePageState extends State<UberRidePage> {
                 PolylineLayer(polylines: [
                   Polyline(
                     points: route.points,
-                    strokeWidth: 6,
-                    color: kMapInk.withValues(alpha: 0.88),
+                    strokeWidth: fine('routeWidth') + 1,
+                    color: fineColor('routeColor') ?? kMapInk.withValues(alpha: 0.88),
                     borderStrokeWidth: 2,
                     borderColor: Colors.white,
                     pattern: route.real ? const StrokePattern.solid() : StrokePattern.dashed(segments: const [12, 8]),
                   ),
                 ]),
               MarkerLayer(markers: [
-                if (a != null) Marker(point: a, width: 28, height: 28, child: const RouteDot(end: false, onMap: true)),
-                if (b != null) Marker(point: b, width: 28, height: 28, child: const RouteDot(end: true, onMap: true)),
+                if (a != null) Marker(point: a, width: fine('routePoint'), height: fine('routePoint'), child: RouteDot(end: false, size: fine('routePoint') * 24 / 28, onMap: true)),
+                if (b != null) Marker(point: b, width: fine('routePoint'), height: fine('routePoint'), child: RouteDot(end: true, size: fine('routePoint') * 24 / 28, onMap: true)),
               ]),
               const AppMapAttribution(),
             ],
@@ -541,7 +545,7 @@ class _UberRidePageState extends State<UberRidePage> {
         onTap: () => _pick(pickup),
         borderRadius: BorderRadius.circular(12),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: fine('rideWhereH')),
           child: Row(
             children: [
               RouteDot(end: !pickup, size: 12),
@@ -568,10 +572,10 @@ class _UberRidePageState extends State<UberRidePage> {
     }
 
     return Material(
-      color: p.card,
+      color: context.tint('rideWhereBg') ?? p.card,
       elevation: 6,
       shadowColor: Colors.black26,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(fine('rideWhereRadius')),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 0, 4),
         child: Row(
@@ -658,13 +662,13 @@ class _UberRidePageState extends State<UberRidePage> {
   /// خيار سريع: رمزه واسمه وقيمته الحالية.
   Widget _quick(HarajPalette p, IconData icon, String title, String value, VoidCallback? onTap) => Expanded(
         child: Material(
-          color: p.border.withValues(alpha: 0.35),
+          color: context.tint('rideQuickBg') ?? p.border.withValues(alpha: 0.35),
           borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: fine('rideQuickPad')),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Icon(icon, size: 16, color: p.primary),
@@ -700,7 +704,7 @@ class _UberRidePageState extends State<UberRidePage> {
           ]),
         ),
         const SizedBox(width: 10),
-        Text(formatSar((q['price'] as num? ?? 0).toDouble()), style: context.txTitle.copyWith(color: p.primary)),
+        Text(formatSar((q['price'] as num? ?? 0).toDouble()), style: context.txTitle.fine('rideTotalText', context.tint('rideTotalInk') ?? p.primary)),
       ]),
     );
   }
@@ -709,7 +713,8 @@ class _UberRidePageState extends State<UberRidePage> {
     final sel = _selected;
     final route = _route;
     final parcel = _parcel;
-    return [
+    final parts = <String, List<Widget>>{
+      'recent': [
       if (_dropoff == null && _recent.isNotEmpty) ...[
         SizedBox(
           height: 44,
@@ -722,14 +727,16 @@ class _UberRidePageState extends State<UberRidePage> {
         ),
         const SizedBox(height: 12),
       ],
+      ],
+      'service': [
       Row(
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: fine('rideHeadIcon'),
+            height: fine('rideHeadIcon'),
             alignment: Alignment.center,
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), gradient: LinearGradient(colors: [p.primaryDark, p.primary])),
-            child: Icon(serviceIcon(_service), color: Colors.white, size: 24),
+            child: Icon(serviceIcon(_service), color: Colors.white, size: fine('rideHeadIcon') * 0.57),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -745,6 +752,8 @@ class _UberRidePageState extends State<UberRidePage> {
         ],
       ),
       const SizedBox(height: 14),
+      ],
+      'details': [
       if (_isParcel)
         Card(
           child: ListTile(
@@ -789,6 +798,8 @@ class _UberRidePageState extends State<UberRidePage> {
         ChoiceWrap(label: 'حالة المركبة', options: const {'runs': 'تعمل', 'stuck': 'لا تتحرك'}, value: _carRuns ? 'runs' : 'stuck', onChanged: (v) => setState(() => _carRuns = v == 'runs')),
         const SizedBox(height: 8),
       ],
+      ],
+      'vehicles': [
       if (_quoteError != null && !_quoting)
         InfoNote(Icons.cloud_off_rounded, _quoteError!,
             color: p.danger, trailing: TextButton(onPressed: _requote, child: const Text('إعادة المحاولة')))
@@ -797,6 +808,8 @@ class _UberRidePageState extends State<UberRidePage> {
       if (_quotes.isNotEmpty)
         VehicleStrip(quotes: _quotes, selected: _vehicle, onSelect: (v) => setState(() => _vehicle = v)),
       const SizedBox(height: 10),
+      ],
+      'quick': [
       IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _quick(p, Icons.schedule_rounded, 'الموعد', _schedule.label, _pickSchedule),
@@ -806,8 +819,12 @@ class _UberRidePageState extends State<UberRidePage> {
           _quick(p, Icons.payments_rounded, 'الدفع', uiText('كاش')!, null),
         ]),
       ),
-      if (sel != null) ...[const SizedBox(height: 10), _total(p, sel)],
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
+      ],
+      if (sel != null) 'total': [_total(p, sel), const SizedBox(height: 10)],
+    };
+    return [
+      ...laidOut(st.control.visibleIds('ride.sections'), parts),
       if (_busy && widget.embedded)
         const LinearProgressIndicator()
       // زر الوسط يكفي، إلا إن أخفته الإدارة من الشريط السفلي.

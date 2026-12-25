@@ -419,7 +419,7 @@ class CommentTile extends StatelessWidget {
     final when = DateTime.tryParse(c['createdAt']?.toString() ?? '')?.toLocal();
     final reaction = ctrl.reactionOf(c);
     final replyTo = c['replyTo'] is Map ? Map<String, dynamic>.from(c['replyTo'] as Map) : null;
-    final radius = reply ? 14.0 : 17.0;
+    final radius = fine(reply ? 'cmReplyFace' : 'cmFace');
 
     void openProfile() {
       if (anon) return;
@@ -436,7 +436,7 @@ class CommentTile extends StatelessWidget {
     }
 
     return Padding(
-      padding: EdgeInsetsDirectional.only(start: reply ? 44 : 0, top: 10),
+      padding: EdgeInsetsDirectional.only(start: reply ? fine('cmIndent') : 0, top: fine('cmGap')),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -477,10 +477,10 @@ class CommentTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: EdgeInsets.symmetric(horizontal: fine('cmPad'), vertical: fine('cmPad') * 2 / 3),
                       decoration: BoxDecoration(
-                        color: seller ? p.primary.withValues(alpha: 0.09) : p.inputFill,
-                        borderRadius: BorderRadius.circular(16),
+                        color: seller ? context.tint('cmSellerBg') ?? p.primary.withValues(alpha: 0.09) : context.tint('cmBg') ?? p.inputFill,
+                        borderRadius: BorderRadius.circular(fine('cmRadius')),
                         border: pinned ? Border.all(color: p.gold.withValues(alpha: 0.7)) : null,
                       ),
                       child: Column(
@@ -498,7 +498,7 @@ class CommentTile extends StatelessWidget {
                                 child: NameLine(
                                   a['name']?.toString() ?? '',
                                   verified: a['verified'] == true,
-                                  style: context.txStrong.copyWith(color: anon ? p.muted : null),
+                                  style: context.txStrong.fine('cmName', anon ? p.muted : null),
                                 ),
                               ),
                               if (seller) const TagChip('البائع', solid: true),
@@ -516,7 +516,7 @@ class CommentTile extends StatelessWidget {
                                 ),
                               TextSpan(text: c['text']?.toString() ?? ''),
                             ]),
-                            style: context.txBody.copyWith(color: hidden ? p.muted : p.ink),
+                            style: context.txBody.fine('cmText', hidden ? p.muted : p.ink),
                           ),
                         ],
                       ),
@@ -528,7 +528,7 @@ class CommentTile extends StatelessWidget {
                           child: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              if (when != null)
+                              if (when != null && fineOn('cmTime'))
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 4),
                                   child: Text(
@@ -708,11 +708,11 @@ class _CommentComposerState extends State<CommentComposer> {
           children: [
             _anonymous
                 ? CircleAvatar(
-                    radius: 17,
+                    radius: fine('cmFace'),
                     backgroundColor: p.muted.withValues(alpha: 0.18),
                     child: Icon(Icons.theater_comedy_rounded, size: 18, color: p.muted),
                   )
-                : AppAvatar(source: st.avatarSource, name: st.userName, radius: 17),
+                : AppAvatar(source: st.avatarSource, name: st.userName, radius: fine('cmFace')),
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
@@ -730,10 +730,10 @@ class _CommentComposerState extends State<CommentComposer> {
                   filled: true,
                   fillColor: p.inputFill,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('cmFieldRadius')), borderSide: BorderSide.none),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('cmFieldRadius')), borderSide: BorderSide.none),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(fine('cmFieldRadius')),
                     borderSide: BorderSide(color: p.primary.withValues(alpha: 0.5)),
                   ),
                   suffixIcon: IconButton(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../core/market_countries.dart';
 import '../core/ui_text.dart';
@@ -167,20 +168,30 @@ class _LoginPageState extends State<LoginPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      ...laidOut(widget.st.control.visibleIds('login.sections'), {
+                      'name': [
+                      if (fine('lgLogo') > 0 && widget.st.logoUrl.isNotEmpty) ...[
+                        Center(child: NetworkPhoto(url: widget.st.logoUrl, width: fine('lgLogo'), height: fine('lgLogo'), borderRadius: BorderRadius.circular(fine('lgLogoRadius')))),
+                        const SizedBox(height: 12),
+                      ],
                       Text(
                         widget.st.displayAppName,
                         textAlign: TextAlign.center,
-                        style: context.txTitle.copyWith(color: Colors.white, fontSize: 32),
+                        style: context.txTitle.copyWith(color: fineColor('lgNameInk') ?? Colors.white, fontSize: fine('lgName')),
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: widget.st.control.visibleIds('login.sections').contains('tagline') ? 4 : 24),
+                      ],
+                      'tagline': [
                       Text(
                         widget.st.appTagline.isEmpty
                             ? 'حسابات موثّقة برقم الجوال'
                             : '${widget.st.appTagline} — حسابات موثّقة برقم الجوال',
                         textAlign: TextAlign.center,
-                        style: context.txBody.copyWith(color: Colors.white),
+                        style: context.txBody.fine('lgTag', Colors.white),
                       ),
                       const SizedBox(height: 24),
+                      ],
+                      'tabs': [
                       if (widget.st.passwordLogin && !widget.st.passwordResetPending) ...[
                         Center(
                           child: ConstrainedBox(
@@ -198,14 +209,16 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         const SizedBox(height: 12),
                       ],
+                      ],
+                      'card': [
                       Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 360),
+                          constraints: BoxConstraints(maxWidth: fine('lgCard')),
                           child: Container(
                             // إطار ذهبي متدرج يبرز البطاقة.
-                            padding: const EdgeInsets.all(1.6),
+                            padding: EdgeInsets.all(fine('lgCardLine')),
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(25.6),
+                              borderRadius: BorderRadius.circular(fine('lgCardRadius') + fine('lgCardLine')),
                               gradient: LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
@@ -225,9 +238,9 @@ class _LoginPageState extends State<LoginPage> {
                               ],
                             ),
                             child: GlassBox(
-                        radius: 24,
+                        radius: fine('lgCardRadius'),
                         opacity: widget.st.loginCardOpacity,
-                        padding: const EdgeInsets.all(16),
+                        padding: EdgeInsets.all(fine('lgCardPad')),
                         child: Theme(
                           data: Theme.of(context).copyWith(
                             // خطوط وأحجام وألوان شاشة الدخول كلها من تطبيق الإدارة.
@@ -301,7 +314,7 @@ class _LoginPageState extends State<LoginPage> {
                                     : widget.st.passwordResetPending
                                         ? 'استعادة كلمة المرور'
                                         : 'إنشاء حساب جديد',
-                                style: context.txTitle.copyWith(color: Colors.white),
+                                style: context.txTitle.fine('lgHead', Colors.white),
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -424,31 +437,40 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      ],
+                      'quick': [
                       // خيارات سفلية بأيقونات دائرية بارزة وتحت كل أيقونة اسم صغير.
                       Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 360),
+                          constraints: BoxConstraints(maxWidth: fine('lgCard')),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                            children: laidOut(widget.st.control.visibleIds('login.quick'), {
+                              'guest': [
                               if (widget.st.shows('login.guest') && widget.st.allowGuest)
                                 _LoginQuickAction(
                                   icon: Icons.travel_explore_rounded,
                                   label: widget.st.tx('login.guest', 'دخول الزائر'),
                                   onTap: _sending ? null : widget.st.loginAsGuest,
                                 ),
+                              ],
+                              'support': [
                               _LoginQuickAction(
                                 icon: Icons.support_agent_rounded,
                                 label: 'الدعم الفني',
                                 onTap: () => Navigator.push(
                                     context, stateRoute(widget.st, () => GuestSupportPage(widget.st))),
                               ),
+                              ],
+                              'screens': [
                               if (setting('store.screensOn', true))
                                 _LoginQuickAction(
                                   icon: Icons.point_of_sale_rounded,
                                   label: 'شاشة طلبات',
                                   onTap: _sending ? null : () => Navigator.push(context, stateRoute(widget.st, () => ScreenLinkPage(widget.st))),
                                 ),
+                              ],
+                              'business': [
                               _LoginQuickAction(
                                 icon: Icons.business_center_rounded,
                                 label: 'حساب أعمال',
@@ -461,10 +483,13 @@ class _LoginPageState extends State<LoginPage> {
                                         if (login == true && mounted) setState(() => _usePassword = widget.st.passwordLogin);
                                       },
                               ),
-                            ],
+                              ],
+                            }),
                           ),
                         ),
                       ),
+                      ],
+                      }),
                     ],
                   ),
                 ),
@@ -694,11 +719,12 @@ class _LoginQuickAction extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: fine('lgQuick'),
+              height: fine('lgQuick'),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
+                color: fineColor('lgQuickBg'),
+                gradient: fineColor('lgQuickBg') != null ? null : LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [p.primaryLight, p.primary, p.primaryDark],
@@ -709,12 +735,12 @@ class _LoginQuickAction extends StatelessWidget {
                   BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
                 ],
               ),
-              child: Icon(icon, color: Colors.white, size: 26),
+              child: Icon(icon, color: Colors.white, size: math.min(fine('lgQuickIcon'), fine('lgQuick') * 0.7)),
             ),
             const SizedBox(height: 4),
             Text(label,
                 textAlign: TextAlign.center,
-                style: context.txSub.copyWith(
+                style: context.txSub.fine('lgQuickText').copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
                   shadows: const [Shadow(color: Colors.black54, blurRadius: 4)],
@@ -989,12 +1015,12 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         padding: const EdgeInsets.all(20),
         children: [
           const SizedBox(height: 8),
-          Center(
+          if (fine('lgOtpFace') > 0) Center(
             child: CircleAvatar(
-              radius: 36,
+              radius: fine('lgOtpFace'),
               backgroundColor: p.primary.withValues(alpha: 0.12),
               child: Icon(Icons.mark_email_read_rounded,
-                  color: p.primary, size: 36),
+                  color: p.primary, size: fine('lgOtpFace')),
             ),
           ),
           const SizedBox(height: 16),
@@ -1033,7 +1059,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]')),
               ],
-              style: context.txTitle.copyWith(fontSize: 28, letterSpacing: 10),
+              style: context.txTitle.copyWith(fontSize: fine('lgOtp'), letterSpacing: 10),
               onChanged: (v) {
                 if (_error != null) setState(() => _error = null);
                 if (v.length == 6) _verify();
@@ -1280,7 +1306,7 @@ class _AuthTabs extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: BoxConstraints(minHeight: fine('lgTabH')),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
             decoration: BoxDecoration(

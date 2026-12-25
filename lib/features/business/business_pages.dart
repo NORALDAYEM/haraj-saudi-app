@@ -594,7 +594,7 @@ class _JobsTab extends StatelessWidget {
             ),
           if (ps.dues > 0) _DuesCard(ps),
           if (ps.available.isEmpty) const StateView.empty(Icons.inbox_outlined, 'لا توجد طلبات قريبة الآن'),
-          for (final j in ps.available) _JobCard(job: j, footer: _actions(context, j)),
+          for (final j in ps.available) DriverJobCard(st: st, job: j, footer: _actions(context, j)),
         ],
       ),
     );
@@ -846,13 +846,14 @@ class JobRoute extends StatelessWidget {
   }
 }
 
-class _JobCard extends StatelessWidget {
+class DriverJobCard extends StatelessWidget {
   final Map<String, dynamic> job;
   final Widget footer;
+  final HarajState st;
 
   /// رحلة هو طرف فيها: زر الدعم الخاص بها.
-  final HarajState? support;
-  const _JobCard({required this.job, required this.footer, this.support});
+  final bool support;
+  const DriverJobCard({super.key, required this.st, required this.job, required this.footer, this.support = false});
 
   @override
   Widget build(BuildContext context) {
@@ -873,21 +874,22 @@ class _JobCard extends StatelessWidget {
           };
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(fine('jobPad')),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            RawText('${job['itemTitle'] ?? serviceLabel(service)}', style: context.txCard),
+            RawText('${job['itemTitle'] ?? serviceLabel(service)}', style: context.txCard.fine('jobTitle')),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            ...laidOut(st.control.visibleIds('job.parts'), {
+            'tags': [Wrap(spacing: 8, runSpacing: 8, children: [
               if (job['offeredToMe'] == true) TagChip('معروض عليك الآن لأنك الأقرب', icon: Icons.bolt_rounded, color: p.success),
               TagChip(serviceLabel(service), icon: serviceIcon(service)),
               if (job['fromMeKm'] != null) TagChip('يبعد ${job['fromMeKm']} كم', icon: Icons.near_me_rounded, color: p.gold),
               if (job['needsCode'] == true) TagChip(job['needsPhotos'] != false ? 'التسليم برمز وصور' : service == 'ride' ? 'برمز من الراكب' : 'الاستلام والتسليم برمز', icon: Icons.pin_rounded),
             ]),
-            const SizedBox(height: 8),
-            JobRoute(job, navigate: true),
-            Text(
+            const SizedBox(height: 8)],
+            'route': [JobRoute(job, navigate: true)],
+            'info': [Text(
               [
                 if (job['distanceKm'] != null) 'مسافة الرحلة ${job['distanceKm']} كم',
                 if (helpers > 0) 'عمال التحميل: $helpers',
@@ -895,9 +897,9 @@ class _JobCard extends StatelessWidget {
                 'الدفع كاش',
               ].join(' • '),
               style: context.txSub,
-            ),
-            if ('${job['note'] ?? ''}'.isNotEmpty) IconLine(Icons.notes_rounded, '${job['note']}', raw: true),
-            if (phone.isNotEmpty)
+            )],
+            'note': [if ('${job['note'] ?? ''}'.isNotEmpty) IconLine(Icons.notes_rounded, '${job['note']}', raw: true)],
+            'customer': [if (phone.isNotEmpty)
               IconLine(
                 Icons.person_rounded,
                 '${job['customerName'] ?? 'العميل'} • $phone',
@@ -905,10 +907,11 @@ class _JobCard extends StatelessWidget {
                 trailing: IconButton.filledTonal(
                   tooltip: 'اتصال بالعميل',
                   onPressed: () => contactPhone(context, phone),
-                  icon: const Icon(Icons.call_rounded, size: 20),
+                  icon: Icon(Icons.call_rounded, size: fine('jobCall')),
                 ),
               ),
-            if (job['cart'] case final Map cart)
+            ],
+            'store': [if (job['cart'] case final Map cart)
               InfoNote(
                 Icons.payments_rounded,
                 'ادفع للمتجر ${sarText(cart['goods'])} عند الاستلام، واستلم من العميل ${sarText(cart['collect'])}',
@@ -919,9 +922,10 @@ class _JobCard extends StatelessWidget {
                 Icons.storefront_rounded,
                 '${cart['sellerName']}',
                 raw: true,
-                trailing: IconButton.filledTonal(tooltip: 'اتصال بالمتجر', onPressed: () => contactPhone(context, '${cart['sellerPhone']}'), icon: const Icon(Icons.call_rounded, size: 20)),
+                trailing: IconButton.filledTonal(tooltip: 'اتصال بالمتجر', onPressed: () => contactPhone(context, '${cart['sellerPhone']}'), icon: Icon(Icons.call_rounded, size: fine('jobCall'))),
               ),
-            if (job['cart'] case final Map cart) ReceiptView(cart['receipt']),
+            if (job['cart'] case final Map cart) ReceiptView(cart['receipt'])],
+            'photos': [
             if (job['parcel'] is Map) ...[
               const SizedBox(height: 8),
               ParcelSummary(parcel: Map<String, dynamic>.from(job['parcel'] as Map)),
@@ -932,10 +936,12 @@ class _JobCard extends StatelessWidget {
               const SizedBox(height: 8),
               NetPhotosRow(title: 'صور الحمولة', urls: urls('photos')),
             ],
+            ],
+            if (support) 'support': [SupportButton(st, kind: 'shipping', id: '${job['id']}', title: '${job['itemTitle'] ?? ''}')],
+            }),
             if (codeHint != null) IconLine(Icons.pin_rounded, codeHint, style: context.txSub),
             const SizedBox(height: 12),
             footer,
-            if (support != null) SupportButton(support!, kind: 'shipping', id: '${job['id']}', title: '${job['itemTitle'] ?? ''}'),
           ],
         ),
       ),
@@ -989,7 +995,7 @@ class _MyTripsTab extends StatelessWidget {
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
-                children: [for (final j in ps.mine) _JobCard(job: j, footer: _footer(context, j), support: st)],
+                children: [for (final j in ps.mine) DriverJobCard(st: st, job: j, footer: _footer(context, j), support: true)],
               ),
       );
 
