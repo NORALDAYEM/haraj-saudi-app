@@ -87,3 +87,18 @@ test('landmark photos are copied once to the cloud store and served from it', as
   assert.deepEqual([await run(), await run(), puts.length], [1, 0, 1]);
   assert.equal(box.mediaLibrary[mediaId('sa-a')].name, 'معلم');
 });
+
+test('صور المعالم الجاهزة: لكل معلم ملف وصاحب ورخصة ومعرّف لا يتكرر', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = path.join(__dirname, '..', 'landmarks');
+  const list = require('../landmarks/landmarks.json');
+  assert.ok(list.length >= 60);
+  assert.equal(new Set(list.map((x) => x.id)).size, list.length);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'images')).sort(), list.map((x) => x.file).sort());
+  const notice = fs.readFileSync(path.join(dir, 'NOTICE.md'), 'utf8');
+  for (const x of list) {
+    assert.match(x.credit, /^\S.*, (CC|Public domain)/, x.id);
+    assert.ok(notice.includes(`\`${x.id}\``), x.id);
+  }
+});

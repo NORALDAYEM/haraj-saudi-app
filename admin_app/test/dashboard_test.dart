@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_admin/pages/ad_boards.dart';
+import 'package:haraj_admin/pages/custom_content.dart';
 import 'package:haraj_admin/api.dart';
 import 'package:haraj_admin/brand.dart';
 import 'package:haraj_admin/pages/admin_updates.dart';
@@ -265,5 +267,27 @@ void main() {
     await t.tap(find.text('حفظ'));
     await _settle(t);
     expect(sent, [{'activeLook': 1}]);
+  });
+
+  testWidgets('لوحات الإعلانات ومعالم الدول: بلا تداخل على الشاشات الصغيرة', (t) async {
+    final fx = jsonDecode(File('test/fixtures/admin_fixtures.json').readAsStringSync()) as Map;
+    AdminApi.testTransport = (m, path, b) async => (200, jsonEncode(fx[path] ?? {'ok': true}));
+    for (final (w, scale, name) in [(320.0, 1.3, 'small'), (390.0, 1.0, 'wide')]) {
+      await _pump(t, LandmarksPage(key: UniqueKey(), session: _session()), width: w, height: 1500, scale: scale);
+      expect(t.takeException(), isNull);
+      expect(find.text('جبل الفيل'), findsOneWidget);
+      await _save(t, 'landmarks_$name');
+      await _pump(t, CustomContentPage(key: UniqueKey(), session: _session(), id: 'boards'), width: w, height: 1500, scale: scale);
+      await t.tap(find.text('إضافة لوحة'));
+      await _settle(t);
+      for (final part in ['المكان والموعد', 'الحجم والشكل', 'الحركة']) {
+        await t.ensureVisible(find.text(part));
+        await _settle(t);
+        await t.tap(find.text(part));
+        await _settle(t);
+      }
+      expect(t.takeException(), isNull);
+      await _save(t, 'board_$name');
+    }
   });
 }

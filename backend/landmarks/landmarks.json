@@ -1,1 +1,562 @@
-[]
+[
+ {
+  "id": "sa-riyadh",
+  "country": "SA",
+  "label": "أفق الرياض",
+  "place": "الرياض",
+  "credit": "B.alotaby, CC BY-SA 4.0",
+  "file": "sa-riyadh.webp"
+ },
+ {
+  "id": "sa-elephant",
+  "country": "SA",
+  "label": "جبل الفيل",
+  "place": "العلا",
+  "credit": "Richard Mortel, CC BY 2.0",
+  "file": "sa-elephant.webp"
+ },
+ {
+  "id": "sa-hegra",
+  "country": "SA",
+  "label": "مدائن صالح (الحِجر)",
+  "place": "العلا",
+  "credit": "Sammy Six, CC BY 2.0",
+  "file": "sa-hegra.webp"
+ },
+ {
+  "id": "sa-masmak",
+  "country": "SA",
+  "label": "قصر المصمك",
+  "place": "الرياض",
+  "credit": "Francisco Anzola, CC BY 2.0",
+  "file": "sa-masmak.webp"
+ },
+ {
+  "id": "sa-balad",
+  "country": "SA",
+  "label": "جدة التاريخية",
+  "place": "جدة",
+  "credit": "Jpatokal, CC BY-SA 4.0",
+  "file": "sa-balad.webp"
+ },
+ {
+  "id": "kw-skyline",
+  "country": "KW",
+  "label": "أفق مدينة الكويت",
+  "place": "الكويت",
+  "credit": "Francisco Anzola, CC BY 2.0",
+  "file": "kw-skyline.webp"
+ },
+ {
+  "id": "kw-liberation",
+  "country": "KW",
+  "label": "برج التحرير",
+  "place": "الكويت",
+  "credit": "Snap®, CC BY 2.0",
+  "file": "kw-liberation.webp"
+ },
+ {
+  "id": "qa-westbay",
+  "country": "QA",
+  "label": "الخليج الغربي ليلاً",
+  "place": "الدوحة",
+  "credit": "Thameur Belghith, CC BY-SA 4.0",
+  "file": "qa-westbay.webp"
+ },
+ {
+  "id": "qa-corniche",
+  "country": "QA",
+  "label": "كورنيش الدوحة",
+  "place": "الدوحة",
+  "credit": "Tim Adams, CC BY 3.0",
+  "file": "qa-corniche.webp"
+ },
+ {
+  "id": "qa-shuyukh",
+  "country": "QA",
+  "label": "جامع الشيوخ",
+  "place": "الدوحة",
+  "credit": "FLASHPACKER TRAVELGUIDE, CC BY-SA 2.0",
+  "file": "qa-shuyukh.webp"
+ },
+ {
+  "id": "bh-wtc",
+  "country": "BH",
+  "label": "مركز البحرين التجاري العالمي",
+  "place": "المنامة",
+  "credit": "B.alotaby, CC BY-SA 4.0",
+  "file": "bh-wtc.webp"
+ },
+ {
+  "id": "bh-fort",
+  "country": "BH",
+  "label": "قلعة البحرين",
+  "place": "المنامة",
+  "credit": "Martin Falbisoner, CC BY-SA 4.0",
+  "file": "bh-fort.webp"
+ },
+ {
+  "id": "om-mutrah",
+  "country": "OM",
+  "label": "مطرح",
+  "place": "مسقط",
+  "credit": "Diego Delso, CC BY-SA 4.0",
+  "file": "om-mutrah.webp"
+ },
+ {
+  "id": "om-corniche",
+  "country": "OM",
+  "label": "كورنيش مطرح",
+  "place": "مسقط",
+  "credit": "Matti Blume, CC BY-SA 4.0",
+  "file": "om-corniche.webp"
+ },
+ {
+  "id": "om-nakhal",
+  "country": "OM",
+  "label": "قلعة نخل",
+  "place": "نخل",
+  "credit": "Sakralamn, CC BY-SA 4.0",
+  "file": "om-nakhal.webp"
+ },
+ {
+  "id": "eg-giza",
+  "country": "EG",
+  "label": "الأهرامات وأبو الهول",
+  "place": "الجيزة",
+  "credit": "Abdo tahoon, CC BY-SA 4.0",
+  "file": "eg-giza.webp"
+ },
+ {
+  "id": "eg-qaitbay",
+  "country": "EG",
+  "label": "قلعة قايتباي",
+  "place": "الإسكندرية",
+  "credit": "Amel Esmail, CC BY-SA 4.0",
+  "file": "eg-qaitbay.webp"
+ },
+ {
+  "id": "eg-simbel",
+  "country": "EG",
+  "label": "معبد أبو سمبل",
+  "place": "أسوان",
+  "credit": "Olaf Tausch, Public domain",
+  "file": "eg-simbel.webp"
+ },
+ {
+  "id": "jo-petra",
+  "country": "JO",
+  "label": "الخزنة، البتراء",
+  "place": "البتراء",
+  "credit": "Bernard Gagnon, CC BY-SA 3.0",
+  "file": "jo-petra.webp"
+ },
+ {
+  "id": "jo-rum",
+  "country": "JO",
+  "label": "وادي رم",
+  "place": "العقبة",
+  "credit": "Daniel Case, CC BY-SA 3.0",
+  "file": "jo-rum.webp"
+ },
+ {
+  "id": "jo-abdullah",
+  "country": "JO",
+  "label": "مسجد الملك عبدالله الأول",
+  "place": "عمّان",
+  "credit": "Berthold Werner, CC BY 3.0",
+  "file": "jo-abdullah.webp"
+ },
+ {
+  "id": "ye-shibam",
+  "country": "YE",
+  "label": "شبام حضرموت",
+  "place": "حضرموت",
+  "credit": "Jialiang Gao, CC BY-SA 3.0",
+  "file": "ye-shibam.webp"
+ },
+ {
+  "id": "ye-sanaa",
+  "country": "YE",
+  "label": "صنعاء القديمة",
+  "place": "صنعاء",
+  "credit": "Hamza Shiban, CC BY-SA 3.0",
+  "file": "ye-sanaa.webp"
+ },
+ {
+  "id": "ye-shaharah",
+  "country": "YE",
+  "label": "جسر شهارة",
+  "place": "عمران",
+  "credit": "Bernard Gagnon, CC BY-SA 3.0",
+  "file": "ye-shaharah.webp"
+ },
+ {
+  "id": "iq-erbil",
+  "country": "IQ",
+  "label": "ساحة أربيل وقلعتها",
+  "place": "أربيل",
+  "credit": "Ask Gudmundsen, CC BY-SA 3.0",
+  "file": "iq-erbil.webp"
+ },
+ {
+  "id": "iq-babylon",
+  "country": "IQ",
+  "label": "مدينة بابل الأثرية",
+  "place": "بابل",
+  "credit": "Osama Sarm, CC BY-SA 4.0",
+  "file": "iq-babylon.webp"
+ },
+ {
+  "id": "iq-ur",
+  "country": "IQ",
+  "label": "زقورة أور",
+  "place": "ذي قار",
+  "credit": "M.Lubinski, CC BY-SA 2.0",
+  "file": "iq-ur.webp"
+ },
+ {
+  "id": "sy-umayyad",
+  "country": "SY",
+  "label": "الجامع الأموي",
+  "place": "دمشق",
+  "credit": "Jerzy Strzelecki, CC BY-SA 3.0",
+  "file": "sy-umayyad.webp"
+ },
+ {
+  "id": "sy-palmyra",
+  "country": "SY",
+  "label": "شارع الأعمدة، تدمر",
+  "place": "تدمر",
+  "credit": "Bernard Gagnon, CC BY-SA 4.0",
+  "file": "sy-palmyra.webp"
+ },
+ {
+  "id": "sy-krak",
+  "country": "SY",
+  "label": "قلعة الحصن",
+  "place": "حمص",
+  "credit": "Disdero, Public domain",
+  "file": "sy-krak.webp"
+ },
+ {
+  "id": "sy-aleppo",
+  "country": "SY",
+  "label": "قلعة حلب",
+  "place": "حلب",
+  "credit": "Bernard Gagnon, CC BY-SA 3.0",
+  "file": "sy-aleppo.webp"
+ },
+ {
+  "id": "lb-raouche",
+  "country": "LB",
+  "label": "صخرة الروشة",
+  "place": "بيروت",
+  "credit": "Heretiq, CC BY-SA 2.5",
+  "file": "lb-raouche.webp"
+ },
+ {
+  "id": "lb-baalbek",
+  "country": "LB",
+  "label": "معبد باخوس، بعلبك",
+  "place": "بعلبك",
+  "credit": "Heretiq, CC BY-SA 2.5",
+  "file": "lb-baalbek.webp"
+ },
+ {
+  "id": "lb-qadisha",
+  "country": "LB",
+  "label": "بشري ووادي قاديشا",
+  "place": "بشري",
+  "credit": "Vyacheslav Argenberg, CC BY 4.0",
+  "file": "lb-qadisha.webp"
+ },
+ {
+  "id": "ps-dome",
+  "country": "PS",
+  "label": "قبة الصخرة",
+  "place": "القدس",
+  "credit": "Godot13, CC BY-SA 4.0",
+  "file": "ps-dome.webp"
+ },
+ {
+  "id": "ps-aqsa",
+  "country": "PS",
+  "label": "المسجد الأقصى",
+  "place": "القدس",
+  "credit": "Godot13, CC BY-SA 4.0",
+  "file": "ps-aqsa.webp"
+ },
+ {
+  "id": "ps-nativity",
+  "country": "PS",
+  "label": "كنيسة المهد",
+  "place": "بيت لحم",
+  "credit": "Neil Ward, CC BY 2.0",
+  "file": "ps-nativity.webp"
+ },
+ {
+  "id": "sd-meroe",
+  "country": "SD",
+  "label": "أهرامات مروي",
+  "place": "مروي",
+  "credit": "Ron Van Oers, CC BY-SA 3.0 igo",
+  "file": "sd-meroe.webp"
+ },
+ {
+  "id": "sd-naqa",
+  "country": "SD",
+  "label": "آثار النقعة",
+  "place": "النقعة",
+  "credit": "Ron Van Oers, CC BY-SA 3.0 igo",
+  "file": "sd-naqa.webp"
+ },
+ {
+  "id": "sd-kerma",
+  "country": "SD",
+  "label": "الدفوفة الغربية",
+  "place": "كرمة",
+  "credit": "walter callens, CC BY 2.0",
+  "file": "sd-kerma.webp"
+ },
+ {
+  "id": "sd-khartoum",
+  "country": "SD",
+  "label": "مسجد الخرطوم الكبير",
+  "place": "الخرطوم",
+  "credit": "Azri Alhaq, CC BY-SA 3.0",
+  "file": "sd-khartoum.webp"
+ },
+ {
+  "id": "ma-koutoubia",
+  "country": "MA",
+  "label": "جامع الكتبية",
+  "place": "مراكش",
+  "credit": "Baca12, CC BY-SA 4.0",
+  "file": "ma-koutoubia.webp"
+ },
+ {
+  "id": "ma-benhaddou",
+  "country": "MA",
+  "label": "قصر آيت بن حدو",
+  "place": "ورزازات",
+  "credit": "Maureen, CC BY 2.0",
+  "file": "ma-benhaddou.webp"
+ },
+ {
+  "id": "ma-chefchaouen",
+  "country": "MA",
+  "label": "شفشاون",
+  "place": "شفشاون",
+  "credit": "Ismailbrk, CC BY-SA 4.0",
+  "file": "ma-chefchaouen.webp"
+ },
+ {
+  "id": "dz-sidimcid",
+  "country": "DZ",
+  "label": "جسر سيدي مسيد",
+  "place": "قسنطينة",
+  "credit": "habib kaki 2, Public domain",
+  "file": "dz-sidimcid.webp"
+ },
+ {
+  "id": "dz-timgad",
+  "country": "DZ",
+  "label": "قوس تراجان، تيمقاد",
+  "place": "باتنة",
+  "credit": "Araibia Amine, CC BY-SA 4.0",
+  "file": "dz-timgad.webp"
+ },
+ {
+  "id": "dz-rhumel",
+  "country": "DZ",
+  "label": "وادي الرمال",
+  "place": "قسنطينة",
+  "credit": "Louadfel, CC BY-SA 4.0",
+  "file": "dz-rhumel.webp"
+ },
+ {
+  "id": "tn-sidibousaid",
+  "country": "TN",
+  "label": "سيدي بوسعيد",
+  "place": "تونس",
+  "credit": "Habib M'henni, CC BY 4.0",
+  "file": "tn-sidibousaid.webp"
+ },
+ {
+  "id": "tn-dougga",
+  "country": "TN",
+  "label": "معبد دقة",
+  "place": "دقة",
+  "credit": "GIRAUD Patrick, CC BY 3.0",
+  "file": "tn-dougga.webp"
+ },
+ {
+  "id": "tn-theatre",
+  "country": "TN",
+  "label": "مسرح دقة الروماني",
+  "place": "دقة",
+  "credit": "Dennis G. Jarvis, CC BY-SA 2.0",
+  "file": "tn-theatre.webp"
+ },
+ {
+  "id": "ly-leptis",
+  "country": "LY",
+  "label": "مسرح لبدة الكبرى",
+  "place": "الخمس",
+  "credit": "Papageizichta, CC BY-SA 3.0",
+  "file": "ly-leptis.webp"
+ },
+ {
+  "id": "ly-aurelius",
+  "country": "LY",
+  "label": "قوس ماركوس أوريليوس",
+  "place": "طرابلس",
+  "credit": "Daniel and Kate Pett, CC BY 2.0",
+  "file": "ly-aurelius.webp"
+ },
+ {
+  "id": "ly-acacus",
+  "country": "LY",
+  "label": "جبال أكاكوس",
+  "place": "غات",
+  "credit": "Luca Galuzzi, CC BY-SA 2.5",
+  "file": "ly-acacus.webp"
+ },
+ {
+  "id": "tr-cappadocia",
+  "country": "TR",
+  "label": "كابادوكيا",
+  "place": "نوشهر",
+  "credit": "Benh LIEU SONG, CC BY-SA 4.0",
+  "file": "tr-cappadocia.webp"
+ },
+ {
+  "id": "tr-pamukkale",
+  "country": "TR",
+  "label": "باموق قلعة",
+  "place": "دنيزلي",
+  "credit": "Biologg, CC BY-SA 4.0",
+  "file": "tr-pamukkale.webp"
+ },
+ {
+  "id": "pk-faisal",
+  "country": "PK",
+  "label": "مسجد فيصل",
+  "place": "إسلام آباد",
+  "credit": "Tahsin Shah, CC BY-SA 4.0",
+  "file": "pk-faisal.webp"
+ },
+ {
+  "id": "pk-badshahi",
+  "country": "PK",
+  "label": "مسجد بادشاهي",
+  "place": "لاهور",
+  "credit": "Ali Imran, CC BY-SA 2.5",
+  "file": "pk-badshahi.webp"
+ },
+ {
+  "id": "pk-monument",
+  "country": "PK",
+  "label": "نصب باكستان",
+  "place": "إسلام آباد",
+  "credit": "Muhammad Ashar, CC BY-SA 4.0",
+  "file": "pk-monument.webp"
+ },
+ {
+  "id": "in-taj",
+  "country": "IN",
+  "label": "تاج محل",
+  "place": "أغرا",
+  "credit": "Yann; edited by King of Hearts, CC BY-SA 4.0",
+  "file": "in-taj.webp"
+ },
+ {
+  "id": "in-gateway",
+  "country": "IN",
+  "label": "بوابة الهند",
+  "place": "مومباي",
+  "credit": "Prashanth J Achar, CC BY-SA 4.0",
+  "file": "in-gateway.webp"
+ },
+ {
+  "id": "gb-towerbridge",
+  "country": "GB",
+  "label": "جسر البرج",
+  "place": "لندن",
+  "credit": "Fuzzypiggy, CC BY-SA 3.0",
+  "file": "gb-towerbridge.webp"
+ },
+ {
+  "id": "gb-westminster",
+  "country": "GB",
+  "label": "قصر وستمنستر وبيغ بن",
+  "place": "لندن",
+  "credit": "Terry Ott, CC BY 2.0",
+  "file": "gb-westminster.webp"
+ },
+ {
+  "id": "gb-stonehenge",
+  "country": "GB",
+  "label": "ستونهنج",
+  "place": "ويلتشير",
+  "credit": "Bernard Gagnon, CC BY-SA 3.0",
+  "file": "gb-stonehenge.webp"
+ },
+ {
+  "id": "us-goldengate",
+  "country": "US",
+  "label": "جسر البوابة الذهبية",
+  "place": "سان فرانسيسكو",
+  "credit": "Radomianin, CC BY-SA 4.0",
+  "file": "us-goldengate.webp"
+ },
+ {
+  "id": "us-liberty",
+  "country": "US",
+  "label": "تمثال الحرية",
+  "place": "نيويورك",
+  "credit": "G36, CC BY-SA 4.0",
+  "file": "us-liberty.webp"
+ },
+ {
+  "id": "us-canyon",
+  "country": "US",
+  "label": "غراند كانيون",
+  "place": "أريزونا",
+  "credit": "Tuxyso, CC BY-SA 3.0",
+  "file": "us-canyon.webp"
+ },
+ {
+  "id": "ae-khalifa",
+  "country": "AE",
+  "label": "برج خليفة ووسط دبي",
+  "place": "دبي",
+  "credit": "Robert Bock robertbock, CC0",
+  "file": "ae-khalifa.webp"
+ },
+ {
+  "id": "ae-arab",
+  "country": "AE",
+  "label": "برج العرب",
+  "place": "دبي",
+  "credit": "Nicolascornet, CC BY-SA 4.0",
+  "file": "ae-arab.webp"
+ },
+ {
+  "id": "ae-jumeirah",
+  "country": "AE",
+  "label": "مدينة جميرا وبرج العرب",
+  "place": "دبي",
+  "credit": "Renek78, CC0",
+  "file": "ae-jumeirah.webp"
+ },
+ {
+  "id": "ae-zayed",
+  "country": "AE",
+  "label": "جامع الشيخ زايد الكبير",
+  "place": "أبوظبي",
+  "credit": "Francesco Bini, CC BY-SA 4.0",
+  "file": "ae-zayed.webp"
+ }
+]
