@@ -1,6 +1,7 @@
 'use strict';
 // طلبات السلة (المطاعم والأقسام التي فعّلت لها الإدارة السلة): وجبات من بائع واحد في طلب واحد.
 // الأسعار من الإعلان في الخادم، والدفع عند الاستلام بين الطرفين.
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const { isBlocked, BLOCKED_ERROR } = require('./blocks');
 const { cartSection } = require('./control_content');
@@ -29,7 +30,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
 
   /** أجرة مندوب التطبيق من المتجر إلى العميل، أو null إن كان التوصيل على البائع. */
   function courierFor(sellerId, items, to) {
-    if (!control.get('cart.courier') || !(store.appConfig || {}).enableShipping || !to) return null;
+    if (!control.get('cart.courier') || !settingsOf(store, 'appConfig').enableShipping || !to) return null;
     const p = own(store.partners || {}, sellerId);
     const listing = own(store.listings, items[0].listingId);
     const pickup = geo(p && p.status === 'approved' && p.location) || geo(listing && listing.location);
@@ -270,11 +271,11 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
 
   /** طلب لم يرد عليه المتجر ضمن المهلة التي تحددها الإدارة: يُعتذر عنه ويعود مخزونه. */
   function expire(now = Date.now()) {
-    const limit = control.get('store.autoRejectMin');
-    if (!limit) return;
     let any = false;
     for (const o of Object.values(all())) {
-      if (o.status !== 'pending' || now - Date.parse(o.createdAt) < limit * 60000) continue;
+      if (o.status !== 'pending') continue;
+      const limit = control.inCountry(((store.users || {})[o.sellerId] || {}).country || 'SA', () => control.get('store.autoRejectMin'));
+      if (!limit || now - Date.parse(o.createdAt) < limit * 60000) continue;
       Object.assign(o, { status: 'rejected', reason: 'لم يرد المتجر في الوقت المحدد', updatedAt: new Date(now).toISOString() });
       closeCourier(o);
       announce(o, '');

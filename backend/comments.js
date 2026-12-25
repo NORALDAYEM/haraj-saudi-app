@@ -2,6 +2,7 @@
 // التعليقات على الإعلانات مثل منشورات فيسبوك: تعليق وردود (مع الإشارة لمن تردّ عليه)،
 // تفاعلات بالوجوه التعبيرية، تعديل، تثبيت من صاحب الإعلان، ترتيب «الأهم/الأحدث»،
 // وإخفاء الهوية اختيارياً، وصاحب الإعلان يتحكم بمن يعلّق.
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { isBlocked, hiddenFor } = require('./blocks');
@@ -145,7 +146,7 @@ function registerCommentRoutes(app, deps) {
   });
 
   app.post('/api/listings/:id/comments', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enableComments === false) return res.status(403).json({ error: 'التعليقات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enableComments === false) return res.status(403).json({ error: 'التعليقات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
 
     const me = req.user.userId;
     const l = listingOf(str(req.params.id, 64), me);
@@ -215,7 +216,7 @@ function registerCommentRoutes(app, deps) {
 
   // تفاعل بوجه تعبيري على تعليق؛ نفس النوع مرة ثانية يلغيه.
   app.post('/api/comments/:id/react', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enableReactions === false) return res.status(403).json({ error: 'التفاعلات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enableReactions === false) return res.status(403).json({ error: 'التفاعلات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
 
     const c = reactableComment(req, res);
     if (!c) return;
@@ -270,7 +271,7 @@ function registerCommentRoutes(app, deps) {
 
   // تفاعل بوجه تعبيري على الإعلان نفسه (مثل منشور فيسبوك).
   app.post('/api/listings/:id/react', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enableReactions === false) return res.status(403).json({ error: 'التفاعلات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enableReactions === false) return res.status(403).json({ error: 'التفاعلات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
 
     const me = req.user.userId;
     const l = listingOf(str(req.params.id, 64), me);

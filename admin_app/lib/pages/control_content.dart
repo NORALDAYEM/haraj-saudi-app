@@ -568,7 +568,7 @@ class _OrderPageState extends State<_OrderPage> {
 
   Future<void> _reset() async {
     final title = _lists!.firstWhere((l) => l['id'] == _id)['title'];
-    if (!await confirm(context, 'استعادة الأصلي', _opt ? 'تعود قائمة «$title» لأصلها، وتُعطّل العناصر المضافة. متابعة؟' : 'يعود ترتيب «$title» وإظهار عناصره للوضع الأصلي. متابعة؟', ok: 'استعادة', danger: true)) {
+    if (!await confirm(context, widget.session.country.isEmpty ? 'استعادة الأصلي' : 'كما في كل الدول', widget.session.country.isNotEmpty ? 'تعود «$title» في ${widget.session.countryName} لتتبع «كل الدول». متابعة؟' : _opt ? 'تعود قائمة «$title» لأصلها، وتُعطّل العناصر المضافة. متابعة؟' : 'يعود ترتيب «$title» وإظهار عناصره للوضع الأصلي. متابعة؟', ok: 'استعادة', danger: true)) {
       return;
     }
     if (!mounted) return;
@@ -610,7 +610,7 @@ class _OrderPageState extends State<_OrderPage> {
               child: Text(_opt ? 'اسحب للترتيب. الاختيار المعطّل لا يُحذف حتى تبقى البيانات القديمة سليمة.' : 'اسحب للترتيب، وأوقف المفتاح لإخفاء العنصر. العناصر المقفلة لا تُخفى.',
                   style: const TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5)),
             ),
-            IconButton(tooltip: 'استعادة الأصلي', icon: const Icon(Icons.settings_backup_restore_rounded), onPressed: _busy ? null : _reset),
+            IconButton(tooltip: widget.session.country.isEmpty ? 'استعادة الأصلي' : 'كما في كل الدول', icon: const Icon(Icons.settings_backup_restore_rounded), onPressed: _busy ? null : _reset),
           ]),
         ),
         if (_previewFocus != null && !wide) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: PreviewCard(preview: _preview(), open: false)),
@@ -621,7 +621,7 @@ class _OrderPageState extends State<_OrderPage> {
             buildDefaultDragHandles: false,
             itemCount: items.length,
             onReorder: (a, b) => _change((l) => l.insert(b > a ? b - 1 : b, l.removeAt(a))),
-            footer: _opt && !_lists!.any((l) => l['id'] == _id && l['fixed'] == true)
+            footer: _opt && widget.session.country.isEmpty && !_lists!.any((l) => l['id'] == _id && l['fixed'] == true)
                 ? Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: OutlinedButton.icon(onPressed: items.length >= 40 ? null : () => _nameDialog(), icon: const Icon(Icons.add_rounded), label: const Text('إضافة اختيار')),

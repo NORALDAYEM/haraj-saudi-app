@@ -193,7 +193,7 @@ class AccessLimitsFields extends StatelessWidget {
         },
       ),
       if (value.countries.isNotEmpty)
-        const Text('يرى ويعدّل عناصر هذه الدول فقط. الصلاحيات التي تؤثر في كل الدول (الأسعار، التصميم العام، المفاتيح...) لا تعمل له.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+        const Text('يعمل كمدير لهذه الدول وحدها: مستخدموها وإعلاناتها وطلباتها، ويعدّل واجهة تطبيقها وأسعارها ونصوصها وأقسامها حسب صلاحياته بعد اختيار الدولة من أعلى التطبيق. ما يخص كل الدول (المفاتيح، المدفوعات، المسؤولون...) لا يصله.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.support_agent_rounded),

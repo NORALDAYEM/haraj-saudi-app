@@ -13,10 +13,19 @@ const SCOPED = new Set([
   'notifications.send', 'notifications.broadcast', 'geo.edit',
   'countries.visibility', 'countries.block', 'countries.sections', 'countries.messages', 'countries.design',
 ]);
+// ما يُضبط لكل دولة وحدها. يعمل لمن حُصر بدول داخل بيئة دولة من دوله فقط، ولا يمس بقية الدول.
+const ENV = new Set([
+  'features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'limits.manage', 'pricing.edit', 'ridePricing.edit',
+  'auctions.tune', 'privacy.tune', 'texts.edit', 'layout.edit', 'options.edit', 'tiles.edit', 'fields.edit', 'categories.edit',
+]);
+/** مسارات تحفظ لدولة واحدة عند إرسال رمزها في x-admin-country. */
+const isEnvPath = (path) => /^\/api\/admin\/(preview|control(\/reset|\/(texts|layouts|options|content)(\/[^/]+)?)?)\/?$/i.test(path);
 const list = (l) => (l && Array.isArray(l.countries) ? l.countries : []);
 /** الدول المسموحة للحساب، أو null لكل الدول. */
-const scopeOf = (a) => (a && a.role !== 'owner' && list(a.limits).length ? new Set(list(a.limits)) : null);
-const scopedPerms = (a, perms) => (scopeOf(a) ? perms.filter((p) => SCOPED.has(p)) : perms);
+const scopeOf = (a) => (a && a.env ? new Set([a.env]) : a && a.role !== 'owner' && list(a.limits).length ? new Set(list(a.limits)) : null);
+const scopedPerms = (a, perms) => (scopeOf(a) ? perms.filter((p) => SCOPED.has(p) || ENV.has(p)) : perms);
+/** هل تعمل الصلاحية لهذا الحساب في الطلب الحالي؟ */
+const usable = (a, perm) => !scopeOf(a) || SCOPED.has(perm) || Boolean(a.envPath && ENV.has(perm));
 
 /** يقرأ الحدود المرسلة فقط: { value } أو { error }. */
 function readLimits(l) {
@@ -90,6 +99,8 @@ function targetCountry(store, req) {
     const u = own(store.users, String(id || ''));
     return u ? String(u.country || 'SA').toUpperCase() : '';
   };
+  // إعدادات التحكم: من حُصر بدول لا يصلها إلا داخل بيئة إحداها، وما سواها يخص كل الدول.
+  if (isEnvPath(req.path) || /^\/api\/admin\/control\b/i.test(req.path)) return req.admin && req.admin.envPath ? req.admin.env : '';
   if (p.userId !== undefined) return of(p.userId);
   if (p.country !== undefined) return String(p.country).toUpperCase();
   if (p.id === undefined) return undefined;
@@ -137,4 +148,4 @@ function reportCountry(store, r) {
   return l && l.country ? String(l.country).toUpperCase() : u ? String(u.country || 'SA').toUpperCase() : '';
 }
 
-module.exports = { scopeOf, scopedPerms, readLimits, looser, hasAny, check, targetCountry, reportCountry, SCOPED };
+module.exports = { scopeOf, scopedPerms, readLimits, looser, hasAny, check, targetCountry, reportCountry, SCOPED, ENV, NAMES, isEnvPath, usable };

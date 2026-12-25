@@ -172,6 +172,14 @@ class _AdminEditorState extends State<_AdminEditor> {
       (widget.existing?['username']?.toString().toLowerCase() ?? '') ==
           (widget.session.profile?.username.toLowerCase() ?? '');
 
+  /// ما يُمنح: صلاحيات المسؤول الحالي، ولمن حُصر بدول ما يعمل على دولة واحدة فقط.
+  Set<String> get _allowed {
+    final mine = grantablePermissions(widget.session);
+    final works = {...PermissionCatalog.scoped, ...PermissionCatalog.env};
+    if (_limits.countries.isEmpty || works.isEmpty) return mine;
+    return mine.isEmpty ? works : works.intersection(mine);
+  }
+
   Future<void> _save() async {
     final s = widget.session;
     final username = userCtrl.text.trim();
@@ -300,14 +308,16 @@ class _AdminEditorState extends State<_AdminEditor> {
                   : 'صلاحيات هذا الدور محددة تلقائياً. اختر «مخصص» لتحديدها بنفسك.',
               style: const TextStyle(color: AdminColors.muted, fontSize: 12.5),
             ),
+            // الدول أولاً: تُعرض بعدها الصلاحيات التي تعمل لمن حُصر بدول.
+            if (_roleId.isNotEmpty || _role != 'owner') AccessLimitsFields(session: widget.session, value: _limits, onChanged: () => setState(() {})),
             if (_roleId.isEmpty && _role == 'custom')
               PermissionGroupsEditor(
+                key: ValueKey('perms-${_limits.countries.isEmpty}'),
                 labels: widget.permissions,
                 selected: _perms,
-                allowed: grantablePermissions(widget.session),
+                allowed: _allowed,
                 onChanged: () => setState(() {}),
               ),
-            if (_roleId.isNotEmpty || _role != 'owner') AccessLimitsFields(session: widget.session, value: _limits, onChanged: () => setState(() {})),
             if (!_isNew && !_isSelf)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

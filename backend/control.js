@@ -4,7 +4,8 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
+const { BOXES, countryNow, inCountry, layerOf } = require('./country_env');
+const { perCountry, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
 const { CONTENT, SECTION_LAYOUTS, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, PUBLISH_WHO, PUBLISH_DESC, PUBLISH_FIELDS, ACCESS_ACCOUNTS, SCREEN_PARTS, SCREEN_SORTS, SUB_STYLES, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
@@ -102,12 +103,32 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   events.on('store.loaded', ensure);
 
   // ─────────────────────────── القراءة ───────────────────────────
+  /** ما خُصّص لدولة الطلب من هذا الإعداد، أو undefined. */
+  const mine = (def) => {
+    const layer = layerOf(store);
+    if (!layer || !perCountry(def) || !isObj(layer.values) || !has(layer.values, def.key)) return undefined;
+    const r = validate(def, layer.values[def.key]);
+    return r.error ? undefined : r.value;
+  };
+  /** تعديلات «كل الدول» وفوقها تعديلات دولة الطلب. */
+  const boxOf = (box) => {
+    const layer = layerOf(store);
+    return layer && isObj(layer[box]) ? { ...store.control[box], ...layer[box] } : store.control[box];
+  };
+  const custom = (box, id) => {
+    if (!countryNow()) return has(store.control[box], id);
+    const layer = layerOf(store);
+    return Boolean(layer && isObj(layer[box]) && has(layer[box], id));
+  };
+  const revNow = () => store.control.rev + (Number((layerOf(store) || {}).rev) || 0);
   const holderOf = (def) => {
     if (!def.path) return [store.control.values, def.key];
     const [root, field] = def.path.split('.');
     return [store[root], field];
   };
   function read(def) {
+    const own = mine(def);
+    if (own !== undefined) return own;
     const [holder, field] = holderOf(def);
     if (!isObj(holder) || !has(holder, field)) return def.default;
     const r = validate(def, holder[field]);
@@ -115,6 +136,8 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   }
   /** القيمة المخزنة كما هي ولو كانت خارج الحدود، لنكتشف أنها تحتاج تصحيحاً. */
   function readRaw(def) {
+    const own = mine(def);
+    if (own !== undefined) return own;
     const [holder, field] = holderOf(def);
     return isObj(holder) && has(holder, field) ? holder[field] : def.default;
   }
@@ -153,7 +176,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     const builtin = OPTION_LISTS[listId].items;
     const byId = new Map(builtin.map((x) => [x.id, x]));
     const out = [];
-    for (const s of Array.isArray(store.control.options[listId]) ? store.control.options[listId] : []) {
+    for (const s of Array.isArray(boxOf('options')[listId]) ? boxOf('options')[listId] : []) {
       out.push({ id: s.id, label: s.label, active: s.active !== false, builtin: byId.has(s.id) });
       byId.delete(s.id);
     }
@@ -166,18 +189,21 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   const optionMap = (listId) => Object.fromEntries(options(listId).filter((x) => x.active).map((x) => [x.id, x.label]));
 
   /** عناصر أنشأتها الإدارة (خانات الإعلان، المربعات)، المعطّل منها أيضاً. */
-  const content = (id) => (Array.isArray(store.control.content[id]) ? store.control.content[id] : []);
+  const content = (id) => (Array.isArray(boxOf('content')[id]) ? boxOf('content')[id] : []);
 
   const categoryList = () => (((store.content || {}).categories) || []).map((c) => ({ id: c.id, name: c.name }));
 
-  let served = { texts: null, rev: -1, exact: new Map(), templates: [] };
+  const servedBy = new Map();
   /** نص يرسله الخادم للمستخدم (إشعار أو خطأ) بعد تعديل الإدارة. غير المعدّل يعود كما هو. */
   function translate(text) {
     const c = store.control;
     if (typeof text !== 'string' || !text) return text;
-    if (served.texts !== c.texts || served.rev !== c.rev) {
-      served = { texts: c.texts, rev: c.rev, exact: new Map(), templates: [] };
-      for (const [id, v] of Object.entries(c.texts)) {
+    const cc = layerOf(store) ? countryNow() : '';
+    let served = servedBy.get(cc);
+    if (!served || served.texts !== c.texts || served.rev !== revNow()) {
+      served = { texts: c.texts, rev: revNow(), exact: new Map(), templates: [] };
+      servedBy.set(cc, served);
+      for (const [id, v] of Object.entries(boxOf('texts'))) {
         const t = textById.get(id);
         if (!t || !t.server) continue;
         if (t.vars) served.templates.push(compileTemplate(t.text, t.vars, v));
@@ -196,39 +222,57 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
 
   /** ما يُنشر للتطبيق ضمن ‎/api/config‎. */
   function publicControl() {
-    const c = store.control;
+    const [layouts, lists] = [boxOf('layouts'), boxOf('options')];
     const texts = {};
     const templates = {};
-    for (const [id, v] of Object.entries(c.texts)) {
+    for (const [id, v] of Object.entries(boxOf('texts'))) {
       const t = textById.get(id);
       if (t && t.app !== false) (t.vars ? templates : texts)[t.text] = v;
     }
     return {
       v: 1,
-      rev: c.rev,
+      rev: revNow(),
       values: Object.fromEntries(DEFS.filter((d) => d.public).map((d) => [d.key, read(d)])),
       texts,
       templates,
-      styles: Object.fromEntries(Object.entries(c.styles).filter(([id]) => textById.has(id)).map(([id, v]) => [textById.get(id).text, v])),
+      styles: Object.fromEntries(Object.entries(boxOf('styles')).filter(([id]) => textById.has(id)).map(([id, v]) => [textById.get(id).text, v])),
       listingFields: content('listingFields').filter((x) => x.active),
       countries: content('countries'),
       tiles: content('tiles').filter((x) => x.active),
       // من يرى القسم يُفرض في الخادم، وقائمة المستخدمين لا تُنشر.
       mainSections: content('mainSections').filter((x) => x.active).map(({ access, subs, ...x }) => x),
-      layouts: Object.fromEntries(Object.keys(c.layouts).filter((id) => has(catalog.layouts, id)).map((id) => [id, slots(mergeLayout(id, c.layouts[id]))])),
-      options: Object.fromEntries(Object.keys(c.options).filter((id) => has(OPTION_LISTS, id)).map((id) => [id, options(id).map(({ id: x, label, active }) => ({ id: x, label, active }))])),
+      layouts: Object.fromEntries(Object.keys(layouts).filter((id) => has(catalog.layouts, id)).map((id) => [id, slots(mergeLayout(id, layouts[id]))])),
+      options: Object.fromEntries(Object.keys(lists).filter((id) => has(OPTION_LISTS, id)).map((id) => [id, options(id).map(({ id: x, label, active }) => ({ id: x, label, active }))])),
     };
   }
 
   // ─────────────────────────── الكتابة ───────────────────────────
   // العنوان في السجل: مفتاح إعداد، أو text:ID، أو layout:ID، أو options:ID. القيمة null في الثلاثة الأخيرة تعني «الأصلي».
+  /** صندوق دولة الطلب للكتابة، يُنشأ عند أول تخصيص. */
+  function own(box) {
+    const all = (store.countryControl = isObj(store.countryControl) ? store.countryControl : {});
+    const cc = countryNow();
+    const layer = (all[cc] = isObj(all[cc]) ? all[cc] : { rev: 0 });
+    return (layer[box] = isObj(layer[box]) ? layer[box] : {});
+  }
+  /** ما تتبعه الدولة إن لم يُخصّص لها شيء. */
+  const base = (box, id) => (has(store.control[box], id) ? store.control[box][id] : null);
   function refOf(key) {
     const def = DEF_BY_KEY.get(key);
+    const cc = countryNow();
+    if (cc && (def ? !perCountry(def) : /^content:countries$/.test(String(key)))) throw invalid(key, `«${def ? def.label : 'الدول'}» إعداد واحد لكل الدول، ويُعدّل من بيئة «كل الدول».`);
     if (def) return { key, label: def.label, perms: def.perms, sensitive: def.sensitive, read: () => read(def), raw: () => readRaw(def), check: (v) => {
       const r = validate(def, v);
       if (r.error) throw invalid(key, r.error);
       return r.value;
     }, write: (v) => {
+      if (cc) {
+        // قيمة تطابق «كل الدول» لا تُحفظ للدولة، فتبقى تابعة لها.
+        const values = own('values');
+        delete values[key];
+        if (!same(inCountry('', () => read(def)), v)) values[key] = v;
+        return;
+      }
       let [holder, field] = holderOf(def);
       if (!isObj(holder)) holder = store[def.path.split('.')[0]] = {};
       if (!def.path && v === def.default) delete holder[field];
@@ -239,10 +283,11 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     const [, kind, id] = m;
     const stored = (box) => ({
       sensitive: false,
-      read: () => (has(store.control[box], id) ? store.control[box][id] : null),
+      read: () => (custom(box, id) ? boxOf(box)[id] : null),
       write: (v) => {
-        if (v === null) delete store.control[box][id];
-        else store.control[box][id] = v;
+        const holder = cc ? own(box) : store.control[box];
+        if (v === null) delete holder[id];
+        else holder[id] = v;
       },
     });
     if (kind === 'text' && textById.has(id)) {
@@ -268,7 +313,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         check: (v) => {
           if (v === null) return null;
           const list = CONTENT[id].check(v, { current: content(id), categories, userExists: (u) => has(store.users || {}, u), fail: (m) => invalid(key, m) });
-          return list.length ? list : null;
+          return list.length || cc ? list : null;
         },
       };
     }
@@ -285,7 +330,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const unknown = [...s.matchAll(/\{([^{}]*)\}/g)].find((m) => !t.vars.includes(m[1]));
       if (unknown) throw invalid(key, `«${unknown[0]}» غير معروف. المتاح في هذا النص: ${t.vars.map((x) => `{${x}}`).join(' ')}`);
     }
-    return s === t.text ? null : s;
+    return s === (countryNow() ? base('texts', t.id) || t.text : t.text) ? null : s;
   }
 
   /** شكل نص واحد: لونه ونسبة حجمه وسماكته وإخفاؤه. ما لم يُذكر يبقى كما صممه التطبيق. */
@@ -321,11 +366,13 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       seen.add(s.id);
     }
     const next = slots(mergeLayout(id, v));
-    return same(next, slots(mergeLayout(id, null))) ? null : next;
+    return same(next, slots(mergeLayout(id, countryNow() ? base('layouts', id) : null))) ? null : next;
   }
 
   function checkOptions(key, id, v) {
+    const cc = countryNow();
     if (v === null) {
+      if (cc) return null;
       // العناصر المضافة قد تكون مخزنة في بيانات، فتبقى معطّلة بدل حذفها.
       const custom = options(id).filter((x) => !x.builtin);
       return custom.length ? [...defaultsOf(id), ...custom.map((x) => ({ id: x.id, label: x.label, active: false }))] : null;
@@ -339,6 +386,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const label = clean(s.label, 61);
       if (label.length < 2 || label.length > 60) throw invalid(key, 'اسم العنصر من حرفين إلى 60 حرفاً.');
       if (s.active !== undefined && typeof s.active !== 'boolean') throw invalid(key, 'حالة العنصر تشغيل أو إيقاف فقط.');
+      if (cc && !current.has(clean(s.id, 61))) throw invalid(key, 'أضف العنصر الجديد من «كل الدول» أولاً، ثم فعّله أو أوقفه في هذه الدولة.');
       const x = clean(s.id, 61) || (LABEL_IS_ID.has(id) ? label : 'x' + crypto.randomBytes(5).toString('hex'));
       if (OPTION_LISTS[id].fixed && !current.has(x)) throw invalid(key, 'فعّل من العناصر الموجودة. لا يمكن إضافة عنصر جديد لهذه القائمة.');
       const okId = current.has(x) || (LABEL_IS_ID.has(id) ? x === label : /^[A-Za-z][A-Za-z0-9_]{1,39}$/.test(x) && !(x in {}));
@@ -351,7 +399,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     for (const x of current.values()) if (!seen.has(x.id)) out.push({ id: x.id, label: x.label, active: false });
     if (out.length > OPTIONS_MAX) throw invalid(key, `الحد الأقصى ${OPTIONS_MAX} عنصراً مع المعطّل.`);
     if (!out.some((x) => x.active)) throw invalid(key, 'أبقِ عنصراً واحداً مفعّلاً على الأقل.');
-    return same(out, defaultsOf(id)) ? null : out;
+    return same(out, cc ? inCountry('', () => options(id)).map(({ id: x, label, active }) => ({ id: x, label, active })) : defaultsOf(id)) ? null : out;
   }
 
   /** يفحص كل التغييرات معاً قبل أي كتابة، ويعيد ما سيتغير فعلاً. */
@@ -382,8 +430,14 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
 
   function record(changes, { by, source, note = '' }) {
     const c = store.control;
-    c.rev += 1;
-    c.history.push({ id: 'h' + crypto.randomBytes(8).toString('hex'), at: iso(), by, source, note: clean(note, 200), changes });
+    const cc = countryNow();
+    if (cc) {
+      own('values');
+      const layer = store.countryControl[cc];
+      layer.rev = (Number(layer.rev) || 0) + 1;
+      for (const box of BOXES) if (isObj(layer[box]) && !Object.keys(layer[box]).length) delete layer[box];
+    } else c.rev += 1;
+    c.history.push({ id: 'h' + crypto.randomBytes(8).toString('hex'), at: iso(), by, source, note: clean(note, 200), ...(cc ? { country: cc } : {}), changes });
     if (c.history.length > HISTORY_MAX) c.history.splice(0, c.history.length - HISTORY_MAX);
     let bytes = 0;
     for (let i = c.history.length - 1; i >= 0; i--) {
@@ -515,8 +569,8 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       if (list.some((x) => x.ref.sensitive) && !reauthOk(req)) throw new ControlError(428, 'REAUTH_REQUIRED', 'أكد كلمة المرور للمتابعة.');
     };
     const checkRev = (b) => {
-      if (b.baseRev !== undefined && b.baseRev !== store.control.rev) {
-        throw new ControlError(409, 'CONTROL_CONFLICT', 'عدّل مسؤول آخر الإعدادات. حدّث الصفحة ثم أعد المحاولة.', { rev: store.control.rev });
+      if (b.baseRev !== undefined && b.baseRev !== revNow()) {
+        throw new ControlError(409, 'CONTROL_CONFLICT', 'عدّل مسؤول آخر الإعدادات. حدّث الصفحة ثم أعد المحاولة.', { rev: revNow() });
       }
     };
     const page = (q) => ({
@@ -538,19 +592,21 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     app.get('/api/admin/control', requirePerm(...KEY_PERMS), (req, res) => {
       const groups = [];
       for (const g of GROUPS) {
-        const fields = DEFS.filter((d) => d.group === g.id && can(req.admin, d)).map((d) => {
+        const cc = countryNow();
+        const fields = DEFS.filter((d) => d.group === g.id && can(req.admin, d) && (!cc || perCountry(d))).map((d) => {
           const value = read(d);
+          const normal = cc ? inCountry('', () => read(d)) : d.default;
           return {
-            key: d.key, label: d.label, help: d.help, type: d.type, default: d.default, value,
+            key: d.key, label: d.label, help: d.help, type: d.type, default: normal, value,
             ...(d.min !== undefined ? { min: d.min } : {}),
             ...(d.max !== undefined ? { max: d.max } : {}),
             unit: d.unit, ...(d.options ? { options: d.options } : {}), ...(d.multiline ? { multiline: true } : {}),
-            sensitive: d.sensitive, modified: !same(readRaw(d), d.default),
+            sensitive: d.sensitive, modified: !same(readRaw(d), normal),
           };
         });
         if (fields.length) groups.push({ ...g, fields });
       }
-      res.json({ ok: true, rev: store.control.rev, groups });
+      res.json({ ok: true, rev: revNow(), groups });
     });
 
     const onlyKeys = (changes) => {
@@ -561,7 +617,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const b = req.body || {};
       checkRev(b);
       const list = apply(req, onlyKeys(b.changes), { source: 'admin', note: b.note });
-      res.json({ ok: true, rev: store.control.rev, changed: list.length });
+      res.json({ ok: true, rev: revNow(), changed: list.length });
     }));
 
     app.post('/api/admin/control/reset', requirePerm(...KEY_PERMS), route((req, res) => {
@@ -572,11 +628,11 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       for (const k of b.keys) {
         const def = DEF_BY_KEY.get(k);
         if (!def) throw invalid(String(k).slice(0, 80), 'إعداد غير معروف.');
-        changes[k] = def.default;
+        changes[k] = countryNow() ? inCountry('', () => read(def)) : def.default;
       }
       // «استرجاع الكل» يرسل كل المفاتيح دفعة واحدة.
       const list = apply(req, changes, { source: 'reset', note: b.note }, { max: 500 });
-      res.json({ ok: true, rev: store.control.rev, changed: list.length });
+      res.json({ ok: true, rev: revNow(), changed: list.length });
     }));
 
     app.get('/api/admin/control/history', requirePerm('control.history', 'control.rollback'), (req, res) => {
@@ -585,7 +641,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const all = store.control.history.filter((h) => !key || h.changes.some((c) => c.key === key)).reverse();
       // قيم المفاتيح التي لا يملك القارئ صلاحيتها تُخفى، ويبقى أنها تغيّرت ومن غيّرها.
       const mask = (c) => {
-        const ref = refOf(c.key);
+        const ref = inCountry('', () => refOf(c.key));
         return (ref ? can(req.admin, ref) : req.admin.role === 'owner') ? c : { key: c.key, label: c.label, from: null, to: null, hidden: true };
       };
       res.json({ ok: true, total: all.length, items: all.slice(offset, offset + limit).map((h) => ({ ...h, changes: h.changes.map(mask) })) });
@@ -596,19 +652,22 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       checkRev(b);
       const entry = store.control.history.find((h) => h.id === req.params.id);
       if (!entry) throw new ControlError(404, 'NOT_FOUND', 'التغيير غير موجود في السجل.');
+      const cc = entry.country || '';
+      const list = inCountry(cc, () => {
       const changes = {};
       for (const c of entry.changes) {
         const ref = refOf(c.key);
         if (!ref) throw invalid(c.key, 'هذا الإعداد لم يعد موجوداً.');
         const now = ref.read();
         if (b.force !== true && !same(now, c.to) && !same(now, c.from)) {
-          throw new ControlError(409, 'CONTROL_CONFLICT', `تغيّر «${ref.label}» بعد هذا التعديل.`, { key: c.key, rev: store.control.rev });
+          throw new ControlError(409, 'CONTROL_CONFLICT', `تغيّر «${ref.label}» بعد هذا التعديل.`, { key: c.key, rev: revNow() });
         }
         changes[c.key] = c.from;
       }
       // سجل قديم من مسار آخر قد يفوق الحد العام لعدد التغييرات.
-      const list = apply(req, changes, { source: 'rollback', note: `تراجع عن تعديل ${entry.at.slice(0, 16).replace('T', ' ')}` }, { max: 1000 });
-      res.json({ ok: true, rev: store.control.rev, changed: list.length });
+      return apply(req, changes, { source: 'rollback', note: `تراجع عن تعديل ${entry.at.slice(0, 16).replace('T', ' ')}` }, { max: 1000 });
+      });
+      res.json({ ok: true, rev: revNow(), changed: list.length });
     }));
 
     // ── الجدولة ──
@@ -667,7 +726,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     app.get('/api/admin/control/export', requirePerm('control.export'), (req, res) => {
       const values = Object.fromEntries(DEFS.filter((d) => !d.sensitive && can(req.admin, d)).map((d) => [d.key, read(d)]));
       audit(req, 'control.export', { keys: Object.keys(values).length });
-      res.json({ ok: true, v: 1, rev: store.control.rev, exportedAt: iso(), values });
+      res.json({ ok: true, v: 1, rev: revNow(), exportedAt: iso(), values });
     });
 
     app.post('/api/admin/control/import', requirePerm('control.transfer'), route((req, res) => {
@@ -695,10 +754,10 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
           errors.push({ key: e.extra.key || '', error: e.message });
         }
       }
-      if (b.dryRun === true) return res.json({ ok: true, rev: store.control.rev, changes: view(list), errors });
+      if (b.dryRun === true) return res.json({ ok: true, rev: revNow(), changes: view(list), errors });
       if (errors.length) throw new ControlError(400, 'INVALID_CONTROL', 'في الملف قيم غير صحيحة، ولم يُطبّق شيء.', { key: errors[0].key, errors });
       const done = apply(req, good, { source: 'import', note: b.note }, { max: 500 });
-      res.json({ ok: true, rev: store.control.rev, changes: view(done), errors });
+      res.json({ ok: true, rev: revNow(), changes: view(done), errors });
     }));
 
     // ── النصوص ──
@@ -706,18 +765,18 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const { offset, limit } = page(req.query);
       const q = clean(req.query.q, 80);
       const group = clean(req.query.group, 60);
-      const T = store.control.texts;
+      const [T, styles] = [boxOf('texts'), boxOf('styles')];
       const list = catalog.texts.filter((t) => {
         if (group && t.group !== group) return false;
-        if (req.query.modified === '1' && !has(T, t.id) && !has(store.control.styles, t.id)) return false;
+        if (req.query.modified === '1' && !custom('texts', t.id) && !custom('styles', t.id)) return false;
         return !q || t.text.includes(q) || (has(T, t.id) && T[t.id].includes(q));
       });
       res.json({
         ok: true,
-        rev: store.control.rev,
+        rev: revNow(),
         total: list.length,
         groups: textGroups,
-        items: list.slice(offset, offset + limit).map((t) => ({ id: t.id, text: t.text, group: t.group, value: has(T, t.id) ? T[t.id] : t.text, modified: has(T, t.id), app: t.app !== false, style: has(store.control.styles, t.id) ? store.control.styles[t.id] : null, ...(t.vars ? { vars: t.vars } : {}) })),
+        items: list.slice(offset, offset + limit).map((t) => ({ id: t.id, text: t.text, group: t.group, value: has(T, t.id) ? T[t.id] : t.text, modified: custom('texts', t.id), app: t.app !== false, style: has(styles, t.id) ? styles[t.id] : null, ...(t.vars ? { vars: t.vars } : {}) })),
       });
     });
     app.put('/api/admin/control/texts', requirePerm('texts.edit'), route((req, res) => {
@@ -728,13 +787,13 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         ...Object.entries(isObj(b.styles) ? b.styles : {}).map(([id, v]) => [`style:${id}`, v]),
       ]);
       const list = apply(req, changes, { source: 'texts', note: b.note });
-      res.json({ ok: true, rev: store.control.rev, changed: list.length });
+      res.json({ ok: true, rev: revNow(), changed: list.length });
     }));
 
     // ── الترتيب ──
-    const layoutView = (id) => ({ id, title: catalog.layouts[id].title, modified: has(store.control.layouts, id), items: mergeLayout(id, store.control.layouts[id]) });
+    const layoutView = (id) => ({ id, title: catalog.layouts[id].title, modified: custom('layouts', id), items: mergeLayout(id, boxOf('layouts')[id]) });
     app.get('/api/admin/control/layouts', requirePerm('layout.edit'), (req, res) => {
-      res.json({ ok: true, rev: store.control.rev, layouts: Object.keys(catalog.layouts).map(layoutView) });
+      res.json({ ok: true, rev: revNow(), layouts: Object.keys(catalog.layouts).map(layoutView) });
     });
     app.put('/api/admin/control/layouts/:id', requirePerm('layout.edit'), route((req, res) => {
       const { id } = req.params;
@@ -743,13 +802,13 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       checkRev(b);
       if (b.items === undefined) throw invalid(`layout:${id}`, 'قائمة العناصر غير صحيحة.');
       apply(req, { [`layout:${id}`]: b.items }, { source: 'layout', note: b.note });
-      res.json({ ok: true, rev: store.control.rev, layout: layoutView(id) });
+      res.json({ ok: true, rev: revNow(), layout: layoutView(id) });
     }));
 
     // ── قوائم الاختيارات ──
-    const listView = (id) => ({ id, title: OPTION_LISTS[id].title, fixed: OPTION_LISTS[id].fixed === true, modified: has(store.control.options, id), items: options(id) });
+    const listView = (id) => ({ id, title: OPTION_LISTS[id].title, fixed: OPTION_LISTS[id].fixed === true, modified: custom('options', id), items: options(id) });
     app.get('/api/admin/control/options', requirePerm('options.edit'), (req, res) => {
-      res.json({ ok: true, rev: store.control.rev, lists: Object.keys(OPTION_LISTS).map(listView) });
+      res.json({ ok: true, rev: revNow(), lists: Object.keys(OPTION_LISTS).map(listView) });
     });
     app.put('/api/admin/control/options/:id', requirePerm('options.edit'), route((req, res) => {
       const { id } = req.params;
@@ -758,7 +817,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       checkRev(b);
       if (b.items === undefined) throw invalid(`options:${id}`, 'قائمة العناصر غير صحيحة.');
       apply(req, { [`options:${id}`]: b.items }, { source: 'options', note: b.note });
-      res.json({ ok: true, rev: store.control.rev, list: listView(id) });
+      res.json({ ok: true, rev: revNow(), list: listView(id) });
     }));
 
     // ── خانات الإعلان والمربعات المضافة ──
@@ -771,7 +830,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const rules = content('mainSections').flatMap((m) => [m.access, ...Object.values(m.subs || {})]).filter(Boolean);
       return Object.fromEntries(rules.flatMap((r) => r.users).filter((u) => has(store.users || {}, u)).map((u) => [u, store.users[u].name || 'بدون اسم']));
     };
-    const contentView = (id) => ({ ok: true, rev: store.control.rev, id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id) });
+    const contentView = (id) => ({ ok: true, rev: revNow(), id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id), modified: custom('content', id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
       const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
@@ -782,7 +841,10 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       checkRev(b);
       if (b.items === undefined) throw invalid(`content:${id}`, 'قائمة العناصر غير صحيحة.');
       const before = store.content.categories;
-      const fresh = id === 'mainSections' ? newSubSections(b.items, before || [], (m) => invalid(`content:${id}`, m)) : { items: b.items, added: [] };
+      if (countryNow() && b.items !== null && id === 'mainSections' && Array.isArray(b.items) && b.items.some((m) => isObj(m) && Array.isArray(m.newItems) && m.newItems.length)) {
+        throw invalid('content:mainSections', 'القسم الفرعي الجديد يُضاف من «كل الدول» أولاً، ثم تختاره هنا لهذه الدولة.');
+      }
+      const fresh = b.items === null && countryNow() ? { items: null, added: [] } : id === 'mainSections' ? newSubSections(b.items, before || [], (m) => invalid(`content:${id}`, m)) : { items: b.items, added: [] };
       if (fresh.added.length) store.content.categories = [...(before || []), ...fresh.added];
       try {
         apply(req, { [`content:${id}`]: fresh.items }, { source: 'content', note: b.note });
@@ -808,7 +870,14 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     id: `${id}:${x.id}`, screen: id, screen_label: catalog.layouts[id].title, label: x.label, visible: x.visible, position: i,
   })));
 
-  return { screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
+  /** كل خانات الإعلان: المشتركة ثم الخاصة بدول، لعرض إعلان نُشر من دولة أخرى. */
+  const allFields = () => {
+    const out = new Map(content('listingFields').map((f) => [f.id, f]));
+    for (const l of [store.control, ...Object.values(store.countryControl || {})]) for (const f of (isObj(l) && isObj(l.content) && l.content.listingFields) || []) if (!out.has(f.id)) out.set(f.id, f);
+    return [...out.values()];
+  };
+
+  return { allFields, inCountry, screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
 }
 
 module.exports = { createControl, ControlError };

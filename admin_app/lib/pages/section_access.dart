@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'country_rules.dart' show pickCountries;
 
 /// الأقسام الرئيسية وفروعها بمفاتيح إظهار. [hidden] معرّفات المخفي (`m:` رئيسي، `c:` سوق، `s:` خدمة، `j:` وظائف).
 class SectionHidePicker extends StatelessWidget {
@@ -90,9 +91,24 @@ class _UserSectionsState extends State<_UserSections> {
   static Set<String> _set(Object? v) => {for (final x in v as List? ?? const []) '$x'};
   late Set<String> _off = _set(widget.data['off']);
   late Set<String> _hide = _set(widget.data['hide']);
+  late String _see = '${widget.data['see'] ?? ''}';
+  late List<String> _seeList = _set(widget.data['seeList']).toList();
+
+  bool get _seeChanged => _see != '${widget.data['see'] ?? ''}' || (_see == 'list' && _seeList.join() != _set(widget.data['seeList']).join());
+
+  static const _seeLabels = {'': 'كما في دولته', 'own': 'دولته فقط', 'list': 'دول محددة', 'all': 'كل الدول'};
+
+  Future<void> _pickSee(String v) async {
+    if (v == 'list') {
+      final r = await pickCountries(context, widget.session, _seeList);
+      if (r == null || r.isEmpty || !mounted) return;
+      _seeList = r;
+    }
+    setState(() => _see = v);
+  }
 
   Future<void> _save() async {
-    final done = await runAction(context, widget.session, () => widget.session.api.put(widget.path, {'off': _off.toList(), 'hide': _hide.toList()}), success: 'حُفظت أقسام المستخدم، وتصل إليه خلال دقائق');
+    final done = await runAction(context, widget.session, () => widget.session.api.put(widget.path, {'off': _off.toList(), 'hide': _hide.toList(), if (_seeChanged) ...{'see': _see, 'seeList': _see == 'list' ? _seeList : const <String>[]}}), success: 'حُفظت أقسام المستخدم، وتصل إليه خلال دقائق');
     if (done && mounted) Navigator.pop(context, true);
   }
 
@@ -102,6 +118,13 @@ class _UserSectionsState extends State<_UserSections> {
     final lockedOff = _set(country['off']);
     return ListView(padding: const EdgeInsets.all(14), children: [
       const Text('القسم المخفي يختفي من تطبيق هذا المستخدم ويرفضه الخادم. لا يصله إشعار بذلك، وإعلاناته السابقة تبقى له.', style: TextStyle(color: AdminColors.muted, height: 1.5)),
+      if (widget.data['canSee'] == true) ...[
+        const SectionHeader('إعلانات الدول التي يراها'),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final e in _seeLabels.entries)
+            ChoiceChip(key: ValueKey('see-${e.key}'), label: Text(e.key == 'list' && _see == 'list' ? '${e.value} (${_seeList.length})' : e.value), selected: _see == e.key, onSelected: (_) => _pickSee(e.key)),
+        ]),
+      ],
       const SectionHeader('خصائص التطبيق'),
       Wrap(spacing: 8, runSpacing: 4, children: [
         for (final s in asMap(widget.data['sections']).entries)

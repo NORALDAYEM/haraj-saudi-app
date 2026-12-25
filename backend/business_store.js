@@ -1,6 +1,7 @@
 'use strict';
 // إدارة المتجر لحسابات الأعمال (مطعم، متجر، معرض...): قائمة الأصناف بمكوناتها ومقبلاتها، وأقسام المتجر
 // بصورها، وموظفون لكل منهم حسابه وصلاحياته. الموظف يدخل برقمه هو ولا يعرف كلمة مرور صاحب المتجر.
+const { settingsOf } = require('./country_env');
 const crypto = require('crypto');
 const { own } = require('./safe');
 const { restrictionOf } = require('./user_actions');
@@ -201,7 +202,7 @@ function createBusinessStore({ store, saveStore, control, notify }) {
         staff: mine && staffOn() ? Object.values(all()).filter((m) => m.ownerId === uid).map((m) => staffView(m)) : [],
         staffOn: staffOn(),
         // سعر نشر الصنف لصاحب المتجر فقط: يُخصم من رصيده.
-        ...(mine ? { itemCost: control.get('appConfig.listingsPaid') === false ? 0 : Number((store.appConfig || {}).partnerListingCostCoins) || 0 } : {}),
+        ...(mine ? { itemCost: control.get('appConfig.listingsPaid') === false ? 0 : Number(settingsOf(store, 'appConfig').partnerListingCostCoins) || 0 } : {}),
         permLabels: Object.fromEntries(PERM_IDS.map((k) => [k, PERMS[k]])),
         limits: { groups: control.get('store.maxGroups'), options: control.get('store.maxOptions'), sections: control.get('store.maxSections'), staff: control.get('store.maxStaff'), photos: control.get('store.minPhotos') },
       });

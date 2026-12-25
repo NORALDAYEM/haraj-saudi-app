@@ -4,6 +4,7 @@
 // وتوثيق الهوية. كل العمليات تُحفظ على السيرفر وتُخصم العملات من المحفظة
 // المركزية، فلا يوجد في التطبيق أي رصيد أو إعلان وهمي.
 
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
@@ -34,7 +35,7 @@ function registerMarketplaceRoutes(app, deps) {
   store.chats = store.chats && typeof store.chats === 'object' ? store.chats : {};
   store.kyc = store.kyc && typeof store.kyc === 'object' ? store.kyc : {};
 
-  const rules = () => store.pricingRules || {};
+  const rules = () => settingsOf(store, 'pricingRules');
   const privacy = createPrivacy({ store, control });
   const now = () => Date.now();
   const iso = (t = now()) => new Date(t).toISOString();
@@ -96,7 +97,7 @@ function registerMarketplaceRoutes(app, deps) {
       sellerVerified: isVerified(l.userId),
       title: l.title,
       description: l.description,
-      attributes: attributesView(control.content('listingFields'), l),
+      attributes: attributesView(control.allFields(), l),
       categoryId: l.categoryId,
       condition: l.condition,
       priceSar: l.priceSar,
@@ -191,7 +192,7 @@ function registerMarketplaceRoutes(app, deps) {
       : [];
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 120);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-    const cfg = store.appConfig || {};
+    const cfg = settingsOf(store, 'appConfig');
     // إعلانات دولة المستخدم فقط (حسب مفتاح رقم جواله)، أو الدولة المختارة للزائر.
     // المستخدم المسجل يرى إعلانات دولته فقط مهما طلب، والمشرف يرى كل الدول (أو الدولة التي يختارها).
     const qc = str(req.query.country, 2).toUpperCase();
@@ -199,7 +200,7 @@ function registerMarketplaceRoutes(app, deps) {
     const asked = /^[A-Z]{2}$/.test(qc) && !(isMod && req.query.allCountries === '1') ? qc : '';
     const modScope = isMod ? scopeOf(moderatorOf(viewer)) : null;
     // null = كل الدول. وللإدارة أن توسّع ما تراه كل دولة من «التحكم حسب الدولة».
-    const visible = isMod ? (asked ? new Set([asked]) : modScope) : countries.visible(viewer ? viewer.country || 'SA' : asked || 'SA');
+    const visible = isMod ? (asked ? new Set([asked]) : modScope) : countries.visible(viewer ? viewer.country || 'SA' : asked || 'SA', viewer);
     const viewerCountry = viewer ? viewer.country || 'SA' : asked || 'SA';
     const offNow = (s) => (viewer ? countries.offFor(viewer, s) : countries.off(viewerCountry, s));
     const auctionsOff = cfg.enableAuctions === false || (!isMod && offNow('auctions'));
@@ -344,7 +345,7 @@ function registerMarketplaceRoutes(app, deps) {
     const menu = business.readMenu(shop ? body.menu : undefined);
     if (menu.error) return res.status(400).json({ error: menu.error, code: 'INVALID_INPUT' });
     if (shop && body.section && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
-    const cfg = store.appConfig || {};
+    const cfg = settingsOf(store, 'appConfig');
     // خيارات النشر الخاصة بالقسم الرئيسي تحل محل العامة.
     const own = publishRules(control.content('mainSections'), str(body.categoryId, 32)) || {};
     const base = validateListing(body, { desc: own.description });
@@ -418,13 +419,13 @@ function registerMarketplaceRoutes(app, deps) {
     const wantsFeatured = body.featured === true;
     const r = rules();
     // الإدارة تحدد هل النشر مدفوع بالعملات أم مجاني.
-    const paid = (store.appConfig || {}).listingsPaid !== false;
+    const paid = settingsOf(store, 'appConfig').listingsPaid !== false;
     const boost = wantsFeatured ? featurePrice({ control, rules: r }, 'listing', body) : { cost: 0, days: 0 };
     if (boost.error) return res.status(boost.status).json({ error: boost.error, code: boost.code });
     // الجهات المعتمدة (معارض، مكاتب، فنادق) لها سعر نشر خاص من الإدارة.
     const partner = (store.partners || {})[user.userId];
     const isBusiness = Boolean(partner && partner.status === 'approved' && partner.type !== 'driver');
-    const baseCost = isBusiness ? Number((store.appConfig || {}).partnerListingCostCoins) || 0 : Number(r.standardAdCostCoins) || 0;
+    const baseCost = isBusiness ? Number(settingsOf(store, 'appConfig').partnerListingCostCoins) || 0 : Number(r.standardAdCostCoins) || 0;
     const cost = (paid ? baseCost : 0) + boost.cost;
     const listingId = id('L');
     const charge = spend(user.userId, cost, wantsFeatured ? 'نشر إعلان مميز' : 'نشر إعلان', listingId, 'listings');
@@ -499,7 +500,7 @@ function registerMarketplaceRoutes(app, deps) {
     const refused = l.userId !== req.user.userId && business.staffEditError(l, req.user.userId, body, menu.value);
     if (refused) return res.status(403).json(refused);
     if (body.section !== undefined && body.section !== '' && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
-    const photos = body.images === undefined ? null : validateMedia({ images: body.images }, { ...(store.appConfig || {}), minPhotos: control.get('store.minPhotos'), videoMode: 'off' });
+    const photos = body.images === undefined ? null : validateMedia({ images: body.images }, { ...settingsOf(store, 'appConfig'), minPhotos: control.get('store.minPhotos'), videoMode: 'off' });
     if (photos && photos.error) return res.status(400).json({ error: photos.error, code: photos.code, ...photos.extra });
     const v = validateListing(body, { partial: true, current: l, desc: (publishRules(control.content('mainSections'), l.categoryId) || {}).description });
     if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
@@ -557,7 +558,7 @@ function registerMarketplaceRoutes(app, deps) {
   app.post('/api/listings/:id/auction', requireAppKey, requireUser, (req, res) => {
     const l = ownListing(req, res);
     if (!l) return;
-    if ((store.appConfig || {}).enableAuctions === false) {
+    if (settingsOf(store, 'appConfig').enableAuctions === false) {
       return res.status(403).json({ error: 'المزادات متوقفة حالياً.', code: 'FEATURE_DISABLED' });
     }
     if ((publishRules(control.content('mainSections'), l.categoryId) || {}).auction === false) {
@@ -680,7 +681,7 @@ function registerMarketplaceRoutes(app, deps) {
   app.post('/api/listings/:id/bids', requireAppKey, requireUser, (req, res) => {
     const l = own(store.listings, str(req.params.id, 64));
     const user = req.user;
-    const cfg = store.appConfig || {};
+    const cfg = settingsOf(store, 'appConfig');
     if (cfg.enableAuctions === false) {
       return res.status(403).json({ error: 'Auctions are disabled.', code: 'FEATURE_DISABLED' });
     }
@@ -1017,7 +1018,7 @@ function registerMarketplaceRoutes(app, deps) {
   const DIRECT_CLOSED = { error: 'هذا المستخدم لا يستقبل رسائل مباشرة منك.', code: 'PRIVACY' };
 
   app.post('/api/chats/direct', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enableDirectChats === false) return res.status(403).json({ error: 'المراسلة الخاصة متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enableDirectChats === false) return res.status(403).json({ error: 'المراسلة الخاصة متوقفة حالياً.', code: 'FEATURE_DISABLED' });
 
     const me = req.user.userId;
     const other = str(req.body && req.body.userId, 64);
@@ -1118,7 +1119,7 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   app.get('/api/kyc/rules', requireAppKey, (req, res) => {
-    const cfg = store.appConfig || {};
+    const cfg = settingsOf(store, 'appConfig');
     res.json({
       ok: true,
       enabled: cfg.kycEnabled !== false,
@@ -1129,7 +1130,7 @@ function registerMarketplaceRoutes(app, deps) {
 
   app.post('/api/kyc', requireAppKey, requireUser, (req, res) => {
     const me = req.user.userId;
-    const cfg = store.appConfig || {};
+    const cfg = settingsOf(store, 'appConfig');
     if (cfg.kycEnabled === false) {
       return res.status(403).json({ error: 'Verification is disabled.', code: 'FEATURE_DISABLED' });
     }
@@ -1340,8 +1341,8 @@ function registerMarketplaceRoutes(app, deps) {
   });
 
   /** أحدث الإعلانات المنشورة كما يراها الزائر (لمعاينة الواجهات في الإدارة). */
-  const guestListings = (limit) => Object.values(store.listings)
-    .filter((l) => isLive(l) && !(store.users[l.userId] && store.users[l.userId].banned))
+  const guestListings = (limit, cc = '') => Object.values(store.listings)
+    .filter((l) => isLive(l) && (!cc || countries.sees(cc, listingCountry(l))) && !(store.users[l.userId] && store.users[l.userId].banned))
     .sort((a, b) => Number(featured(b)) - Number(featured(a)) || Date.parse(b.bumpedAt) - Date.parse(a.bumpedAt))
     .slice(0, limit)
     .map((l) => publicListing(l, null));

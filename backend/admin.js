@@ -4,6 +4,7 @@
 // (الإعدادات، المحتوى، المظهر، الإشعارات، المستخدمين، العملات، الطلبات).
 // وأيضاً واجهات المستخدم لطلبات الشراء والشحن والمحفظة والإشعارات.
 
+const { settingsOf } = require('./country_env');
 const { createHandover } = require('./handover');
 const { own } = require('./safe');
 const { createAdminGuard } = require('./admin_guard');
@@ -822,6 +823,7 @@ function cleanPermissions(list) {
   return [...new Set(list.filter((p) => ALL_PERMISSIONS.includes(p)))];
 }
 
+const splitPerms = (a, perms) => (scope.scopeOf(a) ? { permissions: perms.filter((p) => scope.SCOPED.has(p)), envPermissions: perms.filter((p) => scope.ENV.has(p)) } : { permissions: perms, envPermissions: [] });
 function publicAdmin(a) {
   return {
     username: a.username,
@@ -830,7 +832,8 @@ function publicAdmin(a) {
     role: a.role,
     roleLabel: a.roleLabel || (ROLE_TEMPLATES[a.role] || ROLE_TEMPLATES.custom).label,
     // جلسات المشرفين تحمل صلاحياتها المفلترة مسبقاً.
-    permissions: a.staffPortal || a.staffUser ? a.permissions : effectivePermissions(a),
+    // ما يعمل داخل بيئة دولة فقط يُرسل وحده، فلا يفتح التطبيق به صفحات عامة.
+    ...splitPerms(a, a.staffPortal || a.staffUser ? a.permissions : effectivePermissions(a)),
     roleId: a.roleId && customRole(a.roleId) ? a.roleId : null,
     roleName: a.roleId && customRole(a.roleId) ? customRole(a.roleId).name : '',
     accessExpiresAt: a.accessExpiresAt || null,
@@ -955,11 +958,14 @@ function registerAdminAndRequestRoutes(app, deps) {
     // بلا مستلم محدد لا يُرسل شيء: الإرسال للجميع يُطلب صراحة بقيمة all.
     if (typeof audience !== 'string' || !audience) return;
     const link = (v) => (/^https:\/\//.test(String(v || '')) ? String(v).slice(0, 300) : '');
+    // النص كما كتبته الإدارة لدولة المستلم.
+    const cc = audience === 'all' ? '' : audience.startsWith('country:') ? audience.slice(8) : (own(store.users, audience) || {}).country || '';
+    const say = (t) => control.inCountry(cc, () => control.translate(t));
     const n = {
       id: 'n' + crypto.randomBytes(8).toString('hex'),
       // raw: ما كتبه شخص (body أو all) فلا يُستبدل بنص من الإدارة.
-      title: str(raw === 'all' ? title : control.translate(title), 120),
-      body: str(raw ? body : control.translate(body), 500),
+      title: str(raw === 'all' ? title : say(title), 120),
+      body: str(raw ? body : say(body), 500),
       audience,
       kind,
       ref,
@@ -1061,6 +1067,7 @@ function registerAdminAndRequestRoutes(app, deps) {
 
   function hasPerm(admin, perm) {
     if (!admin) return false;
+    if (!scope.usable(admin, perm)) return false;
     if (admin.role === 'owner') return true;
     return Array.isArray(admin.permissions) && admin.permissions.includes(perm);
   }
@@ -1075,9 +1082,17 @@ function registerAdminAndRequestRoutes(app, deps) {
     return Boolean(user) && s.has(countryOfUser(user));
   }
 
+  /** بيئة الدولة التي يعمل فيها المسؤول: null إن لم يختر دولة، أو false إن لم تكن من دوله. */
+  function envOf(req, admin) {
+    const cc = String(req.headers['x-admin-country'] || '').toUpperCase();
+    if (!cc) return null;
+    const s = scopeOf(admin);
+    return scope.NAMES.has(cc) && (!s || s.has(cc)) ? cc : false;
+  }
+
   function requirePerm(...perms) {
     return (req, res, next) => {
-      const admin = resolveAdmin(req);
+      let admin = resolveAdmin(req);
       if (!admin && req.adminDenied) {
         const { status, error, code } = req.adminDenied;
         return res.status(status).json({ error, code });
@@ -1088,6 +1103,9 @@ function registerAdminAndRequestRoutes(app, deps) {
         }
         return res.status(401).json({ error: 'Admin login required.', code: 'UNAUTHORIZED' });
       }
+      const env = perms.length ? envOf(req, admin) : null;
+      if (env === false) return forbidden(res, 'هذه الدولة خارج نطاق حسابك.');
+      if (env) admin = { ...admin, env, envPath: scope.isEnvPath(req.path) };
       req.admin = admin;
       if (perms.length && !perms.some((p) => hasPerm(admin, p))) {
         return res.status(403).json({ error: 'You do not have permission for this action.', code: 'FORBIDDEN' });
@@ -1099,7 +1117,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       }
       const limited = perms.length ? scope.check(store, admin, req) : null;
       if (limited) return res.status(403).json({ error: limited, code: 'ACCOUNT_LIMIT' });
-      return next();
+      return env ? control.inCountry(env, next) : next();
     };
   }
 
@@ -1188,7 +1206,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (name === 'admin-key') return Boolean(process.env.ADMIN_API_KEY);
     const a = name.startsWith('u:') ? moderatorOf(store.users[name.slice(2)]) : store.admins[name.toLowerCase()];
     if (!a || a.active === false || accessExpired(a)) return false;
-    const eff = { role: a.role, permissions: a.staffUser ? a.permissions : effectivePermissions(a) };
+    const eff = { role: a.role, limits: a.limits, permissions: a.staffUser ? a.permissions : effectivePermissions(a) };
     return [].concat(perms).some((p) => hasPerm(eff, p));
   }
 
@@ -1466,6 +1484,7 @@ function registerAdminAndRequestRoutes(app, deps) {
       ok: true,
       admin: { ...publicAdmin(req.admin), name: req.admin.name || req.admin.username, avatarUrl: req.admin.avatarUrl || '', staffUserProfile: Boolean(req.admin.userId), staffPortal: Boolean(req.admin.staffPortal), staffUser: Boolean(req.admin.staffUser) },
       permissionCatalog: PERMISSIONS,
+      countryPermissions: { always: [...scope.SCOPED], env: [...scope.ENV] },
       permissionGroups: PERMISSION_GROUPS,
       sensitivePermissions: SENSITIVE_PERMISSIONS,
       roleTemplates: ROLE_TEMPLATES,
@@ -1542,8 +1561,10 @@ function registerAdminAndRequestRoutes(app, deps) {
   app.get('/api/admin/admins', requirePerm('admins.manage'), (req, res) => {
     res.json({
       ok: true,
-      admins: Object.values(store.admins).map(publicAdmin),
+      // للمحرر كل ما مُنح للحساب، ولو لم يعمل ضمن دوله، فلا يسقط شيء عند الحفظ.
+      admins: Object.values(store.admins).map((a) => ({ ...publicAdmin(a), permissions: effectivePermissions({ ...a, limits: undefined }) })),
       permissionCatalog: PERMISSIONS,
+      countryPermissions: { always: [...scope.SCOPED], env: [...scope.ENV] },
       permissionGroups: PERMISSION_GROUPS,
       sensitivePermissions: SENSITIVE_PERMISSIONS,
       roleTemplates: ROLE_TEMPLATES,
@@ -2660,7 +2681,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         },
       };
     }
-    if (!store.appConfig.enableShipping) return { error: 'Shipping is currently disabled.' };
+    if (!settingsOf(store, 'appConfig').enableShipping) return { error: 'Shipping is currently disabled.' };
     const dropoff = geo(body.dropoff);
     if (!dropoff) return { error: 'Drop-off location is required.' };
     const vehicle = VEHICLES.includes(body.vehicle) ? body.vehicle : null;
@@ -2668,8 +2689,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     // الخدمة: مشوار أو توصيل طرد أو نقل عفش وبضائع (النسخ القديمة تُستنتج من نوع السيارة).
     const service = RIDE_SERVICES.includes(body.service) ? body.service : SERVICE_VEHICLES.ride.includes(vehicle) ? 'ride' : 'transport';
     if (!SERVICE_VEHICLES[service].includes(vehicle)) return { error: 'هذه السيارة لا تناسب الخدمة المختارة.' };
-    if (service === 'ride' && store.appConfig.enableRides === false) return { error: 'خدمة المشاوير متوقفة حالياً.' };
-    if (service === 'parcel' && store.appConfig.enableParcels === false) return { error: 'خدمة توصيل الطرود متوقفة حالياً.' };
+    if (service === 'ride' && settingsOf(store, 'appConfig').enableRides === false) return { error: 'خدمة المشاوير متوقفة حالياً.' };
+    if (service === 'parcel' && settingsOf(store, 'appConfig').enableParcels === false) return { error: 'خدمة توصيل الطرود متوقفة حالياً.' };
     let parcel = null;
     if (service === 'parcel') {
       const pr = sanitizeParcel(body.parcel, control);
@@ -2988,9 +3009,10 @@ function registerAdminAndRequestRoutes(app, deps) {
   /// يمنح هدية الترحيب مرة واحدة لكل مستخدم جديد.
   /** أول دخول: هدية الترحيب ورسالة دولته إن كتبتها الإدارة. */
   function welcomeBonus(userId) {
-    const r = countries.rule((own(store.users, userId) || {}).country || 'SA');
+    const cc = (own(store.users, userId) || {}).country || 'SA';
+    const r = countries.rule(cc);
     if (r.welcomeTitle) notify({ title: r.welcomeTitle, body: r.welcomeBody || '', audience: userId, kind: 'admin', raw: 'all' });
-    const coins = Number(store.appConfig.welcomeBonusCoins) || 0;
+    const coins = Number(control.inCountry(cc, () => settingsOf(store, 'appConfig')).welcomeBonusCoins) || 0;
     if (coins <= 0 || store.grants.some((g) => g.userId === userId && g.type === 'WELCOME')) return;
     wallet.add({
       key: `welcome:${userId}`,
@@ -3008,13 +3030,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     return admin && hasPerm(admin, perm) ? admin : null;
   }
 
+  /** صاحب المتجر الذي تعمل شاشة الطلبات باسمه، لتقرأ إعدادات دولته. */
+  const screenOwner = (req) => {
+    const t = verifyToken(bearer(req));
+    const s = t && t.role === 'screen' ? own(store.orderScreens || {}, String(t.screen)) : null;
+    return s ? own(store.users, s.ownerId) || null : null;
+  };
+
   /** صلاحيات المشرف الفعلية (بعد ترقية الصلاحيات القديمة) ليُخفي التطبيق ما ليس من صلاحياته. */
   const moderatorPermissions = (user) => {
     const m = moderatorOf(user);
-    return m ? m.permissions : [];
+    return m ? splitPerms(m, m.permissions).permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
+  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, screenOwner, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
 }
 
 module.exports = {

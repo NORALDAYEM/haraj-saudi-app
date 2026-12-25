@@ -209,7 +209,7 @@ class ControlCatalog {
       groups = const [];
       return;
     }
-    final me = s.profile?.username ?? '';
+    final me = '${s.profile?.username ?? ''}|${s.country}';
     if (groups.isNotEmpty && !force && me == _owner) return;
     if (me != _owner) groups = const [];
     _owner = me;

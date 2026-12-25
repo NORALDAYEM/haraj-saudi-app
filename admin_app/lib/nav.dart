@@ -27,7 +27,21 @@ class AdminNode {
   /// كل الصلاحيات التي تفتح العقدة (الأولى هي الأساسية).
   List<String> get permissions => anyOf.isNotEmpty ? anyOf : [if (permission != null) permission!];
 
-  bool _allowed(AdminSession s) => switch (permission) {
+  /// صفحات تحفظ لدولة واحدة داخل بيئتها. بقية الصفحات تظهر هناك إن كانت تعمل على عناصر الدولة (مستخدميها وإعلاناتها).
+  static const _env = {
+    'mainSections', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'options', //
+  };
+
+  bool _allowed(AdminSession s) => s.country.isEmpty || permissions.isEmpty ? _open(s) : _openInCountry(s);
+
+  bool _openInCountry(AdminSession s) {
+    if (id == 'studio') return s.can('countries.design');
+    if (permission == '#app') return _open(s);
+    if (_env.contains(id)) return s.canAny(permissions);
+    return permissions.any((p) => PermissionCatalog.scoped.contains(p) && s.can(p));
+  }
+
+  bool _open(AdminSession s) => switch (permission) {
         _ when anyOf.isNotEmpty => s.canAny(anyOf),
         null => true,
         '#owner' => s.profile?.isOwner ?? false,

@@ -133,11 +133,10 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
 
   /** يفحص الطلبات الجارية وينبه المشرفين مرة، ثم يذكّرهم حتى تُتابع أو تنتهي. */
   function checkLate(now = Date.now()) {
-    const on = control.get('rides.lateAlerts');
-    const repeat = control.get('rides.lateRepeatMin') * MIN;
     let changed = false;
     for (const r of Object.values(store.shippingRequests || {})) {
-      const o = on ? overdue(r, now) : null;
+      // كل طلب بإعدادات دولة صاحبه.
+      const [o, repeat] = control.inCountry(((store.users || {})[r.userId] || {}).country || 'SA', () => [control.get('rides.lateAlerts') ? overdue(r, now) : null, control.get('rides.lateRepeatMin') * MIN]);
       if (!o) {
         if (r.late) {
           delete r.late;

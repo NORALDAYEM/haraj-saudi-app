@@ -589,4 +589,14 @@ Object.assign(OPTION_LISTS, {
   },
 });
 
-module.exports = { strictNum, OPTION_LISTS, LABEL_IS_ID, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate };
+// ما يُضبط لدولة وحدها من مركز التحكم. البقية تخص الخادم أو المال المشترك، أو لها خانة في «التحكم حسب الدولة».
+const COUNTRY_GROUPS = new Set(['features', 'actions', 'pricing', 'listings', 'auctions', 'stores', 'jobs', 'rides', 'social', 'privacy', 'support', 'uploads', 'client', 'share']);
+const COMMON_KEYS = new Set([
+  ...['enableAuctions', 'enableRentals', 'enableJobs', 'enableCandidates', 'enableShipping', 'enableRides', 'enableParcels', 'enableCosmeticStore', 'enableIdStore', 'enableComments', 'paypalCardFirst', 'mapsUseGoogle', 'mapsProvider'].map((k) => `appConfig.${k}`),
+  'countries.onlyListed', 'payments.sarPerUsd', 'pricingRules.coinPriceHalalas', 'pricingRules.customMinCoins', 'pricingRules.customMaxCoins',
+  'wallet.refundAcceptFee', 'wallet.duplicateSeconds', 'chat.maxMessages', 'chat.autoDeleteDays', 'support.guestPerHour', 'presence.onlineSec',
+  'store.maxScreens', 'store.screenCodeMin', 'store.screenDays',
+]);
+const perCountry = (d) => COUNTRY_GROUPS.has(d.group) && !COMMON_KEYS.has(d.key) && (d.group !== 'share' || d.public);
+
+module.exports = { perCountry, strictNum, OPTION_LISTS, LABEL_IS_ID, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate };

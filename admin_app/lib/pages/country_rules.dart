@@ -17,7 +17,7 @@ Future<String?> pickCountry(BuildContext context, List<Map<String, dynamic>> all
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _CountryPicker(all: all, selected: [selected], single: true),
+      builder: (_) => CountryPicker(all: all, selected: [selected], single: true),
     ))
         ?.firstOrNull;
 
@@ -31,7 +31,7 @@ Future<List<String>?> pickCountries(BuildContext context, AdminSession session, 
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _CountryPicker(all: asMapList(d['countries']), selected: selected),
+      builder: (_) => CountryPicker(all: asMapList(d['countries']), selected: selected),
     );
   } catch (e) {
     if (context.mounted) showMsg(context, adminError(e), error: true);
@@ -39,26 +39,30 @@ Future<List<String>?> pickCountries(BuildContext context, AdminSession session, 
   }
 }
 
-class _CountryPicker extends StatefulWidget {
+/// قائمة دول بالبحث، لاختيار واحدة أو أكثر.
+class CountryPicker extends StatefulWidget {
   final List<Map<String, dynamic>> all;
   final List<String> selected;
   final bool single;
-  const _CountryPicker({required this.all, required this.selected, this.single = false});
+  const CountryPicker({super.key, required this.all, required this.selected, this.single = false});
 
   @override
-  State<_CountryPicker> createState() => _CountryPickerState();
+  State<CountryPicker> createState() => _CountryPickerState();
 }
 
-class _CountryPickerState extends State<_CountryPicker> {
+class _CountryPickerState extends State<CountryPicker> {
   late final Set<String> _on = widget.selected.toSet();
   String _q = '';
 
   @override
   Widget build(BuildContext context) {
+    // «كل الدول» أولاً ثم المختارة، والبقية بترتيبها من الخادم.
+    final found = widget.all.where((c) => c['iso'] != '' && matchesArabic('${c['name']} ${c['iso']} ${c['dial']}', _q));
     final list = [
-      for (final c in widget.all)
-        if (matchesArabic('${c['name']} ${c['iso']} ${c['dial']}', _q)) c,
-    ]..sort((a, b) => (_on.contains(b['iso']) ? 1 : 0) - (_on.contains(a['iso']) ? 1 : 0));
+      ...widget.all.where((c) => c['iso'] == ''),
+      ...found.where((c) => _on.contains(c['iso'])),
+      ...found.where((c) => !_on.contains(c['iso'])),
+    ];
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * .8,
       child: Column(children: [
@@ -75,9 +79,9 @@ class _CountryPickerState extends State<_CountryPicker> {
                 return ListTile(
                   key: ValueKey(iso),
                   selected: _on.contains(iso),
-                  leading: Text(flagOf(iso), style: const TextStyle(fontSize: 24)),
+                  leading: Text(iso.isEmpty ? '🌍' : flagOf(iso), style: const TextStyle(fontSize: 24)),
                   title: Text('${list[i]['name']}'),
-                  trailing: Text(ltr('+${list[i]['dial']}')),
+                  trailing: iso.isEmpty ? null : Text(ltr('+${list[i]['dial']}')),
                   onTap: () => Navigator.pop(context, [iso]),
                 );
               }

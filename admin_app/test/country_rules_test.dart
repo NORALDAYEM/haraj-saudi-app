@@ -156,6 +156,15 @@ void main() {
     expect(calls.single.$3, {'off': <Object>[], 'hide': [item]});
   });
 
+  testWidgets('السماح لمستخدم برؤية كل الدول', (t) async {
+    await _pump(t, UserSectionsPage(session: _session(), userId: 'u1', name: 'سارة'), width: 412);
+    await t.tap(find.byKey(const ValueKey('see-all')));
+    await _settle(t);
+    await t.tap(find.text('حفظ'));
+    await _settle(t);
+    expect(calls.single.$3, {'off': <Object>[], 'hide': <Object>[], 'see': 'all', 'seeList': <Object>[]});
+  });
+
   testWidgets('المتغير فقط يُرسل، والحظر يحتاج تأكيداً', (t) async {
     await _pump(t, rule('EG'), width: 412);
     await t.tap(find.text('إعلانات كل الدول'));

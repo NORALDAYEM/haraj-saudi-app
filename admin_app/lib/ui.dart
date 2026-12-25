@@ -473,7 +473,7 @@ class LoaderState extends State<Loader> {
     final key = widget.cacheKey?.call();
     if (key == null) return null;
     final api = widget.session.api;
-    final owner = '${api.baseUrl}|${api.token}';
+    final owner = '${api.baseUrl}|${api.token}|${api.country}';
     if (_cacheOwner != owner) {
       _cache.clear();
       _cacheOwner = owner;
