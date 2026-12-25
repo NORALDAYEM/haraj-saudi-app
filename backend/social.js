@@ -2,6 +2,7 @@
 
 // الملفات الشخصية العامة، المتابعة، ورفع الصور (الصورة الشخصية، الغلاف، صور الإعلانات).
 
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const { STUDIO_PERMS } = require('./appearance_schema');
 const { createPrivacy } = require('./privacy');
@@ -58,7 +59,7 @@ function registerSocialRoutes(app, deps) {
 
   // ── مشاركة الموقع المباشر (يفعّلها المستخدم بنفسه، تظهر للإدارة فقط) ──
   app.post('/api/me/location', requireAppKey, requireUser, (req, res) => {
-    if (store.appConfig && store.appConfig.enableLiveTracking === false) {
+    if (settingsOf(store, 'appConfig').enableLiveTracking === false) {
       return res.status(403).json({ error: 'Live location sharing is disabled.', code: 'FEATURE_DISABLED' });
     }
     const user = store.users[req.user.userId];
@@ -253,7 +254,7 @@ function registerSocialRoutes(app, deps) {
   }
   // السيرة الذاتية العامة (إن وُجدت) ليفتحها الزوار من الملف.
   function publicCvId(uid) {
-    const cfg = store.appConfig || {};
+    const cfg = settingsOf(store, 'appConfig');
     if (cfg.enableCandidates === false || cfg.enableJobs === false) return undefined;
     const c = ((store.cvs || {})[uid] || []).find((x) => x && x.public);
     return c ? c.id : undefined;
@@ -368,7 +369,7 @@ function registerSocialRoutes(app, deps) {
         if (u.nameRequest && u.nameRequest.status === 'pending' && u.nameRequest.fee > 0) {
           refund(u.userId, u.nameRequest.fee, 'استرداد طلب تغيير اسم سابق');
         }
-        const fee = Number((store.pricingRules || {}).nameChangeCostCoins) || 0;
+        const fee = Number(settingsOf(store, 'pricingRules').nameChangeCostCoins) || 0;
         if (fee > 0 && !spend(u.userId, fee, 'طلب تغيير الاسم', u.userId, 'profile')) {
           return res.status(402).json({
             error: 'Not enough coins.',
@@ -439,7 +440,7 @@ function registerSocialRoutes(app, deps) {
 
   // ── طلبات الصداقة ──
   app.post('/api/users/:id/friend', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enableFriendRequests === false) return res.status(403).json({ error: 'طلبات الصداقة متوقفة حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enableFriendRequests === false) return res.status(403).json({ error: 'طلبات الصداقة متوقفة حالياً.', code: 'FEATURE_DISABLED' });
 
     const me = req.user.userId;
     const target = str(req.params.id, 64);
@@ -553,7 +554,7 @@ function registerSocialRoutes(app, deps) {
   // تنبيه لطيف لمستخدم آخر، بفاصل زمني لنفس الشخص تحدده الإدارة.
   const pokes = new Map();
   app.post('/api/users/:id/poke', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enablePokes === false) return res.status(403).json({ error: 'النكز متوقف حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enablePokes === false) return res.status(403).json({ error: 'النكز متوقف حالياً.', code: 'FEATURE_DISABLED' });
 
     const me = req.user.userId;
     const target = str(req.params.id, 64);
@@ -735,7 +736,7 @@ function registerSocialRoutes(app, deps) {
     express.raw({ type: ['video/mp4', 'video/quicktime', 'application/octet-stream'], limit: 50 * 1024 * 1024 }),
     async (req, res, next) => {
       try {
-        const cfg = store.appConfig || {};
+        const cfg = settingsOf(store, 'appConfig');
         if (cfg.videoMode === 'off' && !(req.query && req.query.purpose === 'kyc')) {
           return res.status(403).json({ error: 'Videos are disabled.', code: 'FEATURE_DISABLED' });
         }

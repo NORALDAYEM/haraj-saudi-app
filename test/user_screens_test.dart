@@ -326,6 +326,7 @@ void main() {
         if (find.text('لاحقاً').evaluate().isNotEmpty) await tapText(t, 'لاحقاً');
       }, 1500),
     'home_mains': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), null, 900),
+    'home_mains_bare': ((st) => barsLook(st..control = mainsControl, const {'topSkin': 'navy', 'navShape': 'bare'}), null, 900),
     'home_mains_services': ((st) => MainShell(st..previewFocus = 'home'..control = mainsControl), pickMain('إيجار سيارة'), 900),
     for (final (id, label) in const [('parcel', 'توصيل طرد'), ('transport', 'نقل عفش وبضائع'), ('flatbed', 'إيجار سطحة')])
       'home_mains_services_$id': (
@@ -409,10 +410,17 @@ void main() {
         await t.pump(const Duration(milliseconds: 500));
       }, 1100),
     'nav_large': ((st) => MainShell(st..previewFocus = 'home'..addButtonSize = 110..navBarHeight = 84), null, 800),
-    'bars_gold': ((st) => barsLook(st, const {'topSkin': 'gold', 'topShape': 'round', 'navSkin': 'gold', 'navTile': 'line', 'navCut': 'dip'}), null, 700),
+    'bars_gold3d': ((st) => barsLook(st, const {'topSkin': 'gold', 'topShape': 'round', 'navSkin': 'gold', 'navTile': 'line', 'navCut': 'dip'}), null, 700),
     'bars_royal': ((st) => barsLook(st, const {'topSkin': 'royal', 'topShape': 'curve', 'navSkin': 'royal', 'navShape': 'dock', 'navTile': 'pill'}), null, 700),
     'bars_pearl': ((st) => barsLook(st, const {'topSkin': 'pearl', 'topShape': 'leaf', 'navSkin': 'pearl', 'navTile': 'dot', 'navBallStyle': 'ring'}), null, 700),
     'bars_neon': ((st) => barsLook(st, const {'topSkin': 'neon', 'topShape': 'cut', 'navSkin': 'neon', 'navTile': 'plain', 'navCut': 'none', 'navBallStyle': 'glass'}), null, 700),
+    'bars_bare': ((st) => barsLook(st, const {'topSkin': 'navy', 'navShape': 'bare'}), null, 700),
+    'bars_depth': ((st) => barsLook(st, const {'topSkin': 'royal', 'topShape': 'round', 'topDepth': 5, 'topSheen': .25, 'navSkin': 'pearl', 'navDepth': 6, 'navShadow': 18}), null, 700),
+    'bars_gold': ((st) => barsLook(st, const {'topSkin': 'gold', 'topShape': 'round', 'topDepth': 5, 'navSkin': 'gold', 'navDepth': 5, 'navTile': 'dot', 'navNames': false}), null, 700),
+    'bars_clear': ((st) => barsLook(st, const {'topSkin': 'navy', 'navBg1': '#0EA5E9', 'navBg2': '#1E3A8A', 'navOpacity': .35, 'navBlur': 14, 'navInk': '#FFFFFF', 'navPickInk': '#FDE047', 'navTile': 'pill'}), null, 700),
+    'bars_bare_coin': ((st) => barsLook(st, const {'topSkin': 'navy', 'navShape': 'bare', 'navBareStyle': 'coin'}), null, 700),
+    'bars_bare_tile': ((st) => barsLook(st, const {'topSkin': 'navy', 'navShape': 'bare', 'navBareStyle': 'tile', 'navBareText': true}), null, 700),
+    'bars_bare_names': ((st) => barsLook(st, const {'topSkin': 'navy', 'navShape': 'bare', 'navBareText': true, 'navBareStyle': 'flat'}), null, 700),
     'bars_glass': ((st) => barsLook(st, const {'topSkin': 'steel', 'topShape': 'full', 'navSkin': 'glass', 'navTile': 'box', 'navBallStyle': 'flat', 'navBallText': false}), null, 700),
     'add_reordered': ((st) => AddListingPage(st..control = arranged, onAdded: () {}), null, 2600),
     'details_arranged': ((st) => ListingDetailPage(st..control = arranged, other), null, 2200),

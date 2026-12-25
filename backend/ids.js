@@ -2,6 +2,7 @@
 // أرقام المعرّف (ID): لكل مستخدم رقم من 8 خانات مرتبط بحسابه (برقم جواله)،
 // وأرقام مميزة تُشترى من المتجر وتتفاوت أسعارها حسب درجة التميز،
 // ولون الرقم يميز المستخدم عن حساب الأعمال عن المشرف عن الإدارة.
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, events, liveSection } = require('./admin');
@@ -311,7 +312,7 @@ function registerIdRoutes(app, deps) {
   });
 
   app.post('/api/ids/buy', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enableIdStore === false) return res.status(403).json({ error: 'متجر الأرقام المميزة متوقف حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enableIdStore === false) return res.status(403).json({ error: 'متجر الأرقام المميزة متوقف حالياً.', code: 'FEATURE_DISABLED' });
 
     const uid = req.user.userId;
     const id = String((req.body && req.body.id) || '').replace(/\D/g, '');

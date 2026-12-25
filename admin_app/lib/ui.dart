@@ -473,7 +473,7 @@ class LoaderState extends State<Loader> {
     final key = widget.cacheKey?.call();
     if (key == null) return null;
     final api = widget.session.api;
-    final owner = '${api.baseUrl}|${api.token}';
+    final owner = '${api.baseUrl}|${api.token}|${api.country}';
     if (_cacheOwner != owner) {
       _cache.clear();
       _cacheOwner = owner;
@@ -679,6 +679,9 @@ class StatTile extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String? hint;
+
+  /// التغيّر عن المدة السابقة: النسبة، وهل هو ارتفاع.
+  final (int, bool)? delta;
   final VoidCallback? onTap;
 
   const StatTile({
@@ -688,6 +691,7 @@ class StatTile extends StatelessWidget {
     required this.icon,
     this.color = AdminColors.primary,
     this.hint,
+    this.delta,
     this.onTap,
   });
 
@@ -704,17 +708,14 @@ class StatTile extends StatelessWidget {
   }
 
   Widget _box() {
-    // مربع تقرير صغير ومرتب: أيقونة ملونة + الرقم، والعنوان تحته.
+    final d = delta;
+    // العنوان ورمزه فوق، ثم الرقم، ثم التغيّر أو التوضيح.
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [color.withValues(alpha: 0.16), AdminColors.card],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.32)),
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -722,29 +723,25 @@ class StatTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(color: color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)),
-                child: Icon(icon, color: color, size: 15),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: FittedBox(
-                  alignment: AlignmentDirectional.centerStart,
-                  fit: BoxFit.scaleDown,
-                  child: Text(value,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AdminColors.ink)),
-                ),
-              ),
+              Icon(icon, color: color, size: 15),
+              const SizedBox(width: 5),
+              Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 11.5))),
+              if (onTap != null) const Icon(Icons.chevron_right_rounded, size: 14, color: AdminColors.muted),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AdminColors.muted, fontSize: 11.5)),
-          if (hint != null)
-            Text(hint!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10.5)),
+          FittedBox(
+            alignment: AlignmentDirectional.centerStart,
+            fit: BoxFit.scaleDown,
+            child: Text(value, style: const TextStyle(fontSize: 18, height: 1.3, fontWeight: FontWeight.w800, color: AdminColors.ink)),
+          ),
+          if (d != null)
+            Row(children: [
+              Icon(d.$2 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 12, color: d.$2 ? AdminColors.primary : AdminColors.danger),
+              const SizedBox(width: 3),
+              Flexible(child: Text('${d.$1}% عن السابق', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 10.5))),
+            ])
+          else if (hint != null)
+            Text(hint!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AdminColors.muted, fontSize: 10.5)),
         ],
       ),
     );

@@ -57,6 +57,19 @@ class BarSkin {
     };
   }
 
+  /// يرى الناس ما خلفها: بلا ظل حتى لا يعكّر لونها.
+  bool get clear => blur > 0 || colors.any((c) => c.a < 1);
+
+  /// حافة أغمق تعطي الشريط سماكة.
+  Color get edge => Color.lerp(colors.last, Colors.black, 0.35)!;
+
+  /// الشفافية والضبابية واللمعة ولون الوهج من الإدارة. [bar] ‏`top` أو `nav`.
+  BarSkin finish(String bar) {
+    final opacity = fine('${bar}Opacity'), soft = fine('${bar}Blur'), shine = fine('${bar}Sheen');
+    return BarSkin([for (final c in colors) c.withValues(alpha: c.a * opacity)], line, ink, fineColor('${bar}GlowInk')?.withValues(alpha: 0.6) ?? shadow,
+        blur: soft > 0 ? soft : blur, sheen: max(sheen, shine) * opacity);
+  }
+
   BarSkin copyWith({List<Color>? colors, Color? line, Color? ink}) =>
       BarSkin(colors ?? this.colors, line ?? this.line, ink ?? this.ink, shadow, blur: colors == null ? blur : 0, sheen: sheen);
 }
@@ -95,7 +108,7 @@ BarSkin topBarSkin(BuildContext context) {
     BarSkin([p.primaryDark, p.primary, Color.lerp(p.primary, p.primaryLight, 0.5)!], p.gold.withValues(alpha: 0.8), null, p.primaryDark.withValues(alpha: 0.35), sheen: 0),
   );
   final a = fineColor('topBg1'), b = fineColor('topBg2');
-  return skin.copyWith(colors: a == null && b == null ? null : [a ?? b!, b ?? a!], line: fineColor('topLineInk'));
+  return skin.copyWith(colors: a == null && b == null ? null : [a ?? b!, b ?? a!], line: fineColor('topLineInk')).finish('top');
 }
 
 /// هل يملأ الشريط العلوي عرض الشاشة (وخلف الساعة) بدل شكل عائم؟
@@ -158,18 +171,19 @@ class TopBarBody extends StatelessWidget {
       'full' || 'curve' => _CurvedBottom(topBarDrop, side),
       _ => StadiumBorder(side: side),
     };
-    final shadow = fine('topShadow');
+    final shadow = fine('topShadow'), depth = fine('topDepth');
+    final surface = context.surface('topBar');
     return DecoratedBox(
       decoration: ShapeDecoration(
         shape: shape,
-        shadows: shadow == 0 || skin.blur > 0 ? null : [BoxShadow(color: skin.shadow, blurRadius: shadow, offset: Offset(0, min(6, shadow / 2)))],
+        shadows: skin.clear ? null : [if (depth > 0) BoxShadow(color: skin.edge, offset: Offset(0, depth)), if (shadow > 0) BoxShadow(color: skin.shadow, blurRadius: shadow, offset: Offset(0, min(6, shadow / 2) + depth))],
       ),
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(shape: shape),
         child: ClipPath(
           clipper: ShapeBorderClipper(shape: shape, textDirection: Directionality.of(context)),
-          child: Stack(children: [Positioned.fill(child: BarFill(skin)), if (child != null) child!]),
+          child: Stack(children: [Positioned.fill(child: BarFill(skin)), if (surface != null) Positioned.fill(child: SurfaceFill(surface)), if (child != null) child!]),
         ),
       ),
     );

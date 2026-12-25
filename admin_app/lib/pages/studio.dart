@@ -7,7 +7,10 @@ import '../live_preview.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'color_picker.dart';
+import '../nav.dart';
+import '../sections.dart' show adminTree;
 import 'settings.dart' show pickAndUploadAdminImage;
+import 'studio_bars.dart';
 
 /// استوديو التصميم: كل خانات مظهر تطبيق المستخدمين من مخطط السيرفر،
 /// بأدوات دقيقة (ألوان، صور بدل الألوان، أرقام ونسب)، ومعاينة حية لكل خانة،
@@ -18,7 +21,9 @@ class DesignStudioPage extends StatelessWidget {
   /// دولة واحدة: يُحفظ الفرق عن تصميم التطبيق لمستخدميها فقط.
   final String country;
   final String countryName;
-  const DesignStudioPage({super.key, required this.session, this.country = '', this.countryName = ''});
+  /// true: قسم الشريطين وأيقوناتهما وحده. false: الاستوديو من دونه. null: كل الخانات معاً.
+  final bool? bars;
+  const DesignStudioPage({super.key, required this.session, this.country = '', this.countryName = '', this.bars});
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +32,8 @@ class DesignStudioPage extends StatelessWidget {
       load: () => session.api.get(country.isEmpty ? '/api/admin/appearance/schema' : '/api/admin/countries/$country/appearance'),
       builder: (context, d, reload) => _Studio(
         session: session,
-        groups: asMapList(d['groups']),
+        groups: bars == null ? asMapList(d['groups']) : splitBars(asMapList(d['groups']), bars: bars!),
+        bars: bars ?? false,
         saved: asMap(d['appearance']),
         onReload: reload,
         country: country,
@@ -73,6 +79,7 @@ const _iconByName = {
   'notifications': Icons.notifications_rounded,
   'article': Icons.article_rounded,
   'devices': Icons.devices_rounded,
+  'swipe': Icons.swipe_vertical_rounded,
 };
 
 class _Studio extends StatefulWidget {
@@ -82,7 +89,8 @@ class _Studio extends StatefulWidget {
   final VoidCallback onReload;
   final String country;
   final String countryName;
-  const _Studio({required this.session, required this.groups, required this.saved, required this.onReload, this.country = '', this.countryName = ''});
+  final bool bars;
+  const _Studio({this.bars = false, required this.session, required this.groups, required this.saved, required this.onReload, this.country = '', this.countryName = ''});
 
   String get path => country.isEmpty ? '/api/admin/appearance' : '/api/admin/countries/$country/appearance';
 
@@ -218,7 +226,56 @@ class _StudioState extends State<_Studio> {
         _stamp++;
       });
 
+  /// شكل جاهز يدخل المسودة ويظهر في المعاينة قبل الحفظ.
+  void _applyPreset(String group, String name) {
+    final byKey = {for (final f in _fields) '${f['key']}': f};
+    setState(() {
+      for (final e in presetValues(group, name).entries) {
+        final f = byKey[e.key];
+        if (f != null) _put(e.key, e.value ?? _defaultFor(f));
+      }
+      _focus = group == 'bars_top' ? 'topBar' : 'bottomNav';
+      _stamp++;
+    });
+  }
+
+  bool _isPreset(String group, String name) {
+    final byKey = {for (final f in _fields) '${f['key']}': f};
+    return presetValues(group, name).entries.every((e) {
+      final f = byKey[e.key];
+      if (f == null) return true;
+      final v = valueOf(e.key), want = e.value ?? _defaultFor(f);
+      return _same(v, want) || ((v == null || v == '') && (want == null || want == ''));
+    });
+  }
+
+  Widget _barTools(String group) {
+    final presets = barPresets[group];
+    final order = openNodePage(context, widget.session, adminTree, 'layouts', const {'id': 'nav.tabs'});
+    final mains = openNodePage(context, widget.session, adminTree, 'mainSections');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (presets != null) ...[
+        const Padding(padding: EdgeInsets.only(top: 12, bottom: 6), child: Text('أشكال جاهزة', style: TextStyle(fontWeight: FontWeight.w800))),
+        SizedBox(
+          height: 40,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final name in presets.keys)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: ChoiceChip(label: Text(name), visualDensity: VisualDensity.compact, selected: _isPreset(group, name), onSelected: (_) => _applyPreset(group, name)),
+              ),
+          ]),
+        ),
+      ],
+      if (group == 'bars_icons' && order != null)
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: order, icon: const Icon(Icons.reorder_rounded, size: 18), label: const Text('ترتيب التبويبات وإخفاؤها'))),
+      if (group == 'bars_ball' && mains != null)
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: mains, icon: const Icon(Icons.dashboard_customize_rounded, size: 18), label: const Text('اسم الزر ورمزه ولونه لكل قسم رئيسي'))),
+    ]);
+  }
+
   Future<void> _resetAll() async {
+    if (widget.bars) return _resetFields(_fields);
     final yes = await confirm(
       context,
       widget.country.isEmpty ? 'إعادة الضبط الأساسي للتطبيق؟' : 'إلغاء تصميم ${widget.countryName}؟',
@@ -269,7 +326,7 @@ class _StudioState extends State<_Studio> {
             ),
             const SizedBox(width: 8),
             IconButton(
-              tooltip: 'إعادة ضبط التطبيق كله',
+              tooltip: widget.bars ? 'إعادة الشريطين وأيقوناتهما للأساسي' : 'إعادة ضبط التطبيق كله',
               onPressed: _resetAll,
               icon: const Icon(Icons.settings_backup_restore_rounded, color: AdminColors.danger),
             ),
@@ -346,6 +403,7 @@ class _StudioState extends State<_Studio> {
                 ],
               ),
             ),
+            if (widget.bars) _barTools('${_currentGroup!['id']}'),
             for (final sec in _sectionsOf(_currentGroup!))
               if (_section.isEmpty || _section == sec) ...[
                 Row(children: [
@@ -753,7 +811,7 @@ class _ImageRow extends StatelessWidget {
               if (u != null) onChanged(u);
             },
             icon: const Icon(Icons.upload_rounded, size: 18),
-            label: Text(url.isEmpty && original.isEmpty ? 'اختيار صورة' : 'تغيير الصورة', maxLines: 1, overflow: TextOverflow.ellipsis),
+            label: Text(url.isEmpty && original.isEmpty ? 'اختيار' : 'تغيير', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ),
         if (url.isNotEmpty)

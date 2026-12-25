@@ -210,6 +210,10 @@ class PermissionCatalog {
   static Map<String, List<String>> groups = {for (final e in kPermissionGroups.entries) e.key: List.of(e.value)};
   static Set<String> sensitive = Set.of(kSensitivePermissions);
 
+  /// ما يعمل داخل بيئة دولة (من الخادم): على عناصر الدولة، وعلى إعداداتها.
+  static Set<String> scoped = const {};
+  static Set<String> env = const {};
+
   static void apply(Map<String, dynamic> data) {
     final cat = data['permissionCatalog'];
     if (cat is Map && cat.isNotEmpty) labels = {for (final e in cat.entries) '${e.key}': '${e.value}'};
@@ -219,6 +223,11 @@ class PermissionCatalog {
     }
     final sen = data['sensitivePermissions'];
     if (sen is List) sensitive = {for (final x in sen) '$x'};
+    final by = data['countryPermissions'];
+    if (by is Map) {
+      scoped = {for (final x in by['always'] as List? ?? const []) '$x'};
+      env = {for (final x in by['env'] as List? ?? const []) '$x'};
+    }
   }
 }
 
@@ -229,6 +238,11 @@ class AdminProfile {
   final String role;
   final String roleLabel;
   final List<String> permissions;
+  /// صلاحيات تعمل داخل بيئة إحدى دوله فقط.
+  final List<String> envPermissions;
+
+  /// الدول المحصور بها، وفارغة لمن يعمل على كل الدول.
+  final List<String> countries;
   /// مشرف من تطبيق المستخدمين (يعدّل صورته فقط، واسمه من ملفه الشخصي).
   final bool staffUserProfile;
 
@@ -239,6 +253,8 @@ class AdminProfile {
     required this.role,
     required this.roleLabel,
     required this.permissions,
+    this.envPermissions = const [],
+    this.countries = const [],
     this.staffUserProfile = false,
   });
 
@@ -254,6 +270,8 @@ class AdminProfile {
         permissions: (j['permissions'] as List? ?? const [])
             .map((e) => e.toString())
             .toList(),
+        envPermissions: [for (final x in j['envPermissions'] as List? ?? const []) '$x'],
+        countries: [for (final x in (j['limits'] is Map ? (j['limits'] as Map)['countries'] : null) as List? ?? const []) '$x'],
         staffUserProfile: j['staffUserProfile'] == true,
       );
 
@@ -264,6 +282,8 @@ class AdminProfile {
         'role': role,
         'roleLabel': roleLabel,
         'permissions': permissions,
+        'envPermissions': envPermissions,
+        'limits': {'countries': countries},
         'staffUserProfile': staffUserProfile,
       };
 }
@@ -274,6 +294,7 @@ class AdminSession extends ChangeNotifier {
   String get _kToken => '${_prefix}admin_token';
   String get _kProfile => '${_prefix}admin_profile';
   String get _kExpires => '${_prefix}admin_expires';
+  String get _kCountry => '${_prefix}admin_country';
   String get _prefix => staffPortal ? 'staff_' : '';
 
   /// بوابة المشرفين داخل تطبيق المستخدمين: صلاحيات الإشراف فقط.
@@ -298,7 +319,52 @@ class AdminSession extends ChangeNotifier {
   bool can(String permission) {
     final p = profile;
     if (p == null) return false;
-    return p.isOwner || p.permissions.contains(permission);
+    if (country.isNotEmpty && !PermissionCatalog.scoped.contains(permission) && !PermissionCatalog.env.contains(permission)) return false;
+    return p.isOwner || p.permissions.contains(permission) || (country.isNotEmpty && p.envPermissions.contains(permission));
+  }
+
+  // ───── بيئة الدولة ─────
+  String get country => api.country;
+  String countryName = '';
+
+  /// محصور بدول محددة.
+  bool get scoped => profile?.countries.isNotEmpty ?? false;
+  bool get canSwitchCountry => profile != null && !staffPortal && profile!.countries.length != 1;
+
+  /// له ما يعدّله من إعدادات دولة.
+  bool get hasEnvironment => !staffPortal && ((profile?.isOwner ?? false) || (profile?.envPermissions.isNotEmpty ?? false));
+
+  Future<void> setCountry(String iso, String name) async {
+    api.country = iso;
+    countryName = name;
+    await _prefs?.setStringList(_kCountry, [iso, name]);
+    notifyListeners();
+  }
+
+  /// يضبط البيئة على نطاق الحساب: دولة واحدة تُختار وحدها، ودولة خرجت من نطاقه تُترك.
+  Future<void> _fitCountry() async {
+    final mine = profile?.countries ?? const <String>[];
+    if (staffPortal) {
+      api.country = '';
+      return;
+    }
+    if (mine.length == 1) {
+      if (country == mine.first && countryName.isNotEmpty) return;
+      api.country = mine.first;
+      countryName = mine.first;
+      try {
+        final list = (await api.get('/api/admin/countries/list'))['countries'] as List? ?? const [];
+        countryName = '${(list.firstOrNull as Map?)?['name'] ?? mine.first}';
+      } catch (_) {
+        // يبقى الرمز حتى يعود الاتصال.
+      }
+    } else if (country.isNotEmpty && mine.isNotEmpty && !mine.contains(country)) {
+      api.country = '';
+      countryName = '';
+    } else {
+      return;
+    }
+    await _prefs?.setStringList(_kCountry, [country, countryName]);
   }
 
   /// يملك واحدة على الأقل من الصلاحيات.
@@ -323,6 +389,11 @@ class AdminSession extends ChangeNotifier {
       } catch (_) {
         profile = null;
       }
+    }
+    final env = prefs.getStringList(_kCountry) ?? const [];
+    if (!staffPortal && env.length == 2) {
+      api.country = env.first;
+      countryName = env.last;
     }
     if (!isLoggedIn) await _clearToken();
     notifyListeners();
@@ -399,11 +470,13 @@ class AdminSession extends ChangeNotifier {
     if (!staffPortal) AdminBrand.apply(data['adminApp']);
     profile = AdminProfile.fromJson(admin);
     expiresAt = DateTime.tryParse(data['expiresAt']?.toString() ?? '');
+    await _fitCountry();
     await _save();
     notifyListeners();
   }
 
   /// تحديث الصلاحيات من السيرفر (إن غيّرها مالك آخر).
+  String _catalog = '';
   Future<void> refreshProfile() async {
     final data = await guard(() => api.get('/api/admin/me'));
     PermissionCatalog.apply(data);
@@ -411,8 +484,11 @@ class AdminSession extends ChangeNotifier {
     final admin = data['admin'];
     if (admin is Map<String, dynamic>) {
       final next = AdminProfile.fromJson(admin);
-      if (jsonEncode(next.toJson()) == jsonEncode(profile?.toJson())) return;
+      final before = '${jsonEncode(profile?.toJson())}$country$countryName$_catalog';
       profile = next;
+      await _fitCountry();
+      _catalog = '${PermissionCatalog.env.length}/${PermissionCatalog.scoped.length}';
+      if ('${jsonEncode(next.toJson())}$country$countryName$_catalog' == before) return;
       await _save();
       notifyListeners();
     }
@@ -511,11 +587,14 @@ class AdminSession extends ChangeNotifier {
 
   Future<void> _clearToken() async {
     api.token = null;
+    api.country = '';
+    countryName = '';
     api.reauthToken = null;
     api.reauthUntil = null;
     final prefs = _prefs;
     if (prefs == null) return;
     await prefs.remove(_kToken);
+    await prefs.remove(_kCountry);
     await prefs.remove(_kProfile);
     await prefs.remove(_kExpires);
     if (api.baseUrl.isNotEmpty) await prefs.setString(_kUrl, api.baseUrl);

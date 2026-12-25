@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../nav.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'signing_card.dart';
@@ -453,7 +454,7 @@ class SupportPage extends StatefulWidget {
 
 class _SupportPageState extends State<SupportPage> {
   static const _filters = {'active': 'الكل النشط', 'waiting': 'بالانتظار', 'mine': 'محادثاتي', 'closed': 'المغلقة'};
-  String _status = 'active';
+  late String _status = NavArgs.of('tickets', 'status') ?? 'active';
   String _category = '';
   Map<String, dynamic> _categories = const {};
   String get _path => '/api/admin/support?status=$_status${_category.isEmpty ? '' : '&category=$_category'}';

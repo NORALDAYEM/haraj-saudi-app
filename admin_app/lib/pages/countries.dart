@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../control_kit.dart';
 import '../session.dart';
+import '../flag.dart';
 import '../ui.dart';
 import 'settings.dart' show GeoPage;
 import 'storage.dart' show MediaField;
-import 'users.dart' show flagOf;
 
 /// الدول وعلمها وترتيبها، ثم مناطق كل دولة ومدنها وأحياؤها.
 class CountriesPage extends StatefulWidget {
@@ -143,7 +143,7 @@ class _CountriesPageState extends State<CountriesPage> {
                     contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 8),
                     leading: Row(mainAxisSize: MainAxisSize.min, children: [
                       ReorderableDragStartListener(index: i, child: const Tooltip(message: 'اسحب لتغيير الترتيب', child: SizedBox(width: 40, height: 48, child: Icon(Icons.drag_indicator_rounded, color: AdminColors.muted)))),
-                      SizedBox(width: 38, child: Center(child: image.isEmpty ? Text(flagOf(it['id']), style: const TextStyle(fontSize: 24)) : ClipRRect(borderRadius: BorderRadius.circular(4), child: NetImage(image, width: 36, height: 26)))),
+                      SizedBox(width: 38, child: Center(child: image.isEmpty ? FlagImage('${it['id']}', size: 26) : ClipRRect(borderRadius: BorderRadius.circular(4), child: NetImage(image, width: 36, height: 26)))),
                     ]),
                     title: Text('${it['label']}', style: const TextStyle(fontWeight: FontWeight.w800)),
                     subtitle: Text(ltr('${it['id']} +${_all['${it['id']}']?['dial'] ?? ''}')),
@@ -190,7 +190,7 @@ class _CountryFormState extends State<_CountryForm> {
   Widget build(BuildContext context) => SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text('${flagOf(widget.item['id'])} ${widget.item['label']}', style: Theme.of(context).textTheme.titleLarge),
+          FlagName('${widget.item['id']}', '${widget.item['label']}', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
           TextField(controller: _name, maxLength: 40, decoration: const InputDecoration(labelText: 'اسم الدولة في التطبيق')),
           MediaField(session: widget.session, label: 'صورة العلم (اختياري)', help: 'بدون صورة يظهر رمز العلم', value: _image, onChanged: (v) => setState(() => _image = v)),
@@ -233,7 +233,7 @@ class _CountrySearchState extends State<_CountrySearch> {
               : ListView.builder(
                   itemCount: found.length,
                   itemBuilder: (_, i) => ListTile(
-                    leading: Text(flagOf(found[i]['iso']), style: const TextStyle(fontSize: 24)),
+                    leading: FlagImage('${found[i]['iso']}', size: 24),
                     title: Text('${found[i]['name']}'),
                     onTap: () => Navigator.pop(context, found[i]),
                   ),

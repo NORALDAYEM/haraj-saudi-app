@@ -153,7 +153,7 @@ class _ChatsPageState extends State<ChatsPage> with BusyGuard {
                   ? StateView.error(_error!, _retry, scrollable: true)
                   : StateView.empty(Icons.chat_bubble_outline_rounded, emptyText, scrollable: true)
           : ListView.separated(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: EdgeInsets.only(top: 4, bottom: 4 + MediaQuery.paddingOf(context).bottom),
               itemCount: items.length,
               separatorBuilder: (_, __) => fineOn('chatDivider') ? Divider(height: 1, indent: fine('chatPhoto') + 28) : const SizedBox.shrink(),
               itemBuilder: (_, i) => _ThreadRow(

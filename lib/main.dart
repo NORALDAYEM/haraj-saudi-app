@@ -4820,7 +4820,7 @@ class _MainShellState extends State<MainShell> {
     final cartBall = main != null && main.cart && tabs.contains('add');
     NavItem item(String id) => switch (id) {
           'auctions' => NavItem('nav_auctions', Icons.gavel_outlined, Icons.gavel_rounded, widget.st.tx('nav.auctions', 'المزاد'),
-              live: hasLiveAuctions(widget.st), blank: !tabs.contains(id), color: const Color(0xFFF59E0B)),
+              live: hasLiveAuctions(widget.st), blank: !tabs.contains(id), color: fineColor('navTintAuctions') ?? const Color(0xFFF59E0B)),
           'add' => NavItem(main == null || main.buttonIcon == 'add' ? 'nav_add' : null, sectionIcon(main?.buttonIcon ?? 'add'), sectionIcon(main?.buttonIcon ?? 'add'),
               main == null || main.button.isEmpty ? widget.st.tx('nav.add', 'أضف إعلان') : main.button,
               ball: main == null || main.buttonSize == 0 ? widget.st.addButtonSize : main.buttonSize,
@@ -4830,11 +4830,11 @@ class _MainShellState extends State<MainShell> {
               blank: !tabs.contains(id),
               style: main?.buttonStyle ?? ''),
           'chats' => NavItem('nav_chats', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, widget.st.tx('nav.chats', 'الرسائل'),
-              badge: widget.st.unreadChats, blank: !tabs.contains(id), color: const Color(0xFF3B82F6)),
+              badge: widget.st.unreadChats, blank: !tabs.contains(id), color: fineColor('navTintChats') ?? const Color(0xFF3B82F6)),
           'profile' => NavItem('nav_profile', Icons.person_outline_rounded, Icons.person_rounded, widget.st.tx('nav.profile', 'حسابي'),
-              color: const Color(0xFF8B5CF6)),
+              color: fineColor('navTintProfile') ?? const Color(0xFF8B5CF6)),
           _ => NavItem('nav_home', Icons.home_outlined, Icons.home_rounded, widget.st.tx('nav.home', 'الرئيسية'),
-              color: const Color(0xFF10B981)),
+              color: fineColor('navTintHome') ?? const Color(0xFF10B981)),
         };
     // نسخة أقدم من المسموح: شاشة تحديث إلزامي بدل التطبيق.
     if (widget.st.updateRequired) return ForcedUpdatePage(st: widget.st);
@@ -4843,7 +4843,8 @@ class _MainShellState extends State<MainShell> {
     // للمشرفين: زر «تحرير الواجهة مباشرة» يحوّل كل جزء لقابل للتعديل بالضغط عليه.
     return LiveEditOverlay(st: widget.st, child: Scaffold(
       // الإعلانات تظهر حول زر الإضافة وخلف الشريط بدل فراغ فوقه.
-      extendBody: tab == 'home' && fineOn('homeUnderNav'),
+      // وبلا شريط تمتد كل الصفحات تحت الأيقونات، إلا نموذج النشر فزره في آخره.
+      extendBody: tab == 'home' ? fineOn('homeUnderNav') || LuxNavBar.bare : LuxNavBar.bare && tab != 'add',
       body: widget.st.maintenanceMode || widget.st.countryBlocked
           ? Center(
               child: Padding(
@@ -5463,7 +5464,7 @@ class HomePage extends StatelessWidget {
     final side = fine('homeListSide');
     // تصل الإعلانات إلى حافة الشريط السفلي حول زر الإضافة، ولا تمر خلف أسماء التبويبات.
     final covered = MediaQuery.paddingOf(context).bottom;
-    final bar = min(covered, LuxNavBar.footprint(context, st));
+    final bar = LuxNavBar.bare ? 0.0 : min(covered, LuxNavBar.footprint(context, st));
     final under = covered - bar;
     Widget cards(int from, int to, {bool last = false}) => SliverPadding(
           padding: EdgeInsets.fromLTRB(side, from == 0 ? 4 : st.listingCardSpacing, side, last ? 8 + under : 0),

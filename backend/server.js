@@ -20,6 +20,7 @@ const {
 } = require('./admin');
 const { createKeyStore } = require('./keys');
 const { registerOpsRoutes } = require('./ops');
+const { registerDashboardRoutes } = require('./dashboard');
 const { registerBadgeRoutes } = require('./badges');
 const { createCloudProvider } = require('./cloud');
 const { registerExtraRoutes } = require('./extras');
@@ -45,6 +46,7 @@ const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
 const { registerAdminV3Routes } = require('./admin_v3');
 const { createControl } = require('./control');
+const { settingsOf } = require('./country_env');
 const { registerThemeRoutes } = require('./themes');
 const { registerCountryRoutes } = require('./country_rules');
 const { registerAdminWeb } = require('./admin_web');
@@ -236,6 +238,14 @@ app.use((req, res, next) => {
 app.use(monitor.gate);
 app.use(express.json({ limit: '32kb' }));
 app.use(guardIds);
+// كل طلب مستخدم يعمل ببيئة دولته: أسعارها وحدودها ونصوصها وأقسامها. الزائر بالدولة التي اختارها.
+app.use((req, res, next) => {
+  if (/^\/api\/admin(\/|$)/i.test(req.path)) return next();
+  const user = adminApi.sessionUser(req) || adminApi.screenOwner(req);
+  const asked = String(req.query.country || '').toUpperCase();
+  const cc = user ? user.country || 'SA' : /^[A-Z]{2}$/.test(asked) ? asked : '';
+  return cc ? control.inCountry(cc, next) : next();
+});
 app.use(moneyGate({ wallet: () => adminApi.wallet, storage, userOf: (req) => adminApi.optionalUser(req), seconds: () => control.get('wallet.duplicateSeconds') }));
 
 // ضغط ردود JSON الكبيرة (gzip) لتسريع التطبيقين على شبكات الجوال. بدون مكتبات إضافية.
@@ -342,6 +352,7 @@ const marketplace = registerMarketplaceRoutes(app, {
 const releases = createReleases({ store, saveStore, control, keys, notify: adminApi.notify, events });
 releases.register(app);
 registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control, releases });
+registerDashboardRoutes(app, { store, adminApi, control });
 // الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
 storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
@@ -654,8 +665,8 @@ app.get('/health', (req, res) => {
 const publicConfig = () => ({
     ok: true,
     packages: store.packages,
-    pricingRules: store.pricingRules,
-    appConfig: store.appConfig,
+    pricingRules: settingsOf(store, 'pricingRules'),
+    appConfig: settingsOf(store, 'appConfig'),
     appearance: store.appearance,
     themes: themes.publicConfig(),
     push: adminApi.push.publicConfig(),
@@ -669,7 +680,7 @@ app.get('/api/config', requireAppKey, (req, res) => {
   // الدولة من رقم جوال صاحب الجلسة، وللزائر ما اختاره في التطبيق.
   const user = adminApi.sessionUser(req);
   const cc = user ? user.country || 'SA' : /^[A-Za-z]{2}$/.test(String(req.query.country || '')) ? req.query.country : 'SA';
-  const c = user && adminApi.moderatorOf(user) ? publicConfig() : adminApi.countries.applyTo(publicConfig(), cc, user);
+  const c = control.inCountry(cc, () => (user && adminApi.moderatorOf(user) ? publicConfig() : adminApi.countries.applyTo(publicConfig(), cc, user)));
   res.json({ ...c, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)) });
 });
 
@@ -677,7 +688,10 @@ app.get('/api/config', requireAppKey, (req, res) => {
 app.get(
   '/api/admin/preview',
   adminApi.requirePerm(...appearanceSchema.STUDIO_PERMS, 'countries.design', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit', 'tiles.edit', 'fields.edit'),
-  (req, res) => res.json({ ...publicConfig(), listings: marketplace.guestListings(12) }),
+  (req, res) => {
+    const { env } = req.admin;
+    res.json({ ...(env ? adminApi.countries.applyTo(publicConfig(), env) : publicConfig()), listings: marketplace.guestListings(12, env) });
+  },
 );
 
 // نسخ الإدارة المثبتة ترسل الأسعار والباقات مع كل حفظ للإعدادات، فتُفحص صلاحيتها عند تغيّرها فقط.

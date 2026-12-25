@@ -1,5 +1,6 @@
 'use strict';
 // البلاغات ومتجر تزيين البروفايل.
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const { reportCountry } = require('./admin_scope');
 const crypto = require('crypto');
@@ -281,7 +282,7 @@ function registerExtraRoutes(app, deps) {
   });
 
   app.post('/api/cosmetics/:id/buy', requireAppKey, requireUser, (req, res) => {
-    if ((store.appConfig || {}).enableCosmeticStore === false) return res.status(403).json({ error: 'متجر الزينة متوقف حالياً.', code: 'FEATURE_DISABLED' });
+    if (settingsOf(store, 'appConfig').enableCosmeticStore === false) return res.status(403).json({ error: 'متجر الزينة متوقف حالياً.', code: 'FEATURE_DISABLED' });
 
     const uid = req.user.userId;
     const it = own(c.items, str(req.params.id, 40));

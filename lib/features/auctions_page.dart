@@ -79,7 +79,7 @@ class _AuctionsPageState extends State<AuctionsPage> {
       body = AppRefresh(
         onRefresh: _refresh,
         child: ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
           itemCount: items.length,
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (_, i) => _AuctionCard(

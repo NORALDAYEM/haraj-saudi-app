@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../control_kit.dart';
 import '../session.dart';
+import '../flag.dart';
 import '../ui.dart';
-import 'users.dart' show flagOf;
 import 'country_rules.dart';
 
 /// قيود حساب إداري: انتهاء مؤقت للصلاحية وحدود منح العملات. مشترك بين المسؤولين والمشرفين.
@@ -183,7 +183,7 @@ class AccessLimitsFields extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.public_rounded),
         title: const Text('الدول التي يعمل عليها'),
-        subtitle: Text(value.countries.isEmpty ? 'كل الدول' : value.countries.map((c) => '${flagOf(c)} $c').join('  ')),
+        subtitle: value.countries.isEmpty ? const Text('كل الدول') : Wrap(spacing: 8, runSpacing: 4, children: [for (final c in value.countries) FlagImage(c, size: 18)]),
         trailing: const Icon(Icons.edit_location_alt_rounded),
         onTap: () async {
           final r = await pickCountries(context, session, value.countries);
@@ -193,7 +193,7 @@ class AccessLimitsFields extends StatelessWidget {
         },
       ),
       if (value.countries.isNotEmpty)
-        const Text('يرى ويعدّل عناصر هذه الدول فقط. الصلاحيات التي تؤثر في كل الدول (الأسعار، التصميم العام، المفاتيح...) لا تعمل له.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
+        const Text('يعمل كمدير لهذه الدول وحدها: مستخدموها وإعلاناتها وطلباتها، ويعدّل واجهة تطبيقها وأسعارها ونصوصها وأقسامها حسب صلاحياته بعد اختيار الدولة من أعلى التطبيق. ما يخص كل الدول (المفاتيح، المدفوعات، المسؤولون...) لا يصله.', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.support_agent_rounded),

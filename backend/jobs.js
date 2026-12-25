@@ -1,6 +1,7 @@
 'use strict';
 // قسم الوظائف: صاحب العمل ينشر وظيفة، والباحث يتصفح ويصفّي ويتقدم،
 // وصاحب الوظيفة يدير المتقدمين (قائمة مختصرة، قبول، رفض) مع إشعارات، والإدارة تشرف.
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const { featurePrice } = require('./feature_price');
 const crypto = require('crypto');
@@ -36,7 +37,7 @@ function registerJobRoutes(app, deps) {
   const jobsList = () => Object.values(store.jobs || {});
   const appsList = () => Object.values(store.jobApplications || {});
 
-  const cfg = () => store.appConfig || {};
+  const cfg = () => settingsOf(store, 'appConfig');
   const enabled = () => cfg().enableJobs !== false;
   const iso = () => new Date().toISOString();
   const rid = (p) => p + crypto.randomBytes(8).toString('hex');
@@ -51,7 +52,7 @@ function registerJobRoutes(app, deps) {
   const isFeatured = (j) => Boolean(j.featured) || Boolean(j.featuredUntil && Date.parse(j.featuredUntil) > Date.now());
   // أسعار العملات من «أسعار وقواعد التطبيق» في الإدارة.
   const prices = () => {
-    const r = store.pricingRules || {};
+    const r = settingsOf(store, 'pricingRules');
     const n = (v, d) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : d);
     return {
       post: n(cfg().jobPostCostCoins, 0),
@@ -178,7 +179,7 @@ function registerJobRoutes(app, deps) {
     const isMod = viewerUser && moderatorPermissions && moderatorPermissions(viewerUser).length > 0;
     const asked = str(req.query.country, 2).toUpperCase();
     const modScope = isMod ? scopeOf(moderatorOf(viewerUser)) : null;
-    const visible = isMod ? (asked ? new Set([asked]) : modScope) : viewerUser || asked ? countries.visible(viewerUser ? viewerUser.country || 'SA' : asked) : null;
+    const visible = isMod ? (asked ? new Set([asked]) : modScope) : viewerUser || asked ? countries.visible(viewerUser ? viewerUser.country || 'SA' : asked, viewerUser) : null;
     const page = Math.max(0, parseInt(req.query.page, 10) || 0);
     const viewer = req.viewerId;
     const hidden = hiddenFor(store, viewer);
@@ -295,7 +296,7 @@ function registerJobRoutes(app, deps) {
     const j = ownJob(req, res);
     if (!j) return;
     if (!isLive(j)) return res.status(409).json({ error: 'الإعلان غير نشط. أعد نشره أولاً.', code: 'CONFLICT' });
-    const p = featurePrice({ control, rules: store.pricingRules || {} }, 'job', req.body);
+    const p = featurePrice({ control, rules: settingsOf(store, 'pricingRules') }, 'job', req.body);
     if (p.error) return res.status(p.status).json({ error: p.error, code: p.code });
     if (p.cost > 0 && !spend(j.userId, p.cost, 'تمييز إعلان وظيفة', j.id, 'jobs')) {
       return res.status(402).json({ error: 'Not enough coins.', code: 'INSUFFICIENT_COINS', needed: p.cost, balance: ledgerFor(j.userId).balance });
@@ -582,7 +583,7 @@ function registerJobRoutes(app, deps) {
     for (const [uid, cvs] of Object.entries(store.cvs || {})) {
       const u = (store.users || {})[uid];
       if (!u || u.banned || hidden.has(uid) || uid === req.viewerId) continue;
-      if (viewerUser && !isMod && !countries.sees(viewerUser.country || 'SA', u.country || 'SA')) continue;
+      if (viewerUser && !isMod && !countries.sees(viewerUser.country || 'SA', u.country || 'SA', viewerUser)) continue;
       if (isMod && scopeOf(moderatorOf(viewerUser)) && !scopeOf(moderatorOf(viewerUser)).has(u.country || 'SA')) continue;
       const c = (Array.isArray(cvs) ? cvs : []).find((x) => x.public);
       if (c) list.push(c);

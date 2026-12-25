@@ -137,6 +137,15 @@ class _CustomContentPageState extends State<CustomContentPage> {
     if (mounted) _change((l) => l.removeWhere((x) => x['id'] == it['id']));
   }
 
+  /// يلغي تخصيص هذه الدولة فتتبع «كل الدول».
+  Future<void> _follow() async {
+    if (!await confirm(context, 'كما في كل الدول', 'يُحذف تخصيص ${widget.session.countryName} لهذه القائمة وتتبع «كل الدول». متابعة؟') || !mounted) return;
+    if (await runAction(context, widget.session, () => widget.session.api.put(_path, {'items': null}), success: 'تتبع الآن «كل الدول»') && mounted) {
+      _saves++;
+      await _load();
+    }
+  }
+
   String _details(Map<String, dynamic> it) {
     if (_mains) {
       final names = _subs(it['kind']);
@@ -199,6 +208,11 @@ class _CustomContentPageState extends State<CustomContentPage> {
             style: const TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.5),
           ),
         ),
+        if (widget.session.country.isNotEmpty && _data!['modified'] == true && _draft == null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(onPressed: _busy ? null : _follow, icon: const Icon(Icons.undo_rounded, size: 18), label: const Text('كما في كل الدول')),
+          ),
         if (_shown && !wide) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: PreviewCard(preview: _preview(), open: false)),
         Expanded(
           child: Row(children: [
@@ -761,7 +775,7 @@ class _MainFormState extends State<_MainForm> {
           else if (!_items.contains(e.key))
             FilterChip(avatar: const Icon(Icons.add_rounded, size: 18), label: Text(e.value), selected: false, onSelected: (_) => setState(() => _items.add(e.key))),
       ]),
-      if (_kind == 'market') OutlinedButton.icon(onPressed: _newSub, icon: const Icon(Icons.add_rounded), label: const Text('قسم فرعي جديد')),
+      if (_kind == 'market' && widget.session.country.isEmpty) OutlinedButton.icon(onPressed: _newSub, icon: const Icon(Icons.add_rounded), label: const Text('قسم فرعي جديد')),
       _icons('رمز القسم', _icon, (v) => _icon = v),
       Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (_image.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(10), child: NetImage(_image, width: 48, height: 48)),

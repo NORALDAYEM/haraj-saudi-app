@@ -29,6 +29,9 @@ const int _build = int.fromEnvironment('ADMIN_BUILD');
 class AdminApi {
   String baseUrl;
   String? token;
+
+  /// رمز الدولة التي يعمل المسؤول في بيئتها، أو فارغ لكل الدول. يفرضه الخادم على العرض والتعديل.
+  String country = '';
   final Duration timeout;
   /// تأكيد كلمة المرور للعمليات الحساسة (صالح بضع دقائق).
   String? reauthToken;
@@ -106,6 +109,7 @@ class AdminApi {
   }) async {
     final sw = Stopwatch()..start();
     final t = token;
+    final cc = country;
     final ra = reauthToken;
     final until = reauthUntil;
     try {
@@ -115,6 +119,7 @@ class AdminApi {
         headers: {
           'accept': 'application/json',
           if (_build > 0) 'x-admin-build': '$_build',
+          if (cc.isNotEmpty) 'x-admin-country': cc,
           if (t != null && t.isNotEmpty) 'authorization': 'Bearer $t',
           if (ra != null && until != null && DateTime.now().isBefore(until)) 'x-admin-reauth': ra,
           if (bytes != null) 'content-type': bytesType ?? 'application/octet-stream' else if (body != null) 'content-type': 'application/json; charset=utf-8',

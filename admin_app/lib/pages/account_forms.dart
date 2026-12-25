@@ -6,7 +6,7 @@ import '../session.dart';
 import '../plate_view.dart';
 import 'country_rules.dart' show pickCountry;
 import 'requests.dart' show vehicleNames;
-import 'users.dart' show flagOf;
+import '../flag.dart';
 import '../ui.dart';
 
 /// نوع الحساب كما يحسبه السيرفر: عميل، سائق، أو حساب أعمال.
@@ -225,7 +225,7 @@ class _AccountFormState extends State<_AccountForm> {
         Card(
           margin: EdgeInsets.zero,
           child: ListTile(
-            leading: Text(flagOf(_country), style: const TextStyle(fontSize: 26)),
+            leading: FlagImage(_country, size: 26),
             title: const Text('دولة رقم الجوال'),
             subtitle: Text([for (final c in _countries) if (c['iso'] == _country) '${c['name']} ${ltr('+${c['dial']}')}'].firstOrNull ?? _country),
             trailing: const Icon(Icons.expand_more_rounded),

@@ -18,6 +18,7 @@ import 'package:haraj_admin/pages/requests.dart';
 import 'package:haraj_admin/pages/rides.dart';
 import 'package:haraj_admin/pages/storage.dart';
 import 'package:haraj_admin/pages/studio.dart';
+import 'package:haraj_admin/pages/studio_bars.dart';
 import 'package:haraj_admin/sections.dart';
 import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
@@ -403,12 +404,56 @@ void main() {
     expect(calls.single.body, {'a': {'one': 'أساسي', 'two': 'جديد'}});
   });
 
+  test('قسم الشريطين: كل خانة في مكان واحد، والأشكال الجاهزة بمفاتيح وقيم صحيحة', () {
+    final d = jsonDecode(File('test/fixtures/admin_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
+    final groups = asMapList(asMap(d['GET /api/admin/appearance/schema'] ?? d['/api/admin/appearance/schema'])['groups']);
+    List<String> keys(List<Map<String, dynamic>> gs) => [for (final g in gs) for (final f in asMapList(g['fields'])) '${f['key']}'];
+    final all = keys(groups), bars = splitBars(groups, bars: true), rest = keys(splitBars(groups, bars: false));
+    expect([...keys(bars), ...rest]..sort(), all..sort());
+    expect([for (final g in bars) g['title']], ['الشريط السفلي', 'الأيقونات', 'زر الوسط', 'الاختفاء والظهور', 'الشريط العلوي']);
+    expect(rest.where((k) => k.startsWith('fine.nav') || k.startsWith('fine.top')), isEmpty);
+    final byKey = {for (final g in bars) for (final f in asMapList(g['fields'])) '${f['key']}': f};
+    for (final g in barPresets.entries) {
+      for (final name in g.value.keys) {
+        final values = presetValues(g.key, name);
+        for (final k in g.value[name]!.keys) {
+          expect(values, contains('fine.$k'), reason: '$name: $k');
+        }
+        for (final e in values.entries) {
+          final f = byKey[e.key];
+          expect(f, isNotNull, reason: e.key);
+          final v = e.value;
+          if (v is num) expect(v >= (f!['min'] as num) && v <= (f['max'] as num), isTrue, reason: e.key);
+          if (v is String) expect(asMap(f!['options']), contains(v), reason: '${e.key}=$v');
+        }
+      }
+    }
+  });
+
+  testWidgets('قسم الشريطين: شكل جاهز يدخل المسودة ويُحفظ وحده', (t) async {
+    _server();
+    await _pump(t, DesignStudioPage(session: _session(['appearance.edit']), bars: true), size: const Size(1200, 2000));
+    await _tap(t, 'كحلي ملتصق');
+    await _tap(t, 'حفظ');
+    expect(calls.single.body, {'fine': {'navSkin': 'navy', 'navShape': 'dock', 'navTile': 'line', 'navMove': 'bounce'}});
+  });
+
   testWidgets('dashboard cards open their page only with permission', (t) async {
     _server();
     await _pump(t, DashboardPage(session: _session(['dashboard.view', 'listings.manage'])), size: const Size(420, 4000));
     expect(t.widget<StatTile>(find.widgetWithText(StatTile, 'محظورون')).onTap, isNull);
-    await _tap(t, 'إعلانات نشطة');
+    final paths = <String>[];
+    final serve = AdminApi.testTransport!;
+    AdminApi.testTransport = (m, p, b) {
+      paths.add(p);
+      return serve(m, p, b);
+    };
+    await _tap(t, 'مزادات جارية');
     expect(find.byType(ListingsPage), findsOneWidget);
+    expect(paths.last, contains('only=auction'), reason: 'تُفتح الصفحة بتصفية الرقم');
+    await t.tap(find.byType(InputChip));
+    await _settle(t);
+    expect(paths.last, isNot(contains('only=')), reason: 'وتُزال التصفية بضغطة');
   });
 
   testWidgets('a network failure shows an error with retry, not an empty list', (t) async {

@@ -1,5 +1,6 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
+const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const { str, events, phoneFor } = require('./admin');
 const {
@@ -68,7 +69,7 @@ function registerPartnerRoutes(app, deps) {
   const { requirePerm, requireUser, audit, notify, wallet, spend, ledgerFor, requireReauth, hasPerm, forbidden, inScope } = adminApi;
   store.partners = store.partners && typeof store.partners === 'object' ? store.partners : {};
 
-  const cfg = () => store.appConfig || {};
+  const cfg = () => settingsOf(store, 'appConfig');
   const partnerOf = (uid) => own(store.partners, uid) || null;
   const isDriver = (p) => p && p.type === 'driver' && p.status === 'approved';
   const iso = () => new Date().toISOString();
@@ -217,19 +218,22 @@ function registerPartnerRoutes(app, deps) {
     }
     return false;
   }
+  // المهمة الدورية بلا مستخدم، فتقرأ كل طلب بإعدادات دولة صاحبه.
+  const countryOfRide = (r) => (own(store.users, r.userId) || {}).country || 'SA';
   const tickAll = () => {
     let changed = false;
-    for (const r of Object.values(store.shippingRequests || {})) if (tick(r)) changed = true;
+    for (const r of Object.values(store.shippingRequests || {})) if (control.inCountry(countryOfRide(r), () => tick(r))) changed = true;
     if (checkLive()) changed = true;
     if (changed) saveStore(store);
   };
 
   /** سائق لديه طلب جارٍ وانقطع موقعه: تنبيه واحد لكل انقطاع. */
   function checkLive() {
-    if (!control.get('rides.liveRequired') || !control.get('rides.liveLostAlert')) return false;
     let changed = false;
     for (const p of Object.values(store.partners)) {
-      if (!isDriver(p) || p.liveLostAt || isLiveAt(p)) continue;
+      if (!isDriver(p) || p.liveLostAt) continue;
+      const lost = control.inCountry((own(store.users, p.userId) || {}).country || 'SA', () => control.get('rides.liveRequired') && control.get('rides.liveLostAlert') && !isLiveAt(p));
+      if (!lost) continue;
       const r = activeTrips(p)[0];
       if (!r) continue;
       p.liveLostAt = iso();

@@ -9,7 +9,10 @@ class AppIcon extends StatelessWidget {
   final Color? color;
   /// معرّف الأيقونة إن اختلف عن المعتاد لهذا الرمز (مثل أيقونات الشريط السفلي).
   final String? slot;
-  const AppIcon(this.icon, {super.key, this.size = 24, this.color, this.slot});
+
+  /// الصورة المجسّمة الملوّنة دائماً (إن لم تستبدلها الإدارة)، مهما كانت المجموعة المختارة.
+  final bool solid;
+  const AppIcon(this.icon, {super.key, this.size = 24, this.color, this.slot, this.solid = false});
 
   /// ما اختارته الإدارة: المعرّف ← رابط الصورة في المخزن.
   static Map<String, String> custom = const {};
@@ -37,6 +40,7 @@ class AppIcon extends StatelessWidget {
     if (key == null) return symbol;
     final url = custom[key];
     if (url != null) return NetworkPhoto(url: url, width: size, height: size, fit: BoxFit.contain);
+    final colorful = solid || AppIcon.colorful;
     return Image.asset(
       colorful ? 'backend/app_icons/$key.webp' : classicAsset(icon),
       width: size,
