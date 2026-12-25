@@ -106,6 +106,14 @@ void main() {
     expect(FakeServer.calls.where((c) => c != 'GET /api/media/${'a' * 32}'), isEmpty);
   });
 
+  testWidgets('شريط سفلي قصير جداً: الرمز والاسم يصغران بلا قص', (t) async {
+    for (final h in [40, 48]) {
+      await pump(t, config(look: {'navBarHeight': h, 'navIconSize': 26, 'navHideOnScroll': true}), 'bottomNav');
+      expect(t.takeException(), isNull, reason: '$h');
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('معاينة السحب للتحديث: العلامة ظاهرة بالشكل المختار، ولا تظهر في غيرها', (t) async {
     final look = {'fine': {'refShape': 'gavel', 'refTone': 'theme', 'refSize': 60, 'refY': 'middle'}};
     double shown() => t.widget<AnimatedOpacity>(find.ancestor(of: find.byType(RefreshMark), matching: find.byType(AnimatedOpacity)).first).opacity;

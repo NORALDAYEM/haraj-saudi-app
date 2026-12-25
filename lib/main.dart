@@ -4652,6 +4652,19 @@ class _MainShellState extends State<MainShell> {
   bool _navVisible = true;
   Timer? _navTimer;
 
+  /// التبويب والقسم اللذان أُخفي الشريط فيهما: غيرهما يبدأ والشريط ظاهر.
+  String _navPlace = '';
+
+  /// محتوى لا يُمرَّر لا يخفي الشريط، فلا توجد حركة تعيده بعدها.
+  bool _navOnScroll(UserScrollNotification n) {
+    if (!widget.st.typography.navHideOnScroll) return false;
+    if (n.metrics.axis == Axis.vertical && n.direction != ScrollDirection.idle) {
+      final show = n.direction != ScrollDirection.reverse;
+      if (show != _navVisible && (show || n.metrics.maxScrollExtent - n.metrics.minScrollExtent > 80)) setState(() => _navVisible = show);
+    }
+    return false;
+  }
+
   /// بعد رفع الإصبع يعود الشريط المخفي بعد المدة التي حددتها الإدارة، ثم يختفي ثانية إن حددت مدة بقائه.
   void _navAfterTouch() {
     _navTimer?.cancel();
@@ -4749,6 +4762,12 @@ class _MainShellState extends State<MainShell> {
           _ => HomePage(widget.st, onOpenProfile: () => _select('profile')),
         };
     final main = widget.st.main;
+    final place = '$tab/${main?.id}';
+    if (place != _navPlace) {
+      _navPlace = place;
+      _navVisible = true;
+      _navTimer?.cancel();
+    }
     // المخفي يبقى مكانه فارغاً، أو يتقارب ما حوله حسب الاستوديو.
     final slots = fineOn('hideKeep') ? widget.st.control.allIds('nav.tabs') : tabs;
     final cartBall = main != null && main.cart && tabs.contains('add');
@@ -4819,12 +4838,7 @@ class _MainShellState extends State<MainShell> {
             )
           : NotificationListener<UserScrollNotification>(
               // «إخفاء الشريط السفلي أثناء التمرير» من الإدارة: يختفي عند النزول ويعود عند الصعود.
-              onNotification: (n) {
-                if (!widget.st.typography.navHideOnScroll || n.metrics.axis != Axis.vertical) return false;
-                final show = n.direction != ScrollDirection.reverse;
-                if (n.direction != ScrollDirection.idle && show != _navVisible) setState(() => _navVisible = show);
-                return false;
-              },
+              onNotification: _navOnScroll,
               child: Listener(
                 onPointerDown: (_) => _navTimer?.cancel(),
                 onPointerUp: (_) => _navAfterTouch(),

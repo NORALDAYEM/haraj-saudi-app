@@ -126,7 +126,7 @@ const List<FineItem> fineItems = [
   FineItem('navRise', 'n', 'رفع الزر فوق الشريط', 'nav', 'زر الوسط', 'bottomNav', def: 0, min: 0, max: 30, step: 1),
   FineItem('navPulse', 'n', 'قوة التكبير والتصغير', 'nav', 'زر الوسط', 'bottomNav', def: 5, min: 0, max: 20, step: 0.5),
   FineItem('navPulseSec', 'n', 'مدة النبضة الواحدة (ثانية)', 'nav', 'زر الوسط', 'bottomNav', def: 2.4, min: 0.6, max: 10, step: 0.1),
-  FineItem('navReturn', 'n', 'عودة الشريط السفلي بعد رفع الإصبع (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 30, step: 0.5),
+  FineItem('navReturn', 'n', 'عودة الشريط السفلي بعد رفع الإصبع (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 1.5, min: 0, max: 30, step: 0.5),
   FineItem('navStay', 'n', 'مدة بقائه ظاهراً قبل أن يختفي ثانية (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 60, step: 0.5),
   FineItem('homeFold', 's', 'ما يختفي عند النزول في الإعلانات', 'home', 'مساحة الإعلانات', 'home', options: 'cats:الأقسام فقط|all:الأقسام والبحث|none:لا شيء'),
   FineItem('homeUnderNav', 'b', 'امتداد الإعلانات حول زر الإضافة حتى الشريط السفلي', 'home', 'مساحة الإعلانات', 'home'),

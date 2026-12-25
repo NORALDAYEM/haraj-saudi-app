@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide DropdownButtonFormField;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
 import 'package:haraj_saudi_app/core/market_models.dart';
+import 'package:haraj_saudi_app/features/nav_bar.dart';
 import 'package:haraj_saudi_app/features/auctions_page.dart';
 import 'package:haraj_saudi_app/features/badges_ui.dart';
 import 'package:haraj_saudi_app/features/change_phone_page.dart';
@@ -669,6 +670,41 @@ void main() {
     await t.pump(const Duration(seconds: 3));
     await t.pump(const Duration(milliseconds: 300));
     expect(nav.evaluate().length, lessThan(shown));
+    await close(t, st);
+  });
+
+  testWidgets('الشريط السفلي لا يضيع: قائمة قصيرة لا تخفيه، ويعود وحده بلا إعداد، ومع تغيير التبويب', (t) async {
+    final st = state()..typography = const TypographySpec(navHideOnScroll: true);
+    await open(t, st, MainShell(st));
+    t.view.physicalSize = const Size(412, 700);
+    await settle(t);
+    final bar = find.byType(LuxNavBar);
+    Future<void> up() async {
+      await t.dragFrom(const Offset(200, 500), const Offset(0, -240));
+      await t.pump(const Duration(milliseconds: 300));
+    }
+
+    await up();
+    expect(bar, findsNothing);
+    await t.pump(const Duration(milliseconds: 1600));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(bar, findsOneWidget);
+    // العودة التلقائية متوقفة من الإدارة: تبويب آخر يظهره.
+    FineLook.current = const {'navReturn': 0.0};
+    addTearDown(() => FineLook.current = const {});
+    await up();
+    await t.pump(const Duration(seconds: 5));
+    expect(bar, findsNothing);
+    st.tabRequest.value = 'profile';
+    await settle(t);
+    expect(bar, findsOneWidget);
+    st.tabRequest.value = 'home';
+    await settle(t);
+    // لا إعلانات: لا شيء يُمرَّر، فيبقى الشريط.
+    t.view.physicalSize = const Size(412, 2600);
+    await settle(t);
+    await up();
+    expect(bar, findsOneWidget);
     await close(t, st);
   });
 

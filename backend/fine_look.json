@@ -90,7 +90,7 @@
   {"key":"navRise","type":"n","label":"رفع الزر فوق الشريط","group":"nav","section":"زر الوسط","preview":"bottomNav","def":0,"min":0,"max":30,"step":1},
   {"key":"navPulse","type":"n","label":"قوة التكبير والتصغير","group":"nav","section":"زر الوسط","preview":"bottomNav","def":5,"min":0,"max":20,"step":0.5},
   {"key":"navPulseSec","type":"n","label":"مدة النبضة الواحدة (ثانية)","group":"nav","section":"زر الوسط","preview":"bottomNav","def":2.4,"min":0.6,"max":10,"step":0.1},
-  {"key":"navReturn","type":"n","label":"عودة الشريط السفلي بعد رفع الإصبع (ثانية)","group":"home","section":"الشريط السفلي عند التمرير","preview":"bottomNav","def":0,"min":0,"max":30,"step":0.5},
+  {"key":"navReturn","type":"n","label":"عودة الشريط السفلي بعد رفع الإصبع (ثانية)","group":"home","section":"الشريط السفلي عند التمرير","preview":"bottomNav","def":1.5,"min":0,"max":30,"step":0.5},
   {"key":"navStay","type":"n","label":"مدة بقائه ظاهراً قبل أن يختفي ثانية (ثانية)","group":"home","section":"الشريط السفلي عند التمرير","preview":"bottomNav","def":0,"min":0,"max":60,"step":0.5},
   {"key":"homeFold","type":"s","label":"ما يختفي عند النزول في الإعلانات","group":"home","section":"مساحة الإعلانات","preview":"home","options":{"cats":"الأقسام فقط","all":"الأقسام والبحث","none":"لا شيء"}},
   {"key":"homeUnderNav","type":"b","label":"امتداد الإعلانات حول زر الإضافة حتى الشريط السفلي","group":"home","section":"مساحة الإعلانات","preview":"home","def":true},

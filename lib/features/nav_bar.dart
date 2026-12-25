@@ -339,7 +339,7 @@ class _NavTile extends StatelessWidget {
           )
         : AnimatedContainer(
       duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutBack,
+      curve: selected ? Curves.easeOutBack : Curves.easeOut,
       width: selected ? box + 10 : box,
       height: box,
       transform: Matrix4.translationValues(0, selected ? -2 : 0, 0),
@@ -377,8 +377,8 @@ class _NavTile extends StatelessWidget {
       margin: const EdgeInsets.only(top: 2),
       decoration: BoxDecoration(color: active, borderRadius: BorderRadius.circular(3)),
     );
-    final body = Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    final column = Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           item.badge > 0 ? Badge(label: Text('${item.badge}'), backgroundColor: p.danger, child: icon) : icon,
           const SizedBox(height: 2),
@@ -401,6 +401,8 @@ class _NavTile extends StatelessWidget {
           if (style == 'dot' || style == 'line') mark,
         ],
       );
+    // شريط أقصر من الرمز واسمه: يصغران معاً بدل أن يُقصا.
+    final body = LayoutBuilder(builder: (_, box) => Center(child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: box.maxWidth, child: column))));
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
