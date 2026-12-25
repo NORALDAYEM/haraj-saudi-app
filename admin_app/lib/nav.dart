@@ -29,7 +29,7 @@ class AdminNode {
 
   /// صفحات تحفظ لدولة واحدة داخل بيئتها. بقية الصفحات تظهر هناك إن كانت تعمل على عناصر الدولة (مستخدميها وإعلاناتها).
   static const _env = {
-    'mainSections', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'options', //
+    'mainSections', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'boards', 'landmarks', 'options', //
   };
 
   bool _allowed(AdminSession s) => s.country.isEmpty || permissions.isEmpty ? _open(s) : _openInCountry(s);

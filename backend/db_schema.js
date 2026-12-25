@@ -1,6 +1,7 @@
 'use strict';
 // تعريف الجداول المترابطة: كل جدول أعمدته وروابطه وكيف تُقرأ سجلاته من بيانات التطبيق.
 // أعمدة الأسرار (كلمات المرور، رموز الاستلام، بصمة الهوية) لا تدخل أي جدول.
+const { LANDMARKS, imageOf } = require('./ad_boards');
 const crypto = require('crypto');
 const walletLib = require('./wallet');
 const COUNTRIES = require('./countries.json');
@@ -378,6 +379,23 @@ table('banners', 'content', 'البنرات', 'content.edit', 'sync', [['title',
   (s) => arr((s.content || {}).banners).map((b, i) => ({ id: b.id || `b${i}`, title: b.title, subtitle: b.subtitle, image: b.imageUrl, link_type: b.linkType, link: b.link, active: b.active !== false, position: i })));
 table('tiles', 'content', 'المربعات المضافة', 'tiles.edit', 'sync', [['title', 'text', 'الاسم'], ['active', 'bool', 'مفعّل'], ['details', 'json', 'الشكل والوجهة']],
   (s) => arr(((s.control || {}).content || {}).tiles).map((t) => ({ id: t.id, title: t.label || t.title, active: t.active !== false, details: t })));
+// لوحات الإعلانات: لكل الدول أولاً، ثم ما خُصّص لدولة في بيئتها.
+const layersOf = (s, id) => [['', s.control], ...entries(s.countryControl)].flatMap(([cc, l]) => arr(((l || {}).content || {})[id]).map((x, i) => ({ cc, x, i, key: cc ? `${cc}:${x.id}` : x.id })));
+table('ad_boards', 'content', 'لوحات الإعلانات', 'ads.boards', 'sync', [['label', 'text', 'الاسم'], country('country_id', 'دولة البيئة'), ['place', 'text', 'المكان'], ['shape', 'text', 'الشكل'], ['width', 'num', 'العرض %'], ['height', 'num', 'الارتفاع'], ['motion', 'text', 'الحركة'], ['seconds', 'num', 'مدة كل إعلان'], ['starts_at', 'time', 'البداية'], ['ends_at', 'time', 'النهاية'], ['active', 'bool', 'مفعّلة'], ['position', 'int', 'الترتيب']],
+  (s) => layersOf(s, 'boards').map(({ cc, x, i, key }) => ({ id: key, label: x.label, country_id: cc, place: x.place, shape: x.shape, width: x.width, height: x.height, motion: x.motion, seconds: x.seconds, starts_at: x.from, ends_at: x.to, active: x.active !== false, position: i })));
+table('ad_board_slides', 'content', 'إعلانات كل لوحة', 'ads.boards', 'sync', [['board_id', 'text', 'اللوحة', { fk: 'ad_boards' }], ['kind', 'text', 'النوع'], ['media', 'text', 'الملف'], ['title', 'text', 'العنوان'], ['body', 'text', 'النص'], ['link_type', 'text', 'نوع الوجهة'], ['category_id', 'text', 'القسم', { fk: 'categories', soft: true }], ['listing_id', 'text', 'الإعلان', { fk: 'listings', soft: true }], ['link', 'text', 'وجهة أخرى'], ['position', 'int', 'الترتيب']],
+  (s) => layersOf(s, 'boards').flatMap(({ x, key }) => arr(x.slides).map((b, i) => ({ id: `${key}:${i}`, board_id: key, kind: b.type, media: b.url, title: b.title, body: b.body, link_type: b.target, category_id: b.target === 'category' ? b.value : '', listing_id: b.target === 'listing' ? b.value : '', link: ['screen', 'url'].includes(b.target) ? b.value : '', position: i }))));
+table('ad_board_sections', 'content', 'الأقسام التي تظهر فيها كل لوحة', 'ads.boards', 'sync', [['board_id', 'text', 'اللوحة', { fk: 'ad_boards' }], ['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }]],
+  (s) => layersOf(s, 'boards').flatMap(({ x, key }) => arr(x.sections).map((m) => ({ id: `${key}:${m}`, board_id: key, section_id: m }))));
+table('landmarks', 'content', 'معالم الدول', 'ads.boards', 'sync', [['label', 'text', 'المعلم'], country('country_id'), ['city', 'text', 'المدينة'], ['image', 'text', 'الصورة'], ['credit', 'text', 'صاحب الصورة'], ['builtin', 'bool', 'جاهز مع التطبيق'], ['active', 'bool', 'مفعّل']],
+  (s) => {
+    const saved = arr(((s.control || {}).content || {}).landmarks);
+    const off = new Set(saved.filter((x) => x.active === false).map((x) => x.id));
+    return [
+      ...LANDMARKS.map((x) => ({ id: x.id, label: x.label, country_id: x.country, city: x.place, image: imageOf(x, s.mediaLibrary), credit: x.credit, builtin: true, active: !off.has(x.id) })),
+      ...saved.filter((x) => x.label).map((x) => ({ id: x.id, label: x.label, country_id: x.country, city: x.place, image: x.imageUrl, credit: x.credit, builtin: false, active: x.active !== false })),
+    ];
+  });
 table('popups', 'content', 'النوافذ المنبثقة', 'popups.manage', 'sync', [['title', 'text', 'العنوان'], ['body', 'text', 'النص'], ['status', 'text', 'الحالة'], ['audience', 'text', 'الجمهور'], country('country_id'), user('user_id', 'المستخدم المقصود', { soft: true }), ['views', 'int', 'المشاهدات'], ['clicks', 'int', 'الضغطات'], ['dismissed', 'int', 'الإغلاق'], admin('created_by', 'أنشأها'), ['created_at', 'time', 'الإنشاء'], ['updated_at', 'time', 'التعديل']],
   (s, x, stats = s.popupStats || {}) => arr(s.popups).map((p) => {
     const a = p.audience || {};

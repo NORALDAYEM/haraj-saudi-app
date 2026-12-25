@@ -44,6 +44,7 @@ const { moneyGate } = require('./wallet');
 const { createDatabase, registerDatabaseRoutes } = require('./database');
 const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
+const { ALL_COUNTRIES } = require('./country_rules');
 const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
 const { settingsOf } = require('./country_env');
@@ -680,14 +681,24 @@ app.get('/api/config', requireAppKey, (req, res) => {
   // الدولة من رقم جوال صاحب الجلسة، وللزائر ما اختاره في التطبيق.
   const user = adminApi.sessionUser(req);
   const cc = user ? user.country || 'SA' : /^[A-Za-z]{2}$/.test(String(req.query.country || '')) ? req.query.country : 'SA';
-  const c = control.inCountry(cc, () => (user && adminApi.moderatorOf(user) ? publicConfig() : adminApi.countries.applyTo(publicConfig(), cc, user)));
-  res.json({ ...c, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)), launcher: launcherFor(store.branding || {}, user) });
+  const { countries } = adminApi;
+  const mod = Boolean(user && adminApi.moderatorOf(user));
+  const own = control.inCountry(cc, () => (mod ? publicConfig() : countries.applyTo(publicConfig(), cc, user)));
+  const choices = countries.choicesOf(user);
+  const asked = countries.viewOf(req, user, choices);
+  const view = asked === ALL_COUNTRIES || asked === cc ? '' : asked;
+  // دولة يتصفحها من يرى أكثر من دولة: شكلها وأقسامها ونصوصها. الأسعار والنغمة تبقى لدولته لأن عملياته تُحسب بها.
+  const there = view ? control.inCountry(view, () => countries.applyTo(publicConfig(), view, { ...user, country: view })) : null;
+  const c = there ? { ...there, packages: own.packages, pricingRules: own.pricingRules, push: own.push, themes: countries.wearTheme(there.themes, view) } : own;
+  // المشرف يبدأ بدولته، وغيره بكل ما يراه.
+  const viewing = { choices, view: asked || (mod ? cc : ALL_COUNTRIES) };
+  res.json({ ...c, ...(own.country ? { country: own.country } : {}), viewing, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)), launcher: launcherFor(store.branding || {}, user) });
 });
 
 // المعاينة الحقيقية في الإدارة: الإعدادات نفسها التي تصل للتطبيق، وإعلانات منشورة كما يراها الزائر.
 app.get(
   '/api/admin/preview',
-  adminApi.requirePerm(...appearanceSchema.STUDIO_PERMS, 'countries.design', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit', 'tiles.edit', 'fields.edit'),
+  adminApi.requirePerm(...appearanceSchema.STUDIO_PERMS, 'countries.design', 'content.edit', 'categories.edit', 'themes.manage', 'layout.edit', 'texts.edit', 'options.edit', 'tiles.edit', 'ads.boards', 'fields.edit'),
   (req, res) => {
     const { env } = req.admin;
     res.json({ ...(env ? adminApi.countries.applyTo(publicConfig(), env) : publicConfig()), listings: marketplace.guestListings(12, env) });

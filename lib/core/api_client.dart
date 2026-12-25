@@ -96,6 +96,9 @@ class ApiClient {
   final String userToken;
   final Duration timeout;
 
+  /// الدولة التي يتصفحها من يرى أكثر من دولة (`ALL` أو رمزها). الخادم يتحقق أنها مسموحة له.
+  final String viewCountry;
+
   /// يُستدعى عند رد الخادم «وضع الصيانة» على أي طلب، ومعه رسالة الإدارة إن وُجدت.
   final void Function(String message)? onMaintenance;
 
@@ -103,6 +106,7 @@ class ApiClient {
     required this.baseUrl,
     this.appKey = '',
     this.userToken = '',
+    this.viewCountry = '',
     this.timeout = const Duration(seconds: 20),
     this.onMaintenance,
   });
@@ -186,6 +190,7 @@ class ApiClient {
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
       req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       if (appKey.isNotEmpty) req.headers.set('x-app-key', appKey);
+      if (viewCountry.isNotEmpty) req.headers.set('x-view-country', viewCountry);
       if (userToken.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $userToken');
       }

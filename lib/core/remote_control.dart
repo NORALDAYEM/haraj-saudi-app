@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show Color;
 
 import 'control_layouts.dart';
+import 'ad_board.dart';
 import 'custom_content.dart';
 
 /// خيار في قائمة اختيار تديرها الإدارة: [id] هو المخزَّن، و[label] هو المعروض.
@@ -34,6 +35,10 @@ class RemoteControl {
       mainSections.where((m) => m.kind == 'market' && m.items.contains(category)).firstOrNull?.publish ?? const PublishRules();
   final List<CountryInfo> countries;
 
+  /// لوحات الإعلانات، ومعالم الدولة المعروضة.
+  final List<AdBoard> boards;
+  final List<Landmark> landmarks;
+
   const RemoteControl({
     this.rev = 0,
     this.values = const {},
@@ -43,6 +48,8 @@ class RemoteControl {
     this.options = const {},
     this.listingFields = const [],
     this.tiles = const [],
+    this.boards = const [],
+    this.landmarks = const [],
     this.mainSections = const [],
     this.countries = const [],
   });
@@ -107,6 +114,8 @@ class RemoteControl {
       looks: mapOf<String, TextLook>(raw['styles'], (_, v) => TextLook.from(v)),
       listingFields: ListingField.listFrom(raw['listingFields']),
       tiles: CustomTile.listFrom(raw['tiles']),
+      boards: AdBoard.listFrom(raw['boards']),
+      landmarks: Landmark.listFrom(raw['landmarks']),
       mainSections: MainSection.listFrom(raw['mainSections']),
       countries: CountryInfo.listFrom(raw['countries']),
       layouts: mapOf<String, List<ControlSlot>>(raw['layouts'], (_, v) {

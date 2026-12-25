@@ -85,7 +85,7 @@ void main() {
   group('الترتيب', () {
     test('بلا تعديل يطابق الشكل الحالي', () {
       expect(resolveLayout('nav.tabs', null), ['home', 'auctions', 'add', 'chats', 'profile']);
-      expect(resolveLayout('home.sections', null), ['mains', 'categories', 'search', 'announcement', 'banner', 'tiles']);
+      expect(resolveLayout('home.sections', null), ['mains', 'categories', 'search', 'announcement', 'banner', 'boards', 'tiles']);
       expect(resolveLayout('listing.ownerActions', null), ['bump', 'feature', 'cover', 'sold', 'delete']);
     });
 

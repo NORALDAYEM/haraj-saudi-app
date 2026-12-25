@@ -8,6 +8,8 @@ const { SERVICE_VEHICLES } = require('./ride_pricing');
 const COUNTRIES = require('./countries.json');
 const NAMES = new Map(COUNTRIES.map((c) => [c.iso, c.name]));
 const ALL = '*';
+/** «الكل» في تبديل الدول أعلى التطبيق. */
+const ALL_COUNTRIES = 'ALL';
 // أقسام تُوقف لدولة وحدها: الخانات التي تُطفأ في إعدادات التطبيق، والطلبات التي يرفضها الخادم.
 const SECTIONS = {
   auctions: { label: 'المزادات', flags: ['enableAuctions'] },
@@ -74,7 +76,7 @@ function itemsOf(store, uid, method, rawPath, body, query) {
   return listing(m[1]);
 }
 
-function createCountryRules({ store, events, control }) {
+function createCountryRules({ store, events, control, moderatorOf, scopeOf }) {
   const ensure = () => (store.countryRules = map(store.countryRules));
   ensure();
   events.on('store.loaded', ensure);
@@ -164,6 +166,29 @@ function createCountryRules({ store, events, control }) {
     const v = visible(cc, user);
     return !blocked(from) && (!v || v.has(code(from)));
   };
+  /** الدول التي يتنقل بينها المستخدم أعلى التطبيق. فارغة لمن يرى دولة واحدة. */
+  function choicesOf(user) {
+    if (!user) return [];
+    const mine = countryOf(user);
+    const mod = moderatorOf(user);
+    let set = mod ? scopeOf(mod) : visible(mine, user);
+    if (!set) {
+      // يرى كل الدول: ما أضافته الإدارة، وإلا الدول التي فيها إعلانات منشورة.
+      const listed = control.content('countries').filter((c) => c.active !== false).map((c) => c.id);
+      set = new Set(listed.length ? listed : Object.values(store.listings || {}).filter((l) => l.status === 'active').map((l) => code(l.country || countryOf(own(store.users || {}, l.userId)))));
+    }
+    const out = [mine, ...[...set].filter((c) => c !== mine && NAMES.has(c) && !blocked(c)).sort((a, b) => NAMES.get(a).localeCompare(NAMES.get(b), 'ar'))];
+    return out.length > 1 ? out : [];
+  }
+  /** الدولة التي يتصفحها صاحب الطلب الآن (`x-view-country`) إن كانت مما يراه، أو «الكل»، أو '' إن لم يختر. */
+  function viewOf(req, user, choices = null) {
+    const v = code(req.headers['x-view-country']);
+    if (!user || !v) return '';
+    const all = choices || choicesOf(user);
+    return all.length && (v === ALL_COUNTRIES || all.includes(v)) ? v : '';
+  }
+  /** ثيم الدولة المتصفَّحة يظهر حتى لمن اختار ثيماً لنفسه، ويعود ثيمه حين يرجع. */
+  const wearTheme = (themes, cc) => (rule(cc).themeId && themes.defaultId === rule(cc).themeId ? { ...themes, season: { id: themes.defaultId, force: true, to: '2100-01-01T00:00:00.000Z' } } : themes);
   const blockNote = (cc) => rule(cc).blockMessage || 'التطبيق غير متاح في دولتك حالياً.';
   const blockError = (cc) => ({ error: blockNote(cc), code: 'COUNTRY_BLOCKED' });
   const tone = (cc) => rule(cc).tone || '';
@@ -217,7 +242,7 @@ function createCountryRules({ store, events, control }) {
     return out;
   }
 
-  return { whoIs, ensure, rule, blocked, blockError, off, offFor, hideGroups, readHide, hiddenFor, denied, visible, sees, tone, appearance, applyTo };
+  return { choicesOf, viewOf, wearTheme, whoIs, ensure, rule, blocked, blockError, off, offFor, hideGroups, readHide, hiddenFor, denied, visible, sees, tone, appearance, applyTo };
 }
 
 function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control }) {
@@ -456,4 +481,4 @@ function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control
   });
 }
 
-module.exports = { createCountryRules, registerCountryRoutes, sectionOf, countryOf, PERMS, SECTIONS };
+module.exports = { ALL_COUNTRIES, createCountryRules, registerCountryRoutes, sectionOf, countryOf, PERMS, SECTIONS };
