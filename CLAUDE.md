@@ -180,7 +180,7 @@ node backend/scripts/admin_fixtures.js admin_app/test/fixtures/admin_fixtures.js
 - توقيع التطبيقين بمفتاح ثابت عبر `.github/scripts/android_signing.py` من Secrets: ‏`ANDROID_KEYSTORE_BASE64` و`ANDROID_KEYSTORE_PASSWORD`. لا تغيّر المفتاح: تغييره يمنع تثبيت التحديث فوق النسخ الموجودة.
 - إشعارات الجوال تحتاج ملفي Firebase في «المفاتيح والربط» ثم بناء نسخة جديدة: CI يقرأ `/api/public/push-config` ويكتب `firebase.xml`. وأي صوت أو مورد يُطلب بالاسم يُضاف إلى `branding/user/res/raw/keep.xml`.
 - مكتبات أندرويد تُحفظ بين مرات البناء في GitHub (`android-libs-v1`)، و`.github/scripts/build_retry.sh` يعيد البناء عند رفض مؤقت من مواقعها فقط (مثل 429). إن تلف المحفوظ فارفع رقمه إلى `v2` في موضعي `build_release.yml`.
-- خوادم البناء للمستودع الخاص مساحتها صغيرة، و`.github/scripts/free_disk.sh` يفرغها أول كل وظيفة. فشل بعبارة `No space left on device` يعني إضافة ما يُحذف إليه.
+- خوادم البناء للمستودع الخاص مساحتها صغيرة، و`.github/scripts/free_disk.sh` يفرغها أول كل وظيفة. فشل بعبارة `No space left on device` يعني إضافة ما يُحذف إليه. وذاكرتها صغيرة أيضاً: توقف الوظيفة بـ`shutdown signal` يعني نفادها، فلا تشغّل ترجمتين معاً.
 - `render.yaml`: خادم مجاني في فرانكفورت مع `autoDeploy: true`، أي أن **الدمج في `main` يصل للإنتاج**.
 - المستودع الخاص له 2000 دقيقة بناء مجانية شهرياً: الطلب يشغّل كل الاختبارات ولا يبني ملفات أندرويد إلا إن مسّ `.github/` أو `branding/` أو `pubspec` (خطوة `scope`)، والدمج في `main` يبني دائماً. لا تضف `upload-artifact` (مساحته 500MB)، فالملفات في الإصدارات.
 - المنشّط الداخلي يطلب `/health` كل 10 دقائق و`keep_alive.yml` كل 6 ساعات حتى لا ينام الخادم.
