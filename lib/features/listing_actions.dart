@@ -75,7 +75,7 @@ List<PopupMenuEntry<String>> _entries(BuildContext context, HarajState st, Listi
       if (st.may('editListing')) row(Icons.edit_rounded, 'تعديل الإعلان', 'edit'),
       // بترتيب الإدارة (listing.ownerActions): التمييز والرفع والغلاف وتم البيع.
       for (final id in shown)
-        if (id == 'feature' && st.may('feature') && coinAction('feature', 'listing.featureAction'))
+        if (id == 'feature' && st.may('feature') && st.publishRules(item.categoryId).feature && coinAction('feature', 'listing.featureAction'))
           row(Icons.workspace_premium_rounded, featureByDays ? (item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان') : '${item.isFeatured ? 'تمديد التمييز' : 'تمييز الإعلان'} (${st.featuredAdCostCoins} عملة)', 'feature', color: p.gold)
         else if (id == 'bump' && st.may('bump') && coinAction('bump', 'listing.bumpAction'))
           row(Icons.keyboard_double_arrow_up_rounded, 'رفع لأعلى القائمة (${st.bumpCostCoins} عملة)', 'bump', color: p.gold)

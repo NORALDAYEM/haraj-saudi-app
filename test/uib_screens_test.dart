@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide DropdownButtonFormField;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_saudi_app/auth/phone_auth_pages.dart';
 import 'package:haraj_saudi_app/core/market_models.dart';
+import 'package:haraj_saudi_app/features/nav_bar.dart';
 import 'package:haraj_saudi_app/features/auctions_page.dart';
 import 'package:haraj_saudi_app/features/badges_ui.dart';
 import 'package:haraj_saudi_app/features/change_phone_page.dart';
@@ -656,7 +657,8 @@ void main() {
       await g.moveBy(const Offset(0, -40));
       await t.pump(const Duration(milliseconds: 40));
     }
-    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump(const Duration(milliseconds: 250));
     expect(nav.evaluate().length, lessThan(shown));
     await t.pump(const Duration(seconds: 5));
     expect(nav.evaluate().length, lessThan(shown), reason: 'الإصبع ما زال على الشاشة');
@@ -664,11 +666,117 @@ void main() {
     await t.pump(const Duration(milliseconds: 1500));
     expect(nav.evaluate().length, lessThan(shown));
     await t.pump(const Duration(milliseconds: 700));
-    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump(const Duration(milliseconds: 250));
     expect(nav.evaluate().length, shown);
     await t.pump(const Duration(seconds: 3));
-    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump(const Duration(milliseconds: 250));
     expect(nav.evaluate().length, lessThan(shown));
+    await close(t, st);
+  });
+
+  testWidgets('الشريط السفلي لا يضيع: قائمة قصيرة لا تخفيه، ويعود وحده بلا إعداد، ومع تغيير التبويب', (t) async {
+    final st = state()..typography = const TypographySpec(navHideOnScroll: true);
+    await open(t, st, MainShell(st));
+    t.view.physicalSize = const Size(412, 700);
+    await settle(t);
+    final bar = find.byType(LuxNavBar);
+    Future<void> up() async {
+      await t.dragFrom(const Offset(200, 500), const Offset(0, -240));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pump(const Duration(milliseconds: 300));
+    }
+
+    await up();
+    expect(bar, findsNothing);
+    await t.pump(const Duration(milliseconds: 1600));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(bar, findsOneWidget);
+    // العودة التلقائية متوقفة من الإدارة: تبويب آخر يظهره.
+    FineLook.current = const {'navReturn': 0.0};
+    addTearDown(() => FineLook.current = const {});
+    await up();
+    await t.pump(const Duration(seconds: 5));
+    expect(bar, findsNothing);
+    st.tabRequest.value = 'profile';
+    await settle(t);
+    expect(bar, findsOneWidget);
+    st.tabRequest.value = 'home';
+    await settle(t);
+    // لا إعلانات: لا شيء يُمرَّر، فيبقى الشريط.
+    t.view.physicalSize = const Size(412, 2600);
+    await settle(t);
+    await up();
+    expect(bar, findsOneWidget);
+    await close(t, st);
+  });
+
+  testWidgets('خيارات اختفاء الشريط: أي حركة، ومسافة السحب، والمكان، والطريقة والسرعة', (t) async {
+    addTearDown(() => FineLook.current = const {});
+    final st = state()..typography = const TypographySpec(navHideOnScroll: true);
+    await open(t, st, MainShell(st));
+    t.view.physicalSize = const Size(412, 700);
+    await settle(t);
+    final bar = find.byType(LuxNavBar);
+    Future<void> pull(double dy) async {
+      await t.dragFrom(const Offset(200, 450), Offset(0, dy));
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> back() async {
+      await t.pump(const Duration(seconds: 2));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(bar, findsOneWidget);
+    }
+
+    FineLook.current = const {'navHideAfter': 60.0};
+    await pull(-50);
+    expect(bar, findsOneWidget, reason: 'أقل من المسافة المحددة');
+    await pull(-240);
+    expect(bar, findsNothing);
+    await back();
+    FineLook.current = const {};
+    await pull(120);
+    expect(bar, findsOneWidget, reason: 'الصعود لا يخفيه');
+    FineLook.current = const {'navHideWhen': 'move'};
+    await pull(60);
+    expect(bar, findsNothing);
+    await back();
+    // بلا مدة عودة: توقف الحركة يعيده.
+    FineLook.current = const {'navHideWhen': 'move', 'navReturn': 0.0};
+    await pull(-100);
+    await back();
+    // الاختفاء البطيء: ما زال ينزلق بعد نصف ثانية.
+    FineLook.current = const {'navHideTime': 2.0, 'navReturn': 0.0};
+    await pull(-100);
+    expect(bar, findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(bar, findsNothing);
+    await pull(200);
+    expect(bar, findsOneWidget);
+    // الشفاف يبقى مكانه ولا تتحرك الشاشة.
+    for (final way in ['fade', 'shrink', 'dim']) {
+      FineLook.current = {'navHideWay': way};
+      await pull(-60);
+      expect(bar, way == 'dim' ? findsOneWidget : findsNothing, reason: way);
+      if (way == 'dim') {
+        final o = t.widget<Opacity>(find.ancestor(of: bar, matching: find.byType(Opacity)).first);
+        expect(o.opacity, closeTo(0.25, 0.01));
+      }
+      await back();
+    }
+    // «الرئيسية فقط»: لا يختفي في غيرها.
+    FineLook.current = const {'navHideWhere': 'home'};
+    st.tabRequest.value = 'profile';
+    await settle(t);
+    await pull(-240);
+    expect(bar, findsOneWidget);
     await close(t, st);
   });
 

@@ -12,6 +12,7 @@ import '../../main.dart';
 import '../media.dart';
 import '../shared/app_refresh.dart';
 import '../ui_kit.dart';
+import '../shared/uia_widgets.dart' show CompactSearch, PickChip, PickRow;
 
 /// لوحة الإشراف داخل تطبيق المستخدمين: للمستخدمين الذين رقّتهم الإدارة العليا لمشرفين.
 /// يدخل المشرف بنفس حسابه، وتظهر له الصلاحيات الممنوحة فقط بنفس ثيم التطبيق.
@@ -499,45 +500,31 @@ class _ModListState extends State<_ModList> {
           if (widget.searchable)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: TextField(
+              child: CompactSearch(
                 controller: _q,
-                textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
-                  hintText: 'بحث بالاسم أو الجوال أو العنوان',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
+                hint: 'بحث بالاسم أو الجوال أو العنوان',
+                onSearch: _load,
                 onChanged: (_) {
                   _debounce?.cancel();
                   _debounce = Timer(const Duration(milliseconds: 450), _load);
                 },
-                onSubmitted: (_) => _load(),
               ),
             ),
           if (widget.filters.isNotEmpty)
-            SizedBox(
-              height: 52,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                children: [
-                  for (final f in widget.filters.entries)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: ChoiceChip(
-                        label: Text(f.value),
-                        selected: _filter == f.key,
-                        onSelected: (_) {
-                          setState(() {
-                            _filter = f.key;
-                            _items = null;
-                          });
-                          _load();
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            PickRow([
+                for (final f in widget.filters.entries)
+                  PickChip.of(
+                    Text(f.value),
+                    selected: _filter == f.key,
+                    onSelected: (_) {
+                      setState(() {
+                        _filter = f.key;
+                        _items = null;
+                      });
+                      _load();
+                    },
+                  ),
+              ]),
           Expanded(
             child: items == null
                 ? Center(

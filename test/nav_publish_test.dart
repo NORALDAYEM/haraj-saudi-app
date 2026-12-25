@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/core/custom_content.dart';
 import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/core/remote_control.dart';
 import 'package:haraj_saudi_app/core/ui_text.dart';
 import 'package:haraj_saudi_app/features/home_layout.dart';
 import 'package:haraj_saudi_app/features/jobs_page.dart';
+import 'package:haraj_saudi_app/features/listing_search.dart';
 import 'package:haraj_saudi_app/features/main_sections.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
 import 'package:haraj_saudi_app/features/product_grid.dart';
@@ -217,6 +219,38 @@ void main() {
     expect(find.text('عرض في المزاد'), findsNothing);
     expect(find.text('فيديو الإعلان'), findsNothing);
     expect(find.text('0 / 1 إجباري'), findsOneWidget);
+    await close(t);
+  });
+
+  test('خيارات القسم: ترتيب خاناته وما يُخفى منها، وقيم غير معروفة لا تكسر العرض', () {
+    const all = ['title', 'category', 'price', 'condition', 'description', 'media', 'auction', 'feature'];
+    final r = PublishRules.from(const {'fields': ['price', 'title', 'x'], 'condition': false, 'feature': false, 'description': 'off', 'who': 'verified', 'allowed': false});
+    expect(r.order(all), ['price', 'title', 'category', 'media', 'auction']);
+    expect([r.allowed, r.who], [false, 'verified']);
+    expect(const PublishRules().order(all), all);
+    final m = MainSection.listFrom(const [{'id': 's1', 'label': 'حراج', 'kind': 'market', 'items': ['cars'], 'sort': 'ghost', 'subStyle': 7, 'hideParts': ['banner']}]).single;
+    expect([m.sort, m.subStyle, m.hideParts], ['newest', '', ['banner']]);
+    expect(m.having(const ['cars']).hideParts, ['banner']);
+  });
+
+  testWidgets('قسم محصور النشر: الزر يشرح السبب، وشاشته بلا ما أخفته الإدارة', (t) async {
+    RemoteControl make(Map<String, Object> publish, List<String> hide) => RemoteControl(
+          mainSections: MainSection.listFrom([
+            {'id': 's1', 'label': 'حراج', 'kind': 'market', 'items': ['furniture', 'cars'], 'button': 'نشر إعلان', 'publish': publish, 'hideParts': hide, 'sort': 'priceLow'},
+            {'id': 's4', 'label': 'وظائف', 'kind': 'jobs', 'items': ['offer']},
+          ]),
+        );
+    final st = await open(t, set: (st) => st.control = make(const {'who': 'verified', 'allowed': false}, const ['search']));
+    expect(find.byType(ListingSearchField), findsNothing);
+    expect(st.sectionSort, 'priceLow');
+    final prices = [for (final l in st.filtered) l.priceSar];
+    expect(prices, [...prices]..sort());
+    await t.tap(ball('نشر إعلان'));
+    await settle(t);
+    expect(find.textContaining('للحسابات الموثقة'), findsOneWidget);
+    await close(t);
+    await open(t, set: (st) => st.control = make(const {'who': 'verified'}, const []));
+    expect(find.byType(ListingSearchField), findsOneWidget);
     await close(t);
   });
 

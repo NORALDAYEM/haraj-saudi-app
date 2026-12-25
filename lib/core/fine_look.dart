@@ -27,7 +27,7 @@ class FineItem {
       {this.def = 0, this.min = 0, this.max = 0, this.step = 1, this.on = true, this.options = ''});
 }
 
-/// شاشة يضبط لها حجم الكتابة والرموز ولون الخلفية والبطاقات (المفاتيح: `pg_المعرّف_text` وأخواتها).
+/// شاشة يضبط لها حجم الكتابة والرموز ولون الخلفية والبطاقات وخطها وصورها (المفاتيح: `pg_المعرّف_text` وأخواتها).
 class FinePage {
   final String id;
   final String label;
@@ -126,8 +126,15 @@ const List<FineItem> fineItems = [
   FineItem('navRise', 'n', 'رفع الزر فوق الشريط', 'nav', 'زر الوسط', 'bottomNav', def: 0, min: 0, max: 30, step: 1),
   FineItem('navPulse', 'n', 'قوة التكبير والتصغير', 'nav', 'زر الوسط', 'bottomNav', def: 5, min: 0, max: 20, step: 0.5),
   FineItem('navPulseSec', 'n', 'مدة النبضة الواحدة (ثانية)', 'nav', 'زر الوسط', 'bottomNav', def: 2.4, min: 0.6, max: 10, step: 0.1),
-  FineItem('navReturn', 'n', 'عودة الشريط السفلي بعد رفع الإصبع (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 30, step: 0.5),
-  FineItem('navStay', 'n', 'مدة بقائه ظاهراً قبل أن يختفي ثانية (ثانية)', 'home', 'الشريط السفلي عند التمرير', 'bottomNav', def: 0, min: 0, max: 60, step: 0.5),
+  FineItem('navHideWhen', 's', 'متى يختفي', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', options: 'down:عند النزول فقط|move:عند أي حركة للشاشة'),
+  FineItem('navHideWhere', 's', 'أين يختفي', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', options: 'all:كل التبويبات|home:الرئيسية فقط'),
+  FineItem('navHideWay', 's', 'طريقة الاختفاء', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', options: 'slide:ينزلق للأسفل|fade:يتلاشى|shrink:يصغر ثم يختفي|dim:يبقى مكانه شفافاً'),
+  FineItem('navHideAfter', 'n', 'مسافة السحب قبل أن يختفي (بكسل)', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', def: 0, min: 0, max: 400, step: 5),
+  FineItem('navHideTime', 'n', 'سرعة الاختفاء (ثانية)', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', def: 0.22, min: 0, max: 3, step: 0.02),
+  FineItem('navShowTime', 'n', 'سرعة العودة (ثانية)', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', def: 0.22, min: 0, max: 3, step: 0.02),
+  FineItem('navReturn', 'n', 'مدة الاختفاء بعد رفع الإصبع (ثانية)', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', def: 1.5, min: 0, max: 30, step: 0.5),
+  FineItem('navStay', 'n', 'مدة بقائه ظاهراً قبل أن يختفي ثانية (ثانية)', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', def: 0, min: 0, max: 60, step: 0.5),
+  FineItem('navDim', 'p', 'كثافة الشريط وهو شفاف', 'nav', 'اختفاء الشريط عند التمرير', 'bottomNav', def: 0.25, min: 0, max: 0.9, step: 0.01),
   FineItem('homeFold', 's', 'ما يختفي عند النزول في الإعلانات', 'home', 'مساحة الإعلانات', 'home', options: 'cats:الأقسام فقط|all:الأقسام والبحث|none:لا شيء'),
   FineItem('homeUnderNav', 'b', 'امتداد الإعلانات حول زر الإضافة حتى الشريط السفلي', 'home', 'مساحة الإعلانات', 'home'),
   FineItem('homeStack', 'n', 'المسافة فوق الأقسام والبحث', 'home', 'مساحة الإعلانات', 'home', def: 6, min: 0, max: 30, step: 1),
@@ -145,8 +152,13 @@ const List<FineItem> fineItems = [
   FineItem('rideCardPick', 'c', 'لون السيارة المختارة', 'home', 'شاشة طلب السيارة', 'app'),
   FineItem('mainHeight', 'n', 'ارتفاع الصف', 'home', 'الأقسام الرئيسية', 'categories', def: 48, min: 36, max: 84, step: 1),
   FineItem('mainText', 'n', 'حجم الاسم', 'home', 'الأقسام الرئيسية', 'categories', def: 14.5, min: 10, max: 24, step: 0.5),
+  FineItem('mainFont', 's', 'نوع خط الاسم', 'home', 'الأقسام الرئيسية', 'categories', options: 'app:خط التطبيق|Tajawal:تجوال|Almarai:المراعي|IBMPlexSansArabic:آي بي إم بلكس العربي|Amiri:أميري|Lalezar:لاله‌زار'),
+  FineItem('mainWeight', 's', 'سماكة خط الاسم', 'home', 'الأقسام الرئيسية', 'categories', options: 'auto:تلقائي|w4:عادي|w5:متوسط|w7:عريض|w8:عريض جداً|w9:أسود'),
   FineItem('mainIconShow', 'b', 'إظهار الأيقونة', 'home', 'الأقسام الرئيسية', 'categories'),
   FineItem('mainIcon', 'n', 'حجم الأيقونة', 'home', 'الأقسام الرئيسية', 'categories', def: 20, min: 12, max: 48, step: 1),
+  FineItem('mainIconGap', 'n', 'المسافة بين الأيقونة والاسم', 'home', 'الأقسام الرئيسية', 'categories', def: 6, min: 0, max: 24, step: 1),
+  FineItem('mainPad', 'n', 'المسافة يمين القسم ويساره', 'home', 'الأقسام الرئيسية', 'categories', def: 6, min: 0, max: 30, step: 1),
+  FineItem('mainRadius', 'n', 'استدارة خلفية المختار (لشكل الكبسولة)', 'home', 'الأقسام الرئيسية', 'categories', def: 40, min: 0, max: 40, step: 1),
   FineItem('mainBg', 'c', 'لون الصف', 'home', 'الأقسام الرئيسية', 'categories'),
   FineItem('mainInk', 'c', 'لون الاسم والأيقونة', 'home', 'الأقسام الرئيسية', 'categories'),
   FineItem('mainPickBg', 'c', 'خلفية القسم المختار', 'home', 'الأقسام الرئيسية', 'categories'),
@@ -157,11 +169,14 @@ const List<FineItem> fineItems = [
   FineItem('catStyle', 's', 'شكل قائمة الأقسام', 'home', 'شريط الأقسام', 'categories', options: 'strip:شريط من سطر واحد|panel:مستطيل بأيقونات كبيرة'),
   FineItem('catHeight', 'n', 'ارتفاع الشريط', 'home', 'شريط الأقسام', 'categories', def: 42, min: 32, max: 72, step: 1),
   FineItem('catText', 'n', 'حجم اسم القسم', 'home', 'شريط الأقسام', 'categories', def: 13, min: 10, max: 22, step: 0.5),
+  FineItem('catFont', 's', 'نوع خط اسم القسم', 'home', 'شريط الأقسام', 'categories', options: 'app:خط التطبيق|Tajawal:تجوال|Almarai:المراعي|IBMPlexSansArabic:آي بي إم بلكس العربي|Amiri:أميري|Lalezar:لاله‌زار'),
+  FineItem('catWeight', 's', 'سماكة خط اسم القسم', 'home', 'شريط الأقسام', 'categories', options: 'auto:تلقائي|w4:عادي|w5:متوسط|w7:عريض|w8:عريض جداً|w9:أسود'),
   FineItem('catIconShow', 'b', 'إظهار أيقونة القسم', 'home', 'شريط الأقسام', 'categories'),
   FineItem('catIcon', 'n', 'حجم أيقونة القسم', 'home', 'شريط الأقسام', 'categories', def: 20, min: 12, max: 48, step: 1),
   FineItem('catRadius', 'n', 'استدارة القسم', 'home', 'شريط الأقسام', 'categories', def: 13, min: 0, max: 36, step: 1),
   FineItem('catPad', 'n', 'المسافة يمين الاسم ويساره', 'home', 'شريط الأقسام', 'categories', def: 14, min: 4, max: 32, step: 1),
   FineItem('catGap', 'n', 'المسافة بين الأقسام', 'home', 'شريط الأقسام', 'categories', def: 8, min: 0, max: 24, step: 1),
+  FineItem('catIconGap', 'n', 'المسافة بين الأيقونة والاسم', 'home', 'شريط الأقسام', 'categories', def: 6, min: 0, max: 24, step: 1),
   FineItem('catBg', 'c', 'لون القسم', 'home', 'شريط الأقسام', 'categories'),
   FineItem('catInk', 'c', 'لون اسم القسم وأيقونته', 'home', 'شريط الأقسام', 'categories'),
   FineItem('catPickBg', 'c', 'لون القسم المختار', 'home', 'شريط الأقسام', 'categories'),
@@ -169,6 +184,21 @@ const List<FineItem> fineItems = [
   FineItem('catLine', 'n', 'سماكة إطار القسم', 'home', 'شريط الأقسام', 'categories', def: 1, min: 0, max: 4, step: 0.5),
   FineItem('catLineInk', 'c', 'لون إطار القسم', 'home', 'شريط الأقسام', 'categories'),
   FineItem('catAllShow', 'b', 'إظهار زر «كل الأقسام»', 'home', 'شريط الأقسام', 'categories'),
+  FineItem('findHeight', 'n', 'ارتفاع خانة البحث وزر التصفية', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 40, min: 30, max: 64, step: 1),
+  FineItem('findText', 'n', 'حجم الكتابة في البحث', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 13.5, min: 10, max: 22, step: 0.5),
+  FineItem('findRadius', 'n', 'استدارة خانة البحث وزر التصفية', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 12, min: 0, max: 32, step: 1),
+  FineItem('pickHeight', 'n', 'ارتفاع أزرار التصفية', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 30, min: 24, max: 56, step: 1),
+  FineItem('pickText', 'n', 'حجم كتابة أزرار التصفية', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 12, min: 9, max: 20, step: 0.5),
+  FineItem('pickRadius', 'n', 'استدارة أزرار التصفية', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 28, min: 0, max: 28, step: 1),
+  FineItem('pickPad', 'n', 'المسافة يمين الكتابة ويسارها', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 11, min: 4, max: 30, step: 1),
+  FineItem('pickGap', 'n', 'المسافة بين الأزرار', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 6, min: 0, max: 20, step: 1),
+  FineItem('pickLine', 'n', 'سماكة إطار الزر', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs', def: 1, min: 0, max: 4, step: 0.1),
+  FineItem('pickBg', 'c', 'لون الزر', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs'),
+  FineItem('pickInk', 'c', 'لون كتابة الزر', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs'),
+  FineItem('pickOnBg', 'c', 'لون الزر المختار', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs'),
+  FineItem('pickOnInk', 'c', 'لون كتابة المختار', 'home', 'البحث وأزرار التصفية في كل الصفحات', 'jobs'),
+  FineItem('jobPicks', 's', 'طريقة عرض المجالات', 'home', 'الوظائف', 'jobs', options: 'button:داخل زر التصفية|strip:شريط صغير تحت البحث'),
+  FineItem('jobGap', 'n', 'المسافة بين إعلانات الوظائف', 'home', 'الوظائف', 'jobs', def: 10, min: 0, max: 30, step: 1),
   FineItem('plateWidth', 'n', 'عرض لوحة المركبة', 'home', 'لوحة المركبة', 'app', def: 260, min: 180, max: 320, step: 2),
   FineItem('plateBg', 'c', 'لون خلفية اللوحة', 'home', 'لوحة المركبة', 'app'),
   FineItem('plateInk', 'c', 'لون حروف اللوحة وإطارها', 'home', 'لوحة المركبة', 'app'),
@@ -250,6 +280,8 @@ const List<FineItem> fineItems = [
   FineItem('homeFieldHeight', 'n', 'ارتفاع خانة البحث (المسافة الداخلية)', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 6, min: 2, max: 26, step: 1),
   FineItem('homeFieldRadius', 'n', 'استدارة خانة البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 12, min: 0, max: 40, step: 1),
   FineItem('homeFieldText', 'p', 'حجم الكتابة داخل البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 0.92, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('homeFieldFont', 's', 'نوع خط خانة البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', options: 'app:خط التطبيق|Tajawal:تجوال|Almarai:المراعي|IBMPlexSansArabic:آي بي إم بلكس العربي|Amiri:أميري|Lalezar:لاله‌زار'),
+  FineItem('homeFieldWeight', 's', 'سماكة خط خانة البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', options: 'auto:تلقائي|w4:عادي|w5:متوسط|w7:عريض|w8:عريض جداً|w9:أسود'),
   FineItem('homeFieldIcon', 'n', 'حجم رمز البحث', 'home', 'مستطيل البحث: خانة البحث', 'home', def: 20, min: 12, max: 40, step: 1),
   FineItem('homeFieldColor', 'c', 'لون خانة البحث', 'home', 'مستطيل البحث: خانة البحث', 'home'),
   FineItem('homeFieldInk', 'c', 'لون الكتابة داخل البحث', 'home', 'مستطيل البحث: خانة البحث', 'home'),
@@ -378,6 +410,8 @@ const List<FineItem> fineItems = [
   FineItem('bellDivider', 'b', 'خط فاصل بين الإشعارات', 'bell', 'الإشعارات داخلها', 'bell'),
   FineItem('detTitle', 'n', 'حجم عنوان الإعلان', 'details', 'العنوان والسعر', 'details', def: 21, min: 12, max: 36, step: 0.5),
   FineItem('detTitleColor', 'c', 'لون عنوان الإعلان', 'details', 'العنوان والسعر', 'details'),
+  FineItem('detFont', 's', 'نوع خط عنوان الإعلان', 'details', 'العنوان والسعر', 'details', options: 'app:خط التطبيق|Tajawal:تجوال|Almarai:المراعي|IBMPlexSansArabic:آي بي إم بلكس العربي|Amiri:أميري|Lalezar:لاله‌زار'),
+  FineItem('detWeight', 's', 'سماكة خط عنوان الإعلان', 'details', 'العنوان والسعر', 'details', options: 'auto:تلقائي|w4:عادي|w5:متوسط|w7:عريض|w8:عريض جداً|w9:أسود'),
   FineItem('detPad', 'n', 'الهامش الجانبي للصفحة', 'details', 'العنوان والسعر', 'details', def: 16, min: 4, max: 32, step: 1),
   FineItem('refShape', 's', 'شكل علامة التحديث', 'refresh', 'الشكل والحركة', 'refresh', options: 'globe:كرة أرضية تدور|ring:دائرة تدور|dots:نقاط قافزة|bars:أعمدة متموجة|orbit:كواكب تدور|ripple:موجات تتسع|petals:بتلات مضيئة|hourglass:ساعة رملية تنقلب|infinity:مسار لا نهائي|squares:مربعات متبادلة|gavel:مطرقة المزاد|car:سيارة|moto:دباب توصيل|cart:سلة تسوق|coin:عملة تنقلب|star:نجمة|heart:قلب ينبض|bell:جرس|rocket:صاروخ|store:متجر|coffee:دلة وفنجان|moon:هلال ونجوم|balloon:منطاد|gift:هدية تنفتح|palm:نخلة|rainbow:قوس قزح'),
   FineItem('refTone', 's', 'نمط الرسم', 'refresh', 'الشكل والحركة', 'refresh', options: 'color:رسومات ملونة|theme:رمز بلون واحد'),
@@ -400,6 +434,32 @@ const List<FineItem> fineItems = [
   FineItem('mapSearchShow', 'b', 'إظهار خانة البحث', 'map', 'أعلى الخريطة', 'map'),
   FineItem('mapNearShow', 'b', 'إظهار شريط «القريبة مني»', 'map', 'أعلى الخريطة', 'map'),
   FineItem('mapCircleShow', 'b', 'دائرة نطاق القرب', 'map', 'أعلى الخريطة', 'map'),
+  FineItem('mapTopSide', 'n', 'بُعد الشريطين عن الجانبين', 'map', 'أعلى الخريطة: شريط البحث', 'map', def: 12, min: 0, max: 60, step: 1),
+  FineItem('mapTopGap', 'n', 'المسافة بين الشريطين', 'map', 'أعلى الخريطة: شريط البحث', 'map', def: 8, min: 0, max: 30, step: 1),
+  FineItem('mapFieldHeight', 'n', 'ارتفاع خانة البحث (المسافة الداخلية)', 'map', 'أعلى الخريطة: شريط البحث', 'map', def: 6, min: 0, max: 26, step: 1),
+  FineItem('mapFieldRadius', 'n', 'استدارة خانة البحث', 'map', 'أعلى الخريطة: شريط البحث', 'map', def: 12, min: 0, max: 40, step: 1),
+  FineItem('mapFieldText', 'p', 'حجم الكتابة', 'map', 'أعلى الخريطة: شريط البحث', 'map', def: 0.92, min: 0.6, max: 1.8, step: 0.01),
+  FineItem('mapFieldFont', 's', 'نوع خط خانة البحث', 'map', 'أعلى الخريطة: شريط البحث', 'map', options: 'app:خط التطبيق|Tajawal:تجوال|Almarai:المراعي|IBMPlexSansArabic:آي بي إم بلكس العربي|Amiri:أميري|Lalezar:لاله‌زار'),
+  FineItem('mapFieldWeight', 's', 'سماكة خط خانة البحث', 'map', 'أعلى الخريطة: شريط البحث', 'map', options: 'auto:تلقائي|w4:عادي|w5:متوسط|w7:عريض|w8:عريض جداً|w9:أسود'),
+  FineItem('mapFieldIcon', 'n', 'حجم رمز البحث', 'map', 'أعلى الخريطة: شريط البحث', 'map', def: 20, min: 12, max: 40, step: 1),
+  FineItem('mapFieldShadow', 'n', 'قوة ظل الخانة', 'map', 'أعلى الخريطة: شريط البحث', 'map', def: 3, min: 0, max: 16, step: 1),
+  FineItem('mapFieldColor', 'c', 'لون الخانة', 'map', 'أعلى الخريطة: شريط البحث', 'map'),
+  FineItem('mapFieldInk', 'c', 'لون الكتابة', 'map', 'أعلى الخريطة: شريط البحث', 'map'),
+  FineItem('mapFieldIconColor', 'c', 'لون رمز البحث', 'map', 'أعلى الخريطة: شريط البحث', 'map'),
+  FineItem('mapNearHeight', 'n', 'ارتفاع الزر', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', def: 38, min: 26, max: 70, step: 1),
+  FineItem('mapNearText', 'n', 'حجم الكتابة', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', def: 13.5, min: 9, max: 24, step: 0.5),
+  FineItem('mapNearFont', 's', 'نوع خط الشريط', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', options: 'app:خط التطبيق|Tajawal:تجوال|Almarai:المراعي|IBMPlexSansArabic:آي بي إم بلكس العربي|Amiri:أميري|Lalezar:لاله‌زار'),
+  FineItem('mapNearWeight', 's', 'سماكة خط الشريط', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', options: 'auto:تلقائي|w4:عادي|w5:متوسط|w7:عريض|w8:عريض جداً|w9:أسود'),
+  FineItem('mapNearIconShow', 'b', 'إظهار رمز الموقع', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map'),
+  FineItem('mapNearIcon', 'n', 'حجم الرمز', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', def: 16, min: 10, max: 32, step: 1),
+  FineItem('mapNearPad', 'n', 'المسافة يمين الكتابة ويسارها', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', def: 12, min: 2, max: 36, step: 1),
+  FineItem('mapNearRadius', 'n', 'استدارة الزر', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', def: 10, min: 0, max: 35, step: 1),
+  FineItem('mapNearGap', 'n', 'المسافة بين الأزرار', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', def: 6, min: 0, max: 24, step: 1),
+  FineItem('mapNearLine', 'n', 'سماكة إطار الزر', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map', def: 1, min: 0, max: 5, step: 0.1),
+  FineItem('mapNearBg', 'c', 'لون الزر', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map'),
+  FineItem('mapNearInk', 'c', 'لون الكتابة', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map'),
+  FineItem('mapNearPickBg', 'c', 'لون الزر المختار', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map'),
+  FineItem('mapNearPickInk', 'c', 'لون كتابة المختار', 'map', 'أعلى الخريطة: شريط القريبة مني', 'map'),
   FineItem('mapPin', 'n', 'حجم صورة المنتج', 'map', 'صور المنتجات على الخريطة', 'map', def: 52, min: 36, max: 88, step: 1),
   FineItem('mapPinRadius', 'n', 'استدارة الصورة', 'map', 'صور المنتجات على الخريطة', 'map', def: 14, min: 0, max: 44, step: 1),
   FineItem('mapPinBorder', 'n', 'سماكة إطار الصورة', 'map', 'صور المنتجات على الخريطة', 'map', def: 3, min: 0, max: 6, step: 0.5),
@@ -412,7 +472,39 @@ const List<FineItem> fineItems = [
   FineItem('mapGroupBg', 'c', 'لون عدد المجموعة', 'map', 'صور المنتجات على الخريطة', 'map'),
   FineItem('mapCardsShow', 'b', 'إظهار بطاقات الإعلانات أسفل الخريطة', 'map', 'البطاقات أسفل الخريطة', 'map'),
   FineItem('mapCardPhoto', 'n', 'حجم صورة البطاقة', 'map', 'البطاقات أسفل الخريطة', 'map', def: 92, min: 72, max: 140, step: 1),
+  FineItem('mapCardWidth', 'p', 'عرض البطاقة من الشاشة', 'map', 'البطاقات أسفل الخريطة', 'map', def: 0.9, min: 0.5, max: 1, step: 0.01),
+  FineItem('mapCardText', 'p', 'حجم كتابة البطاقة', 'map', 'البطاقات أسفل الخريطة', 'map', def: 1, min: 0.7, max: 1.6, step: 0.01),
+  FineItem('mapCardRadius', 'n', 'استدارة البطاقة', 'map', 'البطاقات أسفل الخريطة', 'map', def: 16, min: 0, max: 40, step: 1),
+  FineItem('mapCardLift', 'n', 'بُعد البطاقات عن أسفل الشاشة', 'map', 'البطاقات أسفل الخريطة', 'map', def: 30, min: 30, max: 160, step: 1),
+  FineItem('mapBtn', 'n', 'حجم الزر', 'map', 'أزرار فوق الخرائط (كل خرائط التطبيق)', 'map', def: 48, min: 34, max: 80, step: 1),
+  FineItem('mapBtnIcon', 'n', 'حجم رمز الزر', 'map', 'أزرار فوق الخرائط (كل خرائط التطبيق)', 'map', def: 24, min: 14, max: 44, step: 1),
+  FineItem('mapBtnBg', 'c', 'لون الزر', 'map', 'أزرار فوق الخرائط (كل خرائط التطبيق)', 'map'),
+  FineItem('mapBtnInk', 'c', 'لون رمز الزر', 'map', 'أزرار فوق الخرائط (كل خرائط التطبيق)', 'map'),
   FineItem('detGap', 'n', 'المسافة بين الأقسام', 'details', 'العنوان والسعر', 'details', def: 14, min: 4, max: 36, step: 1),
+  FineItem('detPrice', 'n', 'حجم السعر', 'details', 'العنوان والسعر', 'details', def: 20, min: 12, max: 44, step: 0.5),
+  FineItem('detPriceInk', 'c', 'لون السعر', 'details', 'العنوان والسعر', 'details'),
+  FineItem('detPriceBg', 'c', 'خلفية السعر', 'details', 'العنوان والسعر', 'details'),
+  FineItem('detPhoto', 'n', 'ارتفاع الصورة', 'details', 'الصور', 'details', def: 280, min: 140, max: 560, step: 5),
+  FineItem('detThumbShow', 'b', 'إظهار شريط الصور المصغرة', 'details', 'الصور', 'details'),
+  FineItem('detThumb', 'n', 'حجم الصورة المصغرة', 'details', 'الصور', 'details', def: 56, min: 34, max: 130, step: 1),
+  FineItem('detThumbRadius', 'n', 'استدارة الصورة المصغرة', 'details', 'الصور', 'details', def: 12, min: 0, max: 40, step: 1),
+  FineItem('detCardRadius', 'n', 'استدارة المستطيلات', 'details', 'صاحب الإعلان والموقع', 'details', def: 20, min: 0, max: 40, step: 1),
+  FineItem('detRowPad', 'n', 'ارتفاع السطر (المسافة الداخلية)', 'details', 'صاحب الإعلان والموقع', 'details', def: 10, min: 2, max: 30, step: 1),
+  FineItem('detAvatar', 'n', 'حجم صورة صاحب الإعلان (نصف القطر)', 'details', 'صاحب الإعلان والموقع', 'details', def: 22, min: 12, max: 48, step: 1),
+  FineItem('detRowText', 'p', 'حجم الكتابة', 'details', 'صاحب الإعلان والموقع', 'details', def: 1, min: 0.7, max: 1.8, step: 0.01),
+  FineItem('detRowIcon', 'n', 'حجم الرموز', 'details', 'صاحب الإعلان والموقع', 'details', def: 26, min: 14, max: 48, step: 1),
+  FineItem('detHead', 'n', 'حجم عناوين الأقسام', 'details', 'الوصف والمواصفات', 'details', def: 17, min: 11, max: 32, step: 0.5),
+  FineItem('detHeadInk', 'c', 'لون عناوين الأقسام', 'details', 'الوصف والمواصفات', 'details'),
+  FineItem('detDesc', 'n', 'حجم نص الوصف', 'details', 'الوصف والمواصفات', 'details', def: 15, min: 10, max: 28, step: 0.5),
+  FineItem('detDescLine', 'p', 'المسافة بين أسطر الوصف', 'details', 'الوصف والمواصفات', 'details', def: 1.6, min: 1, max: 2.6, step: 0.05),
+  FineItem('detDescInk', 'c', 'لون نص الوصف', 'details', 'الوصف والمواصفات', 'details'),
+  FineItem('detDescFont', 's', 'نوع خط الوصف', 'details', 'الوصف والمواصفات', 'details', options: 'app:خط التطبيق|Tajawal:تجوال|Almarai:المراعي|IBMPlexSansArabic:آي بي إم بلكس العربي|Amiri:أميري|Lalezar:لاله‌زار'),
+  FineItem('detDescWeight', 's', 'سماكة خط الوصف', 'details', 'الوصف والمواصفات', 'details', options: 'auto:تلقائي|w4:عادي|w5:متوسط|w7:عريض|w8:عريض جداً|w9:أسود'),
+  FineItem('detFact', 'n', 'حجم كتابة المواصفات', 'details', 'الوصف والمواصفات', 'details', def: 14, min: 9, max: 24, step: 0.5),
+  FineItem('detBarHeight', 'n', 'ارتفاع الأزرار', 'details', 'الأزرار أسفل الصفحة', 'details', def: 0, min: 0, max: 84, step: 1),
+  FineItem('detBarText', 'n', 'حجم كتابة الزر', 'details', 'الأزرار أسفل الصفحة', 'details', def: 0, min: 0, max: 26, step: 0.5),
+  FineItem('detBarPad', 'n', 'الهامش حول الأزرار', 'details', 'الأزرار أسفل الصفحة', 'details', def: 16, min: 2, max: 40, step: 1),
+  FineItem('detBarBg', 'c', 'لون الشريط خلف الأزرار', 'details', 'الأزرار أسفل الصفحة', 'details'),
 ];
 
 const List<FinePage> finePages = [
@@ -500,7 +592,15 @@ bool fineOn(String key) {
   return v is bool ? v : item.on;
 }
 
+const _weights = {'w4': FontWeight.w400, 'w5': FontWeight.w500, 'w7': FontWeight.w700, 'w8': FontWeight.w800, 'w9': FontWeight.w900};
+
 extension FineStyle on TextStyle {
+  /// نوع الخط وسماكته من خانتي `[key]Font` و`[key]Weight`؛ «خط التطبيق» و«تلقائي» يبقيان الأسلوب كما هو.
+  TextStyle fineFont(String key) {
+    final family = fineText('${key}Font');
+    return copyWith(fontFamily: family == 'app' ? null : family, fontWeight: _weights[fineText('${key}Weight')]);
+  }
+
   /// الأسلوب نفسه مكبّراً بنسبة الخانة [size]، وباللون [color] إن وُجد.
   TextStyle fine(String size, [Color? color]) => copyWith(fontSize: (fontSize ?? 14) * fineValue(size), color: color);
 }
@@ -518,7 +618,7 @@ class FineZoom extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * fine(size))),
-        child: _PageIcons(scale: PageLook.iconScale(context) * fine(icons ?? size), child: child),
+        child: _PageIcons(photo: PageLook.photoScale(context), scale: PageLook.iconScale(context) * fine(icons ?? size), child: child),
       );
 }
 
@@ -527,6 +627,9 @@ class PageLook extends StatelessWidget {
   final String id;
   final Widget child;
   const PageLook({super.key, required this.id, required this.child});
+
+  /// نسبة الصور والصور الشخصية في هذه الشاشة.
+  static double photoScale(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_PageIcons>()?.photo ?? 1;
 
   static double iconScale(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_PageIcons>()?.scale ?? 1;
 
@@ -543,27 +646,32 @@ class PageLook extends StatelessWidget {
     final radius = scale('radius', 0, 2.5);
     final button = scale('button');
     final field = scale('field', 0.5, 2);
-    final shaped = radius != 1 || button != 1 || field != 1;
+    final gap = scale('gap', 0, 3);
+    final photo = scale('photo', 0.6, 1.6);
+    final ink = light ? tint('ink') : null;
+    final font = switch (v['pg_${id}_font']) { final String f when f != 'app' => f, _ => null };
+    final shaped = gap != 1 || ink != null || font != null || radius != 1 || button != 1 || field != 1;
+    final shape = shaped ? _text(_shape(theme, radius, button, field, gap), font, ink) : theme;
     // الشجرة ثابتة مهما تغيرت القيم، فلا يضيع ما كُتب في الشاشة عند وصول تعديل من الإدارة.
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: text == 1 ? null : TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * text)),
       child: Theme(
         data: bg == null && card == null && !shaped
             ? theme
-            : _shape(theme, radius, button, field).copyWith(
+            : shape.copyWith(
                 scaffoldBackgroundColor: bg,
-                cardTheme: card == null ? null : _shape(theme, radius, button, field).cardTheme.copyWith(color: card),
-                extensions: [...theme.extensions.values.where((e) => e is! HarajPalette), context.palette.copyWith(surface: bg, card: card)],
+                cardTheme: card == null ? null : shape.cardTheme.copyWith(color: card),
+                extensions: [...theme.extensions.values.where((e) => e is! HarajPalette), context.palette.copyWith(surface: bg, card: card, ink: ink)],
               ),
-        child: _PageIcons(scale: scale('icons'), child: child),
+        child: _PageIcons(scale: scale('icons'), photo: photo, child: child),
       ),
     );
   }
 }
 
 /// استدارة البطاقات والخانات والأزرار، وارتفاع الأزرار والخانات، بنسبة من شكل الثيم.
-ThemeData _shape(ThemeData t, double radius, double button, double field) {
-  if (radius == 1 && button == 1 && field == 1) return t;
+ThemeData _shape(ThemeData t, double radius, double button, double field, double gap) {
+  if (radius == 1 && button == 1 && field == 1 && gap == 1) return t;
   T? round<T extends ShapeBorder>(T? s) => s is RoundedRectangleBorder ? s.copyWith(borderRadius: s.borderRadius * radius) as T : s;
   ButtonStyle? fit(ButtonStyle? b) {
     if (b == null) return null;
@@ -579,7 +687,7 @@ ThemeData _shape(ThemeData t, double radius, double button, double field) {
   final i = t.inputDecorationTheme;
   final pad = i.contentPadding?.resolve(TextDirection.rtl);
   return t.copyWith(
-    cardTheme: t.cardTheme.copyWith(shape: round(t.cardTheme.shape)),
+    cardTheme: t.cardTheme.copyWith(shape: round(t.cardTheme.shape), margin: t.cardTheme.margin == null ? null : t.cardTheme.margin! * gap),
     filledButtonTheme: FilledButtonThemeData(style: fit(t.filledButtonTheme.style)),
     elevatedButtonTheme: ElevatedButtonThemeData(style: fit(t.elevatedButtonTheme.style)),
     outlinedButtonTheme: OutlinedButtonThemeData(style: fit(t.outlinedButtonTheme.style)),
@@ -593,10 +701,19 @@ ThemeData _shape(ThemeData t, double radius, double button, double field) {
   );
 }
 
+/// خط الشاشة ولون كتابتها فوق ثيم التطبيق.
+ThemeData _text(ThemeData t, String? font, Color? ink) => font == null && ink == null
+    ? t
+    : t.copyWith(
+        textTheme: t.textTheme.apply(fontFamily: font, bodyColor: ink, displayColor: ink),
+        colorScheme: ink == null ? null : t.colorScheme.copyWith(onSurface: ink),
+      );
+
 class _PageIcons extends InheritedWidget {
   final double scale;
-  const _PageIcons({required this.scale, required super.child});
+  final double photo;
+  const _PageIcons({required this.scale, this.photo = 1, required super.child});
 
   @override
-  bool updateShouldNotify(_PageIcons old) => old.scale != scale;
+  bool updateShouldNotify(_PageIcons old) => old.scale != scale || old.photo != photo;
 }

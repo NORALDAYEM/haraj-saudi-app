@@ -12,7 +12,7 @@ import 'shared/uia_widgets.dart';
 /// إعلان الوظيفة يحتاج نافذة اختيار نوعه في مكانين (زر الإضافة وصفحة الوظائف)، وهذا مصدرهما الواحد.
 List<String> publishKinds(HarajState st, {bool jobsOnly = false}) => [
       if (!jobsOnly && st.may('publish') && st.enableAuctions && st.control.visibleIds('add.fields').contains('auction')) 'auction',
-      if (st.enableJobs && st.may('postJob')) ...['offer', if (st.shows('jobs.seekers')) 'seeker'],
+      if (st.may('postJob')) ...st.jobKinds,
     ];
 
 /// زر النشر الواحد: يختار المستخدم القسم أو النوع، فيُفتح نموذجه ويُنشر في قسمه.
@@ -23,7 +23,8 @@ Future<void> openPublish(BuildContext context, HarajState st, {MainSection? sect
   // الوظائف لها قسمها الرئيسي، فلا تتكرر في زر الإعلانات إلا إن أخفته الإدارة.
   final jobsApart = own != null && st.mains.any((m) => m.kind == 'jobs');
   final rules = section?.publish ?? const PublishRules();
-  final categories = st.may('publish') ? [for (final c in st.shownCategories) if (c.id != 'auctions' && (own == null || own.contains(c.id))) c] : const <CategoryItem>[];
+  if (section?.kind == 'market' && !rules.allowed) return showAppSnack(context, publishRefusal(rules), error: true);
+  final categories = st.may('publish') ? [for (final c in st.shownCategories) if (c.id != 'auctions' && (own == null || own.contains(c.id)) && st.publishRules(c.id).allowed) c] : const <CategoryItem>[];
   // «النموذج مباشرة»: القسم الفرعي المفتوح أو الأول، ويتغير من داخل النموذج.
   if (rules.direct && categories.isNotEmpty) return onListing((categories.where((c) => c.id == st.catId).firstOrNull ?? categories.first).id, false);
   final pick = section?.kind == 'jobs'
@@ -47,6 +48,13 @@ Future<void> openPublish(BuildContext context, HarajState st, {MainSection? sect
       onListing(pick.substring(4), false);
   }
 }
+
+/// سبب المنع من النشر في قسم حصرته الإدارة. الخادم يفحصه أيضاً.
+String publishRefusal(PublishRules r) => switch (r.who) {
+      'business' => uiText('النشر في هذا القسم لحسابات الأعمال المعتمدة.')!,
+      'trusted' => uiText('النشر في هذا القسم للحسابات الموثقة أو حسابات الأعمال.')!,
+      _ => uiText('النشر في هذا القسم للحسابات الموثقة. وثّق حسابك أولاً.')!,
+    };
 
 /// وظيفة شاغرة أو باحث عن عمل.
 Future<String?> pickJobKind(BuildContext context, HarajState st) async {

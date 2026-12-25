@@ -109,8 +109,18 @@ class PublishRules {
   final String video;
 
   /// نصوص هذا القسم بدل المعتادة: عنوان النافذة والنموذج واسم خانتي العنوان والسعر.
-  final String title, formTitle, nameLabel, priceLabel;
-  const PublishRules({this.direct = false, this.auction = true, this.condition = true, this.minPhotos, this.video = '', this.title = '', this.formTitle = '', this.nameLabel = '', this.priceLabel = ''});
+  final String title, formTitle, nameLabel, priceLabel, descLabel, descHint, submit;
+
+  /// من ينشر هنا، وهل المستخدم منهم؟ يفحصه الخادم عند النشر أيضاً.
+  final String who;
+  final bool allowed, feature;
+
+  /// الوصف: required أو optional أو off، وفارغ يتبع الإعدادات العامة.
+  final String description;
+
+  /// ترتيب خانات النموذج، وفارغ يتبع «ترتيب الشاشات».
+  final List<String> fields;
+  const PublishRules({this.who = 'all', this.allowed = true, this.feature = true, this.description = '', this.fields = const [], this.descLabel = '', this.descHint = '', this.submit = '', this.direct = false, this.auction = true, this.condition = true, this.minPhotos, this.video = '', this.title = '', this.formTitle = '', this.nameLabel = '', this.priceLabel = ''});
 
   factory PublishRules.from(Object? x) => x is! Map
       ? const PublishRules()
@@ -124,7 +134,21 @@ class PublishRules {
           formTitle: _s(x['formTitle']),
           nameLabel: _s(x['nameLabel']),
           priceLabel: _s(x['priceLabel']),
+          descLabel: _s(x['descLabel']),
+          descHint: _s(x['descHint']),
+          submit: _s(x['submit']),
+          who: _s(x['who']),
+          allowed: x['allowed'] != false,
+          feature: x['feature'] != false,
+          description: _s(x['description']),
+          fields: _list(x['fields']),
         );
+
+  /// خانات النموذج بترتيب هذا القسم. خانة لم تُذكر في ترتيبه تبقى بمكانها العام بعدها.
+  List<String> order(List<String> all) => [
+        for (final x in [...fields.where(all.contains), ...all.where((x) => !fields.contains(x))])
+          if ((x != 'auction' || auction) && (x != 'condition' || condition) && (x != 'feature' || feature) && (x != 'description' || description != 'off')) x,
+      ];
 }
 
 /// قسم رئيسي فوق أقسام السوق، وزر الشريط السفلي يتبعه.
@@ -147,7 +171,11 @@ class MainSection {
   final bool grid, stores, cart;
   final int columns;
   final String allLabel;
-  const MainSection({this.grid = false, this.columns = 3, this.stores = false, this.cart = false, this.allLabel = '', this.buttonColor, this.buttonInk, this.buttonStyle = '', this.buttonSize = 0, this.publish = const PublishRules(), required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
+
+  /// وضع شاشة القسم: ما يُخفى من أجزاء الرئيسية، وترتيب إعلاناته، وشكل شريط فرعياته (فارغ = من الاستوديو).
+  final List<String> hideParts;
+  final String sort, subStyle;
+  const MainSection({this.hideParts = const [], this.sort = 'newest', this.subStyle = '', this.grid = false, this.columns = 3, this.stores = false, this.cart = false, this.allLabel = '', this.buttonColor, this.buttonInk, this.buttonStyle = '', this.buttonSize = 0, this.publish = const PublishRules(), required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
 
   static List<MainSection> listFrom(Object? raw) => [
         if (raw is List)
@@ -173,10 +201,13 @@ class MainSection {
                 stores: x['stores'] == true,
                 cart: x['cart'] == true,
                 allLabel: _s(x['allLabel']),
+                hideParts: _list(x['hideParts']),
+                sort: const {'priceLow', 'priceHigh'}.contains(x['sort']) ? _s(x['sort']) : 'newest',
+                subStyle: const {'strip', 'panel'}.contains(x['subStyle']) ? _s(x['subStyle']) : '',
               ),
       ];
 
-  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon, buttonColor: buttonColor, buttonInk: buttonInk, buttonStyle: buttonStyle, buttonSize: buttonSize, publish: publish, grid: grid, columns: columns, stores: stores, cart: cart, allLabel: allLabel);
+  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon, buttonColor: buttonColor, buttonInk: buttonInk, buttonStyle: buttonStyle, buttonSize: buttonSize, publish: publish, grid: grid, columns: columns, stores: stores, cart: cart, allLabel: allLabel, hideParts: hideParts, sort: sort, subStyle: subStyle);
 
   static Color? _hex(Object? v) => v is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v) ? Color(0xFF000000 | int.parse(v.substring(1), radix: 16)) : null;
 }

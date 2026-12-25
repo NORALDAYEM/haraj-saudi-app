@@ -332,10 +332,31 @@ void main() {
     await t.ensureVisible(find.text('زر الوسط: الاسم والشكل'));
     await _tapText(t, 'زر الوسط: الاسم والشكل');
     await t.enterText(find.widgetWithText(TextField, 'اسم زر الوسط'), 'أضف طبق');
-    await t.ensureVisible(find.text('خيارات نشر الإعلان'));
-    await _tapText(t, 'خيارات نشر الإعلان');
-    await t.ensureVisible(find.text('السماح بالمزاد'));
-    await _tapText(t, 'السماح بالمزاد');
+    await t.ensureVisible(find.text('مدخلات الإعلان: الخانات وأسماؤها'));
+    await _tapText(t, 'مدخلات الإعلان: الخانات وأسماؤها');
+    final auction = find.byKey(const ValueKey('field-auction'));
+    await t.ensureVisible(auction);
+    await _settle(t);
+    await t.tap(auction);
+    await _settle(t);
+    await t.ensureVisible(find.text('ترتيب خاص بهذا القسم'));
+    await _settle(t);
+    await _tapText(t, 'ترتيب خاص بهذا القسم');
+    await t.tap(find.byTooltip('أسفل').at(1));
+    await _settle(t);
+    await t.ensureVisible(find.text('وضع شاشة القسم'));
+    await _tapText(t, 'وضع شاشة القسم');
+    await t.ensureVisible(find.text('البنر'));
+    await _settle(t);
+    await _tapText(t, 'البنر');
+    // القسم للموثقين من التجار، وفرعه يبقى للجميع.
+    await t.ensureVisible(find.text('من يرى هذا القسم؟'));
+    await _settle(t);
+    await _tapText(t, 'من يرى هذا القسم؟');
+    await _tapText(t, 'حساب أعمال');
+    await _tapText(t, 'الموثقون فقط');
+    await _tapText(t, 'تطبيق');
+    expect(find.text('حساب أعمال • الموثقون'), findsOneWidget);
     await t.ensureVisible(find.text('إضافة للمسودة'));
     await _tapText(t, 'إضافة للمسودة');
     await t.dragUntilVisible(find.textContaining('مشويات'), find.byType(ReorderableListView), const Offset(0, -200));
@@ -347,6 +368,9 @@ void main() {
     expect([sent['id'], sent['label'], sent['button'], fresh['name']], ['', 'طلبات العمل', 'أضف طبق', 'مشويات']);
     expect(sent['items'], [fresh['id']]);
     expect(sent['publish'], containsPair('auction', false));
+    expect(((sent['publish'] as Map)['fields'] as List).take(2), ['category', 'title']);
+    expect([sent['hideParts'], sent['subs']], [['banner'], {}]);
+    expect(sent['access'], {'countries': [], 'accounts': ['business'], 'verified': true, 'users': []});
   });
 
   testWidgets('texts: restoring the original sends null', (t) async {

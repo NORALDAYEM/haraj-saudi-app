@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/core/fine_look.dart';
 import 'package:haraj_saudi_app/features/shared/uia_widgets.dart';
 import 'package:haraj_saudi_app/features/address_picker.dart';
 import 'package:haraj_saudi_app/features/business/order_alerts.dart';
@@ -595,6 +596,16 @@ void main() {
     'location_gate': ((st) => opener((c) => requireLocation(c, st, reason: longText)), open, 760),
     'address': ((st) => opener((c) => showAddressPicker(c, st)), open, 760),
     'listings_map': (ListingsMapPage.new, null, 760),
+    'jobs_filter': (JobsPage.new, (t) async {
+      await t.tap(find.byTooltip('تصفية الوظائف'));
+      await t.pump(const Duration(milliseconds: 600));
+      await t.pump(const Duration(milliseconds: 600));
+    }, 1100),
+    'jobs_strip': ((st) {
+      FineLook.current = const {'jobPicks': 'strip'};
+      addTearDown(() => FineLook.current = const {});
+      return JobsPage(st);
+    }, null, 900),
     'listings_map_near': ((st) => ListingsMapPage(st, near: true), null, 760),
     'jobs': (JobsPage.new, null, 1500),
     'jobs_candidates': (JobsPage.new, tab('السير الذاتية'), 1100),

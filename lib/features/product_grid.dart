@@ -9,6 +9,7 @@ import 'shared/sale_tag.dart';
 import 'shared/uib_widgets.dart' show openUserProfile;
 import 'cart.dart';
 import 'ui_kit.dart' show AppAvatar;
+import 'shared/uia_widgets.dart' show PickChip, PickRow;
 
 /// بطاقات مربعة صغيرة، عدة في الصف: عرض قسم اختارت له الإدارة «شبكة» مثل المطاعم.
 class ProductGrid extends StatelessWidget {
@@ -189,23 +190,15 @@ class StoreStrip extends StatelessWidget {
           ]),
         ),
       if (sections.isNotEmpty)
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: side),
-          child: Row(children: [
-            for (final s in [(name: '', imageUrl: ''), ...sections])
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 6),
-                child: ChoiceChip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: s.imageUrl.isEmpty ? null : AppAvatar(source: s.imageUrl, name: s.name, radius: 12),
-                  label: s.name.isEmpty ? const Text('كل الأصناف') : RawText(s.name),
-                  selected: st.storeSection == s.name,
-                  onSelected: (_) => st.setStoreSection(s.name),
-                ),
-              ),
-          ]),
-        ),
+        PickRow(padding: EdgeInsets.symmetric(horizontal: side), [
+          for (final s in [(name: '', imageUrl: ''), ...sections])
+            PickChip.of(
+              s.name.isEmpty ? const Text('كل الأصناف') : RawText(s.name),
+              avatar: s.imageUrl.isEmpty ? null : AppAvatar(source: s.imageUrl, name: s.name, radius: 10),
+              selected: st.storeSection == s.name,
+              onSelected: (_) => st.setStoreSection(s.name),
+            ),
+        ]),
     ]);
   }
 }

@@ -89,6 +89,7 @@ import 'features/promote.dart';
 import 'features/update_prompt.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
+import 'features/shared/uia_widgets.dart' show PickChip;
 
 export 'core/api_client.dart';
 export 'features/home_banners.dart' show HomeBanner;
@@ -1767,10 +1768,18 @@ class HarajState extends ChangeNotifier with ListingFinder {
   /// هل الإجراء مشغّل من الإدارة («من يستطيع ماذا»)؟ شرط التوثيق يفرضه الخادم برسالة توضحه.
   bool may(String action) => setting('act.$action', 'everyone') != 'off';
   bool get canPublish => may('publish') || publishKinds(this).isNotEmpty;
+  /// خدمات (`s:`) وأنواع وظائف (`j:`) أخفتها الإدارة عن دولة المستخدم أو حسابه.
+  Set<String> hiddenItems = const {};
   List<String> get rideServices => [
         if (enableShipping && enableRides) 'ride',
         if (enableShipping && enableParcels) 'parcel',
-        if (enableShipping) ...['transport', 'flatbed'],
+        if (enableShipping)
+          for (final s in const ['transport', 'flatbed'])
+            if (!hiddenItems.contains('s:$s')) s,
+      ];
+  List<String> get jobKinds => [
+        for (final k in const ['offer', 'seeker'])
+          if (enableJobs && !hiddenItems.contains('j:$k') && (k == 'offer' || shows('jobs.seekers'))) k,
       ];
 
   String _mainId = '';
@@ -1791,7 +1800,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       final on = switch (m.kind) {
         'market' => [...m.items.where(cats.contains), ...loose],
         'services' => [...m.items.where(rideServices.contains)],
-        _ => [for (final k in m.items) if (enableJobs && (k == 'offer' || k == 'seeker' && shows('jobs.seekers'))) k],
+        _ => [...m.items.where(jobKinds.contains)],
       };
       if (m.kind == 'market') loose = const [];
       if (on.isNotEmpty) out.add(m.having(on));
@@ -2083,6 +2092,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       requireKycToBid = flag('requireKycToBid', requireKycToBid);
       maintenanceMode = flag('maintenanceMode', maintenanceMode);
       enableJobs = flag('enableJobs', enableJobs);
+      hiddenItems = {for (final x in cfg['hiddenItems'] as List? ?? const []) '$x'};
       enableCandidates = flag('enableCandidates', enableCandidates);
       maxCvsPerUser = (cfg['maxCvsPerUser'] as num?)?.toInt() ?? maxCvsPerUser;
       enableRides = flag('enableRides', enableRides);
@@ -3895,6 +3905,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
   }
 
   @override
+  String get sectionSort => main?.kind == 'market' ? main!.sort : 'newest';
+
+  @override
   Map<String, String> get sectionFilters {
     final s = _mainScope;
     return s == null || s.ids.isEmpty ? const {} : {s.except ? 'notCategories' : 'categories': s.ids.join(',')};
@@ -3954,7 +3967,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       }
       return true;
     }).toList();
-    switch (sortMode) {
+    switch (sortMode != 'newest' ? sortMode : sectionSort) {
       case 'nearest':
         list.sort((a, b) => (distanceKmTo(a) ?? 1e9).compareTo(distanceKmTo(b) ?? 1e9));
       case 'priceLow':
@@ -4521,6 +4534,11 @@ class NetworkPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // «حجم الصور» لهذه الشاشة من الاستوديو.
+    final zoom = PageLook.photoScale(context);
+    final height = this.height == null ? null : this.height! * zoom;
+    final width = this.width == null ? null : this.width! * zoom;
+    final decodeWidth = this.decodeWidth == null ? null : (this.decodeWidth! * (zoom > 1 ? zoom : 1)).ceil();
     final asset = AppImages.assetFor(url);
     final img = Image(
       image: ResizeImage.resizeIfNeeded(decodeWidth, null, asset == null ? NetworkImage(url) : AssetImage(asset, package: AppImages.assetPackage) as ImageProvider),
@@ -4652,11 +4670,53 @@ class _MainShellState extends State<MainShell> {
   bool _navVisible = true;
   Timer? _navTimer;
 
+  /// التبويب والقسم اللذان أُخفي الشريط فيهما: غيرهما يبدأ والشريط ظاهر.
+  String _navPlace = '';
+
+  /// ما سُحب منذ آخر تغيّر في الاتجاه، حتى تبلغ المسافة المحددة من الإدارة.
+  double _navPull = 0;
+  bool _navLeaving = false;
+
+  bool get _navHides => widget.st.typography.navHideOnScroll && (tab == 'home' || fineText('navHideWhere') == 'all');
+
+  void _navShow(bool show) {
+    if (show != _navVisible) setState(() => _navVisible = show);
+  }
+
+  /// محتوى لا يُمرَّر لا يخفي الشريط، فلا توجد حركة تعيده بعدها.
+  bool _navOnScroll(ScrollNotification n) {
+    if (!_navHides || n.metrics.axis != Axis.vertical) return false;
+    final any = fineText('navHideWhen') == 'move';
+    final after = fine('navHideAfter');
+    if (n is UserScrollNotification) {
+      if (n.direction == ScrollDirection.idle) {
+        // يختفي مع أي حركة ولا مدة لعودته: توقف الحركة يعيده.
+        if (any && !_navVisible && fine('navReturn') == 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _navShow(true);
+          });
+        }
+        return false;
+      }
+      _navPull = 0;
+      _navLeaving = (any || n.direction == ScrollDirection.reverse) && n.metrics.maxScrollExtent - n.metrics.minScrollExtent > 80;
+      if (!_navLeaving) {
+        if (n.direction == ScrollDirection.forward) _navShow(true);
+      } else if (after == 0) {
+        _navShow(false);
+      }
+    } else if (n is ScrollUpdateNotification && _navLeaving && _navVisible && after > 0 && n.dragDetails != null) {
+      _navPull += (n.scrollDelta ?? 0).abs();
+      if (_navPull >= after) _navShow(false);
+    }
+    return false;
+  }
+
   /// بعد رفع الإصبع يعود الشريط المخفي بعد المدة التي حددتها الإدارة، ثم يختفي ثانية إن حددت مدة بقائه.
   void _navAfterTouch() {
     _navTimer?.cancel();
     final wait = fine('navReturn');
-    if (_navVisible || wait == 0 || !widget.st.typography.navHideOnScroll) return;
+    if (_navVisible || wait == 0 || !_navHides) return;
     Duration sec(double s) => Duration(milliseconds: (s * 1000).round());
     _navTimer = Timer(sec(wait), () {
       if (!mounted) return;
@@ -4749,6 +4809,12 @@ class _MainShellState extends State<MainShell> {
           _ => HomePage(widget.st, onOpenProfile: () => _select('profile')),
         };
     final main = widget.st.main;
+    final place = '$tab/${main?.id}';
+    if (place != _navPlace) {
+      _navPlace = place;
+      _navVisible = true;
+      _navTimer?.cancel();
+    }
     // المخفي يبقى مكانه فارغاً، أو يتقارب ما حوله حسب الاستوديو.
     final slots = fineOn('hideKeep') ? widget.st.control.allIds('nav.tabs') : tabs;
     final cartBall = main != null && main.cart && tabs.contains('add');
@@ -4817,14 +4883,9 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
             )
-          : NotificationListener<UserScrollNotification>(
-              // «إخفاء الشريط السفلي أثناء التمرير» من الإدارة: يختفي عند النزول ويعود عند الصعود.
-              onNotification: (n) {
-                if (!widget.st.typography.navHideOnScroll || n.metrics.axis != Axis.vertical) return false;
-                final show = n.direction != ScrollDirection.reverse;
-                if (n.direction != ScrollDirection.idle && show != _navVisible) setState(() => _navVisible = show);
-                return false;
-              },
+          : NotificationListener<ScrollNotification>(
+              // «إخفاء الشريط السفلي أثناء التمرير» من الإدارة، ومعه متى وكيف يختفي.
+              onNotification: _navOnScroll,
               child: Listener(
                 onPointerDown: (_) => _navTimer?.cancel(),
                 onPointerUp: (_) => _navAfterTouch(),
@@ -4834,13 +4895,10 @@ class _MainShellState extends State<MainShell> {
             ),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         // شريط السلة حين لا يكون زر الوسط هو السلة، أو دائماً حسب الاستوديو.
-        if (tab == 'home' && (main == null || main.cart) && (!cartBall || fineText('cartBarWhen') == 'always')) CartBar(st: widget.st, aboveNav: _navVisible || !widget.st.typography.navHideOnScroll),
-        AnimatedSize(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        child: !_navVisible && widget.st.typography.navHideOnScroll
-            ? const SizedBox(width: double.infinity)
-            : EditableRegion(
+        if (tab == 'home' && (main == null || main.cart) && (!cartBall || fineText('cartBarWhen') == 'always')) CartBar(st: widget.st, aboveNav: _navVisible || !_navHides || fineText('navHideWay') == 'dim'),
+        NavHider(
+        visible: _navVisible || !_navHides,
+        child: EditableRegion(
         st: widget.st,
         spec: EditSpecs.bottomNav,
         child: ListenableBuilder(
@@ -4981,8 +5039,8 @@ class HomePage extends StatelessWidget {
                       'priceLow': 'الأقل سعراً',
                       'priceHigh': 'الأعلى سعراً',
                     }.entries)
-                      ChoiceChip(
-                        label: Text(e.value),
+                      PickChip.of(
+                        Text(e.value),
                         selected: sort == e.key,
                         onSelected: (_) async {
                           if (e.key == 'nearest' && st.userLocation == null) {
@@ -5011,8 +5069,8 @@ class HomePage extends StatelessWidget {
                   runSpacing: 6,
                   children: [
                     for (final v in const [0.0, ...kNearKm])
-                      ChoiceChip(
-                        label: Text(v == 0 ? 'كل المسافات' : '${v.toInt()} كم'),
+                      PickChip.of(
+                        Text(v == 0 ? 'كل المسافات' : '${v.toInt()} كم'),
                         selected: km == v,
                         onSelected: (_) => pickKm(v),
                       ),
@@ -5345,7 +5403,7 @@ class HomePage extends StatelessWidget {
           child: EditableRegion(
             st: st,
             spec: EditSpecs.categories,
-            child: fineText('catStyle') == 'strip'
+            child: (main != null && main.subStyle.isNotEmpty ? main.subStyle : fineText('catStyle')) == 'strip'
                 ? CategoryStrip(
                     entries: entries,
                     selectedId: st.catId,
@@ -5386,7 +5444,7 @@ class HomePage extends StatelessWidget {
     };
     // الثابت: الأقسام والبحث (والبنر إن اختارته الإدارة أعلى الصفحة). والبقية تتحرك مع الإعلانات.
     final bannerOnTop = fineText('homeBannerSpot') == 'top';
-    final order = [...st.control.visibleIds('home.sections')];
+    final order = [for (final x in st.control.visibleIds('home.sections')) if (main == null || special || !main.hideParts.contains(x)) x];
     // البنر العلوي مباشرة تحت الشريط، ويختفي دائماً عند النزول حتى لا يأخذ من مساحة الإعلانات.
     if (bannerOnTop && order.remove('banner')) order.insert(0, 'banner');
     bool stays(String id) => id == 'mains' || id == 'categories' || id == 'search' || (id == 'banner' && bannerOnTop);
@@ -5428,7 +5486,7 @@ class HomePage extends StatelessWidget {
           ),
         );
     // زر الوسط هنا سلة، فالنشر بجوار عدد الإعلانات.
-    final publishHere = main != null && main.cart && st.may('publish') && st.layoutIds('nav.tabs').contains('add');
+    final publishHere = main != null && main.cart && main.publish.allowed && st.may('publish') && st.layoutIds('nav.tabs').contains('add');
     // الإعلانات.
     final listSlivers = <Widget>[
         ...build((id) => !stays(id) && id != 'banner'),
@@ -6250,7 +6308,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                     fontWeight: FontWeight.w800,
                     color: context.tint('detTitleColor') ?? context.palette.ink,
                     height: 1.35,
-                  ),
+                  ).fineFont('det'),
                 ),
                       ],
                     'price' when summary => [
@@ -6261,8 +6319,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: context.palette.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
+                    color: context.tint('detPriceBg') ?? context.palette.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(min(14, fine('detCardRadius'))),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -6274,9 +6332,9 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                         child: Text(
                           item.priceLabel(item.sale?.price ?? item.priceSar),
                           style: TextStyle(
-                            fontSize: 20,
+                            fontSize: fine('detPrice'),
                             fontWeight: FontWeight.w800,
-                            color: context.palette.primary,
+                            color: context.tint('detPriceInk') ?? context.palette.primary,
                           ),
                         ),
                       ),
@@ -6309,7 +6367,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                               ? widget.st.avatarSource
                               : item.sellerAvatar,
                           name: item.seller,
-                          radius: 24,
+                          radius: fine('detAvatar'),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -6368,20 +6426,18 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   ),
                       ],
                     'description' => [
-                const Text('وصف الإعلان',
-                    style:
-                        TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                Text('وصف الإعلان', style: TextStyle(fontSize: fine('detHead'), fontWeight: FontWeight.w700, color: context.tint('detHeadInk'))),
                 const SizedBox(height: 8),
                 RawText(
                   item.description,
                   style: TextStyle(
-                      fontSize: 15, color: context.palette.ink, height: 1.6),
+                      fontSize: fine('detDesc'), color: context.tint('detDescInk') ?? context.palette.ink, height: fine('detDescLine')).fineFont('detDesc'),
                 ),
                       ],
                     'menu' => [if (item.menu != null) MenuCardView(item.menu!)],
                     'attributes' => [
                 if (item.attributes.isNotEmpty) ...[
-                  const Text('المواصفات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  Text('المواصفات', style: TextStyle(fontSize: fine('detHead'), fontWeight: FontWeight.w700, color: context.tint('detHeadInk'))),
                   const SizedBox(height: 8),
                   ListingAttributesCard(item.attributes),
                 ],
@@ -6447,12 +6503,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       ),
       bottomNavigationBar: SafeArea(
         child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          padding: EdgeInsets.fromLTRB(fine('detBarPad'), 10, fine('detBarPad'), 12),
           decoration: BoxDecoration(
-            color: context.palette.card,
+            color: context.tint('detBarBg') ?? context.palette.card,
             border: Border(top: BorderSide(color: context.palette.border)),
           ),
-          child: own
+          child: _DetailBar(child: own
               ? Row(
                   children: [
                     Icon(Icons.storefront_rounded,
@@ -6523,9 +6579,34 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                       },
                     ],
                   ],
-                ),
+                )),
         ),
       ),
+    );
+  }
+}
+
+/// ارتفاع أزرار صفحة الإعلان وحجم كتابتها من الاستوديو.
+class _DetailBar extends StatelessWidget {
+  final Widget child;
+  const _DetailBar({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final h = fine('detBarHeight'), size = fine('detBarText');
+    final style = t.filledButtonTheme.style ?? const ButtonStyle();
+    return Theme(
+      data: t.copyWith(
+        filledButtonTheme: FilledButtonThemeData(
+          style: style.copyWith(
+            minimumSize: h == 0 ? null : WidgetStatePropertyAll(Size(0, h)),
+            textStyle: size == 0 ? null : WidgetStatePropertyAll((style.textStyle?.resolve(const {}) ?? t.textTheme.labelLarge ?? const TextStyle()).copyWith(fontSize: size)),
+          ),
+        ),
+        iconButtonTheme: IconButtonThemeData(style: (t.iconButtonTheme.style ?? const ButtonStyle()).copyWith(minimumSize: h == 0 ? null : WidgetStatePropertyAll(Size(h, h)))),
+      ),
+      child: child,
     );
   }
 }
@@ -6642,6 +6723,13 @@ class _AddListingPageState extends State<AddListingPage> {
     super.dispose();
   }
 
+  /// أقل طول للوصف: خيار القسم يحل محل الإعداد العام.
+  int _descMin(PublishRules r) => switch (r.description) {
+        'required' => max(1, setting('listings.descMin', 0)),
+        '' => setting('listings.descMin', 0),
+        _ => 0,
+      };
+
   int get _cost =>
       _staff ? 0 : (_store != null ? _store!.itemCost : widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? _featureCost : 0);
   int get _featureCost => featureByDays
@@ -6654,6 +6742,8 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!mounted) return;
     // قسم بلا مزاد اختير بعد تشغيل المفتاح.
     if (!st.publishRules(cat).auction) isAuction = false;
+    if (!st.publishRules(cat).feature) isFeatured = false;
+    if (_store == null && !st.publishRules(cat).allowed) return showAppSnack(context, publishRefusal(st.publishRules(cat)), error: true);
     final title = titleCtrl.text.trim();
     final price = double.tryParse(
             normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
@@ -6680,9 +6770,9 @@ class _AddListingPageState extends State<AddListingPage> {
       return;
     }
     final fieldProblem = _fieldsKey.currentState?.validate();
-    final descMin = setting('listings.descMin', 0);
+    final descMin = _descMin(st.publishRules(cat));
     if (descCtrl.text.trim().length < descMin) {
-      showAppSnack(context, 'اكتب وصفاً للإعلان ($descMin حرفاً على الأقل)', error: true);
+      showAppSnack(context, descMin == 1 ? 'اكتب وصفاً للإعلان' : 'اكتب وصفاً للإعلان ($descMin حرفاً على الأقل)', error: true);
       return;
     }
     if (fieldProblem != null) {
@@ -6775,7 +6865,7 @@ class _AddListingPageState extends State<AddListingPage> {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final cats = st.shownCategories.where((c) => c.id != 'auctions').toList();
+    final cats = st.shownCategories.where((c) => c.id != 'auctions' && (_store != null || st.publishRules(c.id).allowed)).toList();
     if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
     final durations = auctionDurations();
     // عطّلت الإدارة الخيار المحدد أثناء الكتابة: ننتقل لأول خيار متاح.
@@ -6787,15 +6877,16 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!durations.containsKey(auctionHours)) auctionHours = durations.keys.last;
     final rules = st.publishRules(cat);
     if (!rules.auction) isAuction = false;
+    if (!rules.feature) isFeatured = false;
     final parts = [
-      for (final x in st.control.visibleIds('add.fields'))
-        if ((x != 'auction' || rules.auction) && (x != 'condition' || rules.condition) && !(_staff && (x == 'auction' || x == 'feature')) && !(_placed && x == 'geo')) ...[
+      for (final x in rules.order(st.control.visibleIds('add.fields')))
+        if (!(_staff && (x == 'auction' || x == 'feature')) && !(_placed && x == 'geo')) ...[
           if (x == 'media' && _store != null) 'menu',
           x,
         ],
     ];
     // الوصف الإلزامي يظهر ولو أُخفيت خانته، وإلا تعذر النشر.
-    if (setting('listings.descMin', 0) > 0 && !parts.contains('description')) parts.insert(parts.indexOf('media'), 'description');
+    if (_descMin(rules) > 0 && !parts.contains('description')) parts.insert(parts.indexOf('media'), 'description');
     return Scaffold(
       appBar: AppBar(title: Text(_store != null ? 'إضافة صنف للمتجر' : widget.sections.isNotEmpty ? 'إضافة منتج لمتجرك' : rules.formTitle.isEmpty ? 'إضافة إعلان جديد' : rules.formTitle)),
       // كل الخانات مبنية دائماً (لا ListView): ما كُتب أو رُفع يبقى مهما كان ترتيبها.
@@ -6873,9 +6964,9 @@ class _AddListingPageState extends State<AddListingPage> {
             minLines: 3,
             maxLines: 6,
             maxLength: setting('listings.descMax', 2000),
-            decoration: const InputDecoration(
-              labelText: 'الوصف',
-              hintText: 'المواصفات، سبب البيع، العيوب إن وجدت...',
+            decoration: InputDecoration(
+              labelText: rules.descLabel.isEmpty ? 'الوصف' : rules.descLabel,
+              hintText: rules.descHint.isEmpty ? 'المواصفات، سبب البيع، العيوب إن وجدت...' : rules.descHint,
             ),
           ),
           ],
@@ -6974,7 +7065,7 @@ class _AddListingPageState extends State<AddListingPage> {
           FilledButton.icon(
             onPressed: _publishing ? null : _publish,
             icon: const Icon(Icons.publish_rounded),
-            label: Text(_publishing ? _stage : _store != null ? 'إضافة الصنف' : 'نشر الإعلان الآن'),
+            label: Text(_publishing ? _stage : _store != null ? 'إضافة الصنف' : rules.submit.isEmpty ? 'نشر الإعلان الآن' : rules.submit),
           ),
         ]),
       ),

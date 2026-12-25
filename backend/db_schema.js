@@ -55,6 +55,13 @@ const low = (v) => (v ? String(v).toLowerCase() : null);
 const hash = (...p) => crypto.createHash('sha1').update(JSON.stringify(p)).digest('hex').slice(0, 24);
 
 // ───── الحسابات ─────
+// ما أُخفي عن دولة أو مستخدم: قسم رئيسي أو قسم سوق، أو خدمة سيارات أو نوع وظائف في عمود «الفرعي».
+const hideCols = [['main_section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }], ['category_id', 'text', 'قسم السوق', { fk: 'categories', soft: true }], ['item', 'text', 'الفرعي']];
+const hideRows = (owner, list) => [...new Set(arr(list))].map((x) => {
+  const [kind, id] = [x.slice(0, 1), x.slice(2)];
+  return { id: `${owner}:${x}`, main_section_id: kind === 'm' ? id : null, category_id: kind === 'c' ? id : null, item: 'sj'.includes(kind) ? id : null };
+});
+
 table('users', 'accounts', 'المستخدمون', 'users.view', 'keep', [
   ['name', 'text', 'الاسم'], ['phone', 'text', 'الجوال', { mask: true, unique: true }], country('country'), ['city', 'text', 'المدينة'], city, ['gender', 'text', 'الجنس'],
   ['public_id', 'text', 'الرقم الظاهر', { unique: true }], ['premium_id', 'text', 'الرقم المميز', { unique: true }], ['verified_at', 'time', 'توثيق الجوال'], ['banned', 'bool', 'محظور'], ['banned_reason', 'text', 'سبب الحظر'],
@@ -68,6 +75,11 @@ table('users', 'accounts', 'المستخدمون', 'users.view', 'keep', [
 });
 table('user_restrictions', 'accounts', 'قيود المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['action', 'text', 'الإجراء الممنوع', { fk: 'user_actions', soft: true }], ['reason', 'text', 'السبب'], ['until', 'time', 'حتى']],
   (s) => vals(s.users).flatMap((u) => arr((u.restriction || {}).ids).map((a) => ({ id: `${u.userId}:${a}`, user_id: u.userId, action: a, reason: u.restriction.reason, until: u.restriction.until }))));
+table('user_hidden_sections', 'accounts', 'أقسام مخفية عن مستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['section', 'text', 'قسم التطبيق', { fk: 'app_sections', soft: true }], ...hideCols],
+  (s) => vals(s.users).flatMap((u) => [
+    ...[...new Set(arr((u.sections || {}).off))].map((x) => ({ id: `${u.userId}:${x}`, user_id: u.userId, section: x })),
+    ...hideRows(u.userId, (u.sections || {}).hide).map((r) => ({ ...r, user_id: u.userId })),
+  ]));
 table('devices', 'accounts', 'أجهزة المستخدمين', 'stats.view', 'sync', [user('user_id', 'المستخدم'), ['platform', 'text', 'النظام'], ['app_version', 'text', 'نسخة التطبيق'], ['build', 'int', 'رقم البناء'], ['release_id', 'text', 'الإصدار', { fk: 'releases', soft: true }], ['opens', 'int', 'مرات الفتح'], ['first_seen', 'time', 'أول ظهور'], ['last_seen', 'time', 'آخر ظهور']],
   (s) => entries(s.devices).map(([id, d]) => ({ id: hash(id), user_id: d.userId, platform: d.platform, app_version: d.appVersion, build: d.build, release_id: d.build, opens: d.opens, first_seen: d.firstSeen, last_seen: d.lastSeen })));
 table('kyc_requests', 'accounts', 'طلبات التوثيق', 'kyc.view', 'sync', [user('user_id', 'المستخدم'), ['doc_type', 'text', 'نوع الوثيقة'], option('doc_type_id', 'سجل نوع الوثيقة'), ['status', 'text', 'الحالة'], ['submitted_at', 'time', 'الإرسال'], ['reviewed_at', 'time', 'المراجعة'], admin('reviewed_by', 'راجعه'), ['note', 'text', 'ملاحظة']],
@@ -166,10 +178,22 @@ table('driver_due_items', 'money', 'حركات مستحقات السائقين',
 // ───── الإعلانات والمزادات ─────
 table('categories', 'market', 'أقسام السوق', 'listings.view', 'sync', [['name', 'text', 'الاسم'], ['active', 'bool', 'ظاهر'], ['rental', 'bool', 'إعلاناته إيجار'], ['sort', 'int', 'الترتيب']],
   (s) => arr((s.content || {}).categories).map((c) => ({ id: c.id, name: c.name, active: c.active !== false, rental: c.rental === true, sort: c.order })));
-table('main_sections', 'market', 'الأقسام الرئيسية', 'listings.view', 'sync', [['label', 'text', 'الاسم'], ['kind', 'text', 'النوع'], ['button', 'text', 'زر الشريط السفلي'], ['button_icon', 'text', 'رمز الزر'], ['button_color', 'text', 'لون الزر'], ['button_style', 'text', 'شكل الزر'], ['button_size', 'int', 'حجم الزر'], ['publish_mode', 'text', 'طريقة النشر'], ['auction', 'bool', 'يسمح بالمزاد'], ['with_condition', 'bool', 'يطلب الحالة'], ['min_photos', 'int', 'أقل عدد صور'], ['video', 'text', 'الفيديو'], ['layout', 'text', 'طريقة العرض'], ['columns_count', 'int', 'بطاقات الصف'], ['stores', 'bool', 'يعرض المطاعم والمتاجر'], ['cart', 'bool', 'سلة الطلبات'], ['active', 'bool', 'ظاهر'], ['position', 'int', 'الترتيب']],
-  (s) => arr(((s.control || {}).content || {}).mainSections).map((m, i) => ({ id: m.id, label: m.label, kind: m.kind, button: m.button, button_icon: m.buttonIcon, button_color: m.buttonColor, button_style: m.buttonStyle, button_size: m.buttonSize || null, publish_mode: (m.publish || {}).mode, auction: (m.publish || {}).auction, with_condition: (m.publish || {}).condition, min_photos: (m.publish || {}).minPhotos, video: (m.publish || {}).video, layout: m.layout, columns_count: m.columns, stores: m.stores, cart: m.cart, active: m.active !== false, position: i })));
+table('main_sections', 'market', 'الأقسام الرئيسية', 'listings.view', 'sync', [['label', 'text', 'الاسم'], ['kind', 'text', 'النوع'], ['button', 'text', 'زر الشريط السفلي'], ['button_icon', 'text', 'رمز الزر'], ['button_color', 'text', 'لون الزر'], ['button_style', 'text', 'شكل الزر'], ['button_size', 'int', 'حجم الزر'], ['publish_mode', 'text', 'طريقة النشر'], ['auction', 'bool', 'يسمح بالمزاد'], ['with_condition', 'bool', 'يطلب الحالة'], ['min_photos', 'int', 'أقل عدد صور'], ['video', 'text', 'الفيديو'], ['layout', 'text', 'طريقة العرض'], ['columns_count', 'int', 'بطاقات الصف'], ['stores', 'bool', 'يعرض المطاعم والمتاجر'], ['cart', 'bool', 'سلة الطلبات'], ['ads_sort', 'text', 'ترتيب إعلاناته'], ['sub_style', 'text', 'شكل شريط الفرعية'], ['publish_who', 'text', 'من ينشر فيه'], ['description_mode', 'text', 'خانة الوصف'], ['featuring', 'bool', 'يسمح بالتمييز'], ['active', 'bool', 'ظاهر'], ['position', 'int', 'الترتيب']],
+  (s) => arr(((s.control || {}).content || {}).mainSections).map((m, i) => ({ id: m.id, label: m.label, kind: m.kind, button: m.button, button_icon: m.buttonIcon, button_color: m.buttonColor, button_style: m.buttonStyle, button_size: m.buttonSize || null, publish_mode: (m.publish || {}).mode, auction: (m.publish || {}).auction, with_condition: (m.publish || {}).condition, min_photos: (m.publish || {}).minPhotos, video: (m.publish || {}).video, layout: m.layout, columns_count: m.columns, stores: m.stores, cart: m.cart, ads_sort: m.sort, sub_style: m.subStyle, publish_who: (m.publish || {}).who, description_mode: (m.publish || {}).description, featuring: (m.publish || {}).feature, active: m.active !== false, position: i })));
 table('main_section_items', 'market', 'الأقسام الفرعية لكل قسم رئيسي', 'listings.view', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections' }], ['category_id', 'text', 'قسم السوق', { fk: 'categories', soft: true }], ['item', 'text', 'الفرعي'], ['position', 'int', 'الترتيب']],
   (s) => arr(((s.control || {}).content || {}).mainSections).flatMap((m) => arr(m.items).map((x, i) => ({ id: `${m.id}:${x}`, section_id: m.id, category_id: m.kind === 'market' ? x : null, item: x, position: i }))));
+table('main_section_access', 'market', 'من يرى كل قسم', 'categories.edit', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections' }], ['item_id', 'text', 'القسم الفرعي', { fk: 'main_section_items', soft: true }], ['rule', 'text', 'الشرط'], ['value', 'text', 'القيمة'], country('country'), user('user_id', 'المستخدم', { soft: true })],
+  (s) => arr(((s.control || {}).content || {}).mainSections).flatMap((m) => [[null, m.access], ...entries(m.subs)].flatMap(([sub, r]) => (!r ? [] : [
+    ...arr(r.countries).map((c) => ({ rule: 'country', value: c, country: c })),
+    ...arr(r.accounts).map((a) => ({ rule: 'account', value: a })),
+    ...(r.verified ? [{ rule: 'verified', value: 'yes' }] : []),
+    ...arr(r.users).map((u) => ({ rule: 'user', value: u, user_id: u })),
+  ].map((x) => ({ id: hash(m.id, sub, x.rule, x.value), section_id: m.id, item_id: sub && `${m.id}:${sub}`, ...x }))))));
+table('main_section_parts', 'market', 'شاشة كل قسم وخانات نشره', 'listings.view', 'sync', [['section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections' }], ['kind', 'text', 'النوع'], ['part', 'text', 'الجزء أو الخانة'], ['position', 'int', 'الترتيب']],
+  (s) => arr(((s.control || {}).content || {}).mainSections).flatMap((m) => [
+    ...arr(m.hideParts).map((x) => ({ id: `${m.id}:hidden:${x}`, section_id: m.id, kind: 'hidden', part: x })),
+    ...arr((m.publish || {}).fields).map((x, i) => ({ id: `${m.id}:field:${x}`, section_id: m.id, kind: 'field', part: x, position: i })),
+  ]));
 table('listings', 'market', 'الإعلانات', 'listings.view', 'sync', [
   user('user_id', 'صاحب الإعلان'), ['category_id', 'text', 'القسم', { fk: 'categories', soft: true }], ['title', 'text', 'العنوان'], ['price', 'num', 'السعر بالريال'], ['condition', 'text', 'الحالة'], option('condition_id', 'سجل الحالة'), ['status', 'text', 'حالة النشر'],
   country('country'), ['region', 'text', 'المنطقة'], ['city', 'text', 'المدينة'], ['district', 'text', 'الحي'],
@@ -294,6 +318,8 @@ table('country_rule_countries', 'geo', 'دول مسموح رؤيتها', 'countr
   (s) => entries(s.countryRules).flatMap(([id, r]) => [...new Set(arr(r.seeList))].map((c) => ({ id: `${id}:${c}`, rule_id: id, country_id: c }))));
 table('country_rule_sections', 'geo', 'أقسام موقوفة في الدول', 'countries.sections', 'sync', [['rule_id', 'text', 'القاعدة', { fk: 'country_rules' }], ['section', 'text', 'القسم', { fk: 'app_sections', soft: true }]],
   (s) => entries(s.countryRules).flatMap(([id, r]) => [...new Set(arr(r.off))].map((x) => ({ id: `${id}:${x}`, rule_id: id, section: x }))));
+table('country_rule_hidden', 'geo', 'أقسام رئيسية وفرعية مخفية في الدول', 'countries.sections', 'sync', [['rule_id', 'text', 'القاعدة', { fk: 'country_rules' }], ...hideCols],
+  (s) => entries(s.countryRules).flatMap(([id, r]) => hideRows(id, r.hide).map((x) => ({ ...x, rule_id: id }))));
 
 // ───── تفاصيل المستخدمين ─────
 table('user_phones', 'accounts', 'جوالات المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['platform', 'text', 'النظام'], ['brand', 'text', 'الشركة'], ['model', 'text', 'الطراز'], ['os_version', 'text', 'نسخة النظام'], ['app_version', 'text', 'نسخة التطبيق'], ['updated_at', 'time', 'آخر تحديث']],

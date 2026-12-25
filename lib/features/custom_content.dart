@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -217,7 +219,7 @@ class ListingAttributesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: p.border), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(border: Border.all(color: p.border), borderRadius: BorderRadius.circular(math.min(14, fine('detCardRadius')))),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Column(children: [
         for (final (i, a) in attributes.indexed) ...[
@@ -225,14 +227,14 @@ class ListingAttributesCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 2, child: Text(a.label, style: TextStyle(color: p.muted, fontSize: 14))),
+              Expanded(flex: 2, child: Text(a.label, style: TextStyle(color: p.muted, fontSize: fine('detFact')))),
               const SizedBox(width: 10),
               Expanded(
                 flex: 3,
                 child: switch (a.value) {
-                  true => Text('نعم', style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
-                  false => Text('لا', style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
-                  final v => RawText('${ListingAttribute.plain(v)}${a.unit.isEmpty ? '' : ' ${a.unit}'}', style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+                  true => Text('نعم', style: TextStyle(color: p.ink, fontSize: fine('detFact'), fontWeight: FontWeight.w700)),
+                  false => Text('لا', style: TextStyle(color: p.ink, fontSize: fine('detFact'), fontWeight: FontWeight.w700)),
+                  final v => RawText('${ListingAttribute.plain(v)}${a.unit.isEmpty ? '' : ' ${a.unit}'}', style: TextStyle(color: p.ink, fontSize: fine('detFact'), fontWeight: FontWeight.w700)),
                 },
               ),
             ]),

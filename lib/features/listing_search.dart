@@ -6,7 +6,10 @@ import 'bar_skins.dart';
 /// خانة البحث في الإعلانات (الرئيسية والخريطة): تبقى مطابقة لنص البحث الحالي، وفيها زر مسح.
 class ListingSearchField extends StatefulWidget {
   final HarajState st;
-  const ListingSearchField(this.st, {super.key});
+
+  /// بداية مفاتيح شكله في الاستوديو: `homeField` للرئيسية و`mapField` للخريطة.
+  final String look;
+  const ListingSearchField(this.st, {super.key, this.look = 'homeField'});
 
   @override
   State<ListingSearchField> createState() => _ListingSearchFieldState();
@@ -43,7 +46,9 @@ class _ListingSearchFieldState extends State<ListingSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    final ink = context.tint('homeFieldInk');
+    final look = widget.look;
+    Color? tint(String k) => context.tint('$look$k') ?? context.tint('homeField$k');
+    final ink = tint('Ink');
     final line = fineText('homeBoxStyle') == 'slim' ? BorderSide(color: fieldLine(context), width: 1.2) : BorderSide.none;
     final style = Theme.of(context).textTheme.bodyLarge ?? const TextStyle(fontSize: 16);
     return ValueListenableBuilder(
@@ -53,22 +58,22 @@ class _ListingSearchFieldState extends State<ListingSearchField> {
       onChanged: widget.st.setQuery,
       onSubmitted: (_) => widget.st.searchNow(),
       textInputAction: TextInputAction.search,
-      style: style.fine('homeFieldText', ink),
+      style: style.fine('${look}Text', ink).fineFont(look),
       decoration: InputDecoration(
         hintText: widget.st.tx('home.searchHint', 'ابحث عن سيارة، شقة، جوال...'),
-        hintStyle: style.fine('homeFieldText', ink?.withValues(alpha: 0.6) ?? context.palette.muted),
+        hintStyle: style.fine('${look}Text', ink?.withValues(alpha: 0.6) ?? context.palette.muted).fineFont(look),
         isDense: true,
         prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 34),
         suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 34),
-        prefixIcon: Icon(Icons.search_rounded, size: fine('homeFieldIcon'), color: context.tint('homeFieldIconColor') ?? headTone(context)),
+        prefixIcon: Icon(Icons.search_rounded, size: fine('${look}Icon'), color: tint('IconColor') ?? headTone(context)),
         suffixIcon: v.text.isEmpty
             ? null
             : IconButton(tooltip: 'مسح البحث', icon: Icon(Icons.close_rounded, color: ink ?? context.palette.muted), onPressed: () => widget.st.setQuery('')),
-        contentPadding: EdgeInsets.symmetric(vertical: fine('homeFieldHeight')),
+        contentPadding: EdgeInsets.symmetric(vertical: fine('${look}Height')),
         filled: true,
-        fillColor: context.tint('homeFieldColor') ?? context.palette.card,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('homeFieldRadius')), borderSide: line),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('homeFieldRadius')), borderSide: line),
+        fillColor: tint('Color') ?? context.palette.card,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('${look}Radius')), borderSide: line),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(fine('${look}Radius')), borderSide: line),
       ),
       ),
     );

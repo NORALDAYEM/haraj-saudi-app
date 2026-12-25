@@ -2,6 +2,8 @@
 // قواعد كل دولة: الدولة تُعرف من مفتاح رقم الجوال (user.country)، والقاعدة «*» أساس لكل دولة بلا قاعدة خاصة.
 const { own } = require('./safe');
 const appearanceSchema = require('./appearance_schema');
+const { SECTION_SERVICES, SECTION_JOBS, allows, mayPublish } = require('./control_content');
+const { SERVICE_VEHICLES } = require('./ride_pricing');
 
 const COUNTRIES = require('./countries.json');
 const NAMES = new Map(COUNTRIES.map((c) => [c.iso, c.name]));
@@ -19,13 +21,14 @@ const SECTIONS = {
 const FIELD_PERMS = {
   see: 'countries.visibility', seeList: 'countries.visibility',
   blocked: 'countries.block', blockSignup: 'countries.block', blockMessage: 'countries.block',
-  off: 'countries.sections',
+  off: 'countries.sections', hide: 'countries.sections',
   announcement: 'countries.messages', welcomeTitle: 'countries.messages', welcomeBody: 'countries.messages',
   themeId: 'countries.design', themeForce: 'countries.design', tone: 'countries.design', appearance: 'countries.design',
 };
 const PERMS = [...new Set(Object.values(FIELD_PERMS))];
 const TEXTS = { blockMessage: 200, announcement: 300, welcomeTitle: 80, welcomeBody: 400 };
 
+const KIND_PREFIX = { market: 'c', services: 's', jobs: 'j' };
 const map = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
 const code = (v) => String(v || '').toUpperCase();
@@ -45,7 +48,33 @@ function sectionOf(method, path, body) {
   return '';
 }
 
-function createCountryRules({ store, events }) {
+/** ما يوصل إليه الطلب من أقسام: `c:` قسم سوق، و`s:` خدمة سيارات، و`j:` نوع وظائف. */
+function itemsOf(store, uid, method, rawPath, body, query) {
+  // معرّف الإعلان بحروفه كما هي، والمسار يُطابق بلا فرق بين الكبير والصغير.
+  const url = String(rawPath).replace(/(.)\/$/, '$1');
+  const path = url.toLowerCase();
+  const b = map(body);
+  const listing = (id) => {
+    const l = own(store.listings || {}, String(id || ''));
+    return l && l.userId !== uid ? [`c:${l.categoryId}`] : [];
+  };
+  if (/^\/api\/jobs$/.test(path)) return [`j:${(method === 'GET' ? map(query) : b).kind === 'seeker' ? 'seeker' : 'offer'}`];
+  if (method === 'GET') return [];
+  if (method === 'POST' && path === '/api/requests/shipping') {
+    const service = own(SERVICE_VEHICLES, String(b.service)) ? b.service : SERVICE_VEHICLES.ride.includes(b.vehicle) ? 'ride' : 'transport';
+    return [`s:${service}`];
+  }
+  if (method === 'POST' && path === '/api/listings') return [`c:${b.categoryId}`];
+  if (path === '/api/requests/purchase') return listing(b.listingId);
+  if (/^\/api\/requests\/cart(\/quote)?$/.test(path)) return (Array.isArray(b.items) ? b.items : []).slice(0, 100).flatMap((x) => listing(map(x).id));
+  const m = /^\/api\/listings\/([^/]+)(\/.+)?$/i.exec(url);
+  if (!m) return [];
+  // نقل إعلان قائم إلى قسم مخفي ممنوع، وتعديله في قسمه مسموح لصاحبه.
+  if (!m[2]) return method === 'PATCH' && b.categoryId !== undefined && b.categoryId !== map(own(store.listings || {}, m[1])).categoryId ? [`c:${b.categoryId}`] : [];
+  return listing(m[1]);
+}
+
+function createCountryRules({ store, events, control }) {
   const ensure = () => (store.countryRules = map(store.countryRules));
   ensure();
   events.on('store.loaded', ensure);
@@ -54,6 +83,73 @@ function createCountryRules({ store, events }) {
   const rule = (cc) => ({ ...map(own(ensure(), ALL)), ...map(own(ensure(), code(cc))) });
   const blocked = (cc) => rule(cc).blocked === true;
   const off = (cc, section) => (rule(cc).off || []).includes(section);
+  const mainSections = () => control.content('mainSections');
+  const categories = () => map(store.content).categories || [];
+
+  /** كل ما يمكن إخفاؤه: الأقسام الرئيسية وفروعها، ثم أقسام السوق التي بلا قسم رئيسي. */
+  function hideGroups() {
+    const cats = new Map(categories().map((c) => [c.id, c.name]));
+    const placed = new Set();
+    const groups = mainSections().map((m) => ({
+      id: `m:${m.id}`,
+      label: m.label,
+      items: m.items.flatMap((x) => {
+        const name = m.kind === 'market' ? cats.get(x) : (m.kind === 'services' ? SECTION_SERVICES : SECTION_JOBS)[x];
+        if (!name) return [];
+        const id = `${KIND_PREFIX[m.kind]}:${x}`;
+        placed.add(id);
+        return [{ id, label: name }];
+      }),
+    }));
+    const rest = [
+      ...[...cats].filter(([id]) => id !== 'auctions').map(([id, label]) => ({ id: `c:${id}`, label })),
+      ...Object.entries(SECTION_SERVICES).map(([id, label]) => ({ id: `s:${id}`, label })),
+      ...Object.entries(SECTION_JOBS).map(([id, label]) => ({ id: `j:${id}`, label })),
+    ].filter((x) => !placed.has(x.id));
+    return rest.length ? [...groups, { id: '', label: 'أقسام بلا قسم رئيسي', items: rest }] : groups;
+  }
+  /** يفحص قائمة إخفاء من الإدارة. ما حُذف من الأقسام بعد حفظه يسقط بلا خطأ. */
+  function readHide(v, saved = []) {
+    if (!Array.isArray(v)) return null;
+    const known = new Set(hideGroups().flatMap((g) => [g.id, ...g.items.map((x) => x.id)]).filter(Boolean));
+    if (!v.every((x) => known.has(x) || (saved || []).includes(x))) return null;
+    return [...new Set(v)].filter((x) => known.has(x));
+  }
+
+  /** صفة صاحب الطلب كما تفهمها قواعد الأقسام. */
+  function whoIs(user, cc) {
+    if (!user) return { country: code(cc || 'SA') };
+    const p = own(store.partners || {}, user.userId);
+    const k = own(store.kyc || {}, user.userId);
+    return {
+      userId: user.userId,
+      country: countryOf(user),
+      account: p && p.status === 'approved' ? (p.type === 'driver' ? 'driver' : 'business') : 'client',
+      verified: Boolean(k && k.status === 'verified'),
+    };
+  }
+
+  /** ما يُخفى عن صاحب الطلب: قاعدة دولته ومعها ما خُصّص لحسابه. القسم الرئيسي يشمل فروعه. */
+  function hiddenFor(user, cc) {
+    const ids = new Set([...(rule(user ? countryOf(user) : cc).hide || []), ...(map(user && user.sections).hide || [])]);
+    // «من يرى القسم» المحفوظ مع القسم نفسه، رئيسياً كان أو فرعياً.
+    const who = whoIs(user, cc);
+    for (const m of mainSections()) {
+      if (!allows(m.access, who)) ids.add(`m:${m.id}`);
+      for (const [x, r] of Object.entries(map(m.subs))) if (!allows(r, who)) ids.add(`${KIND_PREFIX[m.kind]}:${x}`);
+    }
+    if (ids.size) for (const g of hideGroups()) if (ids.has(g.id)) for (const x of g.items) ids.add(x.id);
+    return ids;
+  }
+  const offFor = (user, section) => off(countryOf(user), section) || (map(user.sections).off || []).includes(section);
+  /** هل يوصل الطلب إلى قسم مخفي عن هذا المستخدم؟ */
+  function denied(user, method, path, body, query) {
+    const items = itemsOf(store, user.userId, method, path, body, query);
+    if (!items.length) return false;
+    const hidden = hiddenFor(user);
+    return items.some((x) => hidden.has(x));
+  }
+
   /** الدول التي يرى المستخدم إعلاناتها، أو null لكلها. */
   function visible(cc) {
     const r = rule(cc);
@@ -79,10 +175,31 @@ function createCountryRules({ store, events }) {
   }
 
   /** إعدادات التطبيق كما تصل لدولة المستخدم. */
-  function applyTo(config, cc) {
+  function applyTo(config, cc, user = null) {
     const r = rule(cc);
     const out = { ...config, country: { iso: code(cc), blocked: r.blocked === true, message: r.blocked === true ? blockNote(cc) : '' } };
-    if (r.off && r.off.length) out.appConfig = { ...config.appConfig, ...Object.fromEntries(r.off.flatMap((s) => (SECTIONS[s] ? SECTIONS[s].flags : [])).map((k) => [k, false])) };
+    const offs = [...(r.off || []), ...(map(user && user.sections).off || [])];
+    if (offs.length) out.appConfig = { ...config.appConfig, ...Object.fromEntries(offs.flatMap((s) => (SECTIONS[s] ? SECTIONS[s].flags : [])).map((k) => [k, false])) };
+    if (user) {
+      // هل ينشر في القسم؟ للعرض فقط، والخادم يفحصها عند النشر.
+      const who = whoIs(user);
+      out.control = { ...config.control, mainSections: config.control.mainSections.map((m) => (m.publish ? { ...m, publish: { ...m.publish, allowed: mayPublish(m.publish, who) } } : m)) };
+    }
+    const hidden = hiddenFor(user, cc);
+    if (hidden.size) {
+      const gone = (kind, all) => Object.keys(all).every((k) => hidden.has(`${kind}:${k}`));
+      out.content = { ...config.content, categories: categories().filter((c) => !hidden.has(`c:${c.id}`)) };
+      const shown = out.control || config.control;
+      out.control = { ...shown, mainSections: shown.mainSections.filter((m) => !hidden.has(`m:${m.id}`)) };
+      out.appConfig = {
+        ...out.appConfig,
+        hiddenItems: [...hidden].filter((x) => /^[sj]:/.test(x)),
+        ...(hidden.has('s:ride') ? { enableRides: false } : {}),
+        ...(hidden.has('s:parcel') ? { enableParcels: false } : {}),
+        ...(gone('s', SECTION_SERVICES) ? { enableShipping: false } : {}),
+        ...(gone('j', SECTION_JOBS) ? { enableJobs: false } : {}),
+      };
+    }
     if (r.announcement) out.appConfig = { ...out.appConfig, announcement: r.announcement };
     out.appearance = appearance(cc);
     if (r.themeId && (config.themes.items || []).some((t) => t.id === r.themeId)) {
@@ -97,7 +214,7 @@ function createCountryRules({ store, events }) {
     return out;
   }
 
-  return { ensure, rule, blocked, blockError, off, visible, sees, tone, appearance, applyTo };
+  return { whoIs, ensure, rule, blocked, blockError, off, offFor, hideGroups, readHide, hiddenFor, denied, visible, sees, tone, appearance, applyTo };
 }
 
 function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control }) {
@@ -127,6 +244,7 @@ function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control
         .sort((a, b) => Number(b.id === ALL) - Number(a.id === ALL) || b.users - a.users || a.name.localeCompare(b.name, 'ar')),
       all: COUNTRIES.filter((c) => inScope(admin, c.iso)).map(({ iso, name, dial }) => ({ iso, name, dial })),
       sections: Object.fromEntries(Object.entries(SECTIONS).map(([k, v]) => [k, v.label])),
+      hideGroups: rules.hideGroups(),
       themes: Object.fromEntries((store.themes || []).map((t) => [t.id, t.name])),
       tones: push.toneLabels(),
       fieldPerms: FIELD_PERMS,
@@ -136,7 +254,7 @@ function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control
   app.get('/api/admin/countries', requirePerm(...PERMS), (req, res) => res.json(view(req.admin)));
 
   // أسماء الدول لاختيار نطاق مشرف أو دول الظهور.
-  app.get('/api/admin/countries/list', requirePerm('admins.manage', 'moderators.manage', ...PERMS), (req, res) => {
+  app.get('/api/admin/countries/list', requirePerm('admins.manage', 'moderators.manage', 'categories.edit', ...PERMS), (req, res) => {
     res.json({ ok: true, countries: COUNTRIES.filter((c) => inScope(req.admin, c.iso)).map(({ iso, name, dial }) => ({ iso, name, dial })) });
   });
 
@@ -177,6 +295,10 @@ function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control
       } else if (k === 'off') {
         if (!Array.isArray(v) || !v.every((s) => own(SECTIONS, s))) return bad(res, 'قسم غير معروف.');
         next.off = [...new Set(v)];
+      } else if (k === 'hide') {
+        const list = rules.readHide(v, next.hide);
+        if (!list) return bad(res, 'قسم غير معروف.');
+        next.hide = list;
       } else if (k === 'themeId') {
         if (!(store.themes || []).some((t) => t.id === v)) return bad(res, 'الثيم غير موجود.');
         next.themeId = v;
@@ -192,6 +314,41 @@ function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control
     if (changed.length) audit(req, 'country.update', { country: cc, name: nameOf(cc), fields: changed });
     saveStore(store);
     res.json(view(req.admin));
+  });
+
+  // ── أقسام تُخفى عن مستخدم واحد، فوق ما تُخفيه قاعدة دولته ──
+  function targetUser(req, res) {
+    const user = own(store.users, String(req.params.userId));
+    if (!user) return void bad(res, 'User not found.', 404, 'NOT_FOUND');
+    const deny = adminApi.canManage(req.admin, user);
+    if (deny) return void forbidden(res, deny);
+    return user;
+  }
+  const userSections = (u) => ({
+    ok: true,
+    sections: Object.fromEntries(Object.entries(SECTIONS).map(([k, v]) => [k, v.label])),
+    hideGroups: rules.hideGroups(),
+    off: map(u.sections).off || [],
+    hide: map(u.sections).hide || [],
+    country: { off: rules.rule(countryOf(u)).off || [], hide: rules.rule(countryOf(u)).hide || [] },
+  });
+  app.get('/api/admin/users/:userId/sections', requirePerm('users.restrict'), (req, res) => {
+    const user = targetUser(req, res);
+    if (user) res.json(userSections(user));
+  });
+  app.put('/api/admin/users/:userId/sections', requirePerm('users.restrict'), (req, res) => {
+    const user = targetUser(req, res);
+    if (!user) return;
+    const b = map(req.body);
+    const saved = map(user.sections);
+    const hide = rules.readHide(b.hide, saved.hide);
+    if (!hide || !Array.isArray(b.off) || !b.off.every((s) => own(SECTIONS, String(s)))) return bad(res, 'قسم غير معروف.');
+    const next = { off: [...new Set(b.off)], hide };
+    if (next.off.length || next.hide.length) user.sections = next;
+    else delete user.sections;
+    audit(req, 'user.sections', { userId: user.userId, ...next });
+    saveStore(store);
+    res.json(userSections(user));
   });
 
   // ── استوديو التصميم لدولة واحدة: المخطط نفسه، ولا يُحفظ إلا الفرق عن مظهر التطبيق ──

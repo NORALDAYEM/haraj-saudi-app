@@ -153,14 +153,14 @@ class _JobsPageState extends State<JobsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final withSeekers = st.shows('jobs.seekers');
+    final kinds = st.jobKinds;
     final withCandidates = st.enableCandidates && st.shows('jobs.candidates');
     final all = <String, (Tab, Widget)>{
       'offer': (
         const Tab(text: 'وظائف شاغرة'),
         JobsFeed(key: _offers, st: st, kind: 'offer'),
       ),
-      if (withSeekers)
+      if (kinds.contains('seeker'))
         'seeker': (
           const Tab(text: 'باحثون عن عمل'),
           JobsFeed(key: _seekers, st: st, kind: 'seeker'),
@@ -171,7 +171,8 @@ class _JobsPageState extends State<JobsPage> {
           CandidatesView(st),
         ),
     };
-    final ids = [for (final id in st.control.visibleIds('jobs.tabs')) if (all.containsKey(id)) id];
+    final ids = [for (final id in st.control.visibleIds('jobs.tabs')) if (all.containsKey(id) && (id != 'offer' || kinds.contains(id))) id];
+    if (ids.isEmpty) ids.add('offer');
     final tabs = [for (final id in ids) all[id]!];
     final scaffold = Scaffold(
       appBar: AppBar(
@@ -286,84 +287,47 @@ class _JobsFeedState extends State<JobsFeed> with AutomaticKeepAliveClientMixin 
   Widget build(BuildContext context) {
     super.build(context);
     final p = context.palette;
-    final city = st.userLocation?.city ?? '';
+    final strip = fineText('jobPicks') == 'strip';
+    final picked = <(Widget, VoidCallback)>[
+      if (_cat.isNotEmpty) (Text(_meta.categories[_cat] ?? _cat), () => _cat = ''),
+      if (_type.isNotEmpty) (Text(_meta.types[_type] ?? _type), () => _type = ''),
+      if (_myCity && _place.isNotEmpty) (Text('في $_place'), () => _myCity = false),
+    ];
     return AppRefresh(
         onRefresh: _load,
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TextField(
-                  controller: _q,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _load(),
-                  decoration: InputDecoration(
-                    hintText: _seekers ? 'ابحث عن مسمى أو مهارة أو مدينة' : 'ابحث بالمسمى أو الشركة أو المدينة',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _q.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'مسح البحث',
-                            onPressed: () {
-                              _q.clear();
-                              _load();
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          ),
+                padding: EdgeInsets.fromLTRB(st.homeSideMargin, 8, st.homeSideMargin, 0),
+                child: Row(children: [
+                  Expanded(
+                    child: CompactSearch(controller: _q, hint: _seekers ? 'ابحث عن مسمى أو مهارة أو مدينة' : 'ابحث بالمسمى أو الشركة أو المدينة', onSearch: _load),
                   ),
-                  onChanged: (_) => setState(() {}),
-                ),
+                  const SizedBox(width: 8),
+                  _filterButton(p),
+                ]),
               ),
             ),
-            SliverToBoxAdapter(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _catTile(p, '', 'الكل', Icons.apps_rounded),
-                    for (final e in _meta.categories.entries) _catTile(p, e.key, e.value, jobCategoryIcon(e.key)),
-                  ],
+            if (strip || picked.isNotEmpty)
+              SliverToBoxAdapter(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.fromLTRB(st.homeSideMargin, 8, st.homeSideMargin, 0),
+                  child: Row(children: [
+                    for (final (label, clear) in picked) ...[
+                      PickChip.of(label, selected: true, icon: Icons.close_rounded, onSelected: (_) => _pick(clear)),
+                      SizedBox(width: fine('pickGap')),
+                    ],
+                    if (strip)
+                      for (final e in _meta.categories.entries)
+                        if (e.key != _cat) ...[
+                          PickChip.of(Text(e.value), icon: jobCategoryIcon(e.key), onSelected: (_) => _pick(() => _cat = e.key)),
+                          SizedBox(width: fine('pickGap')),
+                        ],
+                  ]),
                 ),
               ),
-            ),
-            SliverToBoxAdapter(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    if (city.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 8),
-                        child: PickChip(
-                          icon: Icons.place_rounded,
-                          label: 'في $city',
-                          selected: _myCity,
-                          onSelected: (v) {
-                            setState(() => _myCity = v);
-                            _load();
-                          },
-                        ),
-                      ),
-                    for (final e in _meta.types.entries)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 8),
-                        child: PickChip(
-                          label: e.value,
-                          selected: _type == e.key,
-                          onSelected: (v) {
-                            setState(() => _type = v ? e.key : '');
-                            _load();
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
             if (_loading && _jobs.isEmpty)
               const SliverFillRemaining(hasScrollBody: false, child: StateView.loading())
             else if (_error != null && _jobs.isEmpty)
@@ -380,10 +344,10 @@ class _JobsFeedState extends State<JobsFeed> with AutomaticKeepAliveClientMixin 
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                padding: EdgeInsets.fromLTRB(st.homeSideMargin, 10, st.homeSideMargin, 96),
                 sliver: SliverList.separated(
                   itemCount: _jobs.length + 1,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, __) => SizedBox(height: fine('jobGap')),
                   itemBuilder: (_, i) => i == _jobs.length
                       ? _footer()
                       : JobCard(
@@ -414,36 +378,67 @@ class _JobsFeedState extends State<JobsFeed> with AutomaticKeepAliveClientMixin 
     );
   }
 
-  Widget _catTile(HarajPalette p, String id, String label, IconData icon) {
-    final on = _cat == id;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () {
-        setState(() => _cat = id);
-        _load();
-      },
-      child: Container(
-        width: 80,
-        padding: const EdgeInsets.all(4),
-        child: Column(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                color: on ? p.primary : p.card,
-                border: Border.all(color: on ? p.primary : p.border),
-              ),
-              child: Icon(icon, color: on ? Colors.white : p.primary),
-            ),
-            const SizedBox(height: 4),
-            Text(label, textAlign: TextAlign.center, style: context.txTiny.copyWith(color: on ? p.primary : p.ink)),
-          ],
+  String get _place => st.userLocation?.city ?? '';
+
+  void _pick(VoidCallback change) {
+    setState(change);
+    _load();
+  }
+
+  Widget _filterButton(HarajPalette p) {
+    final count = [_cat.isNotEmpty, _type.isNotEmpty, _myCity && _place.isNotEmpty].where((x) => x).length;
+    final h = compactHeight(context);
+    return Badge(
+      isLabelVisible: count > 0,
+      backgroundColor: p.danger,
+      label: Text('$count'),
+      child: Tooltip(
+        message: 'تصفية الوظائف',
+        child: Material(
+          color: count > 0 ? p.primary : p.card,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(fine('findRadius')), side: BorderSide(color: count > 0 ? p.primary : p.border)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: _openFilters, child: SizedBox(width: h, height: h, child: Icon(Icons.tune_rounded, size: 20, color: count > 0 ? Colors.white : p.primary))),
         ),
       ),
     );
   }
+
+  Future<void> _openFilters() => showUiaSheet<void>(
+        context,
+        builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+          void pick(VoidCallback change) {
+            _pick(change);
+            refresh(() {});
+          }
+
+          Widget group(String title, List<Widget> chips) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: context.txStrong),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: chips),
+                ]),
+              );
+          return SheetBody(title: 'تصفية الوظائف', children: [
+            group('المجال', [
+              PickChip.of(const Text('الكل'), selected: _cat.isEmpty, onSelected: (_) => pick(() => _cat = '')),
+              for (final e in _meta.categories.entries)
+                PickChip.of(Text(e.value), icon: jobCategoryIcon(e.key), selected: _cat == e.key, onSelected: (_) => pick(() => _cat = _cat == e.key ? '' : e.key)),
+            ]),
+            group('نوع الدوام', [
+              PickChip.of(const Text('الكل'), selected: _type.isEmpty, onSelected: (_) => pick(() => _type = '')),
+              for (final e in _meta.types.entries) PickChip.of(Text(e.value), selected: _type == e.key, onSelected: (_) => pick(() => _type = _type == e.key ? '' : e.key)),
+            ]),
+            if (_place.isNotEmpty)
+              group('المكان', [
+                PickChip.of(const Text('كل المدن'), selected: !_myCity, onSelected: (_) => pick(() => _myCity = false)),
+                PickChip.of(Text('في $_place'), icon: Icons.place_rounded, selected: _myCity, onSelected: (_) => pick(() => _myCity = true)),
+              ]),
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('عرض النتائج')),
+          ]);
+        }),
+      );
 }
 
 List<Map<String, dynamic>> _maps(Object? raw) =>

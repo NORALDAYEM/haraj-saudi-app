@@ -37,6 +37,10 @@ mixin ListingFinder on ChangeNotifier {
   double get nearbyKm;
   String get sortMode;
 
+  /// ترتيب القسم الرئيسي المفتوح من الإدارة، ويسري ما لم يختر المستخدم ترتيباً.
+  String get sectionSort;
+  String get _sort => sortMode != 'newest' ? sortMode : sectionSort;
+
   static const _wait = Duration(milliseconds: 350);
 
   /// إعلانات وصلت من البحث أو الخريطة أو المزادات وليست في الرئيسية.
@@ -72,8 +76,8 @@ mixin ListingFinder on ChangeNotifier {
   int get _page => setting('client.listingsCount', 60);
 
   bool get hasSearch => listingFilters.isNotEmpty || nearbyKm > 0 || sortMode != 'newest';
-  bool get _asks => hasSearch || sectionFilters.isNotEmpty || wantsStores;
-  String get _key => Uri(queryParameters: {...sectionFilters, ...listingFilters, 'km': '$nearbyKm', 'sort': sortMode, 'c': countryIso}).query;
+  bool get _asks => hasSearch || _sort != 'newest' || sectionFilters.isNotEmpty || wantsStores;
+  String get _key => Uri(queryParameters: {...sectionFilters, ...listingFilters, 'km': '$nearbyKm', 'sort': _sort, 'c': countryIso}).query;
 
   /// نتائج الخادم للمعايير الحالية، أو null إن لم تصل بعد.
   List<ListingItem>? get serverResults => _online && _asks && _foundFor == _key ? [for (final id in _found) if (knownListing(id) case final l?) l] : null;
@@ -161,7 +165,7 @@ mixin ListingFinder on ChangeNotifier {
         ...sectionFilters,
         ...listingFilters,
         if (wantsStores) 'stores': '1',
-        if (sortMode != 'newest') 'sort': sortMode,
+        if (_sort != 'newest') 'sort': _sort,
         if (nearbyKm > 0 || sortMode == 'nearest') ..._me(),
         if (nearbyKm > 0 && userLocation != null) 'radiusKm': '$nearbyKm',
       };

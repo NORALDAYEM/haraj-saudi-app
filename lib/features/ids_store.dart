@@ -347,45 +347,32 @@ class _IdStoreViewState extends State<IdStoreView> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: TextField(
+                child: CompactSearch(
                   controller: _q,
                   keyboardType: TextInputType.number,
+                  hint: 'ابحث برقم، مثل 777',
+                  onSearch: () => _load(reset: true),
                   onChanged: (_) {
                     _debounce?.cancel();
                     _debounce = Timer(const Duration(milliseconds: 450), () => _load(reset: true));
                   },
-                  decoration: const InputDecoration(
-                    hintText: 'ابحث برقم، مثل 777',
-                    prefixIcon: Icon(Icons.search_rounded),
-                  ),
                 ),
               ),
             ),
             SliverToBoxAdapter(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    for (final t in [<String, dynamic>{'id': '', 'label': 'الكل'}, ..._tiers])
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 8),
-                        child: ChoiceChip(
-                          selected: _tier == t['id'],
-                          showCheckmark: false,
-                          onSelected: (_) {
-                            setState(() => _tier = t['id'].toString());
-                            _load(reset: true);
-                          },
-                          label: Text(t['price'] == null ? '${t['label']}' : '${t['label']} • ${t['price']}'),
-                          selectedColor: StoreTone.gold,
-                          labelStyle: context.txStrong
-                              .copyWith(color: _tier == t['id'] ? StoreTone.onGold : Colors.white),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              child: PickRow(padding: const EdgeInsets.symmetric(horizontal: 12), [
+                for (final t in [<String, dynamic>{'id': '', 'label': 'الكل'}, ..._tiers])
+                  PickChip.of(
+                    Text(t['price'] == null ? '${t['label']}' : '${t['label']} • ${t['price']}'),
+                    selected: _tier == t['id'],
+                    onColor: StoreTone.gold,
+                    onInk: StoreTone.onGold,
+                    onSelected: (_) {
+                      setState(() => _tier = t['id'].toString());
+                      _load(reset: true);
+                    },
+                  ),
+              ]),
             ),
             if (_error != null)
               SliverToBoxAdapter(child: StateView.error(_error!, () => _load(reset: true)))

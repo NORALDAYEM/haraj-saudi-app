@@ -42,14 +42,14 @@ class _MainTabsState extends State<MainTabs> {
 
   double _natural(BuildContext context, MainSection m) {
     final text = TextPainter(
-      text: TextSpan(text: m.label, style: DefaultTextStyle.of(context).style.merge(TextStyle(fontSize: fine('mainText'), height: 1.3, fontWeight: FontWeight.w900))),
+      text: TextSpan(text: m.label, style: DefaultTextStyle.of(context).style.merge(TextStyle(fontSize: fine('mainText'), height: 1.3, fontWeight: FontWeight.w900).fineFont('main'))),
       textDirection: TextDirection.rtl,
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
     final width = text.width;
     text.dispose();
-    return width + 24 + (fineOn('mainIconShow') ? fine('mainIcon') * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5) + 6 : 0);
+    return width + 12 + fine('mainPad') * 2 + (fineOn('mainIconShow') ? fine('mainIcon') * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5) + fine('mainIconGap') : 0);
   }
 
   @override
@@ -79,11 +79,11 @@ class _MainTabsState extends State<MainTabs> {
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
             margin: style == 'pill' ? const EdgeInsets.symmetric(horizontal: 4, vertical: 5) : null,
-            decoration: BoxDecoration(color: on && style != 'plain' ? wash : wash.withValues(alpha: 0), borderRadius: style == 'pill' ? BorderRadius.circular(40) : null),
+            decoration: BoxDecoration(color: on && style != 'plain' ? wash : wash.withValues(alpha: 0), borderRadius: style == 'pill' ? BorderRadius.circular(fine('mainRadius')) : null),
             child: Column(children: [
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(6, line, 6, 0),
+                  padding: EdgeInsets.fromLTRB(fine('mainPad'), line, fine('mainPad'), 0),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -91,9 +91,9 @@ class _MainTabsState extends State<MainTabs> {
                         m.imageUrl.isEmpty
                             ? AppIcon(sectionIcon(m.icon), size: size, color: ink)
                             : NetworkPhoto(url: m.imageUrl, width: size, height: size, fit: BoxFit.contain),
-                        const SizedBox(width: 6),
+                        SizedBox(width: fine('mainIconGap')),
                       ],
-                      Text(m.label, maxLines: 1, style: TextStyle(color: ink, fontSize: fine('mainText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700)),
+                      Text(m.label, maxLines: 1, style: TextStyle(color: ink, fontSize: fine('mainText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700).fineFont('main')),
                     ]),
                   ),
                 ),

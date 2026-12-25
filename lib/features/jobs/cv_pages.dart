@@ -732,32 +732,13 @@ class _CandidatesViewState extends State<CandidatesView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
-          TextField(
-            controller: _q,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _load(),
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'ابحث بالمهارة أو المسمى أو الاسم',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _q.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'مسح البحث',
-                      onPressed: () {
-                        _q.clear();
-                        _load();
-                      },
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-            ),
-          ),
+          CompactSearch(controller: _q, hint: 'ابحث بالمهارة أو المسمى أو الاسم', onSearch: _load),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
+                padding: const EdgeInsetsDirectional.only(end: 6),
                 child: PickChip(
                   icon: Icons.place_rounded,
                   label: _city.isEmpty ? 'كل المدن' : _city,
@@ -773,7 +754,7 @@ class _CandidatesViewState extends State<CandidatesView> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
+                padding: const EdgeInsetsDirectional.only(end: 6),
                 child: PopupMenuButton<String>(
                   position: PopupMenuPosition.under,
                   onSelected: (v) {
@@ -785,15 +766,19 @@ class _CandidatesViewState extends State<CandidatesView> {
                     for (final e in meta.categories.entries)
                       PopupMenuItem(value: e.key, child: Row(children: [Icon(jobCategoryIcon(e.key), size: 18), const SizedBox(width: 8), Flexible(child: Text(e.value))])),
                   ],
-                  child: Chip(
-                    avatar: Icon(_cat.isEmpty ? Icons.category_rounded : jobCategoryIcon(_cat), size: 16),
-                    label: Text(_cat.isEmpty ? 'المجال' : meta.categories[_cat] ?? _cat),
+                  child: IgnorePointer(
+                    child: PickChip.of(
+                      Text(_cat.isEmpty ? 'المجال' : meta.categories[_cat] ?? _cat),
+                      icon: _cat.isEmpty ? Icons.category_rounded : jobCategoryIcon(_cat),
+                      selected: _cat.isNotEmpty,
+                      onSelected: (_) {},
+                    ),
                   ),
                 ),
               ),
               for (final e in meta.experience.entries)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  padding: const EdgeInsetsDirectional.only(end: 6),
                   child: PickChip(
                     label: e.value,
                     selected: _exp == e.key,

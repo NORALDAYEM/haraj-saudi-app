@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, LABEL_IS_ID } = require('./control_schema');
-const { CONTENT, SECTION_LAYOUTS, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
+const { CONTENT, SECTION_LAYOUTS, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, PUBLISH_WHO, PUBLISH_DESC, PUBLISH_FIELDS, ACCESS_ACCOUNTS, SCREEN_PARTS, SCREEN_SORTS, SUB_STYLES, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
 const HISTORY_MAX = 500;
 const HISTORY_BYTES = 256 * 1024;
@@ -213,7 +213,8 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       listingFields: content('listingFields').filter((x) => x.active),
       countries: content('countries'),
       tiles: content('tiles').filter((x) => x.active),
-      mainSections: content('mainSections').filter((x) => x.active),
+      // من يرى القسم يُفرض في الخادم، وقائمة المستخدمين لا تُنشر.
+      mainSections: content('mainSections').filter((x) => x.active).map(({ access, subs, ...x }) => x),
       layouts: Object.fromEntries(Object.keys(c.layouts).filter((id) => has(catalog.layouts, id)).map((id) => [id, slots(mergeLayout(id, c.layouts[id]))])),
       options: Object.fromEntries(Object.keys(c.options).filter((id) => has(OPTION_LISTS, id)).map((id) => [id, options(id).map(({ id: x, label, active }) => ({ id: x, label, active }))])),
     };
@@ -266,7 +267,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         ...stored('content'),
         check: (v) => {
           if (v === null) return null;
-          const list = CONTENT[id].check(v, { current: content(id), categories, fail: (m) => invalid(key, m) });
+          const list = CONTENT[id].check(v, { current: content(id), categories, userExists: (u) => has(store.users || {}, u), fail: (m) => invalid(key, m) });
           return list.length ? list : null;
         },
       };
@@ -765,9 +766,14 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       if (!has(CONTENT, req.params.id)) return res.status(404).json({ error: 'القسم غير موجود.', code: 'NOT_FOUND' });
       return requirePerm(CONTENT[req.params.id].perm)(req, res, next);
     };
+    /** أسماء المستخدمين المختارين في قواعد الظهور، بلا أرقامهم. */
+    const accessNames = () => {
+      const rules = content('mainSections').flatMap((m) => [m.access, ...Object.values(m.subs || {})]).filter(Boolean);
+      return Object.fromEntries(rules.flatMap((r) => r.users).filter((u) => has(store.users || {}, u)).map((u) => [u, store.users[u].name || 'بدون اسم']));
+    };
     const contentView = (id) => ({ ok: true, rev: store.control.rev, id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
     app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {

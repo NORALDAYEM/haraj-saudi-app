@@ -669,7 +669,7 @@ app.get('/api/config', requireAppKey, (req, res) => {
   // الدولة من رقم جوال صاحب الجلسة، وللزائر ما اختاره في التطبيق.
   const user = adminApi.sessionUser(req);
   const cc = user ? user.country || 'SA' : /^[A-Za-z]{2}$/.test(String(req.query.country || '')) ? req.query.country : 'SA';
-  const c = user && adminApi.moderatorOf(user) ? publicConfig() : adminApi.countries.applyTo(publicConfig(), cc);
+  const c = user && adminApi.moderatorOf(user) ? publicConfig() : adminApi.countries.applyTo(publicConfig(), cc, user);
   res.json({ ...c, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)) });
 });
 

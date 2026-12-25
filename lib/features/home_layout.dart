@@ -146,9 +146,9 @@ class _CategoryStripState extends State<CategoryStrip> {
                   children: [
                     if (fineOn('catIconShow')) ...[
                       _EntryIcon(e, fine('catIcon') * scale, on ? ink : context.tint('catInk') ?? tone),
-                      const SizedBox(width: 6),
+                      SizedBox(width: fine('catIconGap')),
                     ],
-                    Text(e.label, maxLines: 1, style: TextStyle(color: ink, fontSize: fine('catText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700)),
+                    Text(e.label, maxLines: 1, style: TextStyle(color: ink, fontSize: fine('catText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700).fineFont('cat')),
                   ],
                 ),
               ),
