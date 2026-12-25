@@ -178,9 +178,9 @@
     "coinsPerGrant": 0
    },
    "active": true,
-   "createdAt": "2026-12-25T08:49:24.729Z",
+   "createdAt": "2026-12-25T11:10:57.433Z",
    "createdBy": "system",
-   "lastLoginAt": "2026-12-25T08:49:24.956Z",
+   "lastLoginAt": "2026-12-25T11:10:57.600Z",
    "passwordChangedAt": null,
    "staffUserProfile": false,
    "staffPortal": false,
@@ -1548,13 +1548,13 @@
   "sarPerUsd": 3.75,
   "recentAudit": [
    {
-    "id": "a961e442519f05155",
-    "at": "2026-12-25T08:49:25.106Z",
+    "id": "a8b3585f11fe25f49",
+    "at": "2026-12-25T11:10:57.752Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r78741e97ee31",
+     "id": "r9dacdfd23d94",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -1563,8 +1563,8 @@
     }
    },
    {
-    "id": "ae7e79aa909707400",
-    "at": "2026-12-25T08:49:25.103Z",
+    "id": "a93c2a22b9f64a7a9",
+    "at": "2026-12-25T11:10:57.749Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1579,8 +1579,8 @@
     }
    },
    {
-    "id": "a36b68f3784c751d6",
-    "at": "2026-12-25T08:49:25.100Z",
+    "id": "a14d977816fb90900",
+    "at": "2026-12-25T11:10:57.746Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1595,8 +1595,8 @@
     }
    },
    {
-    "id": "a75821ea2245e7d55",
-    "at": "2026-12-25T08:49:25.097Z",
+    "id": "acd86c7cf8e08355a",
+    "at": "2026-12-25T11:10:57.742Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1611,8 +1611,8 @@
     }
    },
    {
-    "id": "a35ee2c43fa457545",
-    "at": "2026-12-25T08:49:25.093Z",
+    "id": "a947727f05afbd893",
+    "at": "2026-12-25T11:10:57.738Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1627,23 +1627,23 @@
     }
    },
    {
-    "id": "a894f8e9d02fd73b2",
-    "at": "2026-12-25T08:49:25.090Z",
+    "id": "aa1bffbca33994c6e",
+    "at": "2026-12-25T11:10:57.733Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sa2dfd6b761ff2772",
-     "at": "2026-12-26T08:49:25.088Z",
-     "revertAt": "2026-12-27T08:49:25.088Z",
+     "id": "scac0d464dcba4412",
+     "at": "2026-12-26T11:10:57.732Z",
+     "revertAt": "2026-12-27T11:10:57.732Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "id": "a0eb59df10be3e5b4",
-    "at": "2026-12-25T08:49:25.086Z",
+    "id": "a7365d8a6491ddf35",
+    "at": "2026-12-25T11:10:57.730Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1658,8 +1658,8 @@
     }
    },
    {
-    "id": "a0aa6a260c7de1511",
-    "at": "2026-12-25T08:49:25.083Z",
+    "id": "ae3618061c168ec3b",
+    "at": "2026-12-25T11:10:57.726Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1679,8 +1679,8 @@
     }
    },
    {
-    "id": "a9e0a3727d3324fa9",
-    "at": "2026-12-25T08:49:25.078Z",
+    "id": "adc55c1ee3b0dcf5b",
+    "at": "2026-12-25T11:10:57.721Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1696,13 +1696,13 @@
     }
    },
    {
-    "id": "afe7d3e7173d3b361",
-    "at": "2026-12-25T08:49:25.073Z",
+    "id": "aae75c96170033efc",
+    "at": "2026-12-25T11:10:57.716Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "15cce517f8439b303002ac16c410df7b",
+     "id": "e6c2a1b87f71c164cc54996e58e188ef",
      "kind": "image",
      "bytes": 72
     }
@@ -1714,7 +1714,7 @@
   "days": 7,
   "step": 1,
   "country": "",
-  "at": "2026-12-25T08:49:25.166Z",
+  "at": "2026-12-25T11:10:57.807Z",
   "labels": [
    "2026-12-19",
    "2026-12-20",
@@ -1799,10 +1799,10 @@
    0,
    0,
    0,
+   0,
+   0,
+   0,
    6,
-   0,
-   0,
-   0,
    0,
    0,
    0,
@@ -1946,13 +1946,13 @@
   },
   "audit": [
    {
-    "id": "a961e442519f05155",
-    "at": "2026-12-25T08:49:25.106Z",
+    "id": "a8b3585f11fe25f49",
+    "at": "2026-12-25T11:10:57.752Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r78741e97ee31",
+     "id": "r9dacdfd23d94",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -1961,8 +1961,8 @@
     }
    },
    {
-    "id": "ae7e79aa909707400",
-    "at": "2026-12-25T08:49:25.103Z",
+    "id": "a93c2a22b9f64a7a9",
+    "at": "2026-12-25T11:10:57.749Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1977,8 +1977,8 @@
     }
    },
    {
-    "id": "a36b68f3784c751d6",
-    "at": "2026-12-25T08:49:25.100Z",
+    "id": "a14d977816fb90900",
+    "at": "2026-12-25T11:10:57.746Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1993,8 +1993,8 @@
     }
    },
    {
-    "id": "a75821ea2245e7d55",
-    "at": "2026-12-25T08:49:25.097Z",
+    "id": "acd86c7cf8e08355a",
+    "at": "2026-12-25T11:10:57.742Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2009,8 +2009,8 @@
     }
    },
    {
-    "id": "a35ee2c43fa457545",
-    "at": "2026-12-25T08:49:25.093Z",
+    "id": "a947727f05afbd893",
+    "at": "2026-12-25T11:10:57.738Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2025,23 +2025,23 @@
     }
    },
    {
-    "id": "a894f8e9d02fd73b2",
-    "at": "2026-12-25T08:49:25.090Z",
+    "id": "aa1bffbca33994c6e",
+    "at": "2026-12-25T11:10:57.733Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sa2dfd6b761ff2772",
-     "at": "2026-12-26T08:49:25.088Z",
-     "revertAt": "2026-12-27T08:49:25.088Z",
+     "id": "scac0d464dcba4412",
+     "at": "2026-12-26T11:10:57.732Z",
+     "revertAt": "2026-12-27T11:10:57.732Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "id": "a0eb59df10be3e5b4",
-    "at": "2026-12-25T08:49:25.086Z",
+    "id": "a7365d8a6491ddf35",
+    "at": "2026-12-25T11:10:57.730Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2056,8 +2056,8 @@
     }
    },
    {
-    "id": "a0aa6a260c7de1511",
-    "at": "2026-12-25T08:49:25.083Z",
+    "id": "ae3618061c168ec3b",
+    "at": "2026-12-25T11:10:57.726Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2083,7 +2083,7 @@
   "days": 30,
   "step": 1,
   "country": "",
-  "at": "2026-12-25T08:49:25.170Z",
+  "at": "2026-12-25T11:10:57.810Z",
   "labels": [
    "2026-11-26",
    "2026-11-27",
@@ -2283,10 +2283,10 @@
    0,
    0,
    0,
+   0,
+   0,
+   0,
    6,
-   0,
-   0,
-   0,
    0,
    0,
    0,
@@ -2430,13 +2430,13 @@
   },
   "audit": [
    {
-    "id": "a961e442519f05155",
-    "at": "2026-12-25T08:49:25.106Z",
+    "id": "a8b3585f11fe25f49",
+    "at": "2026-12-25T11:10:57.752Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r78741e97ee31",
+     "id": "r9dacdfd23d94",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -2445,8 +2445,8 @@
     }
    },
    {
-    "id": "ae7e79aa909707400",
-    "at": "2026-12-25T08:49:25.103Z",
+    "id": "a93c2a22b9f64a7a9",
+    "at": "2026-12-25T11:10:57.749Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2461,8 +2461,8 @@
     }
    },
    {
-    "id": "a36b68f3784c751d6",
-    "at": "2026-12-25T08:49:25.100Z",
+    "id": "a14d977816fb90900",
+    "at": "2026-12-25T11:10:57.746Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2477,8 +2477,8 @@
     }
    },
    {
-    "id": "a75821ea2245e7d55",
-    "at": "2026-12-25T08:49:25.097Z",
+    "id": "acd86c7cf8e08355a",
+    "at": "2026-12-25T11:10:57.742Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2493,8 +2493,8 @@
     }
    },
    {
-    "id": "a35ee2c43fa457545",
-    "at": "2026-12-25T08:49:25.093Z",
+    "id": "a947727f05afbd893",
+    "at": "2026-12-25T11:10:57.738Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2509,23 +2509,23 @@
     }
    },
    {
-    "id": "a894f8e9d02fd73b2",
-    "at": "2026-12-25T08:49:25.090Z",
+    "id": "aa1bffbca33994c6e",
+    "at": "2026-12-25T11:10:57.733Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sa2dfd6b761ff2772",
-     "at": "2026-12-26T08:49:25.088Z",
-     "revertAt": "2026-12-27T08:49:25.088Z",
+     "id": "scac0d464dcba4412",
+     "at": "2026-12-26T11:10:57.732Z",
+     "revertAt": "2026-12-27T11:10:57.732Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "id": "a0eb59df10be3e5b4",
-    "at": "2026-12-25T08:49:25.086Z",
+    "id": "a7365d8a6491ddf35",
+    "at": "2026-12-25T11:10:57.730Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2540,8 +2540,8 @@
     }
    },
    {
-    "id": "a0aa6a260c7de1511",
-    "at": "2026-12-25T08:49:25.083Z",
+    "id": "ae3618061c168ec3b",
+    "at": "2026-12-25T11:10:57.726Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -2598,7 +2598,7 @@
      "role": "owner",
      "active": true,
      "online": true,
-     "lastActiveAt": "2026-12-25T08:49:25.172Z"
+     "lastActiveAt": "2026-12-25T11:10:57.813Z"
     }
    ]
   },
@@ -2689,9 +2689,9 @@
     "name": "مستخدم تجريبي 4",
     "phone": "+966558100004",
     "country": "SA",
-    "createdAt": "2026-12-25T08:49:25.018Z",
-    "verifiedAt": "2026-12-25T08:49:25.018Z",
-    "lastSeenAt": "2026-12-25T08:49:25.153Z",
+    "createdAt": "2026-12-25T11:10:57.662Z",
+    "verifiedAt": "2026-12-25T11:10:57.662Z",
+    "lastSeenAt": "2026-12-25T11:10:57.792Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -2712,9 +2712,9 @@
     "name": "مستخدم تجريبي 3",
     "phone": "+966558100003",
     "country": "SA",
-    "createdAt": "2026-12-25T08:49:25.011Z",
-    "verifiedAt": "2026-12-25T08:49:25.011Z",
-    "lastSeenAt": "2026-12-25T08:49:25.064Z",
+    "createdAt": "2026-12-25T11:10:57.652Z",
+    "verifiedAt": "2026-12-25T11:10:57.652Z",
+    "lastSeenAt": "2026-12-25T11:10:57.708Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -2735,9 +2735,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-25T08:49:25.005Z",
-    "verifiedAt": "2026-12-25T08:49:25.005Z",
-    "lastSeenAt": "2026-12-25T08:49:25.056Z",
+    "createdAt": "2026-12-25T11:10:57.644Z",
+    "verifiedAt": "2026-12-25T11:10:57.644Z",
+    "lastSeenAt": "2026-12-25T11:10:57.699Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -2758,9 +2758,9 @@
     "name": "مستخدم تجريبي 1",
     "phone": "+966558100001",
     "country": "SA",
-    "createdAt": "2026-12-25T08:49:24.996Z",
-    "verifiedAt": "2026-12-25T08:49:24.996Z",
-    "lastSeenAt": "2026-12-25T08:49:25.050Z",
+    "createdAt": "2026-12-25T11:10:57.633Z",
+    "verifiedAt": "2026-12-25T11:10:57.633Z",
+    "lastSeenAt": "2026-12-25T11:10:57.695Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -3091,7 +3091,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L924d8b62ee8cb239c9",
+    "id": "Ld54e281fa17ed9ae82",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -3128,9 +3128,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T08:49:25.046Z",
-    "createdAt": "2026-12-25T08:49:25.046Z",
-    "expiresAt": "2027-01-24T08:49:25.046Z",
+    "bumpedAt": "2026-12-25T11:10:57.692Z",
+    "createdAt": "2026-12-25T11:10:57.692Z",
+    "expiresAt": "2027-01-24T11:10:57.692Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3148,7 +3148,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lf83d5b6c0d7287412a",
+    "id": "L448c342d34bffd5152",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -3185,9 +3185,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T08:49:25.042Z",
-    "createdAt": "2026-12-25T08:49:25.042Z",
-    "expiresAt": "2027-01-24T08:49:25.042Z",
+    "bumpedAt": "2026-12-25T11:10:57.688Z",
+    "createdAt": "2026-12-25T11:10:57.688Z",
+    "expiresAt": "2027-01-24T11:10:57.688Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3205,7 +3205,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L502dc6487ba6bd4f98",
+    "id": "L0a44cc7a0b629369f4",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -3242,9 +3242,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T08:49:25.039Z",
-    "createdAt": "2026-12-25T08:49:25.039Z",
-    "expiresAt": "2027-01-24T08:49:25.039Z",
+    "bumpedAt": "2026-12-25T11:10:57.684Z",
+    "createdAt": "2026-12-25T11:10:57.684Z",
+    "expiresAt": "2027-01-24T11:10:57.684Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3262,7 +3262,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lcf8cfa82f5aafec399",
+    "id": "L51ba6faf660caee443",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -3299,9 +3299,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T08:49:25.036Z",
-    "createdAt": "2026-12-25T08:49:25.036Z",
-    "expiresAt": "2027-01-24T08:49:25.036Z",
+    "bumpedAt": "2026-12-25T11:10:57.680Z",
+    "createdAt": "2026-12-25T11:10:57.680Z",
+    "expiresAt": "2027-01-24T11:10:57.680Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3319,7 +3319,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L5a9edd1a853143eb10",
+    "id": "L103f386597dd31280f",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -3356,9 +3356,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T08:49:25.033Z",
-    "createdAt": "2026-12-25T08:49:25.033Z",
-    "expiresAt": "2027-01-24T08:49:25.033Z",
+    "bumpedAt": "2026-12-25T11:10:57.676Z",
+    "createdAt": "2026-12-25T11:10:57.676Z",
+    "expiresAt": "2027-01-24T11:10:57.676Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3376,7 +3376,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L89b5d5a44456beab3a",
+    "id": "Lbccb6c220aef55bccf",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -3413,9 +3413,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T08:49:25.028Z",
-    "createdAt": "2026-12-25T08:49:25.028Z",
-    "expiresAt": "2027-01-24T08:49:25.028Z",
+    "bumpedAt": "2026-12-25T11:10:57.672Z",
+    "createdAt": "2026-12-25T11:10:57.672Z",
+    "expiresAt": "2027-01-24T11:10:57.672Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -3429,12 +3429,12 @@
   "ok": true,
   "comments": [
    {
-    "id": "Ka47ce745e090cdde",
-    "listingId": "L89b5d5a44456beab3a",
+    "id": "Ka68eb9325432bc32",
+    "listingId": "Lbccb6c220aef55bccf",
     "parentId": null,
     "text": "يا كلب",
     "hidden": false,
-    "createdAt": "2026-12-25T08:49:25.153Z",
+    "createdAt": "2026-12-25T11:10:57.792Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -3465,12 +3465,12 @@
     "replies": []
    },
    {
-    "id": "Ke6f69f22b7362009",
-    "listingId": "L89b5d5a44456beab3a",
+    "id": "K6d88f4d0a14e7e43",
+    "listingId": "Lbccb6c220aef55bccf",
     "parentId": null,
     "text": "كم آخر سعر؟",
     "hidden": false,
-    "createdAt": "2026-12-25T08:49:25.061Z",
+    "createdAt": "2026-12-25T11:10:57.703Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -3513,7 +3513,7 @@
   },
   "jobs": [
    {
-    "id": "J9d4f516e95580e76",
+    "id": "J79404388bcb61407",
     "kind": "offer",
     "kindLabel": "وظيفة شاغرة",
     "title": "مندوب مبيعات",
@@ -3535,10 +3535,10 @@
     "status": "active",
     "featured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T08:49:25.051Z",
+    "bumpedAt": "2026-12-25T11:10:57.696Z",
     "cv": null,
-    "createdAt": "2026-12-25T08:49:25.051Z",
-    "expiresAt": "2027-01-24T08:49:25.051Z",
+    "createdAt": "2026-12-25T11:10:57.696Z",
+    "expiresAt": "2027-01-24T11:10:57.696Z",
     "views": 0,
     "applicants": 0,
     "mine": false,
@@ -3759,7 +3759,7 @@
   },
   "tickets": [
    {
-    "id": "Teb855a67c8aa0cfe",
+    "id": "T3bcb02490d3afd49",
     "number": 100001,
     "status": "waiting",
     "subject": "الشحنة ما وصلت حتى الآن",
@@ -3773,14 +3773,14 @@
     "userId": "uaa8d9c752cc5fb35177b",
     "userName": "مستخدم تجريبي 2",
     "phone": "+966558100002",
-    "createdAt": "2026-12-25T08:49:25.056Z",
-    "updatedAt": "2026-12-25T08:49:25.056Z",
+    "createdAt": "2026-12-25T11:10:57.700Z",
+    "updatedAt": "2026-12-25T11:10:57.700Z",
     "unread": 1,
     "lastMessage": {
-     "id": "Sa53b4181ca4ab696",
+     "id": "Sbdd2edb1dd3ddbb2",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-25T08:49:25.056Z"
+     "at": "2026-12-25T11:10:57.700Z"
     }
    }
   ]
@@ -3789,14 +3789,14 @@
   "ok": true,
   "reports": [
    {
-    "id": "R00cf6b696144",
+    "id": "R64bbb64d3dee",
     "reporterId": "u212a08d1104ceabce7d9",
     "targetType": "listing",
-    "targetId": "L89b5d5a44456beab3a",
+    "targetId": "Lbccb6c220aef55bccf",
     "reason": "spam",
     "details": "إعلان مكرر",
     "status": "open",
-    "createdAt": "2026-12-25T08:49:25.065Z",
+    "createdAt": "2026-12-25T11:10:57.708Z",
     "reasonLabel": "إزعاج أو تكرار",
     "reporterName": "مستخدم تجريبي 3",
     "reporterPhone": "+966558100003",
@@ -3827,85 +3827,85 @@
   "ok": true,
   "grants": [
    {
-    "id": "ge2ea393bf43f8c44",
+    "id": "g7d641e867e24d426",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L924d8b62ee8cb239c9",
+    "ref": "Ld54e281fa17ed9ae82",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T08:49:25.046Z"
+    "recordedAt": "2026-12-25T11:10:57.692Z"
    },
    {
-    "id": "gb3f8245529029b6b",
+    "id": "gf9f1385f12d63945",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lf83d5b6c0d7287412a",
+    "ref": "L448c342d34bffd5152",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T08:49:25.042Z"
+    "recordedAt": "2026-12-25T11:10:57.688Z"
    },
    {
-    "id": "gc3cf1de0ad72cb19",
+    "id": "g4eb2eef279a5e336",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L502dc6487ba6bd4f98",
+    "ref": "L0a44cc7a0b629369f4",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T08:49:25.039Z"
+    "recordedAt": "2026-12-25T11:10:57.684Z"
    },
    {
-    "id": "g50baf745fb234475",
+    "id": "g18262a0d959612cc",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lcf8cfa82f5aafec399",
+    "ref": "L51ba6faf660caee443",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T08:49:25.036Z"
+    "recordedAt": "2026-12-25T11:10:57.680Z"
    },
    {
-    "id": "gcc878048bb173ee5",
+    "id": "ge1308a99755d2a2d",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L5a9edd1a853143eb10",
+    "ref": "L103f386597dd31280f",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T08:49:25.033Z"
+    "recordedAt": "2026-12-25T11:10:57.676Z"
    },
    {
-    "id": "gca3a2937afe9a32f",
+    "id": "g4bfec4375952ba18",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L89b5d5a44456beab3a",
+    "ref": "Lbccb6c220aef55bccf",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T08:49:25.028Z"
+    "recordedAt": "2026-12-25T11:10:57.672Z"
    },
    {
-    "id": "g56f9461b37ba0eb7",
+    "id": "g169669a40c0e1417",
     "key": "welcome:u2f50df75bc18ad654767",
     "type": "WELCOME",
     "source": "system",
@@ -3915,10 +3915,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T08:49:25.018Z"
+    "recordedAt": "2026-12-25T11:10:57.662Z"
    },
    {
-    "id": "g9af57d7ea9156159",
+    "id": "gf559f1773b49fb5e",
     "key": "welcome:u212a08d1104ceabce7d9",
     "type": "WELCOME",
     "source": "system",
@@ -3928,10 +3928,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T08:49:25.011Z"
+    "recordedAt": "2026-12-25T11:10:57.652Z"
    },
    {
-    "id": "g0bd36a18ac4f50df",
+    "id": "g545474a8c10e8db7",
     "key": "welcome:uaa8d9c752cc5fb35177b",
     "type": "WELCOME",
     "source": "system",
@@ -3941,10 +3941,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T08:49:25.005Z"
+    "recordedAt": "2026-12-25T11:10:57.645Z"
    },
    {
-    "id": "g91f5a3184057bede",
+    "id": "g3cabd06d78fa6040",
     "key": "welcome:ua220fec29915f3161012",
     "type": "WELCOME",
     "source": "system",
@@ -3954,7 +3954,7 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T08:49:24.996Z"
+    "recordedAt": "2026-12-25T11:10:57.634Z"
    }
   ]
  },
@@ -4684,7 +4684,7 @@
   "ok": true,
   "popups": [
    {
-    "id": "ppbdf71fb0671c",
+    "id": "pp58778b335b4a",
     "title": "عرض اليوم",
     "body": "خصم على التمييز",
     "status": "active",
@@ -4728,8 +4728,8 @@
      "inbox": false,
      "tray": false
     },
-    "createdAt": "2026-12-25T08:49:25.068Z",
-    "updatedAt": "2026-12-25T08:49:25.068Z",
+    "createdAt": "2026-12-25T11:10:57.712Z",
+    "updatedAt": "2026-12-25T11:10:57.712Z",
     "by": "owner",
     "trayPending": false,
     "stats": {
@@ -6284,7 +6284,90 @@
        "royal": "الأزرق الملكي",
        "desert": "الصحراوي",
        "burgundy": "العنابي",
-       "slate": "الرمادي الفاخر"
+       "slate": "الرمادي الفاخر",
+       "ramadan": "رمضان كريم",
+       "eidfitr": "عيد الفطر",
+       "hajj": "موسم الحج",
+       "eidadha": "عيد الأضحى",
+       "makkah": "مكة المكرمة",
+       "celebration": "احتفال",
+       "marble": "قصر الرخام",
+       "goldleaf": "ذهب خالص",
+       "silk": "حرير مطرّز",
+       "oud": "خشب فاخر",
+       "arabesque": "زخرفة إسلامية",
+       "waterfall": "شلال",
+       "beach": "شاطئ البحر",
+       "forest": "غابة",
+       "mountains": "قمم الجبال",
+       "lake": "بحيرة",
+       "dunes": "كثبان الرمال",
+       "aurora": "الشفق القطبي",
+       "milkyway": "درب التبانة",
+       "lavender": "حقول الخزامى",
+       "autumn": "خريف",
+       "rose": "ورد جوري",
+       "sunset": "غروب",
+       "rain": "قطرات المطر",
+       "tulips": "حقل التوليب",
+       "snow": "ثلج",
+       "clouds": "بين الغيوم",
+       "citynight": "مدينة الأعمال",
+       "towers": "أبراج زجاجية",
+       "mall": "مركز التسوق",
+       "motors": "معرض السيارات",
+       "spices": "سوق الخضار",
+       "jewelry": "سوق الذهب",
+       "textiles": "أقمشة وأزياء",
+       "coffee": "قهوة مختصة",
+       "tech": "تقنية",
+       "dates": "تمور",
+       "saudi": "السعودية",
+       "emirates": "الإمارات العربية المتحدة",
+       "kuwait": "الكويت",
+       "qatar": "قطر",
+       "bahrain": "البحرين",
+       "oman": "عمان",
+       "egypt": "مصر",
+       "jordan": "الأردن",
+       "yemen": "اليمن",
+       "iraq": "العراق",
+       "syria": "سوريا",
+       "lebanon": "لبنان",
+       "palestine": "فلسطين",
+       "sudan": "السودان",
+       "morocco": "المغرب",
+       "algeria": "الجزائر",
+       "tunisia": "تونس",
+       "libya": "ليبيا",
+       "turkey": "تركيا",
+       "pakistan": "باكستان",
+       "india": "الهند",
+       "britain": "المملكة المتحدة",
+       "america": "الولايات المتحدة",
+       "flag-sa": "علم السعودية",
+       "flag-ae": "علم الإمارات العربية المتحدة",
+       "flag-kw": "علم الكويت",
+       "flag-qa": "علم قطر",
+       "flag-bh": "علم البحرين",
+       "flag-om": "علم عمان",
+       "flag-eg": "علم مصر",
+       "flag-jo": "علم الأردن",
+       "flag-ye": "علم اليمن",
+       "flag-iq": "علم العراق",
+       "flag-sy": "علم سوريا",
+       "flag-lb": "علم لبنان",
+       "flag-ps": "علم فلسطين",
+       "flag-sd": "علم السودان",
+       "flag-ma": "علم المغرب",
+       "flag-dz": "علم الجزائر",
+       "flag-tn": "علم تونس",
+       "flag-ly": "علم ليبيا",
+       "flag-tr": "علم تركيا",
+       "flag-pk": "علم باكستان",
+       "flag-in": "علم الهند",
+       "flag-gb": "علم المملكة المتحدة",
+       "flag-us": "علم الولايات المتحدة"
       },
       "preview": "app",
       "section": "الألوان الأساسية",
@@ -19244,7 +19327,12 @@
     "sparkles",
     "leaves",
     "balloons",
-    "lanterns"
+    "lanterns",
+    "fanous",
+    "crescents",
+    "petals",
+    "fireflies",
+    "sand"
    ],
    "places": [
     "all",
@@ -19392,8 +19480,8 @@
   "ok": true,
   "items": [
    {
-    "id": "15cce517f8439b303002ac16c410df7b",
-    "url": "https://127.0.0.1:40991/api/media/15cce517f8439b303002ac16c410df7b",
+    "id": "e6c2a1b87f71c164cc54996e58e188ef",
+    "url": "https://127.0.0.1:46769/api/media/e6c2a1b87f71c164cc54996e58e188ef",
     "mime": "image/png",
     "kind": "image",
     "bytes": 72,
@@ -19401,8 +19489,8 @@
     "folder": "brand",
     "tags": [],
     "by": "owner",
-    "createdAt": "2026-12-25T08:49:25.073Z",
-    "updatedAt": "2026-12-25T08:49:25.073Z",
+    "createdAt": "2026-12-25T11:10:57.716Z",
+    "updatedAt": "2026-12-25T11:10:57.716Z",
     "usage": []
    }
   ],
@@ -19504,7 +19592,7 @@
    }
   ],
   "last": {},
-  "nextAt": "2026-12-25T08:49:25.291Z",
+  "nextAt": "2026-12-25T11:10:57.925Z",
   "permanent": [],
   "points": [],
   "safety": [],
@@ -19520,13 +19608,13 @@
   },
   "items": [
    {
-    "id": "15cce517f8439b303002ac16c410df7b",
+    "id": "e6c2a1b87f71c164cc54996e58e188ef",
     "mime": "image/png",
     "cloud": false,
     "bytes": 72,
-    "createdAt": "2026-12-25T08:49:25.073Z",
+    "createdAt": "2026-12-25T11:10:57.713Z",
     "kind": "image",
-    "url": "https://127.0.0.1:40991/api/media/15cce517f8439b303002ac16c410df7b",
+    "url": "https://127.0.0.1:46769/api/media/e6c2a1b87f71c164cc54996e58e188ef",
     "type": "library",
     "label": "مكتبة التطبيق",
     "name": "شعار"
@@ -19713,9 +19801,9 @@
      "coinsPerGrant": 0
     },
     "active": true,
-    "createdAt": "2026-12-25T08:49:24.729Z",
+    "createdAt": "2026-12-25T11:10:57.433Z",
     "createdBy": "system",
-    "lastLoginAt": "2026-12-25T08:49:24.956Z",
+    "lastLoginAt": "2026-12-25T11:10:57.600Z",
     "passwordChangedAt": null
    }
   ],
@@ -21915,13 +22003,13 @@
   "total": 12,
   "entries": [
    {
-    "id": "a961e442519f05155",
-    "at": "2026-12-25T08:49:25.106Z",
+    "id": "a8b3585f11fe25f49",
+    "at": "2026-12-25T11:10:57.752Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r78741e97ee31",
+     "id": "r9dacdfd23d94",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -21931,8 +22019,8 @@
     "category": "security"
    },
    {
-    "id": "ae7e79aa909707400",
-    "at": "2026-12-25T08:49:25.103Z",
+    "id": "a93c2a22b9f64a7a9",
+    "at": "2026-12-25T11:10:57.749Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -21948,8 +22036,8 @@
     "category": "app"
    },
    {
-    "id": "a36b68f3784c751d6",
-    "at": "2026-12-25T08:49:25.100Z",
+    "id": "a14d977816fb90900",
+    "at": "2026-12-25T11:10:57.746Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -21965,8 +22053,8 @@
     "category": "app"
    },
    {
-    "id": "a75821ea2245e7d55",
-    "at": "2026-12-25T08:49:25.097Z",
+    "id": "acd86c7cf8e08355a",
+    "at": "2026-12-25T11:10:57.742Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -21982,8 +22070,8 @@
     "category": "app"
    },
    {
-    "id": "a35ee2c43fa457545",
-    "at": "2026-12-25T08:49:25.093Z",
+    "id": "a947727f05afbd893",
+    "at": "2026-12-25T11:10:57.738Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -21999,15 +22087,15 @@
     "category": "app"
    },
    {
-    "id": "a894f8e9d02fd73b2",
-    "at": "2026-12-25T08:49:25.090Z",
+    "id": "aa1bffbca33994c6e",
+    "at": "2026-12-25T11:10:57.733Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "sa2dfd6b761ff2772",
-     "at": "2026-12-26T08:49:25.088Z",
-     "revertAt": "2026-12-27T08:49:25.088Z",
+     "id": "scac0d464dcba4412",
+     "at": "2026-12-26T11:10:57.732Z",
+     "revertAt": "2026-12-27T11:10:57.732Z",
      "keys": [
       "comments.perMinute"
      ]
@@ -22015,8 +22103,8 @@
     "category": "app"
    },
    {
-    "id": "a0eb59df10be3e5b4",
-    "at": "2026-12-25T08:49:25.086Z",
+    "id": "a7365d8a6491ddf35",
+    "at": "2026-12-25T11:10:57.730Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22032,8 +22120,8 @@
     "category": "app"
    },
    {
-    "id": "a0aa6a260c7de1511",
-    "at": "2026-12-25T08:49:25.083Z",
+    "id": "ae3618061c168ec3b",
+    "at": "2026-12-25T11:10:57.726Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22054,8 +22142,8 @@
     "category": "app"
    },
    {
-    "id": "a9e0a3727d3324fa9",
-    "at": "2026-12-25T08:49:25.078Z",
+    "id": "adc55c1ee3b0dcf5b",
+    "at": "2026-12-25T11:10:57.721Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -22072,34 +22160,34 @@
     "category": "app"
    },
    {
-    "id": "afe7d3e7173d3b361",
-    "at": "2026-12-25T08:49:25.073Z",
+    "id": "aae75c96170033efc",
+    "at": "2026-12-25T11:10:57.716Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "15cce517f8439b303002ac16c410df7b",
+     "id": "e6c2a1b87f71c164cc54996e58e188ef",
      "kind": "image",
      "bytes": 72
     },
     "category": "content"
    },
    {
-    "id": "a78491e829eaae393",
-    "at": "2026-12-25T08:49:25.068Z",
+    "id": "af8f16665fc4cc114",
+    "at": "2026-12-25T11:10:57.712Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "ppbdf71fb0671c",
+     "id": "pp58778b335b4a",
      "title": "عرض اليوم",
      "status": "active"
     },
     "category": "app"
    },
    {
-    "id": "ab2339cee89d69848",
-    "at": "2026-12-25T08:49:24.956Z",
+    "id": "a50112c7bf075e093",
+    "at": "2026-12-25T11:10:57.600Z",
     "action": "admin.login",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -26627,8 +26715,8 @@
   "total": 7,
   "items": [
    {
-    "id": "h55001c8291f4e13f",
-    "at": "2026-12-25T08:49:25.103Z",
+    "id": "hee611572afe07c82",
+    "at": "2026-12-25T11:10:57.749Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -26655,8 +26743,8 @@
     ]
    },
    {
-    "id": "hcb312b27cf9b31a2",
-    "at": "2026-12-25T08:49:25.100Z",
+    "id": "h593d51899f1030d0",
+    "at": "2026-12-25T11:10:57.746Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -26667,7 +26755,7 @@
       "from": null,
       "to": [
        {
-        "id": "tf5e762a0a1",
+        "id": "tffadfeca17",
         "label": "سيارات اليوم",
         "place": "home",
         "target": "category",
@@ -26680,8 +26768,8 @@
     ]
    },
    {
-    "id": "h0b3f495de93204df",
-    "at": "2026-12-25T08:49:25.097Z",
+    "id": "h9fbbfe653b029e65",
+    "at": "2026-12-25T11:10:57.742Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -26692,7 +26780,7 @@
       "from": null,
       "to": [
        {
-        "id": "baecbe53691",
+        "id": "b6c6698a798",
         "label": "عروض الصيف",
         "slides": [
          {
@@ -26740,8 +26828,8 @@
     ]
    },
    {
-    "id": "h6b1226bfe9301656",
-    "at": "2026-12-25T08:49:25.093Z",
+    "id": "h08e8c93c3e58dd9f",
+    "at": "2026-12-25T11:10:57.738Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -26752,7 +26840,7 @@
       "from": null,
       "to": [
        {
-        "id": "f0438c600a9",
+        "id": "fc1806c9201",
         "label": "الموديل",
         "type": "number",
         "hint": "",
@@ -26765,7 +26853,7 @@
         ]
        },
        {
-        "id": "fcc1c720f0f",
+        "id": "f8a8f7e8d43",
         "label": "اللون",
         "type": "choice",
         "hint": "",
@@ -26783,8 +26871,8 @@
     ]
    },
    {
-    "id": "he593253368c5a101",
-    "at": "2026-12-25T08:49:25.086Z",
+    "id": "h97f313f085bc9ac8",
+    "at": "2026-12-25T11:10:57.730Z",
     "by": "owner",
     "source": "options",
     "note": "",
@@ -26819,8 +26907,8 @@
     ]
    },
    {
-    "id": "h1243c9c59e568827",
-    "at": "2026-12-25T08:49:25.083Z",
+    "id": "he093e1634e7314ac",
+    "at": "2026-12-25T11:10:57.726Z",
     "by": "owner",
     "source": "texts",
     "note": "",
@@ -26843,8 +26931,8 @@
     ]
    },
    {
-    "id": "h336c0db84a5eb431",
-    "at": "2026-12-25T08:49:25.077Z",
+    "id": "hd7d3c0847abe728e",
+    "at": "2026-12-25T11:10:57.721Z",
     "by": "owner",
     "source": "admin",
     "note": "تجربة",
@@ -26863,9 +26951,9 @@
   "ok": true,
   "items": [
    {
-    "id": "sa2dfd6b761ff2772",
-    "at": "2026-12-26T08:49:25.088Z",
-    "revertAt": "2026-12-27T08:49:25.088Z",
+    "id": "scac0d464dcba4412",
+    "at": "2026-12-26T11:10:57.732Z",
+    "revertAt": "2026-12-27T11:10:57.732Z",
     "changes": [
      {
       "key": "comments.perMinute",
@@ -26878,7 +26966,7 @@
     "by": "owner",
     "status": "pending",
     "error": "",
-    "createdAt": "2026-12-25T08:49:25.090Z",
+    "createdAt": "2026-12-25T11:10:57.733Z",
     "finishedAt": null
    }
   ]
@@ -26887,7 +26975,7 @@
   "ok": true,
   "v": 1,
   "rev": 7,
-  "exportedAt": "2026-12-25T08:49:25.323Z",
+  "exportedAt": "2026-12-25T11:10:57.956Z",
   "values": {
    "appConfig.enableAuctions": true,
    "appConfig.enableRentals": true,
@@ -27092,7 +27180,7 @@
  "/api/admin/control/texts": {
   "ok": true,
   "rev": 7,
-  "total": 2689,
+  "total": 2693,
   "groups": [
    "أخطاء الاتصال والتحقق",
    "الإشعارات",
@@ -28688,15 +28776,15 @@
   "ok": true,
   "roles": [
    {
-    "id": "r78741e97ee31",
+    "id": "r9dacdfd23d94",
     "name": "مراقب محتوى",
     "permissions": [
      "listings.manage",
      "reports.manage"
     ],
     "members": 0,
-    "createdAt": "2026-12-25T08:49:25.106Z",
-    "updatedAt": "2026-12-25T08:49:25.106Z"
+    "createdAt": "2026-12-25T11:10:57.752Z",
+    "updatedAt": "2026-12-25T11:10:57.752Z"
    }
   ],
   "supportCategories": {
@@ -28718,7 +28806,7 @@
   "max": 40,
   "items": [
    {
-    "id": "f0438c600a9",
+    "id": "fc1806c9201",
     "label": "الموديل",
     "type": "number",
     "hint": "",
@@ -28731,7 +28819,7 @@
     ]
    },
    {
-    "id": "fcc1c720f0f",
+    "id": "f8a8f7e8d43",
     "label": "اللون",
     "type": "choice",
     "hint": "",
@@ -28827,7 +28915,7 @@
   "max": 24,
   "items": [
    {
-    "id": "tf5e762a0a1",
+    "id": "tffadfeca17",
     "label": "سيارات اليوم",
     "place": "home",
     "target": "category",
@@ -28940,7 +29028,7 @@
   "max": 20,
   "items": [
    {
-    "id": "baecbe53691",
+    "id": "b6c6698a798",
     "label": "عروض الصيف",
     "slides": [
      {
@@ -33455,7 +33543,90 @@
    "royal": "الأزرق الملكي",
    "desert": "الصحراوي",
    "burgundy": "العنابي",
-   "slate": "الرمادي الفاخر"
+   "slate": "الرمادي الفاخر",
+   "ramadan": "رمضان كريم",
+   "eidfitr": "عيد الفطر",
+   "hajj": "موسم الحج",
+   "eidadha": "عيد الأضحى",
+   "makkah": "مكة المكرمة",
+   "celebration": "احتفال",
+   "marble": "قصر الرخام",
+   "goldleaf": "ذهب خالص",
+   "silk": "حرير مطرّز",
+   "oud": "خشب فاخر",
+   "arabesque": "زخرفة إسلامية",
+   "waterfall": "شلال",
+   "beach": "شاطئ البحر",
+   "forest": "غابة",
+   "mountains": "قمم الجبال",
+   "lake": "بحيرة",
+   "dunes": "كثبان الرمال",
+   "aurora": "الشفق القطبي",
+   "milkyway": "درب التبانة",
+   "lavender": "حقول الخزامى",
+   "autumn": "خريف",
+   "rose": "ورد جوري",
+   "sunset": "غروب",
+   "rain": "قطرات المطر",
+   "tulips": "حقل التوليب",
+   "snow": "ثلج",
+   "clouds": "بين الغيوم",
+   "citynight": "مدينة الأعمال",
+   "towers": "أبراج زجاجية",
+   "mall": "مركز التسوق",
+   "motors": "معرض السيارات",
+   "spices": "سوق الخضار",
+   "jewelry": "سوق الذهب",
+   "textiles": "أقمشة وأزياء",
+   "coffee": "قهوة مختصة",
+   "tech": "تقنية",
+   "dates": "تمور",
+   "saudi": "السعودية",
+   "emirates": "الإمارات العربية المتحدة",
+   "kuwait": "الكويت",
+   "qatar": "قطر",
+   "bahrain": "البحرين",
+   "oman": "عمان",
+   "egypt": "مصر",
+   "jordan": "الأردن",
+   "yemen": "اليمن",
+   "iraq": "العراق",
+   "syria": "سوريا",
+   "lebanon": "لبنان",
+   "palestine": "فلسطين",
+   "sudan": "السودان",
+   "morocco": "المغرب",
+   "algeria": "الجزائر",
+   "tunisia": "تونس",
+   "libya": "ليبيا",
+   "turkey": "تركيا",
+   "pakistan": "باكستان",
+   "india": "الهند",
+   "britain": "المملكة المتحدة",
+   "america": "الولايات المتحدة",
+   "flag-sa": "علم السعودية",
+   "flag-ae": "علم الإمارات العربية المتحدة",
+   "flag-kw": "علم الكويت",
+   "flag-qa": "علم قطر",
+   "flag-bh": "علم البحرين",
+   "flag-om": "علم عمان",
+   "flag-eg": "علم مصر",
+   "flag-jo": "علم الأردن",
+   "flag-ye": "علم اليمن",
+   "flag-iq": "علم العراق",
+   "flag-sy": "علم سوريا",
+   "flag-lb": "علم لبنان",
+   "flag-ps": "علم فلسطين",
+   "flag-sd": "علم السودان",
+   "flag-ma": "علم المغرب",
+   "flag-dz": "علم الجزائر",
+   "flag-tn": "علم تونس",
+   "flag-ly": "علم ليبيا",
+   "flag-tr": "علم تركيا",
+   "flag-pk": "علم باكستان",
+   "flag-in": "علم الهند",
+   "flag-gb": "علم المملكة المتحدة",
+   "flag-us": "علم الولايات المتحدة"
   },
   "tones": {
    "haraj": "نغمة حراج",
@@ -34864,7 +35035,90 @@
        "royal": "الأزرق الملكي",
        "desert": "الصحراوي",
        "burgundy": "العنابي",
-       "slate": "الرمادي الفاخر"
+       "slate": "الرمادي الفاخر",
+       "ramadan": "رمضان كريم",
+       "eidfitr": "عيد الفطر",
+       "hajj": "موسم الحج",
+       "eidadha": "عيد الأضحى",
+       "makkah": "مكة المكرمة",
+       "celebration": "احتفال",
+       "marble": "قصر الرخام",
+       "goldleaf": "ذهب خالص",
+       "silk": "حرير مطرّز",
+       "oud": "خشب فاخر",
+       "arabesque": "زخرفة إسلامية",
+       "waterfall": "شلال",
+       "beach": "شاطئ البحر",
+       "forest": "غابة",
+       "mountains": "قمم الجبال",
+       "lake": "بحيرة",
+       "dunes": "كثبان الرمال",
+       "aurora": "الشفق القطبي",
+       "milkyway": "درب التبانة",
+       "lavender": "حقول الخزامى",
+       "autumn": "خريف",
+       "rose": "ورد جوري",
+       "sunset": "غروب",
+       "rain": "قطرات المطر",
+       "tulips": "حقل التوليب",
+       "snow": "ثلج",
+       "clouds": "بين الغيوم",
+       "citynight": "مدينة الأعمال",
+       "towers": "أبراج زجاجية",
+       "mall": "مركز التسوق",
+       "motors": "معرض السيارات",
+       "spices": "سوق الخضار",
+       "jewelry": "سوق الذهب",
+       "textiles": "أقمشة وأزياء",
+       "coffee": "قهوة مختصة",
+       "tech": "تقنية",
+       "dates": "تمور",
+       "saudi": "السعودية",
+       "emirates": "الإمارات العربية المتحدة",
+       "kuwait": "الكويت",
+       "qatar": "قطر",
+       "bahrain": "البحرين",
+       "oman": "عمان",
+       "egypt": "مصر",
+       "jordan": "الأردن",
+       "yemen": "اليمن",
+       "iraq": "العراق",
+       "syria": "سوريا",
+       "lebanon": "لبنان",
+       "palestine": "فلسطين",
+       "sudan": "السودان",
+       "morocco": "المغرب",
+       "algeria": "الجزائر",
+       "tunisia": "تونس",
+       "libya": "ليبيا",
+       "turkey": "تركيا",
+       "pakistan": "باكستان",
+       "india": "الهند",
+       "britain": "المملكة المتحدة",
+       "america": "الولايات المتحدة",
+       "flag-sa": "علم السعودية",
+       "flag-ae": "علم الإمارات العربية المتحدة",
+       "flag-kw": "علم الكويت",
+       "flag-qa": "علم قطر",
+       "flag-bh": "علم البحرين",
+       "flag-om": "علم عمان",
+       "flag-eg": "علم مصر",
+       "flag-jo": "علم الأردن",
+       "flag-ye": "علم اليمن",
+       "flag-iq": "علم العراق",
+       "flag-sy": "علم سوريا",
+       "flag-lb": "علم لبنان",
+       "flag-ps": "علم فلسطين",
+       "flag-sd": "علم السودان",
+       "flag-ma": "علم المغرب",
+       "flag-dz": "علم الجزائر",
+       "flag-tn": "علم تونس",
+       "flag-ly": "علم ليبيا",
+       "flag-tr": "علم تركيا",
+       "flag-pk": "علم باكستان",
+       "flag-in": "علم الهند",
+       "flag-gb": "علم المملكة المتحدة",
+       "flag-us": "علم الولايات المتحدة"
       },
       "preview": "app",
       "section": "الألوان الأساسية",
@@ -48519,6 +48773,8 @@
     "tagline": "هوية حراج الأصلية",
     "builtin": true,
     "enabled": true,
+    "group": "basic",
+    "country": "",
     "light": {
      "primary": "#065F46",
      "primaryLight": "#059669",
@@ -48527,7 +48783,11 @@
     },
     "dark": {},
     "style": {},
-    "season": null
+    "season": null,
+    "yearly": null,
+    "scene": null,
+    "urls": {},
+    "next": null
    },
    {
     "id": "royal",
@@ -48535,6 +48795,8 @@
     "tagline": "رسمي وهادئ",
     "builtin": true,
     "enabled": true,
+    "group": "basic",
+    "country": "",
     "light": {
      "primary": "#1E3A8A",
      "primaryLight": "#2563EB",
@@ -48543,7 +48805,11 @@
     },
     "dark": {},
     "style": {},
-    "season": null
+    "season": null,
+    "yearly": null,
+    "scene": null,
+    "urls": {},
+    "next": null
    },
    {
     "id": "desert",
@@ -48551,6 +48817,8 @@
     "tagline": "دافئ بلون الرمال",
     "builtin": true,
     "enabled": true,
+    "group": "basic",
+    "country": "",
     "light": {
      "primary": "#9A3412",
      "primaryLight": "#C2410C",
@@ -48559,7 +48827,11 @@
     },
     "dark": {},
     "style": {},
-    "season": null
+    "season": null,
+    "yearly": null,
+    "scene": null,
+    "urls": {},
+    "next": null
    },
    {
     "id": "burgundy",
@@ -48567,6 +48839,8 @@
     "tagline": "فاخر وجريء",
     "builtin": true,
     "enabled": true,
+    "group": "basic",
+    "country": "",
     "light": {
      "primary": "#881337",
      "primaryLight": "#BE123C",
@@ -48575,7 +48849,11 @@
     },
     "dark": {},
     "style": {},
-    "season": null
+    "season": null,
+    "yearly": null,
+    "scene": null,
+    "urls": {},
+    "next": null
    },
    {
     "id": "slate",
@@ -48583,6 +48861,8 @@
     "tagline": "بسيط واحترافي",
     "builtin": true,
     "enabled": true,
+    "group": "basic",
+    "country": "",
     "light": {
      "primary": "#334155",
      "primaryLight": "#475569",
@@ -48591,11 +48871,5178 @@
     },
     "dark": {},
     "style": {},
-    "season": null
+    "season": null,
+    "yearly": null,
+    "scene": null,
+    "urls": {},
+    "next": null
+   },
+   {
+    "id": "ramadan",
+    "name": "رمضان كريم",
+    "tagline": "فوانيس وليالي الشهر الفضيل",
+    "builtin": true,
+    "enabled": true,
+    "group": "occasion",
+    "country": "",
+    "light": {
+     "primary": "#4C1D95",
+     "primaryLight": "#865CC8",
+     "primaryDark": "#2F125C",
+     "accent": "#9E78DE",
+     "gold": "#A78537",
+     "surface": "#F6F4FA",
+     "card": "#FFFFFF",
+     "inputFill": "#FAF8FC",
+     "ink": "#13132E",
+     "muted": "#414062",
+     "border": "#E2DBEE"
+    },
+    "dark": {
+     "primary": "#8960CB",
+     "primaryLight": "#9A72DA",
+     "primaryDark": "#2A1052",
+     "accent": "#C4A1FF",
+     "gold": "#F7CD6B",
+     "surface": "#110D24",
+     "card": "#1D183B",
+     "inputFill": "#231E45",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#342C5D"
+    },
+    "style": {
+     "topSkin": "theme",
+     "iconStyle": "color"
+    },
+    "season": null,
+    "yearly": {
+     "when": "ramadan",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:ramadan",
+     "video": "",
+     "motion": "zoom",
+     "effect": "fanous",
+     "density": 12,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/ramadan.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/ramadan.webp",
+     "credit": "Petar Milošević, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-02-07T21:00:00.000Z",
+     "to": "2027-03-08T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "eidfitr",
+    "name": "عيد الفطر",
+    "tagline": "فرحة العيد وألوانها",
+    "builtin": true,
+    "enabled": true,
+    "group": "occasion",
+    "country": "",
+    "light": {
+     "primary": "#0F766E",
+     "primaryLight": "#168077",
+     "primaryDark": "#094944",
+     "accent": "#299B8F",
+     "gold": "#A58335",
+     "surface": "#F3F8F8",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FBFB",
+     "ink": "#0B1E29",
+     "muted": "#36505B",
+     "border": "#D9E9E8"
+    },
+    "dark": {
+     "primary": "#18837A",
+     "primaryLight": "#24958A",
+     "primaryDark": "#08413D",
+     "accent": "#5EEAD4",
+     "gold": "#F4CA69",
+     "surface": "#08191F",
+     "card": "#112A34",
+     "inputFill": "#15313C",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#224751"
+    },
+    "style": {
+     "topSkin": "theme",
+     "iconStyle": "color"
+    },
+    "season": null,
+    "yearly": {
+     "when": "eid_fitr",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:eidfitr",
+     "video": "",
+     "motion": "zoom",
+     "effect": "confetti",
+     "density": 30,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/eidfitr.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/eidfitr.webp",
+     "credit": "Benh LIEU SONG (Flickr), CC BY-SA 3.0"
+    },
+    "next": {
+     "from": "2027-03-08T21:00:00.000Z",
+     "to": "2027-03-13T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "hajj",
+    "name": "موسم الحج",
+    "tagline": "لبيك اللهم لبيك",
+    "builtin": true,
+    "enabled": true,
+    "group": "occasion",
+    "country": "",
+    "light": {
+     "primary": "#1F2937",
+     "primaryLight": "#80714C",
+     "primaryDark": "#131922",
+     "accent": "#A08952",
+     "gold": "#9C8143",
+     "surface": "#F4F4F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9F9",
+     "ink": "#0D1523",
+     "muted": "#394251",
+     "border": "#DBDDDF"
+    },
+    "dark": {
+     "primary": "#84744C",
+     "primaryLight": "#998451",
+     "primaryDark": "#11171E",
+     "accent": "#D6B25E",
+     "gold": "#E9C87A",
+     "surface": "#0A0E17",
+     "card": "#141B29",
+     "inputFill": "#192030",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#273041"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "hajj",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:hajj",
+     "video": "",
+     "motion": "zoom",
+     "effect": "sparkles",
+     "density": 18,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/hajj.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/hajj.webp",
+     "credit": "Adli Wahid Minor modifications made by Basile , CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-05-06T21:00:00.000Z",
+     "to": "2027-05-14T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "eidadha",
+    "name": "عيد الأضحى",
+    "tagline": "أضحى مبارك",
+    "builtin": true,
+    "enabled": true,
+    "group": "occasion",
+    "country": "",
+    "light": {
+     "primary": "#7C2D12",
+     "primaryLight": "#A8603A",
+     "primaryDark": "#4D1C0B",
+     "accent": "#C07B4F",
+     "gold": "#A3823D",
+     "surface": "#F8F5F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#19151E",
+     "muted": "#4A434B",
+     "border": "#EADDD9"
+    },
+    "dark": {
+     "primary": "#AB633D",
+     "primaryLight": "#BB754B",
+     "primaryDark": "#44190A",
+     "accent": "#F0B27A",
+     "gold": "#F1C973",
+     "surface": "#170F12",
+     "card": "#261B21",
+     "inputFill": "#2D2128",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#433136"
+    },
+    "style": {
+     "topSkin": "theme",
+     "iconStyle": "color"
+    },
+    "season": null,
+    "yearly": {
+     "when": "eid_adha",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:eidadha",
+     "video": "",
+     "motion": "zoom",
+     "effect": "crescents",
+     "density": 14,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/eidadha.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/eidadha.webp",
+     "credit": "CEphoto, Uwe Aranas, CC BY-SA 3.0"
+    },
+    "next": {
+     "from": "2027-05-14T21:00:00.000Z",
+     "to": "2027-05-19T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "makkah",
+    "name": "مكة المكرمة",
+    "tagline": "سكينة البيت الحرام",
+    "builtin": true,
+    "enabled": true,
+    "group": "occasion",
+    "country": "",
+    "light": {
+     "primary": "#14532D",
+     "primaryLight": "#3B7F56",
+     "primaryDark": "#0C331C",
+     "accent": "#52996E",
+     "gold": "#9A8143",
+     "surface": "#F3F6F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0C1A22",
+     "muted": "#374A4F",
+     "border": "#D9E3DD"
+    },
+    "dark": {
+     "primary": "#3E8359",
+     "primaryLight": "#4D9469",
+     "primaryDark": "#0B2E19",
+     "accent": "#86D5A4",
+     "gold": "#E7C77A",
+     "surface": "#091416",
+     "card": "#122327",
+     "inputFill": "#162A2E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#233D3E"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:makkah",
+     "video": "",
+     "motion": "zoom",
+     "effect": "sparkles",
+     "density": 14,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/makkah.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/makkah.webp",
+     "credit": "Richard Mortel from Riyadh, Saudi Arabia, CC BY 2.0"
+    },
+    "next": null
+   },
+   {
+    "id": "celebration",
+    "name": "احتفال",
+    "tagline": "ألعاب نارية للافتتاح والعروض",
+    "builtin": true,
+    "enabled": true,
+    "group": "occasion",
+    "country": "",
+    "light": {
+     "primary": "#312E81",
+     "primaryLight": "#666BB9",
+     "primaryDark": "#1E1D50",
+     "accent": "#7D85D1",
+     "gold": "#A88931",
+     "surface": "#F5F5F9",
+     "card": "#FFFFFF",
+     "inputFill": "#F9F9FB",
+     "ink": "#10152C",
+     "muted": "#3C435F",
+     "border": "#DEDEEB"
+    },
+    "dark": {
+     "primary": "#696EBC",
+     "primaryLight": "#7880CD",
+     "primaryDark": "#1B1947",
+     "accent": "#A5B4FC",
+     "gold": "#F8D163",
+     "surface": "#0D0F22",
+     "card": "#171C37",
+     "inputFill": "#1D2240",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#2C3257"
+    },
+    "style": {
+     "topSkin": "theme",
+     "iconStyle": "color"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:celebration",
+     "video": "",
+     "motion": "zoom",
+     "effect": "confetti",
+     "density": 34,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/celebration.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/celebration.webp",
+     "credit": "chensiyuan, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "marble",
+    "name": "قصر الرخام",
+    "tagline": "درج رخامي ونقوش ذهبية",
+    "builtin": true,
+    "enabled": true,
+    "group": "luxury",
+    "country": "",
+    "light": {
+     "primary": "#44403C",
+     "primaryLight": "#857043",
+     "primaryDark": "#2A2825",
+     "accent": "#A58747",
+     "gold": "#94793D",
+     "surface": "#F6F5F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F9F9F9",
+     "ink": "#121823",
+     "muted": "#404752",
+     "border": "#E1E0E0"
+    },
+    "dark": {
+     "primary": "#897344",
+     "primaryLight": "#9E8346",
+     "primaryDark": "#252321",
+     "accent": "#C9A24B",
+     "gold": "#DFBE73",
+     "surface": "#101218",
+     "card": "#1B1F2A",
+     "inputFill": "#212531",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#323742"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:marble",
+     "video": "",
+     "motion": "pan",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/marble.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/marble.webp",
+     "credit": "No machine-readable author provided. Maccoinni, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "goldleaf",
+    "name": "ذهب خالص",
+    "tagline": "بريق دافئ",
+    "builtin": true,
+    "enabled": true,
+    "group": "luxury",
+    "country": "",
+    "light": {
+     "primary": "#6B4A0B",
+     "primaryLight": "#906D23",
+     "primaryDark": "#422E07",
+     "accent": "#AB8634",
+     "gold": "#A38740",
+     "surface": "#F8F6F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBFAF8",
+     "ink": "#17191D",
+     "muted": "#474849",
+     "border": "#E7E2D8"
+    },
+    "dark": {
+     "primary": "#937025",
+     "primaryLight": "#A58131",
+     "primaryDark": "#3B2906",
+     "accent": "#E6BE5A",
+     "gold": "#F2CF76",
+     "surface": "#151311",
+     "card": "#232120",
+     "inputFill": "#292826",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#3E3A34"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:goldleaf",
+     "video": "",
+     "motion": "zoom",
+     "effect": "sparkles",
+     "density": 22,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/goldleaf.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/goldleaf.webp",
+     "credit": "Ian and Wendy Sewell, CC BY 2.5"
+    },
+    "next": null
+   },
+   {
+    "id": "silk",
+    "name": "حرير مطرّز",
+    "tagline": "نقوش فضية على البنفسجي",
+    "builtin": true,
+    "enabled": true,
+    "group": "luxury",
+    "country": "",
+    "light": {
+     "primary": "#4A2A7A",
+     "primaryLight": "#8164B0",
+     "primaryDark": "#2E1A4C",
+     "accent": "#9A7EC8",
+     "gold": "#9E7D4E",
+     "surface": "#F6F4F8",
+     "card": "#FFFFFF",
+     "inputFill": "#FAF9FB",
+     "ink": "#13152B",
+     "muted": "#41435D",
+     "border": "#E2DDEA"
+    },
+    "dark": {
+     "primary": "#8467B2",
+     "primaryLight": "#9579C2",
+     "primaryDark": "#291743",
+     "accent": "#C9B0F5",
+     "gold": "#ECC387",
+     "surface": "#100E21",
+     "card": "#1C1B36",
+     "inputFill": "#22213F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#343055"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:silk",
+     "video": "",
+     "motion": "pan",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/silk.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/silk.webp",
+     "credit": "Anilbhardwajnoida, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "oud",
+    "name": "خشب فاخر",
+    "tagline": "دفء الخشب الطبيعي",
+    "builtin": true,
+    "enabled": true,
+    "group": "luxury",
+    "country": "",
+    "light": {
+     "primary": "#4A2C17",
+     "primaryLight": "#946A42",
+     "primaryDark": "#2E1B0E",
+     "accent": "#B08253",
+     "gold": "#987841",
+     "surface": "#F6F4F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FAF9F8",
+     "ink": "#13151F",
+     "muted": "#41434B",
+     "border": "#E2DDDA"
+    },
+    "dark": {
+     "primary": "#976D44",
+     "primaryLight": "#AA7D50",
+     "primaryDark": "#29180D",
+     "accent": "#D9A56B",
+     "gold": "#E5BC78",
+     "surface": "#100F13",
+     "card": "#1C1B22",
+     "inputFill": "#222129",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#343137"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:oud",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/oud.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/oud.webp",
+     "credit": "Wikimedia Commons, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "arabesque",
+    "name": "زخرفة إسلامية",
+    "tagline": "فسيفساء عريقة",
+    "builtin": true,
+    "enabled": true,
+    "group": "luxury",
+    "country": "",
+    "light": {
+     "primary": "#155E75",
+     "primaryLight": "#2F7B92",
+     "primaryDark": "#0D3A49",
+     "accent": "#4695AC",
+     "gold": "#9A7D3E",
+     "surface": "#F3F7F8",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAFB",
+     "ink": "#0C1B2A",
+     "muted": "#374C5C",
+     "border": "#DAE5E9"
+    },
+    "dark": {
+     "primary": "#327E95",
+     "primaryLight": "#4290A7",
+     "primaryDark": "#0C3440",
+     "accent": "#7DD3E8",
+     "gold": "#E6C374",
+     "surface": "#091620",
+     "card": "#122535",
+     "inputFill": "#172C3E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#244053"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:arabesque",
+     "video": "",
+     "motion": "pan",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/arabesque.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/arabesque.webp",
+     "credit": "مانفی, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "waterfall",
+    "name": "شلال",
+    "tagline": "خضرة وماء",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#14532D",
+     "primaryLight": "#388053",
+     "primaryDark": "#0C331C",
+     "accent": "#4D9A69",
+     "gold": "#988041",
+     "surface": "#F3F6F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0C1A22",
+     "muted": "#374A4F",
+     "border": "#D9E3DD"
+    },
+    "dark": {
+     "primary": "#3B8356",
+     "primaryLight": "#499565",
+     "primaryDark": "#0B2E19",
+     "accent": "#7CD69B",
+     "gold": "#E5C677",
+     "surface": "#091416",
+     "card": "#122327",
+     "inputFill": "#162A2E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#233D3E"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:waterfall",
+     "video": "",
+     "motion": "zoom",
+     "effect": "bubbles",
+     "density": 12,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/waterfall.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/waterfall.webp",
+     "credit": "Dietmar Rabich, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "beach",
+    "name": "شاطئ البحر",
+    "tagline": "موج هادئ ورمل",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#0E5E78",
+     "primaryLight": "#267C95",
+     "primaryDark": "#093A4A",
+     "accent": "#3D96AF",
+     "gold": "#A38548",
+     "surface": "#F3F7F8",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAFB",
+     "ink": "#0B1B2B",
+     "muted": "#364C5D",
+     "border": "#D8E5E9"
+    },
+    "dark": {
+     "primary": "#2A7F99",
+     "primaryLight": "#3891AA",
+     "primaryDark": "#083442",
+     "accent": "#6FD3EA",
+     "gold": "#F2CC80",
+     "surface": "#081620",
+     "card": "#102536",
+     "inputFill": "#152C3E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#224054"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:beach",
+     "video": "scene:beach",
+     "motion": "pan",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/beach.webp",
+     "video": "/theme-scenes/videos/beach.mp4",
+     "thumb": "/theme-scenes/thumbs/beach.webp",
+     "credit": "Marcin Konsek, CC BY-SA 4.0 · Nature video, HD - 4K, CC BY 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "forest",
+    "name": "غابة",
+    "tagline": "ضباب الصباح بين الأشجار",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#1F4D2B",
+     "primaryLight": "#4B7E4F",
+     "primaryDark": "#13301B",
+     "accent": "#629862",
+     "gold": "#9A8343",
+     "surface": "#F4F6F4",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0D1921",
+     "muted": "#39494F",
+     "border": "#DBE3DD"
+    },
+    "dark": {
+     "primary": "#4D8151",
+     "primaryLight": "#5D925E",
+     "primaryDark": "#112A18",
+     "accent": "#93D08B",
+     "gold": "#E7C97A",
+     "surface": "#0A1316",
+     "card": "#142226",
+     "inputFill": "#19282D",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#273B3D"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:forest",
+     "video": "",
+     "motion": "zoom",
+     "effect": "fireflies",
+     "density": 20,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/forest.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/forest.webp",
+     "credit": "Pudelek, CC BY 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "mountains",
+    "name": "قمم الجبال",
+    "tagline": "هواء نقي",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#1E3A5F",
+     "primaryLight": "#52759D",
+     "primaryDark": "#13243B",
+     "accent": "#688EB7",
+     "gold": "#9C8147",
+     "surface": "#F4F5F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9FA",
+     "ink": "#0D1728",
+     "muted": "#394558",
+     "border": "#DBDFE5"
+    },
+    "dark": {
+     "primary": "#5578A0",
+     "primaryLight": "#6489B2",
+     "primaryDark": "#112034",
+     "accent": "#93BFEA",
+     "gold": "#EAC880",
+     "surface": "#0A111D",
+     "card": "#141E31",
+     "inputFill": "#192439",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#26354D"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:mountains",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/mountains.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/mountains.webp",
+     "credit": "Chensiyuan, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "lake",
+    "name": "بحيرة",
+    "tagline": "هدوء وانعكاس",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#134E63",
+     "primaryLight": "#387A8F",
+     "primaryDark": "#0C303D",
+     "accent": "#4E94A9",
+     "gold": "#9E8348",
+     "surface": "#F3F6F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAFA",
+     "ink": "#0C1928",
+     "muted": "#374959",
+     "border": "#D9E3E6"
+    },
+    "dark": {
+     "primary": "#3C7E93",
+     "primaryLight": "#4A8FA4",
+     "primaryDark": "#0A2B36",
+     "accent": "#7CCBE0",
+     "gold": "#EBC980",
+     "surface": "#09141D",
+     "card": "#112231",
+     "inputFill": "#16293A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#233B4E"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:lake",
+     "video": "scene:lake",
+     "motion": "pan",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/lake.webp",
+     "video": "/theme-scenes/videos/lake.mp4",
+     "thumb": "/theme-scenes/thumbs/lake.webp",
+     "credit": "Hansueli Krapf This file was uploaded with Com, CC BY-SA 3.0 · Nesnad, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "dunes",
+    "name": "كثبان الرمال",
+    "tagline": "ذهب الصحراء",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#8A3F10",
+     "primaryLight": "#A9602B",
+     "primaryDark": "#56270A",
+     "accent": "#C27B3F",
+     "gold": "#A58540",
+     "surface": "#F9F5F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#1A171E",
+     "muted": "#4D464A",
+     "border": "#ECE0D9"
+    },
+    "dark": {
+     "primary": "#AC632D",
+     "primaryLight": "#BD753B",
+     "primaryDark": "#4C2309",
+     "accent": "#F4B06A",
+     "gold": "#F4CC76",
+     "surface": "#191112",
+     "card": "#291F21",
+     "inputFill": "#302527",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#473735"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:dunes",
+     "video": "",
+     "motion": "pan",
+     "effect": "sand",
+     "density": 34,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/dunes.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/dunes.webp",
+     "credit": "Giles Laurent, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "aurora",
+    "name": "الشفق القطبي",
+    "tagline": "ليل يرقص بالألوان",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#0F5144",
+     "primaryLight": "#2C7F6B",
+     "primaryDark": "#09322A",
+     "accent": "#3E9A82",
+     "gold": "#948649",
+     "surface": "#F3F6F6",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1A24",
+     "muted": "#364A54",
+     "border": "#D9E3E1"
+    },
+    "dark": {
+     "primary": "#2F836E",
+     "primaryLight": "#3A957E",
+     "primaryDark": "#082D25",
+     "accent": "#6EE7C2",
+     "gold": "#DFCE81",
+     "surface": "#081419",
+     "card": "#11232B",
+     "inputFill": "#152933",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#223C45"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:aurora",
+     "video": "",
+     "motion": "zoom",
+     "effect": "stars",
+     "density": 24,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/aurora.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/aurora.webp",
+     "credit": "United States Air Force photo by Senior Airman, Public domain"
+    },
+    "next": null
+   },
+   {
+    "id": "milkyway",
+    "name": "درب التبانة",
+    "tagline": "سماء مرصعة",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#2E2A6B",
+     "primaryLight": "#6A6CB1",
+     "primaryDark": "#1D1A42",
+     "accent": "#8185CC",
+     "gold": "#9E8548",
+     "surface": "#F5F4F8",
+     "card": "#FFFFFF",
+     "inputFill": "#F9F9FB",
+     "ink": "#0F1529",
+     "muted": "#3C435B",
+     "border": "#DEDDE7"
+    },
+    "dark": {
+     "primary": "#6D6FB5",
+     "primaryLight": "#7C80C7",
+     "primaryDark": "#19173B",
+     "accent": "#A9B2FB",
+     "gold": "#ECCD80",
+     "surface": "#0C0E1E",
+     "card": "#171B33",
+     "inputFill": "#1C213B",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#2B3050"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:milkyway",
+     "video": "",
+     "motion": "zoom",
+     "effect": "stars",
+     "density": 34,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/milkyway.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/milkyway.webp",
+     "credit": "Giles Laurent, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "lavender",
+    "name": "حقول الخزامى",
+    "tagline": "بنفسج هادئ",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#5B2A86",
+     "primaryLight": "#8B5FB4",
+     "primaryDark": "#381A53",
+     "accent": "#A479CB",
+     "gold": "#9E834A",
+     "surface": "#F7F4F9",
+     "card": "#FFFFFF",
+     "inputFill": "#FAF9FB",
+     "ink": "#15152C",
+     "muted": "#44435F",
+     "border": "#E5DDEC"
+    },
+    "dark": {
+     "primary": "#8F62B7",
+     "primaryLight": "#9F74C7",
+     "primaryDark": "#32174A",
+     "accent": "#CDA6F2",
+     "gold": "#EBCA83",
+     "surface": "#130E22",
+     "card": "#201B38",
+     "inputFill": "#262141",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#393059"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:lavender",
+     "video": "",
+     "motion": "zoom",
+     "effect": "petals",
+     "density": 14,
+     "speed": 0.7,
+     "color": "#C9A3F0",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/lavender.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/lavender.webp",
+     "credit": "Eric Bauer from Freising, Germany, CC BY-SA 2.0"
+    },
+    "next": null
+   },
+   {
+    "id": "autumn",
+    "name": "خريف",
+    "tagline": "أوراق ذهبية",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#8A2F0B",
+     "primaryLight": "#B15A2E",
+     "primaryDark": "#561D07",
+     "accent": "#CA7645",
+     "gold": "#A3813A",
+     "surface": "#F9F5F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#1A151D",
+     "muted": "#4D4449",
+     "border": "#ECDED8"
+    },
+    "dark": {
+     "primary": "#B45E31",
+     "primaryLight": "#C57040",
+     "primaryDark": "#4C1A06",
+     "accent": "#F5A66B",
+     "gold": "#F2C86F",
+     "surface": "#190F11",
+     "card": "#291C20",
+     "inputFill": "#302226",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#473234"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:autumn",
+     "video": "",
+     "motion": "zoom",
+     "effect": "leaves",
+     "density": 14,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/autumn.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/autumn.webp",
+     "credit": "Ermell, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "rose",
+    "name": "ورد جوري",
+    "tagline": "رقة وعطر",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#9F1239",
+     "primaryLight": "#C04969",
+     "primaryDark": "#630B23",
+     "accent": "#D46A85",
+     "gold": "#A17F4E",
+     "surface": "#FAF3F5",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F9",
+     "ink": "#1D1223",
+     "muted": "#503E52",
+     "border": "#F0D9DF"
+    },
+    "dark": {
+     "primary": "#C24D6D",
+     "primaryLight": "#D06380",
+     "primaryDark": "#570A1F",
+     "accent": "#F9A8BC",
+     "gold": "#F0C588",
+     "surface": "#1C0B17",
+     "card": "#2D1629",
+     "inputFill": "#351B30",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4D2941"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:rose",
+     "video": "",
+     "motion": "zoom",
+     "effect": "petals",
+     "density": 14,
+     "speed": 0.7,
+     "color": "#F7A8BC",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/rose.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/rose.webp",
+     "credit": "Hamachidori, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "sunset",
+    "name": "غروب",
+    "tagline": "أفق برتقالي",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#9A3412",
+     "primaryLight": "#B45833",
+     "primaryDark": "#5F200B",
+     "accent": "#CA754E",
+     "gold": "#A78746",
+     "surface": "#FAF5F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF9F8",
+     "ink": "#1C161E",
+     "muted": "#4F444B",
+     "border": "#EFDFD9"
+    },
+    "dark": {
+     "primary": "#B75C36",
+     "primaryLight": "#C66F48",
+     "primaryDark": "#551D0A",
+     "accent": "#FDBA8C",
+     "gold": "#F7CF7E",
+     "surface": "#1C1012",
+     "card": "#2C1D21",
+     "inputFill": "#342328",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4C3336"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:sunset",
+     "video": "scene:sunset",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 61,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/sunset.webp",
+     "video": "/theme-scenes/videos/sunset.mp4",
+     "thumb": "/theme-scenes/thumbs/sunset.webp",
+     "credit": "Carlos Valenzuela Montuy, CC BY 4.0 · Steven Pavlov, CC BY 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "rain",
+    "name": "قطرات المطر",
+    "tagline": "يوم ممطر دافئ",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#27455C",
+     "primaryLight": "#55768F",
+     "primaryDark": "#182B39",
+     "accent": "#6C90A9",
+     "gold": "#9A814B",
+     "surface": "#F4F6F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F9F9FA",
+     "ink": "#0E1827",
+     "muted": "#3B4758",
+     "border": "#DCE1E5"
+    },
+    "dark": {
+     "primary": "#577992",
+     "primaryLight": "#678BA3",
+     "primaryDark": "#152633",
+     "accent": "#9CC4DE",
+     "gold": "#E6C884",
+     "surface": "#0B121C",
+     "card": "#152030",
+     "inputFill": "#1B2738",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#29384C"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:rain",
+     "video": "scene:rain",
+     "motion": "zoom",
+     "effect": "rain",
+     "density": 34,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/rain.webp",
+     "video": "/theme-scenes/videos/rain.mp4",
+     "thumb": "/theme-scenes/thumbs/rain.webp",
+     "credit": "Tomascastelazo, CC BY-SA 4.0 · Gnangarra, CC BY 2.5 au"
+    },
+    "next": null
+   },
+   {
+    "id": "tulips",
+    "name": "حقل التوليب",
+    "tagline": "ربيع ملوّن",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#9D174D",
+     "primaryLight": "#BD4979",
+     "primaryDark": "#610E30",
+     "accent": "#D16995",
+     "gold": "#A3833F",
+     "surface": "#FAF3F6",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8FA",
+     "ink": "#1D1325",
+     "muted": "#503F55",
+     "border": "#EFDAE3"
+    },
+    "dark": {
+     "primary": "#BF4E7C",
+     "primaryLight": "#CD638F",
+     "primaryDark": "#560D2A",
+     "accent": "#F7A6C9",
+     "gold": "#F1C974",
+     "surface": "#1C0C1A",
+     "card": "#2D172D",
+     "inputFill": "#341C35",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4D2B47"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:tulips",
+     "video": "",
+     "motion": "zoom",
+     "effect": "petals",
+     "density": 12,
+     "speed": 0.7,
+     "color": "#F6B3CF",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/tulips.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/tulips.webp",
+     "credit": "John O'Neill, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "snow",
+    "name": "ثلج",
+    "tagline": "بياض الشتاء",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#1E4C74",
+     "primaryLight": "#49769D",
+     "primaryDark": "#132F48",
+     "accent": "#6390B5",
+     "gold": "#9B8352",
+     "surface": "#F4F6F8",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAFB",
+     "ink": "#0D192A",
+     "muted": "#39495C",
+     "border": "#DBE2E9"
+    },
+    "dark": {
+     "primary": "#4C7AA0",
+     "primaryLight": "#5E8BB0",
+     "primaryDark": "#112A40",
+     "accent": "#A3D0F2",
+     "gold": "#E8CA8C",
+     "surface": "#0A1320",
+     "card": "#142235",
+     "inputFill": "#19283D",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#263B53"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:snow",
+     "video": "",
+     "motion": "zoom",
+     "effect": "snow",
+     "density": 36,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/snow.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/snow.webp",
+     "credit": "Trougnouf (Benoit Brummer), CC BY 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "clouds",
+    "name": "بين الغيوم",
+    "tagline": "سماء زرقاء صافية",
+    "builtin": true,
+    "enabled": true,
+    "group": "nature",
+    "country": "",
+    "light": {
+     "primary": "#1D4E89",
+     "primaryLight": "#4675AB",
+     "primaryDark": "#123055",
+     "accent": "#608EC2",
+     "gold": "#A0854B",
+     "surface": "#F4F6F9",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAFB",
+     "ink": "#0D192D",
+     "muted": "#394960",
+     "border": "#DBE3EC"
+    },
+    "dark": {
+     "primary": "#4978AE",
+     "primaryLight": "#5A89BD",
+     "primaryDark": "#102B4B",
+     "accent": "#9CC9F5",
+     "gold": "#EECC85",
+     "surface": "#0A1423",
+     "card": "#132239",
+     "inputFill": "#182942",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#263B59"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:clouds",
+     "video": "scene:clouds",
+     "motion": "pan",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 61,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/clouds.webp",
+     "video": "/theme-scenes/videos/clouds.mp4",
+     "thumb": "/theme-scenes/thumbs/clouds.webp",
+     "credit": "FreeSwissVideo, CC BY 3.0 · FreeSwissVideo, CC BY 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "citynight",
+    "name": "مدينة الأعمال",
+    "tagline": "أضواء لا تنام",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#1E2A5A",
+     "primaryLight": "#5F70A9",
+     "primaryDark": "#131A38",
+     "accent": "#7689C5",
+     "gold": "#A38440",
+     "surface": "#F4F4F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9FA",
+     "ink": "#0D1527",
+     "muted": "#394358",
+     "border": "#DBDDE5"
+    },
+    "dark": {
+     "primary": "#6273AD",
+     "primaryLight": "#7184C0",
+     "primaryDark": "#111732",
+     "accent": "#9DB4F5",
+     "gold": "#F1CB76",
+     "surface": "#0A0E1C",
+     "card": "#141B30",
+     "inputFill": "#192138",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#26304B"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:citynight",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/citynight.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/citynight.webp",
+     "credit": "Benh LIEU SONG (Flickr), CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "towers",
+    "name": "أبراج زجاجية",
+    "tagline": "شركات ومكاتب",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#1F4460",
+     "primaryLight": "#4D7795",
+     "primaryDark": "#132A3C",
+     "accent": "#6490AF",
+     "gold": "#9A8045",
+     "surface": "#F4F6F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9FA",
+     "ink": "#0D1828",
+     "muted": "#394759",
+     "border": "#DBE1E6"
+    },
+    "dark": {
+     "primary": "#507A99",
+     "primaryLight": "#5F8BAA",
+     "primaryDark": "#112535",
+     "accent": "#93C5E6",
+     "gold": "#E7C67D",
+     "surface": "#0A121D",
+     "card": "#142031",
+     "inputFill": "#192639",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#27384D"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:towers",
+     "video": "",
+     "motion": "pan",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/towers.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/towers.webp",
+     "credit": "Basile Morin, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "mall",
+    "name": "مركز التسوق",
+    "tagline": "عروض ومتاجر",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#7A1F4B",
+     "primaryLight": "#AC567D",
+     "primaryDark": "#4C132F",
+     "accent": "#C57196",
+     "gold": "#A18143",
+     "surface": "#F8F4F6",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF8FA",
+     "ink": "#181425",
+     "muted": "#4A4155",
+     "border": "#EADBE2"
+    },
+    "dark": {
+     "primary": "#B05981",
+     "primaryLight": "#C16B91",
+     "primaryDark": "#431129",
+     "accent": "#F4A3C4",
+     "gold": "#F0C87A",
+     "surface": "#170D1A",
+     "card": "#26192D",
+     "inputFill": "#2D1E34",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#422D47"
+    },
+    "style": {
+     "topSkin": "theme",
+     "iconStyle": "color"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:mall",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/mall.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/mall.webp",
+     "credit": "Diliff, CC BY 2.5"
+    },
+    "next": null
+   },
+   {
+    "id": "motors",
+    "name": "معرض السيارات",
+    "tagline": "قوة وأناقة",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#7F1D1D",
+     "primaryLight": "#B25757",
+     "primaryDark": "#4F1212",
+     "accent": "#CB7272",
+     "gold": "#9E8044",
+     "surface": "#F9F4F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF8F8",
+     "ink": "#191320",
+     "muted": "#4B404D",
+     "border": "#EBDBDB"
+    },
+    "dark": {
+     "primary": "#B65A5A",
+     "primaryLight": "#C66C6C",
+     "primaryDark": "#461010",
+     "accent": "#F6A3A3",
+     "gold": "#EBC67B",
+     "surface": "#180D14",
+     "card": "#271823",
+     "inputFill": "#2E1E2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#442C39"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:motors",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/motors.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/motors.webp",
+     "credit": "Norbert Aepli, Switzerland (User:Noebu), CC BY 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "spices",
+    "name": "سوق الخضار",
+    "tagline": "طازج وملوّن",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#8A3A0A",
+     "primaryLight": "#AB5F28",
+     "primaryDark": "#562406",
+     "accent": "#C47A3D",
+     "gold": "#A38236",
+     "surface": "#F9F5F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#1A171D",
+     "muted": "#4D4549",
+     "border": "#ECDFD8"
+    },
+    "dark": {
+     "primary": "#AE622A",
+     "primaryLight": "#BF7439",
+     "primaryDark": "#4C2006",
+     "accent": "#F7B26A",
+     "gold": "#F2C969",
+     "surface": "#191111",
+     "card": "#291E20",
+     "inputFill": "#302426",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#473533"
+    },
+    "style": {
+     "topSkin": "theme",
+     "iconStyle": "color"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:spices",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/spices.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/spices.webp",
+     "credit": "Wilfredo Rodríguez (Wilfredor), CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "jewelry",
+    "name": "سوق الذهب",
+    "tagline": "مجوهرات فاخرة",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#5F4309",
+     "primaryLight": "#8D6E2A",
+     "primaryDark": "#3B2A06",
+     "accent": "#A8873D",
+     "gold": "#A58A44",
+     "surface": "#F7F6F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FAF9F8",
+     "ink": "#15181D",
+     "muted": "#454749",
+     "border": "#E5E1D8"
+    },
+    "dark": {
+     "primary": "#90712C",
+     "primaryLight": "#A28238",
+     "primaryDark": "#342505",
+     "accent": "#E9C46A",
+     "gold": "#F4D37B",
+     "surface": "#131211",
+     "card": "#21201F",
+     "inputFill": "#272626",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#3A3833"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:jewelry",
+     "video": "",
+     "motion": "zoom",
+     "effect": "sparkles",
+     "density": 20,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/jewelry.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/jewelry.webp",
+     "credit": "Joi, CC BY 2.0"
+    },
+    "next": null
+   },
+   {
+    "id": "textiles",
+    "name": "أقمشة وأزياء",
+    "tagline": "خامات وألوان",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#6B21A8",
+     "primaryLight": "#9356C6",
+     "primaryDark": "#421468",
+     "accent": "#AA74D7",
+     "gold": "#A18149",
+     "surface": "#F8F4FB",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF8FC",
+     "ink": "#171430",
+     "muted": "#474166",
+     "border": "#E7DBF1"
+    },
+    "dark": {
+     "primary": "#965AC8",
+     "primaryLight": "#A66ED3",
+     "primaryDark": "#3B125C",
+     "accent": "#D8B0F8",
+     "gold": "#F0C781",
+     "surface": "#150D27",
+     "card": "#23193F",
+     "inputFill": "#291F49",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#3E2E63"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:textiles",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/textiles.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/textiles.webp",
+     "credit": "Thamizhpparithi Maari, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "coffee",
+    "name": "قهوة مختصة",
+    "tagline": "حبوب محمّصة",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#4E2F1C",
+     "primaryLight": "#906A4F",
+     "primaryDark": "#301D11",
+     "accent": "#AC8364",
+     "gold": "#9A7B45",
+     "surface": "#F6F5F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FAF9F8",
+     "ink": "#131520",
+     "muted": "#42444C",
+     "border": "#E3DEDB"
+    },
+    "dark": {
+     "primary": "#936E51",
+     "primaryLight": "#A67E60",
+     "primaryDark": "#2B1A0F",
+     "accent": "#DDB08A",
+     "gold": "#E7C07C",
+     "surface": "#110F13",
+     "card": "#1D1C23",
+     "inputFill": "#23222A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#353239"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:coffee",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/coffee.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/coffee.webp",
+     "credit": "MarkSweep, Public domain"
+    },
+    "next": null
+   },
+   {
+    "id": "tech",
+    "name": "تقنية",
+    "tagline": "إلكترونيات وأجهزة",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#0F4C55",
+     "primaryLight": "#347C85",
+     "primaryDark": "#092F35",
+     "accent": "#48969F",
+     "gold": "#9A8343",
+     "surface": "#F3F6F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAFA",
+     "ink": "#0B1926",
+     "muted": "#364957",
+     "border": "#D9E2E4"
+    },
+    "dark": {
+     "primary": "#367F88",
+     "primaryLight": "#44919A",
+     "primaryDark": "#082A2F",
+     "accent": "#78D6DE",
+     "gold": "#E6CA7A",
+     "surface": "#08131B",
+     "card": "#11222F",
+     "inputFill": "#152837",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#223B4A"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:tech",
+     "video": "",
+     "motion": "zoom",
+     "effect": "fireflies",
+     "density": 16,
+     "speed": 0.7,
+     "color": "#7BE0E8",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/tech.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/tech.webp",
+     "credit": "Aisart, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "dates",
+    "name": "تمور",
+    "tagline": "خير النخيل",
+    "builtin": true,
+    "enabled": true,
+    "group": "business",
+    "country": "",
+    "light": {
+     "primary": "#5A2E12",
+     "primaryLight": "#996740",
+     "primaryDark": "#381D0B",
+     "accent": "#B48053",
+     "gold": "#A07E3D",
+     "surface": "#F7F5F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FAF9F8",
+     "ink": "#14151E",
+     "muted": "#44434B",
+     "border": "#E5DED9"
+    },
+    "dark": {
+     "primary": "#9C6B43",
+     "primaryLight": "#AE7C50",
+     "primaryDark": "#32190A",
+     "accent": "#E3AC76",
+     "gold": "#EEC473",
+     "surface": "#130F12",
+     "card": "#201C21",
+     "inputFill": "#262228",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#383236"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:dates",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/dates.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/dates.webp",
+     "credit": "Hans Hillewaert, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "saudi",
+    "name": "السعودية",
+    "tagline": "أفق الرياض",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "SA",
+    "light": {
+     "primary": "#0B5D34",
+     "primaryLight": "#2A8154",
+     "primaryDark": "#073A20",
+     "accent": "#419C6C",
+     "gold": "#9A8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B22",
+     "muted": "#364C51",
+     "border": "#D8E5DF"
+    },
+    "dark": {
+     "primary": "#2D8457",
+     "primaryLight": "#3D9667",
+     "primaryDark": "#06331D",
+     "accent": "#6FD19B",
+     "gold": "#E7C87A",
+     "surface": "#081617",
+     "card": "#102528",
+     "inputFill": "#142C2F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#214040"
+    },
+    "style": {
+     "topSkin": "theme",
+     "iconStyle": "color"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:saudi",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/saudi.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/saudi.webp",
+     "credit": "B.alotaby, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-09-21T21:00:00.000Z",
+     "to": "2027-09-24T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "emirates",
+    "name": "الإمارات العربية المتحدة",
+    "tagline": "برج خليفة",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "AE",
+    "light": {
+     "primary": "#0A5A3A",
+     "primaryLight": "#2C805C",
+     "primaryDark": "#063824",
+     "accent": "#439B73",
+     "gold": "#9E8344",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B23",
+     "muted": "#354B52",
+     "border": "#D8E5DF"
+    },
+    "dark": {
+     "primary": "#2F845F",
+     "primaryLight": "#3E966E",
+     "primaryDark": "#063220",
+     "accent": "#74D3A4",
+     "gold": "#ECC97B",
+     "surface": "#071518",
+     "card": "#102429",
+     "inputFill": "#142B31",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#203F42"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:emirates",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 62,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/emirates.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/emirates.webp",
+     "credit": "Robert Bock robertbock, CC0"
+    },
+    "next": {
+     "from": "2027-11-30T21:00:00.000Z",
+     "to": "2027-12-03T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "kuwait",
+    "name": "الكويت",
+    "tagline": "أبراج الكويت",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "KW",
+    "light": {
+     "primary": "#0A5C3B",
+     "primaryLight": "#2C805C",
+     "primaryDark": "#063925",
+     "accent": "#459B74",
+     "gold": "#9C8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B23",
+     "muted": "#354C52",
+     "border": "#D8E5E0"
+    },
+    "dark": {
+     "primary": "#2F845F",
+     "primaryLight": "#3F956F",
+     "primaryDark": "#063320",
+     "accent": "#77D2A5",
+     "gold": "#EAC77A",
+     "surface": "#071518",
+     "card": "#102529",
+     "inputFill": "#142C31",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#203F42"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:kuwait",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 61,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/kuwait.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/kuwait.webp",
+     "credit": "Francisco Anzola from United States, CC BY 2.0"
+    },
+    "next": {
+     "from": "2027-02-23T21:00:00.000Z",
+     "to": "2027-02-26T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "qatar",
+    "name": "قطر",
+    "tagline": "أفق الدوحة",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "QA",
+    "light": {
+     "primary": "#7A1538",
+     "primaryLight": "#B15474",
+     "primaryDark": "#4C0D23",
+     "accent": "#C9708E",
+     "gold": "#9E814E",
+     "surface": "#F8F3F5",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF8F9",
+     "ink": "#181223",
+     "muted": "#4A3F51",
+     "border": "#EADADF"
+    },
+    "dark": {
+     "primary": "#B45777",
+     "primaryLight": "#C46A88",
+     "primaryDark": "#430C1F",
+     "accent": "#F09DB8",
+     "gold": "#EBC887",
+     "surface": "#170C17",
+     "card": "#261729",
+     "inputFill": "#2D1C30",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#422A41"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:qatar",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/qatar.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/qatar.webp",
+     "credit": "Thameur Belghith, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-12-16T21:00:00.000Z",
+     "to": "2027-12-19T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "bahrain",
+    "name": "البحرين",
+    "tagline": "المنامة",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "BH",
+    "light": {
+     "primary": "#9B1526",
+     "primaryLight": "#BF4C5A",
+     "primaryDark": "#600D18",
+     "accent": "#D46B78",
+     "gold": "#A08148",
+     "surface": "#FAF3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1C1221",
+     "muted": "#503F4E",
+     "border": "#EFDADC"
+    },
+    "dark": {
+     "primary": "#C2505D",
+     "primaryLight": "#D06572",
+     "primaryDark": "#550C15",
+     "accent": "#F8A3AC",
+     "gold": "#EEC880",
+     "surface": "#1C0C15",
+     "card": "#2D1725",
+     "inputFill": "#341C2C",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4C2A3C"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:bahrain",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/bahrain.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/bahrain.webp",
+     "credit": "B.alotaby, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-12-14T21:00:00.000Z",
+     "to": "2027-12-17T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "oman",
+    "name": "عمان",
+    "tagline": "مطرح",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "OM",
+    "light": {
+     "primary": "#8E1B1B",
+     "primaryLight": "#B8534F",
+     "primaryDark": "#581111",
+     "accent": "#CE716B",
+     "gold": "#9E8245",
+     "surface": "#F9F4F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1B131F",
+     "muted": "#4D404C",
+     "border": "#EDDBDB"
+    },
+    "dark": {
+     "primary": "#BB5752",
+     "primaryLight": "#C96B65",
+     "primaryDark": "#4E0F0F",
+     "accent": "#F5A59B",
+     "gold": "#ECC97D",
+     "surface": "#1A0C13",
+     "card": "#2A1823",
+     "inputFill": "#311D2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#482C38"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:oman",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/oman.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/oman.webp",
+     "credit": "Diego Delso, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-11-18T21:00:00.000Z",
+     "to": "2027-11-21T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "egypt",
+    "name": "مصر",
+    "tagline": "أبو الهول",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "EG",
+    "light": {
+     "primary": "#7D4A0C",
+     "primaryLight": "#9A6826",
+     "primaryDark": "#4E2E07",
+     "accent": "#B4813D",
+     "gold": "#A38541",
+     "surface": "#F9F6F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBFAF8",
+     "ink": "#19191E",
+     "muted": "#4A484A",
+     "border": "#EAE2D8"
+    },
+    "dark": {
+     "primary": "#9E6B29",
+     "primaryLight": "#AF7C38",
+     "primaryDark": "#452907",
+     "accent": "#EFBE72",
+     "gold": "#F2CD77",
+     "surface": "#181311",
+     "card": "#272120",
+     "inputFill": "#2D2827",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#433A34"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:egypt",
+     "video": "",
+     "motion": "zoom",
+     "effect": "sand",
+     "density": 24,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/egypt.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/egypt.webp",
+     "credit": "Abdo tahoon, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-07-21T21:00:00.000Z",
+     "to": "2027-07-24T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "jordan",
+    "name": "الأردن",
+    "tagline": "خزنة البتراء",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "JO",
+    "light": {
+     "primary": "#8C3418",
+     "primaryLight": "#AE5C3D",
+     "primaryDark": "#57200F",
+     "accent": "#C67756",
+     "gold": "#A28145",
+     "surface": "#F9F5F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF9F8",
+     "ink": "#1A161F",
+     "muted": "#4D444C",
+     "border": "#EDDFDA"
+    },
+    "dark": {
+     "primary": "#B15F40",
+     "primaryLight": "#C17251",
+     "primaryDark": "#4D1D0D",
+     "accent": "#F5AE88",
+     "gold": "#F1C87D",
+     "surface": "#1A1013",
+     "card": "#2A1D22",
+     "inputFill": "#312329",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#473338"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:jordan",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/jordan.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/jordan.webp",
+     "credit": "Bernard Gagnon, CC BY-SA 3.0"
+    },
+    "next": {
+     "from": "2027-05-23T21:00:00.000Z",
+     "to": "2027-05-26T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "yemen",
+    "name": "اليمن",
+    "tagline": "صنعاء القديمة",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "YE",
+    "light": {
+     "primary": "#83301A",
+     "primaryLight": "#AB5D45",
+     "primaryDark": "#511E10",
+     "accent": "#C4785F",
+     "gold": "#A08045",
+     "surface": "#F9F5F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#19161F",
+     "muted": "#4B444C",
+     "border": "#EBDEDA"
+    },
+    "dark": {
+     "primary": "#AE6048",
+     "primaryLight": "#BF7259",
+     "primaryDark": "#481A0E",
+     "accent": "#F2AC90",
+     "gold": "#EEC67D",
+     "surface": "#180F13",
+     "card": "#281C23",
+     "inputFill": "#2F222A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#453238"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:yemen",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/yemen.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/yemen.webp",
+     "credit": "Hamza Shiban, CC BY-SA 3.0"
+    },
+    "next": {
+     "from": "2027-05-20T21:00:00.000Z",
+     "to": "2027-05-23T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "iraq",
+    "name": "العراق",
+    "tagline": "أربيل وقلعتها",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "IQ",
+    "light": {
+     "primary": "#75420F",
+     "primaryLight": "#9A6730",
+     "primaryDark": "#492909",
+     "accent": "#B48148",
+     "gold": "#A18341",
+     "surface": "#F8F6F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#18181E",
+     "muted": "#49474A",
+     "border": "#E9E1D9"
+    },
+    "dark": {
+     "primary": "#9D6A33",
+     "primaryLight": "#AF7C43",
+     "primaryDark": "#402408",
+     "accent": "#EBB878",
+     "gold": "#F0C978",
+     "surface": "#161212",
+     "card": "#252021",
+     "inputFill": "#2C2627",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#413835"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:iraq",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/iraq.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/iraq.webp",
+     "credit": "Ask Gudmundsen, CC BY-SA 3.0"
+    },
+    "next": {
+     "from": "2027-10-01T21:00:00.000Z",
+     "to": "2027-10-04T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "syria",
+    "name": "سوريا",
+    "tagline": "أعمدة تدمر",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "SY",
+    "light": {
+     "primary": "#14593B",
+     "primaryLight": "#387F5E",
+     "primaryDark": "#0C3725",
+     "accent": "#509975",
+     "gold": "#9C8349",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0C1B23",
+     "muted": "#374B52",
+     "border": "#D9E4E0"
+    },
+    "dark": {
+     "primary": "#3A8360",
+     "primaryLight": "#4B9471",
+     "primaryDark": "#0B3120",
+     "accent": "#84D2A8",
+     "gold": "#EAC982",
+     "surface": "#091518",
+     "card": "#122429",
+     "inputFill": "#162B31",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#233E42"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:syria",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/syria.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/syria.webp",
+     "credit": "Bernard Gagnon, CC BY-SA 4.0"
+    },
+    "next": null
+   },
+   {
+    "id": "lebanon",
+    "name": "لبنان",
+    "tagline": "صخرة الروشة",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "LB",
+    "light": {
+     "primary": "#1B5836",
+     "primaryLight": "#3F7F5A",
+     "primaryDark": "#113721",
+     "accent": "#569971",
+     "gold": "#9F8349",
+     "surface": "#F4F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0D1A23",
+     "muted": "#394B51",
+     "border": "#DBE4DF"
+    },
+    "dark": {
+     "primary": "#42825C",
+     "primaryLight": "#51936C",
+     "primaryDark": "#0F301E",
+     "accent": "#8AD2A4",
+     "gold": "#EDC981",
+     "surface": "#0A1517",
+     "card": "#132428",
+     "inputFill": "#182B30",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#263E41"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:lebanon",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/lebanon.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/lebanon.webp",
+     "credit": "Heretiq, CC BY-SA 2.5"
+    },
+    "next": {
+     "from": "2027-11-20T21:00:00.000Z",
+     "to": "2027-11-23T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "palestine",
+    "name": "فلسطين",
+    "tagline": "القدس الشريف",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "PS",
+    "light": {
+     "primary": "#17573A",
+     "primaryLight": "#3C7F5F",
+     "primaryDark": "#0E3624",
+     "accent": "#549976",
+     "gold": "#A3863B",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0C1A23",
+     "muted": "#384B52",
+     "border": "#DAE4DF"
+    },
+    "dark": {
+     "primary": "#3F8261",
+     "primaryLight": "#4E9471",
+     "primaryDark": "#0D3020",
+     "accent": "#86D1A8",
+     "gold": "#F1CE70",
+     "surface": "#091518",
+     "card": "#122429",
+     "inputFill": "#172B31",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#243E42"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:palestine",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/palestine.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/palestine.webp",
+     "credit": "Godot13, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-11-13T21:00:00.000Z",
+     "to": "2027-11-16T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "sudan",
+    "name": "السودان",
+    "tagline": "أهرامات مروي",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "SD",
+    "light": {
+     "primary": "#0E5C3C",
+     "primaryLight": "#31805D",
+     "primaryDark": "#093925",
+     "accent": "#4A9A74",
+     "gold": "#A38343",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B23",
+     "muted": "#364C52",
+     "border": "#D8E5E0"
+    },
+    "dark": {
+     "primary": "#34835F",
+     "primaryLight": "#459570",
+     "primaryDark": "#083321",
+     "accent": "#7FD2A6",
+     "gold": "#F1CA7A",
+     "surface": "#081518",
+     "card": "#10252A",
+     "inputFill": "#152C31",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#223F42"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:sudan",
+     "video": "",
+     "motion": "zoom",
+     "effect": "sand",
+     "density": 20,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/sudan.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/sudan.webp",
+     "credit": "Ron Van Oers, CC BY-SA 3.0 igo"
+    },
+    "next": {
+     "from": "2026-12-30T21:00:00.000Z",
+     "to": "2027-01-02T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "morocco",
+    "name": "المغرب",
+    "tagline": "مئذنة الكتبية",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "MA",
+    "light": {
+     "primary": "#9A1F2B",
+     "primaryLight": "#BC4F57",
+     "primaryDark": "#5F131B",
+     "accent": "#D16E73",
+     "gold": "#9F8247",
+     "surface": "#FAF4F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F9",
+     "ink": "#1C1421",
+     "muted": "#4F414F",
+     "border": "#EFDBDD"
+    },
+    "dark": {
+     "primary": "#BE535B",
+     "primaryLight": "#CD686D",
+     "primaryDark": "#551118",
+     "accent": "#F7A5A5",
+     "gold": "#EDC97F",
+     "surface": "#1C0D16",
+     "card": "#2C1926",
+     "inputFill": "#341E2D",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4C2D3D"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:morocco",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/morocco.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/morocco.webp",
+     "credit": "Baca12, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-11-16T21:00:00.000Z",
+     "to": "2027-11-19T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "algeria",
+    "name": "الجزائر",
+    "tagline": "قسنطينة وجسورها",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "DZ",
+    "light": {
+     "primary": "#0F5C3B",
+     "primaryLight": "#32805C",
+     "primaryDark": "#093925",
+     "accent": "#4A9A74",
+     "gold": "#9E8349",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B23",
+     "muted": "#364C52",
+     "border": "#D9E5E0"
+    },
+    "dark": {
+     "primary": "#35835F",
+     "primaryLight": "#469570",
+     "primaryDark": "#083320",
+     "accent": "#80D3A8",
+     "gold": "#EBCA81",
+     "surface": "#081518",
+     "card": "#112529",
+     "inputFill": "#152C31",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#223F42"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:algeria",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/algeria.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/algeria.webp",
+     "credit": "habib kaki 2 from Zeralda, Public domain"
+    },
+    "next": {
+     "from": "2027-10-30T21:00:00.000Z",
+     "to": "2027-11-02T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "tunisia",
+    "name": "تونس",
+    "tagline": "سيدي بوسعيد",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "TN",
+    "light": {
+     "primary": "#174E86",
+     "primaryLight": "#4176AA",
+     "primaryDark": "#0E3053",
+     "accent": "#5C8FC1",
+     "gold": "#A1834B",
+     "surface": "#F3F6F9",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAFB",
+     "ink": "#0C192C",
+     "muted": "#38495F",
+     "border": "#DAE3EC"
+    },
+    "dark": {
+     "primary": "#4579AD",
+     "primaryLight": "#578ABC",
+     "primaryDark": "#0D2B4A",
+     "accent": "#94C4F0",
+     "gold": "#F0CA84",
+     "surface": "#091422",
+     "card": "#122238",
+     "inputFill": "#172941",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#243B59"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:tunisia",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/tunisia.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/tunisia.webp",
+     "credit": "Habib M'henni, CC BY 4.0"
+    },
+    "next": {
+     "from": "2027-03-18T21:00:00.000Z",
+     "to": "2027-03-21T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "libya",
+    "name": "ليبيا",
+    "tagline": "مسرح لبدة",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "LY",
+    "light": {
+     "primary": "#81420F",
+     "primaryLight": "#A2642E",
+     "primaryDark": "#502909",
+     "accent": "#BB7E46",
+     "gold": "#A18343",
+     "surface": "#F9F6F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#19181E",
+     "muted": "#4B474A",
+     "border": "#EBE1D9"
+    },
+    "dark": {
+     "primary": "#A56731",
+     "primaryLight": "#B67940",
+     "primaryDark": "#472408",
+     "accent": "#F0B577",
+     "gold": "#F0C97A",
+     "surface": "#181212",
+     "card": "#272021",
+     "inputFill": "#2E2627",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#443835"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:libya",
+     "video": "",
+     "motion": "zoom",
+     "effect": "sand",
+     "density": 22,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/libya.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/libya.webp",
+     "credit": "Papageizichta, CC BY-SA 3.0"
+    },
+    "next": {
+     "from": "2026-12-22T21:00:00.000Z",
+     "to": "2026-12-25T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "turkey",
+    "name": "تركيا",
+    "tagline": "كبادوكيا",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "TR",
+    "light": {
+     "primary": "#9C1C28",
+     "primaryLight": "#BD4E56",
+     "primaryDark": "#611119",
+     "accent": "#D26D72",
+     "gold": "#A08349",
+     "surface": "#FAF4F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F9",
+     "ink": "#1C1321",
+     "muted": "#50404F",
+     "border": "#EFDBDD"
+    },
+    "dark": {
+     "primary": "#C0525A",
+     "primaryLight": "#CE676D",
+     "primaryDark": "#560F16",
+     "accent": "#F8A7A7",
+     "gold": "#EFC982",
+     "surface": "#1C0D15",
+     "card": "#2D1826",
+     "inputFill": "#341E2D",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4C2C3C"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:turkey",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/turkey.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/turkey.webp",
+     "credit": "Benh LIEU SONG (Flickr), CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-10-27T21:00:00.000Z",
+     "to": "2027-10-30T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "pakistan",
+    "name": "باكستان",
+    "tagline": "مسجد بادشاهي",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "PK",
+    "light": {
+     "primary": "#0C5134",
+     "primaryLight": "#367F5D",
+     "primaryDark": "#073220",
+     "accent": "#4E9A74",
+     "gold": "#9E844B",
+     "surface": "#F3F6F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1A22",
+     "muted": "#364A51",
+     "border": "#D8E3DF"
+    },
+    "dark": {
+     "primary": "#3A8361",
+     "primaryLight": "#499470",
+     "primaryDark": "#072D1D",
+     "accent": "#7ECFA4",
+     "gold": "#ECCB84",
+     "surface": "#081417",
+     "card": "#102328",
+     "inputFill": "#15292F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#213C40"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:pakistan",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 62,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/pakistan.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/pakistan.webp",
+     "credit": "Ali Imran, CC BY-SA 2.5"
+    },
+    "next": {
+     "from": "2027-08-12T21:00:00.000Z",
+     "to": "2027-08-15T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "india",
+    "name": "الهند",
+    "tagline": "تاج محل",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "IN",
+    "light": {
+     "primary": "#97440C",
+     "primaryLight": "#AD5D25",
+     "primaryDark": "#5E2A07",
+     "accent": "#C57941",
+     "gold": "#A38343",
+     "surface": "#FAF6F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF9F8",
+     "ink": "#1C181E",
+     "muted": "#4F474A",
+     "border": "#EEE1D8"
+    },
+    "dark": {
+     "primary": "#B06129",
+     "primaryLight": "#C0733B",
+     "primaryDark": "#532507",
+     "accent": "#FAB67C",
+     "gold": "#F1CA7A",
+     "surface": "#1B1211",
+     "card": "#2C2020",
+     "inputFill": "#332627",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4B3834"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:india",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/india.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/india.webp",
+     "credit": "Yann; edited by King of Hearts, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-08-13T21:00:00.000Z",
+     "to": "2027-08-16T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "britain",
+    "name": "المملكة المتحدة",
+    "tagline": "جسر البرج",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "GB",
+    "light": {
+     "primary": "#1F3672",
+     "primaryLight": "#5971AD",
+     "primaryDark": "#132147",
+     "accent": "#738AC6",
+     "gold": "#9C8349",
+     "surface": "#F4F5F8",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9FB",
+     "ink": "#0D162A",
+     "muted": "#39455C",
+     "border": "#DBDFE8"
+    },
+    "dark": {
+     "primary": "#5D74B0",
+     "primaryLight": "#6E85C1",
+     "primaryDark": "#111E3F",
+     "accent": "#9CB4F0",
+     "gold": "#EAC981",
+     "surface": "#0A101F",
+     "card": "#141D34",
+     "inputFill": "#19233D",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#273453"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:britain",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/britain.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/britain.webp",
+     "credit": "Fuzzypiggy, CC BY-SA 3.0"
+    },
+    "next": null
+   },
+   {
+    "id": "america",
+    "name": "الولايات المتحدة",
+    "tagline": "البوابة الذهبية",
+    "builtin": true,
+    "enabled": true,
+    "group": "country",
+    "country": "US",
+    "light": {
+     "primary": "#223A78",
+     "primaryLight": "#5971AE",
+     "primaryDark": "#15244A",
+     "accent": "#728AC7",
+     "gold": "#A08348",
+     "surface": "#F4F5F8",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9FB",
+     "ink": "#0E172B",
+     "muted": "#3A455D",
+     "border": "#DCDFE9"
+    },
+    "dark": {
+     "primary": "#5C74B2",
+     "primaryLight": "#6D85C2",
+     "primaryDark": "#132042",
+     "accent": "#9DB6F2",
+     "gold": "#EECA80",
+     "surface": "#0B1120",
+     "card": "#141E36",
+     "inputFill": "#19243E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#283554"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": {
+     "when": "national",
+     "on": true,
+     "force": false
+    },
+    "scene": {
+     "image": "scene:america",
+     "video": "",
+     "motion": "zoom",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/america.webp",
+     "video": "",
+     "thumb": "/theme-scenes/thumbs/america.webp",
+     "credit": "Radomianin, CC BY-SA 4.0"
+    },
+    "next": {
+     "from": "2027-07-02T21:00:00.000Z",
+     "to": "2027-07-05T21:00:00.000Z"
+    }
+   },
+   {
+    "id": "flag-sa",
+    "name": "علم السعودية",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "SA",
+    "light": {
+     "primary": "#0A5C33",
+     "primaryLight": "#2D8156",
+     "primaryDark": "#063920",
+     "accent": "#459B6F",
+     "gold": "#9A8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B22",
+     "muted": "#354C51",
+     "border": "#D8E5DE"
+    },
+    "dark": {
+     "primary": "#308459",
+     "primaryLight": "#41966A",
+     "primaryDark": "#06331C",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#071517",
+     "card": "#102528",
+     "inputFill": "#142C2F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#203F40"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-sa",
+     "video": "scene:flag-sa",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-sa.webp",
+     "video": "/theme-scenes/videos/flag-sa.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-sa.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-ae",
+    "name": "علم الإمارات العربية المتحدة",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "AE",
+    "light": {
+     "primary": "#0B5A34",
+     "primaryLight": "#2E8158",
+     "primaryDark": "#073820",
+     "accent": "#479B70",
+     "gold": "#9A8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B22",
+     "muted": "#364B51",
+     "border": "#D8E5DF"
+    },
+    "dark": {
+     "primary": "#32845B",
+     "primaryLight": "#41966B",
+     "primaryDark": "#06321D",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#081517",
+     "card": "#102428",
+     "inputFill": "#142B2F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#213F40"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-ae",
+     "video": "scene:flag-ae",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 62,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-ae.webp",
+     "video": "/theme-scenes/videos/flag-ae.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-ae.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-kw",
+    "name": "علم الكويت",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "KW",
+    "light": {
+     "primary": "#0B5B35",
+     "primaryLight": "#2E8158",
+     "primaryDark": "#073821",
+     "accent": "#469B70",
+     "gold": "#9A8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1B23",
+     "muted": "#364B51",
+     "border": "#D8E5DF"
+    },
+    "dark": {
+     "primary": "#31845B",
+     "primaryLight": "#41966B",
+     "primaryDark": "#06321D",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#081517",
+     "card": "#102528",
+     "inputFill": "#142B30",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#213F40"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-kw",
+     "video": "scene:flag-kw",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 62,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-kw.webp",
+     "video": "/theme-scenes/videos/flag-kw.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-kw.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-qa",
+    "name": "علم قطر",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "QA",
+    "light": {
+     "primary": "#7A1538",
+     "primaryLight": "#B05574",
+     "primaryDark": "#4C0D23",
+     "accent": "#C8708E",
+     "gold": "#9A8143",
+     "surface": "#F8F3F5",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF8F9",
+     "ink": "#181223",
+     "muted": "#4A3F51",
+     "border": "#EADADF"
+    },
+    "dark": {
+     "primary": "#B35877",
+     "primaryLight": "#C36B89",
+     "primaryDark": "#430C1F",
+     "accent": "#F0A0BA",
+     "gold": "#E7C87A",
+     "surface": "#170C17",
+     "card": "#261729",
+     "inputFill": "#2D1C30",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#422A41"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-qa",
+     "video": "scene:flag-qa",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-qa.webp",
+     "video": "/theme-scenes/videos/flag-qa.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-qa.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-bh",
+    "name": "علم البحرين",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "BH",
+    "light": {
+     "primary": "#9B1220",
+     "primaryLight": "#BF4C55",
+     "primaryDark": "#600B14",
+     "accent": "#D46C74",
+     "gold": "#9A8143",
+     "surface": "#FAF3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1C1220",
+     "muted": "#503E4D",
+     "border": "#EFD9DB"
+    },
+    "dark": {
+     "primary": "#C2505A",
+     "primaryLight": "#D0656D",
+     "primaryDark": "#550A12",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#1C0B14",
+     "card": "#2D1624",
+     "inputFill": "#341B2B",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4C293A"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-bh",
+     "video": "scene:flag-bh",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-bh.webp",
+     "video": "/theme-scenes/videos/flag-bh.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-bh.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-om",
+    "name": "علم عمان",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "OM",
+    "light": {
+     "primary": "#8E161C",
+     "primaryLight": "#BA5156",
+     "primaryDark": "#580E11",
+     "accent": "#D06E73",
+     "gold": "#9A8143",
+     "surface": "#F9F3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1B1220",
+     "muted": "#4D3F4C",
+     "border": "#EDDADB"
+    },
+    "dark": {
+     "primary": "#BD5459",
+     "primaryLight": "#CB696D",
+     "primaryDark": "#4E0C0F",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#1A0C13",
+     "card": "#2A1723",
+     "inputFill": "#311C2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#482A39"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-om",
+     "video": "scene:flag-om",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-om.webp",
+     "video": "/theme-scenes/videos/flag-om.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-om.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-eg",
+    "name": "علم مصر",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "EG",
+    "light": {
+     "primary": "#93151C",
+     "primaryLight": "#BC4F55",
+     "primaryDark": "#5B0D11",
+     "accent": "#D16E72",
+     "gold": "#9A8143",
+     "surface": "#FAF3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1B1220",
+     "muted": "#4E3F4C",
+     "border": "#EEDADB"
+    },
+    "dark": {
+     "primary": "#BF5359",
+     "primaryLight": "#CD686D",
+     "primaryDark": "#510C0F",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#1B0C13",
+     "card": "#2B1723",
+     "inputFill": "#321C2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4A2A39"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-eg",
+     "video": "scene:flag-eg",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-eg.webp",
+     "video": "/theme-scenes/videos/flag-eg.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-eg.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-jo",
+    "name": "علم الأردن",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "JO",
+    "light": {
+     "primary": "#0F5130",
+     "primaryLight": "#36805A",
+     "primaryDark": "#09321E",
+     "accent": "#4B9A71",
+     "gold": "#9A8143",
+     "surface": "#F3F6F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1A22",
+     "muted": "#364A50",
+     "border": "#D9E3DE"
+    },
+    "dark": {
+     "primary": "#39835D",
+     "primaryLight": "#47956D",
+     "primaryDark": "#082D1A",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#081416",
+     "card": "#112327",
+     "inputFill": "#15292E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#223C3F"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-jo",
+     "video": "scene:flag-jo",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 62,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-jo.webp",
+     "video": "/theme-scenes/videos/flag-jo.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-jo.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-ye",
+    "name": "علم اليمن",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "YE",
+    "light": {
+     "primary": "#90141B",
+     "primaryLight": "#BB5056",
+     "primaryDark": "#590C11",
+     "accent": "#D16E73",
+     "gold": "#9A8143",
+     "surface": "#F9F3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1B121F",
+     "muted": "#4E3F4C",
+     "border": "#EDD9DB"
+    },
+    "dark": {
+     "primary": "#BE5359",
+     "primaryLight": "#CD686D",
+     "primaryDark": "#4F0B0F",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#1A0B13",
+     "card": "#2A1623",
+     "inputFill": "#321C2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#492A38"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-ye",
+     "video": "scene:flag-ye",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-ye.webp",
+     "video": "/theme-scenes/videos/flag-ye.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-ye.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-iq",
+    "name": "علم العراق",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "IQ",
+    "light": {
+     "primary": "#14502C",
+     "primaryLight": "#398057",
+     "primaryDark": "#0C321B",
+     "accent": "#4E9A70",
+     "gold": "#9A8143",
+     "surface": "#F3F6F4",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0C1921",
+     "muted": "#37494F",
+     "border": "#D9E3DD"
+    },
+    "dark": {
+     "primary": "#3C835B",
+     "primaryLight": "#49956B",
+     "primaryDark": "#0B2C18",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#091416",
+     "card": "#122226",
+     "inputFill": "#16292E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#233C3E"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-iq",
+     "video": "scene:flag-iq",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 61,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-iq.webp",
+     "video": "/theme-scenes/videos/flag-iq.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-iq.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-sy",
+    "name": "علم سوريا",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "SY",
+    "light": {
+     "primary": "#0D5636",
+     "primaryLight": "#32805B",
+     "primaryDark": "#083521",
+     "accent": "#499A72",
+     "gold": "#9A8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1A23",
+     "muted": "#364B51",
+     "border": "#D8E4DF"
+    },
+    "dark": {
+     "primary": "#35835E",
+     "primaryLight": "#44956E",
+     "primaryDark": "#072F1E",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#081517",
+     "card": "#102428",
+     "inputFill": "#152A30",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#213E41"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-sy",
+     "video": "scene:flag-sy",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 62,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-sy.webp",
+     "video": "/theme-scenes/videos/flag-sy.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-sy.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-lb",
+    "name": "علم لبنان",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "LB",
+    "light": {
+     "primary": "#95161E",
+     "primaryLight": "#BC4F55",
+     "primaryDark": "#5C0E13",
+     "accent": "#D26D72",
+     "gold": "#9A8143",
+     "surface": "#FAF3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1C1220",
+     "muted": "#4E3F4D",
+     "border": "#EEDADB"
+    },
+    "dark": {
+     "primary": "#BF5359",
+     "primaryLight": "#CE676D",
+     "primaryDark": "#520C11",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#1B0C14",
+     "card": "#2B1724",
+     "inputFill": "#331C2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4A2A39"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-lb",
+     "video": "scene:flag-lb",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-lb.webp",
+     "video": "/theme-scenes/videos/flag-lb.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-lb.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-ps",
+    "name": "علم فلسطين",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "PS",
+    "light": {
+     "primary": "#0E5532",
+     "primaryLight": "#338059",
+     "primaryDark": "#09351F",
+     "accent": "#499A71",
+     "gold": "#9A8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1A22",
+     "muted": "#364A50",
+     "border": "#D8E4DE"
+    },
+    "dark": {
+     "primary": "#36835C",
+     "primaryLight": "#45956C",
+     "primaryDark": "#082F1C",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#081516",
+     "card": "#102328",
+     "inputFill": "#152A2F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#223D3F"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-ps",
+     "video": "scene:flag-ps",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 61,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-ps.webp",
+     "video": "/theme-scenes/videos/flag-ps.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-ps.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-sd",
+    "name": "علم السودان",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "SD",
+    "light": {
+     "primary": "#0F5130",
+     "primaryLight": "#36805A",
+     "primaryDark": "#09321E",
+     "accent": "#4B9A71",
+     "gold": "#9A8143",
+     "surface": "#F3F6F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1A22",
+     "muted": "#364A50",
+     "border": "#D9E3DE"
+    },
+    "dark": {
+     "primary": "#39835D",
+     "primaryLight": "#47956D",
+     "primaryDark": "#082D1A",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#081416",
+     "card": "#112327",
+     "inputFill": "#15292E",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#223C3F"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-sd",
+     "video": "scene:flag-sd",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 62,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-sd.webp",
+     "video": "/theme-scenes/videos/flag-sd.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-sd.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-ma",
+    "name": "علم المغرب",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "MA",
+    "light": {
+     "primary": "#8A1A24",
+     "primaryLight": "#B7535A",
+     "primaryDark": "#561016",
+     "accent": "#CE7075",
+     "gold": "#9A8143",
+     "surface": "#F9F4F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF8F8",
+     "ink": "#1A1320",
+     "muted": "#4D404E",
+     "border": "#ECDADC"
+    },
+    "dark": {
+     "primary": "#BA565D",
+     "primaryLight": "#C96A70",
+     "primaryDark": "#4C0E14",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#190C15",
+     "card": "#291825",
+     "inputFill": "#301D2C",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#472C3B"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-ma",
+     "video": "scene:flag-ma",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-ma.webp",
+     "video": "/theme-scenes/videos/flag-ma.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-ma.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-dz",
+    "name": "علم الجزائر",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "DZ",
+    "light": {
+     "primary": "#0B5732",
+     "primaryLight": "#308058",
+     "primaryDark": "#07361F",
+     "accent": "#489B70",
+     "gold": "#9A8143",
+     "surface": "#F3F7F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0B1A22",
+     "muted": "#364B50",
+     "border": "#D8E4DE"
+    },
+    "dark": {
+     "primary": "#33845C",
+     "primaryLight": "#43956B",
+     "primaryDark": "#06301C",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#081516",
+     "card": "#102428",
+     "inputFill": "#142B2F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#213E3F"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-dz",
+     "video": "scene:flag-dz",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 62,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-dz.webp",
+     "video": "/theme-scenes/videos/flag-dz.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-dz.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-tn",
+    "name": "علم تونس",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "TN",
+    "light": {
+     "primary": "#9C111B",
+     "primaryLight": "#C04C53",
+     "primaryDark": "#610B11",
+     "accent": "#D46C71",
+     "gold": "#9A8143",
+     "surface": "#FAF3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1C121F",
+     "muted": "#503E4C",
+     "border": "#EFD9DB"
+    },
+    "dark": {
+     "primary": "#C34F57",
+     "primaryLight": "#D1656B",
+     "primaryDark": "#56090F",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#1C0B13",
+     "card": "#2D1623",
+     "inputFill": "#341B2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4C2938"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-tn",
+     "video": "scene:flag-tn",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-tn.webp",
+     "video": "/theme-scenes/videos/flag-tn.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-tn.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-ly",
+    "name": "علم ليبيا",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "LY",
+    "light": {
+     "primary": "#1E5131",
+     "primaryLight": "#3F7F5A",
+     "primaryDark": "#13321E",
+     "accent": "#529971",
+     "gold": "#9A8143",
+     "surface": "#F4F6F5",
+     "card": "#FFFFFF",
+     "inputFill": "#F8FAF9",
+     "ink": "#0D1A22",
+     "muted": "#394A50",
+     "border": "#DBE3DE"
+    },
+    "dark": {
+     "primary": "#41825D",
+     "primaryLight": "#4E946C",
+     "primaryDark": "#112D1B",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#0A1416",
+     "card": "#142327",
+     "inputFill": "#19292F",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#263C3F"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-ly",
+     "video": "scene:flag-ly",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 62,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-ly.webp",
+     "video": "/theme-scenes/videos/flag-ly.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-ly.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-tr",
+    "name": "علم تركيا",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "TR",
+    "light": {
+     "primary": "#96121B",
+     "primaryLight": "#BE4D54",
+     "primaryDark": "#5D0B11",
+     "accent": "#D36C72",
+     "gold": "#9A8143",
+     "surface": "#FAF3F4",
+     "card": "#FFFFFF",
+     "inputFill": "#FCF8F8",
+     "ink": "#1C121F",
+     "muted": "#4F3E4C",
+     "border": "#EED9DB"
+    },
+    "dark": {
+     "primary": "#C05258",
+     "primaryLight": "#CF666C",
+     "primaryDark": "#530A0F",
+     "accent": "#F7A3A6",
+     "gold": "#E7C87A",
+     "surface": "#1B0B13",
+     "card": "#2C1623",
+     "inputFill": "#331B2A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#4A2938"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-tr",
+     "video": "scene:flag-tr",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-tr.webp",
+     "video": "/theme-scenes/videos/flag-tr.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-tr.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-pk",
+    "name": "علم باكستان",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "PK",
+    "light": {
+     "primary": "#0A472A",
+     "primaryLight": "#377F5B",
+     "primaryDark": "#062C1A",
+     "accent": "#4D9A73",
+     "gold": "#9A8143",
+     "surface": "#F3F6F4",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9F9",
+     "ink": "#0B1821",
+     "muted": "#35484F",
+     "border": "#D8E2DD"
+    },
+    "dark": {
+     "primary": "#3A835F",
+     "primaryLight": "#48956E",
+     "primaryDark": "#062717",
+     "accent": "#7ED8A8",
+     "gold": "#E7C87A",
+     "surface": "#071315",
+     "card": "#102126",
+     "inputFill": "#14272D",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#20393D"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-pk",
+     "video": "scene:flag-pk",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-pk.webp",
+     "video": "/theme-scenes/videos/flag-pk.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-pk.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-in",
+    "name": "علم الهند",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "IN",
+    "light": {
+     "primary": "#8A4309",
+     "primaryLight": "#A66228",
+     "primaryDark": "#562A06",
+     "accent": "#BF7C43",
+     "gold": "#9A8143",
+     "surface": "#F9F6F3",
+     "card": "#FFFFFF",
+     "inputFill": "#FBF9F8",
+     "ink": "#1A181D",
+     "muted": "#4D4749",
+     "border": "#ECE1D8"
+    },
+    "dark": {
+     "primary": "#A9652C",
+     "primaryLight": "#BA773E",
+     "primaryDark": "#4C2505",
+     "accent": "#FBBE85",
+     "gold": "#E7C87A",
+     "surface": "#191211",
+     "card": "#29201F",
+     "inputFill": "#302626",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#473833"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-in",
+     "video": "scene:flag-in",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-in.webp",
+     "video": "/theme-scenes/videos/flag-in.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-in.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-gb",
+    "name": "علم المملكة المتحدة",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "GB",
+    "light": {
+     "primary": "#16275F",
+     "primaryLight": "#5E70AB",
+     "primaryDark": "#0E183B",
+     "accent": "#7789C4",
+     "gold": "#9A8143",
+     "surface": "#F3F4F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9FA",
+     "ink": "#0C1528",
+     "muted": "#384258",
+     "border": "#DADCE5"
+    },
+    "dark": {
+     "primary": "#6173AE",
+     "primaryLight": "#7284BF",
+     "primaryDark": "#0C1534",
+     "accent": "#A3B6F2",
+     "gold": "#E7C87A",
+     "surface": "#090E1D",
+     "card": "#121A31",
+     "inputFill": "#172039",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#242F4D"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-gb",
+     "video": "scene:flag-gb",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-gb.webp",
+     "video": "/theme-scenes/videos/flag-gb.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-gb.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
+   },
+   {
+    "id": "flag-us",
+    "name": "علم الولايات المتحدة",
+    "tagline": "حرير وذهب بألوان العلم",
+    "builtin": true,
+    "enabled": true,
+    "group": "flag",
+    "country": "US",
+    "light": {
+     "primary": "#1B2F66",
+     "primaryLight": "#5D70AA",
+     "primaryDark": "#111D3F",
+     "accent": "#7689C4",
+     "gold": "#9A8143",
+     "surface": "#F4F5F7",
+     "card": "#FFFFFF",
+     "inputFill": "#F8F9FA",
+     "ink": "#0D1528",
+     "muted": "#39445A",
+     "border": "#DBDEE7"
+    },
+    "dark": {
+     "primary": "#6074AD",
+     "primaryLight": "#7184BF",
+     "primaryDark": "#0F1A38",
+     "accent": "#A3B6F2",
+     "gold": "#E7C87A",
+     "surface": "#0A0F1E",
+     "card": "#131C32",
+     "inputFill": "#18223A",
+     "ink": "#F4F6FA",
+     "muted": "#C3CBD8",
+     "border": "#26324F"
+    },
+    "style": {
+     "topSkin": "theme"
+    },
+    "season": null,
+    "yearly": null,
+    "scene": {
+     "image": "scene:flag-us",
+     "video": "scene:flag-us",
+     "motion": "none",
+     "effect": "",
+     "density": 26,
+     "speed": 0.7,
+     "color": "",
+     "shadeLight": 60,
+     "shadeDark": 60,
+     "card": 90,
+     "blur": 0
+    },
+    "urls": {
+     "image": "/theme-scenes/images/flag-us.webp",
+     "video": "/theme-scenes/videos/flag-us.mp4",
+     "thumb": "/theme-scenes/thumbs/flag-us.webp",
+     "credit": "flag-icons, MIT"
+    },
+    "next": null
    }
   ],
   "defaultId": "emerald",
-  "seasonalId": null,
+  "seasonalId": "libya",
+  "limit": 200,
   "allowUserThemeChange": true,
   "options": {
    "colors": {
@@ -48624,6 +54071,316 @@
     "IBMPlexSansArabic": "آي بي إم بلكس العربي",
     "Amiri": "أميري (نسخ كلاسيكي)",
     "Lalezar": "لاله‌زار (عناوين زخرفية)"
+   },
+   "groups": {
+    "basic": "أساسية",
+    "luxury": "فاخرة",
+    "country": "معالم الدول",
+    "flag": "أعلام الدول",
+    "nature": "طبيعة",
+    "business": "تجارية",
+    "occasion": "مناسبات"
+   },
+   "occasions": {
+    "ramadan": "شهر رمضان",
+    "eid_fitr": "عيد الفطر (5 أيام)",
+    "hajj": "موسم الحج (1 إلى 8 ذو الحجة)",
+    "eid_adha": "عرفة وعيد الأضحى (9 إلى 13 ذو الحجة)",
+    "national": "اليوم الوطني للدولة (3 أيام)",
+    "founding": "يوم التأسيس السعودي (3 أيام)"
+   },
+   "motions": {
+    "none": "ثابتة",
+    "zoom": "تكبير بطيء",
+    "pan": "انزلاق جانبي",
+    "float": "طفو هادئ"
+   },
+   "effects": {
+    "snow": "ثلج",
+    "stars": "نجوم",
+    "sparkles": "لمعان",
+    "crescents": "أهلّة",
+    "fanous": "فوانيس رمضان",
+    "petals": "بتلات ورد",
+    "leaves": "أوراق",
+    "bubbles": "فقاعات",
+    "fireflies": "يراعات مضيئة",
+    "sand": "رمال",
+    "rain": "مطر",
+    "confetti": "قصاصات احتفال",
+    "hearts": "قلوب",
+    "balloons": "بالونات"
+   },
+   "skins": {
+    "": "من قسم الشريطين",
+    "theme": "لون الثيم",
+    "navy": "كحلي داكن",
+    "glass": "زجاجي شفاف",
+    "pearl": "لؤلؤي",
+    "night": "ليلي أسود",
+    "royal": "كحلي ملكي",
+    "emerald": "زمردي",
+    "ruby": "ياقوتي",
+    "amethyst": "بنفسجي ملكي",
+    "ocean": "أزرق بحري",
+    "coffee": "قهوة عربية",
+    "gold": "ذهب مصقول",
+    "rose": "ذهب وردي",
+    "steel": "فضي معدني",
+    "carbon": "كربوني",
+    "neon": "نيون مضيء"
+   },
+   "icons": {
+    "": "من أيقونات التطبيق",
+    "classic": "بلون الثيم",
+    "color": "مجسّمة ملوّنة"
+   },
+   "countries": {
+    "IS": "آيسلندا",
+    "ET": "إثيوبيا",
+    "AZ": "أذربيجان",
+    "AM": "أرمينيا",
+    "AW": "أروبا",
+    "ER": "إريتريا",
+    "ES": "إسبانيا",
+    "AU": "أستراليا",
+    "EE": "إستونيا",
+    "IL": "إسرائيل",
+    "AF": "أفغانستان",
+    "IO": "إقليم المحيط الهندي البريطاني",
+    "AR": "الأرجنتين",
+    "JO": "الأردن",
+    "EC": "الإكوادور",
+    "AE": "الإمارات العربية المتحدة",
+    "UY": "الأوروغواي",
+    "AL": "ألبانيا",
+    "BH": "البحرين",
+    "BR": "البرازيل",
+    "PT": "البرتغال",
+    "BA": "البوسنة والهرسك",
+    "ME": "الجبل الأسود",
+    "DZ": "الجزائر",
+    "BQ": "الجزر الكاريبية الهولندية",
+    "DK": "الدنمارك",
+    "CV": "الرأس الأخضر",
+    "SA": "السعودية",
+    "SV": "السلفادور",
+    "SN": "السنغال",
+    "SD": "السودان",
+    "SE": "السويد",
+    "EH": "الصحراء الغربية",
+    "SO": "الصومال",
+    "CN": "الصين",
+    "IQ": "العراق",
+    "GA": "الغابون",
+    "VA": "الفاتيكان",
+    "PH": "الفلبين",
+    "CM": "الكاميرون",
+    "KW": "الكويت",
+    "DE": "ألمانيا",
+    "HU": "المجر",
+    "MA": "المغرب",
+    "MX": "المكسيك",
+    "GB": "المملكة المتحدة",
+    "NO": "النرويج",
+    "AT": "النمسا",
+    "NE": "النيجر",
+    "IN": "الهند",
+    "US": "الولايات المتحدة",
+    "JP": "اليابان",
+    "YE": "اليمن",
+    "GR": "اليونان",
+    "AG": "أنتيغوا وباربودا",
+    "AD": "أندورا",
+    "ID": "إندونيسيا",
+    "AO": "أنغولا",
+    "AI": "أنغويلا",
+    "UZ": "أوزبكستان",
+    "UG": "أوغندا",
+    "UA": "أوكرانيا",
+    "IR": "إيران",
+    "IE": "أيرلندا",
+    "IT": "إيطاليا",
+    "PG": "بابوا غينيا الجديدة",
+    "PY": "باراغواي",
+    "BB": "باربادوس",
+    "PK": "باكستان",
+    "PW": "بالاو",
+    "BS": "باهاماس",
+    "BM": "برمودا",
+    "BN": "بروناي",
+    "BE": "بلجيكا",
+    "BG": "بلغاريا",
+    "BZ": "بليز",
+    "BD": "بنغلاديش",
+    "PA": "بنما",
+    "BJ": "بنين",
+    "BT": "بوتان",
+    "BW": "بوتسوانا",
+    "PR": "بورتوريكو",
+    "BF": "بوركينا فاسو",
+    "MM": "بورما",
+    "BI": "بوروندي",
+    "PL": "بولندا",
+    "BO": "بوليفيا",
+    "PF": "بولينزيا الفرنسية",
+    "PE": "بيرو",
+    "TZ": "تانزانيا",
+    "TH": "تايلاند",
+    "TW": "تايوان",
+    "TM": "تركمانستان",
+    "TR": "تركيا",
+    "TA": "تريستان دا كونا",
+    "TT": "ترينيداد وتوباغو",
+    "TD": "تشاد",
+    "CL": "تشيلي",
+    "TG": "توغو",
+    "TV": "توفالو",
+    "TK": "توكيلاو",
+    "TN": "تونس",
+    "TO": "تونغا",
+    "TL": "تيمور الشرقية",
+    "JM": "جامايكا",
+    "GI": "جبل طارق",
+    "GL": "جرينلاند",
+    "VI": "جزر العذراء الأمريكية",
+    "VG": "جزر العذراء البريطانية",
+    "KM": "جزر القمر",
+    "MV": "جزر المالديف",
+    "AX": "جزر أولاند",
+    "TC": "جزر توركس وكايكوس",
+    "SB": "جزر سليمان",
+    "FO": "جزر فارو",
+    "FK": "جزر فوكلاند",
+    "KY": "جزر كايمان",
+    "CK": "جزر كوك",
+    "CC": "جزر كوكوس",
+    "MH": "جزر مارشال",
+    "MP": "جزر ماريانا الشمالية",
+    "AC": "جزيرة أسينشين",
+    "CX": "جزيرة عيد الميلاد",
+    "IM": "جزيرة مان",
+    "NF": "جزيرة نورفولك",
+    "CF": "جمهورية أفريقيا الوسطى",
+    "CZ": "جمهورية التشيك",
+    "DO": "جمهورية الدومينيكان",
+    "CG": "جمهورية الكونغو",
+    "CD": "جمهورية الكونغو الديمقراطية",
+    "ZA": "جنوب أفريقيا",
+    "SS": "جنوب السودان",
+    "GE": "جورجيا",
+    "DJ": "جيبوتي",
+    "JE": "جيرزي",
+    "DM": "دومينيكا",
+    "RW": "رواندا",
+    "RU": "روسيا",
+    "BY": "روسيا البيضاء",
+    "RO": "رومانيا",
+    "ZM": "زامبيا",
+    "ZW": "زيمبابوي",
+    "CI": "ساحل العاج",
+    "WS": "ساموا",
+    "AS": "ساموا الأمريكية",
+    "BL": "سان بارتيلمي",
+    "PM": "سان بيير وميكلون",
+    "SM": "سان مارينو",
+    "VC": "سانت فينسنت والغرينادين",
+    "KN": "سانت كيتس ونيفيس",
+    "LC": "سانت لوسيا",
+    "MF": "سانت مارتن (الجزء الفرنسي)",
+    "SX": "سانت مارتن (الجزء الهولندي)",
+    "SH": "سانت هيلينا وأسينشين وتريستان دا كونا",
+    "ST": "ساو تومي وبرينسيب",
+    "LK": "سريلانكا",
+    "SJ": "سفالبارد ويان ماين",
+    "SK": "سلوفاكيا",
+    "SI": "سلوفينيا",
+    "SG": "سنغافورة",
+    "SZ": "سوازيلاند",
+    "SY": "سوريا",
+    "SR": "سورينام",
+    "CH": "سويسرا",
+    "SL": "سيراليون",
+    "SC": "سيشل",
+    "RS": "صربيا",
+    "TJ": "طاجيكستان",
+    "OM": "عمان",
+    "GM": "غامبيا",
+    "GH": "غانا",
+    "GD": "غرينادا",
+    "GT": "غواتيمالا",
+    "GP": "غوادلوب",
+    "GU": "غوام",
+    "GF": "غويانا الفرنسية",
+    "GY": "غيانا",
+    "GG": "غيرنزي",
+    "GN": "غينيا",
+    "GQ": "غينيا الاستوائية",
+    "GW": "غينيا بيساو",
+    "VU": "فانواتو",
+    "FR": "فرنسا",
+    "PS": "فلسطين",
+    "VE": "فنزويلا",
+    "FI": "فنلندا",
+    "VN": "فيتنام",
+    "FJ": "فيجي",
+    "CY": "قبرص",
+    "QA": "قطر",
+    "KG": "قيرغيزستان",
+    "KZ": "كازاخستان",
+    "NC": "كاليدونيا الجديدة",
+    "HR": "كرواتيا",
+    "KH": "كمبوديا",
+    "CA": "كندا",
+    "CU": "كوبا",
+    "CW": "كوراساو",
+    "KR": "كوريا الجنوبية",
+    "KP": "كوريا الشمالية",
+    "CR": "كوستاريكا",
+    "XK": "كوسوفو",
+    "CO": "كولومبيا",
+    "KI": "كيريباتي",
+    "KE": "كينيا",
+    "RE": "لا ريونيون",
+    "LV": "لاتفيا",
+    "LA": "لاوس",
+    "LB": "لبنان",
+    "LU": "لوكسمبورغ",
+    "LY": "ليبيا",
+    "LR": "ليبيريا",
+    "LT": "ليتوانيا",
+    "LI": "ليختنشتاين",
+    "LS": "ليسوتو",
+    "MQ": "مارتينيك",
+    "MO": "ماكاو",
+    "MW": "مالاوي",
+    "MT": "مالطا",
+    "ML": "مالي",
+    "MY": "ماليزيا",
+    "YT": "مايوت",
+    "MG": "مدغشقر",
+    "EG": "مصر",
+    "MK": "مقدونيا الشمالية",
+    "MN": "منغوليا",
+    "MR": "موريتانيا",
+    "MU": "موريشيوس",
+    "MZ": "موزمبيق",
+    "MD": "مولدوفا",
+    "MC": "موناكو",
+    "MS": "مونتسرات",
+    "NA": "ناميبيا",
+    "NR": "ناورو",
+    "NP": "نيبال",
+    "NG": "نيجيريا",
+    "NI": "نيكاراغوا",
+    "NZ": "نيوزيلندا",
+    "NU": "نييوي",
+    "HT": "هايتي",
+    "HN": "هندوراس",
+    "NL": "هولندا",
+    "HK": "هونغ كونغ",
+    "WF": "والس وفوتونا",
+    "FM": "ولايات ميكرونيسيا المتحدة"
    }
   }
  },
@@ -48637,12 +54394,12 @@
    {
     "id": "fixture-device-0001",
     "status": "approved",
-    "firstAt": "2026-12-25T08:49:24.956Z",
+    "firstAt": "2026-12-25T11:10:57.600Z",
     "name": "owner",
     "web": false,
     "build": 0,
     "ip": "127.0.0.1",
-    "lastAt": "2026-12-25T08:49:25.374Z",
+    "lastAt": "2026-12-25T11:10:58.019Z",
     "username": "owner",
     "deviceName": "تطبيق أندرويد",
     "owner": true,
@@ -48671,7 +54428,7 @@
    "title": "تحديث جديد لتطبيق الإدارة",
    "style": "sheet",
    "remindHours": 24,
-   "url": "https://127.0.0.1:40991/download/admin"
+   "url": "https://127.0.0.1:46769/download/admin"
   }
  },
  "/api/admin/admin-release": {
@@ -48680,7 +54437,7 @@
    "build": 172,
    "size": 69206016,
    "publishedAt": "2026-01-02T09:00:00Z",
-   "checkedAt": "2026-12-25T08:49:25.376Z",
+   "checkedAt": "2026-12-25T11:10:58.021Z",
    "error": ""
   },
   "update": {
@@ -48691,14 +54448,14 @@
    "title": "تحديث جديد لتطبيق الإدارة",
    "style": "sheet",
    "remindHours": 24,
-   "url": "https://127.0.0.1:40991/download/admin"
+   "url": "https://127.0.0.1:46769/download/admin"
   },
   "devices": [
    {
     "name": "owner",
     "device": "تطبيق أندرويد",
     "build": 0,
-    "lastAt": "2026-12-25T08:49:25.378Z"
+    "lastAt": "2026-12-25T11:10:58.023Z"
    }
   ]
  },
@@ -48717,13 +54474,13 @@
   },
   "events": [
    {
-    "id": "se18d6bb3de7dc5d4c",
+    "id": "sed6a8d35d4a801ba5",
     "kind": "adminLogin",
     "ip": "127.0.0.1",
     "who": "owner",
     "count": 1,
-    "firstAt": "2026-12-25T08:49:25.150Z",
-    "lastAt": "2026-12-25T08:49:25.150Z",
+    "firstAt": "2026-12-25T11:10:57.790Z",
+    "lastAt": "2026-12-25T11:10:57.790Z",
     "path": "POST /api/admin/login",
     "agent": "node",
     "level": "low",
@@ -48731,13 +54488,13 @@
     "users": 4
    },
    {
-    "id": "se02f5d0121b237884",
+    "id": "sedd927fe23f59372a",
     "kind": "probe",
     "ip": "127.0.0.1",
     "who": "",
     "count": 1,
-    "firstAt": "2026-12-25T08:49:25.109Z",
-    "lastAt": "2026-12-25T08:49:25.109Z",
+    "firstAt": "2026-12-25T11:10:57.755Z",
+    "lastAt": "2026-12-25T11:10:57.755Z",
     "path": "GET /wp-login.php",
     "agent": "node",
     "level": "medium",
@@ -48767,8 +54524,8 @@
   },
   "items": [
    {
-    "id": "abfbd2b2853e247c8e",
-    "at": "2026-12-25T08:49:25.152Z",
+    "id": "abf9aea5349bf40bdf",
+    "at": "2026-12-25T11:10:57.792Z",
     "userId": "u2f50df75bc18ad654767",
     "place": "comments",
     "action": "flag",
@@ -48787,14 +54544,14 @@
  },
  "/api/admin/monitor/performance": {
   "ok": true,
-  "upSince": "2026-12-25T08:49:24.721Z",
+  "upSince": "2026-12-25T11:10:57.428Z",
   "boots": [],
   "now": {
    "active": 1,
-   "rss": 149798912,
-   "heap": 40702456,
+   "rss": 162373632,
+   "heap": 38674384,
    "memoryLimit": 536870912,
-   "cpu": 123,
+   "cpu": 122,
    "lag": 0
   },
   "requests": {
@@ -48805,13 +54562,13 @@
   },
   "series": [
    {
-    "t": "2026-12-25T08:49:24.721Z",
+    "t": "2026-12-25T11:10:57.428Z",
     "n": 115,
     "errors": 0,
     "avg": 3,
-    "max": 56,
-    "rss": 149798912,
-    "cpu": 123,
+    "max": 48,
+    "rss": 162373632,
+    "cpu": 122,
     "lag": 0
    }
   ],
@@ -48820,18 +54577,18 @@
     "route": "POST /api/admin/login",
     "n": 2,
     "errors": 0,
-    "avg": 47,
-    "p95": 56,
-    "max": 56,
+    "avg": 41,
+    "p95": 48,
+    "max": 48,
     "lastSlowAt": null
    },
    {
     "route": "GET /api/admin/ids",
     "n": 1,
     "errors": 0,
-    "avg": 32,
-    "p95": 32,
-    "max": 32,
+    "avg": 29,
+    "p95": 29,
+    "max": 29,
     "lastSlowAt": null
    },
    {
@@ -48839,8 +54596,8 @@
     "n": 4,
     "errors": 0,
     "avg": 4,
-    "p95": 13,
-    "max": 13,
+    "p95": 12,
+    "max": 12,
     "lastSlowAt": null
    },
    {
@@ -48856,16 +54613,7 @@
     "route": "POST /api/listings",
     "n": 6,
     "errors": 0,
-    "avg": 3,
-    "p95": 9,
-    "max": 9,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/users",
-    "n": 1,
-    "errors": 0,
-    "avg": 8,
+    "avg": 4,
     "p95": 8,
     "max": 8,
     "lastSlowAt": null
@@ -48880,16 +54628,34 @@
     "lastSlowAt": null
    },
    {
-    "route": "GET /api/admin/countries/:iso/appearance",
+    "route": "GET /api/admin/themes",
     "n": 1,
     "errors": 0,
-    "avg": 5,
-    "p95": 5,
-    "max": 5,
+    "avg": 7,
+    "p95": 7,
+    "max": 7,
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/jobs",
+    "route": "GET /api/admin/countries/:iso/appearance",
+    "n": 1,
+    "errors": 0,
+    "avg": 6,
+    "p95": 6,
+    "max": 6,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/listings/:id/comments",
+    "n": 2,
+    "errors": 0,
+    "avg": 3,
+    "p95": 4,
+    "max": 4,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/admin/library",
     "n": 1,
     "errors": 0,
     "avg": 4,
@@ -48898,10 +54664,10 @@
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/listings/:id/comments",
-    "n": 2,
+    "route": "PUT /api/admin/control/content/:id",
+    "n": 4,
     "errors": 0,
-    "avg": 4,
+    "avg": 3,
     "p95": 4,
     "max": 4,
     "lastSlowAt": null
@@ -48916,6 +54682,15 @@
     "lastSlowAt": null
    },
    {
+    "route": "POST /api/jobs",
+    "n": 1,
+    "errors": 0,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
+    "lastSlowAt": null
+   },
+   {
     "route": "POST /api/support/ticket",
     "n": 1,
     "errors": 0,
@@ -48925,7 +54700,7 @@
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/admin/popups",
+    "route": "POST /api/reports",
     "n": 1,
     "errors": 0,
     "avg": 3,
@@ -48934,7 +54709,7 @@
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/admin/library",
+    "route": "POST /api/admin/popups",
     "n": 1,
     "errors": 0,
     "avg": 3,
@@ -48961,10 +54736,10 @@
     "lastSlowAt": null
    },
    {
-    "route": "PUT /api/admin/control/content/:id",
-    "n": 4,
+    "route": "POST /api/admin/control/schedule",
+    "n": 1,
     "errors": 0,
-    "avg": 2,
+    "avg": 3,
     "p95": 3,
     "max": 3,
     "lastSlowAt": null
@@ -48979,25 +54754,16 @@
     "lastSlowAt": null
    },
    {
-    "route": "POST /api/reports",
+    "route": "GET /api/admin/users",
     "n": 1,
     "errors": 0,
-    "avg": 2,
-    "p95": 2,
-    "max": 2,
+    "avg": 3,
+    "p95": 3,
+    "max": 3,
     "lastSlowAt": null
    },
    {
     "route": "PUT /api/admin/control/texts",
-    "n": 1,
-    "errors": 0,
-    "avg": 2,
-    "p95": 2,
-    "max": 2,
-    "lastSlowAt": null
-   },
-   {
-    "route": "POST /api/admin/control/schedule",
     "n": 1,
     "errors": 0,
     "avg": 2,
@@ -49015,6 +54781,24 @@
     "lastSlowAt": null
    },
    {
+    "route": "GET /api/admin/messages",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/library",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
     "route": "GET /api/admin/storage/files",
     "n": 1,
     "errors": 0,
@@ -49024,7 +54808,7 @@
     "lastSlowAt": null
    },
    {
-    "route": "GET /api/admin/control/export",
+    "route": "GET /api/admin/moderators",
     "n": 1,
     "errors": 0,
     "avg": 2,
@@ -49148,42 +54932,15 @@
     "p95": 1,
     "max": 1,
     "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/jobs",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/cvs",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/requests",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
    }
   ],
   "saves": {
    "count": 29,
    "failed": 0,
-   "ms": 1,
-   "maxMs": 4,
-   "bytes": 74058,
-   "at": "2026-12-25T08:49:25.154Z",
+   "ms": 2,
+   "maxMs": 2,
+   "bytes": 184700,
+   "at": "2026-12-25T11:10:57.794Z",
    "error": ""
   },
   "database": {
@@ -49212,7 +54969,7 @@
    {
     "id": "adminRelease",
     "label": "إصدار تطبيق الإدارة",
-    "at": "2026-12-25T08:49:25.376Z",
+    "at": "2026-12-25T11:10:58.021Z",
     "info": "النسخة 172",
     "error": ""
    },
@@ -49275,13 +55032,13 @@
   "ok": true,
   "errors": [
    {
-    "id": "er2da23d661140a83d",
+    "id": "er383d8d4bc9b2da4a",
     "source": "app",
     "message": "Null check operator used on a null value",
     "where": "home",
     "count": 1,
-    "firstAt": "2026-12-25T08:49:25.157Z",
-    "lastAt": "2026-12-25T08:49:25.157Z",
+    "firstAt": "2026-12-25T11:10:57.796Z",
+    "lastAt": "2026-12-25T11:10:57.796Z",
     "build": 170
    }
   ],
@@ -58332,9 +64089,99 @@
       "required": false,
       "unique": false,
       "report": false
+     },
+     {
+      "id": "theme_group",
+      "label": "القسم",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "country_id",
+      "label": "الدولة",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "countries",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "occasion",
+      "label": "المناسبة السنوية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "occasion_on",
+      "label": "تظهر في موعدها",
+      "type": "bool",
+      "typeLabel": "نعم أو لا",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "image",
+      "label": "صورة الخلفية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "video",
+      "label": "فيديو الخلفية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "effect",
+      "label": "التأثير المتحرك",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "scene",
+      "label": "ضبط الخلفية",
+      "type": "json",
+      "typeLabel": "بيانات",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": false
+     },
+     {
+      "id": "style",
+      "label": "الشكل والأيقونات",
+      "type": "json",
+      "typeLabel": "بيانات",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": false
      }
     ],
-    "rows": 5,
+    "rows": 88,
     "bytes": 0,
     "readable": true
    },
@@ -61457,6 +67304,15 @@
     "to": "admins",
     "toColumn": "id",
     "label": "رفعها",
+    "builtin": true
+   },
+   {
+    "id": "themes.country_id",
+    "from": "themes",
+    "column": "country_id",
+    "to": "countries",
+    "toColumn": "id",
+    "label": "الدولة",
     "builtin": true
    },
    {
@@ -75109,6 +80965,117 @@
        "empty",
        "filled"
       ]
+     },
+     {
+      "id": "theme_group",
+      "label": "القسم",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "country_id",
+      "label": "الدولة",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "countries",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "occasion",
+      "label": "المناسبة السنوية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "occasion_on",
+      "label": "تظهر في موعدها",
+      "type": "bool",
+      "typeLabel": "نعم أو لا",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "image",
+      "label": "صورة الخلفية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "video",
+      "label": "فيديو الخلفية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "effect",
+      "label": "التأثير المتحرك",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
      }
     ],
     "hasTime": false
@@ -77001,13 +82968,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T08:49:25.018Z",
+    "verified_at": "2026-12-25T11:10:57.662Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T08:49:25.018Z",
+    "created_at": "2026-12-25T11:10:57.662Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T08:49:25.153Z",
+    "last_seen_at": "2026-12-25T11:10:57.792Z",
     "must_change_password": false
    },
    {
@@ -77020,13 +82987,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T08:49:25.011Z",
+    "verified_at": "2026-12-25T11:10:57.652Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T08:49:25.011Z",
+    "created_at": "2026-12-25T11:10:57.652Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T08:49:25.064Z",
+    "last_seen_at": "2026-12-25T11:10:57.708Z",
     "must_change_password": false
    },
    {
@@ -77039,13 +83006,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T08:49:25.005Z",
+    "verified_at": "2026-12-25T11:10:57.644Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T08:49:25.005Z",
+    "created_at": "2026-12-25T11:10:57.644Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T08:49:25.056Z",
+    "last_seen_at": "2026-12-25T11:10:57.699Z",
     "must_change_password": false
    },
    {
@@ -77058,13 +83025,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T08:49:24.996Z",
+    "verified_at": "2026-12-25T11:10:57.633Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T08:49:24.996Z",
+    "created_at": "2026-12-25T11:10:57.633Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T08:49:25.050Z",
+    "last_seen_at": "2026-12-25T11:10:57.695Z",
     "must_change_password": false
    }
   ],
@@ -77087,7 +83054,7 @@
    "other": "أخرى"
   },
   "ticket": {
-   "id": "Teb855a67c8aa0cfe",
+   "id": "T3bcb02490d3afd49",
    "number": 100001,
    "status": "waiting",
    "subject": "الشحنة ما وصلت حتى الآن",
@@ -77101,27 +83068,27 @@
    "userId": "uaa8d9c752cc5fb35177b",
    "userName": "مستخدم تجريبي 2",
    "phone": "+966558100002",
-   "createdAt": "2026-12-25T08:49:25.056Z",
-   "updatedAt": "2026-12-25T08:49:25.056Z",
+   "createdAt": "2026-12-25T11:10:57.700Z",
+   "updatedAt": "2026-12-25T11:10:57.700Z",
    "unread": 1,
    "lastMessage": {
-    "id": "Sa53b4181ca4ab696",
+    "id": "Sbdd2edb1dd3ddbb2",
     "from": "user",
     "text": "الشحنة ما وصلت حتى الآن",
-    "at": "2026-12-25T08:49:25.056Z"
+    "at": "2026-12-25T11:10:57.700Z"
    },
    "messages": [
     {
-     "id": "S0567a5574e66fe33",
+     "id": "S399d33e992c9fa89",
      "from": "system",
      "text": "تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.",
-     "at": "2026-12-25T08:49:25.056Z"
+     "at": "2026-12-25T11:10:57.700Z"
     },
     {
-     "id": "Sa53b4181ca4ab696",
+     "id": "Sbdd2edb1dd3ddbb2",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-25T08:49:25.056Z"
+     "at": "2026-12-25T11:10:57.700Z"
     }
    ]
   },
@@ -77131,9 +83098,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-25T08:49:25.005Z",
-    "verifiedAt": "2026-12-25T08:49:25.005Z",
-    "lastSeenAt": "2026-12-25T08:49:25.056Z",
+    "createdAt": "2026-12-25T11:10:57.644Z",
+    "verifiedAt": "2026-12-25T11:10:57.644Z",
+    "lastSeenAt": "2026-12-25T11:10:57.699Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -77174,7 +83141,7 @@
    "hideOnline": false,
    "details": {},
    "phone": "+966558100001",
-   "createdAt": "2026-12-25T08:49:24.996Z"
+   "createdAt": "2026-12-25T11:10:57.633Z"
   },
   "privacy": {
    "follow": "everyone",
@@ -77344,7 +83311,7 @@
   "total": 3,
   "items": [
    {
-    "id": "gc3cf1de0ad72cb19",
+    "id": "g4eb2eef279a5e336",
     "type": "SPEND",
     "typeLabel": "شراء داخل التطبيق",
     "section": "listings",
@@ -77354,15 +83321,15 @@
     "balanceBefore": 35,
     "balanceAfter": 20,
     "reason": "نشر إعلان",
-    "ref": "L502dc6487ba6bd4f98",
+    "ref": "L0a44cc7a0b629369f4",
     "by": "",
-    "at": "2026-12-25T08:49:25.039Z",
+    "at": "2026-12-25T11:10:57.684Z",
     "refundOf": "",
     "refunded": false,
     "refundable": true
    },
    {
-    "id": "gca3a2937afe9a32f",
+    "id": "g4bfec4375952ba18",
     "type": "SPEND",
     "typeLabel": "شراء داخل التطبيق",
     "section": "listings",
@@ -77372,15 +83339,15 @@
     "balanceBefore": 50,
     "balanceAfter": 35,
     "reason": "نشر إعلان",
-    "ref": "L89b5d5a44456beab3a",
+    "ref": "Lbccb6c220aef55bccf",
     "by": "",
-    "at": "2026-12-25T08:49:25.028Z",
+    "at": "2026-12-25T11:10:57.672Z",
     "refundOf": "",
     "refunded": false,
     "refundable": true
    },
    {
-    "id": "g91f5a3184057bede",
+    "id": "g3cabd06d78fa6040",
     "type": "WELCOME",
     "typeLabel": "هدية الترحيب",
     "section": "gifts",
@@ -77392,7 +83359,7 @@
     "reason": "هدية الترحيب",
     "ref": "",
     "by": "",
-    "at": "2026-12-25T08:49:24.996Z",
+    "at": "2026-12-25T11:10:57.634Z",
     "refundOf": "",
     "refunded": false,
     "refundable": false
@@ -77616,13 +83583,13 @@
    "gender": null,
    "public_id": null,
    "premium_id": null,
-   "verified_at": "2026-12-25T08:49:24.996Z",
+   "verified_at": "2026-12-25T11:10:57.633Z",
    "banned": false,
    "banned_reason": null,
    "is_moderator": false,
-   "created_at": "2026-12-25T08:49:24.996Z",
+   "created_at": "2026-12-25T11:10:57.633Z",
    "last_login_at": null,
-   "last_seen_at": "2026-12-25T08:49:25.050Z",
+   "last_seen_at": "2026-12-25T11:10:57.695Z",
    "must_change_password": false
   },
   "names": {
@@ -77647,7 +83614,7 @@
       "credited": 50,
       "debited": 30,
       "entries": 3,
-      "last_entry_at": "2026-12-25T08:49:25.039Z"
+      "last_entry_at": "2026-12-25T11:10:57.684Z"
      }
     ],
     "titleColumn": ""
@@ -77662,7 +83629,7 @@
     "total": 3,
     "rows": [
      {
-      "id": "gc3cf1de0ad72cb19",
+      "id": "g4eb2eef279a5e336",
       "user_id": "ua220fec29915f3161012",
       "type": "SPEND",
       "section": "listings",
@@ -77671,16 +83638,16 @@
       "balance_after": 20,
       "reason": "نشر إعلان",
       "payment_id": null,
-      "listing_id": "L502dc6487ba6bd4f98",
+      "listing_id": "L0a44cc7a0b629369f4",
       "shipping_id": null,
       "job_id": null,
       "refund_of": null,
-      "ref": "L502dc6487ba6bd4f98",
+      "ref": "L0a44cc7a0b629369f4",
       "admin_id": null,
-      "at": "2026-12-25T08:49:25.039Z"
+      "at": "2026-12-25T11:10:57.684Z"
      },
      {
-      "id": "gca3a2937afe9a32f",
+      "id": "g4bfec4375952ba18",
       "user_id": "ua220fec29915f3161012",
       "type": "SPEND",
       "section": "listings",
@@ -77689,16 +83656,16 @@
       "balance_after": 35,
       "reason": "نشر إعلان",
       "payment_id": null,
-      "listing_id": "L89b5d5a44456beab3a",
+      "listing_id": "Lbccb6c220aef55bccf",
       "shipping_id": null,
       "job_id": null,
       "refund_of": null,
-      "ref": "L89b5d5a44456beab3a",
+      "ref": "Lbccb6c220aef55bccf",
       "admin_id": null,
-      "at": "2026-12-25T08:49:25.028Z"
+      "at": "2026-12-25T11:10:57.672Z"
      },
      {
-      "id": "g91f5a3184057bede",
+      "id": "g3cabd06d78fa6040",
       "user_id": "ua220fec29915f3161012",
       "type": "WELCOME",
       "section": "gifts",
@@ -77713,7 +83680,7 @@
       "refund_of": null,
       "ref": null,
       "admin_id": null,
-      "at": "2026-12-25T08:49:24.996Z"
+      "at": "2026-12-25T11:10:57.634Z"
      }
     ],
     "titleColumn": ""
@@ -77728,7 +83695,7 @@
     "total": 2,
     "rows": [
      {
-      "id": "L502dc6487ba6bd4f98",
+      "id": "L0a44cc7a0b629369f4",
       "user_id": "ua220fec29915f3161012",
       "category_id": "phones",
       "title": "إعلان تجريبي رقم 4",
@@ -77748,11 +83715,11 @@
       "views": 0,
       "stock": null,
       "featured_until": null,
-      "created_at": "2026-12-25T08:49:25.039Z",
-      "expires_at": "2027-01-24T08:49:25.039Z"
+      "created_at": "2026-12-25T11:10:57.684Z",
+      "expires_at": "2027-01-24T11:10:57.684Z"
      },
      {
-      "id": "L89b5d5a44456beab3a",
+      "id": "Lbccb6c220aef55bccf",
       "user_id": "ua220fec29915f3161012",
       "category_id": "furniture",
       "title": "إعلان تجريبي رقم 1",
@@ -77772,8 +83739,8 @@
       "views": 0,
       "stock": null,
       "featured_until": null,
-      "created_at": "2026-12-25T08:49:25.028Z",
-      "expires_at": "2027-01-24T08:49:25.028Z"
+      "created_at": "2026-12-25T11:10:57.672Z",
+      "expires_at": "2027-01-24T11:10:57.672Z"
      }
     ],
     "titleColumn": "title"
@@ -77788,7 +83755,7 @@
     "total": 1,
     "rows": [
      {
-      "id": "J9d4f516e95580e76",
+      "id": "J79404388bcb61407",
       "user_id": "ua220fec29915f3161012",
       "kind": "offer",
       "title": "مندوب مبيعات",
@@ -77808,8 +83775,8 @@
       "status": "active",
       "views": 0,
       "featured_until": null,
-      "created_at": "2026-12-25T08:49:25.051Z",
-      "expires_at": "2027-01-24T08:49:25.051Z"
+      "created_at": "2026-12-25T11:10:57.696Z",
+      "expires_at": "2027-01-24T11:10:57.696Z"
      }
     ],
     "titleColumn": "title"
@@ -77824,24 +83791,24 @@
     "total": 2,
     "rows": [
      {
-      "id": "nbc8a46fd4756537c",
+      "id": "n2de0d7f33fa28847",
       "user_id": "ua220fec29915f3161012",
       "audience": "ua220fec29915f3161012",
       "title": "تعليق جديد على «إعلان تجريبي رقم 1»",
       "kind": "comment",
-      "ref": "L89b5d5a44456beab3a",
+      "ref": "Lbccb6c220aef55bccf",
       "by": "system",
-      "created_at": "2026-12-25T08:49:25.153Z"
+      "created_at": "2026-12-25T11:10:57.792Z"
      },
      {
-      "id": "nb47dde6b7c13ebc8",
+      "id": "ne06749a259451107",
       "user_id": "ua220fec29915f3161012",
       "audience": "ua220fec29915f3161012",
       "title": "تعليق جديد على «إعلان تجريبي رقم 1»",
       "kind": "comment",
-      "ref": "L89b5d5a44456beab3a",
+      "ref": "Lbccb6c220aef55bccf",
       "by": "system",
-      "created_at": "2026-12-25T08:49:25.061Z"
+      "created_at": "2026-12-25T11:10:57.703Z"
      }
     ],
     "titleColumn": "title"

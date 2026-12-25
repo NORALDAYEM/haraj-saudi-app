@@ -47,7 +47,7 @@ const { registerMapRoutes } = require('./maps');
 const { ALL_COUNTRIES } = require('./country_rules');
 const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
-const { settingsOf } = require('./country_env');
+const { settingsOf, countryNow } = require('./country_env');
 const { registerThemeRoutes } = require('./themes');
 const { registerCountryRoutes } = require('./country_rules');
 const { registerAdminWeb } = require('./admin_web');
@@ -339,7 +339,7 @@ control.register(app, adminApi);
 registerCountryRoutes(app, { store, saveStore, adminApi, rules: adminApi.countries, control });
 registerSoundRoutes(app, { store, saveStore, adminApi, sounds: adminApi.sounds });
 adminApi.push.register(app, { requireAppKey, requireUser: adminApi.requireUser, requirePerm: adminApi.requirePerm, audit: adminApi.audit });
-const themes = registerThemeRoutes(app, { store, saveStore, adminApi, events });
+const themes = registerThemeRoutes(app, { store, saveStore, adminApi, events, countryNow });
 appearanceSchema.setPresets(themes.options);
 const marketplace = registerMarketplaceRoutes(app, {
   store,

@@ -3,6 +3,7 @@
 // إلى السحابة، والنسخ الاحتياطي اليومي لكل بيانات التطبيق.
 
 const { storeLandmarks } = require('./ad_boards');
+const { storeThemeScenes } = require('./themes');
 const crypto = require('crypto');
 const { createBackups, registerBackupRoutes, pick, groupOf, cleanGroups, ALL } = require('./backups');
 
@@ -64,7 +65,7 @@ function createCloudOps({ store, storage, applyLoadedStore, saveStore, keys }) {
       if (c && c.local > 0) startMigration();
     };
     // صور معالم الدول ملفات في مخزن التطبيق. ما لم يُنسخ منها يُعاد كل ساعة، وتظهر حتى ذلك من ملفها المرفق.
-    const landmarks = () => storeLandmarks({ store, storage, saveStore }).catch((e) => console.warn('landmarks store failed:', e && (e.name || e.message)));
+    const landmarks = () => storeLandmarks({ store, storage, saveStore }).then(() => storeThemeScenes({ store, storage, saveStore })).catch((e) => console.warn('landmarks store failed:', e && (e.name || e.message)));
     setTimeout(landmarks, 3 * 60 * 1000).unref();
     setInterval(landmarks, 60 * 60 * 1000).unref();
     // المهلة الأولى تترك الخادم يكمل إقلاعه.

@@ -299,7 +299,7 @@ class _AmbienceEffectsState extends State<AmbienceEffects> with SingleTickerProv
   }
 
   String get _type => '${widget.cfg['type'] ?? 'snow'}';
-  bool get _rises => const ['bubbles', 'hearts', 'balloons', 'lanterns'].contains(_type);
+  bool get _rises => const ['bubbles', 'hearts', 'balloons', 'lanterns', 'fireflies'].contains(_type);
   bool get _still => const ['stars', 'sparkles'].contains(_type);
 
   static const _confetti = [Color(0xFFF43F5E), Color(0xFFF59E0B), Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFFA855F7), Color(0xFFEAB308)];
@@ -310,29 +310,38 @@ class _AmbienceEffectsState extends State<AmbienceEffects> with SingleTickerProv
     final w = _size.width, h = _size.height;
     final base = _hex(widget.cfg['color']);
     final x = _rnd.nextDouble() * w;
-    final double y = anywhere || _still ? _rnd.nextDouble() * h : (_rises ? h + 20 : -20.0);
+    final double y = anywhere || _still || _type == 'sand' ? _rnd.nextDouble() * h : (_rises ? h + 20 : -20.0);
     double vy = switch (_type) {
       'rain' => 520.0,
       'confetti' => 140.0,
       'leaves' => 70.0,
-      'snow' => 55.0,
+      'snow' || 'petals' || 'crescents' => 55.0,
+      'fanous' => 26.0,
+      'sand' => 6.0,
       _ => _rises ? -60.0 : 0.0,
     };
     vy *= speed * (0.7 + _rnd.nextDouble() * 0.6);
-    final double vx = (_type == 'rain' ? -40.0 : (_rnd.nextDouble() - 0.5) * 40) * speed;
+    final double vx = (_type == 'rain' ? -40.0 : _type == 'sand' ? 70 + _rnd.nextDouble() * 90 : (_rnd.nextDouble() - 0.5) * 40) * speed;
     final double size = (switch (_type) {
       'rain' => 14.0,
       'confetti' => 7.0,
       'snow' => 3.0 + _rnd.nextDouble() * 3,
       'stars' || 'sparkles' => 2.0 + _rnd.nextDouble() * 3,
       'bubbles' => 6.0 + _rnd.nextDouble() * 10,
+      'sand' => 1.0 + _rnd.nextDouble() * 1.6,
+      'fireflies' => 1.8 + _rnd.nextDouble() * 1.8,
+      'petals' => 6.0 + _rnd.nextDouble() * 5,
+      'crescents' => 7.0 + _rnd.nextDouble() * 6,
       _ => 16.0 + _rnd.nextDouble() * 10,
     }) * scale;
     final color = base ??
         switch (_type) {
           'confetti' => _confetti[_rnd.nextInt(_confetti.length)],
           'rain' => const Color(0xFF93C5FD),
-          'stars' || 'sparkles' => const Color(0xFFFDE68A),
+          'stars' || 'sparkles' || 'fireflies' => const Color(0xFFFDE68A),
+          'sand' => const Color(0xFFE9C08A),
+          'petals' => const Color(0xFFF7A8BC),
+          'crescents' || 'fanous' => const Color(0xFFF2C14E),
           _ => Colors.white,
         };
     return _Particle(x, y, vx, vy, size, _rnd.nextDouble() * math.pi * 2, (_rnd.nextDouble() - 0.5) * 3, _rnd.nextDouble() * math.pi * 2, color);
@@ -352,7 +361,7 @@ class _AmbienceEffectsState extends State<AmbienceEffects> with SingleTickerProv
     for (var i = 0; i < _ps.length; i++) {
       final p = _ps[i];
       p.phase += dt * 2;
-      final sway = (_type == 'snow' || _type == 'leaves') ? math.sin(p.phase) * 18 : 0.0;
+      final sway = const ['snow', 'leaves', 'petals', 'fanous', 'fireflies', 'crescents'].contains(_type) ? math.sin(p.phase) * 18 : 0.0;
       p.x += (p.vx + sway) * dt;
       p.y += p.vy * dt;
       p.rot += p.vr * dt;
@@ -401,11 +410,31 @@ class _EffectsPainter extends CustomPainter {
     return p..close();
   }
 
+  /// فانوس معلّق يتأرجح: حلقة وقبة وزجاج مضيء وقاعدة.
+  static void _fanous(Canvas canvas, double s, Color gold, double a, double swing) {
+    canvas.translate(0, -s);
+    canvas.rotate(swing * 0.12);
+    final metal = Paint()..color = gold.withValues(alpha: a);
+    final wire = Paint()
+      ..color = gold.withValues(alpha: a)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.07;
+    canvas.drawCircle(Offset(0, s * 0.12), s * 0.13, wire);
+    canvas.drawPath(Path()..moveTo(-s * 0.36, s * 0.62)..quadraticBezierTo(-s * 0.3, s * 0.3, 0, s * 0.24)..quadraticBezierTo(s * 0.3, s * 0.3, s * 0.36, s * 0.62)..close(), metal);
+    final glass = Path()..moveTo(-s * 0.32, s * 0.64)..lineTo(s * 0.32, s * 0.64)..lineTo(s * 0.42, s * 1.12)..lineTo(s * 0.24, s * 1.52)..lineTo(-s * 0.24, s * 1.52)..lineTo(-s * 0.42, s * 1.12)..close();
+    final glow = 0.55 + 0.2 * swing;
+    canvas.drawCircle(Offset(0, s * 1.08), s * 0.8, Paint()..color = const Color(0xFFFFB84D).withValues(alpha: a * 0.16));
+    canvas.drawPath(glass, Paint()..color = const Color(0xFFFFD98A).withValues(alpha: a * glow));
+    canvas.drawPath(glass, wire);
+    canvas.drawLine(Offset(0, s * 0.64), Offset(0, s * 1.52), wire);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(-s * 0.32, s * 1.52, s * 0.32, s * 1.66), Radius.circular(s * 0.05)), metal);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..isAntiAlias = true;
     for (final p in ps) {
-      final a = (type == 'stars' || type == 'sparkles') ? (0.35 + 0.65 * (0.5 + 0.5 * math.sin(p.phase * 2))) * opacity : opacity;
+      final a = (type == 'stars' || type == 'sparkles' || type == 'fireflies') ? (0.35 + 0.65 * (0.5 + 0.5 * math.sin(p.phase * 2))) * opacity : opacity;
       paint.color = p.color.withValues(alpha: a);
       canvas.save();
       canvas.translate(p.x, p.y);
@@ -438,6 +467,28 @@ class _EffectsPainter extends CustomPainter {
             ..quadraticBezierTo(0, 0, -r, 0)
             ..quadraticBezierTo(0, 0, 0, -r);
           canvas.drawPath(path, paint);
+        case 'sand':
+          canvas.drawCircle(Offset.zero, p.size, paint);
+        case 'fireflies':
+          canvas.drawCircle(Offset.zero, p.size * 3.2, Paint()..color = p.color.withValues(alpha: a * 0.18));
+          canvas.drawCircle(Offset.zero, p.size, paint);
+        case 'petals':
+          canvas.rotate(p.rot);
+          canvas.scale(1, 0.45 + 0.4 * math.sin(p.phase).abs());
+          canvas.drawPath(
+              Path()
+                ..moveTo(0, -p.size)
+                ..quadraticBezierTo(p.size, -p.size * 0.3, 0, p.size)
+                ..quadraticBezierTo(-p.size, -p.size * 0.3, 0, -p.size),
+              paint);
+        case 'crescents':
+          canvas.rotate(math.sin(p.phase * 0.5) * 0.35);
+          canvas.drawPath(
+              Path.combine(PathOperation.difference, Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: p.size)),
+                  Path()..addOval(Rect.fromCircle(center: Offset(p.size * 0.45, -p.size * 0.12), radius: p.size * 0.82))),
+              paint);
+        case 'fanous':
+          _fanous(canvas, p.size, p.color, a, math.sin(p.phase));
         default:
           final g = switch (type) { 'hearts' => '❤️', 'leaves' => '🍂', 'balloons' => '🎈', 'lanterns' => '🏮', _ => '✨' };
           canvas.rotate(type == 'leaves' ? p.rot : math.sin(p.phase) * 0.15);

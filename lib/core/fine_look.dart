@@ -621,6 +621,12 @@ final Map<String, FineItem> _byKey = {for (final i in fineItems) i.key: i};
 class FineLook {
   static Map<String, Object> current = const {};
 
+  /// ما يختاره الثيم الحالي لنفسه (نمط الشريطين)، ويسبق اختيار الاستوديو.
+  static Map<String, String> theme = const {};
+
+  /// الثيم المختار يلبس الشريطين وزر الوسط ألوانه، فلا تختلط بألوان الأقسام.
+  static bool get themed => theme.isNotEmpty;
+
   static Map<String, Object> parse(Object? raw) => {
         if (raw is Map)
           for (final e in raw.entries)
@@ -657,7 +663,7 @@ Color? fineColor(String key) {
 /// الاختيار الحالي؛ والأول هو الأساسي.
 String fineText(String key) {
   final item = _byKey[key]!;
-  final v = FineLook.current[key];
+  final v = FineLook.theme[key] ?? FineLook.current[key];
   return v is String && '|${item.options}'.contains('|$v:') ? v : item.options.split(':').first;
 }
 

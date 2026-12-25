@@ -130,7 +130,12 @@ class _AmbienceEditorState extends State<_AmbienceEditor> with DraftState {
               'sparkles': '✨ لمعان',
               'leaves': '🍂 أوراق',
               'balloons': '🎈 بالونات',
-              'lanterns': '🏮 فوانيس',
+              'lanterns': '🏮 فوانيس حمراء',
+              'fanous': '🕌 فوانيس رمضان',
+              'crescents': '🌙 أهلّة',
+              'petals': '🌸 بتلات ورد',
+              'fireflies': '🌟 يراعات مضيئة',
+              'sand': '🏜️ رمال',
             }.entries)
               ChoiceChip(label: Text(e.value), selected: _v['type'] == e.key, onSelected: (_) => setState(() => _v['type'] = e.key)),
           ]),

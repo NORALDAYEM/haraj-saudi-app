@@ -8,6 +8,55 @@ import '../core/fine_look.dart';
 import '../core/menu_look.dart';
 
 /// هوية لونية جاهزة يمكن للمستخدم اختيارها من صفحة المظهر.
+/// خلفية الثيم: صورة حقيقية أو فيديو، بحركة وتأثير، وتغطية تحفظ وضوح النصوص.
+class ThemeScene {
+  final String image, video, thumb, credit, motion, effect, color;
+  final double density, speed, shadeLight, shadeDark, card, blur;
+  const ThemeScene({
+    this.image = '',
+    this.video = '',
+    this.thumb = '',
+    this.credit = '',
+    this.motion = 'none',
+    this.effect = '',
+    this.color = '',
+    this.density = 26,
+    this.speed = 0.7,
+    this.shadeLight = 70,
+    this.shadeDark = 65,
+    this.card = 90,
+    this.blur = 0,
+  });
+
+  /// [base] عنوان الخادم: خلفيات المكتبة تصل بمسارها فقط.
+  static ThemeScene? fromJson(Object? raw, String base) {
+    if (raw is! Map) return null;
+    String link(String key) {
+      final v = '${raw[key] ?? ''}';
+      if (v.startsWith('https://')) return v;
+      return v.startsWith('/') && !v.startsWith('//') && base.isNotEmpty ? '$base$v' : '';
+    }
+
+    double number(String key, double def, double min, double max) => raw[key] is num ? (raw[key] as num).toDouble().clamp(min, max) : def;
+    final scene = ThemeScene(
+      image: link('image'),
+      video: link('video'),
+      thumb: link('thumb'),
+      credit: '${raw['credit'] ?? ''}',
+      motion: '${raw['motion'] ?? 'none'}',
+      effect: '${raw['effect'] ?? ''}',
+      color: '${raw['color'] ?? ''}',
+      density: number('density', 26, 5, 120),
+      speed: number('speed', 0.7, 0.2, 3),
+      shadeLight: number('shadeLight', 70, 0, 95),
+      shadeDark: number('shadeDark', 65, 0, 95),
+      card: number('card', 90, 55, 100),
+      blur: number('blur', 0, 0, 20),
+    );
+    return scene.image.isEmpty && scene.video.isEmpty && scene.effect.isEmpty ? null : scene;
+  }
+}
+
 class ThemePreset {
   final String id;
   final String name;
@@ -31,6 +80,12 @@ class ThemePreset {
     this.buttonRadius,
     this.cardRadius,
     this.fontFamily,
+    this.group = 'basic',
+    this.country = '',
+    this.scene,
+    this.topSkin,
+    this.navSkin,
+    this.iconStyle,
   });
 
   /// ألوان إضافية من مكتبة الثيمات في الإدارة؛ الغائب يُشتق تلقائياً.
@@ -41,8 +96,18 @@ class ThemePreset {
   final double? cardRadius;
   final String? fontFamily;
 
+  /// قسمه في المكتبة، ودولته إن كان ثيم دولة، وخلفيته.
+  final String group;
+  final String country;
+  final ThemeScene? scene;
+
+  /// نمط الشريطين والأيقونات مع هذا الثيم؛ الفارغ يتبع الاستوديو.
+  final String? topSkin;
+  final String? navSkin;
+  final String? iconStyle;
+
   /// ثيم من `/api/config`. اللون الأساسي وحده يكفي، وتُشتق منه البقية.
-  static ThemePreset? fromJson(Object? raw) {
+  static ThemePreset? fromJson(Object? raw, [String base = '']) {
     if (raw is! Map) return null;
     final light = _colors(raw['light']);
     final id = '${raw['id'] ?? ''}';
@@ -54,6 +119,7 @@ class ThemePreset {
     }
 
     final style = raw['style'] is Map ? raw['style'] as Map : const {};
+    String? choice(String key) => '${style[key] ?? ''}'.isEmpty ? null : '${style[key]}';
     double? radius(Object? v) => v is num ? v.toDouble().clamp(0.0, 60.0) : null;
     return ThemePreset(
       id: id,
@@ -69,6 +135,12 @@ class ThemePreset {
       buttonRadius: radius(style['buttonRadius']),
       cardRadius: radius(style['cardRadius']),
       fontFamily: TypographySpec.fonts.contains(style['fontFamily']) ? style['fontFamily'] as String : null,
+      group: '${raw['group'] ?? 'basic'}',
+      country: '${raw['country'] ?? ''}',
+      scene: ThemeScene.fromJson(raw['scene'], base),
+      topSkin: choice('topSkin'),
+      navSkin: choice('navSkin'),
+      iconStyle: choice('iconStyle'),
     );
   }
 
@@ -158,13 +230,17 @@ abstract final class ThemeLibrary {
   static String defaultId = ThemePreset.emerald.id;
   static ThemeSeason? _season;
 
+  /// أقسام المكتبة بترتيبها.
+  static Map<String, String> groups = const {};
+
   static ThemeSeason? get season => _season != null && _season!.until.isAfter(DateTime.now()) ? _season : null;
 
-  static void apply(Object? raw) {
+  static void apply(Object? raw, {String base = ''}) {
     final data = raw is Map ? raw : const {};
-    final list = data['items'] is List ? (data['items'] as List).map(ThemePreset.fromJson).whereType<ThemePreset>().toList() : <ThemePreset>[];
+    final list = data['items'] is List ? (data['items'] as List).map((x) => ThemePreset.fromJson(x, base)).whereType<ThemePreset>().toList() : <ThemePreset>[];
     items = list.isEmpty ? ThemePreset.builtIn : list;
     defaultId = list.isEmpty ? ThemePreset.emerald.id : '${data['defaultId'] ?? ThemePreset.emerald.id}';
+    groups = {if (data['groups'] case final Map g) for (final e in g.entries) '${e.key}': '${e.value}'};
     final s = data['season'];
     final until = s is Map ? DateTime.tryParse('${s['to']}') : null;
     _season = s is Map && until != null && items.any((t) => t.id == s['id']) ? ThemeSeason('${s['id']}', s['force'] == true, until) : null;

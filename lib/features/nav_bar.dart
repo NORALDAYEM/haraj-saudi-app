@@ -291,8 +291,8 @@ class LuxNavBar extends StatelessWidget {
                   : x.ball != null
                   ? (dip ? _BallLabel(label: x.label, color: skin.ink ?? (index == i ? p.primary : p.ink), onTap: () => onSelect(i)) : null)
                   : bare
-                  ? _BareIcon(item: x, selected: index == i, colorful: st.navColorful, onTap: () => onSelect(i))
-                  : _NavTile(item: x, ink: skin.ink, selected: index == i, colorful: st.navColorful, iconSize: st.navIconSize, onTap: () => onSelect(i)),
+                  ? _BareIcon(item: x, selected: index == i, colorful: st.navColorful && !FineLook.themed, onTap: () => onSelect(i))
+                  : _NavTile(item: x, ink: skin.ink, selected: index == i, colorful: st.navColorful && !FineLook.themed, iconSize: st.navIconSize, onTap: () => onSelect(i)),
             ),
         ],
       );
@@ -345,12 +345,13 @@ class LuxNavBar extends StatelessWidget {
 
 BarSkin _skin(BuildContext context) {
   final p = context.palette;
-  final a = context.tint('navBg1'), b = context.tint('navBg2');
+  final own = FineLook.theme.containsKey('navSkin');
+  final a = own ? null : context.tint('navBg1'), b = own ? null : context.tint('navBg2');
   return BarSkin.of(
     fineText('navSkin'),
     p,
     BarSkin([p.surface, Color.lerp(p.surface, p.primary, 0.06)!], p.gold.withValues(alpha: 0.45), null, p.primaryDark.withValues(alpha: 0.24), sheen: 0),
-  ).copyWith(colors: a == null && b == null ? null : [a ?? b!, b ?? a!], line: context.tint('navLineInk'), ink: context.tint('navInk')).finish('nav');
+  ).copyWith(colors: a == null && b == null ? null : [a ?? b!, b ?? a!], line: own ? null : context.tint('navLineInk'), ink: own ? null : context.tint('navInk')).finish('nav');
 }
 
 /// حجم اسم التبويب مع تحكم الإدارة بخط التنقل.
@@ -717,7 +718,9 @@ class _NavBallState extends State<NavBall> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final d = widget.size, c = widget.item.color;
+    // زر الوسط بلون الثيم المختار، فلا يتعارض معه لونه الأساسي.
+    final d = widget.size, dark = Theme.of(context).brightness == Brightness.dark;
+    final c = !FineLook.themed ? widget.item.color : dark ? Color.lerp(p.primary, Colors.black, 0.3)! : p.primary;
     final style = widget.item.style.isEmpty ? fineText('navBallStyle') : widget.item.style;
     final round = style == 'sphere';
     final ink = widget.item.ink ?? fineColor('navBallInk') ?? (style == 'ring' ? c : Colors.white);

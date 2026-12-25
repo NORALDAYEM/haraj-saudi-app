@@ -107,7 +107,9 @@ BarSkin topBarSkin(BuildContext context) {
     p,
     BarSkin([p.primaryDark, p.primary, Color.lerp(p.primary, p.primaryLight, 0.5)!], p.gold.withValues(alpha: 0.8), null, p.primaryDark.withValues(alpha: 0.35), sheen: 0),
   );
-  final a = fineColor('topBg1'), b = fineColor('topBg2');
+  // نمط اختاره الثيم يظهر بألوانه، لا بألوان الاستوديو.
+  final own = FineLook.theme.containsKey('topSkin');
+  final a = own ? null : fineColor('topBg1'), b = own ? null : fineColor('topBg2');
   return skin.copyWith(colors: a == null && b == null ? null : [a ?? b!, b ?? a!], line: fineColor('topLineInk')).finish('top');
 }
 

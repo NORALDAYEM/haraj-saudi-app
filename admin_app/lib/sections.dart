@@ -127,7 +127,7 @@ final List<AdminNode> adminTree = [
   const AdminNode('design', 'المظهر والمحتوى', Icons.palette_rounded, color: Color(0xFFA855F7), hint: 'المحتوى والتصميم الألوان الثيم', children: [
     AdminNode('bars', 'الشريطان العلوي والسفلي وأيقوناتهما', Icons.space_bar_rounded, hint: 'الشريط السفلي أيقونات عائمة بلا شريط بروز شفافية زر الوسط', anyOf: ['appearance.home', 'appearance.icons', 'appearance.fonts', 'appearance.edit'], page: _bars),
     AdminNode('studio', 'استوديو التصميم', Icons.brush_rounded, anyOf: kStudioPermissions, page: _studio),
-    AdminNode('themes', 'مكتبة الثيمات', Icons.color_lens_rounded, hint: 'الألوان ثيم موسمي اليوم الوطني رمضان', anyOf: ['themes.manage', 'themes.default', 'themes.delete'], page: _themes),
+    AdminNode('themes', 'مكتبة الثيمات', Icons.color_lens_rounded, hint: 'الألوان ثيم موسمي اليوم الوطني رمضان العيد الحج خلفية متحركة فيديو طبيعة دول تجارية', anyOf: ['themes.manage', 'themes.default', 'themes.delete'], page: _themes),
     AdminNode('branding', 'هوية التطبيق (الاسم والأيقونة)', Icons.app_shortcut_rounded, permission: 'branding.manage', page: _branding),
     AdminNode('content', 'البنرات وبيانات التواصل', Icons.view_carousel_rounded, hint: 'المحتوى والأقسام رقم الدعم واتساب الشروط', permission: 'content.edit', page: _content),
     AdminNode('textsGroup', 'النصوص', Icons.text_fields_rounded, children: [
