@@ -410,8 +410,8 @@ void main() {
     List<String> keys(List<Map<String, dynamic>> gs) => [for (final g in gs) for (final f in asMapList(g['fields'])) '${f['key']}'];
     final all = keys(groups), bars = splitBars(groups, bars: true), rest = keys(splitBars(groups, bars: false));
     expect([...keys(bars), ...rest]..sort(), all..sort());
-    expect([for (final g in bars) g['title']], ['الشريط السفلي', 'الأيقونات', 'زر الوسط', 'الاختفاء والظهور', 'الشريط العلوي']);
-    expect(rest.where((k) => k.startsWith('fine.nav') || k.startsWith('fine.top')), isEmpty);
+    expect([for (final g in bars) g['title']], ['الشريط السفلي', 'الأيقونات', 'الشريط العلوي', 'محتوى الشريط العلوي', 'زر الوسط', 'الاختفاء والظهور']);
+    expect(rest.where((k) => k.startsWith('fine.nav') || k.startsWith('fine.top') || k.startsWith('fine.pill')), isEmpty);
     final byKey = {for (final g in bars) for (final f in asMapList(g['fields'])) '${f['key']}': f};
     for (final g in barPresets.entries) {
       for (final name in g.value.keys) {
@@ -436,6 +436,21 @@ void main() {
     await _tap(t, 'كحلي ملتصق');
     await _tap(t, 'حفظ');
     expect(calls.single.body, {'fine': {'navSkin': 'navy', 'navShape': 'dock', 'navTile': 'line', 'navMove': 'bounce'}});
+  });
+
+  testWidgets('محتوى الشريط العلوي: شكل جاهز يُحفظ، ومنه تُعدّل كلمات الترحيب', (t) async {
+    _server();
+    await _pump(t, DesignStudioPage(session: _session(['appearance.edit', 'texts.edit']), bars: true), size: const Size(1200, 2000));
+    final chip = find.widgetWithText(ChoiceChip, 'محتوى الشريط العلوي');
+    await t.dragUntilVisible(chip, find.ancestor(of: find.widgetWithText(ChoiceChip, 'الأيقونات'), matching: find.byType(ListView)).first, const Offset(80, 0));
+    await Scrollable.ensureVisible(t.element(chip), alignment: 0.5);
+    await _settle(t);
+    await t.tap(chip);
+    await _settle(t);
+    expect(find.text('تعديل كلمات الترحيب'), findsOneWidget);
+    await _tap(t, 'هادئ مختصر');
+    await _tap(t, 'حفظ');
+    expect(calls.single.body, {'fine': {'pillHelloShow': false, 'pillNameMode': 'first', 'pillAvatarGlow': 0, 'pillAvatarRing': 1, 'pillCoinsGlow': 0, 'pillCoinsShort': true}});
   });
 
   testWidgets('dashboard cards open their page only with permission', (t) async {

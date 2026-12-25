@@ -173,7 +173,11 @@ class AppAvatar extends StatelessWidget {
   final String name;
   final double radius;
   final bool ring;
-  const AppAvatar({super.key, required this.source, required this.name, this.radius = 22, this.ring = false});
+
+  /// استدارة الزوايا نسبةً من الدائرة (1 دائرة، 0 مربع)، وطريقة ملء الصورة لمساحتها.
+  final double round;
+  final BoxFit fit;
+  const AppAvatar({super.key, required this.source, required this.name, this.radius = 22, this.ring = false, this.round = 1, this.fit = BoxFit.cover});
 
   @override
   Widget build(BuildContext context) {
@@ -186,15 +190,30 @@ class AppAvatar extends StatelessWidget {
       final f = File(source);
       if (f.existsSync()) image = FileImage(f);
     }
+    // صورة من لا صورة له كما اختارتها الإدارة، وبدونها أول حرف من الاسم.
+    final blank = AppIcon.custom['avatar'];
+    if (image == null && blank != null) image = NetworkImage(blank);
     final trimmed = name.trim();
     final initial = trimmed.isEmpty ? '؟' : String.fromCharCode(trimmed.runes.first);
+    final letter = Text(initial, style: TextStyle(color: p.primary, fontSize: radius * 0.8, fontWeight: FontWeight.w800));
+    if (round < 1 || fit != BoxFit.cover) {
+      return Container(
+        width: radius * 2,
+        height: radius * 2,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(radius * round), color: Color.alphaBlend(p.primary.withValues(alpha: 0.16), p.card)),
+        child: Stack(fit: StackFit.expand, children: [
+          if (image == null) Center(child: letter),
+          if (image != null) Image(image: image, fit: fit, errorBuilder: (_, __, ___) => Center(child: letter)),
+        ]),
+      );
+    }
     final avatar = CircleAvatar(
       radius: radius,
       backgroundColor: p.primary.withValues(alpha: 0.16),
       foregroundImage: image,
       onForegroundImageError: image == null ? null : (_, __) {},
-      child: Text(initial,
-          style: TextStyle(color: p.primary, fontSize: radius * 0.8, fontWeight: FontWeight.w800)),
+      child: letter,
     );
     if (!ring) return avatar;
     return Container(
@@ -218,42 +237,60 @@ class CoinsPill extends StatelessWidget {
   final VoidCallback onTap;
   final double textSize;
   final double coinSize;
-  const CoinsPill({super.key, required this.st, required this.onTap, this.textSize = 13.5, this.coinSize = 24});
+
+  /// في الشريط العلوي: شكلها من خانات «المحفظة» في الإدارة.
+  final bool top;
+  const CoinsPill({super.key, required this.st, required this.onTap, this.textSize = 13.5, this.coinSize = 24, this.top = false});
+
+  static String _tidy(double v) => v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+  static String short(int n) => n >= 1000000 ? '${_tidy((n / 100000).floor() / 10)} مليون' : n >= 10000 ? '${_tidy((n / 100).floor() / 10)} ألف' : '$n';
 
   static const gold = Color(0xFFF5B942);
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
+    // خلفية داكنة ثابتة: الرقم الذهبي لا يُقرأ فوق خلفية فاتحة.
+    final base = (top ? fineColor('pillCoinsBg') : null) ?? (fineText('topSkin') == 'navy' ? const Color(0xFF070B16) : Color.lerp(context.palette.primaryDark, Colors.black, 0.35)!);
+    final line = (top ? fineColor('pillCoinsLineInk') : null) ?? gold.withValues(alpha: 0.7);
+    final lineWidth = top ? fine('pillCoinsLine') : 1.2, glow = top ? fine('pillCoinsGlow') : 10.0, depth = top ? fine('pillCoinsDepth') : 0.0;
+    final radius = BorderRadius.circular(top ? fine('pillCoinsRound') : 20);
+    final padX = top ? fine('pillCoinsPadX') : 10.0, padY = top ? fine('pillCoinsPadY') : 4.0;
+    final ink = top ? fineColor('pillCoinsInk') : null;
+    final coin = !top || fineOn('pillCoinShow');
+    final style = TextStyle(color: ink ?? Colors.white, fontWeight: FontWeight.w900, fontSize: textSize);
+    final amount = RawText(top && fineOn('pillCoinsShort') ? short(st.goldCoins) : '${st.goldCoins}', maxLines: 1, style: top ? style.fineFont('pillCoins') : style);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: base.withValues(alpha: top ? fine('pillCoinsFull') : 1),
+        borderRadius: radius,
+        border: lineWidth > 0 ? Border.all(color: line, width: lineWidth) : null,
+        boxShadow: [
+          if (glow > 0) BoxShadow(color: line.withValues(alpha: 0.25), blurRadius: glow, offset: Offset(0, 3 + depth)),
+          if (depth > 0) BoxShadow(color: Color.lerp(base, Colors.black, 0.45)!, offset: Offset(0, depth)),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Ink(
-          padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 5, 4),
-          decoration: BoxDecoration(
-            // خلفية داكنة ثابتة: الرقم الذهبي لا يُقرأ فوق خلفية فاتحة.
-            color: fineText('topSkin') == 'navy' ? const Color(0xFF070B16) : Color.lerp(context.palette.primaryDark, Colors.black, 0.35),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: gold.withValues(alpha: 0.7), width: 1.2),
-            boxShadow: [BoxShadow(color: gold.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 3))],
-          ),
+        borderRadius: radius,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(padX, padY, coin ? padX / 2 : padX, padY),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ShaderMask(
-                shaderCallback: (r) => const LinearGradient(
-                  colors: [Color(0xFFF5B942), Color(0xFFFFE08A), Color(0xFFF5B942)],
-                ).createShader(r),
-                child: Text(
-                  '${st.goldCoins}',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: textSize),
-                ),
-              ),
-              const SizedBox(width: 6),
-              GoldCoin3D(size: coinSize),
+              ink != null
+                  ? amount
+                  : ShaderMask(
+                      shaderCallback: (r) => const LinearGradient(
+                        colors: [Color(0xFFF5B942), Color(0xFFFFE08A), Color(0xFFF5B942)],
+                      ).createShader(r),
+                      child: amount,
+                    ),
+              if (coin) ...[const SizedBox(width: 6), GoldCoin3D(size: coinSize, spin: !top || fineOn('pillCoinSpin'))],
             ],
           ),
+        ),
         ),
       ),
     );
@@ -318,14 +355,28 @@ class WalletChip extends StatelessWidget {
 /// قطعة نقدية ذهبية بمظهر ثلاثي الأبعاد مع دوران ولمعة خفيفة.
 class GoldCoin3D extends StatefulWidget {
   final double size;
-  const GoldCoin3D({super.key, this.size = 24});
+  final bool spin;
+  const GoldCoin3D({super.key, this.size = 24, this.spin = true});
 
   @override
   State<GoldCoin3D> createState() => _GoldCoin3DState();
 }
 
 class _GoldCoin3DState extends State<GoldCoin3D> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 4));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.spin) _c.repeat();
+  }
+
+  @override
+  void didUpdateWidget(GoldCoin3D old) {
+    super.didUpdateWidget(old);
+    if (widget.spin == old.spin) return;
+    widget.spin ? _c.repeat() : _c.value = 0;
+  }
 
   @override
   void dispose() {
@@ -347,7 +398,8 @@ class _GoldCoin3DState extends State<GoldCoin3D> with SingleTickerProviderStateM
           transform: Matrix4.identity()
             ..setEntry(3, 2, 0.002)
             ..rotateY(angle),
-          child: SizedBox(
+          // صورة العملة التي اختارتها الإدارة تحل محل المرسومة في كل التطبيق.
+          child: AppIcon.custom['coins'] != null ? NetworkPhoto(url: AppIcon.custom['coins']!, width: s, height: s, fit: BoxFit.contain) : SizedBox(
             width: s + edge,
             height: s,
             child: Stack(

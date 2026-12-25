@@ -234,7 +234,7 @@ class _StudioState extends State<_Studio> {
         final f = byKey[e.key];
         if (f != null) _put(e.key, e.value ?? _defaultFor(f));
       }
-      _focus = group == 'bars_top' ? 'topBar' : 'bottomNav';
+      _focus = group == 'bars_nav' ? 'bottomNav' : 'topBar';
       _stamp++;
     });
   }
@@ -253,6 +253,7 @@ class _StudioState extends State<_Studio> {
     final presets = barPresets[group];
     final order = openNodePage(context, widget.session, adminTree, 'layouts', const {'id': 'nav.tabs'});
     final mains = openNodePage(context, widget.session, adminTree, 'mainSections');
+    final hello = openNodePage(context, widget.session, adminTree, 'appTexts', {'q': valueOf('fine.pillHelloMode') == 'time' ? 'الخير' : 'أهلاً بك'});
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (presets != null) ...[
         const Padding(padding: EdgeInsets.only(top: 12, bottom: 6), child: Text('أشكال جاهزة', style: TextStyle(fontWeight: FontWeight.w800))),
@@ -267,6 +268,8 @@ class _StudioState extends State<_Studio> {
           ]),
         ),
       ],
+      if (group == 'bars_user' && hello != null)
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: hello, icon: const Icon(Icons.edit_note_rounded, size: 18), label: const Text('تعديل كلمات الترحيب'))),
       if (group == 'bars_icons' && order != null)
         Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: order, icon: const Icon(Icons.reorder_rounded, size: 18), label: const Text('ترتيب التبويبات وإخفاؤها'))),
       if (group == 'bars_ball' && mains != null)

@@ -27,7 +27,7 @@ class AppTextsPage extends StatefulWidget {
 
 class _AppTextsPageState extends State<AppTextsPage> {
   static const _limit = 40;
-  final _search = TextEditingController();
+  late final _search = TextEditingController(text: widget.group == null ? NavArgs.of('appTexts', 'q') : null);
   Timer? _typing;
   List<Map<String, dynamic>> _items = const [];
   List<String> _groups = const [];

@@ -58,7 +58,13 @@ class TierAvatar extends StatefulWidget {
     this.staff = false,
     this.verified = false,
     this.frame,
+    this.round = 1,
+    this.fit = BoxFit.cover,
   });
+
+  /// استدارة الصورة وإطارها (1 دائرة، 0 مربع) وطريقة ملئها.
+  final double round;
+  final BoxFit fit;
 
   /// إطار مشترى من متجر الزينة (يتقدم على إطار المستوى).
   final CosmeticItem? frame;
@@ -101,7 +107,10 @@ class _TierAvatarState extends State<TierAvatar> with SingleTickerProviderStateM
     final ring = colors.isEmpty ? 0.0 : (strong ? 4.0 : 3.0) + (widget.frame?.rarity ?? 0) * 0.4;
     final size = (widget.radius + ring + 2) * 2;
     final glow = colors.isEmpty ? null : colors[1];
-    final avatar = AppAvatar(source: widget.source, name: widget.name, radius: widget.radius, ring: colors.isEmpty);
+    final avatar = AppAvatar(source: widget.source, name: widget.name, radius: widget.radius, ring: colors.isEmpty && widget.round >= 1, round: widget.round, fit: widget.fit);
+    final square = widget.round < 1;
+    BorderRadius? corner(double r) => square ? BorderRadius.circular(r * widget.round) : null;
+    final shape = square ? BoxShape.rectangle : BoxShape.circle;
     // حركة فاخرة مرسومة (تاج، أجنحة، نار...) خلف الصورة وأمامها.
     final fx = widget.frame != null && kFrameFx.contains(widget.frame!.effect) ? widget.frame!.effect : null;
     Widget fxLayer(bool front) => Positioned.fill(
@@ -126,7 +135,8 @@ class _TierAvatarState extends State<TierAvatar> with SingleTickerProviderStateM
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                  shape: shape,
+                  borderRadius: corner(size / 2),
                   gradient: SweepGradient(colors: colors, transform: GradientRotation(_c.value * 2 * math.pi)),
                   boxShadow: [
                     if (glow != null)
@@ -144,7 +154,7 @@ class _TierAvatarState extends State<TierAvatar> with SingleTickerProviderStateM
             Container(
               width: (widget.radius + 2) * 2,
               height: (widget.radius + 2) * 2,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: p.surface),
+              decoration: BoxDecoration(shape: shape, borderRadius: corner(widget.radius + 2), color: p.surface),
             ),
           avatar,
           if (widget.frame != null && widget.frame!.imageUrl.startsWith('https://'))

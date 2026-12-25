@@ -27,6 +27,7 @@ import 'features/experience/experience.dart';
 import 'core/app_icons.dart';
 import 'core/geo.dart';
 import 'core/health_log.dart';
+import 'core/launcher_look.dart';
 import 'core/listing_finder.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -2136,6 +2137,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       announcement = cfg['announcement']?.toString() ?? '';
     }
 
+    LauncherLook.wanted = LauncherLook.parse(data['launcher']);
     final look = data['appearance'];
     if (look is Map) {
       allowUserThemeChange = look['allowUserThemeChange'] != false;
@@ -4286,6 +4288,8 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
         lifecycle == AppLifecycleState.detached) {
       unawaited(state.saveNow());
     }
+    // الأيقونة البديلة تُطبَّق والتطبيق في الخلفية، ولا تقطع دفعاً جارياً أو موقعاً يُشارك.
+    if (lifecycle == AppLifecycleState.paused && state.pendingOrderId == null && !state.driver.running) unawaited(LauncherLook.apply());
     // الرجوع من صفحة الدفع: تأكيد الطلب وإضافة العملات تلقائياً.
     if (lifecycle == AppLifecycleState.resumed && state.pendingOrderId != null) {
       unawaited(state.checkPendingPayment(tryCapture: true));
@@ -7377,84 +7381,150 @@ class _HomeTopPill extends StatelessWidget {
   final VoidCallback? onOpenProfile;
   const _HomeTopPill({required this.st, this.onOpenProfile});
 
-  /// تتسع للصورة وللسطرين مهما كبّرتهما الإدارة.
-  static double _height(BuildContext context) {
-    final lines = (fineOn('pillHelloShow') ? fine('pillHello') * 1.3 : 0) + fine('pillName') * 1.35;
-    return max(fine('pillAvatar') * 2 + 8, MediaQuery.textScalerOf(context).scale(1) * lines + 8);
+  /// مقياس المحتوى: 1، أو ما يملأ ارتفاع الشريط إن اختارت الإدارة تكيّف المحتوى معه.
+  static double _scale(BuildContext context, HarajState st) =>
+      fineText('pillFit') == 'fit' ? ((st.topBarHeight - 8) / _tall(context, 1)).clamp(0.6, 2.0) : 1;
+
+  /// حجم الكتابة بعد التكيف: لا يصغر عن المقروء إلا إن اختارت الإدارة أصغر منه.
+  static double _size(String key, double k) => max(min(11, fine(key)), fine(key) * _soft(k));
+
+  /// الكتابة والأدوات تكبر أقل من الصورة، فيبقى للاسم مكانه بينها.
+  static double _soft(double k) => min(k, 1.2);
+
+  /// تتسع لكل ما في الشريط مهما كبّرته الإدارة.
+  static double _tall(BuildContext context, double k) {
+    final text = MediaQuery.textScalerOf(context).scale(1);
+    final lines = (fineOn('pillHelloShow') ? _size('pillHello', k) * 1.3 : 0) + (fineOn('pillNameShow') ? _size('pillName', k) * 1.35 * (fineText('pillNameFit') == 'wrap' ? 2 : 1) : 0);
+    final bell = fine('pillBell') * _soft(k) + (fineText('pillBellBox') == 'none' ? 0 : fine('pillBellPad') * 2 + 4);
+    final coins = max(fineOn('pillCoinShow') ? fine('pillCoin') * _soft(k) : 0.0, _size('pillCoins', k) * 1.35 * text) + fine('pillCoinsPadY') * 2 + fine('pillCoinsDepth');
+    return [
+      if (fineOn('pillAvatarShow')) fine('pillAvatar') * 2 * k + 8,
+      text * lines + 8,
+      if (fineOn('pillBellShow')) bell + 8,
+      if (fineOn('pillCoinsShow')) coins + 8,
+    ].fold(36.0, max);
   }
 
-  static double barHeight(BuildContext context, HarajState st) => max(st.topBarHeight, _height(context) + 8) + topBarDrop;
+  static double _height(BuildContext context, HarajState st) => _tall(context, _scale(context, st));
+
+  static double barHeight(BuildContext context, HarajState st) => max(st.topBarHeight, _height(context, st) + 8) + topBarDrop;
+
+  Widget _greeting(Color ink, bool light, Color goldLight, double k) {
+    final style = TextStyle(
+      color: fineColor('pillHelloColor') ?? (light || goldLight.computeLuminance() < 0.35 ? ink.withValues(alpha: 0.8) : goldLight),
+      fontSize: _size('pillHello', k),
+      fontWeight: FontWeight.w700,
+      height: 1.25,
+    ).fineFont('pillHello');
+    if (fineText('pillHelloMode') == 'fixed') return Text('أهلاً بك', maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    final hour = DateTime.now().hour;
+    return hour >= 4 && hour < 12
+        ? Text('صباح الخير', maxLines: 1, overflow: TextOverflow.ellipsis, style: style)
+        : Text('مساء الخير', maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final r = fine('pillAvatar');
-    final ink = topBarSkin(context).ink ?? Colors.white;
-    final light = topBarSkin(context).light;
+    final k = _scale(context, st);
+    final skin = topBarSkin(context);
+    final ink = skin.ink ?? Colors.white;
+    final light = skin.light;
+    final layout = fineText('pillLayout'), fit = fineText('pillNameFit');
+    final centered = layout == 'center';
+    final ring = fine('pillAvatarRing'), glow = fine('pillAvatarGlow'), r = fine('pillAvatar') * k, round = fine('pillAvatarRound');
+    final ringInk = fineColor('pillAvatarRingInk');
+
+    final avatar = InkWell(
+      onTap: onOpenProfile,
+      customBorder: round >= 1 ? const CircleBorder() : RoundedRectangleBorder(borderRadius: BorderRadius.circular(r * round)),
+      child: Container(
+        padding: EdgeInsets.all(ring),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular((r + 4) * round),
+          color: ring > 0 ? ringInk ?? CoinsPill.gold : null,
+          boxShadow: [if (glow > 0) BoxShadow(color: (ringInk ?? p.gold).withValues(alpha: 0.6), blurRadius: glow)],
+        ),
+        child: TierAvatar(
+          source: st.avatarSource,
+          name: st.userName,
+          radius: r - ring,
+          tier: st.myTier,
+          staff: st.myStaff,
+          verified: st.kycStatus == KycStatus.verified && fineOn('pillAvatarBadge'),
+          round: round,
+          fit: fineText('pillAvatarFill') == 'contain' ? BoxFit.contain : BoxFit.cover,
+        ),
+      ),
+    );
+
+    final full = st.isGuest ? 'زائر' : st.userName;
+    final shown = fineText('pillNameMode') == 'first' ? full.trim().split(RegExp(r'\s+')).first : full;
+    final nameStyle = TextStyle(color: fineColor('pillNameColor') ?? ink, fontWeight: FontWeight.w900, fontSize: _size('pillName', k), height: 1.3).fineFont('pillName');
+    Widget label(TextStyle style) => RawText(shown, maxLines: fit == 'wrap' ? 2 : 1, overflow: TextOverflow.ellipsis, textAlign: centered ? TextAlign.center : null, style: style);
+    // يصغر الخط حتى يظهر الاسم كاملاً، ولا ينزل عن المقروء: بعده يُختصر.
+    final name = fit != 'shrink'
+        ? label(nameStyle)
+        : LayoutBuilder(builder: (context, box) {
+            final painter = TextPainter(
+              text: TextSpan(text: shown, style: DefaultTextStyle.of(context).style.merge(nameStyle)),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout();
+            final width = painter.width + 1;
+            painter.dispose();
+            final size = nameStyle.fontSize!;
+            return label(nameStyle.copyWith(fontSize: (size * box.maxWidth / width).clamp(min(11.0, size), size)));
+          });
+    final hello = [if (fineOn('pillHelloShow')) _greeting(ink, light, p.goldLight, k)];
+    final below = fineText('pillHelloPlace') == 'bottom';
+    final names = Expanded(
+      child: InkWell(
+        onTap: onOpenProfile,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+          children: [
+            if (!below) ...hello,
+            Row(
+              mainAxisSize: centered ? MainAxisSize.min : MainAxisSize.max,
+              children: [
+                if (fineOn('pillNameShow')) Flexible(child: name),
+                // علم الدولة صغير جداً بجوار الاسم.
+                if (fineOn('pillFlagShow')) ...[const SizedBox(width: 4), CountryFlag(st.country, size: fine('pillFlag') * _soft(k))],
+              ],
+            ),
+            if (below) ...hello,
+          ],
+        ),
+      ),
+    );
+
+    final bell = [if (fineOn('pillBellShow')) NotificationBell(st, top: true, color: fineColor('pillBellColor') ?? (light ? ink : const Color(0xFFF5B942)), size: fine('pillBell') * _soft(k))];
+    final coins = [
+      if (fineOn('pillCoinsShow'))
+        CoinsPill(st: st, top: true, textSize: _size('pillCoins', k), coinSize: fine('pillCoin') * _soft(k), onTap: () => openCoinStore(context, st)),
+    ];
+    final first = layout == 'swap' ? coins : bell, last = layout == 'swap' ? bell : coins;
+    final tools = Row(mainAxisSize: MainAxisSize.min, children: [
+      ...first,
+      if (first.isNotEmpty && last.isNotEmpty) SizedBox(width: fine('pillGapEnd')),
+      ...last,
+    ]);
+    final gap = SizedBox(width: fine('pillGap'));
     final content = Padding(
       padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
-      child: Row(
-        children: [
-          InkWell(
-            onTap: onOpenProfile,
-            customBorder: const CircleBorder(),
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: CoinsPill.gold,
-                boxShadow: [BoxShadow(color: p.gold.withValues(alpha: 0.6), blurRadius: 8)],
-              ),
-              child: TierAvatar(
-                source: st.avatarSource,
-                name: st.userName,
-                radius: r - 2,
-                tier: st.myTier,
-                staff: st.myStaff,
-                verified: st.kycStatus == KycStatus.verified,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: InkWell(
-              onTap: onOpenProfile,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (fineOn('pillHelloShow')) Text('أهلاً بك', style: TextStyle(color: fineColor('pillHelloColor') ?? (light || p.goldLight.computeLuminance() < 0.35 ? ink.withValues(alpha: 0.8) : p.goldLight), fontSize: fine('pillHello'), height: 1.25, fontWeight: FontWeight.w700)),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: RawText(
-                          st.isGuest ? 'زائر' : st.userName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: fineColor('pillNameColor') ?? ink, fontWeight: FontWeight.w900, fontSize: fine('pillName'), height: 1.3),
-                        ),
-                      ),
-                      // علم الدولة صغير جداً بجوار الاسم.
-                      if (fineOn('pillFlagShow')) ...[const SizedBox(width: 4), CountryFlag(st.country, size: fine('pillFlag'))],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          NotificationBell(st, color: fineColor('pillBellColor') ?? (light ? ink : const Color(0xFFF5B942)), size: fine('pillBell')),
-          if (fineOn('pillCoinsShow')) CoinsPill(
-            st: st,
-            textSize: fine('pillCoins'),
-            coinSize: fine('pillCoin'),
-            onTap: () => openCoinStore(context, st),
-          ),
-        ],
-      ),
+      child: LayoutBuilder(builder: (context, box) {
+        // على الشاشة الضيقة تصغر الأدوات معاً ويبقى للاسم مكانه.
+        final end = ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth * 0.48), child: FittedBox(fit: BoxFit.scaleDown, child: tools));
+        final face = [if (fineOn('pillAvatarShow')) avatar];
+        return Row(children: layout == 'mirror' ? [end, gap, names, gap, ...face] : [...face, if (face.isNotEmpty) gap, names, end]);
+      }),
     );
     // الشريط الكامل يُرسم خلف الساعة أيضاً (TopBarBody في رأس الرئيسية).
     return SizedBox(
-      height: _height(context),
+      height: _height(context, st),
       child: topBarFull ? content : TopBarBody(child: content),
     );
   }

@@ -44,7 +44,7 @@ const { moneyGate } = require('./wallet');
 const { createDatabase, registerDatabaseRoutes } = require('./database');
 const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
-const { registerAdminV3Routes } = require('./admin_v3');
+const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
 const { settingsOf } = require('./country_env');
 const { registerThemeRoutes } = require('./themes');
@@ -681,7 +681,7 @@ app.get('/api/config', requireAppKey, (req, res) => {
   const user = adminApi.sessionUser(req);
   const cc = user ? user.country || 'SA' : /^[A-Za-z]{2}$/.test(String(req.query.country || '')) ? req.query.country : 'SA';
   const c = control.inCountry(cc, () => (user && adminApi.moderatorOf(user) ? publicConfig() : adminApi.countries.applyTo(publicConfig(), cc, user)));
-  res.json({ ...c, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)) });
+  res.json({ ...c, appConfig: releases.applyTo(c.appConfig, getBaseUrl(req)), launcher: launcherFor(store.branding || {}, user) });
 });
 
 // المعاينة الحقيقية في الإدارة: الإعدادات نفسها التي تصل للتطبيق، وإعلانات منشورة كما يراها الزائر.

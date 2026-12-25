@@ -9,7 +9,7 @@ const path = require('path');
 const DIR = path.join(__dirname, 'app_icons');
 const LIB = path.join(__dirname, 'design_library');
 const ICONS = JSON.parse(fs.readFileSync(path.join(DIR, 'icons.json'), 'utf8'));
-const GROUPS = { nav: 'الشريط السفلي', categories: 'الأقسام', services: 'الخدمات والأعمال', profile: 'صفحة حسابي', general: 'عامة', glyphs: 'الأزرار والتفاصيل الصغيرة' };
+const GROUPS = { nav: 'الشريط السفلي', categories: 'الأقسام', services: 'الخدمات والأعمال', profile: 'صفحة حسابي', general: 'الشريط العلوي: الجرس والعملة وصورة المستخدم', glyphs: 'الأزرار والتفاصيل الصغيرة' };
 // بقية رموز الواجهة (أزرار وإشارات)، المعرّف g_ ثم رقم الرمز. لا شكل ملوّن لها.
 const GLYPHS = JSON.parse(fs.readFileSync(path.join(DIR, 'glyphs.json'), 'utf8')).map(([glyph, label]) => ({ key: `g_${glyph}`, label, group: 'glyphs', glyph }));
 const PAGE = 120;
@@ -30,7 +30,7 @@ const schemaFields = () => Object.entries(GROUPS).map(([id, title]) => {
     options: Object.fromEntries(list.map((x) => [x.key, x.label])),
     images: Object.fromEntries(list.map((x) => [x.key, `/app-icons/${id === 'glyphs' ? 'glyphs' : 'classic'}/${x.glyph}.webp`])),
     imagesColor: Object.fromEntries(list.map((x) => [x.key, id === 'glyphs' ? `/app-icons/glyphs/${x.glyph}.webp` : `/app-icons/${x.key}.webp`])),
-    preview: id === 'nav' ? 'bottomNav' : id === 'categories' || id === 'services' ? 'categories' : id === 'profile' ? 'profileTiles' : 'home',
+    preview: id === 'nav' ? 'bottomNav' : id === 'categories' || id === 'services' ? 'categories' : id === 'profile' ? 'profileTiles' : id === 'general' ? 'topBar' : 'home',
   };
 });
 

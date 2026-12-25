@@ -99,7 +99,16 @@ const DEFAULT_APP_PERMISSIONS = {
   settingsButtonText: 'فتح الإعدادات',
 };
 
-const DEFAULT_BRANDING = { appName: 'حراج السعودية', iconUrl: '', iconBg: '#FFFFFF', adaptive: true, splashColor: '', updatedAt: '' };
+const DEFAULT_BRANDING = { appName: 'حراج السعودية', iconUrl: '', iconBg: '#FFFFFF', adaptive: true, splashColor: '', looks: [], activeLook: 0, trialUserId: '', updatedAt: '' };
+// أشكال بديلة (أيقونة واسم) تُدمج في التطبيق وقت البناء، ثم يبدّل بينها دون تحديث. العدد ثابت في app_identity.py وMainActivity.kt.
+const LOOK_SLOTS = 6;
+/** بصمة محتوى الشكل: التطبيق لا يبدّل إلى شكل تغيّر بعد بناء نسخته. */
+const lookRev = (x) => `r${crypto.createHash('sha256').update(JSON.stringify([x.name, x.iconUrl, x.iconBg])).digest('hex').slice(0, 12)}`;
+/** ما يظهر على جوال هذا المستخدم: الشكل المختار للجميع، أو لحساب التجربة وحده. */
+function launcherFor(b, user) {
+  const look = (b.looks || []).find((x) => x.slot === b.activeLook);
+  return look && (!b.trialUserId || (user && user.userId === b.trialUserId)) ? { slot: look.slot, rev: lookRev(look) } : { slot: 0, rev: '' };
+}
 
 // ─────────────────────────── التحقق ───────────────────────────
 function sanitizePopup(b, cur = {}) {
@@ -610,7 +619,8 @@ function registerAdminV3Routes(app, deps) {
 
   // ── هوية التطبيق: اسم وأيقونة التطبيق على الجوال (تُطبَّق في الإصدار التالي) ──
   app.get('/api/admin/branding', requirePerm('branding.manage'), (req, res) => {
-    res.json({ ok: true, branding: store.branding, inAppName: (store.appearance || {}).appName || '' });
+    const trial = own(store.users, store.branding.trialUserId);
+    res.json({ ok: true, branding: store.branding, inAppName: (store.appearance || {}).appName || '', lookSlots: LOOK_SLOTS, trialName: trial ? trial.name || trial.phone || '' : '' });
   });
   app.put('/api/admin/branding', requirePerm('branding.manage'), (req, res) => {
     const b = req.body || {};
@@ -627,11 +637,24 @@ function registerAdminV3Routes(app, deps) {
     if (b.iconBg !== undefined) next.iconBg = color(b.iconBg, '#FFFFFF');
     if (b.splashColor !== undefined) next.splashColor = color(b.splashColor);
     if (b.adaptive !== undefined) next.adaptive = b.adaptive === true;
+    if (b.looks !== undefined) {
+      if (!Array.isArray(b.looks) || b.looks.length > LOOK_SLOTS) return res.status(400).json({ error: `الأشكال البديلة ${LOOK_SLOTS} على الأكثر.`, code: 'INVALID_INPUT' });
+      const looks = b.looks.map((x) => ({ slot: Number(x && x.slot), name: str(x && x.name, 30), iconUrl: media(x && x.iconUrl), iconBg: color(x && x.iconBg, '#FFFFFF') }));
+      if (looks.some((x) => !Number.isInteger(x.slot) || x.slot < 1 || x.slot > LOOK_SLOTS) || new Set(looks.map((x) => x.slot)).size !== looks.length) return res.status(400).json({ error: 'رقم الشكل غير صحيح.', code: 'INVALID_INPUT' });
+      if (looks.some((x) => x.name.length < 2 || !x.iconUrl)) return res.status(400).json({ error: 'لكل شكل اسم من حرفين على الأقل وصورة من المخازن.', code: 'INVALID_INPUT' });
+      next.looks = looks;
+    }
+    if (b.activeLook !== undefined) next.activeLook = Number(b.activeLook) || 0;
+    if (next.activeLook && !next.looks.some((x) => x.slot === next.activeLook)) return res.status(400).json({ error: 'اختر شكلاً موجوداً، أو ارجع للشكل الأساسي قبل حذفه.', code: 'INVALID_INPUT' });
+    if (b.trialUserId !== undefined) {
+      next.trialUserId = str(b.trialUserId, 64);
+      if (next.trialUserId && !own(store.users, next.trialUserId)) return res.status(404).json({ error: 'حساب التجربة غير موجود.', code: 'NOT_FOUND' });
+    }
     next.updatedAt = iso();
     store.branding = next;
     // نفس الاسم داخل التطبيق (أعلى الرئيسية وشاشة الدخول) إن طُلب.
     if (b.syncInApp === true && store.appearance) store.appearance.appName = next.appName;
-    audit(req, 'branding.update', { appName: next.appName, icon: Boolean(next.iconUrl) });
+    audit(req, 'branding.update', { appName: next.appName, icon: Boolean(next.iconUrl), look: next.activeLook, trial: next.trialUserId });
     saveStore(store);
     res.json({ ok: true, branding: store.branding });
   });
@@ -639,7 +662,7 @@ function registerAdminV3Routes(app, deps) {
   app.get('/api/public/branding', (req, res) => {
     const b = store.branding || DEFAULT_BRANDING;
     res.set('Cache-Control', 'no-store');
-    res.json({ ok: true, appName: b.appName, iconUrl: b.iconUrl ? `${b.iconUrl}?proxy=1` : '', iconBg: b.iconBg, adaptive: b.adaptive !== false, splashColor: b.splashColor || '' });
+    res.json({ ok: true, appName: b.appName, iconUrl: b.iconUrl ? `${b.iconUrl}?proxy=1` : '', iconBg: b.iconBg, adaptive: b.adaptive !== false, splashColor: b.splashColor || '', looks: (b.looks || []).map((x) => ({ ...x, iconUrl: `${x.iconUrl}?proxy=1`, rev: lookRev(x) })) });
   });
 
   // ── بناء إصدار جديد من لوحة الإدارة (GitHub Actions) ──
@@ -788,4 +811,4 @@ function registerAdminV3Routes(app, deps) {
   return { repo, publicConfig: () => ({ ambience: store.ambience, appPermissions: store.appPermissions }) };
 }
 
-module.exports = { registerAdminV3Routes, sanitizePopup, sanitizeAmbience, sanitizeAppPermissions, detectAudioMime, EFFECTS, PERMISSION_IDS };
+module.exports = { registerAdminV3Routes, launcherFor, LOOK_SLOTS, sanitizePopup, sanitizeAmbience, sanitizeAppPermissions, detectAudioMime, EFFECTS, PERMISSION_IDS };

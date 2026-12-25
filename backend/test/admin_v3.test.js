@@ -170,6 +170,35 @@ test('ambience, device permissions and branding reach the public config', async 
   assert.equal((await call('GET', '/api/config')).data.appearance.appName, 'حراج بلس');
 });
 
+test('launcher looks: baked into the build, switched without an update, tried on one account first', async () => {
+  const t = await owner();
+  const u = await loginUser('+966557900011', 'مجرب');
+  const icon = `${base.replace('http:', 'https:')}/api/media/${'c'.repeat(32)}`;
+  const put = (b, token = t) => call('PUT', '/api/admin/branding', b, token);
+  const launcher = async (token) => (await call('GET', '/api/config', undefined, token)).data.launcher;
+  assert.deepEqual(await launcher(), { slot: 0, rev: '' });
+  assert.equal((await put({ activeLook: 1 })).status, 400, 'no such look');
+  assert.equal((await put({ looks: [{ slot: 1, name: 'رمضان', iconUrl: 'https://evil.example/x.png' }] })).status, 400);
+  assert.equal((await put({ looks: [{ slot: 7, name: 'رمضان', iconUrl: icon }] })).status, 400);
+  assert.equal((await put({ looks: [{ slot: 1, name: 'رمضان', iconUrl: icon }, { slot: 1, name: 'العيد', iconUrl: icon }] })).status, 400);
+  assert.equal((await put({ looks: [] }, u.token)).status, 401);
+  assert.equal((await put({ looks: [{ slot: 1, name: 'رمضان', iconUrl: icon }], activeLook: 1, trialUserId: 'nobody' })).status, 404);
+  assert.deepEqual(await launcher(), { slot: 0, rev: '' }, 'a refused save changes nothing');
+  assert.equal((await put({ looks: [{ slot: 1, name: 'رمضان', iconUrl: icon }], activeLook: 1, trialUserId: u.userId })).status, 200);
+  const built = (await (await fetch(base + '/api/public/branding')).json());
+  assert.equal(built.trialUserId, undefined);
+  assert.match(built.looks[0].rev, /^r[a-f0-9]{12}$/);
+  assert.deepEqual(await launcher(u.token), { slot: 1, rev: built.looks[0].rev });
+  assert.deepEqual(await launcher(), { slot: 0, rev: '' });
+  assert.equal((await put({ trialUserId: '' })).status, 200);
+  assert.deepEqual(await launcher(), { slot: 1, rev: built.looks[0].rev });
+  // شكل عُدّل بعد البناء له بصمة أخرى فلا يُبدَّل إليه قبل التحديث.
+  await put({ looks: [{ slot: 1, name: 'رمضان كريم', iconUrl: icon }] });
+  assert.notEqual((await launcher()).rev, built.looks[0].rev);
+  assert.equal((await put({ looks: [] })).status, 400, 'the shown look is not deleted');
+  assert.equal((await put({ looks: [], activeLook: 0 })).status, 200);
+});
+
 test('users: full edit of name, country, gender and phone; moderators get only what they are granted', async () => {
   const t = await owner();
   const u = await loginUser('+966557900002', 'قديم');
