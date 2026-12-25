@@ -48,7 +48,7 @@ const { registerMapRoutes } = require('./maps');
 const { ALL_COUNTRIES } = require('./country_rules');
 const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
-const { settingsOf, countryNow } = require('./country_env');
+const { settingsOf, pageOf, countryNow } = require('./country_env');
 const { registerThemeRoutes } = require('./themes');
 const { registerCountryRoutes } = require('./country_rules');
 const { registerAdminWeb } = require('./admin_web');
@@ -338,8 +338,8 @@ const adminApi = registerAdminAndRequestRoutes(app, {
 });
 control.register(app, adminApi);
 registerCountryRoutes(app, { store, saveStore, adminApi, rules: adminApi.countries, control });
-registerSoundRoutes(app, { store, saveStore, adminApi, sounds: adminApi.sounds });
-adminApi.push.register(app, { requireAppKey, requireUser: adminApi.requireUser, requirePerm: adminApi.requirePerm, audit: adminApi.audit });
+registerSoundRoutes(app, { store, saveStore, adminApi, sounds: adminApi.sounds, control });
+adminApi.push.register(app, { requireAppKey, requireUser: adminApi.requireUser, requirePerm: adminApi.requirePerm, audit: adminApi.audit, inScope: adminApi.inScope, forbidden: adminApi.forbidden });
 const themes = registerThemeRoutes(app, { store, saveStore, adminApi, events, countryNow });
 appearanceSchema.setPresets(themes.options);
 const marketplace = registerMarketplaceRoutes(app, {
@@ -384,7 +384,7 @@ const mediaLinks = {
   },
 };
 registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, control, mediaLinks, storage });
-registerMessageRoutes(app, { store, saveStore, adminApi });
+registerMessageRoutes(app, { store, saveStore, adminApi, control });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 registerSharePages(app, { store, control });
 registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
@@ -402,6 +402,7 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
   const normalized = normalizePhone(req.body && req.body.phone, req.body && req.body.country);
   if (!normalized) return res.status(400).json({ error: 'رقم الجوال غير صحيح.', code: 'INVALID_PHONE' });
   const { e164, country } = normalized;
+  if (!adminApi.inScope(req.admin, { country })) return adminApi.forbidden(res, 'حسابك مخصص لدول محددة، وهذا الرقم من دولة أخرى.');
   if (user.phone === e164) return res.status(400).json({ error: 'هذا هو رقمه الحالي.', code: 'SAME_PHONE' });
   const other = store.users[userIdForPhone(e164)];
   if (other && other.userId !== user.userId && other.verifiedAt) {
@@ -675,7 +676,7 @@ const publicConfig = () => ({
     themes: themes.publicConfig(),
     push: adminApi.push.publicConfig(),
     sounds: adminApi.sounds.publicConfig(),
-    content: store.content,
+    content: { ...pageOf(store, 'content'), ui: pageOf(store, 'ui') },
     messages: publicMessages(store),
     ...adminV3.publicConfig(),
     control: control.publicControl(),

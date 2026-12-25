@@ -272,7 +272,7 @@ class _PopupEditorPageState extends State<PopupEditorPage> {
   }
 
   /// صندوق الجميع يحتاج صلاحية البث؛ السيرفر يرفض بدونها.
-  bool get _inboxLocked => const ['all', 'users'].contains(_aud['who']) && !widget.session.can('notifications.broadcast');
+  bool get _inboxLocked => const ['all', 'users', 'country'].contains(_aud['who']) && !widget.session.can('notifications.broadcast');
 
   @override
   void dispose() {

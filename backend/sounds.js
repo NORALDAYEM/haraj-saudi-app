@@ -2,6 +2,7 @@
 // كل أصوات التطبيق: نغمات ترفعها الإدارة لإشعارات الجوال، وأصوات الأحداث داخل التطبيق.
 const crypto = require('crypto');
 const { own } = require('./safe');
+const { pageOf, countryNow, inCountry } = require('./country_env');
 
 const MEDIA = /^https:\/\/[^/\s]+\/api\/media\/([a-f0-9]{32})$/;
 const BUILTIN = { haraj: 'نغمة حراج', chime: 'رنين هادئ', bell: 'جرس', pop: 'فقاعة', ring: 'رنين الطلبات' };
@@ -31,7 +32,8 @@ function createSounds({ store }) {
   const tones = () => Object.values(ensure().tones);
   const has = (id) => Object.prototype.hasOwnProperty.call(BUILTIN, id) || Boolean(own(ensure().tones, id));
   const events = () => EVENTS.map((e) => {
-    const s = map(own(ensure().events, e.id));
+    ensure();
+    const s = map(own(pageOf(store, 'soundEvents'), e.id));
     const tone = s.tone === 'none' || has(s.tone) ? s.tone : e.tone;
     return { id: e.id, label: e.label, tone, volume: typeof s.volume === 'number' ? s.volume : 0.8, url: (own(ensure().tones, tone) || {}).url || '' };
   });
@@ -45,18 +47,19 @@ function createSounds({ store }) {
   };
 }
 
-function registerSoundRoutes(app, { store, saveStore, adminApi, sounds }) {
+function registerSoundRoutes(app, { store, saveStore, adminApi, sounds, control }) {
   const { requirePerm, audit, push } = adminApi;
   const bad = (res, error, code = 'INVALID_INPUT', status = 400) => res.status(status).json({ error, code });
   const usedBy = (id) => [
     ...push.toneUsers(id).map((x) => `تنبيه «${x}»`),
-    ...sounds.events().filter((e) => e.tone === id).map((e) => `صوت «${e.label}»`),
+    // في كل الدول، حتى لا تُحذف نغمة تستخدمها دولة.
+    ...new Set(['', ...Object.keys(map(store.countryControl))].flatMap((cc) => inCountry(cc, () => sounds.events()).filter((e) => e.tone === id).map((e) => `صوت «${e.label}»${cc ? ` (${cc})` : ''}`))),
   ];
   const popupSounds = () => (Array.isArray(store.popups) ? store.popups : [])
     .filter((p) => p && map(p.sound).type === 'custom' && p.sound.url)
     .map((p) => ({ title: p.title || 'إشعار منبثق', url: p.sound.url }));
   const view = () => {
-    const music = map(map(store.ambience).music);
+    const music = map(map(pageOf(store, 'ambience')).music);
     return {
       ok: true,
       builtin: Object.entries(BUILTIN).map(([id, label]) => ({ id, label })),
@@ -110,7 +113,8 @@ function registerSoundRoutes(app, { store, saveStore, adminApi, sounds }) {
   });
 
   app.put('/api/admin/sounds/events', requirePerm('sounds.manage'), (req, res) => {
-    const next = { ...sounds.ensure().events };
+    sounds.ensure();
+    const next = { ...pageOf(store, 'soundEvents') };
     for (const [id, v] of Object.entries(map(map(req.body).events))) {
       if (!EVENTS.some((e) => e.id === id)) return bad(res, 'الصوت غير معروف.');
       const x = { ...map(own(next, id)) };
@@ -123,6 +127,10 @@ function registerSoundRoutes(app, { store, saveStore, adminApi, sounds }) {
         x.volume = v.volume;
       }
       next[id] = x;
+    }
+    if (countryNow()) {
+      control.savePage(req, 'soundEvents', next);
+      return res.json(view());
     }
     sounds.ensure().events = next;
     audit(req, 'sounds.events', { events: Object.keys(map(map(req.body).events)) });

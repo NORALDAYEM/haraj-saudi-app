@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_admin/api.dart';
 import 'package:haraj_admin/main.dart';
 import 'package:haraj_admin/nav.dart';
+import 'package:haraj_admin/pages/admins.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haraj_admin/sections.dart';
 import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
@@ -62,31 +64,151 @@ void main() {
     };
   });
 
-  test('داخل بيئة دولة لا يظهر ما يخص كل الدول', () async {
+  AdminNode page(String id) => adminTree.expand((g) => g.children).expand((c) => c.isLeaf ? [c] : c.children).firstWhere((c) => c.id == id);
+
+  test('المالك يرى اللوحة كاملة داخل أي دولة، والصفحات المشتركة معلَّمة', () async {
     final s = _session();
-    expect(_pages(s), containsAll(['keys', 'controlCenter', 'studio', 'geo', 'backups', 'admins']));
+    final all = _pages(s);
     await s.setCountry('SD', 'السودان');
-    final inside = _pages(s);
-    expect(inside, containsAll(['controlCenter', 'bars', 'studio', 'mainSections', 'tiles', 'layouts', 'appTexts', 'priceRules', 'countryRules', 'users', 'listings', 'account']));
-    for (final id in ['keys', 'admins', 'backups', 'versions', 'categories', 'packages', 'maps', 'content', 'branding', 'build', 'schedule', 'dbTables']) {
-      expect(inside, isNot(contains(id)), reason: id);
+    expect(_pages(s), all);
+    expect(s.can('keys.manage'), isTrue);
+    for (final id in ['keys', 'admins', 'backups', 'categories', 'packages', 'maps', 'branding', 'badges', 'ids', 'pushSettings']) {
+      expect(page(id).sharedIn(s), isTrue, reason: id);
     }
-    expect(s.can('keys.manage'), isFalse);
+    for (final id in ['content', 'texts', 'music', 'permissions', 'messages', 'sounds', 'themes', 'trips', 'studio', 'bars', 'controlCenter', 'tiles', 'users', 'payments', 'popups', 'account']) {
+      expect(page(id).sharedIn(s), isFalse, reason: id);
+    }
   });
 
-  test('مدير دولتين: إعداداتهما تُفتح بعد اختيار الدولة، وبصلاحياته فقط', () async {
+  test('مدير دولة بكل الصلاحيات: لوحة كاملة لدولته بلا ما يخص كل الدول', () async {
+    final s = _session(perms: [...PermissionCatalog.scoped], env: [...PermissionCatalog.env], countries: ['SD']);
+    await s.setCountry('SD', 'السودان');
+    final mine = _pages(s);
+    expect(mine, containsAll(['dashboard', 'users', 'kyc', 'partners', 'listings', 'jobs', 'mainSections', 'listingFields', 'requests', 'live', 'trips', 'tickets', 'reports', 'chats', 'payments', 'dues', 'popups', 'push', 'sounds', 'messages', 'controlCenter', 'features', 'actions', 'permissions', 'geo', 'countryRules', 'bars', 'studio', 'themes', 'content', 'appTexts', 'texts', 'layouts', 'boards', 'landmarks', 'tiles', 'options', 'music', 'audit']));
+    for (final id in ['keys', 'admins', 'backups', 'build', 'branding', 'dbTables', 'adminSecurity', 'packages', 'categories']) {
+      expect(mine, isNot(contains(id)), reason: id);
+    }
+    expect([for (final g in adminTree) for (final p in g.leaves(s)) p.last.sharedIn(s)], everyElement(isFalse));
+  });
+
+  test('مدير دولتين: إعداداتهما ظاهرة وتطلب اختيار الدولة، وبصلاحياته فقط', () async {
     final s = _session(perms: ['users.view'], env: ['texts.edit', 'layout.edit'], countries: ['SD', 'EG']);
-    expect(_pages(s), contains('users'));
-    expect(_pages(s), isNot(contains('appTexts')));
+    expect(_pages(s), containsAll(['users', 'appTexts', 'layouts']));
+    expect(page('appTexts').needsCountry(s), isTrue);
+    expect(page('users').needsCountry(s), isFalse);
     expect(s.canSwitchCountry, isTrue);
     await s.setCountry('SD', 'السودان');
     expect(_pages(s), containsAll(['users', 'appTexts', 'layouts']));
+    expect(page('appTexts').needsCountry(s), isFalse);
     expect(_pages(s), isNot(contains('controlCenter')));
     expect(_pages(s), isNot(contains('studio')));
     expect(_session(countries: ['SD']).canSwitchCountry, isFalse);
   });
 
+  Future<void> show(WidgetTester t, Widget child, {double w = 390, double scale = 1}) async {
+    t.view.physicalSize = Size(w, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(RepaintBoundary(
+      key: _shot,
+      child: MaterialApp(
+        key: UniqueKey(),
+        debugShowCheckedModeBanner: false,
+        theme: _theme(),
+        builder: (context, c) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)), child: Directionality(textDirection: TextDirection.rtl, child: c!)),
+        home: Scaffold(body: child),
+      ),
+    ));
+    await _settle(t);
+  }
+
+  testWidgets('إضافة مدير دولة: الدولة أولاً ثم كل الصلاحيات أو محددة، وتُرسل كما اختيرت', (t) async {
+    final sent = <Map<String, dynamic>>[];
+    final base = AdminApi.testTransport!;
+    AdminApi.testTransport = (method, path, body) async {
+      if (method == 'POST' && path == '/api/admin/admins') {
+        sent.add(body!);
+        return (200, '{"ok":true}');
+      }
+      return base(method, path, body);
+    };
+    for (final (w, scale) in [(320.0, 1.3), (390.0, 1.0)]) {
+      await show(t, AdminsPage(session: _session()), w: w, scale: scale);
+      await t.tap(find.byKey(const ValueKey('add-country-admin')));
+      await _settle(t);
+      await t.enterText(find.widgetWithText(TextField, 'اسم المستخدم'), 'sudan');
+      await t.enterText(find.widgetWithText(TextField, 'كلمة المرور'), 'fake-pass-1');
+      Future<void> save() async {
+        await t.ensureVisible(find.text('حفظ'));
+        await t.tap(find.text('حفظ'));
+        await _settle(t);
+      }
+
+      await save();
+      expect(sent, isEmpty, reason: 'لا حفظ بلا دولة');
+      await t.pump(const Duration(seconds: 5));
+      await t.ensureVisible(find.byKey(const ValueKey('admin-country')));
+      await t.tap(find.byKey(const ValueKey('admin-country')));
+      await _settle(t);
+      await t.enterText(find.byType(TextField).last, 'السودان');
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('SD')));
+      await _settle(t);
+      await t.tap(find.widgetWithText(FilledButton, 'اختيار').evaluate().isEmpty ? find.byType(FilledButton).last : find.widgetWithText(FilledButton, 'اختيار'));
+      await _settle(t);
+      if (w == 390) await _save(t, 'country_admin');
+      if (w == 390) {
+        await t.ensureVisible(find.text('صلاحيات محددة'));
+        await t.tap(find.text('صلاحيات محددة'));
+        await _settle(t);
+        await _save(t, 'country_admin_custom');
+        await t.ensureVisible(find.text('تحديد الكل'));
+        await t.tap(find.text('تحديد الكل'));
+        await _settle(t);
+      }
+      await save();
+      expect(sent, hasLength(1));
+      final b = sent.removeLast();
+      expect((b['limits'] as Map)['countries'], ['SD']);
+      expect(b['role'], w == 390 ? 'custom' : 'country');
+      if (w == 390) expect({...b['permissions'] as List}, {...PermissionCatalog.scoped, ...PermissionCatalog.env});
+      await t.pump(const Duration(seconds: 5));
+    }
+  });
+
+  testWidgets('سطر الصفحة يوضح أين يصل التعديل، ويعيدها كما في كل الدول', (t) async {
+    final reset = <String>[];
+    final base = AdminApi.testTransport!;
+    AdminApi.testTransport = (method, path, body) async {
+      if (path == '/api/admin/control/reset') {
+        reset.add('$path $body');
+        return (200, '{"ok":true}');
+      }
+      return base(method, path, body);
+    };
+    final s = _session();
+    await s.setCountry('SD', 'السودان');
+    for (final (w, scale) in [(320.0, 1.3), (390.0, 1.0)]) {
+      await show(t, NodeView(node: page('branding'), session: s), w: w, scale: scale);
+      expect(find.byKey(const ValueKey('page-shared')), findsOneWidget);
+      if (w == 390) await _save(t, 'page_shared');
+      await show(t, NodeView(node: page('content'), session: s), w: w, scale: scale);
+      expect(find.byKey(const ValueKey('page-country')), findsOneWidget);
+      if (w == 390) await _save(t, 'page_country');
+    }
+    await t.tap(find.text('كما في كل الدول'));
+    await _settle(t);
+    await t.tap(find.text('إرجاع'));
+    await _settle(t);
+    expect(reset.single, contains('page:content'));
+    final two = _session(env: ['texts.edit'], countries: ['SD', 'EG']);
+    await show(t, NodeView(node: page('appTexts'), session: two));
+    expect(find.text('اختيار الدولة'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('القائمة المنسدلة تختار الدولة وتعود لكل الدول، بلا تداخل', (t) async {
+    SharedPreferences.setMockInitialValues({});
     final issues = <String>[];
     final old = FlutterError.onError;
     FlutterError.onError = (d) => issues.add(d.exceptionAsString().split('\n').first);
@@ -119,14 +241,15 @@ void main() {
       await _settle(t);
       expect(s.country, 'SD');
       expect(s.api.country, 'SD');
-      expect(find.text('التعديل لهذه الدولة وحدها'), findsOneWidget);
+      expect(find.text('لوحة تطبيق هذه الدولة'), findsOneWidget);
       if (w == 390) await _save(t, 'env_sudan');
       final design = adminTree.firstWhere((g) => g.id == 'market');
       await NavMemory.select([design, design.children.firstWhere((c) => c.id == 'mainSections')]);
       await t.tap(find.byTooltip('Open navigation menu').evaluate().isEmpty ? find.byIcon(Icons.menu) : find.byTooltip('Open navigation menu'));
       await _settle(t);
       if (w == 390) await _save(t, 'env_menu');
-      expect(find.text('الأمان والصلاحيات'), findsNothing);
+      await t.scrollUntilVisible(find.text('الأمان والصلاحيات'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).last);
+      expect(find.text('الأمان والصلاحيات'), findsOneWidget);
       await t.tapAt(const Offset(4, 400));
       await _settle(t);
       await t.tap(find.byKey(const ValueKey('env-bar')));

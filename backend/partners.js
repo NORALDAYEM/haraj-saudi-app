@@ -1,6 +1,6 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
-const { settingsOf } = require('./country_env');
+const { settingsOf, countryNow } = require('./country_env');
 const { own } = require('./safe');
 const { str, events, phoneFor } = require('./admin');
 const {
@@ -1048,6 +1048,15 @@ function registerPartnerRoutes(app, deps) {
     if (result.error) return res.status(400).json({ error: result.error, code: 'INVALID_INPUT' });
     const before = control.snapshot();
     const old = pricingOf(store);
+    if (countryNow()) {
+      // لدولة وحدها: الأرقام قيم في مركز التحكم، والمركبات صفحة كاملة.
+      const { vehicles, ...numbers } = result.value;
+      const shared = control.inCountry('', () => pricingOf(store));
+      const same = JSON.stringify(vehicles) === JSON.stringify(shared.vehicles);
+      const changes = Object.fromEntries(Object.entries(numbers).filter(([k, v]) => v !== old[k]).map(([k, v]) => [`ridePricing.${k}`, v]));
+      control.savePage(req, 'ridePricing', same ? {} : { vehicles }, changes);
+      return res.json({ ok: true, pricing: pricingOf(store) });
+    }
     store.ridePricing = result.value;
     control.recordDiff(req, before);
     const next = pricingOf(store);

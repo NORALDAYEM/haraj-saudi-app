@@ -60,7 +60,7 @@ function registerDashboardRoutes(app, { store, adminApi, control }) {
     if (can('kyc.view', 'kyc.review')) need('kyc', 'kyc', count(Object.entries(store.kyc || {}), ([id, k]) => k.status === 'pending' && byUser(k.userId || id)), { status: 'pending' });
     if (can('partners.view', 'partners.manage')) need('partners', 'partners', count(Object.entries(store.partners || {}), ([id, p]) => p.status === 'pending' && byUser(p.userId || id)), { status: 'pending' });
     if (can('users.names')) need('names', 'names', count(users, (u) => u.nameRequest && u.nameRequest.status === 'pending'));
-    if (can('payments.view')) need('payments', 'paymentReviews', count(store.paymentReviews || [], (x) => x.status === 'open'));
+    if (can('payments.view')) need('payments', 'paymentReviews', count(store.paymentReviews || [], (x) => x.status === 'open' && byUser(x.userId)));
     for (const a of alertsFor(admin)) if (a.id !== 'paymentReviews') todo.push({ id: a.id, page: a.id === 'scheduleFailed' ? 'schedule' : a.id, count: a.count || 0, args: {}, text: a.text });
 
     // سلسلة الأيام: كل نقطة يوم، وفي المدد الطويلة أسبوع.

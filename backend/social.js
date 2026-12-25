@@ -109,7 +109,7 @@ function registerSocialRoutes(app, deps) {
     }
     const now = Date.now();
     const list = Object.values(store.users)
-      .filter((u) => u.liveLocation && u.liveLocation.sharing)
+      .filter((u) => u.liveLocation && u.liveLocation.sharing && inScope(viewer, u))
       .map((u) => ({
         userId: u.userId,
         name: u.name || '',

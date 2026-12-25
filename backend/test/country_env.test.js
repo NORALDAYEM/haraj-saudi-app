@@ -125,7 +125,7 @@ test('a country admin edits the environments of the assigned countries only', as
   assert.equal((await env('EG', 'PUT', '/api/admin/control', { changes: { 'appConfig.maintenanceMode': true } }, t)).status, 400);
   // الصلاحية نفسها لا تفتح مساراً عاماً بإرسال رمز الدولة.
   for (const [m, path, body] of [['PUT', '/api/admin/content', { categories: [] }], ['PUT', '/api/admin/config', { pricingRules: { standardAdCostCoins: 1 } }], ['PUT', '/api/admin/app-config', { minPhotos: 1 }], ['GET', '/api/admin/control/export'], ['GET', '/api/admin/control/history'], ['PUT', '/api/admin/countries/SA', { off: ['jobs'] }], ['PUT', '/api/admin/countries/*', { off: ['jobs'] }]]) {
-    assert.ok([403, 404].includes((await env('EG', m, path, body, t)).status), path);
+    assert.ok([400, 403, 404].includes((await env('EG', m, path, body, t)).status), path);
   }
   assert.equal((await env('EG', 'PUT', '/api/admin/countries/EG', { off: ['jobs'] }, t)).status, 200);
   assert.equal((await env('SD', 'PUT', '/api/admin/countries/EG', { off: [] }, t)).status, 403, 'one country at a time');

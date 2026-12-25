@@ -5,6 +5,7 @@ import '../country_env.dart';
 import '../flag.dart';
 import '../session.dart';
 import '../ui.dart';
+import 'admins.dart' show openCountryAdmin;
 import 'country_rules.dart' show CountryPicker;
 
 /// لوحة الدولة: أرقامها، وفتح بيئتها، ونسخ بيئة دولة أخرى إليها أو إرجاعها، ومن يديرها.
@@ -29,7 +30,7 @@ class _CountryDeskState extends State<CountryDesk> {
 
   AdminSession get _s => widget.session;
   Map<String, dynamic> get _row => asMapList(widget.data['countries']).where((c) => c['id'] == widget.iso).firstOrNull ?? const {};
-  bool get _canAdmins => _s.can('admins.manage') && !_s.staffPortal && _s.country.isEmpty;
+  bool get _canAdmins => _s.can('admins.manage') && !_s.staffPortal;
   static List<String> _countriesOf(Map<String, dynamic> a) => [for (final c in asMap(a['limits'])['countries'] as List? ?? const []) '$c'];
 
   @override
@@ -141,7 +142,17 @@ class _CountryDeskState extends State<CountryDesk> {
             const Divider(height: 24),
             const Text('مديرو هذه الدولة', style: TextStyle(fontWeight: FontWeight.w800)),
             Text('$global حساب يدير كل الدول. الحسابات المحصورة بدول:', style: muted),
-            if (mine.isEmpty) const Text('لا يوجد حساب محصور بدولة. أضفه من «المسؤولون» وحدد دوله.', style: muted),
+            if (mine.isEmpty) const Text('لا يوجد حساب محصور بدولة.', style: muted),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _busy ? null : () async {
+                  if (await openCountryAdmin(context, _s, countries: [widget.iso])) await _loadAdmins();
+                },
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: Text('إضافة مدير لدولة ${widget.name}'),
+              ),
+            ),
             for (final a in mine)
               SwitchListTile(
                 key: ValueKey('desk-${a['username']}'),

@@ -617,7 +617,7 @@ function registerOpsRoutes(app, deps) {
 
   app.get('/api/admin/chats', requirePerm('chats.monitor'), (req, res) => {
     const q = str(req.query.q, 64).toLowerCase();
-    let list = Object.values(store.chats || {}).map(chatSummary);
+    let list = Object.values(store.chats || {}).filter((t) => adminApi.inScope(req.admin, t.buyerId) || adminApi.inScope(req.admin, t.sellerId)).map(chatSummary);
     if (q) {
       const digits = digitsOf(q);
       const phoneOf = (uid) => digitsOf((own(store.users, uid) || {}).phone);

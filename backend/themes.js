@@ -1,5 +1,6 @@
 'use strict';
 // مكتبة الثيمات: ثيمات ينشئها فريق الإدارة ويعدّلها ويجدولها، ويختار منها المستخدم.
+const { own } = require('./safe');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -235,13 +236,15 @@ function registerThemeRoutes(app, { store, saveStore, adminApi, events, countryN
   };
   const view = () => {
     const now = Date.now();
-    const s = seasonal('', now);
+    const cc = countryNow();
+    const s = seasonal(cc, now);
+    const mine = cc ? (own(store.countryRules || {}, cc) || {}).themeId || '' : '';
     const items = list().map((t) => {
       const w = t.yearly && windowOf(t.yearly.when, t.country, now);
       const { image, video, thumb: small, credit } = shown(t).scene || {};
       return { ...t, urls: { image, video, thumb: small, credit }, next: w ? { from: new Date(w.from).toISOString(), to: new Date(w.to).toISOString() } : null };
     });
-    return { ok: true, themes: items, defaultId: defaultId(), seasonalId: s ? s.t.id : null, limit: LIMIT, allowUserThemeChange: store.appearance.allowUserThemeChange !== false, options: {
+    return { ok: true, themes: items, defaultId: mine || defaultId(), baseId: defaultId(), seasonalId: s ? s.t.id : null, limit: LIMIT, allowUserThemeChange: store.appearance.allowUserThemeChange !== false, options: {
       colors: COLORS, buttons: BUTTONS, fonts: { '': 'خط التطبيق', ...FONTS }, groups: GROUPS, occasions: OCCASIONS, motions: MOTIONS, effects: EFFECTS,
       skins: { '': 'من قسم الشريطين', ...SKINS }, icons: { '': 'من أيقونات التطبيق', ...ICONS }, countries: Object.fromEntries(COUNTRY),
     } };
@@ -297,6 +300,17 @@ function registerThemeRoutes(app, { store, saveStore, adminApi, events, countryN
   app.post('/api/admin/themes/:id/default', requirePerm('themes.default'), (req, res) => {
     const t = find(req, res);
     if (!t) return;
+    const cc = countryNow();
+    if (cc) {
+      // ثيم الدولة وحدها، وهو نفسه المختار في «التحكم حسب الدولة». ثيم «كل الدول» يعني اتباعها.
+      if (!t.enabled) return res.status(409).json({ error: 'هذا الثيم مخفي في كل الدول. أظهره من «كل الدول» أولاً.', code: 'CONFLICT' });
+      const all = (store.countryRules = store.countryRules || {});
+      const { themeId, themeForce, ...rest } = own(all, cc) || {};
+      const next = t.id === defaultId() ? rest : { ...rest, themeId: t.id, ...(themeForce === undefined ? {} : { themeForce }) };
+      if (Object.keys(next).length) all[cc] = next;
+      else delete all[cc];
+      return done(req, res, 'theme.default', { id: t.id, name: t.name, country: cc });
+    }
     t.enabled = true;
     store.appearance.defaultPreset = t.id;
     done(req, res, 'theme.default', { id: t.id, name: t.name });

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'control_kit.dart';
+import 'country_env.dart';
 import 'session.dart';
 import 'ui.dart';
 
@@ -27,19 +28,37 @@ class AdminNode {
   /// كل الصلاحيات التي تفتح العقدة (الأولى هي الأساسية).
   List<String> get permissions => anyOf.isNotEmpty ? anyOf : [if (permission != null) permission!];
 
-  /// صفحات تحفظ لدولة واحدة داخل بيئتها. بقية الصفحات تظهر هناك إن كانت تعمل على عناصر الدولة (مستخدميها وإعلاناتها).
+  /// صفحات تحفظ لدولة واحدة داخل بيئتها. البقية تعمل على عناصر الدولة (مستخدميها وإعلاناتها)، أو مشتركة بين كل الدول.
   static const _env = {
+    'content', 'texts', 'music', 'video', 'effects', 'permissions', 'messages', 'sounds', 'themes', 'trips', //
     'mainSections', 'listingFields', 'priceRules', 'pushTexts', 'controlCenter', 'features', 'actions', 'settings', 'appTexts', 'layouts', 'tiles', 'boards', 'landmarks', 'options', //
   };
 
-  bool _allowed(AdminSession s) => s.country.isEmpty || permissions.isEmpty ? _open(s) : _openInCountry(s);
+  /// صفحات قيمتها مشتركة وإن كان فيها ما يخص عناصر الدولة (منح شارة لمستخدم مثلاً).
+  static const _mixed = {'badges', 'ids', 'pushSettings'};
+
+  /// مفتاح الصفحة الكاملة في بيئة الدولة، لإرجاعها كما في «كل الدول».
+  static const _pages = {
+    'content': 'page:content', 'texts': 'page:ui', 'music': 'page:ambience', 'video': 'page:ambience', 'effects': 'page:ambience', //
+    'permissions': 'page:appPermissions', 'messages': 'page:messageControl', 'sounds': 'page:soundEvents',
+  };
+  String? get pageKey => _pages[id];
+
+  /// من يدير كل الدول يرى اللوحة كاملة داخل أي دولة. والمحصور بدول يرى كل ما يملكه فيها.
+  bool _allowed(AdminSession s) => !s.scoped || permissions.isEmpty ? _open(s) : _openInCountry(s) || needsCountry(s);
 
   bool _openInCountry(AdminSession s) {
     if (id == 'studio' || id == 'bars') return s.can('countries.design');
     if (permission == '#app') return _open(s);
-    if (_env.contains(id)) return s.canAny(permissions);
+    if (_env.contains(id)) return s.country.isNotEmpty && s.canAny(permissions);
     return permissions.any((p) => PermissionCatalog.scoped.contains(p) && s.can(p));
   }
+
+  /// صفحة تُضبط لكل دولة وحدها، ومديرها لم يختر الدولة بعد.
+  bool needsCountry(AdminSession s) => s.scoped && s.country.isEmpty && (id == 'studio' || id == 'bars' ? s.can('countries.design') : _env.contains(id) && permissions.any(s.profile!.envPermissions.contains));
+
+  /// داخل دولة: هل يصل التعديل هنا إلى كل الدول؟
+  bool sharedIn(AdminSession s) => s.country.isNotEmpty && !s.scoped && permissions.isNotEmpty && permission != '#app' && (_mixed.contains(id) || !_openInCountry(s));
 
   bool _open(AdminSession s) => switch (permission) {
         _ when anyOf.isNotEmpty => s.canAny(anyOf),
@@ -153,7 +172,7 @@ class NodeView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (node.isLeaf) {
       final page = node.page;
-      return page == null ? const SizedBox.shrink() : KeyedSubtree(key: ValueKey('page-${node.id}'), child: page(session));
+      return page == null ? const SizedBox.shrink() : KeyedSubtree(key: ValueKey('page-${node.id}'), child: CountryPage(node: node, session: session, page: page));
     }
     return ValueListenableBuilder<int>(
       valueListenable: NavMemory.changes,
