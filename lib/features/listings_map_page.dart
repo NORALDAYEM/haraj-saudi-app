@@ -61,7 +61,7 @@ class ListingsMapPage extends StatefulWidget {
 
 class _ListingsMapPageState extends State<ListingsMapPage> {
   final _map = MapController();
-  final _cards = PageController(viewportFraction: 0.9);
+  final _cards = PageController(viewportFraction: fine('mapCardWidth'));
   Timer? _wait;
   int _run = 0;
   bool _ready = false;
@@ -314,19 +314,19 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
             ],
           ),
           PositionedDirectional(
-            end: 12,
+            end: fine('mapTopSide'),
             top: 12,
-            start: 12,
+            start: fine('mapTopSide'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (fineOn('mapSearchShow')) ...[
-                  Material(elevation: 3, borderRadius: BorderRadius.circular(fine('homeFieldRadius')), child: ListingSearchField(st)),
-                  const SizedBox(height: 8),
+                  Material(elevation: fine('mapFieldShadow'), borderRadius: BorderRadius.circular(fine('mapFieldRadius')), child: ListingSearchField(st, look: 'mapField')),
+                  SizedBox(height: fine('mapTopGap')),
                 ],
                 if (fineOn('mapNearShow') || st.listingFilters.isNotEmpty) ...[
                   _NearBar(st: st, km: _km, onPick: _pickNear),
-                  const SizedBox(height: 8),
+                  SizedBox(height: fine('mapTopGap')),
                 ],
                 if (_loading) ...[const LinearProgressIndicator(minHeight: 3), const SizedBox(height: 8)],
                 if (_error != null || empty) ...[
@@ -355,7 +355,7 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
               start: 0,
               end: 0,
               // فوق سطر مصدر الخريطة، فإظهاره شرط من مزوديها.
-              bottom: 30,
+              bottom: fine('mapCardLift'),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -369,7 +369,7 @@ class _ListingsMapPageState extends State<ListingsMapPage> {
                           : Text('يظهر ${_items.length} من $_total. قرّب الخريطة لترى البقية.', style: context.txSub),
                     ),
                   SizedBox(
-                    height: math.max(fine('mapCardPhoto'), MediaQuery.textScalerOf(context).scale(84)) + 8,
+                    height: math.max(fine('mapCardPhoto'), MediaQuery.textScalerOf(context).scale(84 * math.max(1, fine('mapCardText')))) + 8,
                     child: PageView.builder(
                       controller: _cards,
                       itemCount: cards.length,
@@ -427,25 +427,66 @@ class _NearBarState extends State<_NearBar> {
       child: Row(
         children: [
           if (st.listingFilters.isNotEmpty) ...[
-            ActionChip(avatar: const Icon(Icons.clear_all_rounded, size: 18), label: const Text('مسح التصفية'), onPressed: st.clearFilters),
-            const SizedBox(width: 6),
+            _NearChip(icon: Icons.clear_all_rounded, label: const Text('مسح التصفية'), onTap: st.clearFilters),
+            SizedBox(width: fine('mapNearGap')),
           ],
           if (fineOn('mapNearShow'))
             for (final v in options) ...[
-              ChoiceChip(
+              _NearChip(
                 key: km == v ? _picked : null,
-                avatar: v == 0 ? null : Icon(Icons.near_me_rounded, size: 16, color: km == v ? Colors.white : null),
+                icon: v == 0 ? null : Icons.near_me_rounded,
                 label: v == 0 ? const Text('المنطقة الظاهرة') : Text('${v.toInt()} كم'),
                 tooltip: v == 0 ? null : 'القريبة مني',
-                showCheckmark: false,
-                selected: km == v,
-                onSelected: (_) => onPick(v),
+                on: km == v,
+                onTap: () => onPick(v),
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: fine('mapNearGap')),
             ],
         ],
       ),
     );
+  }
+}
+
+/// زر في شريط «القريبة مني»، بمقاسه وخطه وألوانه من الاستوديو.
+class _NearChip extends StatelessWidget {
+  final IconData? icon;
+  final Widget label;
+  final String? tooltip;
+  final bool on;
+  final VoidCallback onTap;
+  const _NearChip({super.key, this.icon, required this.label, this.tooltip, this.on = false, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    final ink = on ? fineColor('mapNearPickInk') ?? Colors.white : context.tint('mapNearInk') ?? p.ink;
+    final line = fine('mapNearLine');
+    final radius = BorderRadius.circular(fine('mapNearRadius'));
+    final chip = Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: on ? fineColor('mapNearPickBg') ?? p.primary : context.tint('mapNearBg') ?? p.card,
+        shape: RoundedRectangleBorder(borderRadius: radius, side: line == 0 ? BorderSide.none : BorderSide(color: on ? Colors.transparent : p.border, width: line)),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: SizedBox(
+            height: fine('mapNearHeight') * scale,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: fine('mapNearPad')),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (icon != null && fineOn('mapNearIconShow')) ...[Icon(icon, size: fine('mapNearIcon'), color: on ? ink : p.primary), const SizedBox(width: 6)],
+                DefaultTextStyle.merge(style: TextStyle(fontSize: fine('mapNearText'), height: 1.2, color: ink, fontWeight: on ? FontWeight.w800 : FontWeight.w600).fineFont('mapNear'), child: label),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? chip : Tooltip(message: tooltip!, child: chip);
   }
 }
 
@@ -530,7 +571,7 @@ class _ListingMapCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(fine('mapCardRadius')),
         side: selected ? BorderSide(color: p.gold, width: 2) : BorderSide.none,
       ),
       child: InkWell(
@@ -545,9 +586,9 @@ class _ListingMapCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  RawText(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong),
+                  RawText(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong.fine('mapCardText')),
                   const SizedBox(height: 2),
-                  Text(formatSar(item.displayPrice), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txCard.copyWith(color: p.primary)),
+                  Text(formatSar(item.displayPrice), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txCard.fine('mapCardText', p.primary)),
                   RawText(
                     [
                       if (km != null) km < 1 ? '${(km * 1000).round()} م' : '${km.toStringAsFixed(1)} كم',
@@ -556,7 +597,7 @@ class _ListingMapCard extends StatelessWidget {
                     ].join(' • '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.txSub,
+                    style: context.txSub.fine('mapCardText'),
                   ),
                 ],
               ),

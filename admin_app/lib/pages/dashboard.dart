@@ -273,6 +273,7 @@ String auditLabel(String action) => switch (action) {
       'admins.update' => 'تعديل مسؤول',
       'admins.delete' => 'حذف مسؤول',
       'user.restrict' => 'تقييد مستخدم',
+      'user.sections' => 'تغيير الأقسام الظاهرة لمستخدم',
       'user.unrestrict' => 'رفع قيود مستخدم',
       'user.ban' => 'حظر مستخدم',
       'user.unban' => 'فك حظر مستخدم',

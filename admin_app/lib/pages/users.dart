@@ -13,6 +13,7 @@ import 'admins.dart' show PermissionGroupsEditor, grantablePermissions, loadRole
 import 'ops.dart' show UserDossierPage;
 import 'storage.dart' show MediaField;
 import 'wallet_statement.dart';
+import 'section_access.dart';
 import 'user_actions.dart' show RestrictSheet, restrictionOf;
 
 class UsersPage extends StatefulWidget {
@@ -416,6 +417,15 @@ class _UserSheetState extends State<UserSheet> {
                   );
                   if (done == true && context.mounted) Navigator.pop(context);
                 },
+              ),
+            ],
+            if (s.can('users.restrict')) ...[
+              const SizedBox(height: 8),
+              ActionButton(
+                label: 'الأقسام الظاهرة له',
+                icon: Icons.visibility_rounded,
+                outlined: true,
+                onPressed: () async => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserSectionsPage(session: s, userId: '$_id', name: userName(u)))),
               ),
             ],
             if (s.can('users.password')) ...[

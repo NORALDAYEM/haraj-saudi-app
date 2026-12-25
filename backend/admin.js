@@ -918,7 +918,7 @@ function registerAdminAndRequestRoutes(app, deps) {
   const guard = createAdminGuard({ store, control });
   const sounds = createSounds({ store });
   const accounts = createAccounts({ store, control });
-  const countries = createCountryRules({ store, events });
+  const countries = createCountryRules({ store, events, control });
   const push = createPush({ store, saveStore, keys, events, sounds, accountOf: accounts.of, toneFor: (cc) => countries.tone(cc) });
 
   // قسم موقوف لدولة المستخدم، أو إجراء أوقفته الإدارة عنه، يرفضه الخادم لا الواجهة فقط.
@@ -932,9 +932,9 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (denied) return res.status(403).json(denied);
     const rude = req.method === 'GET' || !monitor ? null : monitor.speech(req, user);
     if (rude) return res.status(400).json(rude);
-    if (!section) return next();
-    if (!moderatorOf(user) && countries.off(user.country || 'SA', section)) {
-      return res.status(403).json({ error: 'هذا القسم غير متاح في دولتك.', code: 'FEATURE_DISABLED' });
+    if (moderatorOf(user)) return next();
+    if ((section && countries.offFor(user, section)) || countries.denied(user, req.method, req.path, req.body, req.query)) {
+      return res.status(403).json({ error: 'هذا القسم غير متاح لك.', code: 'FEATURE_DISABLED' });
     }
     return next();
   });

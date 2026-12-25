@@ -178,6 +178,7 @@ class AppAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final radius = this.radius * PageLook.photoScale(context);
     ImageProvider? image;
     if (source.startsWith('https://')) {
       image = NetworkImage(source);

@@ -195,9 +195,11 @@ function registerMarketplaceRoutes(app, deps) {
     // null = كل الدول. وللإدارة أن توسّع ما تراه كل دولة من «التحكم حسب الدولة».
     const visible = isMod ? (asked ? new Set([asked]) : modScope) : countries.visible(viewer ? viewer.country || 'SA' : asked || 'SA');
     const viewerCountry = viewer ? viewer.country || 'SA' : asked || 'SA';
-    const auctionsOff = cfg.enableAuctions === false || (!isMod && countries.off(viewerCountry, 'auctions'));
-    const rentalsOff = cfg.enableRentals === false || (!isMod && countries.off(viewerCountry, 'rentals'));
+    const offNow = (s) => (viewer ? countries.offFor(viewer, s) : countries.off(viewerCountry, s));
+    const auctionsOff = cfg.enableAuctions === false || (!isMod && offNow('auctions'));
+    const rentalsOff = cfg.enableRentals === false || (!isMod && offNow('rentals'));
     const hidden = hiddenFor(store, viewerId);
+    const hiddenItems = isMod ? new Set() : countries.hiddenFor(viewer, viewerCountry);
     // أقسام القسم الرئيسي، أو كل ما ليس في غيره.
     const idSet = (v) => (typeof v === 'string' && v ? new Set(v.split(',').slice(0, 40)) : null);
     const among = idSet(req.query.categories);
@@ -214,6 +216,7 @@ function registerMarketplaceRoutes(app, deps) {
       if (store.users[l.userId] && store.users[l.userId].banned) return false;
       if (seller && !withStores && (l.userId !== seller || (section && l.section !== section))) return false;
       if (followedOnly && !followed.includes(l.userId)) return false;
+      if (hiddenItems.has(`c:${l.categoryId}`)) return false;
       if (category && category !== 'all' && l.categoryId !== category) return false;
       if (among && !among.has(l.categoryId)) return false;
       if (except && except.has(l.categoryId)) return false;
@@ -244,7 +247,7 @@ function registerMarketplaceRoutes(app, deps) {
     const l = own(store.listings, str(req.params.id, 64));
     const viewer = optionalUser(req);
     const viewerId = viewer ? viewer.userId : null;
-    if (!l || l.status === 'deleted' || (['hidden', 'paused'].includes(l.status) && l.userId !== viewerId && !(l.status === 'paused' && viewerId && business.can(l.userId, viewerId, 'items'))) || isBlocked(store, viewerId, l.userId)) {
+    if (!l || l.status === 'deleted' || (['hidden', 'paused'].includes(l.status) && l.userId !== viewerId && !(l.status === 'paused' && viewerId && business.can(l.userId, viewerId, 'items'))) || isBlocked(store, viewerId, l.userId) || (viewer && viewerId !== l.userId && !moderatorOf(viewer) && countries.hiddenFor(viewer).has(`c:${l.categoryId}`))) {
       return res.status(404).json({ error: 'Listing not found.', code: 'NOT_FOUND' });
     }
     if (viewerId !== l.userId) l.views = (l.views || 0) + 1;

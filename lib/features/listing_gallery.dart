@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/ui_text.dart';
 import '../main.dart';
 import 'location_gate.dart' show openInMaps;
@@ -52,7 +54,7 @@ class _ListingGalleryState extends State<ListingGallery> {
 
     return Column(children: [
       SizedBox(
-        height: 280,
+        height: fine('detPhoto'),
         child: Stack(children: [
           PageView.builder(
             controller: _pages,
@@ -75,7 +77,7 @@ class _ListingGalleryState extends State<ListingGallery> {
                       ]),
                     ),
                   )
-                : NetworkPhoto(url: photo(i), height: 280, width: double.infinity),
+                : NetworkPhoto(url: photo(i), height: fine('detPhoto'), width: double.infinity),
           ),
           PositionedDirectional(top: 14, start: 14, end: 14, child: widget.badges),
           PositionedDirectional(
@@ -111,9 +113,9 @@ class _ListingGalleryState extends State<ListingGallery> {
             ),
         ]),
       ),
-      if (count > 1)
+      if (count > 1 && fineOn('detThumbShow'))
         SizedBox(
-          height: 76,
+          height: fine('detThumb') + 20,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -122,9 +124,9 @@ class _ListingGalleryState extends State<ListingGallery> {
             itemBuilder: (_, i) => GestureDetector(
               onTap: () => _go(i),
               child: Container(
-                width: 72,
+                width: fine('detThumb') + 16,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(fine('detThumbRadius')),
                   border: Border.all(
                     color: i == current ? p.primary : i == videoAt ? p.danger : p.border,
                     width: i == current || i == videoAt ? 2.2 : 1,
@@ -170,9 +172,9 @@ class ListingSummaryCard extends StatelessWidget {
     Widget row({required Widget lead, required List<Widget> text, Widget? end, VoidCallback? onTap}) => InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: fine('detRowPad')),
             child: Row(children: [
-              SizedBox(width: 44, child: Center(child: lead)),
+              SizedBox(width: math.max(44, math.max(fine('detAvatar') * 2, fine('detRowIcon'))), child: Center(child: lead)),
               const SizedBox(width: 10),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: text)),
               if (end != null) end,
@@ -182,27 +184,27 @@ class ListingSummaryCard extends StatelessWidget {
     return Material(
       color: p.card,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: p.border)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(fine('detCardRadius')), side: BorderSide(color: p.border)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ColoredBox(
-          color: p.primary.withValues(alpha: 0.08),
+          color: context.tint('detPriceBg') ?? p.primary.withValues(alpha: 0.08),
           child: row(
-            lead: Icon(item.isAuction ? Icons.gavel_rounded : Icons.payments_rounded, color: p.primary, size: 28),
+            lead: Icon(item.isAuction ? Icons.gavel_rounded : Icons.payments_rounded, color: context.tint('detPriceInk') ?? p.primary, size: fine('detRowIcon') + 2),
             text: [
-              Text(item.isAuction ? 'أعلى مزايدة' : 'السعر', style: context.txSub),
-              Text(item.priceLabel(item.priceSar), style: context.txTitle.copyWith(color: p.primary)),
+              Text(item.isAuction ? 'أعلى مزايدة' : 'السعر', style: context.txSub.fine('detRowText')),
+              Text(item.priceLabel(item.priceSar), style: context.txTitle.copyWith(fontSize: fine('detPrice'), color: context.tint('detPriceInk') ?? p.primary)),
             ],
           ),
         ),
         if (location) ...[
           Divider(height: 1, color: p.border),
           row(
-            lead: Icon(Icons.location_on_rounded, color: p.danger, size: 26),
+            lead: Icon(Icons.location_on_rounded, color: p.danger, size: fine('detRowIcon')),
             text: [
-              RawText(item.locationLabel, style: context.txStrong),
+              RawText(item.locationLabel, style: context.txStrong.fine('detRowText')),
               Text(
                 far != null ? 'يبعد عنك ${formatDistance(far)}' : point != null ? 'اضغط لعرض الموقع على الخريطة' : 'الموقع الدقيق يُحدد مع البائع',
-                style: context.txSub,
+                style: context.txSub.fine('detRowText'),
               ),
             ],
             end: point == null ? null : Icon(Icons.map_outlined, color: p.primary),
@@ -212,11 +214,11 @@ class ListingSummaryCard extends StatelessWidget {
         if (seller) ...[
           Divider(height: 1, color: p.border),
           row(
-            lead: AppAvatar(source: st.isOwnListing(item) ? st.avatarSource : item.sellerAvatar, name: item.seller, radius: 22),
+            lead: AppAvatar(source: st.isOwnListing(item) ? st.avatarSource : item.sellerAvatar, name: item.seller, radius: fine('detAvatar')),
             text: [
-              Text('صاحب الإعلان', style: context.txSub),
+              Text('صاحب الإعلان', style: context.txSub.fine('detRowText')),
               Row(children: [
-                Flexible(child: RawText(item.seller, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong)),
+                Flexible(child: RawText(item.seller, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.txStrong.fine('detRowText'))),
                 if (item.sellerVerified) ...[const SizedBox(width: 4), Icon(Icons.verified_rounded, size: 16, color: p.verifiedBlue)],
               ]),
             ],

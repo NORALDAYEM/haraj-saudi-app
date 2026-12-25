@@ -7,6 +7,7 @@ import '../control_kit.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'sound_player.dart' show SoundPlayButton;
+import 'section_access.dart';
 import 'studio.dart';
 import 'users.dart' show flagOf;
 
@@ -123,6 +124,7 @@ class _CountryRulesPageState extends State<CountryRulesPage> {
     return [
       if (c['id'] != '*') '${c['users']} مستخدم، ${c['listings']} إعلان',
       switch (r['see']) { 'all' => 'يرى إعلانات كل الدول', 'list' => 'يرى دولته و${(r['seeList'] as List? ?? const []).length} دول', _ => 'يرى إعلانات دولته فقط' },
+      if ((r['hide'] as List? ?? const []).isNotEmpty) 'أقسام مخفية: ${(r['hide'] as List).length}',
       if (r['blockSignup'] == true) 'التسجيل متوقف',
       if ((r['off'] as List? ?? const []).isNotEmpty) 'موقوف: ${(r['off'] as List).map((s) => sections['$s'] ?? s).join('، ')}',
       if (own['themeId'] != null) 'ثيم خاص',
@@ -319,7 +321,7 @@ class _CountryRulePageState extends State<CountryRulePage> {
                   _switch('blocked', 'حظر الدولة بالكامل', 'يتوقف التطبيق لأصحاب أرقامها وتختفي إعلاناتهم'),
                   if (_value('blocked') == true) _text('blockMessage', 'الرسالة التي تظهر لهم', 200, lines: 2),
                 ]),
-              _section('الأقسام المتاحة', Icons.toggle_on_rounded, ['off'], [
+              _section('الأقسام المتاحة', Icons.toggle_on_rounded, ['off', 'hide'], [
                 Wrap(spacing: 8, runSpacing: 4, children: [
                   for (final s in asMap(_data['sections']).entries)
                     FilterChip(
@@ -331,6 +333,7 @@ class _CountryRulePageState extends State<CountryRulePage> {
                       ]),
                     ),
                 ]),
+                SectionHidePicker(groups: asMapList(_data['hideGroups']), hidden: {for (final x in _value('hide') as List? ?? const []) '$x'}, onChanged: (v) => _set('hide', v)),
                 const Padding(padding: EdgeInsets.only(top: 6), child: Text('القسم غير المحدد يختفي من التطبيق ويرفضه الخادم. ما أوقفته من مركز التحكم يبقى متوقفاً لكل الدول.', style: TextStyle(color: AdminColors.muted, fontSize: 12))),
               ]),
               _section('الرسائل', Icons.campaign_rounded, ['announcement', 'welcomeTitle', 'welcomeBody'], [

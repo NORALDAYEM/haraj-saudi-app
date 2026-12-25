@@ -143,7 +143,6 @@ const SCHEMA = [
         preview: 'cards',
         help: 'تشمل بطاقات الإعلانات والوظائف ومربعات الأقسام والملف الشخصي.',
       }),
-      f('navHideOnScroll', 'bool', 'إخفاء الشريط السفلي أثناء التمرير لأسفل', { preview: 'bottomNav', help: 'متوقف: الشريط ثابت دائماً. مفعّل: يختفي عند النزول ويعود عند الصعود.' }),
     ],
   },
   {
@@ -155,6 +154,7 @@ const SCHEMA = [
       f('navIconSize', 'number', 'حجم الأيقونات', { min: 12, max: 48, step: 1, unit: 'px', preview: 'bottomNav' }),
       f('navColorful', 'bool', 'أيقونات ملونة', { preview: 'bottomNav' }),
       f('addButtonSize', 'number', 'حجم زر الإضافة', { min: 36, max: 110, step: 1, unit: 'px', preview: 'bottomNav' }),
+      f('navHideOnScroll', 'bool', 'إخفاء الشريط السفلي أثناء التمرير لأسفل', { preview: 'bottomNav', help: 'متوقف: الشريط ثابت دائماً. مفعّل: يختفي عند النزول ويعود عند الصعود. بقية خياراته تحته.' }),
     ],
   },
   {
@@ -253,8 +253,18 @@ const FINE_GROUPS = [
   { id: 'pages', title: 'كل شاشة على حدة', icon: 'devices' },
 ];
 const FINE_HELP = {
-  navReturn: 'يعمل مع «إخفاء الشريط السفلي أثناء التمرير». 0 = لا يعود إلا عند التمرير لأعلى.',
-  navStay: 'تُحسب من لحظة عودته بعد رفع الإصبع. 0 = يبقى ظاهراً حتى التمرير التالي.',
+  navHideWhen: 'يعمل مع «إخفاء الشريط السفلي أثناء التمرير». «أي حركة» يخفيه في الصعود أيضاً حتى ترفع إصبعك.',
+  navHideAfter: '0 = يختفي فور بدء السحب.',
+  navHideTime: '0 = يختفي فوراً بلا حركة.',
+  navShowTime: '0 = يعود فوراً بلا حركة.',
+  navReturn: '0 = لا يعود إلا عند السحب لأعلى، أو عند توقف الحركة إن كان يختفي مع أي حركة.',
+  navStay: 'تُحسب من لحظة عودته. 0 = يبقى ظاهراً حتى السحب التالي.',
+  detBarHeight: '0 = ارتفاع أزرار التطبيق.',
+  detBarText: '0 = حجم كتابة أزرار التطبيق.',
+  navDim: 'لطريقة «يبقى مكانه شفافاً».',
+  mapFieldColor: 'فارغ = لون خانة بحث الرئيسية.',
+  mapFieldInk: 'فارغ = لون خانة بحث الرئيسية.',
+  mapFieldIconColor: 'فارغ = لون خانة بحث الرئيسية.',
   menuOpacity: '100% = غير شفافة. كلما قلّت ظهر ما خلف القائمة.',
   menuBg: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح.',
   menuInk: 'فارغ = اللون المعتاد. يُطبّق في الوضع الفاتح، وخيارات الحذف والحظر تبقى بلونها.',
@@ -285,7 +295,7 @@ const FINE_HELP = {
   btnHaptic: 'يعمل في الجوالات التي تدعم الاهتزاز.',
 };
 const fineField = (key, type, label, section, preview, extra) =>
-  f(`fine.${key}`, FINE_TYPE[type], label, { section, preview, ...(type === 'c' ? { allowEmpty: true, help: 'فارغ = اللون المعتاد.' } : {}), ...(type === 'n' ? { unit: key === 'btnSpeed' || key === 'refMin' ? '' : key.startsWith('nav') ? 'ثانية' : 'px' } : {}), ...(FINE_HELP[key] ? { help: FINE_HELP[key] } : {}), ...extra });
+  f(`fine.${key}`, FINE_TYPE[type], label, { section, preview, ...(type === 'c' ? { allowEmpty: true, help: 'فارغ = اللون المعتاد.' } : {}), ...(type === 'n' ? { unit: key === 'btnSpeed' || key === 'refMin' || key === 'navHideAfter' ? '' : key.startsWith('nav') ? 'ثانية' : 'px' } : {}), ...(FINE_HELP[key] ? { help: FINE_HELP[key] } : {}), ...extra });
 for (const g of FINE_GROUPS) SCHEMA.push({ ...g, fields: [] });
 for (const { key, type, label, group, section, preview, def, min, max, step, options } of FINE.items) {
   const g = SCHEMA.find((x) => x.id === group);
@@ -300,6 +310,10 @@ for (const { id, label, preview } of FINE.pages) {
     fineField(`pg_${id}_radius`, 'p', `${label}: استدارة البطاقات والخانات والأزرار`, label, preview, { ...scale, min: 0, max: 2.5 }),
     fineField(`pg_${id}_button`, 'p', `${label}: ارتفاع الأزرار`, label, preview, scale),
     fineField(`pg_${id}_field`, 'p', `${label}: ارتفاع خانات الكتابة`, label, preview, { ...scale, min: 0.5, max: 2 }),
+    fineField(`pg_${id}_photo`, 'p', `${label}: حجم الصور`, label, preview, { ...scale, min: 0.6 }),
+    fineField(`pg_${id}_gap`, 'p', `${label}: المسافة حول البطاقات`, label, preview, { ...scale, min: 0, max: 3 }),
+    fineField(`pg_${id}_font`, 's', `${label}: نوع الخط`, label, preview, { default: 'app', options: { app: 'خط التطبيق', ...FONTS } }),
+    fineField(`pg_${id}_ink`, 'c', `${label}: لون الكتابة`, label, preview, tint),
     fineField(`pg_${id}_bg`, 'c', `${label}: لون الخلفية`, label, preview, tint),
     fineField(`pg_${id}_card`, 'c', `${label}: لون البطاقات`, label, preview, tint),
   );
@@ -483,9 +497,9 @@ const SECTIONS = {
   boxes: [
     ['الأحجام', ['boxDensity', 'buttonHeight', 'inputPadding', 'listTilePadding', 'cardMargin']],
     ['الاستدارة', ['dialogRadius', 'sheetRadius']],
-    ['الحركة والتثبيت', ['boxMotion', 'navHideOnScroll']],
+    ['الحركة', ['boxMotion']],
   ],
-  nav: [['الأبعاد', ['navBarHeight', 'navIconSize', 'addButtonSize']], ['الألوان', ['navColorful']]],
+  nav: [['الأبعاد', ['navBarHeight', 'navIconSize', 'addButtonSize']], ['الألوان', ['navColorful']], ['اختفاء الشريط عند التمرير', ['navHideOnScroll']]],
   home: [['التخطيط', ['homePinnedTop', 'homeGap', 'homeSideMargin', 'topBarHeight']], ['البحث', ['homeSearchPadding', 'homeSearchRadius']], ['البنر', ['bannerHeight', 'bannerRadius', 'bannerOpacity']], ['الأقسام', ['categoryIconSize', 'categorySpacing', 'categoryPanelPadding', 'categoryPanelRadius']]],
   icons: [['الشكل', ['iconStyle']], ...Object.entries(ICON_GROUPS).map(([id, title]) => [title, [`appIcons.${id}`]])],
   listingCards: [['الشكل والأبعاد', ['listingCardStyle', 'listingImageHeight', 'listingCardRadius', 'listingCardSpacing', 'listingTitleSize']], ['المعلومات الظاهرة', ['listingShowSeller', 'listingShowStats', 'listingShowDistance']]],

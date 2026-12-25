@@ -507,10 +507,18 @@ class MapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: context.palette.card,
+        color: context.tint('mapBtnBg') ?? context.palette.card,
         shape: const CircleBorder(),
         elevation: 4,
-        child: IconButton(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon, color: color ?? context.palette.ink)),
+        child: IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          iconSize: fine('mapBtnIcon'),
+          padding: EdgeInsets.zero,
+          constraints: BoxConstraints.tightFor(width: fine('mapBtn'), height: fine('mapBtn')),
+          style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          icon: Icon(icon, color: context.tint('mapBtnInk') ?? color ?? context.palette.ink),
+        ),
       );
 }
 

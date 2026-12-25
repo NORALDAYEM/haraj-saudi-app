@@ -55,6 +55,13 @@ const low = (v) => (v ? String(v).toLowerCase() : null);
 const hash = (...p) => crypto.createHash('sha1').update(JSON.stringify(p)).digest('hex').slice(0, 24);
 
 // ───── الحسابات ─────
+// ما أُخفي عن دولة أو مستخدم: قسم رئيسي أو قسم سوق، أو خدمة سيارات أو نوع وظائف في عمود «الفرعي».
+const hideCols = [['main_section_id', 'text', 'القسم الرئيسي', { fk: 'main_sections', soft: true }], ['category_id', 'text', 'قسم السوق', { fk: 'categories', soft: true }], ['item', 'text', 'الفرعي']];
+const hideRows = (owner, list) => [...new Set(arr(list))].map((x) => {
+  const [kind, id] = [x.slice(0, 1), x.slice(2)];
+  return { id: `${owner}:${x}`, main_section_id: kind === 'm' ? id : null, category_id: kind === 'c' ? id : null, item: 'sj'.includes(kind) ? id : null };
+});
+
 table('users', 'accounts', 'المستخدمون', 'users.view', 'keep', [
   ['name', 'text', 'الاسم'], ['phone', 'text', 'الجوال', { mask: true, unique: true }], country('country'), ['city', 'text', 'المدينة'], city, ['gender', 'text', 'الجنس'],
   ['public_id', 'text', 'الرقم الظاهر', { unique: true }], ['premium_id', 'text', 'الرقم المميز', { unique: true }], ['verified_at', 'time', 'توثيق الجوال'], ['banned', 'bool', 'محظور'], ['banned_reason', 'text', 'سبب الحظر'],
@@ -68,6 +75,11 @@ table('users', 'accounts', 'المستخدمون', 'users.view', 'keep', [
 });
 table('user_restrictions', 'accounts', 'قيود المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['action', 'text', 'الإجراء الممنوع', { fk: 'user_actions', soft: true }], ['reason', 'text', 'السبب'], ['until', 'time', 'حتى']],
   (s) => vals(s.users).flatMap((u) => arr((u.restriction || {}).ids).map((a) => ({ id: `${u.userId}:${a}`, user_id: u.userId, action: a, reason: u.restriction.reason, until: u.restriction.until }))));
+table('user_hidden_sections', 'accounts', 'أقسام مخفية عن مستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['section', 'text', 'قسم التطبيق', { fk: 'app_sections', soft: true }], ...hideCols],
+  (s) => vals(s.users).flatMap((u) => [
+    ...[...new Set(arr((u.sections || {}).off))].map((x) => ({ id: `${u.userId}:${x}`, user_id: u.userId, section: x })),
+    ...hideRows(u.userId, (u.sections || {}).hide).map((r) => ({ ...r, user_id: u.userId })),
+  ]));
 table('devices', 'accounts', 'أجهزة المستخدمين', 'stats.view', 'sync', [user('user_id', 'المستخدم'), ['platform', 'text', 'النظام'], ['app_version', 'text', 'نسخة التطبيق'], ['build', 'int', 'رقم البناء'], ['release_id', 'text', 'الإصدار', { fk: 'releases', soft: true }], ['opens', 'int', 'مرات الفتح'], ['first_seen', 'time', 'أول ظهور'], ['last_seen', 'time', 'آخر ظهور']],
   (s) => entries(s.devices).map(([id, d]) => ({ id: hash(id), user_id: d.userId, platform: d.platform, app_version: d.appVersion, build: d.build, release_id: d.build, opens: d.opens, first_seen: d.firstSeen, last_seen: d.lastSeen })));
 table('kyc_requests', 'accounts', 'طلبات التوثيق', 'kyc.view', 'sync', [user('user_id', 'المستخدم'), ['doc_type', 'text', 'نوع الوثيقة'], option('doc_type_id', 'سجل نوع الوثيقة'), ['status', 'text', 'الحالة'], ['submitted_at', 'time', 'الإرسال'], ['reviewed_at', 'time', 'المراجعة'], admin('reviewed_by', 'راجعه'), ['note', 'text', 'ملاحظة']],
@@ -294,6 +306,8 @@ table('country_rule_countries', 'geo', 'دول مسموح رؤيتها', 'countr
   (s) => entries(s.countryRules).flatMap(([id, r]) => [...new Set(arr(r.seeList))].map((c) => ({ id: `${id}:${c}`, rule_id: id, country_id: c }))));
 table('country_rule_sections', 'geo', 'أقسام موقوفة في الدول', 'countries.sections', 'sync', [['rule_id', 'text', 'القاعدة', { fk: 'country_rules' }], ['section', 'text', 'القسم', { fk: 'app_sections', soft: true }]],
   (s) => entries(s.countryRules).flatMap(([id, r]) => [...new Set(arr(r.off))].map((x) => ({ id: `${id}:${x}`, rule_id: id, section: x }))));
+table('country_rule_hidden', 'geo', 'أقسام رئيسية وفرعية مخفية في الدول', 'countries.sections', 'sync', [['rule_id', 'text', 'القاعدة', { fk: 'country_rules' }], ...hideCols],
+  (s) => entries(s.countryRules).flatMap(([id, r]) => hideRows(id, r.hide).map((x) => ({ ...x, rule_id: id }))));
 
 // ───── تفاصيل المستخدمين ─────
 table('user_phones', 'accounts', 'جوالات المستخدمين', 'users.view', 'sync', [user('user_id', 'المستخدم'), ['platform', 'text', 'النظام'], ['brand', 'text', 'الشركة'], ['model', 'text', 'الطراز'], ['os_version', 'text', 'نسخة النظام'], ['app_version', 'text', 'نسخة التطبيق'], ['updated_at', 'time', 'آخر تحديث']],

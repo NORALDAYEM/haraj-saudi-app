@@ -116,6 +116,8 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
   if (uid) {
     const r = await call('GET', `/api/admin/users/${uid}/profile`, undefined, owner);
     if (r.status === 200) fixtures['/api/admin/users/:id/profile'] = r.data;
+    const own = await call('GET', `/api/admin/users/${uid}/sections`, undefined, owner);
+    if (own.status === 200) fixtures['/api/admin/users/:id/sections'] = own.data;
     const w = await call('GET', `/api/admin/wallets/${uid}`, undefined, owner);
     if (w.status === 200) fixtures['/api/admin/wallets/:id'] = w.data;
     const rec = await call('GET', `/api/admin/database/tables/users/rows/${uid}`, undefined, owner);

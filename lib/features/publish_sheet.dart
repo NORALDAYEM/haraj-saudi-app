@@ -12,7 +12,7 @@ import 'shared/uia_widgets.dart';
 /// إعلان الوظيفة يحتاج نافذة اختيار نوعه في مكانين (زر الإضافة وصفحة الوظائف)، وهذا مصدرهما الواحد.
 List<String> publishKinds(HarajState st, {bool jobsOnly = false}) => [
       if (!jobsOnly && st.may('publish') && st.enableAuctions && st.control.visibleIds('add.fields').contains('auction')) 'auction',
-      if (st.enableJobs && st.may('postJob')) ...['offer', if (st.shows('jobs.seekers')) 'seeker'],
+      if (st.may('postJob')) ...st.jobKinds,
     ];
 
 /// زر النشر الواحد: يختار المستخدم القسم أو النوع، فيُفتح نموذجه ويُنشر في قسمه.

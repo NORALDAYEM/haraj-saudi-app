@@ -164,6 +164,39 @@ class _BarEdge extends CustomPainter {
   bool shouldRepaint(_BarEdge old) => old.line != line || old.width != width || old.shadow != shadow || old.shape.shouldReclip(shape);
 }
 
+/// إخفاء الشريط السفلي وعودته بالطريقة والسرعة المحددتين من الاستوديو.
+class NavHider extends StatelessWidget {
+  final bool visible;
+  final Widget child;
+  const NavHider({super.key, required this.visible, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final way = fineText('navHideWay');
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: visible ? 1 : 0),
+      duration: Duration(milliseconds: (fine(visible ? 'navShowTime' : 'navHideTime') * 1000).round()),
+      curve: Curves.easeOut,
+      child: child,
+      builder: (context, t, child) {
+        if (way != 'dim' && t == 0) return const SizedBox(width: double.infinity);
+        final dim = fine('navDim');
+        return ClipRect(
+          clipBehavior: t == 1 || way == 'dim' ? Clip.none : Clip.hardEdge,
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: way == 'dim' ? 1 : t,
+            child: Opacity(
+              opacity: switch (way) { 'fade' => t, 'dim' => dim + (1 - dim) * t, _ => 1 },
+              child: Transform.scale(scale: way == 'shrink' ? t : 1, child: SizedBox(width: double.infinity, child: child)),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// الشريط السفلي: لوح عائم فيه فجوة تستقر داخلها كرة زر الوسط منفصلة عنه، واسمها ورمزها ووظيفتها من القسم الرئيسي المفتوح.
 /// الأبعاد والألوان والحركة من استوديو التصميم.
 class LuxNavBar extends StatelessWidget {

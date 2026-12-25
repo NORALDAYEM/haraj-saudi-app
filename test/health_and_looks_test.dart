@@ -60,6 +60,40 @@ void main() {
     expect(find.text('مسودة'), findsOneWidget);
   });
 
+  testWidgets('خط الشاشة ولون كتابتها والمسافة حول بطاقاتها', (t) async {
+    FineLook.current = const {'pg_track_font': 'Amiri', 'pg_track_ink': Color(0xFFC2410C), 'pg_track_gap': 2.0, 'pg_track_photo': 1.5};
+    await t.pumpWidget(MaterialApp(
+      theme: ThemeData(cardTheme: const CardThemeData(margin: EdgeInsets.all(4))),
+      home: const PageLook(id: 'track', child: Scaffold(body: Text('نص'))),
+    ));
+    final c = t.element(find.text('نص'));
+    expect(DefaultTextStyle.of(c).style.fontFamily, 'Amiri');
+    expect(DefaultTextStyle.of(c).style.color, const Color(0xFFC2410C));
+    expect(Theme.of(c).cardTheme.margin, const EdgeInsets.all(8));
+    expect(PageLook.photoScale(c), 1.5);
+  });
+
+  test('نوع خط وسماكته لكل عنصر', () {
+    const style = TextStyle(fontWeight: FontWeight.w700);
+    expect(style.fineFont('main').fontWeight, FontWeight.w700);
+    expect(style.fineFont('main').fontFamily, isNull);
+    FineLook.current = const {'mainFont': 'Lalezar', 'mainWeight': 'w4'};
+    expect(style.fineFont('main').fontFamily, 'Lalezar');
+    expect(style.fineFont('main').fontWeight, FontWeight.w400);
+    FineLook.current = const {};
+  });
+
+  test('الأقسام المخفية عن الدولة أو المستخدم تختفي من الخدمات والوظائف', () {
+    final st = HarajState();
+    final rides = st.rideServices.length;
+    st.applyRemoteConfig({'appConfig': {'hiddenItems': ['s:flatbed', 'j:seeker']}});
+    expect(st.rideServices, isNot(contains('flatbed')));
+    expect(st.rideServices.length, rides - 1);
+    expect(st.jobKinds, ['offer']);
+    st.applyRemoteConfig({'appConfig': {'hiddenItems': <String>[]}});
+    expect(st.jobKinds, ['offer', 'seeker']);
+  });
+
   test('إيقاف تقييم المشوار ومراسلة الدعم وتثبيت التعليق يصل للتطبيق', () {
     final st = HarajState();
     expect([st.may('rateRide'), st.may('askSupport'), st.may('pinComment')], [true, true, true]);

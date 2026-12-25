@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../main.dart';
 import '../address_picker.dart' show AddressField, showAddressPicker;
-import '../jobs_page.dart' show JobsMeta, jobCategoryIcon;
+import '../jobs_page.dart' show CompactSearch, JobsMeta, jobCategoryIcon;
 import '../requests_pages.dart' show ensureSignedIn;
 import '../shared/uia_widgets.dart';
 import '../ui_kit.dart';
@@ -732,26 +732,7 @@ class _CandidatesViewState extends State<CandidatesView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
-          TextField(
-            controller: _q,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _load(),
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'ابحث بالمهارة أو المسمى أو الاسم',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _q.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'مسح البحث',
-                      onPressed: () {
-                        _q.clear();
-                        _load();
-                      },
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-            ),
-          ),
+          CompactSearch(controller: _q, hint: 'ابحث بالمهارة أو المسمى أو الاسم', onSearch: _load),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
