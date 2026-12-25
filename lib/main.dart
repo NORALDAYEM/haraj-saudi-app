@@ -27,6 +27,7 @@ import 'features/experience/experience.dart';
 import 'core/app_icons.dart';
 import 'core/geo.dart';
 import 'core/health_log.dart';
+import 'core/launcher_look.dart';
 import 'core/listing_finder.dart';
 import 'core/local_store.dart';
 import 'core/location_service.dart';
@@ -2136,6 +2137,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       announcement = cfg['announcement']?.toString() ?? '';
     }
 
+    LauncherLook.wanted = LauncherLook.parse(data['launcher']);
     final look = data['appearance'];
     if (look is Map) {
       allowUserThemeChange = look['allowUserThemeChange'] != false;
@@ -4286,6 +4288,8 @@ class _HarajSaudiAppState extends State<HarajSaudiApp>
         lifecycle == AppLifecycleState.detached) {
       unawaited(state.saveNow());
     }
+    // الأيقونة البديلة تُطبَّق والتطبيق في الخلفية، ولا تقطع دفعاً جارياً أو موقعاً يُشارك.
+    if (lifecycle == AppLifecycleState.paused && state.pendingOrderId == null && !state.driver.running) unawaited(LauncherLook.apply());
     // الرجوع من صفحة الدفع: تأكيد الطلب وإضافة العملات تلقائياً.
     if (lifecycle == AppLifecycleState.resumed && state.pendingOrderId != null) {
       unawaited(state.checkPendingPayment(tryCapture: true));

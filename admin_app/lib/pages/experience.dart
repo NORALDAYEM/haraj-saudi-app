@@ -440,7 +440,7 @@ class BrandingPage extends StatelessWidget {
       session: session,
       load: () => session.api.get('/api/admin/branding'),
       builder: (context, d, reload) => Resettable(
-        builder: (key, reset) => _BrandingEditor(key: key, session: session, data: asMap(d['branding']), inAppName: '${d['inAppName'] ?? ''}', onSaved: reload, onReset: reset),
+        builder: (key, reset) => _BrandingEditor(key: key, session: session, data: asMap(d['branding']), inAppName: '${d['inAppName'] ?? ''}', slots: (d['lookSlots'] as num?)?.toInt() ?? 0, trialName: '${d['trialName'] ?? ''}', onSaved: reload, onReset: reset),
       ),
     );
   }
@@ -450,9 +450,11 @@ class _BrandingEditor extends StatefulWidget {
   final AdminSession session;
   final Map<String, dynamic> data;
   final String inAppName;
+  final int slots;
+  final String trialName;
   final VoidCallback onSaved;
   final VoidCallback onReset;
-  const _BrandingEditor({super.key, required this.session, required this.data, required this.inAppName, required this.onSaved, required this.onReset});
+  const _BrandingEditor({super.key, required this.session, required this.data, required this.inAppName, required this.slots, required this.trialName, required this.onSaved, required this.onReset});
 
   @override
   State<_BrandingEditor> createState() => _BrandingEditorState();
@@ -462,11 +464,14 @@ class _BrandingEditorState extends State<_BrandingEditor> with DraftState {
   late final Map<String, dynamic> _v = Map<String, dynamic>.from(widget.data);
   late final _name = TextEditingController(text: '${_v['appName'] ?? ''}');
   bool _sync = true;
+  bool _trial = false;
+  late String _trialName = widget.trialName;
 
   @override
   Map<String, dynamic> body() => {..._v, 'appName': _name.text.trim()};
 
   Future<void> _save() async {
+    if (_trial && '${_v['trialUserId'] ?? ''}'.isEmpty && _v['activeLook'] != 0) return showMsg(context, 'اختر حساب التجربة، أو أوقف التجربة ليظهر الشكل للجميع.', error: true);
     final ok = await sendDraft(widget.session, (c) => widget.session.api.put('/api/admin/branding', {...c, if (_sync && c.containsKey('appName')) 'syncInApp': true}));
     if (ok && mounted) widget.onSaved();
   }
@@ -475,6 +480,108 @@ class _BrandingEditorState extends State<_BrandingEditor> with DraftState {
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  List<Map<String, dynamic>> get _looks => asMapList(_v['looks']);
+
+  Future<void> _editLook([Map<String, dynamic>? old]) async {
+    final used = {for (final x in _looks) x['slot']};
+    final slot = old?['slot'] ?? [for (var i = 1; i <= widget.slots; i++) if (!used.contains(i)) i].first;
+    final look = {'slot': slot, 'name': _name.text.trim(), 'iconUrl': '', 'iconBg': '#FFFFFF', ...?old};
+    final name = TextEditingController(text: '${look['name']}');
+    final done = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text(old == null ? 'شكل جديد' : 'تعديل الشكل'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'الاسم تحت الأيقونة')),
+              MediaField(session: widget.session, label: 'صورة الأيقونة', square: true, value: '${look['iconUrl']}', onChanged: (x) => set(() => look['iconUrl'] = x)),
+              _colorTile(ctx, 'لون الخلفية', '${look['iconBg']}', (x) => set(() => look['iconBg'] = x.isEmpty ? '#FFFFFF' : x), allowEmpty: false),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () {
+                if (name.text.trim().length < 2 || '${look['iconUrl']}'.isEmpty) return showMsg(ctx, 'اكتب الاسم واختر الصورة.', error: true);
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('تم'),
+            ),
+          ],
+        ),
+      ),
+    );
+    look['name'] = name.text.trim();
+    // النافذة تُغلق بحركة وفيها الحقل نفسه.
+    Future<void>.delayed(const Duration(seconds: 1), name.dispose);
+    if (done != true || !mounted) return;
+    setState(() => _v['looks'] = [for (final x in _looks) if (x['slot'] != slot) x, look]..sort((a, b) => (a['slot'] as int).compareTo(b['slot'] as int)));
+  }
+
+  List<Widget> _launcher() {
+    final active = (_v['activeLook'] as num?)?.toInt() ?? 0;
+    final trial = '${_v['trialUserId'] ?? ''}';
+    Widget tile(int slot, String name, String icon, Object? bg, {Widget? menu}) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          onTap: () => setState(() => _v['activeLook'] = slot),
+          leading: Container(
+            width: 44,
+            height: 44,
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(color: _hex(bg) ?? Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: active == slot ? AdminColors.primary : AdminColors.border, width: active == slot ? 2 : 1)),
+            child: icon.isEmpty ? const Icon(Icons.apps_rounded, color: Colors.black26) : NetImage(icon, fit: BoxFit.contain),
+          ),
+          title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(active == slot ? 'المختار' : 'اضغط لاختياره', style: TextStyle(color: active == slot ? AdminColors.primary : AdminColors.muted, fontSize: 12)),
+          trailing: menu,
+        );
+    return [
+      const LuxDivider(label: 'تبديل الأيقونة والاسم دون تحديث', icon: Icons.swap_horiz_rounded),
+      const Text(
+        'جهّز أشكالاً (رمضان، اليوم الوطني...) لتُدمج في الإصدار التالي مرة واحدة. بعدها بدّل بينها من هنا متى أردت، فتتغير على جوالات المستخدمين حين يخرجون من التطبيق. شكل جديد أو معدّل يحتاج إصداراً جديداً.',
+        style: TextStyle(color: AdminColors.muted, fontSize: 12.5, height: 1.6),
+      ),
+      tile(0, 'الأساسي: ${_name.text}', '${_v['iconUrl'] ?? ''}', _v['iconBg']),
+      for (final x in _looks)
+        tile(x['slot'] as int, '${x['name']}', '${x['iconUrl']}', x['iconBg'],
+            menu: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(tooltip: 'تعديل', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _editLook(x)),
+              IconButton(
+                tooltip: 'حذف',
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                onPressed: () => setState(() {
+                  _v['looks'] = [for (final y in _looks) if (y['slot'] != x['slot']) y];
+                  if (active == x['slot']) _v['activeLook'] = 0;
+                }),
+              ),
+            ])),
+      if (_looks.length < widget.slots)
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: _editLook, icon: const Icon(Icons.add_rounded, size: 18), label: const Text('إضافة شكل'))),
+      if (active > 0) ...[
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _trial || trial.isNotEmpty,
+          onChanged: (x) => setState(() {
+            _trial = x;
+            if (!x) _v['trialUserId'] = '';
+          }),
+          title: const Text('تجربة على حساب واحد أولاً'),
+          subtitle: Text(trial.isEmpty ? 'يظهر الشكل لحساب واحد تختاره، ثم أوقفها ليظهر للجميع' : 'يظهر الآن لهذا الحساب فقط: ${_trialName.isEmpty ? trial : _trialName}'),
+        ),
+        if (_trial)
+          UserPickerField(
+            session: widget.session,
+            label: 'حساب التجربة',
+            onSelected: (u) => setState(() {
+              _v['trialUserId'] = '${u?['userId'] ?? ''}';
+              _trialName = '${u?['name'] ?? ''}';
+            }),
+          ),
+      ],
+    ];
   }
 
   @override
@@ -528,10 +635,11 @@ class _BrandingEditorState extends State<_BrandingEditor> with DraftState {
           color: AdminColors.gold.withValues(alpha: 0.10),
           child: const ListTile(
             leading: Icon(Icons.info_outline_rounded, color: AdminColors.gold),
-            title: Text('الأيقونة واسم الجوال يُطبَّقان في الإصدار التالي'),
+            title: Text('الأيقونة الأساسية واسمها يُطبَّقان في الإصدار التالي'),
             subtitle: Text('نظام أندرويد يثبّتهما داخل ملف التطبيق. بعد الحفظ اضغط «بناء إصدار جديد» من «التثبيت والإصدارات ← البناء والنشر».'),
           ),
         ),
+        ..._launcher(),
       ],
     );
   }

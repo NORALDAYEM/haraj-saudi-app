@@ -12,6 +12,7 @@ import 'package:haraj_admin/brand.dart';
 import 'package:haraj_admin/pages/admin_updates.dart';
 import 'package:haraj_admin/pages/country_rules.dart';
 import 'package:haraj_admin/pages/dashboard.dart';
+import 'package:haraj_admin/pages/experience.dart';
 import 'package:haraj_admin/pages/commerce.dart';
 import 'package:haraj_admin/pages/market.dart';
 import 'package:haraj_admin/pages/studio.dart';
@@ -222,5 +223,47 @@ void main() {
       await _save(t, '${name}_user');
       expect(find.text('تعديل كلمات الترحيب'), findsOneWidget);
     }
+  });
+
+  testWidgets('هوية التطبيق: تبديل الشكل دون تحديث، وتجربته على حساب واحد', (t) async {
+    final sent = <Map<String, dynamic>>[];
+    const url = 'https://fixture.test/api/media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    final before = AdminApi.testTransport;
+    addTearDown(() => AdminApi.testTransport = before);
+    AdminApi.testTransport = (method, path, body) async {
+      if (method == 'PUT') sent.add(jsonDecode(jsonEncode(body)) as Map<String, dynamic>);
+      return (200, jsonEncode({
+        'ok': true,
+        'inAppName': 'حراج السعودية',
+        'lookSlots': 6,
+        'trialName': '',
+        'branding': {
+          'appName': 'حراج السعودية', 'iconUrl': '', 'iconBg': '#FFFFFF', 'adaptive': true, 'splashColor': '', 'activeLook': 0, 'trialUserId': '',
+          'looks': [
+            {'slot': 1, 'name': 'حراج رمضان', 'iconUrl': url, 'iconBg': '#0A7A5A'},
+            {'slot': 2, 'name': 'حراج اليوم الوطني', 'iconUrl': url, 'iconBg': '#166534'},
+          ],
+        },
+      }));
+    };
+    for (final (w, scale, name) in [(320.0, 1.3, 'brand_small'), (390.0, 1.0, 'brand')]) {
+      await _pump(t, BrandingPage(key: UniqueKey(), session: _session()), width: w, height: 1900, scale: scale);
+      await t.tap(find.text('حراج رمضان'));
+      await _settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.text('تجربة على حساب واحد أولاً'), findsOneWidget);
+      await _save(t, name);
+    }
+    // تشغيل التجربة بلا حساب لا ينشر الشكل للجميع بالخطأ.
+    await t.tap(find.text('تجربة على حساب واحد أولاً'));
+    await _settle(t);
+    await t.tap(find.text('حفظ'));
+    await _settle(t);
+    expect(sent, isEmpty);
+    await t.tap(find.text('تجربة على حساب واحد أولاً'));
+    await _settle(t);
+    await t.tap(find.text('حفظ'));
+    await _settle(t);
+    expect(sent, [{'activeLook': 1}]);
   });
 }

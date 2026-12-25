@@ -122,51 +122,7 @@ jobs:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://haraj-saudi-backend.onrender.com' }}
         run: |
           python3 -m pip install --quiet pillow || true
-          python3 - <<'PY'
-          import json, os, re, urllib.request
-          url = os.environ.get("BACKEND_URL", "").rstrip("/")
-          try:
-              b = json.load(urllib.request.urlopen(url + "/api/public/branding", timeout=20))
-          except Exception as e:
-              print("branding: server not reachable, keeping repo icon/name:", e)
-              raise SystemExit(0)
-          name = (b.get("appName") or "").strip()
-          m = "android/app/src/main/AndroidManifest.xml"
-          if name:
-              s = open(m, encoding="utf-8").read()
-              s = re.sub(r'android:label="[^"]*"', 'android:label="' + name.replace('"', '') + '"', s, count=1)
-              open(m, "w", encoding="utf-8").write(s)
-              print("branding: app name ->", name)
-          icon = b.get("iconUrl") or ""
-          if not icon.startswith("https://"):
-              raise SystemExit(0)
-          try:
-              from PIL import Image
-              import io
-              raw = urllib.request.urlopen(icon, timeout=30).read()
-              src = Image.open(io.BytesIO(raw)).convert("RGBA")
-          except Exception as e:
-              print("branding: icon download failed, keeping repo icon:", e)
-              raise SystemExit(0)
-          bg = (b.get("iconBg") or "#FFFFFF").lstrip("#")
-          rgb = tuple(int(bg[i:i + 2], 16) for i in (0, 2, 4))
-          res = "android/app/src/main/res"
-          for d, size in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
-              os.makedirs(f"{res}/mipmap-{d}", exist_ok=True)
-              legacy = Image.new("RGBA", (size, size), rgb + (255,))
-              inner = src.resize((int(size * 0.8), int(size * 0.8)), Image.LANCZOS)
-              legacy.alpha_composite(inner, ((size - inner.width) // 2, (size - inner.height) // 2))
-              legacy.save(f"{res}/mipmap-{d}/ic_launcher.png")
-              fg_size = int(size * 108 / 48)
-              fg = Image.new("RGBA", (fg_size, fg_size), (0, 0, 0, 0))
-              inner = src.resize((int(fg_size * 0.62), int(fg_size * 0.62)), Image.LANCZOS)
-              fg.alpha_composite(inner, ((fg_size - inner.width) // 2, (fg_size - inner.height) // 2))
-              fg.save(f"{res}/mipmap-{d}/ic_launcher_foreground.png")
-          os.makedirs(f"{res}/values", exist_ok=True)
-          open(f"{res}/values/ic_launcher_background.xml", "w").write(
-              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#' + bg.upper() + '</color>\n</resources>\n')
-          print("branding: launcher icon generated from admin app")
-          PY
+          python3 .github/scripts/app_identity.py android/app/src/main
 
       - name: Connect Firebase push from the admin app (إشعارات الجوال)
         env:
