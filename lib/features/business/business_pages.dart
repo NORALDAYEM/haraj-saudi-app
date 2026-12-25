@@ -883,7 +883,7 @@ class _JobCard extends StatelessWidget {
               if (job['offeredToMe'] == true) TagChip('معروض عليك الآن لأنك الأقرب', icon: Icons.bolt_rounded, color: p.success),
               TagChip(serviceLabel(service), icon: serviceIcon(service)),
               if (job['fromMeKm'] != null) TagChip('يبعد ${job['fromMeKm']} كم', icon: Icons.near_me_rounded, color: p.gold),
-              if (job['needsCode'] == true) TagChip(job['needsPhotos'] == false ? 'برمز من الراكب' : 'التسليم برمز وصور', icon: Icons.pin_rounded),
+              if (job['needsCode'] == true) TagChip(job['needsPhotos'] != false ? 'التسليم برمز وصور' : service == 'ride' ? 'برمز من الراكب' : 'الاستلام والتسليم برمز', icon: Icons.pin_rounded),
             ]),
             const SizedBox(height: 8),
             JobRoute(job, navigate: true),
@@ -921,6 +921,7 @@ class _JobCard extends StatelessWidget {
                 raw: true,
                 trailing: IconButton.filledTonal(tooltip: 'اتصال بالمتجر', onPressed: () => contactPhone(context, '${cart['sellerPhone']}'), icon: const Icon(Icons.call_rounded, size: 20)),
               ),
+            if (job['cart'] case final Map cart) ReceiptView(cart['receipt']),
             if (job['parcel'] is Map) ...[
               const SizedBox(height: 8),
               ParcelSummary(parcel: Map<String, dynamic>.from(job['parcel'] as Map)),
@@ -956,8 +957,10 @@ class _MyTripsTab extends StatelessWidget {
         context,
         st,
         pickup: pickedUp,
-        ride: j['needsPhotos'] == false,
-        onSubmit: (proof) => ps.setJobStatus(id, next, code: proof.code, photos: proof.photos),
+        ride: j['service'] == 'ride',
+        photos: j['needsPhotos'] != false,
+        cart: j['cart'] is Map ? j['cart'] as Map : null,
+        onSubmit: (proof) => ps.setJobStatus(id, next, code: proof.code, photos: proof.photos, receipt: proof.receipt),
       );
       if (ok && context.mounted) showAppSnack(context, pickedUp ? 'تم تأكيد الاستلام ✅' : 'تم التوصيل ✅');
       return;
@@ -993,7 +996,7 @@ class _MyTripsTab extends StatelessWidget {
   Widget _footer(BuildContext context, Map<String, dynamic> j) {
     final p = context.palette;
     final code = j['needsCode'] == true;
-    final ride = j['needsPhotos'] == false;
+    final ride = j['service'] == 'ride';
     final busy = ps.busy('${j['id']}');
     return switch (j['status']) {
       'assigned' => BusyButton(
@@ -1002,13 +1005,26 @@ class _MyTripsTab extends StatelessWidget {
           icon: code ? Icons.pin_rounded : Icons.local_shipping_rounded,
           label: code ? (ride ? 'ابدأ المشوار برمز الراكب' : 'استلام الطلبية بالرمز') : 'استلمت العميل — في الطريق',
         ),
-      'onTheWay' => BusyButton(
-          busy: busy,
-          color: p.success,
-          onPressed: () => _advance(context, j, 'delivered'),
-          icon: Icons.check_circle_rounded,
-          label: code ? (ride ? 'أنهِ المشوار برمز الراكب' : 'تسليم الطلبية بالرمز') : 'تم التوصيل',
-        ),
+      'onTheWay' => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          BusyButton(
+            busy: busy,
+            color: p.success,
+            onPressed: () => _advance(context, j, 'delivered'),
+            icon: Icons.check_circle_rounded,
+            label: code ? (ride ? 'أنهِ المشوار برمز الراكب' : 'تسليم الطلبية بالرمز') : 'تم التوصيل',
+          ),
+          if (j['cart'] case final Map cart when const ['required', 'optional'].contains(cart['receiptMode'])) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final ok = await showReceiptSheet(context, st, goods: cart['goods'] as num? ?? 0, onSubmit: (r) => ps.setReceipt('${j['id']}', r));
+                if (ok && context.mounted) showAppSnack(context, 'تم حفظ الفاتورة ✅');
+              },
+              icon: const Icon(Icons.receipt_long_rounded),
+              label: Text(cart['receipt'] == null ? 'إضافة فاتورة المتجر' : 'تصحيح الفاتورة'),
+            ),
+          ],
+        ]),
       'delivered' => InfoNote(Icons.check_circle_rounded, 'تم التوصيل • ${sarText(j['finalCost'] ?? j['estimatedCost'])}', color: p.success),
       _ => InfoNote(
           Icons.info_outline_rounded,

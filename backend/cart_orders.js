@@ -169,6 +169,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     const { phone, handledBy, courier, calls, held, ...out } = o;
     const r = shippingOf(o);
     if (courier) out.delivery = { vehicle: courier.vehicle, vehicleLabel: courier.vehicleLabel, km: courier.km, status: r ? r.status : 'waiting' };
+    if (r && r.receipt) out.delivery.receipt = r.receipt;
     if (r && ['assigned', 'onTheWay'].includes(r.status)) {
       const side = sells(o, uid) ? 'pickup' : 'delivery';
       // رمز الاستلام مع البائع وفريقه حتى يستلم المندوب، ورمز التسليم مع المشتري.

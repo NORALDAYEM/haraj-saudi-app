@@ -507,7 +507,7 @@ function registerPartnerRoutes(app, deps) {
       codeWith: mine && r.pickupCode ? { pickup: codeHolder(r, 'pickup'), delivery: codeHolder(r, 'delivery') } : null,
       needsPhotos: needsPhotos(r),
       // طلب مطعم أو متجر: يدفع المندوب قيمته للبائع عند الاستلام ويستلمها مع أجرته من العميل.
-      cart: r.cartOrderId ? { sellerName: r.sellerName || '', goods: r.goodsTotal || 0, collect: Math.round(((r.goodsTotal || 0) + (Number(r.finalCost ?? r.estimatedCost) || 0)) * 100) / 100, sellerPhone: mine && r.status === 'assigned' ? (store.users[r.sellerId] || {}).phone || '' : '' } : null,
+      cart: r.cartOrderId ? { sellerName: r.sellerName || '', goods: r.goodsTotal || 0, collect: Math.round(((r.goodsTotal || 0) + (Number(r.finalCost ?? r.estimatedCost) || 0)) * 100) / 100, receipt: mine ? r.receipt || null : null, receiptMode: control.get('cart.receipt'), sellerPhone: mine && r.status === 'assigned' ? (store.users[r.sellerId] || {}).phone || '' : '' } : null,
       pickupPhotos: r.pickupPhotos || [],
       deliveryPhotos: r.deliveryPhotos || [],
       itemTitle: r.itemTitle || (listing && listing.title) || 'شحنة',
@@ -695,6 +695,36 @@ function registerPartnerRoutes(app, deps) {
     res.json({ ok: true });
   });
 
+  /** فاتورة الدفع لطلب المتجر: المبلغ وصورته معاً. تعيد نص الخطأ إن وُجد. */
+  function setReceipt(r, raw) {
+    const mode = r.cartOrderId ? control.get('cart.receipt') : 'off';
+    const given = raw && typeof raw === 'object' && mode !== 'off';
+    if (!given) return mode === 'required' && !r.receipt ? 'صوّر فاتورة المتجر واكتب المبلغ الذي دفعته.' : '';
+    const amount = typeof raw.amount === 'number' && Number.isFinite(raw.amount) ? Math.round(raw.amount * 100) / 100 : 0;
+    const photos = mediaList(raw.photos, 3);
+    if (amount <= 0 || amount > 1e6) return 'اكتب المبلغ الذي دفعته للمتجر.';
+    if (!photos.length) return 'صوّر فاتورة المتجر.';
+    const before = r.receipt && r.receipt.amount;
+    r.receipt = { amount, photos, at: iso() };
+    const gap = Math.round(Math.abs(amount - (r.goodsTotal || 0)) * 100) / 100;
+    if (amount !== before && gap > control.get('cart.receiptGap')) adminApi.handover.alertReceipt(r);
+    return '';
+  }
+
+  // إضافة الفاتورة بعد الاستلام أو تصحيحها، حتى تسليم الطلب.
+  app.post('/api/partner/jobs/:id/receipt', requireAppKey, requireUser, (req, res) => {
+    const [p, r] = jobFor(req, res);
+    if (!p) return;
+    if (r.driverId !== p.userId) return res.status(403).json({ error: 'Not your job.', code: 'FORBIDDEN' });
+    if (!r.cartOrderId || r.status !== 'onTheWay' || control.get('cart.receipt') === 'off') {
+      return res.status(409).json({ error: 'لا يمكن إضافة الفاتورة لهذا الطلب الآن.', code: 'CONFLICT' });
+    }
+    const wrong = setReceipt(r, req.body || {});
+    if (wrong) return res.status(400).json({ error: wrong, code: 'RECEIPT_REQUIRED' });
+    saveStore(store);
+    return res.json({ ok: true, job: jobView(r, p) });
+  });
+
   app.post('/api/partner/jobs/:id/status', requireAppKey, requireUser, (req, res) => {
     const [p, r] = jobFor(req, res);
     if (!p) return;
@@ -751,6 +781,8 @@ function registerPartnerRoutes(app, deps) {
       }
     }
     if (next === 'onTheWay') {
+      const wrong = setReceipt(r, b.receipt);
+      if (wrong) return res.status(400).json({ error: wrong, code: 'RECEIPT_REQUIRED' });
       r.pickupPhotos = photos;
       r.pickedUpAt = iso();
     } else {

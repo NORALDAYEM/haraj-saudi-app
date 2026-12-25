@@ -93,12 +93,24 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
     return now > due ? { stage, since: due } : null;
   }
 
+  /** المشرفون الذين يتابعون هذا الطلب حسب صلاحياتهم ودولهم. */
+  const staffOf = (r) => Object.values(store.users).filter((u) => {
+    const mod = u.moderator && moderatorOf(u);
+    return mod && (hasPerm(mod, 'requests.view') || hasPerm(mod, 'requests.manage')) && inScope(mod, r.userId);
+  });
+
+  /** مبلغ الفاتورة لا يطابق قيمة الطلب: تنبيه للمتجر والمشرفين. */
+  function alertReceipt(r) {
+    const body = `${r.itemTitle || 'طلب'}: قيمة الطلب ${r.goodsTotal} ريال، والفاتورة ${r.receipt.amount} ريال.`;
+    for (const audience of new Set([r.sellerId, ...staffOf(r).map((u) => u.userId)])) {
+      const shop = audience === r.sellerId;
+      notify({ title: 'مبلغ الفاتورة مختلف عن الطلب ⚠️', body, audience, kind: shop ? 'cart' : 'late', category: shop ? undefined : 'support', ref: shop ? r.cartOrderId : r.id });
+    }
+  }
+
   function alertStaff(r, late) {
     const what = `${r.itemTitle || 'طلب'} — ${r.driverName || 'السائق'}`;
-    for (const u of Object.values(store.users)) {
-      if (!u.moderator) continue;
-      const mod = moderatorOf(u);
-      if (!mod || !(hasPerm(mod, 'requests.view') || hasPerm(mod, 'requests.manage')) || !inScope(mod, r.userId)) continue;
+    for (const u of staffOf(r)) {
       notify({
         title: late.stage === 'delivery' ? 'لم يسلّم المندوب الطلبية ⚠️' : 'لم يستلم المندوب الطلبية ⚠️',
         body: what,
@@ -209,7 +221,7 @@ function createHandover({ store, saveStore, control, notify, moderatorOf, hasPer
     });
   }
 
-  return { holders, codesFor, ownerView, announce, checkLate, isRide, register };
+  return { holders, codesFor, ownerView, announce, alertReceipt, checkLate, isRide, register };
 }
 
 module.exports = { createHandover };

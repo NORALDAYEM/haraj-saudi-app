@@ -756,6 +756,13 @@
   "file": "lib/features/business/business_pages.dart"
  },
  {
+  "id": "6dc0dff58fb6",
+  "text": "تم حفظ الفاتورة ✅",
+  "kind": "success",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/business_pages.dart"
+ },
+ {
   "id": "fc9834500c73",
   "text": "تم حفظ المتجر",
   "kind": "success",

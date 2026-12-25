@@ -4,6 +4,7 @@ import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
 import '../../main.dart';
 import '../cart.dart';
+import '../rides/parcel_widgets.dart' show ReceiptView;
 import '../shared/uia_widgets.dart';
 import 'board_state.dart';
 import 'order_parts.dart';
@@ -316,6 +317,7 @@ class _Ticket extends StatelessWidget {
                 if (phone.isNotEmpty) IconButton(tooltip: 'اتصال بالعميل', onPressed: () => contactPhone(context, phone), icon: const Icon(Icons.call_rounded)),
               ]),
             if (o.byCourier && o.status != 'pending') CourierBox(o, selling: true),
+            if (b.prefs.prices) ReceiptView(o.delivery['receipt']),
             if (o.status == 'pending' && b.can('reply')) ...[
               const SizedBox(height: 12),
               Row(children: [
