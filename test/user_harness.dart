@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haraj_saudi_app/features/nav_bar.dart' show NavBall;
 import 'package:haraj_saudi_app/features/ui_kit.dart';
 import 'package:haraj_saudi_app/main.dart';
 
@@ -201,7 +202,7 @@ final _word = RegExp(r'[\u0600-\u06FFA-Za-z0-9]');
 
 List<String> _inspect(WidgetTester tester) {
   final out = <String>[];
-  final seen = <(Rect, String)>[];
+  final seen = <(Rect, String, bool)>[];
   for (final e in find.byType(RichText).hitTestable().evaluate()) {
     final r = e.renderObject;
     if (r is! RenderParagraph || !r.attached || !r.hasSize || r.size.isEmpty) continue;
@@ -234,11 +235,14 @@ List<String> _inspect(WidgetTester tester) {
     if (size != null && size! < 10.99 && text.trim().length > 2) out.add('حجم ${size!.toStringAsFixed(1)} $label');
     if (!inField && lh != null && lh! < 1.2 && _arabic.hasMatch(text)) out.add('ارتفاع سطر $lh $label');
     final rect = MatrixUtils.transformRect(r.getTransformTo(null), Offset.zero & r.textSize).deflate(1.5);
+    // كرة زر الوسط معتمة وتعلو الصفحة الممتدة تحتها: ما خلفها محجوب لا متداخل معها.
+    final ball = e.findAncestorWidgetOfExactType<NavBall>() != null;
     for (final o in seen) {
+      if (o.$3 != ball) continue;
       final x = rect.intersect(o.$1);
       if (x.width > 1 && x.height > 1) out.add('تداخل $label مع ${o.$2}');
     }
-    seen.add((rect, label));
+    seen.add((rect, label, ball));
   }
   return out;
 }
