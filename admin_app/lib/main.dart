@@ -11,7 +11,7 @@ import 'control_kit.dart';
 import 'country_env.dart';
 import 'nav.dart';
 import 'pages/admin_app.dart' show AdminLogo;
-import 'pages/admin_updates.dart' show AdminUpdateBanner;
+import 'pages/admin_updates.dart' show AdminUpdateBanner, AdminUpdatePrompt;
 import 'pages/control_center.dart' show ControlCenterPage;
 import 'pages/storage.dart' show uploadMyAvatar;
 import 'sections.dart';
@@ -182,7 +182,10 @@ class _IdleGuardState extends State<IdleGuard> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _arm();
+    if (state != AppLifecycleState.resumed) return;
+    _arm();
+    // من ترك التطبيق مفتوحاً تصله رسالة النسخة الجديدة عند عودته.
+    if (!widget.session.staffPortal && widget.session.isLoggedIn) unawaited(AdminBrand.refresh(widget.session.api));
   }
 
   @override
@@ -723,7 +726,7 @@ class _AdminShellState extends State<AdminShell> {
           ],
         );
         final body = Column(children: [
-          const AdminUpdateBanner(),
+          const AdminUpdatePrompt(child: AdminUpdateBanner()),
           EnvironmentBar(session: s),
           Expanded(child: NodeView(key: ValueKey('group-${group.id}-${s.country}'), node: group, session: s)),
         ]);

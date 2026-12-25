@@ -157,3 +157,42 @@ test('permission to see other countries is granted to one user', async () => {
   assert.equal((await call('PUT', url, { ...body, see: '' }, await owner())).status, 200);
   assert.equal(await sees(), false);
 });
+
+test('an environment is copied from another country, reset to all countries, and never beyond the account scope', async () => {
+  const own = await owner();
+  await call('PUT', '/api/admin/countries/EG', { off: ['jobs'], blockSignup: true }, own);
+  await env('EG', 'PUT', '/api/admin/control', { changes: { 'listings.titleMax': 44 } });
+  await call('PUT', '/api/admin/countries/JO', { blockSignup: true, welcomeTitle: 'أهلا' }, own);
+  await env('JO', 'PUT', '/api/admin/control', { changes: { 'listings.descMin': 7 } });
+
+  assert.equal((await call('POST', '/api/admin/control/copy', { from: 'EG' }, own)).status, 400, 'needs a target country');
+  assert.equal((await env('JO', 'POST', '/api/admin/control/copy', { from: 'JO' })).status, 400);
+  assert.equal((await env('JO', 'POST', '/api/admin/control/copy', { from: 'XX' })).status, 400);
+  const eg = JSON.stringify(store.countryControl.EG);
+  const r = await env('JO', 'POST', '/api/admin/control/copy', { from: 'EG' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(store.countryControl.JO.values, store.countryControl.EG.values);
+  assert.equal(store.countryControl.JO.values['listings.titleMax'], 44);
+  assert.deepEqual(store.countryRules.JO, { off: ['jobs'], blockSignup: true }, 'blocking stays as it was');
+  assert.equal(JSON.stringify(store.countryControl.EG), eg, 'the source is untouched');
+  assert.ok(r.data.countries.find((c) => c.id === 'JO').env > 0);
+
+  // مدير محصور بالأردن لا ينسخ من خارج دوله، ومن لا يملك كل الصلاحيات لا ينفذ جزءاً منها.
+  const jo = await makeAdmin('petra', ['countries.visibility', 'countries.sections', 'countries.messages', 'countries.design', 'limits.manage']);
+  store.admins.petra.limits = { countries: ['JO'] };
+  assert.equal((await env('JO', 'POST', '/api/admin/control/copy', { from: 'EG' }, jo)).status, 403);
+  assert.equal((await env('EG', 'POST', '/api/admin/control/copy', { from: '' }, jo)).status, 403);
+  store.countryControl.JO.texts = { [require('../control_catalog.json').texts[0].id]: 'نص' };
+  const before = JSON.stringify([store.countryControl.JO, store.countryRules.JO]);
+  assert.equal((await env('JO', 'POST', '/api/admin/control/copy', { from: '' }, jo)).status, 403, 'no text permission');
+  assert.equal(JSON.stringify([store.countryControl.JO, store.countryRules.JO]), before);
+
+  assert.equal((await env('JO', 'POST', '/api/admin/control/copy', { from: '' })).status, 200);
+  assert.deepEqual([require('../country_env').BOXES.some((b) => Object.keys(store.countryControl.JO[b] || {}).length), store.countryRules.JO], [false, { blockSignup: true }]);
+});
+
+test('every country link in the tables is enforced', () => {
+  const links = Object.values(TABLES).flatMap((t) => t.cols.filter((c) => c.fk === 'countries').map((c) => [t.name, c.soft]));
+  assert.ok(links.length >= 12);
+  assert.deepEqual(links.filter(([, soft]) => soft), []);
+});

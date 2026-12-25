@@ -9,6 +9,7 @@ const { createHandover } = require('./handover');
 const { own } = require('./safe');
 const { createAdminGuard } = require('./admin_guard');
 const { createAccounts } = require('./accounts');
+const { limited, idle } = require('./dashboard');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
@@ -1957,8 +1958,20 @@ function registerAdminAndRequestRoutes(app, deps) {
     res.json({ ok: true, review: x });
   });
 
+  const systemInfo = () => ({
+    paypalConfigured: isConfigured(),
+    paypalMode: typeof paypalMode === 'function' ? paypalMode() : paypalMode,
+    smsProvider: smsProvider(),
+    uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+    maintenanceMode: store.appConfig.maintenanceMode,
+    admins: Object.keys(store.admins).length,
+    storage: require('./storage').usingDatabase() ? 'postgres' : 'file',
+    mediaStorage: require('./storage').objectStore() ? 'cloud' : 'database',
+  });
+
   app.get('/api/admin/overview', requirePerm('dashboard.view', ...new Set(Object.values(CONFIG_READERS).flat())), (req, res) => {
-    const full = hasPerm(req.admin, 'dashboard.view');
+    // أرقام كل الدول لمن يعمل عليها كلها؛ وتقرير الدولة من /api/admin/dashboard.
+    const full = hasPerm(req.admin, 'dashboard.view') && !scopeOf(req.admin);
     const config = {};
     for (const [k, perms] of Object.entries(CONFIG_READERS)) {
       if (full || perms.some((p) => hasPerm(req.admin, p))) config[k] = store[k];
@@ -2002,16 +2015,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         shippingTotal: shipping.length,
         shippingLate: can('requests.view') || can('requests.manage') ? shipping.filter((r) => r.late && !r.late.ackBy && inScope(req.admin, r.userId)).length : 0,
       },
-      system: {
-        paypalConfigured: isConfigured(),
-        paypalMode: typeof paypalMode === 'function' ? paypalMode() : paypalMode,
-        smsProvider: smsProvider(),
-        uptimeSec: Math.round((Date.now() - startedAt) / 1000),
-        maintenanceMode: store.appConfig.maintenanceMode,
-        admins: Object.keys(store.admins).length,
-        storage: require('./storage').usingDatabase() ? 'postgres' : 'file',
-        mediaStorage: require('./storage').objectStore() ? 'cloud' : 'database',
-      },
+      system: systemInfo(),
       market: (() => {
         const now = Date.now();
         const listings = Object.values(store.listings || {});
@@ -2107,6 +2111,14 @@ function registerAdminAndRequestRoutes(app, deps) {
       list.sort((a, b) => starts(b) - starts(a));
     }
     if (filter === 'banned') list = list.filter((u) => u.banned);
+    // تصفية تقارير الرئيسية: جدد ونشطون خلال أيام، ومتصلون الآن، وموثقون.
+    const since = Date.now() - (num(req.query.days, 1, 365) || 7) * 86400000;
+    if (filter === 'new') list = list.filter((u) => Date.parse(u.createdAt) > since);
+    if (filter === 'active') list = list.filter((u) => Date.parse(u.lastSeenAt) > since);
+    if (filter === 'idle') list = list.filter(idle);
+    if (filter === 'restricted') list = list.filter((u) => limited(u));
+    if (filter === 'online') list = list.filter((u) => Date.parse(u.lastSeenAt) > Date.now() - control.get('presence.onlineSec') * 1000);
+    if (filter === 'verified') list = list.filter((u) => (own(store.kyc || {}, u.userId) || {}).status === 'verified');
     if (!q) list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const page = list.slice(offset, offset + limit).map((u) => {
       const ledger = ledgerFor(u.userId);
@@ -2838,6 +2850,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!coll) return res.status(400).json({ error: 'kind must be purchase, cart or shipping.', code: 'INVALID_INPUT' });
     const status = str(req.query.status, 16);
     let list = Object.values(coll).filter((r) => inScope(req.admin, r.userId));
+    const cc = str(req.query.country, 2).toUpperCase();
+    if (cc) list = list.filter((r) => countryOfUser(own(store.users, r.userId)) === cc);
+    const service = str(req.query.service, 16);
+    if (service && kind === 'shipping') list = list.filter((r) => serviceOf(r) === service);
     if (status === 'late') list = list.filter((r) => r.late);
     else if (status) list = list.filter((r) => r.status === status);
     list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -3043,7 +3059,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? splitPerms(m, m.permissions).permissions : [];
   };
 
-  return { digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, screenOwner, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
+  return { systemInfo, accounts, alertsFor, digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, screenOwner, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
 }
 
 module.exports = {

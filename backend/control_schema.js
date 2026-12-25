@@ -400,6 +400,9 @@ add('adminApp', 'adminApp.updates', { sensitive: true }, [
   ['adminApp.installLink', 'bool', true, 'رابط التثبيت المباشر', { help: 'إيقافه يعطل ‎/download/admin‎ وزر التحديث. الملف نفسه يبقى في صفحة الإصدارات العامة.' }],
   ['adminApp.updateMode', 'enum', 'optional', 'تحديث تطبيق الإدارة', { options: [{ id: 'off', label: 'بلا رسالة' }, { id: 'optional', label: 'اختياري' }, { id: 'required', label: 'إلزامي لآخر نسخة' }], help: 'الإلزامي يوقف النسخ الأقدم عند كل المسؤولين. المالك مستثنى ما دام «استثناء المالك» مفعّلاً.' }],
   ['adminApp.minBuild', 'int', 0, 'أقل نسخة مسموحة', r(0, 1000000, '', '0 = كل النسخ. تُطبّق مهما كان الخيار السابق.')],
+  ['adminApp.updateStyle', 'enum', 'sheet', 'شكل رسالة التحديث', { options: [{ id: 'sheet', label: 'بطاقة من الأسفل' }, { id: 'dialog', label: 'نافذة في الوسط' }, { id: 'full', label: 'شاشة كاملة' }, { id: 'bar', label: 'شريط أعلى الصفحات فقط' }] }],
+  ['adminApp.remindHours', 'int', 24, 'التذكير بعد «لاحقاً» خلال', r(0, 720, 'ساعة', '0 = عند كل فتح للتطبيق.')],
+  ['adminApp.updateTitle', 'text', 'تحديث جديد لتطبيق الإدارة', 'عنوان رسالة التحديث', { max: 80 }],
   ['adminApp.updateMessage', 'text', 'نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.', 'رسالة التحديث', { max: 300 }],
 ]);
 const PLACE = (label, def) => ['enum', def, label, { options: [{ id: 'off', label: 'بلا فحص' }, { id: 'flag', label: 'تُرسل وتُسجّل للمراجعة' }, { id: 'mask', label: 'تُستبدل بنجوم وتُسجّل' }, { id: 'block', label: 'يُرفض النص ويُسجّل' }] }];

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../control_kit.dart';
 import '../live_preview.dart';
+import '../nav.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'color_picker.dart' show hexToColor;
@@ -423,7 +424,7 @@ class _OrderPage extends StatefulWidget {
 class _OrderPageState extends State<_OrderPage> {
   List<Map<String, dynamic>>? _lists;
   final Map<String, List<Map<String, dynamic>>> _draft = {};
-  String _id = '';
+  late String _id = NavArgs.of('layouts', 'id') ?? '';
   String? _error;
   bool _busy = false;
   int _newSeq = 0;

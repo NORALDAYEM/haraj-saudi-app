@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../brand.dart';
@@ -8,7 +9,7 @@ import '../ui.dart';
 import 'control_center.dart';
 
 const _keys = [
-  ControlSection('التحديث', Icons.system_update_rounded, {'adminApp.updateMode': '', 'adminApp.updateMessage': '', 'adminApp.minBuild': ''}),
+  ControlSection('التحديث', Icons.system_update_rounded, {'adminApp.updateMode': '', 'adminApp.updateStyle': '', 'adminApp.remindHours': '', 'adminApp.updateTitle': '', 'adminApp.updateMessage': '', 'adminApp.minBuild': ''}),
   ControlSection('التثبيت', Icons.download_rounded, {'adminApp.installLink': ''}),
 ];
 
@@ -161,4 +162,117 @@ class _AdminUpdateBannerState extends State<AdminUpdateBanner> {
           );
         },
       );
+}
+
+String _laterKey(int build) => 'admin_update_later_$build';
+
+/// رسالة التحديث المنبثقة: تظهر فوق أي صفحة عند صدور نسخة أحدث، بالشكل الذي اختارته الإدارة.
+/// من ضغط «لاحقاً» يُذكَّر بعد المدة المضبوطة، والإلزامية لا تُغلق.
+class AdminUpdatePrompt extends StatefulWidget {
+  final Widget child;
+  const AdminUpdatePrompt({super.key, required this.child});
+
+  @override
+  State<AdminUpdatePrompt> createState() => _AdminUpdatePromptState();
+}
+
+class _AdminUpdatePromptState extends State<AdminUpdatePrompt> {
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AdminBrand.current.addListener(_offer);
+    _offer();
+  }
+
+  @override
+  void dispose() {
+    AdminBrand.current.removeListener(_offer);
+    super.dispose();
+  }
+
+  void _offer() {
+    if (_open) return;
+    WidgetsBinding.instance.ensureVisualUpdate();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final b = AdminBrand.current.value;
+      if (_open || !mounted || !b.hasUpdate || (b.updateStyle == 'bar' && !b.mustUpdate)) return;
+      _open = true;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final at = prefs.getInt(_laterKey(b.latestBuild));
+        final passed = at == null ? null : DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(at));
+        final due = b.mustUpdate || passed == null || passed.isNegative || passed >= Duration(hours: b.updateRemindHours);
+        if (!due || !mounted) return;
+        if (!b.mustUpdate) await prefs.setInt(_laterKey(b.latestBuild), DateTime.now().millisecondsSinceEpoch);
+        if (mounted) await showAdminUpdate(context, b);
+      } finally {
+        _open = false;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+Future<void> showAdminUpdate(BuildContext context, AdminBrand b) {
+  final free = !b.mustUpdate;
+  Widget guard(Widget child) => PopScope(canPop: free, child: child);
+  return switch (b.updateStyle) {
+    'dialog' => showDialog<void>(
+        context: context,
+        barrierDismissible: free,
+        builder: (_) => guard(Dialog(child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: _UpdateBody(b)))),
+      ),
+    'full' => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => guard(Scaffold(body: SafeArea(child: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: _UpdateBody(b)))))),
+        ),
+      ),
+    _ => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        isDismissible: free,
+        enableDrag: free,
+        builder: (_) => guard(SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 22, 20, 12), child: _UpdateBody(b)))),
+      ),
+  };
+}
+
+class _UpdateBody extends StatelessWidget {
+  final AdminBrand b;
+  const _UpdateBody(this.b);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.primary;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Center(
+        child: Container(
+          width: 68,
+          height: 68,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: c.withValues(alpha: 0.16), border: Border.all(color: c.withValues(alpha: 0.6))),
+          child: Icon(Icons.system_update_rounded, size: 34, color: c),
+        ),
+      ),
+      const SizedBox(height: 14),
+      Text(b.updateTitle.isEmpty ? 'تحديث جديد لتطبيق الإدارة' : b.updateTitle, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
+      const SizedBox(height: 8),
+      Center(child: Pill('الإصدار ${b.latestBuild} • نسختك ${AdminBrand.build}', color: AdminColors.gold)),
+      const SizedBox(height: 12),
+      if (b.updateMessage.isNotEmpty) Text(b.updateMessage, textAlign: TextAlign.center, style: const TextStyle(color: AdminColors.muted, height: 1.6)),
+      if (b.mustUpdate) const Padding(padding: EdgeInsets.only(top: 6), child: Text('هذا التحديث مطلوب للمتابعة.', textAlign: TextAlign.center, style: TextStyle(color: AdminColors.gold, fontWeight: FontWeight.w700))),
+      const SizedBox(height: 18),
+      if (b.updateUrl.isEmpty)
+        const Text('رابط التنزيل متوقف. اطلبه من مالك التطبيق.', textAlign: TextAlign.center, style: TextStyle(color: AdminColors.muted))
+      else
+        FilledButton.icon(onPressed: () => openAdminDownload(context, b.updateUrl), icon: const Icon(Icons.download_rounded), label: const Text('تحديث الآن')),
+      if (!b.mustUpdate) TextButton(onPressed: () => Navigator.pop(context), child: const Text('لاحقاً')),
+    ]);
+  }
 }

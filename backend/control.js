@@ -544,6 +544,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   }
 
   // ─────────────────────────── المسارات ───────────────────────────
+  let copyEnvironment;
   function register(app, adminApi) {
     const { requirePerm, hasPerm, reauthOk, audit } = adminApi;
     actorCan = adminApi.actorCan;
@@ -634,6 +635,22 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       const list = apply(req, changes, { source: 'reset', note: b.note }, { max: 500 });
       res.json({ ok: true, rev: revNow(), changed: list.length });
     }));
+
+    // ينسخ بيئة دولة إلى الدولة الحالية، أو يعيدها كما في «كل الدول» إن كان المصدر فارغاً. التغيير يُسجَّل ويقبل التراجع.
+    copyEnvironment = (req, from) => {
+      const kinds = { texts: 'text', styles: 'style', layouts: 'layout', options: 'options', content: 'content' };
+      const changes = {};
+      const mine = layerOf(store) || {};
+      const other = (from && layerOf(store, from)) || {};
+      for (const k of Object.keys(mine.values || {})) changes[k] = inCountry('', () => read(DEF_BY_KEY.get(k)));
+      for (const [k, v] of Object.entries(other.values || {})) changes[k] = v;
+      for (const [box, kind] of Object.entries(kinds)) {
+        for (const id of Object.keys(mine[box] || {})) changes[`${kind}:${id}`] = null;
+        for (const [id, v] of Object.entries(other[box] || {})) changes[`${kind}:${id}`] = v;
+      }
+      if (!Object.keys(changes).length) return [];
+      return apply(req, changes, { source: from ? 'copy' : 'reset', note: from ? `نسخ من ${from}` : 'كما في كل الدول' }, { max: 5000 });
+    };
 
     app.get('/api/admin/control/history', requirePerm('control.history', 'control.rollback'), (req, res) => {
       const { offset, limit } = page(req.query);
@@ -877,7 +894,10 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     return [...out.values()];
   };
 
-  return { allFields, inCountry, screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
+  /** عدد ما خُصّص لدولة في بيئتها. */
+  const countCustom = (cc) => BOXES.reduce((n, b) => n + Object.keys((layerOf(store, cc) || {})[b] || {}).length, 0);
+
+  return { countCustom, copyEnvironment: (req, from) => copyEnvironment(req, from), allFields, inCountry, screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
 }
 
 module.exports = { createControl, ControlError };

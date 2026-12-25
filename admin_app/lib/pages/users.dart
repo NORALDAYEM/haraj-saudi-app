@@ -5,7 +5,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../control_kit.dart';
+import '../nav.dart';
 import '../session.dart';
+import '../flag.dart';
 import '../ui.dart';
 import 'access_fields.dart';
 import 'account_forms.dart';
@@ -28,9 +30,14 @@ class _UsersPageState extends State<UsersPage> {
   final _loaderKey = GlobalKey<LoaderState>();
   final _search = TextEditingController();
   String _q = '';
-  bool _bannedOnly = false;
-  String _type = '';
-  String _country = '';
+  late bool _bannedOnly = NavArgs.of('users', 'filter') == 'banned';
+  late String _type = NavArgs.of('users', 'type') ?? '';
+  late String _country = NavArgs.of('users', 'country') ?? '';
+
+  /// من التقارير: جدد أو نشطون أو متصلون أو موثقون.
+  late String _report = _bannedOnly ? '' : NavArgs.of('users', 'filter') ?? '';
+  late final String _days = NavArgs.of('users', 'days') ?? '7';
+  late final String _reportLabel = NavArgs.of('users', 'label') ?? '';
   List<Map<String, dynamic>> _countries = const [];
   static const _types = {'': 'الكل', 'customer': 'عملاء', 'driver': 'سائقون', 'business': 'حسابات أعمال', 'moderator': 'مشرفون', 'pending': 'طلبات أعمال'};
   Map<String, dynamic> _counts = const {};
@@ -97,7 +104,10 @@ class _UsersPageState extends State<UsersPage> {
                 label: const Text('المحظورون'),
                 selected: _bannedOnly,
                 onSelected: (v) {
-                  setState(() => _bannedOnly = v);
+                  setState(() {
+                    _bannedOnly = v;
+                    if (v) _report = '';
+                  });
                   _loaderKey.currentState?.reload();
                 },
               ),
@@ -121,11 +131,11 @@ class _UsersPageState extends State<UsersPage> {
                     },
                     itemBuilder: (_) => [
                       const PopupMenuItem(value: '', child: Text('🌍 كل الدول')),
-                      for (final c in _countries) PopupMenuItem(value: '${c['id']}', child: Text('${flagOf(c['id'])} ${c['label']}')),
+                      for (final c in _countries) PopupMenuItem(value: '${c['id']}', child: FlagName('${c['id']}', '${c['label']}')),
                     ],
                     child: Chip(
-                      avatar: const Icon(Icons.public_rounded, size: 18),
-                      label: Text(_country.isEmpty ? 'كل الدول' : '${flagOf(_country)} ${_countries.where((c) => c['id'] == _country).firstOrNull?['label'] ?? _country}'),
+                      avatar: FlagImage(_country, size: 16),
+                      label: Text(_country.isEmpty ? 'كل الدول' : '${_countries.where((c) => c['id'] == _country).firstOrNull?['label'] ?? _country}'),
                     ),
                   ),
                 ),
@@ -144,13 +154,18 @@ class _UsersPageState extends State<UsersPage> {
             ],
           ),
         ),
+        if (_report.isNotEmpty)
+          ReportFilterChip(_reportLabel, onClear: () {
+            setState(() => _report = '');
+            _loaderKey.currentState?.reload();
+          }),
         Expanded(
           child: Loader(
             key: _loaderKey,
             session: s,
-            cacheKey: () => 'users|$_q|$_bannedOnly|$_type|$_country',
+            cacheKey: () => 'users|$_q|$_bannedOnly|$_type|$_country|$_report|$_days',
             load: () async {
-              final d = await s.api.get('/api/admin/users?limit=200&q=${Uri.encodeQueryComponent(_q)}${_bannedOnly ? '&filter=banned' : ''}${_type.isEmpty ? '' : '&type=$_type'}${_country.isEmpty ? '' : '&country=$_country'}');
+              final d = await s.api.get('/api/admin/users?limit=200&q=${Uri.encodeQueryComponent(_q)}${_bannedOnly ? '&filter=banned' : _report.isEmpty ? '' : '&filter=$_report&days=$_days'}${_type.isEmpty ? '' : '&type=$_type'}${_country.isEmpty ? '' : '&country=$_country'}');
               if (mounted && d['counts'] is Map) {
                 setState(() {
                   _counts = asMap(d['counts']);
@@ -185,6 +200,7 @@ class _UsersPageState extends State<UsersPage> {
                             color: banned ? AdminColors.danger : AdminColors.primary),
                       ),
                       title: Text.rich(TextSpan(children: [
+                        if ('${u['country'] ?? ''}'.isNotEmpty) WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: FlagImage('${u['country']}', size: 14))),
                         TextSpan(text: '$name  '),
                         if (u['account'] is Map) WidgetSpan(alignment: PlaceholderAlignment.middle, child: AccountPill(asMap(u['account']))),
                       ])),
@@ -192,7 +208,6 @@ class _UsersPageState extends State<UsersPage> {
                           [
                             ltr(u['phone']),
                             if (u['premiumId'] is Map) 'رقمه ${(u['premiumId'] as Map)['id']} ★' else if (u['publicId'] != null) 'رقمه ${u['publicId']}',
-                            '${flagOf(u['country'])} ${u['country'] ?? ''}',
                             if (u['device'] is Map) ltr('${(u['device'] as Map)['brand'] ?? ''} ${(u['device'] as Map)['model'] ?? ''}'),
                             if (u['mustChangePassword'] == true) 'لم يغيّر كلمة المرور المؤقتة',
                           ].where((e) => e.trim().isNotEmpty).join(' • ')),
@@ -550,13 +565,6 @@ Future<bool> confirmCoins(BuildContext context, Map<String, dynamic> user, int c
       ok: coins > 0 ? 'منح' : 'خصم',
       danger: coins < 0,
     );
-
-/// علم الدولة من رمزها (SA → 🇸🇦).
-String flagOf(Object? iso) {
-  final c = iso?.toString().toUpperCase() ?? '';
-  if (!RegExp(r'^[A-Z]{2}$').hasMatch(c)) return '';
-  return String.fromCharCodes(c.codeUnits.map((u) => 0x1F1E6 + u - 65));
-}
 
 const _countryNames = {
   'SA': 'السعودية', 'AE': 'الإمارات', 'KW': 'الكويت', 'QA': 'قطر', 'BH': 'البحرين', 'OM': 'عُمان',
@@ -1100,7 +1108,7 @@ class _UserEditPageState extends State<UserEditPage> {
                       initialValue: _countryNames.containsKey(_country) ? _country : 'SA',
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'الدولة'),
-                      items: [for (final e in _countryNames.entries) DropdownMenuItem(value: e.key, child: Text('${flagOf(e.key)} ${e.value}'))],
+                      items: [for (final e in _countryNames.entries) DropdownMenuItem(value: e.key, child: FlagName(e.key, e.value))],
                       onChanged: (v) => setState(() => _country = v ?? 'SA'),
                     ),
                     const SizedBox(height: 10),

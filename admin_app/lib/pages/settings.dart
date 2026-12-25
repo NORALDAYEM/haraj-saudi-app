@@ -4,9 +4,9 @@ import '../api.dart' show adminError;
 import '../control_kit.dart';
 import '../live_preview.dart';
 import '../session.dart';
+import '../flag.dart';
 import '../ui.dart';
 import 'control_center.dart';
-import 'users.dart' show flagOf;
 import 'storage.dart' show pickMedia;
 
 // ─────────────────────────── إعدادات التطبيق ───────────────────────────
@@ -760,7 +760,7 @@ class _GeoPageState extends State<GeoPage> {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
           child: Row(
             children: [
-              Expanded(child: Text('${flagOf(_cc)} ${widget.name}', style: const TextStyle(fontWeight: FontWeight.w800))),
+              Expanded(child: FlagName(_cc, widget.name, style: const TextStyle(fontWeight: FontWeight.w800))),
               const SizedBox(width: 8),
               IconButton.filledTonal(
                 tooltip: 'إضافة منطقة',

@@ -7,7 +7,9 @@ import 'package:haraj_saudi_app/features/home_layout.dart';
 import 'package:haraj_saudi_app/features/jobs_page.dart';
 import 'package:haraj_saudi_app/features/listing_search.dart';
 import 'package:haraj_saudi_app/features/main_sections.dart';
+import 'package:haraj_saudi_app/features/bar_skins.dart';
 import 'package:haraj_saudi_app/features/nav_bar.dart';
+import 'package:haraj_saudi_app/features/profile_page.dart';
 import 'package:haraj_saudi_app/features/product_grid.dart';
 import 'package:haraj_saudi_app/features/publish_sheet.dart';
 import 'package:haraj_saudi_app/features/rides/ride_request_page.dart';
@@ -108,6 +110,44 @@ void main() {
     expect(t.getCenter(ball('أضف إعلان')).dy, closeTo(bar.center.dy, 0.5));
     expect(t.getCenter(ball('أضف إعلان')).dx, closeTo(411 / 2, 0.5));
     expect(find.byType(NavBall), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('أيقونات عائمة بلا شريط: لا لوح ولا أسماء، والضغط ينتقل، والصفحات تمتد تحتها', (t) async {
+    addTearDown(() => FineLook.current = FineLook.parse(const {}));
+    FineLook.current = FineLook.parse(const {'navShape': 'bare'});
+    await open(t);
+    final nav = find.byType(LuxNavBar);
+    expect(find.descendant(of: nav, matching: find.byType(BarFill)), findsNothing);
+    expect(find.descendant(of: nav, matching: find.text('حسابي')), findsNothing);
+    bool extended() => t.widgetList<Scaffold>(find.byType(Scaffold)).any((s) => s.bottomNavigationBar != null && s.extendBody);
+    expect(extended(), isTrue);
+    await t.tap(find.descendant(of: nav, matching: find.bySemanticsLabel('حسابي')));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(ProfilePage), findsOneWidget);
+    expect(extended(), isTrue);
+    expect(t.takeException(), isNull);
+    await close(t);
+    // حركة الاختيار: لمرة تنتهي، والمستمرة تتوقف حين تنتقل لغيرها أو تُلغى.
+    for (final move in ['bounce', 'flip', 'spin', 'shake', 'pulse', 'float']) {
+      FineLook.current = FineLook.parse({'navMove': move});
+      await open(t);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(t.takeException(), isNull, reason: move);
+      await close(t);
+    }
+    // كل الأشكال بأكبر حجم وبروز بلا تداخل.
+    for (final style in ['solid', 'coin', 'tile', 'flat']) {
+      FineLook.current = FineLook.parse({'navShape': 'bare', 'navBareStyle': style, 'navBareSize': 84, 'navBareLift': 14, 'navBareGrow': 1.6});
+      await open(t);
+      expect(t.takeException(), isNull, reason: style);
+      await close(t);
+    }
+    FineLook.current = FineLook.parse(const {'navShape': 'bare', 'navBareText': true});
+    await open(t);
+    expect(find.descendant(of: nav, matching: find.text('حسابي')), findsOneWidget);
     await close(t);
   });
 

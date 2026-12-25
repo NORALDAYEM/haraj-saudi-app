@@ -617,7 +617,7 @@ class ProfilePage extends StatelessWidget {
               ),
             ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+            padding: EdgeInsets.fromLTRB(12, 12, 12, 24 + MediaQuery.paddingOf(context).bottom),
             sliver: SliverList.list(
               children: [
                 EditableRegion(

@@ -24,7 +24,12 @@ class AdminBrand {
   final String updateMode;
   final String updateMessage;
   final String updateUrl;
-  const AdminBrand({this.title = 'حراج — الإدارة', this.subtitle = 'لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات', this.note = '', this.logoUrl = '', this.idleMinutes = 0, this.latestBuild = 0, this.minBuild = 0, this.updateMode = 'off', this.updateMessage = '', this.updateUrl = ''});
+
+  /// شكل رسالة التحديث المنبثقة وعنوانها ومدة التذكير بعد «لاحقاً».
+  final String updateStyle;
+  final String updateTitle;
+  final int updateRemindHours;
+  const AdminBrand({this.title = 'حراج — الإدارة', this.subtitle = 'لوحة التحكم الكاملة بالتطبيق والمستخدمين والطلبات', this.note = '', this.logoUrl = '', this.idleMinutes = 0, this.latestBuild = 0, this.minBuild = 0, this.updateMode = 'off', this.updateMessage = '', this.updateUrl = '', this.updateStyle = 'sheet', this.updateTitle = '', this.updateRemindHours = 24});
 
   /// رقم هذه النسخة؛ متغير ليختبره الاختبار فقط.
   static int build = kAdminBuild;
@@ -54,6 +59,9 @@ class AdminBrand {
       updateMode: '${up['mode'] ?? 'off'}',
       updateMessage: '${up['message'] ?? ''}',
       updateUrl: '${up['url'] ?? ''}',
+      updateStyle: '${up['style'] ?? 'sheet'}',
+      updateTitle: '${up['title'] ?? ''}',
+      updateRemindHours: (up['remindHours'] as num?)?.toInt() ?? 24,
     );
     final hex = int.tryParse('${raw['accent']}', radix: 16);
     AdminTheme.force(accent: hex == null || '${raw['accent']}'.length != 6 ? null : Color(0xFF000000 | hex), tone: '${raw['tone']}');

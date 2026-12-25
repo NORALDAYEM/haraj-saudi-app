@@ -11,6 +11,7 @@ import 'package:haraj_admin/pages/admin_updates.dart';
 import 'package:haraj_admin/pages/monitor.dart';
 import 'package:haraj_admin/session.dart';
 import 'package:haraj_admin/ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final Map<String, dynamic> _fx = jsonDecode(File('test/fixtures/admin_fixtures.json').readAsStringSync()) as Map<String, dynamic>;
 final List<(String, String, Map<String, dynamic>)> calls = [];
@@ -136,5 +137,32 @@ void main() {
     AdminBrand.build = 172;
     await _pump(t, const AdminUpdateBanner());
     expect(find.text('تنزيل التحديث'), findsNothing);
+  });
+
+  testWidgets('رسالة التحديث المنبثقة: «لاحقاً» تؤجلها، والإلزامية لا تُغلق، وبكل شكل', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => AdminBrand.apply({'update': <String, dynamic>{}}));
+    Map<String, dynamic> up(String style, int min, {int latest = 180}) => {'update': {'mode': 'optional', 'latest': latest, 'min': min, 'message': 'حدّث الآن', 'title': 'نسخة جديدة', 'style': style, 'remindHours': 24, 'url': 'https://fixture.test/download/admin'}};
+    AdminBrand.build = 170;
+    AdminBrand.apply(up('sheet', 0));
+    await _pump(t, const AdminUpdatePrompt(child: SizedBox()));
+    await _settle(t);
+    expect(find.text('نسخة جديدة'), findsOneWidget);
+    await _tap(t, find.text('لاحقاً'));
+    await _settle(t);
+    expect(find.text('نسخة جديدة'), findsNothing);
+    AdminBrand.apply(up('sheet', 0));
+    await _settle(t);
+    expect(find.text('نسخة جديدة'), findsNothing, reason: 'لا تتكرر قبل مدة التذكير');
+    AdminBrand.apply(up('bar', 0, latest: 181));
+    await _settle(t);
+    expect(find.text('نسخة جديدة'), findsNothing);
+    AdminBrand.apply(up('dialog', 182, latest: 182));
+    await _settle(t);
+    expect(find.text('نسخة جديدة'), findsOneWidget);
+    expect(find.text('لاحقاً'), findsNothing);
+    await t.tapAt(const Offset(4, 4));
+    await _settle(t);
+    expect(find.text('تحديث الآن'), findsOneWidget);
   });
 }

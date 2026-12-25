@@ -67,7 +67,7 @@ void main() {
     expect(_pages(s), containsAll(['keys', 'controlCenter', 'studio', 'geo', 'backups', 'admins']));
     await s.setCountry('SD', 'السودان');
     final inside = _pages(s);
-    expect(inside, containsAll(['controlCenter', 'studio', 'mainSections', 'tiles', 'layouts', 'appTexts', 'priceRules', 'countryRules', 'users', 'listings', 'account']));
+    expect(inside, containsAll(['controlCenter', 'bars', 'studio', 'mainSections', 'tiles', 'layouts', 'appTexts', 'priceRules', 'countryRules', 'users', 'listings', 'account']));
     for (final id in ['keys', 'admins', 'backups', 'versions', 'categories', 'packages', 'maps', 'content', 'branding', 'build', 'schedule', 'dbTables']) {
       expect(inside, isNot(contains(id)), reason: id);
     }

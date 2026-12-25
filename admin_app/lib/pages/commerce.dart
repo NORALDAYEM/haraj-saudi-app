@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../nav.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'account_forms.dart';
@@ -24,7 +25,7 @@ class ReportsPage extends StatefulWidget {
 
 class _ReportsPageState extends State<ReportsPage> {
   static const _filters = {'open': 'مفتوحة', 'closed': 'مغلقة', 'all': 'الكل'};
-  String _status = 'open';
+  late String _status = NavArgs.of('reports', 'status') ?? 'open';
   final _key = GlobalKey<LoaderState>();
 
   Future<void> _close(Map<String, dynamic> r) async {
@@ -513,7 +514,7 @@ class _PartnersPageState extends State<PartnersPage> {
     'restaurant': Icons.restaurant_rounded,
     'apartment_owner': Icons.house_rounded,
   };
-  String _status = 'pending';
+  late String _status = NavArgs.of('partners', 'status') ?? 'pending';
   String _type = '';
   final _key = GlobalKey<LoaderState>();
 

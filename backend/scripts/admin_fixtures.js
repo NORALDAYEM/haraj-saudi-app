@@ -83,7 +83,7 @@ adminRelease.net.fetch = async () => ({ ok: true, json: async () => ({ build: 17
   await call('POST', '/api/telemetry/health', { installId: 'fixture-install-0001', build: 170, openMs: 1900, apiMs: 260, errors: [{ message: 'Null check operator used on a null value', where: 'home' }] });
 
   const paths = [
-    '/api/admin/me', '/api/admin/overview', '/api/admin/stats', '/api/admin/users', '/api/admin/name-requests', '/api/admin/kyc',
+    '/api/admin/me', '/api/admin/overview', '/api/admin/dashboard', '/api/admin/dashboard?days=30', '/api/admin/stats', '/api/admin/users', '/api/admin/name-requests', '/api/admin/kyc',
     '/api/admin/partners', '/api/admin/badges', '/api/admin/listings', '/api/admin/comments', '/api/admin/jobs', '/api/admin/cvs',
     '/api/admin/requests', '/api/admin/ride-pricing', '/api/admin/driver-dues', '/api/admin/live-locations', '/api/admin/support',
     '/api/admin/reports', '/api/admin/chats', '/api/admin/orders', '/api/admin/grants', '/api/admin/cosmetics', '/api/admin/ids',

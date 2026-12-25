@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../control_kit.dart' show matchesArabic;
+import '../nav.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'users.dart' show readNumber;
@@ -80,6 +81,7 @@ class RequestsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
+      initialIndex: switch (NavArgs.of('requests', 'kind')) { 'purchase' => 1, 'cart' => 2, _ => 0 },
       child: Column(
         children: [
           const TabBar(tabs: [Tab(text: 'طلبات النقل'), Tab(text: 'طلبات الشراء'), Tab(text: 'طلبات السلة')]),
@@ -109,7 +111,11 @@ class _RequestList extends StatefulWidget {
 
 class _RequestListState extends State<_RequestList> {
   final _key = GlobalKey<LoaderState>();
-  String _status = '';
+  static String? _arg(String kind, String key) => NavArgs.of('requests', 'kind') == kind ? NavArgs.of('requests', key) : null;
+  late String _status = _arg(widget.kind, 'status') ?? '';
+  late String _country = _arg(widget.kind, 'country') ?? '';
+  late String _service = _arg(widget.kind, 'service') ?? '';
+  late final String _countryName = _arg(widget.kind, 'label') ?? '';
 
   Map<String, String> get _filters => {if (widget.kind == 'shipping') 'late': 'متأخر', ..._labels};
   Map<String, String> get _labels => _statusesOf(widget.kind);
@@ -151,12 +157,17 @@ class _RequestListState extends State<_RequestList> {
             ],
           ),
         ),
+        if (_country.isNotEmpty || _service.isNotEmpty)
+          ReportFilterChip(_countryName, onClear: () {
+            setState(() => _country = _service = '');
+            _key.currentState?.reload();
+          }),
         Expanded(
           child: Loader(
             key: _key,
             session: s,
-            cacheKey: () => '/api/admin/requests?kind=${widget.kind}&status=$_status',
-            load: () => s.api.get('/api/admin/requests?kind=${widget.kind}&status=$_status'),
+            cacheKey: () => '/api/admin/requests?kind=${widget.kind}&status=$_status${_country.isEmpty ? '' : '&country=$_country'}${_service.isEmpty ? '' : '&service=$_service'}',
+            load: () => s.api.get('/api/admin/requests?kind=${widget.kind}&status=$_status${_country.isEmpty ? '' : '&country=$_country'}${_service.isEmpty ? '' : '&service=$_service'}'),
             builder: (context, d, reload) {
               final list = asMapList(d['requests']);
               if (list.isEmpty) {

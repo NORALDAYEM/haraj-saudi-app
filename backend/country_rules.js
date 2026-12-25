@@ -243,7 +243,7 @@ function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control
     return {
       ok: true,
       countries: ids
-        .map((id) => ({ id, name: nameOf(id), users: count[id] || 0, listings: ads[id] || 0, custom: Object.keys(map(own(saved, id))).length > 0, rule: map(own(saved, id)), ...(map(map(own(map(store.countryControl), id)).content).mainSections ? { hideGroups: rules.hideGroups(id) } : {}), effective: { ...rules.rule(id), appearance: undefined } }))
+        .map((id) => ({ id, name: nameOf(id), users: count[id] || 0, listings: ads[id] || 0, env: id === ALL ? 0 : control.countCustom(id), custom: Object.keys(map(own(saved, id))).length > 0, rule: map(own(saved, id)), ...(map(map(own(map(store.countryControl), id)).content).mainSections ? { hideGroups: rules.hideGroups(id) } : {}), effective: { ...rules.rule(id), appearance: undefined } }))
         .sort((a, b) => Number(b.id === ALL) - Number(a.id === ALL) || b.users - a.users || a.name.localeCompare(b.name, 'ar')),
       all: COUNTRIES.filter((c) => inScope(admin, c.iso)).map(({ iso, name, dial }) => ({ iso, name, dial })),
       sections: Object.fromEntries(Object.entries(SECTIONS).map(([k, v]) => [k, v.label])),
@@ -320,6 +320,38 @@ function registerCountryRoutes(app, { store, saveStore, adminApi, rules, control
     if (changed.length) audit(req, 'country.update', { country: cc, name: nameOf(cc), fields: changed });
     saveStore(store);
     res.json(view(req.admin));
+  });
+
+  // نسخ بيئة دولة كاملة إلى دولة أخرى، أو إعادتها كما في «كل الدول». الحظر لا يُنسخ ولا يُلغى هنا.
+  const COPY_FIELDS = Object.keys(FIELD_PERMS).filter((k) => !/^block/.test(k));
+  app.post('/api/admin/control/copy', requirePerm(...PERMS), (req, res) => {
+    const cc = req.admin.env;
+    const from = code(map(req.body).from || '');
+    if (!cc) return bad(res, 'اختر الدولة أولاً من أعلى التطبيق.');
+    if (from && (!NAMES.has(from) || from === cc)) return bad(res, 'اختر دولة أخرى لنسخ إعداداتها.');
+    if (from && !inScope({ ...req.admin, env: '' }, from)) return forbidden(res, 'هذه الدولة خارج نطاق حسابك.');
+    const mine = map(own(rules.ensure(), cc));
+    const other = from ? map(own(rules.ensure(), from)) : {};
+    const next = { ...mine };
+    const changed = COPY_FIELDS.filter((k) => JSON.stringify(mine[k]) !== JSON.stringify(other[k]));
+    for (const k of changed) {
+      if (!hasPerm(req.admin, FIELD_PERMS[k])) return forbidden(res, 'لا تملك كل صلاحيات الدول اللازمة لهذه العملية.');
+      if (other[k] === undefined) delete next[k];
+      else next[k] = JSON.parse(JSON.stringify(other[k]));
+    }
+    let moved;
+    try {
+      // تُفحص الإعدادات كلها وصلاحياتها قبل حفظ أي جزء.
+      moved = control.copyEnvironment(req, from).length;
+    } catch (e) {
+      if (!e.status) throw e;
+      return res.status(e.status).json({ error: e.message, code: e.code, ...e.extra });
+    }
+    if (Object.keys(next).length) rules.ensure()[cc] = next;
+    else delete rules.ensure()[cc];
+    audit(req, 'country.copy', { country: cc, name: nameOf(cc), from: from || 'all', settings: moved, fields: changed });
+    saveStore(store);
+    return res.json({ ...view({ ...req.admin, env: '' }), changed: moved + changed.length });
   });
 
   // ── أقسام تُخفى عن مستخدم واحد، فوق ما تُخفيه قاعدة دولته ──

@@ -35,7 +35,7 @@ class AdminNode {
   bool _allowed(AdminSession s) => s.country.isEmpty || permissions.isEmpty ? _open(s) : _openInCountry(s);
 
   bool _openInCountry(AdminSession s) {
-    if (id == 'studio') return s.can('countries.design');
+    if (id == 'studio' || id == 'bars') return s.can('countries.design');
     if (permission == '#app') return _open(s);
     if (_env.contains(id)) return s.canAny(permissions);
     return permissions.any((p) => PermissionCatalog.scoped.contains(p) && s.can(p));
@@ -96,6 +96,50 @@ class NavMemory {
     }
     return out;
   }
+}
+
+/// تصفية تُفتح بها صفحة من تقارير الرئيسية: «المحظورون» مثلاً. تقرؤها الصفحة مرة عند فتحها.
+class NavArgs {
+  static String _page = '';
+  static Map<String, String> _args = const {};
+  static void set(String page, Map<String, String> args) {
+    _page = page;
+    _args = args;
+  }
+
+  static String? of(String page, String key) => page == _page ? _args[key] : null;
+}
+
+/// يفتح صفحة القسم فوق الحالية ومعها تصفيتها. null إن لم يملك المشرف صلاحيتها.
+VoidCallback? openNodePage(BuildContext context, AdminSession session, List<AdminNode> tree, String id, [Map<String, String> args = const {}]) {
+  for (final root in tree) {
+    for (final path in root.leaves(session)) {
+      if (path.last.id != id) continue;
+      final node = path.last;
+      return () {
+        NavArgs.set(id, args);
+        WidgetsBinding.instance.addPostFrameCallback((_) => WidgetsBinding.instance.addPostFrameCallback((_) => NavArgs.set('', const {})));
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => Theme(data: Theme.of(context), child: Scaffold(appBar: AppBar(title: Text(node.title)), body: NodeView(node: node, session: session)))),
+        );
+      };
+    }
+  }
+  return null;
+}
+
+/// تصفية جاءت من التقارير وتُزال بضغطة.
+class ReportFilterChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onClear;
+  const ReportFilterChip(this.label, {super.key, required this.onClear});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+        child: Align(alignment: AlignmentDirectional.centerStart, child: InputChip(label: Text(label), avatar: const Icon(Icons.filter_alt_rounded, size: 16), selected: true, showCheckmark: false, onDeleted: onClear, onPressed: onClear)),
+      );
 }
 
 /// يعرض العقدة: إن كانت لها أقسام فرعية يظهر شريط خياراتها أعلى الصفحة، ثم القسم المختار (متداخلاً لأي عمق).

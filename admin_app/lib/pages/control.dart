@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../control_kit.dart' show matchesArabic;
+import '../nav.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'control_center.dart';
@@ -308,7 +309,7 @@ class JobsAdminPage extends StatefulWidget {
 
 class _JobsAdminPageState extends State<JobsAdminPage> {
   final _key = GlobalKey<LoaderState>();
-  String _status = '';
+  late String _status = NavArgs.of('jobs', 'status') ?? '';
   String _q = '';
   String _kind = '';
 

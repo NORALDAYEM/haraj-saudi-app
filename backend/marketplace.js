@@ -4,6 +4,7 @@
 // وتوثيق الهوية. كل العمليات تُحفظ على السيرفر وتُخصم العملات من المحفظة
 // المركزية، فلا يوجد في التطبيق أي رصيد أو إعلان وهمي.
 
+const { AD_CHECKS } = require('./dashboard');
 const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const crypto = require('crypto');
@@ -1232,9 +1233,18 @@ function registerMarketplaceRoutes(app, deps) {
   app.get('/api/admin/listings', requirePerm('listings.view', 'listings.delete', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'auctions.cancel', 'auctions.bidders'), (req, res) => {
     const status = str(req.query.status, 16) || 'active';
     const q = str(req.query.q, 80).toLowerCase();
+    const cc = str(req.query.country, 2).toUpperCase();
+    const category = str(req.query.category, 60);
+    const only = str(req.query.only, 16);
+    const since = Date.now() - (num(req.query.days, 1, 365) || 7) * 86400000;
     const list = Object.values(store.listings)
       .filter((l) => (status === 'all' ? l.status !== 'deleted' : l.status === status))
       .filter((l) => !scopeOf(req.admin) || scopeOf(req.admin).has(listingCountry(l)))
+      .filter((l) => !cc || listingCountry(l) === cc)
+      .filter((l) => !category || l.categoryId === category)
+      .filter((l) => (only === 'new' ? Date.parse(l.createdAt) > since : !only || Date.parse(l.expiresAt) > Date.now()))
+      .filter((l) => (only === 'auction' ? l.isAuction && l.auction && Date.parse(l.auction.endsAt) > Date.now() : only !== 'featured' || Date.parse(l.featuredUntil) > Date.now()))
+      .filter((l) => !Object.hasOwn(AD_CHECKS, only) || AD_CHECKS[only](l, Date.now()))
       .filter((l) => !q || `${l.title} ${l.sellerName} ${l.id}`.toLowerCase().includes(q))
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
       .slice(0, 500)

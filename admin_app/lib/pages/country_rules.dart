@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../control_kit.dart';
+import '../nav.dart';
 import '../session.dart';
+import '../flag.dart';
 import '../ui.dart';
+import 'country_desk.dart';
 import 'sound_player.dart' show SoundPlayButton;
 import 'section_access.dart';
 import 'studio.dart';
-import 'users.dart' show flagOf;
 
 /// اختيار دولة واحدة من [all].
 Future<String?> pickCountry(BuildContext context, List<Map<String, dynamic>> all, String selected) async => (await showModalBottomSheet<List<String>>(
@@ -79,7 +81,7 @@ class _CountryPickerState extends State<CountryPicker> {
                 return ListTile(
                   key: ValueKey(iso),
                   selected: _on.contains(iso),
-                  leading: Text(iso.isEmpty ? '🌍' : flagOf(iso), style: const TextStyle(fontSize: 24)),
+                  leading: FlagImage(iso, size: 24),
                   title: Text('${list[i]['name']}'),
                   trailing: iso.isEmpty ? null : Text(ltr('+${list[i]['dial']}')),
                   onTap: () => Navigator.pop(context, [iso]),
@@ -89,7 +91,7 @@ class _CountryPickerState extends State<CountryPicker> {
                 key: ValueKey(iso),
                 value: _on.contains(iso),
                 onChanged: (v) => setState(() => v == true ? _on.add(iso) : _on.remove(iso)),
-                title: Text('${flagOf(iso)} ${list[i]['name']}'),
+                title: FlagName(iso, '${list[i]['name']}'),
                 subtitle: Text(ltr('+${list[i]['dial']}')),
               );
             },
@@ -116,6 +118,9 @@ class CountryRulesPage extends StatefulWidget {
 class _CountryRulesPageState extends State<CountryRulesPage> {
   String _q = '';
 
+  /// دولة ضُغطت في تقارير الرئيسية: تُفتح لوحتها مباشرة.
+  late String? _first = NavArgs.of('countryRules', 'country');
+
   Future<void> _open(Map<String, dynamic> d, Map<String, dynamic> c, VoidCallback reload) async {
     await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CountryRulePage(session: widget.session, data: d, id: '${c['id']}')));
     if (mounted) reload();
@@ -134,6 +139,7 @@ class _CountryRulesPageState extends State<CountryRulesPage> {
       if (own['themeId'] != null) 'ثيم خاص',
       if (own['tone'] != null) 'نغمة خاصة',
       if (own['appearance'] != null) 'تصميم خاص',
+      if ((c['env'] as num? ?? 0) > 0) 'تخصيصات بيئتها: ${c['env']}',
     ].join(' • ');
   }
 
@@ -142,6 +148,10 @@ class _CountryRulesPageState extends State<CountryRulesPage> {
         session: widget.session,
         load: () => widget.session.api.get('/api/admin/countries'),
         builder: (context, d, reload) {
+          if (_first case final id?) {
+            _first = null;
+            WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _open(d, {'id': id}, reload) : null);
+          }
           final list = [
             for (final c in asMapList(d['countries']))
               if (matchesArabic('${c['name']} ${c['id']}', _q)) c,
@@ -164,7 +174,7 @@ class _CountryRulesPageState extends State<CountryRulesPage> {
                 child: ListTile(
                   key: ValueKey('country-${c['id']}'),
                   onTap: () => _open(d, c, reload),
-                  leading: Text(c['id'] == '*' ? '🌍' : flagOf(c['id']), style: const TextStyle(fontSize: 26)),
+                  leading: FlagImage('${c['id']}', size: 26),
                   title: Text('${c['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
                   subtitle: Text(c['effective'] == null ? 'لا يوجد مستخدمون بعد' : _summary(d, c)),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -295,10 +305,14 @@ class _CountryRulePageState extends State<CountryRulePage> {
       count: _draft.length,
       onDiscard: _discard,
       child: Scaffold(
-        appBar: AppBar(title: Text(_base ? _name : '${flagOf(widget.id)} $_name')),
+        appBar: AppBar(title: FlagName(widget.id, _name)),
         body: Column(children: [
           Expanded(
             child: ListView(padding: const EdgeInsets.all(14), children: [
+              if (!_base) CountryDesk(session: widget.session, data: _data, iso: widget.id, name: _name, dirty: _draft.isNotEmpty, onData: (d) => setState(() {
+                    _data = d;
+                    _stamp++;
+                  })),
               _section('ظهور الإعلانات والوظائف', Icons.visibility_rounded, ['see', 'seeList'], [
                 RadioGroup<String>(
                   groupValue: see,

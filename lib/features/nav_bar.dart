@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 
 import '../core/app_icons.dart';
 import '../core/fine_look.dart';
@@ -144,24 +145,26 @@ class _BarShape extends CustomClipper<Path> {
 class _BarEdge extends CustomPainter {
   final _BarShape shape;
   final Color line, shadow;
-  final double width;
+  final double width, blur, depth;
+  final Color edge;
 
   /// الظل خلف الشريط، والإطار فوقه.
   final bool behind;
-  const _BarEdge(this.shape, {required this.line, required this.width, required this.shadow, required this.behind});
+  const _BarEdge(this.shape, {required this.line, required this.width, required this.shadow, required this.blur, required this.depth, required this.edge, required this.behind});
 
   @override
   void paint(Canvas canvas, Size size) {
     final path = shape.getClip(size);
     if (behind) {
-      canvas.drawPath(path.shift(const Offset(0, 8)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+      if (blur > 0) canvas.drawPath(path.shift(Offset(0, min(8, blur * 2 / 3) + depth)), Paint()..color = shadow..maskFilter = MaskFilter.blur(BlurStyle.normal, blur));
+      if (depth > 0) canvas.drawPath(path.shift(Offset(0, depth)), Paint()..color = edge);
     } else if (width > 0) {
       canvas.drawPath(path, Paint()..style = PaintingStyle.stroke..strokeWidth = width..color = line);
     }
   }
 
   @override
-  bool shouldRepaint(_BarEdge old) => old.line != line || old.width != width || old.shadow != shadow || old.shape.shouldReclip(shape);
+  bool shouldRepaint(_BarEdge old) => old.line != line || old.width != width || old.shadow != shadow || old.blur != blur || old.depth != depth || old.edge != edge || old.shape.shouldReclip(shape);
 }
 
 /// إخفاء الشريط السفلي وعودته بالطريقة والسرعة المحددتين من الاستوديو.
@@ -211,11 +214,18 @@ class LuxNavBar extends StatelessWidget {
   static double get _drop => _docked ? 0 : fine('navDrop');
   static bool get _docked => fineText('navShape') == 'dock';
 
+  /// أيقونات عائمة وحدها: لا لوح خلفها، والصفحة تمتد تحتها.
+  static bool get bare => fineText('navShape') == 'bare';
+
   /// ما يحجبه الشريط من أسفل الشاشة بلا بروز الكرتين.
   static double footprint(BuildContext context, HarajState st) => MediaQuery.viewPaddingOf(context).bottom + _drop + barHeight(context, st);
 
-  static double barHeight(BuildContext context, HarajState st) =>
-      st.navBarHeight + max(0.0, (MediaQuery.textScalerOf(context).scale(_navLabelSize) - 10.5) * 1.6);
+  static double barHeight(BuildContext context, HarajState st) {
+    final label = MediaQuery.textScalerOf(context).scale(_navLabelSize);
+    final h = st.navBarHeight + max(0.0, (label - 10.5) * 1.6);
+    // العائمة تأخذ ما تحتاجه الأيقونة بحجمها وبروزها.
+    return bare ? max(h, _BareIcon.extent + (fineOn('navBareText') ? label * 1.5 : 0)) : h;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -227,7 +237,7 @@ class LuxNavBar extends StatelessWidget {
     final corner = min(fine('navCorner'), h / 2);
     final cut = fineText('navCut');
     // فجوة من أعلى: الاسم تحت الكرة داخل الشريط. غيرها: الكرة في وسط الشريط واسمها داخلها.
-    final dip = cut == 'dip';
+    final dip = cut == 'dip' && !bare;
     final skin = _skin(context);
     final side = docked ? 0.0 : fine('navSide'), gap = fine('navGap'), shoulder = fine('navShoulder');
     return LayoutBuilder(builder: (context, box) {
@@ -254,7 +264,7 @@ class LuxNavBar extends StatelessWidget {
           final mid = at + slots[i] / 2;
           final x = edge * 2 > w ? mid : mid.clamp(edge, w - edge);
           balls.add((i, x));
-          if (cut != 'none') holes.add((x: rtl ? w - x : x, y: y, r: r));
+          if (cut != 'none' && !bare) holes.add((x: rtl ? w - x : x, y: y, r: r));
         }
         at += slots[i];
       }
@@ -265,8 +275,27 @@ class LuxNavBar extends StatelessWidget {
             behind: behind,
             line: skin.line,
             width: fine('navLine'),
-            shadow: skin.blur > 0 ? Colors.transparent : skin.shadow,
+            shadow: skin.shadow,
+            blur: skin.clear ? 0 : fine('navShadow'),
+            depth: skin.clear ? 0 : fine('navDepth'),
+            edge: skin.edge,
           );
+      final row = Row(
+        children: [
+          SizedBox(width: pad),
+          for (final (i, x) in items.indexed)
+            SizedBox(
+              width: slots[i],
+              child: x.blank
+                  ? null
+                  : x.ball != null
+                  ? (dip ? _BallLabel(label: x.label, color: skin.ink ?? (index == i ? p.primary : p.ink), onTap: () => onSelect(i)) : null)
+                  : bare
+                  ? _BareIcon(item: x, selected: index == i, colorful: st.navColorful, onTap: () => onSelect(i))
+                  : _NavTile(item: x, ink: skin.ink, selected: index == i, colorful: st.navColorful, iconSize: st.navIconSize, onTap: () => onSelect(i)),
+            ),
+        ],
+      );
       return SizedBox(
         height: bottom + h + max(0.0, biggest / 2 - y),
         child: Stack(
@@ -278,7 +307,7 @@ class LuxNavBar extends StatelessWidget {
               // الملتصق: زواياه السفلى خارج الشاشة.
               bottom: docked ? -corner : bottom,
               height: docked ? h + inset + corner : h,
-              child: CustomPaint(
+              child: bare ? Material(type: MaterialType.transparency, child: row) : CustomPaint(
                 painter: edge(true),
                 foregroundPainter: edge(false),
                 child: ClipPath(
@@ -293,20 +322,7 @@ class LuxNavBar extends StatelessWidget {
                         if (context.surface('bottomNav') != null) SurfaceFill(context.surface('bottomNav')!),
                         Padding(
                           padding: EdgeInsets.only(bottom: docked ? inset + corner : 0),
-                          child: Row(
-                          children: [
-                            SizedBox(width: pad),
-                            for (final (i, x) in items.indexed)
-                              SizedBox(
-                                width: slots[i],
-                                child: x.blank
-                                    ? null
-                                    : x.ball != null
-                                    ? (dip ? _BallLabel(label: x.label, color: skin.ink ?? (index == i ? p.primary : p.ink), onTap: () => onSelect(i)) : null)
-                                    : _NavTile(item: x, ink: skin.ink, selected: index == i, colorful: st.navColorful, iconSize: st.navIconSize, onTap: () => onSelect(i)),
-                              ),
-                          ],
-                        ),
+                          child: row,
                         ),
                       ],
                     ),
@@ -318,7 +334,7 @@ class LuxNavBar extends StatelessWidget {
               PositionedDirectional(
                 start: side + x - size[i] / 2,
                 bottom: bottom + h - y - size[i] / 2,
-                child: NavBall(item: items[i], size: size[i], named: !dip && fineOn('navBallText'), selected: index == i, phase: n / 2, onTap: () => onSelect(i)),
+                child: NavBall(item: items[i], size: size[i], named: !dip && fineOn('navBallText') && (!bare || fineOn('navBareText')), selected: index == i, phase: n / 2, onTap: () => onSelect(i)),
               ),
           ],
         ),
@@ -329,11 +345,12 @@ class LuxNavBar extends StatelessWidget {
 
 BarSkin _skin(BuildContext context) {
   final p = context.palette;
+  final a = context.tint('navBg1'), b = context.tint('navBg2');
   return BarSkin.of(
     fineText('navSkin'),
     p,
     BarSkin([p.surface, Color.lerp(p.surface, p.primary, 0.06)!], p.gold.withValues(alpha: 0.45), null, p.primaryDark.withValues(alpha: 0.24), sheen: 0),
-  ).copyWith(line: context.tint('navLineInk'), ink: context.tint('navInk'));
+  ).copyWith(colors: a == null && b == null ? null : [a ?? b!, b ?? a!], line: context.tint('navLineInk'), ink: context.tint('navInk')).finish('nav');
 }
 
 /// حجم اسم التبويب مع تحكم الإدارة بخط التنقل.
@@ -352,15 +369,16 @@ class _NavTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final c = colorful ? item.color : p.primary;
+    final pick = fineColor('navPickInk');
+    final c = selected && pick != null ? pick : (colorful ? item.color : p.primary);
     final style = fineText('navTile');
     final faded = ink?.withValues(alpha: 0.82) ?? p.muted;
     // فوق كسوة ملونة يبقى اسم المختار بلون كتابتها حتى يُقرأ.
-    final active = ink ?? c;
+    final active = pick ?? ink ?? c;
     final box = iconSize + 14;
     // الصورة بألوانها على أرضية خفيفة، والرمز البسيط على لونه.
     final image = AppIcon.has(item.selectedIcon, item.slot);
-    final icon = style != 'box'
+    final raw = style != 'box'
         ? SizedBox(
             height: box - 4,
             child: HammerSwing(
@@ -403,6 +421,7 @@ class _NavTile extends StatelessWidget {
                 size: iconSize, color: selected ? Colors.white : (colorful && ink == null ? c : faded)),
       ),
     );
+    final icon = _NavMotion(selected: selected, child: raw);
     final mark = AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       width: selected ? (style == 'dot' ? 5 : 22) : 0,
@@ -414,9 +433,9 @@ class _NavTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           item.badge > 0 ? Badge(label: Text('${item.badge}'), backgroundColor: p.danger, child: icon) : icon,
-          const SizedBox(height: 2),
+          if (fineOn('navNames')) const SizedBox(height: 2),
           // النص كاملاً: يصغر قليلاً إذا ضاق المكان بدل قصه.
-          Padding(
+          if (fineOn('navNames')) Padding(
             padding: const EdgeInsets.symmetric(horizontal: 1.5),
             child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -436,7 +455,7 @@ class _NavTile extends StatelessWidget {
       );
     // شريط أقصر من الرمز واسمه: يصغران معاً بدل أن يُقصا.
     final body = LayoutBuilder(builder: (_, box) => Center(child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: box.maxWidth, child: column))));
-    return InkWell(
+    return Semantics(label: fineOn('navNames') ? null : item.label, button: true, selected: selected, child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: style == 'pill' && selected
@@ -446,6 +465,173 @@ class _NavTile extends StatelessWidget {
               child: body,
             )
           : body,
+    ));
+  }
+}
+
+/// حركة الأيقونة حين تُختار: مرة واحدة، أو مستمرة ما دامت مختارة. تتوقف مع «تقليل الحركة» في الجهاز.
+class _NavMotion extends StatefulWidget {
+  final bool selected;
+  final Widget child;
+  const _NavMotion({required this.selected, required this.child});
+
+  @override
+  State<_NavMotion> createState() => _NavMotionState();
+}
+
+class _NavMotionState extends State<_NavMotion> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this);
+  String _kind = 'none';
+
+  void _sync(bool picked) {
+    final kind = widget.selected && !MediaQuery.disableAnimationsOf(context) ? fineText('navMove') : 'none';
+    final loop = const {'pulse', 'float'}.contains(kind);
+    final time = Duration(milliseconds: (fine('navMoveSec') * 1000).round());
+    if (kind == _kind && !picked && (!loop || _c.duration == time)) return;
+    _kind = kind;
+    _c.duration = time;
+    if (kind == 'none') {
+      _c.value = 0;
+    } else {
+      loop ? _c.repeat(reverse: true) : _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync(false);
+  }
+
+  @override
+  void didUpdateWidget(_NavMotion old) {
+    super.didUpdateWidget(old);
+    _sync(widget.selected && !old.selected);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        builder: (_, child) {
+          final t = _c.value;
+          final m = switch (_kind) {
+            'bounce' => Matrix4.translationValues(0, -12 * sin(pi * t), 0),
+            'flip' => Matrix4.identity()..setEntry(3, 2, 0.004)..rotateY(2 * pi * Curves.easeInOut.transform(t)),
+            'spin' => Matrix4.rotationZ(2 * pi * Curves.easeInOut.transform(t)),
+            'shake' => Matrix4.rotationZ(0.3 * sin(6 * pi * t) * (1 - t)),
+            'pulse' => Matrix4.diagonal3Values(1 + 0.14 * t, 1 + 0.14 * t, 1),
+            'float' => Matrix4.translationValues(0, -6 * Curves.easeInOut.transform(t), 0),
+            _ => Matrix4.identity(),
+          };
+          return Transform(transform: m, alignment: Alignment.center, child: child);
+        },
+      );
+}
+
+/// أيقونة عائمة بلا لوح: مجسّمة أو على زر بارز، وتنزل عند الضغط. صورتها تُستبدل من «أيقونات التطبيق».
+class _BareIcon extends StatefulWidget {
+  final NavItem item;
+  final bool selected, colorful;
+  final VoidCallback onTap;
+  const _BareIcon({required this.item, required this.selected, required this.colorful, required this.onTap});
+
+  static double get extent => fine('navBareSize') * fine('navBareGrow') + fine('navBareLift') + 10;
+
+  @override
+  State<_BareIcon> createState() => _BareIconState();
+}
+
+class _BareIconState extends State<_BareIcon> {
+  bool _down = false;
+  void _press(bool v) => setState(() => _down = v);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final item = widget.item, selected = widget.selected;
+    final style = fineText('navBareStyle');
+    final size = fine('navBareSize'), lift = fine('navBareLift'), shade = fine('navBareShade');
+    final sunk = _down ? lift : 0.0;
+    final ink = selected ? fineColor('navPickInk') ?? (widget.colorful ? item.color : p.primary) : fineColor('navInk') ?? (widget.colorful ? item.color : p.ink);
+    final halo = [Shadow(color: p.surface, blurRadius: 3), Shadow(color: p.surface, blurRadius: 8), Shadow(color: Colors.black.withValues(alpha: shade * .6), blurRadius: 6, offset: Offset(0, lift))];
+    final image = AppIcon.has(item.selectedIcon, item.slot);
+    AppIcon art(double s, [Color? color]) => AppIcon(item.selectedIcon, slot: item.slot, size: s, color: color, solid: style != 'flat');
+
+    final Widget icon;
+    if (style == 'flat' && !image) {
+      // الرمز المصمت أوضح من المفرّغ فوق الصور والنصوص.
+      icon = Icon(item.selectedIcon, size: size * .8, color: ink, shadows: halo);
+    } else if (style == 'coin' || style == 'tile') {
+      final face = fineColor('navBareFace') ?? (selected ? Color.lerp(p.surface, ink, .22)! : p.surface);
+      final radius = BorderRadius.circular(style == 'coin' ? size : size * .3);
+      icon = Container(
+        // الحافة السفلى سماكة الزر، وتختفي حين ينزل.
+        padding: EdgeInsets.only(bottom: lift - sunk),
+        margin: EdgeInsets.only(top: sunk),
+        decoration: BoxDecoration(
+          color: Color.lerp(face, Colors.black, .28),
+          borderRadius: radius,
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: shade * .7), blurRadius: 10, offset: Offset(0, lift + 2))],
+        ),
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: Colors.white.withValues(alpha: .7)),
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(face, Colors.white, .6)!, face, Color.lerp(face, Colors.black, .1)!]),
+          ),
+          child: art(size * .66),
+        ),
+      );
+    } else {
+      // ظل بشكل الصورة نفسها: حافة قريبة تفصلها عما خلفها، وظل أبعد يرفعها.
+      Widget cast(double blur, double alpha) => ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+            child: ColorFiltered(colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: alpha), BlendMode.srcIn), child: art(size)),
+          );
+      icon = Stack(clipBehavior: Clip.none, children: [
+        if (shade > 0) ...[
+          Transform.translate(offset: Offset(0, lift), child: cast(4, shade)),
+          Transform.translate(offset: const Offset(0, .5), child: cast(1.2, shade * .8)),
+        ],
+        Transform.translate(offset: Offset(0, sunk), child: art(size)),
+      ]);
+    }
+    final live = AnimatedScale(scale: selected ? fine('navBareGrow') : 1, duration: const Duration(milliseconds: 220), curve: Curves.easeOutBack, child: _NavMotion(selected: selected, child: HammerSwing(active: item.live, child: icon)));
+    return Semantics(
+      label: item.label,
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onTapDown: (_) => _press(true),
+        onTapUp: (_) => _press(false),
+        onTapCancel: () => _press(false),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(4, 4, 4, 4 + size * (fine('navBareGrow') - 1) / 2),
+                child: item.badge > 0 ? Badge(label: Text('${item.badge}'), backgroundColor: p.danger, child: live) : live,
+              ),
+              if (fineOn('navBareText'))
+                Text(item.label, maxLines: 1, style: TextStyle(fontSize: _navLabelSize, height: 1.2, fontWeight: selected ? FontWeight.w900 : FontWeight.w700, color: ink, shadows: halo)),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

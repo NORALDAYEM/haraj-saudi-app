@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../nav.dart';
 import '../session.dart';
 import '../ui.dart';
 import 'users.dart' show askText, readNumber;
@@ -22,7 +23,11 @@ class _ListingsPageState extends State<ListingsPage> {
     'sold': 'المباعة',
     'all': 'الكل',
   };
-  String _status = 'active';
+  late String _status = NavArgs.of('listings', 'status') ?? 'active';
+
+  /// من التقارير: دولة أو قسم أو نوع محدد.
+  late Map<String, String> _report = {for (final k in const ['country', 'category', 'only', 'days']) if (NavArgs.of('listings', k) case final String v) k: v};
+  late final String _reportLabel = NavArgs.of('listings', 'label') ?? '';
   String _q = '';
   final _key = GlobalKey<LoaderState>();
 
@@ -64,13 +69,18 @@ class _ListingsPageState extends State<ListingsPage> {
             ],
           ),
         ),
+        if (_report.isNotEmpty)
+          ReportFilterChip(_reportLabel, onClear: () {
+            setState(() => _report = const {});
+            _key.currentState?.reload();
+          }),
         Expanded(
           child: Loader(
             key: _key,
             session: widget.session,
-            cacheKey: () => 'listings|$_status|$_q',
+            cacheKey: () => 'listings|$_status|$_q|$_report',
             load: () => widget.session.api.get(
-                '/api/admin/listings?status=$_status&q=${Uri.encodeQueryComponent(_q)}'),
+                '/api/admin/listings?status=$_status&q=${Uri.encodeQueryComponent(_q)}${_report.entries.map((e) => '&${e.key}=${Uri.encodeQueryComponent(e.value)}').join()}'),
             builder: (context, d, reload) {
               final list = asMapList(d['listings']);
               if (list.isEmpty) {
@@ -386,7 +396,7 @@ class KycReviewPage extends StatefulWidget {
 
 class _KycReviewPageState extends State<KycReviewPage> {
   static const _filters = {'pending': 'بانتظار المراجعة', 'verified': 'موثق', 'rejected': 'مرفوض', 'all': 'الكل'};
-  String _status = 'pending';
+  late String _status = NavArgs.of('kyc', 'status') ?? 'pending';
   final _key = GlobalKey<LoaderState>();
 
   Future<void> _review(Map<String, dynamic> item, bool approve) async {

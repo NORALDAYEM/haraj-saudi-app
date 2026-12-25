@@ -33,6 +33,9 @@ function createAdminRelease({ control, repo }) {
       latest: info.build,
       min: minBuild(),
       message: control.get('adminApp.updateMessage'),
+      title: control.get('adminApp.updateTitle'),
+      style: control.get('adminApp.updateStyle'),
+      remindHours: control.get('adminApp.remindHours'),
       url: control.get('adminApp.installLink') && base ? `${base}/download/admin` : '',
     };
   }

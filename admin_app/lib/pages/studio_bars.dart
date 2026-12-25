@@ -1,0 +1,95 @@
+import '../ui.dart';
+
+/// خانات الشريطين وأيقوناتهما من مخطط الاستوديو نفسه، مجمعة في قسم مستقل. تُعرض هنا وحدها فلا تتكرر في الاستوديو.
+/// صلاحية كل خانة تبقى كما يحددها الخادم.
+(String, String)? _place(String group, Map<String, dynamic> f) {
+  final key = '${f['key']}', section = '${f['section'] ?? ''}';
+  if (key == 'surfaces.topBar') return ('top', 'الشريط العلوي: الخلفية (لون أو صورة)');
+  if (key == 'topBarHeight') return ('top', 'الشريط العلوي: النمط والشكل');
+  if (key.startsWith('fine.top') || key.startsWith('fine.pill')) return ('top', section);
+  if (key == 'surfaces.bottomNav') return ('nav', 'خلفية الشريط (لون أو صورة)');
+  if (key == 'appIcons.nav') return ('icons', 'صور الأيقونات');
+  if (key.startsWith('text.nav')) return ('icons', 'أسماء التبويبات');
+  if (group != 'nav') return null;
+  return switch (section) {
+    'زر الوسط' || 'فجوة زر الوسط' => ('ball', section),
+    'أيقونات الشريط' || 'الأيقونات العائمة بلا شريط' => ('icons', section),
+    'اختفاء الشريط عند التمرير' => ('hide', section),
+    _ => ('nav', section),
+  };
+}
+
+const _titles = {
+  'nav': ('الشريط السفلي', 'space_bar'),
+  'icons': ('الأيقونات', 'apps'),
+  'ball': ('زر الوسط', 'smart_button'),
+  'hide': ('الاختفاء والظهور', 'swipe'),
+  'top': ('الشريط العلوي', 'view_agenda'),
+};
+
+/// [bars] صحيح: قسم الشريطين وحده. خطأ: بقية الاستوديو من دونه.
+List<Map<String, dynamic>> splitBars(List<Map<String, dynamic>> groups, {required bool bars}) {
+  final parts = {for (final id in _titles.keys) id: <Map<String, dynamic>>[]};
+  final rest = <Map<String, dynamic>>[];
+  for (final g in groups) {
+    final keep = <Map<String, dynamic>>[];
+    for (final f in asMapList(g['fields'])) {
+      final at = _place('${g['id']}', f);
+      at == null ? keep.add(f) : parts[at.$1]!.add({...f, 'section': at.$2});
+    }
+    if (keep.isEmpty) continue;
+    final left = {for (final f in keep) f['section']};
+    rest.add({...g, 'fields': keep, 'sections': [for (final s in g['sections'] as List? ?? const []) if (left.contains(s)) s]});
+  }
+  if (!bars) return rest;
+  // ترتيب الأقسام داخل كل مجموعة: الأهم أولاً.
+  const order = [
+    'الألوان والنمط', 'خلفية الشريط (لون أو صورة)', 'الشفافية والبروز', 'الشكل والأبعاد', //
+    'صور الأيقونات', 'أيقونات الشريط', 'الأيقونات العائمة بلا شريط', 'أسماء التبويبات', 'زر الوسط', 'فجوة زر الوسط',
+    'الشريط العلوي: النمط والشكل', 'الشريط العلوي: الخلفية (لون أو صورة)', 'الشريط العلوي: الشفافية والبروز', 'الشريط العلوي',
+  ];
+  return [
+    for (final e in parts.entries)
+      if (e.value.isNotEmpty)
+        {
+          'id': 'bars_${e.key}',
+          'title': _titles[e.key]!.$1,
+          'icon': _titles[e.key]!.$2,
+          'fields': e.value,
+          'sections': [for (final s in order) if (e.value.any((f) => f['section'] == s)) s],
+        },
+  ];
+}
+
+/// أشكال جاهزة تملأ الخانات دفعة واحدة، وتُعدّل بعدها كما تريد. ما لا يُذكر هنا من [_look] يعود لأساسه.
+const barPresets = <String, Map<String, Map<String, Object>>>{
+  'bars_nav': {
+    'زجاجي عائم': {'navSkin': 'glass', 'navCorner': 28, 'navTile': 'pill'},
+    'لؤلؤي بارز': {'navSkin': 'pearl', 'navDepth': 6, 'navShadow': 18, 'navCorner': 26},
+    'ذهبي مجسّم': {'navSkin': 'gold', 'navDepth': 5, 'navShadow': 20, 'navTile': 'dot'},
+    'كحلي ملتصق': {'navShape': 'dock', 'navSkin': 'navy', 'navTile': 'line', 'navMove': 'bounce'},
+    'نيون مضيء': {'navSkin': 'neon', 'navShadow': 24, 'navTile': 'dot', 'navMove': 'pulse'},
+    'أيقونات مجسّمة بلا شريط': {'navShape': 'bare', 'navBareStyle': 'solid'},
+    'أزرار مستديرة بلا شريط': {'navShape': 'bare', 'navBareStyle': 'coin', 'navBareLift': 6},
+    'أزرار مربعة بلا شريط': {'navShape': 'bare', 'navBareStyle': 'tile', 'navBareLift': 6},
+  },
+  'bars_top': {
+    'كحلي كامل': {},
+    'زجاجي عائم': {'topShape': 'pill', 'topSkin': 'glass'},
+    'ملكي بارز': {'topShape': 'round', 'topSkin': 'royal', 'topDepth': 5, 'topShadow': 18, 'topSheen': 0.25},
+    'ذهبي مجسّم': {'topShape': 'round', 'topSkin': 'gold', 'topDepth': 5, 'topShadow': 16},
+    'زمردي مقوس': {'topShape': 'curve', 'topSkin': 'emerald'},
+    'نيون مضيء': {'topShape': 'pill', 'topSkin': 'neon', 'topShadow': 24},
+  },
+};
+const _look = {
+  'bars_nav': ['Skin', 'Shape', 'Corner', 'Tile', 'Bg1', 'Bg2', 'Opacity', 'Blur', 'Sheen', 'Depth', 'Shadow', 'GlowInk', 'Move', 'BareStyle', 'BareLift'],
+  'bars_top': ['Skin', 'Shape', 'Corner', 'Bg1', 'Bg2', 'Opacity', 'Blur', 'Sheen', 'Depth', 'Shadow', 'GlowInk'],
+};
+
+/// قيم الشكل الجاهز كاملة: مفتاح الخانة ← القيمة، أو null لأساسها.
+Map<String, Object?> presetValues(String group, String name) {
+  final set = barPresets[group]![name]!;
+  final bar = group == 'bars_nav' ? 'nav' : 'top';
+  return {for (final k in _look[group]!) 'fine.$bar$k': set['$bar$k']};
+}

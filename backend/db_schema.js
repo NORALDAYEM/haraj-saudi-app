@@ -41,7 +41,8 @@ const table = (name, group, label, perm, mode, cols, rows) => {
 const user = (n, label, o = {}) => [n, 'text', label, { fk: 'users', ...o }];
 const listing = (n = 'listing_id', o = {}) => [n, 'text', 'الإعلان', { fk: 'listings', ...o }];
 const admin = (n, label) => [n, 'text', label, { fk: 'admins', soft: true }];
-const country = (n, label = 'الدولة') => [n, 'text', label, { fk: 'countries', soft: true }];
+// ربط ملزم: رمز لا يقابله سجل في جدول الدول يُرفض ويظهر خللاً في فحص الترابط.
+const country = (n, label = 'الدولة') => [n, 'text', label, { fk: 'countries' }];
 const up = (v) => (v ? String(v).toUpperCase() : null);
 const city = ['city_id', 'text', 'سجل المدينة', { fk: 'cities', soft: true }];
 // خيار من قوائم الإدارة (تصنيف، نوع، سبب): رابطه «القائمة:الخيار».

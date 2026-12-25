@@ -2,11 +2,18 @@ import 'package:flutter/material.dart';
 
 import 'api.dart' show adminError;
 import 'control_kit.dart';
+import 'flag.dart';
 import 'nav.dart';
 import 'pages/country_rules.dart' show CountryPicker;
-import 'pages/users.dart' show flagOf;
 import 'session.dart';
 import 'ui.dart';
+
+/// ينقل اللوحة كلها إلى بيئة دولة، أو إلى «كل الدول» بالرمز الفارغ.
+Future<void> openEnvironment(AdminSession s, String iso, String name) async {
+  ControlCatalog.groups = const [];
+  await s.setCountry(iso, name);
+  NavMemory.changes.value++;
+}
 
 /// اختيار بيئة العمل: «كل الدول» أو دولة واحدة تُعدَّل وحدها.
 Future<void> pickEnvironment(BuildContext context, AdminSession s) async {
@@ -53,9 +60,7 @@ Future<void> pickEnvironment(BuildContext context, AdminSession s) async {
     );
     if (picked == null || picked.first == s.country) return;
     final iso = picked.first;
-    ControlCatalog.groups = const [];
-    await s.setCountry(iso, '${list.where((c) => c['iso'] == iso).firstOrNull?['name'] ?? ''}');
-    NavMemory.changes.value++;
+    await openEnvironment(s, iso, '${list.where((c) => c['iso'] == iso).firstOrNull?['name'] ?? ''}');
   } catch (e) {
     if (context.mounted) showMsg(context, adminError(e), error: true);
   }
@@ -88,7 +93,7 @@ class EnvironmentBar extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(children: [
-              Text(all ? '🌍' : flagOf(s.country), style: const TextStyle(fontSize: 22)),
+              FlagImage(s.country, size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

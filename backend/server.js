@@ -20,6 +20,7 @@ const {
 } = require('./admin');
 const { createKeyStore } = require('./keys');
 const { registerOpsRoutes } = require('./ops');
+const { registerDashboardRoutes } = require('./dashboard');
 const { registerBadgeRoutes } = require('./badges');
 const { createCloudProvider } = require('./cloud');
 const { registerExtraRoutes } = require('./extras');
@@ -351,6 +352,7 @@ const marketplace = registerMarketplaceRoutes(app, {
 const releases = createReleases({ store, saveStore, control, keys, notify: adminApi.notify, events });
 releases.register(app);
 registerOpsRoutes(app, { store, saveStore, requireAppKey, adminApi, control, releases });
+registerDashboardRoutes(app, { store, adminApi, control });
 // الصور والفيديو والصوت الجديدة تُحفظ في التخزين السحابي متى ضُبطت مفاتيحه.
 storage.setObjectStore(createCloudProvider({ get: (id) => keys().get(id) }));
 const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified });
