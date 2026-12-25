@@ -198,7 +198,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final services = asMap(d['services']);
     bool on(String id) => _part.isEmpty ? !_hidden.contains(id) : _part == id;
     return ListView(
-      key: ValueKey(_part),
+      key: ValueKey('part-$_part'),
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 28),
       children: [
         if (on('todo')) _attention(asMapList(d['todo']), sys),
