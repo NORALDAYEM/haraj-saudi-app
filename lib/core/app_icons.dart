@@ -118,5 +118,6 @@ class AppIcon extends StatelessWidget {
     Icons.visibility_off_rounded: 'hidden',
     Icons.notifications_rounded: 'bell',
     Icons.monetization_on_rounded: 'coins',
+    Icons.account_circle_rounded: 'avatar',
   };
 }

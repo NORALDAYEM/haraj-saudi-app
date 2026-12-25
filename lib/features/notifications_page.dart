@@ -24,7 +24,10 @@ class NotificationBell extends StatelessWidget {
   final HarajState st;
   final Color color;
   final double size;
-  const NotificationBell(this.st, {super.key, this.color = Colors.white, this.size = 24});
+
+  /// في الشريط العلوي: خلفيته وشارته من خانات «الجرس» في الإدارة.
+  final bool top;
+  const NotificationBell(this.st, {super.key, this.color = Colors.white, this.size = 24, this.top = false});
 
   @override
   Widget build(BuildContext context) {
@@ -36,9 +39,30 @@ class NotificationBell extends StatelessWidget {
           : Navigator.push(context, stateRoute(st, () => NotificationsPage(st))),
       icon: Badge(
         isLabelVisible: unread > 0,
-        label: Text(unread > 9 ? '9+' : '$unread'),
-        child: AppIcon(Icons.notifications_rounded, color: color, size: size),
+        backgroundColor: top ? fineColor('pillBadgeInk') : null,
+        textStyle: top ? TextStyle(fontSize: fine('pillBadge'), fontWeight: FontWeight.w700) : null,
+        largeSize: top ? fine('pillBadge') + 5 : null,
+        smallSize: top ? fine('pillBadge') - 1 : null,
+        label: top && !fineOn('pillBadgeCount') ? null : Text(unread > 9 ? '9+' : '$unread'),
+        child: _box(context, AppIcon(Icons.notifications_rounded, color: color, size: size)),
       ),
+    );
+  }
+
+  Widget _box(BuildContext context, Widget bell) {
+    final style = top ? fineText('pillBellBox') : 'none';
+    if (style == 'none') return bell;
+    final face = fineColor('pillBellBoxInk') ?? (style == 'raised' ? context.palette.primary : color.withValues(alpha: 0.16));
+    return Container(
+      padding: EdgeInsets.all(fine('pillBellPad')),
+      decoration: BoxDecoration(
+        shape: style == 'circle' ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: style == 'circle' ? null : BorderRadius.circular(size * 0.45),
+        color: face,
+        gradient: style == 'raised' ? LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(face, Colors.white, 0.3)!, face]) : null,
+        boxShadow: style == 'raised' ? [BoxShadow(color: Color.lerp(face, Colors.black, 0.45)!, offset: const Offset(0, 3)), const BoxShadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 5))] : null,
+      ),
+      child: bell,
     );
   }
 }

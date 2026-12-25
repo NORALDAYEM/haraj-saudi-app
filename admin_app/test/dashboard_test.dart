@@ -214,6 +214,13 @@ void main() {
       expect(t.takeException(), isNull);
       expect(find.text('ترتيب التبويبات وإخفاؤها'), findsOneWidget);
       await _save(t, '${name}_icons');
+      await t.dragUntilVisible(find.text('محتوى الشريط العلوي'), find.ancestor(of: find.text('الأيقونات').first, matching: find.byType(ListView)).first, const Offset(80, 0));
+      await _settle(t);
+      await t.tap(find.text('محتوى الشريط العلوي'));
+      await _settle(t);
+      expect(t.takeException(), isNull);
+      await _save(t, '${name}_user');
+      expect(find.text('تعديل كلمات الترحيب'), findsOneWidget);
     }
   });
 }

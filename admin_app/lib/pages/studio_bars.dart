@@ -6,7 +6,9 @@ import '../ui.dart';
   final key = '${f['key']}', section = '${f['section'] ?? ''}';
   if (key == 'surfaces.topBar') return ('top', 'الشريط العلوي: الخلفية (لون أو صورة)');
   if (key == 'topBarHeight') return ('top', 'الشريط العلوي: النمط والشكل');
-  if (key.startsWith('fine.top') || key.startsWith('fine.pill')) return ('top', section);
+  if (key.startsWith('fine.top')) return ('top', section);
+  if (key.startsWith('fine.pill')) return ('user', section);
+  if (key == 'appIcons.general') return ('user', 'صور الجرس والعملة والمستخدم');
   if (key == 'surfaces.bottomNav') return ('nav', 'خلفية الشريط (لون أو صورة)');
   if (key == 'appIcons.nav') return ('icons', 'صور الأيقونات');
   if (key.startsWith('text.nav')) return ('icons', 'أسماء التبويبات');
@@ -22,9 +24,10 @@ import '../ui.dart';
 const _titles = {
   'nav': ('الشريط السفلي', 'space_bar'),
   'icons': ('الأيقونات', 'apps'),
+  'top': ('الشريط العلوي', 'view_agenda'),
+  'user': ('محتوى الشريط العلوي', 'account_circle'),
   'ball': ('زر الوسط', 'smart_button'),
   'hide': ('الاختفاء والظهور', 'swipe'),
-  'top': ('الشريط العلوي', 'view_agenda'),
 };
 
 /// [bars] صحيح: قسم الشريطين وحده. خطأ: بقية الاستوديو من دونه.
@@ -46,7 +49,8 @@ List<Map<String, dynamic>> splitBars(List<Map<String, dynamic>> groups, {require
   const order = [
     'الألوان والنمط', 'خلفية الشريط (لون أو صورة)', 'الشفافية والبروز', 'الشكل والأبعاد', //
     'صور الأيقونات', 'أيقونات الشريط', 'الأيقونات العائمة بلا شريط', 'أسماء التبويبات', 'زر الوسط', 'فجوة زر الوسط',
-    'الشريط العلوي: النمط والشكل', 'الشريط العلوي: الخلفية (لون أو صورة)', 'الشريط العلوي: الشفافية والبروز', 'الشريط العلوي',
+    'الشريط العلوي: النمط والشكل', 'الشريط العلوي: الخلفية (لون أو صورة)', 'الشريط العلوي: الشفافية والبروز',
+    'ترتيب المحتوى وتكيفه', 'الصورة الشخصية', 'نص الترحيب', 'الاسم وعلم الدولة', 'الجرس', 'المحفظة', 'صور الجرس والعملة والمستخدم',
   ];
   return [
     for (final e in parts.entries)
@@ -81,15 +85,24 @@ const barPresets = <String, Map<String, Map<String, Object>>>{
     'زمردي مقوس': {'topShape': 'curve', 'topSkin': 'emerald'},
     'نيون مضيء': {'topShape': 'pill', 'topSkin': 'neon', 'topShadow': 24},
   },
+  'bars_user': {
+    'المعتاد': {},
+    'صورة كبيرة': {'pillAvatar': 30, 'pillName': 18, 'pillHello': 13, 'pillAvatarRing': 3},
+    'مربعات بارزة': {'pillAvatarRound': 0.45, 'pillBellBox': 'raised', 'pillBell': 20, 'pillCoinsRound': 12, 'pillCoinsDepth': 3},
+    'هادئ مختصر': {'pillHelloShow': false, 'pillNameMode': 'first', 'pillAvatarGlow': 0, 'pillAvatarRing': 1, 'pillCoinsGlow': 0, 'pillCoinsShort': true},
+    'الاسم في الوسط': {'pillLayout': 'center', 'pillHelloMode': 'time', 'pillBellBox': 'circle', 'pillBell': 20},
+    'معكوس': {'pillLayout': 'mirror', 'pillBellBox': 'circle', 'pillBell': 20},
+  },
 };
 const _look = {
   'bars_nav': ['Skin', 'Shape', 'Corner', 'Tile', 'Bg1', 'Bg2', 'Opacity', 'Blur', 'Sheen', 'Depth', 'Shadow', 'GlowInk', 'Move', 'BareStyle', 'BareLift'],
   'bars_top': ['Skin', 'Shape', 'Corner', 'Bg1', 'Bg2', 'Opacity', 'Blur', 'Sheen', 'Depth', 'Shadow', 'GlowInk'],
+  'bars_user': ['Layout', 'Avatar', 'AvatarRound', 'AvatarRing', 'AvatarGlow', 'HelloShow', 'HelloMode', 'Hello', 'NameMode', 'Name', 'Bell', 'BellBox', 'CoinsRound', 'CoinsDepth', 'CoinsGlow', 'CoinsShort'],
 };
 
 /// قيم الشكل الجاهز كاملة: مفتاح الخانة ← القيمة، أو null لأساسها.
 Map<String, Object?> presetValues(String group, String name) {
   final set = barPresets[group]![name]!;
-  final bar = group == 'bars_nav' ? 'nav' : 'top';
+  final bar = switch (group) { 'bars_nav' => 'nav', 'bars_user' => 'pill', _ => 'top' };
   return {for (final k in _look[group]!) 'fine.$bar$k': set['$bar$k']};
 }

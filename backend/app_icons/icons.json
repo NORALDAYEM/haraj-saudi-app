@@ -57,5 +57,6 @@
   {"key": "call", "label": "اتصال", "group": "profile", "glyph": "f608"},
   {"key": "hidden", "label": "الإخفاء", "group": "profile", "glyph": "f0292"},
   {"key": "bell", "label": "الإشعارات", "group": "general", "glyph": "f002a"},
-  {"key": "coins", "label": "العملات", "group": "general", "glyph": "f8cf"}
+  {"key": "coins", "label": "العملات", "group": "general", "glyph": "f8cf"},
+  {"key": "avatar", "label": "صورة من لا صورة له", "group": "general", "glyph": "f522"}
 ]
