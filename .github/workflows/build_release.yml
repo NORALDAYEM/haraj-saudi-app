@@ -23,6 +23,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Free disk space
+        run: bash .github/scripts/free_disk.sh
+
       # الطلب يُختبر كاملاً، ولا تُبنى ملفات أندرويد فيه إلا إن مسّ التعديل ما يخص البناء نفسه؛ فالدمج في main يبنيها دائماً.
       - name: Decide whether Android files need building
         id: scope
@@ -288,6 +291,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: bash .github/scripts/free_disk.sh
 
       # الطلب يُختبر كاملاً، ولا تُبنى ملفات أندرويد فيه إلا إن مسّ التعديل ما يخص البناء نفسه؛ فالدمج في main يبنيها دائماً.
       - name: Decide whether Android files need building
