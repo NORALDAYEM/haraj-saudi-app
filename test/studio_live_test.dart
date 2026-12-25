@@ -9,6 +9,7 @@ import 'package:haraj_saudi_app/core/ui_text.dart';
 import 'package:haraj_saudi_app/features/listings_map_page.dart';
 import 'package:haraj_saudi_app/features/live_preview.dart';
 import 'package:haraj_saudi_app/features/profile_page.dart';
+import 'package:haraj_saudi_app/features/shared/app_refresh.dart';
 import 'package:haraj_saudi_app/main.dart';
 
 import 'user_harness.dart';
@@ -103,6 +104,18 @@ void main() {
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     expect(FakeServer.calls.where((c) => c != 'GET /api/media/${'a' * 32}'), isEmpty);
+  });
+
+  testWidgets('معاينة السحب للتحديث: العلامة ظاهرة بالشكل المختار، ولا تظهر في غيرها', (t) async {
+    final look = {'fine': {'refShape': 'gavel', 'refTone': 'theme', 'refSize': 60, 'refY': 'middle'}};
+    double shown() => t.widget<AnimatedOpacity>(find.ancestor(of: find.byType(RefreshMark), matching: find.byType(AnimatedOpacity)).first).opacity;
+    await pump(t, config(look: look), 'refresh');
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(shown(), 1);
+    expect(find.descendant(of: find.byType(RefreshMark), matching: find.byIcon(Icons.gavel_rounded)), findsOneWidget);
+    await pump(t, config(look: look), 'app');
+    expect(shown(), 0);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('خانات الخريطة تعرض الخريطة الحقيقية بصورة المنتج وسعره', (tester) async {

@@ -249,6 +249,7 @@ const FINE_GROUPS = [
   { id: 'bell', title: 'نافذة الجرس', icon: 'notifications' },
   { id: 'details', title: 'صفحة الإعلان', icon: 'article' },
   { id: 'map', title: 'خريطة الإعلانات', icon: 'map' },
+  { id: 'refresh', title: 'السحب للتحديث', icon: 'refresh' },
   { id: 'pages', title: 'كل شاشة على حدة', icon: 'devices' },
 ];
 const FINE_HELP = {
@@ -274,10 +275,17 @@ const FINE_HELP = {
   catStyle: 'أحجام «الأقسام» السابقة (حجم الأيقونات والمستطيل) تخص المستطيل الكبير.',
   homeBoxStyle: 'الشعار والاسم والسطر تحته تظهر في المستطيل الملون فقط.',
   mapGroup: 'الصور القريبة من بعضها تظهر كصورة واحدة عليها العدد، وتتفرق عند التقريب.',
+  refMotion: '«الحركة المناسبة للشكل» تكفي غالباً. غيّرها لتجربة حركة أخرى على الشكل نفسه.',
+  refSize: 'الرسومات الملونة تظهر تفاصيلها أوضح من 40 فأكثر.',
+  refSpeed: '100% = السرعة المعتادة، و200% ضعفها.',
+  refMin: 'حتى تُرى الحركة إن انتهى التحديث بسرعة. لا تؤخر ظهور البيانات.',
+  refInk: 'فارغ = ألوان الرسمة الأصلية، أو لون الثيم في نمط اللون الواحد.',
+  refInk2: 'للأشكال ذات اللونين. فارغ = اللون الذهبي للثيم.',
+  refGap: 'لا أثر له في وسط الشاشة.',
   btnHaptic: 'يعمل في الجوالات التي تدعم الاهتزاز.',
 };
 const fineField = (key, type, label, section, preview, extra) =>
-  f(`fine.${key}`, FINE_TYPE[type], label, { section, preview, ...(type === 'c' ? { allowEmpty: true, help: 'فارغ = اللون المعتاد.' } : {}), ...(type === 'n' ? { unit: key === 'btnSpeed' ? '' : key.startsWith('nav') ? 'ثانية' : 'px' } : {}), ...(FINE_HELP[key] ? { help: FINE_HELP[key] } : {}), ...extra });
+  f(`fine.${key}`, FINE_TYPE[type], label, { section, preview, ...(type === 'c' ? { allowEmpty: true, help: 'فارغ = اللون المعتاد.' } : {}), ...(type === 'n' ? { unit: key === 'btnSpeed' || key === 'refMin' ? '' : key.startsWith('nav') ? 'ثانية' : 'px' } : {}), ...(FINE_HELP[key] ? { help: FINE_HELP[key] } : {}), ...extra });
 for (const g of FINE_GROUPS) SCHEMA.push({ ...g, fields: [] });
 for (const { key, type, label, group, section, preview, def, min, max, step, options } of FINE.items) {
   const g = SCHEMA.find((x) => x.id === group);
@@ -301,7 +309,7 @@ for (const { id, label, preview } of FINE.pages) {
 const GROUP_PERMS = {
   brand: 'appearance.edit', colors: 'appearance.edit', surfaces: 'appearance.edit', shape: 'appearance.edit', boxes: 'appearance.buttons', buttons: 'appearance.buttons', menus: 'appearance.buttons',
   typography: 'appearance.fonts', icons: 'appearance.icons', home: 'appearance.home', nav: 'appearance.home', listingCards: 'appearance.listings',
-  details: 'appearance.listings', map: 'appearance.listings', profile: 'appearance.profile', chats: 'appearance.chats', bell: 'appearance.chats', pages: 'appearance.pages', login: 'appearance.login',
+  details: 'appearance.listings', map: 'appearance.listings', refresh: 'appearance.buttons', profile: 'appearance.profile', chats: 'appearance.chats', bell: 'appearance.chats', pages: 'appearance.pages', login: 'appearance.login',
 };
 const STUDIO_PERMS = [...new Set(Object.values(GROUP_PERMS))];
 const PERM_BY_KEY = Object.fromEntries(SCHEMA.flatMap((g) => g.fields.map((x) => [x.key, GROUP_PERMS[g.id]])));

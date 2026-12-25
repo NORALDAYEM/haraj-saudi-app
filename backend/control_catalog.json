@@ -2529,6 +2529,7 @@
   {"id":"478de0927094","text":"جاري التحديد...","group":"عام","file":"lib/features/location_gate.dart"},
   {"id":"24a6db8390fc","text":"جاري تحديد موقعك...","group":"عام","file":"lib/features/location_gate.dart"},
   {"id":"f629d6c426ae","text":"جاري رفع الفيديو...","group":"عام","file":"lib/features/media.dart"},
+  {"id":"7e51caef896b","text":"جارٍ التحديث…","group":"عام","file":"lib/features/shared/app_refresh.dart"},
   {"id":"89465c43e458","text":"جديد","group":"عام","file":"lib/core/remote_control.dart"},
   {"id":"5366062e1633","text":"جواز سفر","group":"عام","file":"lib/core/remote_control.dart"},
   {"id":"ea18b4f08ccc","text":"حتى 7 ركاب مع مساحة للأمتعة","group":"عام","file":"lib/core/orders.dart"},
