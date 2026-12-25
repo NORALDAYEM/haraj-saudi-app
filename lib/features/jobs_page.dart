@@ -316,14 +316,14 @@ class _JobsFeedState extends State<JobsFeed> with AutomaticKeepAliveClientMixin 
                   padding: EdgeInsets.fromLTRB(st.homeSideMargin, 8, st.homeSideMargin, 0),
                   child: Row(children: [
                     for (final (label, clear) in picked) ...[
-                      _SmallChip(label: label, on: true, icon: Icons.close_rounded, onTap: () => _pick(clear)),
-                      const SizedBox(width: 6),
+                      PickChip.of(label, selected: true, icon: Icons.close_rounded, onSelected: (_) => _pick(clear)),
+                      SizedBox(width: fine('pickGap')),
                     ],
                     if (strip)
                       for (final e in _meta.categories.entries)
                         if (e.key != _cat) ...[
-                          _SmallChip(label: Text(e.value), icon: jobCategoryIcon(e.key), onTap: () => _pick(() => _cat = e.key)),
-                          const SizedBox(width: 6),
+                          PickChip.of(Text(e.value), icon: jobCategoryIcon(e.key), onSelected: (_) => _pick(() => _cat = e.key)),
+                          SizedBox(width: fine('pickGap')),
                         ],
                   ]),
                 ),
@@ -396,7 +396,7 @@ class _JobsFeedState extends State<JobsFeed> with AutomaticKeepAliveClientMixin 
         message: 'تصفية الوظائف',
         child: Material(
           color: count > 0 ? p.primary : p.card,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(fine('jobFieldRadius')), side: BorderSide(color: count > 0 ? p.primary : p.border)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(fine('findRadius')), side: BorderSide(color: count > 0 ? p.primary : p.border)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(onTap: _openFilters, child: SizedBox(width: h, height: h, child: Icon(Icons.tune_rounded, size: 20, color: count > 0 ? Colors.white : p.primary))),
         ),
@@ -422,114 +422,23 @@ class _JobsFeedState extends State<JobsFeed> with AutomaticKeepAliveClientMixin 
               );
           return SheetBody(title: 'تصفية الوظائف', children: [
             group('المجال', [
-              _SmallChip(label: const Text('الكل'), on: _cat.isEmpty, onTap: () => pick(() => _cat = '')),
+              PickChip.of(const Text('الكل'), selected: _cat.isEmpty, onSelected: (_) => pick(() => _cat = '')),
               for (final e in _meta.categories.entries)
-                _SmallChip(label: Text(e.value), icon: jobCategoryIcon(e.key), on: _cat == e.key, onTap: () => pick(() => _cat = _cat == e.key ? '' : e.key)),
+                PickChip.of(Text(e.value), icon: jobCategoryIcon(e.key), selected: _cat == e.key, onSelected: (_) => pick(() => _cat = _cat == e.key ? '' : e.key)),
             ]),
             group('نوع الدوام', [
-              _SmallChip(label: const Text('الكل'), on: _type.isEmpty, onTap: () => pick(() => _type = '')),
-              for (final e in _meta.types.entries) _SmallChip(label: Text(e.value), on: _type == e.key, onTap: () => pick(() => _type = _type == e.key ? '' : e.key)),
+              PickChip.of(const Text('الكل'), selected: _type.isEmpty, onSelected: (_) => pick(() => _type = '')),
+              for (final e in _meta.types.entries) PickChip.of(Text(e.value), selected: _type == e.key, onSelected: (_) => pick(() => _type = _type == e.key ? '' : e.key)),
             ]),
             if (_place.isNotEmpty)
               group('المكان', [
-                _SmallChip(label: const Text('كل المدن'), on: !_myCity, onTap: () => pick(() => _myCity = false)),
-                _SmallChip(label: Text('في $_place'), icon: Icons.place_rounded, on: _myCity, onTap: () => pick(() => _myCity = true)),
+                PickChip.of(const Text('كل المدن'), selected: !_myCity, onSelected: (_) => pick(() => _myCity = false)),
+                PickChip.of(Text('في $_place'), icon: Icons.place_rounded, selected: _myCity, onSelected: (_) => pick(() => _myCity = true)),
               ]),
             FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('عرض النتائج')),
           ]);
         }),
       );
-}
-
-/// ارتفاع خانة البحث المختصرة وزر التصفية بجوارها، ويزيد مع حجم خط الجهاز.
-double compactHeight(BuildContext context) => fine('jobFieldHeight') * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
-
-/// خانة بحث من سطر واحد قليل الارتفاع، حتى تبقى المساحة للنتائج.
-class CompactSearch extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final VoidCallback onSearch;
-  const CompactSearch({super.key, required this.controller, required this.hint, required this.onSearch});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final style = context.txBody.copyWith(fontSize: fine('jobFieldText'), height: 1.2);
-    final line = OutlineInputBorder(borderRadius: BorderRadius.circular(fine('jobFieldRadius')), borderSide: BorderSide(color: p.border));
-    return SizedBox(
-      height: compactHeight(context),
-      child: ValueListenableBuilder(
-        valueListenable: controller,
-        builder: (context, v, _) => TextField(
-          controller: controller,
-          textInputAction: TextInputAction.search,
-          textAlignVertical: TextAlignVertical.center,
-          onSubmitted: (_) => onSearch(),
-          style: style,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: style.copyWith(color: p.muted),
-            hintMaxLines: 1,
-            isDense: true,
-            filled: true,
-            fillColor: p.card,
-            contentPadding: EdgeInsets.zero,
-            border: line,
-            enabledBorder: line,
-            prefixIcon: Icon(Icons.search_rounded, size: 20, color: p.muted),
-            suffixIcon: v.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'مسح البحث',
-                    padding: EdgeInsets.zero,
-                    onPressed: () {
-                      controller.clear();
-                      onSearch();
-                    },
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallChip extends StatelessWidget {
-  final Widget label;
-  final IconData? icon;
-  final bool on;
-  final VoidCallback onTap;
-  const _SmallChip({required this.label, this.icon, this.on = false, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final size = fine('jobChipText');
-    final ink = on ? Colors.white : p.ink;
-    return Semantics(
-      button: true,
-      selected: on,
-      child: Material(
-        color: on ? p.primary : p.card,
-        shape: StadiumBorder(side: BorderSide(color: on ? p.primary : p.border)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: fine('jobChipHeight') * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (icon != null) ...[Icon(icon, size: size + 3, color: on ? ink : p.primary), const SizedBox(width: 5)],
-                DefaultTextStyle.merge(style: TextStyle(fontSize: size, height: 1.2, color: ink, fontWeight: FontWeight.w700), child: label),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 List<Map<String, dynamic>> _maps(Object? raw) =>

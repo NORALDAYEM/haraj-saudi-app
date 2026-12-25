@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../main.dart';
 import '../address_picker.dart' show AddressField, showAddressPicker;
-import '../jobs_page.dart' show CompactSearch, JobsMeta, jobCategoryIcon;
+import '../jobs_page.dart' show JobsMeta, jobCategoryIcon;
 import '../requests_pages.dart' show ensureSignedIn;
 import '../shared/uia_widgets.dart';
 import '../ui_kit.dart';
@@ -738,7 +738,7 @@ class _CandidatesViewState extends State<CandidatesView> {
             scrollDirection: Axis.horizontal,
             child: Row(children: [
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
+                padding: const EdgeInsetsDirectional.only(end: 6),
                 child: PickChip(
                   icon: Icons.place_rounded,
                   label: _city.isEmpty ? 'كل المدن' : _city,
@@ -754,7 +754,7 @@ class _CandidatesViewState extends State<CandidatesView> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
+                padding: const EdgeInsetsDirectional.only(end: 6),
                 child: PopupMenuButton<String>(
                   position: PopupMenuPosition.under,
                   onSelected: (v) {
@@ -766,15 +766,19 @@ class _CandidatesViewState extends State<CandidatesView> {
                     for (final e in meta.categories.entries)
                       PopupMenuItem(value: e.key, child: Row(children: [Icon(jobCategoryIcon(e.key), size: 18), const SizedBox(width: 8), Flexible(child: Text(e.value))])),
                   ],
-                  child: Chip(
-                    avatar: Icon(_cat.isEmpty ? Icons.category_rounded : jobCategoryIcon(_cat), size: 16),
-                    label: Text(_cat.isEmpty ? 'المجال' : meta.categories[_cat] ?? _cat),
+                  child: IgnorePointer(
+                    child: PickChip.of(
+                      Text(_cat.isEmpty ? 'المجال' : meta.categories[_cat] ?? _cat),
+                      icon: _cat.isEmpty ? Icons.category_rounded : jobCategoryIcon(_cat),
+                      selected: _cat.isNotEmpty,
+                      onSelected: (_) {},
+                    ),
                   ),
                 ),
               ),
               for (final e in meta.experience.entries)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  padding: const EdgeInsetsDirectional.only(end: 6),
                   child: PickChip(
                     label: e.value,
                     selected: _exp == e.key,

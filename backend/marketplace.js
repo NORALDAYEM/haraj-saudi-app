@@ -7,13 +7,19 @@
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
-const { publishRules, readAttributes, attributesView } = require('./control_content');
+const { publishRules, mayPublish, readAttributes, attributesView } = require('./control_content');
 const { reactionSummary } = require('./reactions');
 const { createPrivacy } = require('./privacy');
 const { featurePrice } = require('./feature_price');
 const { isBlocked, hiddenFor, BLOCKED_ERROR } = require('./blocks');
 const listingSearch = require('./listing_search');
 const { createChatThreads, AUTO_DAYS } = require('./chat_threads');
+
+const PUBLISH_REFUSED = {
+  verified: 'النشر في هذا القسم للحسابات الموثقة. وثّق حسابك أولاً.',
+  business: 'النشر في هذا القسم لحسابات الأعمال المعتمدة.',
+  trusted: 'النشر في هذا القسم للحسابات الموثقة أو حسابات الأعمال.',
+};
 
 function id(prefix) {
   return prefix + crypto.randomBytes(9).toString('hex');
@@ -257,7 +263,7 @@ function registerMarketplaceRoutes(app, deps) {
   /** قيمة من قائمة تديرها الإدارة: المعطّل مرفوض إلا إن كان قيمة الإعلان الحالية. */
   const pickOption = (listId, v, current) => v === current || control.activeOption(listId, v);
 
-  function validateListing(body, { partial = false, current = null } = {}) {
+  function validateListing(body, { partial = false, current = null, desc = '' } = {}) {
     const out = {};
     if (!partial || body.title !== undefined) {
       const title = str(body.title, control.get('listings.titleMax'));
@@ -268,7 +274,9 @@ function registerMarketplaceRoutes(app, deps) {
     }
     if (!partial || body.description !== undefined) {
       out.description = str(body.description, control.get('listings.descMax'));
-      const min = control.get('listings.descMin');
+      // وصف القسم يحل محل الحد العام: إجباري أو اختياري أو مخفي.
+      if (desc === 'off') out.description = current ? current.description || '' : '';
+      const min = desc === 'required' ? Math.max(1, control.get('listings.descMin')) : desc ? 0 : control.get('listings.descMin');
       if (out.description.length < min && !(current && out.description === current.description)) return { error: `اكتب وصفاً للإعلان (${min} حرفاً على الأقل).` };
     }
     if (!partial || body.priceSar !== undefined) {
@@ -337,7 +345,9 @@ function registerMarketplaceRoutes(app, deps) {
     if (menu.error) return res.status(400).json({ error: menu.error, code: 'INVALID_INPUT' });
     if (shop && body.section && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
     const cfg = store.appConfig || {};
-    const base = validateListing(body);
+    // خيارات النشر الخاصة بالقسم الرئيسي تحل محل العامة.
+    const own = publishRules(control.content('mainSections'), str(body.categoryId, 32)) || {};
+    const base = validateListing(body, { desc: own.description });
     if (base.error) return res.status(400).json({ error: base.error, code: 'INVALID_INPUT' });
     const extra = shop ? business.rules.readItem(body, base.value.priceSar, true) : { value: {} };
     if (extra.error) return res.status(400).json({ error: extra.error, code: extra.code || 'INVALID_INPUT' });
@@ -345,8 +355,10 @@ function registerMarketplaceRoutes(app, deps) {
     if (!categoryExists(categoryId)) {
       return res.status(400).json({ error: 'Unknown category.', code: 'INVALID_INPUT' });
     }
-    // خيارات النشر الخاصة بالقسم الرئيسي تحل محل العامة.
-    const own = publishRules(control.content('mainSections'), categoryId) || {};
+    if (!moderatorOf(req.user) && !mayPublish(own, countries.whoIs(user))) {
+      return res.status(403).json({ error: PUBLISH_REFUSED[own.who], code: 'PUBLISH_LIMITED' });
+    }
+    if (own.feature === false && body.featured === true) return res.status(403).json({ error: 'التمييز غير متاح في هذا القسم.', code: 'FEATURE_DISABLED' });
     if (own.condition === false) base.value.condition = '';
     if (own.auction === false && body.isAuction === true) return res.status(403).json({ error: 'المزاد غير متاح في هذا القسم.', code: 'FEATURE_DISABLED' });
     const attributes = readAttributes(control.content('listingFields'), categoryId, body.attributes);
@@ -489,7 +501,7 @@ function registerMarketplaceRoutes(app, deps) {
     if (body.section !== undefined && body.section !== '' && !(shop.sections || []).includes(body.section)) return res.status(400).json({ error: 'القسم غير موجود في المتجر.', code: 'INVALID_INPUT' });
     const photos = body.images === undefined ? null : validateMedia({ images: body.images }, { ...(store.appConfig || {}), minPhotos: control.get('store.minPhotos'), videoMode: 'off' });
     if (photos && photos.error) return res.status(400).json({ error: photos.error, code: photos.code, ...photos.extra });
-    const v = validateListing(body, { partial: true, current: l });
+    const v = validateListing(body, { partial: true, current: l, desc: (publishRules(control.content('mainSections'), l.categoryId) || {}).description });
     if (v.error) return res.status(400).json({ error: v.error, code: 'INVALID_INPUT' });
     const extra = shop ? business.rules.readItem(body, v.value.priceSar === undefined ? l.priceSar : v.value.priceSar) : { value: {} };
     if (extra.error) return res.status(400).json({ error: extra.error, code: extra.code || 'INVALID_INPUT' });
@@ -632,6 +644,7 @@ function registerMarketplaceRoutes(app, deps) {
     const l = ownListing(req, res);
     if (!l) return;
     if (!isLive(l)) return res.status(409).json({ error: 'Listing is not active.', code: 'CONFLICT' });
+    if ((publishRules(control.content('mainSections'), l.categoryId) || {}).feature === false) return res.status(403).json({ error: 'التمييز غير متاح في هذا القسم.', code: 'FEATURE_DISABLED' });
     const { cost, days, error, code, status } = featurePrice({ control, rules: rules() }, 'listing', req.body);
     if (error) return res.status(status).json({ error, code });
     const charge = spend(req.user.userId, cost, 'تمييز إعلان', l.id, 'listings');

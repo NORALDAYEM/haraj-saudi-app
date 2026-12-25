@@ -89,6 +89,7 @@ import 'features/promote.dart';
 import 'features/update_prompt.dart';
 import 'features/requests_pages.dart';
 import 'theme/app_theme.dart';
+import 'features/shared/uia_widgets.dart' show PickChip;
 
 export 'core/api_client.dart';
 export 'features/home_banners.dart' show HomeBanner;
@@ -3904,6 +3905,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
   }
 
   @override
+  String get sectionSort => main?.kind == 'market' ? main!.sort : 'newest';
+
+  @override
   Map<String, String> get sectionFilters {
     final s = _mainScope;
     return s == null || s.ids.isEmpty ? const {} : {s.except ? 'notCategories' : 'categories': s.ids.join(',')};
@@ -3963,7 +3967,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       }
       return true;
     }).toList();
-    switch (sortMode) {
+    switch (sortMode != 'newest' ? sortMode : sectionSort) {
       case 'nearest':
         list.sort((a, b) => (distanceKmTo(a) ?? 1e9).compareTo(distanceKmTo(b) ?? 1e9));
       case 'priceLow':
@@ -5035,8 +5039,8 @@ class HomePage extends StatelessWidget {
                       'priceLow': 'الأقل سعراً',
                       'priceHigh': 'الأعلى سعراً',
                     }.entries)
-                      ChoiceChip(
-                        label: Text(e.value),
+                      PickChip.of(
+                        Text(e.value),
                         selected: sort == e.key,
                         onSelected: (_) async {
                           if (e.key == 'nearest' && st.userLocation == null) {
@@ -5065,8 +5069,8 @@ class HomePage extends StatelessWidget {
                   runSpacing: 6,
                   children: [
                     for (final v in const [0.0, ...kNearKm])
-                      ChoiceChip(
-                        label: Text(v == 0 ? 'كل المسافات' : '${v.toInt()} كم'),
+                      PickChip.of(
+                        Text(v == 0 ? 'كل المسافات' : '${v.toInt()} كم'),
                         selected: km == v,
                         onSelected: (_) => pickKm(v),
                       ),
@@ -5399,7 +5403,7 @@ class HomePage extends StatelessWidget {
           child: EditableRegion(
             st: st,
             spec: EditSpecs.categories,
-            child: fineText('catStyle') == 'strip'
+            child: (main != null && main.subStyle.isNotEmpty ? main.subStyle : fineText('catStyle')) == 'strip'
                 ? CategoryStrip(
                     entries: entries,
                     selectedId: st.catId,
@@ -5440,7 +5444,7 @@ class HomePage extends StatelessWidget {
     };
     // الثابت: الأقسام والبحث (والبنر إن اختارته الإدارة أعلى الصفحة). والبقية تتحرك مع الإعلانات.
     final bannerOnTop = fineText('homeBannerSpot') == 'top';
-    final order = [...st.control.visibleIds('home.sections')];
+    final order = [for (final x in st.control.visibleIds('home.sections')) if (main == null || special || !main.hideParts.contains(x)) x];
     // البنر العلوي مباشرة تحت الشريط، ويختفي دائماً عند النزول حتى لا يأخذ من مساحة الإعلانات.
     if (bannerOnTop && order.remove('banner')) order.insert(0, 'banner');
     bool stays(String id) => id == 'mains' || id == 'categories' || id == 'search' || (id == 'banner' && bannerOnTop);
@@ -5482,7 +5486,7 @@ class HomePage extends StatelessWidget {
           ),
         );
     // زر الوسط هنا سلة، فالنشر بجوار عدد الإعلانات.
-    final publishHere = main != null && main.cart && st.may('publish') && st.layoutIds('nav.tabs').contains('add');
+    final publishHere = main != null && main.cart && main.publish.allowed && st.may('publish') && st.layoutIds('nav.tabs').contains('add');
     // الإعلانات.
     final listSlivers = <Widget>[
         ...build((id) => !stays(id) && id != 'banner'),
@@ -6719,6 +6723,13 @@ class _AddListingPageState extends State<AddListingPage> {
     super.dispose();
   }
 
+  /// أقل طول للوصف: خيار القسم يحل محل الإعداد العام.
+  int _descMin(PublishRules r) => switch (r.description) {
+        'required' => max(1, setting('listings.descMin', 0)),
+        '' => setting('listings.descMin', 0),
+        _ => 0,
+      };
+
   int get _cost =>
       _staff ? 0 : (_store != null ? _store!.itemCost : widget.st.listingsPaid ? widget.st.standardAdCostCoins : 0) + (isFeatured ? _featureCost : 0);
   int get _featureCost => featureByDays
@@ -6731,6 +6742,8 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!mounted) return;
     // قسم بلا مزاد اختير بعد تشغيل المفتاح.
     if (!st.publishRules(cat).auction) isAuction = false;
+    if (!st.publishRules(cat).feature) isFeatured = false;
+    if (_store == null && !st.publishRules(cat).allowed) return showAppSnack(context, publishRefusal(st.publishRules(cat)), error: true);
     final title = titleCtrl.text.trim();
     final price = double.tryParse(
             normalizeDigits(priceCtrl.text).replaceAll(',', '').trim()) ??
@@ -6757,9 +6770,9 @@ class _AddListingPageState extends State<AddListingPage> {
       return;
     }
     final fieldProblem = _fieldsKey.currentState?.validate();
-    final descMin = setting('listings.descMin', 0);
+    final descMin = _descMin(st.publishRules(cat));
     if (descCtrl.text.trim().length < descMin) {
-      showAppSnack(context, 'اكتب وصفاً للإعلان ($descMin حرفاً على الأقل)', error: true);
+      showAppSnack(context, descMin == 1 ? 'اكتب وصفاً للإعلان' : 'اكتب وصفاً للإعلان ($descMin حرفاً على الأقل)', error: true);
       return;
     }
     if (fieldProblem != null) {
@@ -6852,7 +6865,7 @@ class _AddListingPageState extends State<AddListingPage> {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final cats = st.shownCategories.where((c) => c.id != 'auctions').toList();
+    final cats = st.shownCategories.where((c) => c.id != 'auctions' && (_store != null || st.publishRules(c.id).allowed)).toList();
     if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
     final durations = auctionDurations();
     // عطّلت الإدارة الخيار المحدد أثناء الكتابة: ننتقل لأول خيار متاح.
@@ -6864,15 +6877,16 @@ class _AddListingPageState extends State<AddListingPage> {
     if (!durations.containsKey(auctionHours)) auctionHours = durations.keys.last;
     final rules = st.publishRules(cat);
     if (!rules.auction) isAuction = false;
+    if (!rules.feature) isFeatured = false;
     final parts = [
-      for (final x in st.control.visibleIds('add.fields'))
-        if ((x != 'auction' || rules.auction) && (x != 'condition' || rules.condition) && !(_staff && (x == 'auction' || x == 'feature')) && !(_placed && x == 'geo')) ...[
+      for (final x in rules.order(st.control.visibleIds('add.fields')))
+        if (!(_staff && (x == 'auction' || x == 'feature')) && !(_placed && x == 'geo')) ...[
           if (x == 'media' && _store != null) 'menu',
           x,
         ],
     ];
     // الوصف الإلزامي يظهر ولو أُخفيت خانته، وإلا تعذر النشر.
-    if (setting('listings.descMin', 0) > 0 && !parts.contains('description')) parts.insert(parts.indexOf('media'), 'description');
+    if (_descMin(rules) > 0 && !parts.contains('description')) parts.insert(parts.indexOf('media'), 'description');
     return Scaffold(
       appBar: AppBar(title: Text(_store != null ? 'إضافة صنف للمتجر' : widget.sections.isNotEmpty ? 'إضافة منتج لمتجرك' : rules.formTitle.isEmpty ? 'إضافة إعلان جديد' : rules.formTitle)),
       // كل الخانات مبنية دائماً (لا ListView): ما كُتب أو رُفع يبقى مهما كان ترتيبها.
@@ -6950,9 +6964,9 @@ class _AddListingPageState extends State<AddListingPage> {
             minLines: 3,
             maxLines: 6,
             maxLength: setting('listings.descMax', 2000),
-            decoration: const InputDecoration(
-              labelText: 'الوصف',
-              hintText: 'المواصفات، سبب البيع، العيوب إن وجدت...',
+            decoration: InputDecoration(
+              labelText: rules.descLabel.isEmpty ? 'الوصف' : rules.descLabel,
+              hintText: rules.descHint.isEmpty ? 'المواصفات، سبب البيع، العيوب إن وجدت...' : rules.descHint,
             ),
           ),
           ],
@@ -7051,7 +7065,7 @@ class _AddListingPageState extends State<AddListingPage> {
           FilledButton.icon(
             onPressed: _publishing ? null : _publish,
             icon: const Icon(Icons.publish_rounded),
-            label: Text(_publishing ? _stage : _store != null ? 'إضافة الصنف' : 'نشر الإعلان الآن'),
+            label: Text(_publishing ? _stage : _store != null ? 'إضافة الصنف' : rules.submit.isEmpty ? 'نشر الإعلان الآن' : rules.submit),
           ),
         ]),
       ),

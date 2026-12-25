@@ -1057,6 +1057,13 @@ class _MessagesTab extends StatefulWidget {
 class _MessagesTabState extends State<_MessagesTab> {
   String _show = 'ongoing';
   String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1074,33 +1081,18 @@ class _MessagesTabState extends State<_MessagesTab> {
         if (widget.chats.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                hintText: 'ابحث بالاسم أو الإعلان أو نص الرسالة',
-                hintMaxLines: 1,
-                prefixIcon: Icon(Icons.search_rounded),
-                isDense: true,
-              ),
-            ),
+            child: CompactSearch(controller: _search, hint: 'ابحث بالاسم أو الإعلان أو نص الرسالة', onSearch: () {}, onChanged: (v) => setState(() => _query = v)),
           ),
         // البحث يشمل كل المحادثات، فلا معنى للتصفية معه.
         if (q.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                for (final (id, label) in [
-                  ('ongoing', 'الجارية (${groups['ongoing']!.length})'),
-                  ('unread', 'غير المقروءة (${groups['unread']!.length})'),
-                  ('old', 'السابقة (${groups['old']!.length})'),
-                ])
-                  PickChip(label: label, selected: _show == id, onSelected: (_) => setState(() => _show = id)),
-              ],
-            ),
-          ),
+          PickRow([
+            for (final (id, label) in [
+              ('ongoing', 'الجارية (${groups['ongoing']!.length})'),
+              ('unread', 'غير المقروءة (${groups['unread']!.length})'),
+              ('old', 'السابقة (${groups['old']!.length})'),
+            ])
+              PickChip(label: label, selected: _show == id, onSelected: (_) => setState(() => _show = id)),
+          ]),
         Expanded(
           child: widget.list(
               items,

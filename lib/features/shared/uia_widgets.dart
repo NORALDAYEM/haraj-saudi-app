@@ -345,8 +345,8 @@ class ChoiceWrap extends StatelessWidget {
           Text(label, style: context.txStrong),
           const SizedBox(height: 8),
           Wrap(
-            spacing: 8,
-            runSpacing: 4,
+            spacing: fine('pickGap'),
+            runSpacing: 6,
             children: [
               for (final e in options.entries)
                 PickChip(label: e.value, selected: value == e.key, onSelected: (_) => onChanged(e.key)),
@@ -356,24 +356,133 @@ class ChoiceWrap extends StatelessWidget {
       );
 }
 
-/// شريحة اختيار بنص واضح على لونها عند التحديد.
+/// زر تصفية أو اختيار صغير، بمقاسه وألوانه من الاستوديو (`pick*`) في كل الصفحات.
 class PickChip extends StatelessWidget {
-  final String label;
+  final Widget label;
   final IconData? icon;
+  final Widget? avatar;
   final bool selected;
-  final ValueChanged<bool> onSelected;
-  const PickChip({super.key, required this.label, required this.selected, required this.onSelected, this.icon});
+  final ValueChanged<bool>? onSelected;
+
+  /// لون خاص بصفحة لها ثيمها، مثل متجر الأرقام.
+  final Color? onColor, onInk;
+  PickChip({super.key, required String label, required this.selected, required this.onSelected, this.icon})
+      : label = Text(label),
+        avatar = null,
+        onColor = null,
+        onInk = null;
+  const PickChip.of(this.label, {super.key, this.selected = false, required this.onSelected, this.icon, this.avatar, this.onColor, this.onInk});
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : context.palette.ink;
-    return ChoiceChip(
-      avatar: icon == null ? null : Icon(icon, size: 16, color: fg),
-      label: Text(label),
+    final p = context.palette;
+    final size = fine('pickText');
+    final line = fine('pickLine');
+    final bg = selected ? onColor ?? fineColor('pickOnBg') ?? p.primary : context.tint('pickBg') ?? p.card;
+    final ink = selected ? onInk ?? fineColor('pickOnInk') ?? Colors.white : context.tint('pickInk') ?? p.ink;
+    final radius = BorderRadius.circular(fine('pickRadius'));
+    return Semantics(
+      button: true,
       selected: selected,
-      showCheckmark: false,
-      labelStyle: Theme.of(context).chipTheme.labelStyle?.copyWith(color: fg, height: 1.35),
-      onSelected: onSelected,
+      child: Material(
+        color: bg,
+        shape: RoundedRectangleBorder(borderRadius: radius, side: line == 0 ? BorderSide.none : BorderSide(color: selected ? bg : p.border, width: line)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onSelected == null ? null : () => onSelected!(!selected),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: fine('pickHeight') * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5)),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: fine('pickPad')),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (avatar != null) ...[avatar!, const SizedBox(width: 5)],
+                if (icon != null) ...[Icon(icon, size: size + 3, color: selected ? ink : p.primary), const SizedBox(width: 5)],
+                Flexible(child: DefaultTextStyle.merge(style: TextStyle(fontSize: size, height: 1.3, color: ink, fontWeight: FontWeight.w700), child: label)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// أزرار تصفية في صف واحد يُمرَّر، فلا تأخذ سطرين من مساحة القائمة.
+class PickRow extends StatelessWidget {
+  final List<Widget> children;
+  final EdgeInsetsGeometry padding;
+  const PickRow(this.children, {super.key, this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 0)});
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: padding,
+          child: Row(children: [
+            for (final (i, x) in children.indexed) ...[if (i > 0) SizedBox(width: fine('pickGap')), x],
+          ]),
+        ),
+      );
+}
+
+/// ارتفاع خانة البحث المختصرة وزر التصفية بجوارها، ويزيد مع حجم خط الجهاز.
+double compactHeight(BuildContext context) => fine('findHeight') * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+
+/// خانة بحث من سطر واحد قليل الارتفاع، حتى تبقى المساحة للنتائج.
+class CompactSearch extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final VoidCallback onSearch;
+  /// كل حرف، لصفحة تبحث أثناء الكتابة.
+  final ValueChanged<String>? onChanged;
+  final TextInputType? keyboardType;
+  const CompactSearch({super.key, required this.controller, required this.hint, required this.onSearch, this.onChanged, this.keyboardType});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final style = context.txBody.copyWith(fontSize: fine('findText'), height: 1.2);
+    final line = OutlineInputBorder(borderRadius: BorderRadius.circular(fine('findRadius')), borderSide: BorderSide(color: p.border));
+    return SizedBox(
+      height: compactHeight(context),
+      child: ValueListenableBuilder(
+        valueListenable: controller,
+        builder: (context, v, _) => TextField(
+          controller: controller,
+          textInputAction: TextInputAction.search,
+          textAlignVertical: TextAlignVertical.center,
+          onSubmitted: (_) => onSearch(),
+          onChanged: onChanged,
+          keyboardType: keyboardType,
+          style: style,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: style.copyWith(color: p.muted),
+            hintMaxLines: 1,
+            isDense: true,
+            filled: true,
+            fillColor: p.card,
+            contentPadding: EdgeInsets.zero,
+            border: line,
+            enabledBorder: line,
+            prefixIcon: Icon(Icons.search_rounded, size: 20, color: p.muted),
+            suffixIcon: v.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'مسح البحث',
+                    padding: EdgeInsets.zero,
+                    onPressed: () {
+                      controller.clear();
+                      onChanged?.call('');
+                      onSearch();
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

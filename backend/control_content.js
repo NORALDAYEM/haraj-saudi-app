@@ -120,11 +120,21 @@ const BUTTON_STYLES = { sphere: 'كرة مجسّمة', glass: 'زجاجي لام
 const PUBLISH_MODES = { choose: 'نافذة يختار منها القسم', direct: 'نموذج الإعلان مباشرة' };
 const PUBLISH_VIDEO = { required: 'إجباري', optional: 'اختياري', off: 'بلا فيديو' };
 const PUBLISH_PHOTOS = 10;
-const PUBLISH_TEXTS = { title: 40, formTitle: 40, nameLabel: 30, priceLabel: 30 };
+const PUBLISH_TEXTS = { title: 40, formTitle: 40, nameLabel: 30, priceLabel: 30, descLabel: 30, descHint: 80, submit: 24 };
+// من ينشر في القسم، ويفرضه الخادم عند النشر.
+const PUBLISH_WHO = { all: 'كل المسجلين', verified: 'الموثقون فقط', business: 'حسابات الأعمال المعتمدة', trusted: 'الموثقون أو حسابات الأعمال' };
+const PUBLISH_DESC = { required: 'إجباري', optional: 'اختياري', off: 'مخفي' };
+// خانات نموذج النشر بمعرّفات add.fields نفسها. العنوان والقسم والسعر والموقع لا تُخفى.
+const PUBLISH_FIELDS = { title: 'العنوان', category: 'القسم', price: 'السعر', condition: 'الحالة', custom: 'خاناتك المضافة', geo: 'المنطقة والمدينة', description: 'الوصف', media: 'الصور والفيديو', rental: 'مدة الإيجار', auction: 'المزاد', feature: 'تمييز الإعلان' };
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 /** خيارات النشر في قسم إعلانات. ما لم يُذكر يتبع الإعدادات العامة. */
 function checkPublish(x, label, fail) {
   const p = isObj(x) ? x : {};
-  const out = { mode: p.mode === 'direct' ? 'direct' : 'choose', auction: p.auction !== false, condition: p.condition !== false, minPhotos: null, video: '' };
+  const out = { mode: p.mode === 'direct' ? 'direct' : 'choose', auction: p.auction !== false, condition: p.condition !== false, minPhotos: null, video: '', who: p.who || 'all', description: p.description || '', feature: p.feature !== false, fields: p.fields === undefined ? [] : p.fields };
+  if (!has(PUBLISH_WHO, out.who)) throw fail(`اختر من ينشر في «${label}».`);
+  if (out.description && !has(PUBLISH_DESC, out.description)) throw fail(`خيار الوصف في «${label}» غير صحيح.`);
+  if (!Array.isArray(out.fields) || new Set(out.fields).size !== out.fields.length || !out.fields.every((f) => typeof f === 'string' && has(PUBLISH_FIELDS, f))) throw fail(`ترتيب خانات النشر في «${label}» غير صحيح.`);
+  out.fields = [...out.fields];
   for (const [k, max] of Object.entries(PUBLISH_TEXTS)) {
     out[k] = clean(p[k], max + 1);
     if (out[k].length > max) throw fail(`نصوص النشر في «${label}» حتى ${max} حرفاً.`);
@@ -164,7 +174,8 @@ function newSubSections(items, categories, fail) {
       ids.set(n.id, id);
       added.push({ id, name, icon: ICONS.includes(n.icon) ? n.icon : 'label', iconUrl: '', active: true, rental: n.rental === true, order: categories.length + added.length + 1 });
     }
-    return { ...x, items: wanted.map((i) => ids.get(i) || i) };
+    const subs = isObj(x.subs) ? { subs: Object.fromEntries(Object.entries(x.subs).map(([k, r]) => [ids.get(k) || k, r])) } : {};
+    return { ...x, ...subs, items: wanted.map((i) => ids.get(i) || i) };
   });
   if (added.length && categories.length + added.length > CATEGORIES_MAX) throw fail(`الحد الأقصى ${CATEGORIES_MAX} قسماً في السوق.`);
   return { items: list, added };
@@ -182,8 +193,56 @@ function checkView(x, label, fail) {
   return { layout, columns, stores: x.stores === true, cart: x.cart === true, allLabel };
 }
 
+// ── من يرى القسم ──
+const ACCESS_ACCOUNTS = { client: 'عميل', driver: 'سائق أو مندوب', business: 'حساب أعمال' };
+const ACCESS_USERS = 200;
+/**
+ * قاعدة ظهور قسم رئيسي أو فرعي، أو null للجميع. تجتمع الدول ونوع الحساب والتوثيق،
+ * والمستخدمون المحددون يرونه دائماً. وإن حُدد مستخدمون وحدهم فهو لهم فقط.
+ */
+function checkAccess(x, label, { userExists, fail }) {
+  if (x === undefined || x === null) return null;
+  if (!isObj(x)) throw fail(`من يرى «${label}» غير صحيح.`);
+  const list = (v) => (v === undefined || v === null ? [] : v);
+  const [countries, accounts, users] = [list(x.countries), list(x.accounts), list(x.users)];
+  if (![countries, accounts, users].every((l) => Array.isArray(l) && l.every((i) => typeof i === 'string'))) throw fail(`من يرى «${label}» غير صحيح.`);
+  if (!countries.every((c) => COUNTRY.has(c))) throw fail(`دولة غير معروفة في «${label}».`);
+  if (!accounts.every((a) => has(ACCESS_ACCOUNTS, a))) throw fail(`نوع حساب غير معروف في «${label}».`);
+  if (users.length > ACCESS_USERS) throw fail(`حتى ${ACCESS_USERS} مستخدم في «${label}».`);
+  // حساب حُذف بعد اختياره يسقط بلا خطأ، لكن لا يصبح القسم للجميع إن كان الأخير.
+  const real = [...new Set(users)].filter(userExists);
+  const out = { countries: [...new Set(countries)], accounts: [...new Set(accounts)], verified: x.verified === true, users: real.length || !users.length ? real : [users[0]] };
+  return out.countries.length || out.accounts.length || out.verified || out.users.length ? out : null;
+}
+/** هل تسمح القاعدة لصاحب الطلب؟ who: { userId, country, account, verified }، والزائر بلا userId. */
+function allows(rule, who) {
+  if (!rule) return true;
+  if (who.userId && rule.users.includes(who.userId)) return true;
+  const { countries, accounts, verified } = rule;
+  if (!countries.length && !accounts.length && !verified) return false;
+  return (!countries.length || countries.includes(who.country)) && (!accounts.length || accounts.includes(who.account)) && (!verified || who.verified === true);
+}
+const mayPublish = (publish, who) => {
+  const need = (publish && publish.who) || 'all';
+  const business = who.account === 'business';
+  return need === 'all' || (need === 'verified' ? who.verified : need === 'business' ? business : who.verified || business) === true;
+};
+
+// ── وضع شاشة القسم ──
+const SCREEN_PARTS = { banner: 'البنر', search: 'البحث والخريطة والتصفية', categories: 'شريط الأقسام الفرعية', announcement: 'شريط إعلان الإدارة', tiles: 'المربعات المضافة' };
+const SCREEN_SORTS = { newest: 'الأحدث', priceLow: 'الأقل سعراً', priceHigh: 'الأعلى سعراً' };
+const SUB_STYLES = { strip: 'شريط من سطر واحد', panel: 'مستطيل بأيقونات كبيرة' };
+function checkScreen(x, label, fail) {
+  const hideParts = x.hideParts === undefined ? [] : x.hideParts;
+  if (!Array.isArray(hideParts) || !hideParts.every((p) => typeof p === 'string' && has(SCREEN_PARTS, p))) throw fail(`أجزاء شاشة «${label}» غير صحيحة.`);
+  const [sort, subStyle] = [x.sort || 'newest', x.subStyle || ''];
+  if (!has(SCREEN_SORTS, sort)) throw fail(`ترتيب إعلانات «${label}» غير صحيح.`);
+  if (subStyle && !has(SUB_STYLES, subStyle)) throw fail(`شكل شريط الفرعية في «${label}» غير صحيح.`);
+  return { hideParts: [...new Set(hideParts)], sort, subStyle };
+}
+
 /** الأقسام الرئيسية: كل واحد يجمع أقساماً فرعية من نوع واحد، وزر الشريط السفلي يتبعه. */
-function checkSections(v, { current, categories, fail }) {
+function checkSections(v, { current, categories, userExists = () => true, fail }) {
   if (!Array.isArray(v) || v.length > SECTIONS_MAX) throw fail(`الحد الأقصى ${SECTIONS_MAX} قسماً رئيسياً.`);
   const known = new Map(current.map((x) => [x.id, x]));
   const ids = new Set();
@@ -223,6 +282,9 @@ function checkSections(v, { current, categories, fail }) {
     if (buttonStyle && !Object.prototype.hasOwnProperty.call(BUTTON_STYLES, buttonStyle)) throw fail(`شكل الزر في «${label}» غير صحيح.`);
     const buttonSize = x.buttonSize || 0;
     if (buttonSize && !(Number.isInteger(buttonSize) && buttonSize >= 36 && buttonSize <= 110)) throw fail(`حجم الزر في «${label}» من 36 إلى 110.`);
+    const access = (rule, name) => checkAccess(rule, name, { userExists, fail });
+    if (x.subs !== undefined && !isObj(x.subs)) throw fail(`من يرى فروع «${label}» غير صحيح.`);
+    const subs = Object.fromEntries(items.map((i) => [i, access(isObj(x.subs) && has(x.subs, i) ? x.subs[i] : null, label)]).filter(([, r]) => r));
     return {
       id,
       label,
@@ -236,6 +298,9 @@ function checkSections(v, { current, categories, fail }) {
       buttonStyle,
       buttonSize,
       ...(x.kind === 'market' ? { publish: checkPublish(x.publish, label, fail), ...checkView(x, label, fail) } : {}),
+      ...checkScreen(x, label, fail),
+      access: access(x.access, label),
+      subs,
       active: x.active !== false,
     };
   });
@@ -356,4 +421,4 @@ function attributesView(fields, listing) {
     .map((f) => ({ id: f.id, label: f.label, type: f.type, unit: f.unit, value: values[f.id] }));
 }
 
-module.exports = { cartSection, SECTION_LAYOUTS, ICONS, CATEGORIES_MAX, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, newSubSections, publishRules, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView };
+module.exports = { cartSection, SECTION_LAYOUTS, ICONS, CATEGORIES_MAX, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, newSubSections, publishRules, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, CONTENT, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS, readAttributes, attributesView, PUBLISH_WHO, PUBLISH_DESC, PUBLISH_FIELDS, ACCESS_ACCOUNTS, SCREEN_PARTS, SCREEN_SORTS, SUB_STYLES, allows, mayPublish };

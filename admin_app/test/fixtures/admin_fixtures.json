@@ -176,9 +176,9 @@
     "coinsPerGrant": 0
    },
    "active": true,
-   "createdAt": "2026-12-25T05:45:43.697Z",
+   "createdAt": "2026-12-25T06:00:44.120Z",
    "createdBy": "system",
-   "lastLoginAt": "2026-12-25T05:45:43.863Z",
+   "lastLoginAt": "2026-12-25T06:00:44.349Z",
    "passwordChangedAt": null,
    "staffUserProfile": false,
    "staffPortal": false,
@@ -1456,13 +1456,13 @@
   "sarPerUsd": 3.75,
   "recentAudit": [
    {
-    "id": "a3b6b89c94d9191f6",
-    "at": "2026-12-25T05:45:43.988Z",
+    "id": "aa4b36b00df032a51",
+    "at": "2026-12-25T06:00:44.476Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r9cfb1e418a6e",
+     "id": "ra767cf142675",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -1471,8 +1471,8 @@
     }
    },
    {
-    "id": "a1f7ce8f508993454",
-    "at": "2026-12-25T05:45:43.985Z",
+    "id": "af98bad4de3594b02",
+    "at": "2026-12-25T06:00:44.473Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1487,8 +1487,8 @@
     }
    },
    {
-    "id": "a07551d478ccee74b",
-    "at": "2026-12-25T05:45:43.983Z",
+    "id": "abecddcb6bc6de15a",
+    "at": "2026-12-25T06:00:44.471Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1503,8 +1503,8 @@
     }
    },
    {
-    "id": "a1957649db8cd902d",
-    "at": "2026-12-25T05:45:43.980Z",
+    "id": "adfc8ab06a1694ca4",
+    "at": "2026-12-25T06:00:44.468Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1519,23 +1519,23 @@
     }
    },
    {
-    "id": "a577a7625d97f12fc",
-    "at": "2026-12-25T05:45:43.977Z",
+    "id": "a264cb81041900b01",
+    "at": "2026-12-25T06:00:44.465Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s7ad288c31c844373",
-     "at": "2026-12-26T05:45:43.976Z",
-     "revertAt": "2026-12-27T05:45:43.976Z",
+     "id": "s8a512613ec9ca4e6",
+     "at": "2026-12-26T06:00:44.464Z",
+     "revertAt": "2026-12-27T06:00:44.464Z",
      "keys": [
       "comments.perMinute"
      ]
     }
    },
    {
-    "id": "a0c2827a659fb456c",
-    "at": "2026-12-25T05:45:43.975Z",
+    "id": "a3f163e95f38ad81e",
+    "at": "2026-12-25T06:00:44.463Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1550,8 +1550,8 @@
     }
    },
    {
-    "id": "aac43ce5ca88c287b",
-    "at": "2026-12-25T05:45:43.972Z",
+    "id": "a543d8acd94dde43b",
+    "at": "2026-12-25T06:00:44.460Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1571,8 +1571,8 @@
     }
    },
    {
-    "id": "acc00d05c4b085a92",
-    "at": "2026-12-25T05:45:43.967Z",
+    "id": "af68da30f8d0ebe23",
+    "at": "2026-12-25T06:00:44.455Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -1588,25 +1588,25 @@
     }
    },
    {
-    "id": "a1e826de625b9faa2",
-    "at": "2026-12-25T05:45:43.964Z",
+    "id": "aa939bafedc66b0aa",
+    "at": "2026-12-25T06:00:44.451Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "b3783022306a5f8149b8be9a9d80bfa9",
+     "id": "8d9df3ca1ca575445ea05747a5d227fd",
      "kind": "image",
      "bytes": 72
     }
    },
    {
-    "id": "ad77bd7ec0838a81b",
-    "at": "2026-12-25T05:45:43.959Z",
+    "id": "a624d63f9e447e0cd",
+    "at": "2026-12-25T06:00:44.448Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "ppb2ac16aa5058",
+     "id": "ppf8a5ee3a2986",
      "title": "عرض اليوم",
      "status": "active"
     }
@@ -1649,7 +1649,7 @@
      "role": "owner",
      "active": true,
      "online": true,
-     "lastActiveAt": "2026-12-25T05:45:44.043Z"
+     "lastActiveAt": "2026-12-25T06:00:44.537Z"
     }
    ]
   },
@@ -1740,9 +1740,9 @@
     "name": "مستخدم تجريبي 4",
     "phone": "+966558100004",
     "country": "SA",
-    "createdAt": "2026-12-25T05:45:43.919Z",
-    "verifiedAt": "2026-12-25T05:45:43.919Z",
-    "lastSeenAt": "2026-12-25T05:45:44.029Z",
+    "createdAt": "2026-12-25T06:00:44.406Z",
+    "verifiedAt": "2026-12-25T06:00:44.406Z",
+    "lastSeenAt": "2026-12-25T06:00:44.519Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1763,9 +1763,9 @@
     "name": "مستخدم تجريبي 3",
     "phone": "+966558100003",
     "country": "SA",
-    "createdAt": "2026-12-25T05:45:43.912Z",
-    "verifiedAt": "2026-12-25T05:45:43.912Z",
-    "lastSeenAt": "2026-12-25T05:45:43.956Z",
+    "createdAt": "2026-12-25T06:00:44.400Z",
+    "verifiedAt": "2026-12-25T06:00:44.400Z",
+    "lastSeenAt": "2026-12-25T06:00:44.444Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1786,9 +1786,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-25T05:45:43.906Z",
-    "verifiedAt": "2026-12-25T05:45:43.906Z",
-    "lastSeenAt": "2026-12-25T05:45:43.949Z",
+    "createdAt": "2026-12-25T06:00:44.394Z",
+    "verifiedAt": "2026-12-25T06:00:44.394Z",
+    "lastSeenAt": "2026-12-25T06:00:44.437Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -1809,9 +1809,9 @@
     "name": "مستخدم تجريبي 1",
     "phone": "+966558100001",
     "country": "SA",
-    "createdAt": "2026-12-25T05:45:43.898Z",
-    "verifiedAt": "2026-12-25T05:45:43.898Z",
-    "lastSeenAt": "2026-12-25T05:45:43.945Z",
+    "createdAt": "2026-12-25T06:00:44.386Z",
+    "verifiedAt": "2026-12-25T06:00:44.386Z",
+    "lastSeenAt": "2026-12-25T06:00:44.434Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -2142,7 +2142,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lc0bac3399e92e984b4",
+    "id": "L926f52f59106e57ff1",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -2179,9 +2179,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T05:45:43.943Z",
-    "createdAt": "2026-12-25T05:45:43.943Z",
-    "expiresAt": "2027-01-24T05:45:43.943Z",
+    "bumpedAt": "2026-12-25T06:00:44.431Z",
+    "createdAt": "2026-12-25T06:00:44.431Z",
+    "expiresAt": "2027-01-24T06:00:44.431Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2199,7 +2199,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L5075e93c7061c7af47",
+    "id": "Ld56e45833ef0818f62",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -2236,9 +2236,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T05:45:43.940Z",
-    "createdAt": "2026-12-25T05:45:43.940Z",
-    "expiresAt": "2027-01-24T05:45:43.940Z",
+    "bumpedAt": "2026-12-25T06:00:44.427Z",
+    "createdAt": "2026-12-25T06:00:44.427Z",
+    "expiresAt": "2027-01-24T06:00:44.427Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2256,7 +2256,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "Lb13451d6749faf42e6",
+    "id": "L82a8854448fd648eab",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -2293,9 +2293,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T05:45:43.938Z",
-    "createdAt": "2026-12-25T05:45:43.938Z",
-    "expiresAt": "2027-01-24T05:45:43.938Z",
+    "bumpedAt": "2026-12-25T06:00:44.424Z",
+    "createdAt": "2026-12-25T06:00:44.424Z",
+    "expiresAt": "2027-01-24T06:00:44.424Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2313,7 +2313,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L1d900f107529ec52a8",
+    "id": "L93fdd23b0f4639f9a3",
     "sellerId": "u212a08d1104ceabce7d9",
     "seller": "مستخدم تجريبي 3",
     "sellerAvatar": "",
@@ -2350,9 +2350,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T05:45:43.935Z",
-    "createdAt": "2026-12-25T05:45:43.935Z",
-    "expiresAt": "2027-01-24T05:45:43.935Z",
+    "bumpedAt": "2026-12-25T06:00:44.421Z",
+    "createdAt": "2026-12-25T06:00:44.421Z",
+    "expiresAt": "2027-01-24T06:00:44.421Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2370,7 +2370,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L8b4a926261bc6dbdcb",
+    "id": "L7b2c6b9e6bb56b7c6c",
     "sellerId": "uaa8d9c752cc5fb35177b",
     "seller": "مستخدم تجريبي 2",
     "sellerAvatar": "",
@@ -2407,9 +2407,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T05:45:43.932Z",
-    "createdAt": "2026-12-25T05:45:43.932Z",
-    "expiresAt": "2027-01-24T05:45:43.932Z",
+    "bumpedAt": "2026-12-25T06:00:44.418Z",
+    "createdAt": "2026-12-25T06:00:44.418Z",
+    "expiresAt": "2027-01-24T06:00:44.418Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2427,7 +2427,7 @@
     },
     "myReaction": null,
     "commentsMode": "all",
-    "id": "L427705eed8934791ce",
+    "id": "Ld7a8e51c60a522903e",
     "sellerId": "ua220fec29915f3161012",
     "seller": "مستخدم تجريبي 1",
     "sellerAvatar": "",
@@ -2464,9 +2464,9 @@
     },
     "isFeatured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T05:45:43.928Z",
-    "createdAt": "2026-12-25T05:45:43.928Z",
-    "expiresAt": "2027-01-24T05:45:43.928Z",
+    "bumpedAt": "2026-12-25T06:00:44.414Z",
+    "createdAt": "2026-12-25T06:00:44.414Z",
+    "expiresAt": "2027-01-24T06:00:44.414Z",
     "status": "active",
     "views": 0,
     "mine": false,
@@ -2480,12 +2480,12 @@
   "ok": true,
   "comments": [
    {
-    "id": "K8fd604da6c1f0e38",
-    "listingId": "L427705eed8934791ce",
+    "id": "Kc95bb7808a114601",
+    "listingId": "Ld7a8e51c60a522903e",
     "parentId": null,
     "text": "يا كلب",
     "hidden": false,
-    "createdAt": "2026-12-25T05:45:44.029Z",
+    "createdAt": "2026-12-25T06:00:44.519Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -2516,12 +2516,12 @@
     "replies": []
    },
    {
-    "id": "K657ef2335f033ad8",
-    "listingId": "L427705eed8934791ce",
+    "id": "K4db3dbf1f6d72211",
+    "listingId": "Ld7a8e51c60a522903e",
     "parentId": null,
     "text": "كم آخر سعر؟",
     "hidden": false,
-    "createdAt": "2026-12-25T05:45:43.953Z",
+    "createdAt": "2026-12-25T06:00:44.441Z",
     "editedAt": null,
     "likes": 0,
     "likedByMe": false,
@@ -2564,7 +2564,7 @@
   },
   "jobs": [
    {
-    "id": "Je290d37f0970c277",
+    "id": "J0c0872768150db78",
     "kind": "offer",
     "kindLabel": "وظيفة شاغرة",
     "title": "مندوب مبيعات",
@@ -2586,10 +2586,10 @@
     "status": "active",
     "featured": false,
     "featuredUntil": null,
-    "bumpedAt": "2026-12-25T05:45:43.946Z",
+    "bumpedAt": "2026-12-25T06:00:44.434Z",
     "cv": null,
-    "createdAt": "2026-12-25T05:45:43.946Z",
-    "expiresAt": "2027-01-24T05:45:43.946Z",
+    "createdAt": "2026-12-25T06:00:44.434Z",
+    "expiresAt": "2027-01-24T06:00:44.434Z",
     "views": 0,
     "applicants": 0,
     "mine": false,
@@ -2810,7 +2810,7 @@
   },
   "tickets": [
    {
-    "id": "T956f59aa142fb55d",
+    "id": "T454317aa92203e4b",
     "number": 100001,
     "status": "waiting",
     "subject": "الشحنة ما وصلت حتى الآن",
@@ -2824,14 +2824,14 @@
     "userId": "uaa8d9c752cc5fb35177b",
     "userName": "مستخدم تجريبي 2",
     "phone": "+966558100002",
-    "createdAt": "2026-12-25T05:45:43.950Z",
-    "updatedAt": "2026-12-25T05:45:43.950Z",
+    "createdAt": "2026-12-25T06:00:44.437Z",
+    "updatedAt": "2026-12-25T06:00:44.437Z",
     "unread": 1,
     "lastMessage": {
-     "id": "S36898ae8bd3c329b",
+     "id": "Sf7e7c33f9c3acbd0",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-25T05:45:43.950Z"
+     "at": "2026-12-25T06:00:44.437Z"
     }
    }
   ]
@@ -2840,14 +2840,14 @@
   "ok": true,
   "reports": [
    {
-    "id": "Rbe034198a6d4",
+    "id": "R150ccaa4a8ac",
     "reporterId": "u212a08d1104ceabce7d9",
     "targetType": "listing",
-    "targetId": "L427705eed8934791ce",
+    "targetId": "Ld7a8e51c60a522903e",
     "reason": "spam",
     "details": "إعلان مكرر",
     "status": "open",
-    "createdAt": "2026-12-25T05:45:43.956Z",
+    "createdAt": "2026-12-25T06:00:44.444Z",
     "reasonLabel": "إزعاج أو تكرار",
     "reporterName": "مستخدم تجريبي 3",
     "reporterPhone": "+966558100003",
@@ -2878,85 +2878,85 @@
   "ok": true,
   "grants": [
    {
-    "id": "g66cbf754edeb79e3",
+    "id": "g240e4fb4e4581bb2",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lc0bac3399e92e984b4",
+    "ref": "L926f52f59106e57ff1",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T05:45:43.943Z"
+    "recordedAt": "2026-12-25T06:00:44.431Z"
    },
    {
-    "id": "g9b4a9a3fdd0c9500",
+    "id": "g4cb29890e9fd6011",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L5075e93c7061c7af47",
+    "ref": "Ld56e45833ef0818f62",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T05:45:43.940Z"
+    "recordedAt": "2026-12-25T06:00:44.427Z"
    },
    {
-    "id": "g8d26298a34a781ac",
+    "id": "g7dbbafab70d7f976",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "Lb13451d6749faf42e6",
+    "ref": "L82a8854448fd648eab",
     "section": "listings",
     "balanceBefore": 35,
     "balanceAfter": 20,
-    "recordedAt": "2026-12-25T05:45:43.938Z"
+    "recordedAt": "2026-12-25T06:00:44.424Z"
    },
    {
-    "id": "gbbf376b8940a8916",
+    "id": "gabaa9e799461f3d3",
     "type": "SPEND",
     "source": "app",
     "userId": "u212a08d1104ceabce7d9",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L1d900f107529ec52a8",
+    "ref": "L93fdd23b0f4639f9a3",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T05:45:43.935Z"
+    "recordedAt": "2026-12-25T06:00:44.421Z"
    },
    {
-    "id": "g49cccf26a71d98ed",
+    "id": "g15ef495dcc42ef1a",
     "type": "SPEND",
     "source": "app",
     "userId": "uaa8d9c752cc5fb35177b",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L8b4a926261bc6dbdcb",
+    "ref": "L7b2c6b9e6bb56b7c6c",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T05:45:43.932Z"
+    "recordedAt": "2026-12-25T06:00:44.418Z"
    },
    {
-    "id": "g88af0046dbac3686",
+    "id": "g24934fe103cc8628",
     "type": "SPEND",
     "source": "app",
     "userId": "ua220fec29915f3161012",
     "coins": 15,
     "reason": "نشر إعلان",
-    "ref": "L427705eed8934791ce",
+    "ref": "Ld7a8e51c60a522903e",
     "section": "listings",
     "balanceBefore": 50,
     "balanceAfter": 35,
-    "recordedAt": "2026-12-25T05:45:43.928Z"
+    "recordedAt": "2026-12-25T06:00:44.414Z"
    },
    {
-    "id": "g62085ee3a376cb94",
+    "id": "g636a8e413b91d83b",
     "key": "welcome:u2f50df75bc18ad654767",
     "type": "WELCOME",
     "source": "system",
@@ -2966,10 +2966,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T05:45:43.919Z"
+    "recordedAt": "2026-12-25T06:00:44.406Z"
    },
    {
-    "id": "g3eb2acf516eba834",
+    "id": "g6fe2c590bd636f65",
     "key": "welcome:u212a08d1104ceabce7d9",
     "type": "WELCOME",
     "source": "system",
@@ -2979,10 +2979,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T05:45:43.912Z"
+    "recordedAt": "2026-12-25T06:00:44.400Z"
    },
    {
-    "id": "gc335c1b98606fb02",
+    "id": "g58377c40aef951c4",
     "key": "welcome:uaa8d9c752cc5fb35177b",
     "type": "WELCOME",
     "source": "system",
@@ -2992,10 +2992,10 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T05:45:43.906Z"
+    "recordedAt": "2026-12-25T06:00:44.394Z"
    },
    {
-    "id": "gea24236b9581e0d3",
+    "id": "g54ee951e6e8e26ea",
     "key": "welcome:ua220fec29915f3161012",
     "type": "WELCOME",
     "source": "system",
@@ -3005,7 +3005,7 @@
     "section": "gifts",
     "balanceBefore": 0,
     "balanceAfter": 50,
-    "recordedAt": "2026-12-25T05:45:43.899Z"
+    "recordedAt": "2026-12-25T06:00:44.387Z"
    }
   ]
  },
@@ -3735,7 +3735,7 @@
   "ok": true,
   "popups": [
    {
-    "id": "ppb2ac16aa5058",
+    "id": "ppf8a5ee3a2986",
     "title": "عرض اليوم",
     "body": "خصم على التمييز",
     "status": "active",
@@ -3779,8 +3779,8 @@
      "inbox": false,
      "tray": false
     },
-    "createdAt": "2026-12-25T05:45:43.959Z",
-    "updatedAt": "2026-12-25T05:45:43.959Z",
+    "createdAt": "2026-12-25T06:00:44.447Z",
+    "updatedAt": "2026-12-25T06:00:44.447Z",
     "by": "owner",
     "trayPending": false,
     "stats": {
@@ -7529,22 +7529,10 @@
       "default": true
      },
      {
-      "key": "fine.jobPicks",
-      "type": "select",
-      "label": "طريقة عرض المجالات",
-      "section": "الوظائف: البحث والتصفية",
-      "preview": "jobs",
-      "default": "button",
-      "options": {
-       "button": "داخل زر التصفية",
-       "strip": "شريط صغير تحت البحث"
-      }
-     },
-     {
-      "key": "fine.jobFieldHeight",
+      "key": "fine.findHeight",
       "type": "number",
       "label": "ارتفاع خانة البحث وزر التصفية",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 40,
@@ -7553,10 +7541,10 @@
       "step": 1
      },
      {
-      "key": "fine.jobFieldText",
+      "key": "fine.findText",
       "type": "number",
       "label": "حجم الكتابة في البحث",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 13.5,
@@ -7565,10 +7553,10 @@
       "step": 0.5
      },
      {
-      "key": "fine.jobFieldRadius",
+      "key": "fine.findRadius",
       "type": "number",
       "label": "استدارة خانة البحث وزر التصفية",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 12,
@@ -7577,10 +7565,10 @@
       "step": 1
      },
      {
-      "key": "fine.jobChipHeight",
+      "key": "fine.pickHeight",
       "type": "number",
-      "label": "ارتفاع أزرار المجالات والمختار",
-      "section": "الوظائف: البحث والتصفية",
+      "label": "ارتفاع أزرار التصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 30,
@@ -7589,10 +7577,10 @@
       "step": 1
      },
      {
-      "key": "fine.jobChipText",
+      "key": "fine.pickText",
       "type": "number",
-      "label": "حجم كتابة أزرار المجالات والمختار",
-      "section": "الوظائف: البحث والتصفية",
+      "label": "حجم كتابة أزرار التصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 12,
@@ -7601,10 +7589,110 @@
       "step": 0.5
      },
      {
+      "key": "fine.pickRadius",
+      "type": "number",
+      "label": "استدارة أزرار التصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 28,
+      "min": 0,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.pickPad",
+      "type": "number",
+      "label": "المسافة يمين الكتابة ويسارها",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 11,
+      "min": 4,
+      "max": 30,
+      "step": 1
+     },
+     {
+      "key": "fine.pickGap",
+      "type": "number",
+      "label": "المسافة بين الأزرار",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 6,
+      "min": 0,
+      "max": 20,
+      "step": 1
+     },
+     {
+      "key": "fine.pickLine",
+      "type": "number",
+      "label": "سماكة إطار الزر",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 1,
+      "min": 0,
+      "max": 4,
+      "step": 0.1
+     },
+     {
+      "key": "fine.pickBg",
+      "type": "color",
+      "label": "لون الزر",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.pickInk",
+      "type": "color",
+      "label": "لون كتابة الزر",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.pickOnBg",
+      "type": "color",
+      "label": "لون الزر المختار",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.pickOnInk",
+      "type": "color",
+      "label": "لون كتابة المختار",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.jobPicks",
+      "type": "select",
+      "label": "طريقة عرض المجالات",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": "button",
+      "options": {
+       "button": "داخل زر التصفية",
+       "strip": "شريط صغير تحت البحث"
+      }
+     },
+     {
       "key": "fine.jobGap",
       "type": "number",
       "label": "المسافة بين إعلانات الوظائف",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "الوظائف",
       "preview": "jobs",
       "unit": "px",
       "default": 10,
@@ -8171,8 +8259,8 @@
       "section": "الشريط العلوي",
       "preview": "topBar",
       "unit": "px",
-      "default": 0,
-      "min": 0,
+      "default": 15,
+      "min": 10,
       "max": 26,
       "step": 0.5
      },
@@ -8271,7 +8359,8 @@
      "الأقسام الرئيسية",
      "شاشة طلب السيارة",
      "شريط الأقسام",
-     "الوظائف: البحث والتصفية",
+     "البحث وأزرار التصفية في كل الصفحات",
+     "الوظائف",
      "لوحة المركبة",
      "شاشة طلبات السائق والمندوب",
      "شاشة طلبات المتجر",
@@ -17418,8 +17507,8 @@
   "ok": true,
   "items": [
    {
-    "id": "b3783022306a5f8149b8be9a9d80bfa9",
-    "url": "https://127.0.0.1:38363/api/media/b3783022306a5f8149b8be9a9d80bfa9",
+    "id": "8d9df3ca1ca575445ea05747a5d227fd",
+    "url": "https://127.0.0.1:38307/api/media/8d9df3ca1ca575445ea05747a5d227fd",
     "mime": "image/png",
     "kind": "image",
     "bytes": 72,
@@ -17427,8 +17516,8 @@
     "folder": "brand",
     "tags": [],
     "by": "owner",
-    "createdAt": "2026-12-25T05:45:43.963Z",
-    "updatedAt": "2026-12-25T05:45:43.963Z",
+    "createdAt": "2026-12-25T06:00:44.451Z",
+    "updatedAt": "2026-12-25T06:00:44.451Z",
     "usage": []
    }
   ],
@@ -17530,7 +17619,7 @@
    }
   ],
   "last": {},
-  "nextAt": "2026-12-25T05:45:44.139Z",
+  "nextAt": "2026-12-25T06:00:44.681Z",
   "permanent": [],
   "points": [],
   "safety": [],
@@ -17546,13 +17635,13 @@
   },
   "items": [
    {
-    "id": "b3783022306a5f8149b8be9a9d80bfa9",
+    "id": "8d9df3ca1ca575445ea05747a5d227fd",
     "mime": "image/png",
     "cloud": false,
     "bytes": 72,
-    "createdAt": "2026-12-25T05:45:43.962Z",
+    "createdAt": "2026-12-25T06:00:44.450Z",
     "kind": "image",
-    "url": "https://127.0.0.1:38363/api/media/b3783022306a5f8149b8be9a9d80bfa9",
+    "url": "https://127.0.0.1:38307/api/media/8d9df3ca1ca575445ea05747a5d227fd",
     "type": "library",
     "label": "مكتبة التطبيق",
     "name": "شعار"
@@ -17737,9 +17826,9 @@
      "coinsPerGrant": 0
     },
     "active": true,
-    "createdAt": "2026-12-25T05:45:43.697Z",
+    "createdAt": "2026-12-25T06:00:44.120Z",
     "createdBy": "system",
-    "lastLoginAt": "2026-12-25T05:45:43.863Z",
+    "lastLoginAt": "2026-12-25T06:00:44.349Z",
     "passwordChangedAt": null
    }
   ],
@@ -19844,13 +19933,13 @@
   "total": 11,
   "entries": [
    {
-    "id": "a3b6b89c94d9191f6",
-    "at": "2026-12-25T05:45:43.988Z",
+    "id": "aa4b36b00df032a51",
+    "at": "2026-12-25T06:00:44.476Z",
     "action": "roles.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "r9cfb1e418a6e",
+     "id": "ra767cf142675",
      "name": "مراقب محتوى",
      "permissions": [
       "listings.manage",
@@ -19860,8 +19949,8 @@
     "category": "security"
    },
    {
-    "id": "a1f7ce8f508993454",
-    "at": "2026-12-25T05:45:43.985Z",
+    "id": "af98bad4de3594b02",
+    "at": "2026-12-25T06:00:44.473Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -19877,8 +19966,8 @@
     "category": "app"
    },
    {
-    "id": "a07551d478ccee74b",
-    "at": "2026-12-25T05:45:43.983Z",
+    "id": "abecddcb6bc6de15a",
+    "at": "2026-12-25T06:00:44.471Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -19894,8 +19983,8 @@
     "category": "app"
    },
    {
-    "id": "a1957649db8cd902d",
-    "at": "2026-12-25T05:45:43.980Z",
+    "id": "adfc8ab06a1694ca4",
+    "at": "2026-12-25T06:00:44.468Z",
     "action": "control.content",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -19911,15 +20000,15 @@
     "category": "app"
    },
    {
-    "id": "a577a7625d97f12fc",
-    "at": "2026-12-25T05:45:43.977Z",
+    "id": "a264cb81041900b01",
+    "at": "2026-12-25T06:00:44.465Z",
     "action": "control.schedule",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "s7ad288c31c844373",
-     "at": "2026-12-26T05:45:43.976Z",
-     "revertAt": "2026-12-27T05:45:43.976Z",
+     "id": "s8a512613ec9ca4e6",
+     "at": "2026-12-26T06:00:44.464Z",
+     "revertAt": "2026-12-27T06:00:44.464Z",
      "keys": [
       "comments.perMinute"
      ]
@@ -19927,8 +20016,8 @@
     "category": "app"
    },
    {
-    "id": "a0c2827a659fb456c",
-    "at": "2026-12-25T05:45:43.975Z",
+    "id": "a3f163e95f38ad81e",
+    "at": "2026-12-25T06:00:44.463Z",
     "action": "control.options",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -19944,8 +20033,8 @@
     "category": "app"
    },
    {
-    "id": "aac43ce5ca88c287b",
-    "at": "2026-12-25T05:45:43.972Z",
+    "id": "a543d8acd94dde43b",
+    "at": "2026-12-25T06:00:44.460Z",
     "action": "control.texts",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -19966,8 +20055,8 @@
     "category": "app"
    },
    {
-    "id": "acc00d05c4b085a92",
-    "at": "2026-12-25T05:45:43.967Z",
+    "id": "af68da30f8d0ebe23",
+    "at": "2026-12-25T06:00:44.455Z",
     "action": "control.admin",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -19984,34 +20073,34 @@
     "category": "app"
    },
    {
-    "id": "a1e826de625b9faa2",
-    "at": "2026-12-25T05:45:43.964Z",
+    "id": "aa939bafedc66b0aa",
+    "at": "2026-12-25T06:00:44.451Z",
     "action": "library.upload",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "b3783022306a5f8149b8be9a9d80bfa9",
+     "id": "8d9df3ca1ca575445ea05747a5d227fd",
      "kind": "image",
      "bytes": 72
     },
     "category": "content"
    },
    {
-    "id": "ad77bd7ec0838a81b",
-    "at": "2026-12-25T05:45:43.959Z",
+    "id": "a624d63f9e447e0cd",
+    "at": "2026-12-25T06:00:44.448Z",
     "action": "popup.create",
     "by": "owner",
     "ip": "127.0.0.1",
     "details": {
-     "id": "ppb2ac16aa5058",
+     "id": "ppf8a5ee3a2986",
      "title": "عرض اليوم",
      "status": "active"
     },
     "category": "app"
    },
    {
-    "id": "a98056a1279b47d56",
-    "at": "2026-12-25T05:45:43.863Z",
+    "id": "a9378f538e6fb400e",
+    "at": "2026-12-25T06:00:44.349Z",
     "action": "admin.login",
     "by": "owner",
     "ip": "127.0.0.1",
@@ -24485,8 +24574,8 @@
   "total": 6,
   "items": [
    {
-    "id": "h17567935167424ab",
-    "at": "2026-12-25T05:45:43.985Z",
+    "id": "h95d45171c011c060",
+    "at": "2026-12-25T06:00:44.473Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -24513,8 +24602,8 @@
     ]
    },
    {
-    "id": "h1cb3304249fbaea7",
-    "at": "2026-12-25T05:45:43.983Z",
+    "id": "h453effa3cc43818d",
+    "at": "2026-12-25T06:00:44.471Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -24525,7 +24614,7 @@
       "from": null,
       "to": [
        {
-        "id": "t5a1c2fa792",
+        "id": "t3911415493",
         "label": "سيارات اليوم",
         "place": "home",
         "target": "category",
@@ -24538,8 +24627,8 @@
     ]
    },
    {
-    "id": "he78cd3d18e0354eb",
-    "at": "2026-12-25T05:45:43.980Z",
+    "id": "h93686e7545b864e4",
+    "at": "2026-12-25T06:00:44.468Z",
     "by": "owner",
     "source": "content",
     "note": "",
@@ -24550,7 +24639,7 @@
       "from": null,
       "to": [
        {
-        "id": "f7e6f5f1a01",
+        "id": "f0472a5048b",
         "label": "الموديل",
         "type": "number",
         "hint": "",
@@ -24563,7 +24652,7 @@
         ]
        },
        {
-        "id": "f292b3fefd3",
+        "id": "f9f4dca28b3",
         "label": "اللون",
         "type": "choice",
         "hint": "",
@@ -24581,8 +24670,8 @@
     ]
    },
    {
-    "id": "hc94b5c902f636fce",
-    "at": "2026-12-25T05:45:43.975Z",
+    "id": "hbcbcfce15c4522e6",
+    "at": "2026-12-25T06:00:44.463Z",
     "by": "owner",
     "source": "options",
     "note": "",
@@ -24617,8 +24706,8 @@
     ]
    },
    {
-    "id": "h860752c309c797b3",
-    "at": "2026-12-25T05:45:43.971Z",
+    "id": "h5bd1f1972bdfb329",
+    "at": "2026-12-25T06:00:44.460Z",
     "by": "owner",
     "source": "texts",
     "note": "",
@@ -24641,8 +24730,8 @@
     ]
    },
    {
-    "id": "h6a27d5a110c96820",
-    "at": "2026-12-25T05:45:43.967Z",
+    "id": "hb8a852ab89db32fc",
+    "at": "2026-12-25T06:00:44.455Z",
     "by": "owner",
     "source": "admin",
     "note": "تجربة",
@@ -24661,9 +24750,9 @@
   "ok": true,
   "items": [
    {
-    "id": "s7ad288c31c844373",
-    "at": "2026-12-26T05:45:43.976Z",
-    "revertAt": "2026-12-27T05:45:43.976Z",
+    "id": "s8a512613ec9ca4e6",
+    "at": "2026-12-26T06:00:44.464Z",
+    "revertAt": "2026-12-27T06:00:44.464Z",
     "changes": [
      {
       "key": "comments.perMinute",
@@ -24676,7 +24765,7 @@
     "by": "owner",
     "status": "pending",
     "error": "",
-    "createdAt": "2026-12-25T05:45:43.977Z",
+    "createdAt": "2026-12-25T06:00:44.465Z",
     "finishedAt": null
    }
   ]
@@ -24685,7 +24774,7 @@
   "ok": true,
   "v": 1,
   "rev": 6,
-  "exportedAt": "2026-12-25T05:45:44.165Z",
+  "exportedAt": "2026-12-25T06:00:44.712Z",
   "values": {
    "appConfig.enableAuctions": true,
    "appConfig.enableRentals": true,
@@ -24890,7 +24979,7 @@
  "/api/admin/control/texts": {
   "ok": true,
   "rev": 6,
-  "total": 2676,
+  "total": 2681,
   "groups": [
    "أخطاء الاتصال والتحقق",
    "الإشعارات",
@@ -26474,15 +26563,15 @@
   "ok": true,
   "roles": [
    {
-    "id": "r9cfb1e418a6e",
+    "id": "ra767cf142675",
     "name": "مراقب محتوى",
     "permissions": [
      "listings.manage",
      "reports.manage"
     ],
     "members": 0,
-    "createdAt": "2026-12-25T05:45:43.988Z",
-    "updatedAt": "2026-12-25T05:45:43.988Z"
+    "createdAt": "2026-12-25T06:00:44.476Z",
+    "updatedAt": "2026-12-25T06:00:44.476Z"
    }
   ],
   "supportCategories": {
@@ -26504,7 +26593,7 @@
   "max": 40,
   "items": [
    {
-    "id": "f7e6f5f1a01",
+    "id": "f0472a5048b",
     "label": "الموديل",
     "type": "number",
     "hint": "",
@@ -26517,7 +26606,7 @@
     ]
    },
    {
-    "id": "f292b3fefd3",
+    "id": "f9f4dca28b3",
     "label": "اللون",
     "type": "choice",
     "hint": "",
@@ -26612,7 +26701,7 @@
   "max": 24,
   "items": [
    {
-    "id": "t5a1c2fa792",
+    "id": "t3911415493",
     "label": "سيارات اليوم",
     "place": "home",
     "target": "category",
@@ -26780,10 +26869,17 @@
      "condition": false,
      "minPhotos": 1,
      "video": "optional",
+     "who": "all",
+     "description": "",
+     "feature": true,
+     "fields": [],
      "title": "نشر وجبة",
      "formTitle": "إضافة وجبة",
      "nameLabel": "اسم الوجبة",
-     "priceLabel": ""
+     "priceLabel": "",
+     "descLabel": "",
+     "descHint": "",
+     "submit": ""
     },
     "layout": "grid",
     "columns": 3,
@@ -26855,6 +26951,299 @@
    "required": "إجباري",
    "optional": "اختياري",
    "off": "بلا فيديو"
+  },
+  "who": {
+   "all": "كل المسجلين",
+   "verified": "الموثقون فقط",
+   "business": "حسابات الأعمال المعتمدة",
+   "trusted": "الموثقون أو حسابات الأعمال"
+  },
+  "descModes": {
+   "required": "إجباري",
+   "optional": "اختياري",
+   "off": "مخفي"
+  },
+  "fields": {
+   "title": "العنوان",
+   "category": "القسم",
+   "price": "السعر",
+   "condition": "الحالة",
+   "custom": "خاناتك المضافة",
+   "geo": "المنطقة والمدينة",
+   "description": "الوصف",
+   "media": "الصور والفيديو",
+   "rental": "مدة الإيجار",
+   "auction": "المزاد",
+   "feature": "تمييز الإعلان"
+  },
+  "accounts": {
+   "client": "عميل",
+   "driver": "سائق أو مندوب",
+   "business": "حساب أعمال"
+  },
+  "parts": {
+   "banner": "البنر",
+   "search": "البحث والخريطة والتصفية",
+   "categories": "شريط الأقسام الفرعية",
+   "announcement": "شريط إعلان الإدارة",
+   "tiles": "المربعات المضافة"
+  },
+  "sorts": {
+   "newest": "الأحدث",
+   "priceLow": "الأقل سعراً",
+   "priceHigh": "الأعلى سعراً"
+  },
+  "subStyles": {
+   "strip": "شريط من سطر واحد",
+   "panel": "مستطيل بأيقونات كبيرة"
+  },
+  "people": {},
+  "countries": {
+   "IS": "آيسلندا",
+   "ET": "إثيوبيا",
+   "AZ": "أذربيجان",
+   "AM": "أرمينيا",
+   "AW": "أروبا",
+   "ER": "إريتريا",
+   "ES": "إسبانيا",
+   "AU": "أستراليا",
+   "EE": "إستونيا",
+   "IL": "إسرائيل",
+   "AF": "أفغانستان",
+   "IO": "إقليم المحيط الهندي البريطاني",
+   "AR": "الأرجنتين",
+   "JO": "الأردن",
+   "EC": "الإكوادور",
+   "AE": "الإمارات العربية المتحدة",
+   "UY": "الأوروغواي",
+   "AL": "ألبانيا",
+   "BH": "البحرين",
+   "BR": "البرازيل",
+   "PT": "البرتغال",
+   "BA": "البوسنة والهرسك",
+   "ME": "الجبل الأسود",
+   "DZ": "الجزائر",
+   "BQ": "الجزر الكاريبية الهولندية",
+   "DK": "الدنمارك",
+   "CV": "الرأس الأخضر",
+   "SA": "السعودية",
+   "SV": "السلفادور",
+   "SN": "السنغال",
+   "SD": "السودان",
+   "SE": "السويد",
+   "EH": "الصحراء الغربية",
+   "SO": "الصومال",
+   "CN": "الصين",
+   "IQ": "العراق",
+   "GA": "الغابون",
+   "VA": "الفاتيكان",
+   "PH": "الفلبين",
+   "CM": "الكاميرون",
+   "KW": "الكويت",
+   "DE": "ألمانيا",
+   "HU": "المجر",
+   "MA": "المغرب",
+   "MX": "المكسيك",
+   "GB": "المملكة المتحدة",
+   "NO": "النرويج",
+   "AT": "النمسا",
+   "NE": "النيجر",
+   "IN": "الهند",
+   "US": "الولايات المتحدة",
+   "JP": "اليابان",
+   "YE": "اليمن",
+   "GR": "اليونان",
+   "AG": "أنتيغوا وباربودا",
+   "AD": "أندورا",
+   "ID": "إندونيسيا",
+   "AO": "أنغولا",
+   "AI": "أنغويلا",
+   "UZ": "أوزبكستان",
+   "UG": "أوغندا",
+   "UA": "أوكرانيا",
+   "IR": "إيران",
+   "IE": "أيرلندا",
+   "IT": "إيطاليا",
+   "PG": "بابوا غينيا الجديدة",
+   "PY": "باراغواي",
+   "BB": "باربادوس",
+   "PK": "باكستان",
+   "PW": "بالاو",
+   "BS": "باهاماس",
+   "BM": "برمودا",
+   "BN": "بروناي",
+   "BE": "بلجيكا",
+   "BG": "بلغاريا",
+   "BZ": "بليز",
+   "BD": "بنغلاديش",
+   "PA": "بنما",
+   "BJ": "بنين",
+   "BT": "بوتان",
+   "BW": "بوتسوانا",
+   "PR": "بورتوريكو",
+   "BF": "بوركينا فاسو",
+   "MM": "بورما",
+   "BI": "بوروندي",
+   "PL": "بولندا",
+   "BO": "بوليفيا",
+   "PF": "بولينزيا الفرنسية",
+   "PE": "بيرو",
+   "TZ": "تانزانيا",
+   "TH": "تايلاند",
+   "TW": "تايوان",
+   "TM": "تركمانستان",
+   "TR": "تركيا",
+   "TA": "تريستان دا كونا",
+   "TT": "ترينيداد وتوباغو",
+   "TD": "تشاد",
+   "CL": "تشيلي",
+   "TG": "توغو",
+   "TV": "توفالو",
+   "TK": "توكيلاو",
+   "TN": "تونس",
+   "TO": "تونغا",
+   "TL": "تيمور الشرقية",
+   "JM": "جامايكا",
+   "GI": "جبل طارق",
+   "GL": "جرينلاند",
+   "VI": "جزر العذراء الأمريكية",
+   "VG": "جزر العذراء البريطانية",
+   "KM": "جزر القمر",
+   "MV": "جزر المالديف",
+   "AX": "جزر أولاند",
+   "TC": "جزر توركس وكايكوس",
+   "SB": "جزر سليمان",
+   "FO": "جزر فارو",
+   "FK": "جزر فوكلاند",
+   "KY": "جزر كايمان",
+   "CK": "جزر كوك",
+   "CC": "جزر كوكوس",
+   "MH": "جزر مارشال",
+   "MP": "جزر ماريانا الشمالية",
+   "AC": "جزيرة أسينشين",
+   "CX": "جزيرة عيد الميلاد",
+   "IM": "جزيرة مان",
+   "NF": "جزيرة نورفولك",
+   "CF": "جمهورية أفريقيا الوسطى",
+   "CZ": "جمهورية التشيك",
+   "DO": "جمهورية الدومينيكان",
+   "CG": "جمهورية الكونغو",
+   "CD": "جمهورية الكونغو الديمقراطية",
+   "ZA": "جنوب أفريقيا",
+   "SS": "جنوب السودان",
+   "GE": "جورجيا",
+   "DJ": "جيبوتي",
+   "JE": "جيرزي",
+   "DM": "دومينيكا",
+   "RW": "رواندا",
+   "RU": "روسيا",
+   "BY": "روسيا البيضاء",
+   "RO": "رومانيا",
+   "ZM": "زامبيا",
+   "ZW": "زيمبابوي",
+   "CI": "ساحل العاج",
+   "WS": "ساموا",
+   "AS": "ساموا الأمريكية",
+   "BL": "سان بارتيلمي",
+   "PM": "سان بيير وميكلون",
+   "SM": "سان مارينو",
+   "VC": "سانت فينسنت والغرينادين",
+   "KN": "سانت كيتس ونيفيس",
+   "LC": "سانت لوسيا",
+   "MF": "سانت مارتن (الجزء الفرنسي)",
+   "SX": "سانت مارتن (الجزء الهولندي)",
+   "SH": "سانت هيلينا وأسينشين وتريستان دا كونا",
+   "ST": "ساو تومي وبرينسيب",
+   "LK": "سريلانكا",
+   "SJ": "سفالبارد ويان ماين",
+   "SK": "سلوفاكيا",
+   "SI": "سلوفينيا",
+   "SG": "سنغافورة",
+   "SZ": "سوازيلاند",
+   "SY": "سوريا",
+   "SR": "سورينام",
+   "CH": "سويسرا",
+   "SL": "سيراليون",
+   "SC": "سيشل",
+   "RS": "صربيا",
+   "TJ": "طاجيكستان",
+   "OM": "عمان",
+   "GM": "غامبيا",
+   "GH": "غانا",
+   "GD": "غرينادا",
+   "GT": "غواتيمالا",
+   "GP": "غوادلوب",
+   "GU": "غوام",
+   "GF": "غويانا الفرنسية",
+   "GY": "غيانا",
+   "GG": "غيرنزي",
+   "GN": "غينيا",
+   "GQ": "غينيا الاستوائية",
+   "GW": "غينيا بيساو",
+   "VU": "فانواتو",
+   "FR": "فرنسا",
+   "PS": "فلسطين",
+   "VE": "فنزويلا",
+   "FI": "فنلندا",
+   "VN": "فيتنام",
+   "FJ": "فيجي",
+   "CY": "قبرص",
+   "QA": "قطر",
+   "KG": "قيرغيزستان",
+   "KZ": "كازاخستان",
+   "NC": "كاليدونيا الجديدة",
+   "HR": "كرواتيا",
+   "KH": "كمبوديا",
+   "CA": "كندا",
+   "CU": "كوبا",
+   "CW": "كوراساو",
+   "KR": "كوريا الجنوبية",
+   "KP": "كوريا الشمالية",
+   "CR": "كوستاريكا",
+   "XK": "كوسوفو",
+   "CO": "كولومبيا",
+   "KI": "كيريباتي",
+   "KE": "كينيا",
+   "RE": "لا ريونيون",
+   "LV": "لاتفيا",
+   "LA": "لاوس",
+   "LB": "لبنان",
+   "LU": "لوكسمبورغ",
+   "LY": "ليبيا",
+   "LR": "ليبيريا",
+   "LT": "ليتوانيا",
+   "LI": "ليختنشتاين",
+   "LS": "ليسوتو",
+   "MQ": "مارتينيك",
+   "MO": "ماكاو",
+   "MW": "مالاوي",
+   "MT": "مالطا",
+   "ML": "مالي",
+   "MY": "ماليزيا",
+   "YT": "مايوت",
+   "MG": "مدغشقر",
+   "EG": "مصر",
+   "MK": "مقدونيا الشمالية",
+   "MN": "منغوليا",
+   "MR": "موريتانيا",
+   "MU": "موريشيوس",
+   "MZ": "موزمبيق",
+   "MD": "مولدوفا",
+   "MC": "موناكو",
+   "MS": "مونتسرات",
+   "NA": "ناميبيا",
+   "NR": "ناورو",
+   "NP": "نيبال",
+   "NG": "نيجيريا",
+   "NI": "نيكاراغوا",
+   "NZ": "نيوزيلندا",
+   "NU": "نييوي",
+   "HT": "هايتي",
+   "HN": "هندوراس",
+   "NL": "هولندا",
+   "HK": "هونغ كونغ",
+   "WF": "والس وفوتونا",
+   "FM": "ولايات ميكرونيسيا المتحدة"
   },
   "categories": [
    {
@@ -33473,22 +33862,10 @@
       "default": true
      },
      {
-      "key": "fine.jobPicks",
-      "type": "select",
-      "label": "طريقة عرض المجالات",
-      "section": "الوظائف: البحث والتصفية",
-      "preview": "jobs",
-      "default": "button",
-      "options": {
-       "button": "داخل زر التصفية",
-       "strip": "شريط صغير تحت البحث"
-      }
-     },
-     {
-      "key": "fine.jobFieldHeight",
+      "key": "fine.findHeight",
       "type": "number",
       "label": "ارتفاع خانة البحث وزر التصفية",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 40,
@@ -33497,10 +33874,10 @@
       "step": 1
      },
      {
-      "key": "fine.jobFieldText",
+      "key": "fine.findText",
       "type": "number",
       "label": "حجم الكتابة في البحث",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 13.5,
@@ -33509,10 +33886,10 @@
       "step": 0.5
      },
      {
-      "key": "fine.jobFieldRadius",
+      "key": "fine.findRadius",
       "type": "number",
       "label": "استدارة خانة البحث وزر التصفية",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 12,
@@ -33521,10 +33898,10 @@
       "step": 1
      },
      {
-      "key": "fine.jobChipHeight",
+      "key": "fine.pickHeight",
       "type": "number",
-      "label": "ارتفاع أزرار المجالات والمختار",
-      "section": "الوظائف: البحث والتصفية",
+      "label": "ارتفاع أزرار التصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 30,
@@ -33533,10 +33910,10 @@
       "step": 1
      },
      {
-      "key": "fine.jobChipText",
+      "key": "fine.pickText",
       "type": "number",
-      "label": "حجم كتابة أزرار المجالات والمختار",
-      "section": "الوظائف: البحث والتصفية",
+      "label": "حجم كتابة أزرار التصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
       "preview": "jobs",
       "unit": "px",
       "default": 12,
@@ -33545,10 +33922,110 @@
       "step": 0.5
      },
      {
+      "key": "fine.pickRadius",
+      "type": "number",
+      "label": "استدارة أزرار التصفية",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 28,
+      "min": 0,
+      "max": 28,
+      "step": 1
+     },
+     {
+      "key": "fine.pickPad",
+      "type": "number",
+      "label": "المسافة يمين الكتابة ويسارها",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 11,
+      "min": 4,
+      "max": 30,
+      "step": 1
+     },
+     {
+      "key": "fine.pickGap",
+      "type": "number",
+      "label": "المسافة بين الأزرار",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 6,
+      "min": 0,
+      "max": 20,
+      "step": 1
+     },
+     {
+      "key": "fine.pickLine",
+      "type": "number",
+      "label": "سماكة إطار الزر",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "unit": "px",
+      "default": 1,
+      "min": 0,
+      "max": 4,
+      "step": 0.1
+     },
+     {
+      "key": "fine.pickBg",
+      "type": "color",
+      "label": "لون الزر",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.pickInk",
+      "type": "color",
+      "label": "لون كتابة الزر",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.pickOnBg",
+      "type": "color",
+      "label": "لون الزر المختار",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.pickOnInk",
+      "type": "color",
+      "label": "لون كتابة المختار",
+      "section": "البحث وأزرار التصفية في كل الصفحات",
+      "preview": "jobs",
+      "allowEmpty": true,
+      "help": "فارغ = اللون المعتاد.",
+      "default": null
+     },
+     {
+      "key": "fine.jobPicks",
+      "type": "select",
+      "label": "طريقة عرض المجالات",
+      "section": "الوظائف",
+      "preview": "jobs",
+      "default": "button",
+      "options": {
+       "button": "داخل زر التصفية",
+       "strip": "شريط صغير تحت البحث"
+      }
+     },
+     {
       "key": "fine.jobGap",
       "type": "number",
       "label": "المسافة بين إعلانات الوظائف",
-      "section": "الوظائف: البحث والتصفية",
+      "section": "الوظائف",
       "preview": "jobs",
       "unit": "px",
       "default": 10,
@@ -34115,8 +34592,8 @@
       "section": "الشريط العلوي",
       "preview": "topBar",
       "unit": "px",
-      "default": 0,
-      "min": 0,
+      "default": 15,
+      "min": 10,
       "max": 26,
       "step": 0.5
      },
@@ -34215,7 +34692,8 @@
      "الأقسام الرئيسية",
      "شاشة طلب السيارة",
      "شريط الأقسام",
-     "الوظائف: البحث والتصفية",
+     "البحث وأزرار التصفية في كل الصفحات",
+     "الوظائف",
      "لوحة المركبة",
      "شاشة طلبات السائق والمندوب",
      "شاشة طلبات المتجر",
@@ -44032,12 +44510,12 @@
    {
     "id": "fixture-device-0001",
     "status": "approved",
-    "firstAt": "2026-12-25T05:45:43.863Z",
+    "firstAt": "2026-12-25T06:00:44.348Z",
     "name": "owner",
     "web": false,
     "build": 0,
     "ip": "127.0.0.1",
-    "lastAt": "2026-12-25T05:45:44.204Z",
+    "lastAt": "2026-12-25T06:00:44.754Z",
     "username": "owner",
     "deviceName": "تطبيق أندرويد",
     "owner": true,
@@ -44063,7 +44541,7 @@
    "latest": 0,
    "min": 0,
    "message": "نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.",
-   "url": "https://127.0.0.1:38363/download/admin"
+   "url": "https://127.0.0.1:38307/download/admin"
   }
  },
  "/api/admin/admin-release": {
@@ -44072,7 +44550,7 @@
    "build": 172,
    "size": 69206016,
    "publishedAt": "2026-01-02T09:00:00Z",
-   "checkedAt": "2026-12-25T05:45:44.206Z",
+   "checkedAt": "2026-12-25T06:00:44.756Z",
    "error": ""
   },
   "update": {
@@ -44080,14 +44558,14 @@
    "latest": 172,
    "min": 0,
    "message": "نسخة أحدث من تطبيق الإدارة جاهزة. ثبّتها فوق الحالية دون حذفها.",
-   "url": "https://127.0.0.1:38363/download/admin"
+   "url": "https://127.0.0.1:38307/download/admin"
   },
   "devices": [
    {
     "name": "owner",
     "device": "تطبيق أندرويد",
     "build": 0,
-    "lastAt": "2026-12-25T05:45:44.207Z"
+    "lastAt": "2026-12-25T06:00:44.757Z"
    }
   ]
  },
@@ -44106,13 +44584,13 @@
   },
   "events": [
    {
-    "id": "sedc2350ca5589e0f3",
+    "id": "seaa0868307e23d91c",
     "kind": "adminLogin",
     "ip": "127.0.0.1",
     "who": "owner",
     "count": 1,
-    "firstAt": "2026-12-25T05:45:44.027Z",
-    "lastAt": "2026-12-25T05:45:44.027Z",
+    "firstAt": "2026-12-25T06:00:44.517Z",
+    "lastAt": "2026-12-25T06:00:44.517Z",
     "path": "POST /api/admin/login",
     "agent": "node",
     "level": "low",
@@ -44120,13 +44598,13 @@
     "users": 4
    },
    {
-    "id": "sec80f5a1d1303625f",
+    "id": "se74d80edd6b835d15",
     "kind": "probe",
     "ip": "127.0.0.1",
     "who": "",
     "count": 1,
-    "firstAt": "2026-12-25T05:45:43.991Z",
-    "lastAt": "2026-12-25T05:45:43.991Z",
+    "firstAt": "2026-12-25T06:00:44.479Z",
+    "lastAt": "2026-12-25T06:00:44.479Z",
     "path": "GET /wp-login.php",
     "agent": "node",
     "level": "medium",
@@ -44156,8 +44634,8 @@
   },
   "items": [
    {
-    "id": "abbc296bac6278ecc3",
-    "at": "2026-12-25T05:45:44.029Z",
+    "id": "ab2eee171bd8dd01ed",
+    "at": "2026-12-25T06:00:44.519Z",
     "userId": "u2f50df75bc18ad654767",
     "place": "comments",
     "action": "flag",
@@ -44176,31 +44654,31 @@
  },
  "/api/admin/monitor/performance": {
   "ok": true,
-  "upSince": "2026-12-25T05:45:43.692Z",
+  "upSince": "2026-12-25T06:00:44.113Z",
   "boots": [],
   "now": {
    "active": 1,
-   "rss": 148115456,
-   "heap": 39397096,
+   "rss": 166920192,
+   "heap": 39893544,
    "memoryLimit": 536870912,
-   "cpu": 123,
+   "cpu": 121,
    "lag": 0
   },
   "requests": {
    "total": 110,
-   "avg": 2,
+   "avg": 3,
    "errors": 0,
    "slowMs": 1000
   },
   "series": [
    {
-    "t": "2026-12-25T05:45:43.692Z",
+    "t": "2026-12-25T06:00:44.113Z",
     "n": 110,
     "errors": 0,
-    "avg": 2,
-    "max": 46,
-    "rss": 148115456,
-    "cpu": 123,
+    "avg": 3,
+    "max": 67,
+    "rss": 166920192,
+    "cpu": 121,
     "lag": 0
    }
   ],
@@ -44209,18 +44687,18 @@
     "route": "POST /api/admin/login",
     "n": 2,
     "errors": 0,
-    "avg": 41,
-    "p95": 46,
-    "max": 46,
+    "avg": 52,
+    "p95": 67,
+    "max": 67,
     "lastSlowAt": null
    },
    {
     "route": "GET /api/admin/ids",
     "n": 1,
     "errors": 0,
-    "avg": 27,
-    "p95": 27,
-    "max": 27,
+    "avg": 46,
+    "p95": 46,
+    "max": 46,
     "lastSlowAt": null
    },
    {
@@ -44228,17 +44706,17 @@
     "n": 4,
     "errors": 0,
     "avg": 4,
-    "p95": 12,
-    "max": 12,
+    "p95": 14,
+    "max": 14,
     "lastSlowAt": null
    },
    {
     "route": "GET /api/admin/users",
     "n": 1,
     "errors": 0,
-    "avg": 8,
-    "p95": 8,
-    "max": 8,
+    "avg": 11,
+    "p95": 11,
+    "max": 11,
     "lastSlowAt": null
    },
    {
@@ -44269,6 +44747,15 @@
     "lastSlowAt": null
    },
    {
+    "route": "POST /api/listings/:id/comments",
+    "n": 2,
+    "errors": 0,
+    "avg": 3,
+    "p95": 4,
+    "max": 4,
+    "lastSlowAt": null
+   },
+   {
     "route": "GET /api/admin/countries/:iso/appearance",
     "n": 1,
     "errors": 0,
@@ -44279,24 +44766,6 @@
    },
    {
     "route": "POST /api/jobs",
-    "n": 1,
-    "errors": 0,
-    "avg": 3,
-    "p95": 3,
-    "max": 3,
-    "lastSlowAt": null
-   },
-   {
-    "route": "POST /api/listings/:id/comments",
-    "n": 2,
-    "errors": 0,
-    "avg": 3,
-    "p95": 3,
-    "max": 3,
-    "lastSlowAt": null
-   },
-   {
-    "route": "POST /api/admin/library",
     "n": 1,
     "errors": 0,
     "avg": 3,
@@ -44333,6 +44802,15 @@
    },
    {
     "route": "POST /api/admin/popups",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "POST /api/admin/library",
     "n": 1,
     "errors": 0,
     "avg": 2,
@@ -44395,6 +44873,69 @@
     "lastSlowAt": null
    },
    {
+    "route": "POST /api/telemetry/health",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/me",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/overview",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/stats",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/messages",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/storage/files",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
+    "route": "GET /api/admin/moderators",
+    "n": 1,
+    "errors": 0,
+    "avg": 2,
+    "p95": 2,
+    "max": 2,
+    "lastSlowAt": null
+   },
+   {
     "route": "GET /api/admin/countries",
     "n": 1,
     "errors": 0,
@@ -44414,42 +44955,6 @@
    },
    {
     "route": "GET صفحات الويب",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "POST /api/telemetry/health",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/me",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/overview",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/stats",
     "n": 1,
     "errors": 0,
     "avg": 1,
@@ -44537,33 +45042,6 @@
     "p95": 1,
     "max": 1,
     "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/ride-pricing",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/driver-dues",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
-   },
-   {
-    "route": "GET /api/admin/live-locations",
-    "n": 1,
-    "errors": 0,
-    "avg": 1,
-    "p95": 1,
-    "max": 1,
-    "lastSlowAt": null
    }
   ],
   "saves": {
@@ -44571,8 +45049,8 @@
    "failed": 0,
    "ms": 2,
    "maxMs": 2,
-   "bytes": 70461,
-   "at": "2026-12-25T05:45:44.031Z",
+   "bytes": 70656,
+   "at": "2026-12-25T06:00:44.521Z",
    "error": ""
   },
   "database": {
@@ -44601,7 +45079,7 @@
    {
     "id": "adminRelease",
     "label": "إصدار تطبيق الإدارة",
-    "at": "2026-12-25T05:45:44.206Z",
+    "at": "2026-12-25T06:00:44.756Z",
     "info": "النسخة 172",
     "error": ""
    },
@@ -44664,13 +45142,13 @@
   "ok": true,
   "errors": [
    {
-    "id": "er48680a36230806f0",
+    "id": "er3a02e542cb7434f9",
     "source": "app",
     "message": "Null check operator used on a null value",
     "where": "home",
     "count": 1,
-    "firstAt": "2026-12-25T05:45:44.033Z",
-    "lastAt": "2026-12-25T05:45:44.033Z",
+    "firstAt": "2026-12-25T06:00:44.525Z",
+    "lastAt": "2026-12-25T06:00:44.525Z",
     "build": 170
    }
   ],
@@ -47657,6 +48135,56 @@
       "report": true
      },
      {
+      "id": "ads_sort",
+      "label": "ترتيب إعلاناته",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "sub_style",
+      "label": "شكل شريط الفرعية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "publish_who",
+      "label": "من ينشر فيه",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "description_mode",
+      "label": "خانة الوصف",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "featuring",
+      "label": "يسمح بالتمييز",
+      "type": "bool",
+      "typeLabel": "نعم أو لا",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
       "id": "active",
       "label": "ظاهر",
       "type": "bool",
@@ -47740,6 +48268,150 @@
      }
     ],
     "rows": 22,
+    "bytes": 0,
+    "readable": true
+   },
+   {
+    "id": "main_section_access",
+    "label": "من يرى كل قسم",
+    "group": "market",
+    "mode": "sync",
+    "custom": false,
+    "columns": [
+     {
+      "id": "id",
+      "label": "المعرّف",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "section_id",
+      "label": "القسم الرئيسي",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "main_sections",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "item_id",
+      "label": "القسم الفرعي",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "main_section_items",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "rule",
+      "label": "الشرط",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "value",
+      "label": "القيمة",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "country",
+      "label": "الدولة",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "countries",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "user_id",
+      "label": "المستخدم",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "users",
+      "required": false,
+      "unique": false,
+      "report": true
+     }
+    ],
+    "rows": 0,
+    "bytes": 0,
+    "readable": true
+   },
+   {
+    "id": "main_section_parts",
+    "label": "شاشة كل قسم وخانات نشره",
+    "group": "market",
+    "mode": "sync",
+    "custom": false,
+    "columns": [
+     {
+      "id": "id",
+      "label": "المعرّف",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "section_id",
+      "label": "القسم الرئيسي",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "main_sections",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "kind",
+      "label": "النوع",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "part",
+      "label": "الجزء أو الخانة",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     },
+     {
+      "id": "position",
+      "label": "الترتيب",
+      "type": "int",
+      "typeLabel": "رقم صحيح",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true
+     }
+    ],
+    "rows": 0,
     "bytes": 0,
     "readable": true
    },
@@ -53255,7 +53927,7 @@
       "report": false
      }
     ],
-    "rows": 1145,
+    "rows": 1153,
     "bytes": 0,
     "readable": true
    },
@@ -54788,6 +55460,51 @@
     "to": "categories",
     "toColumn": "id",
     "label": "قسم السوق",
+    "builtin": true
+   },
+   {
+    "id": "main_section_access.section_id",
+    "from": "main_section_access",
+    "column": "section_id",
+    "to": "main_sections",
+    "toColumn": "id",
+    "label": "القسم الرئيسي",
+    "builtin": true
+   },
+   {
+    "id": "main_section_access.item_id",
+    "from": "main_section_access",
+    "column": "item_id",
+    "to": "main_section_items",
+    "toColumn": "id",
+    "label": "القسم الفرعي",
+    "builtin": true
+   },
+   {
+    "id": "main_section_access.country",
+    "from": "main_section_access",
+    "column": "country",
+    "to": "countries",
+    "toColumn": "id",
+    "label": "الدولة",
+    "builtin": true
+   },
+   {
+    "id": "main_section_access.user_id",
+    "from": "main_section_access",
+    "column": "user_id",
+    "to": "users",
+    "toColumn": "id",
+    "label": "المستخدم",
+    "builtin": true
+   },
+   {
+    "id": "main_section_parts.section_id",
+    "from": "main_section_parts",
+    "column": "section_id",
+    "to": "main_sections",
+    "toColumn": "id",
+    "label": "القسم الرئيسي",
     "builtin": true
    },
    {
@@ -60567,6 +61284,85 @@
       ]
      },
      {
+      "id": "ads_sort",
+      "label": "ترتيب إعلاناته",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "sub_style",
+      "label": "شكل شريط الفرعية",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "publish_who",
+      "label": "من ينشر فيه",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "description_mode",
+      "label": "خانة الوصف",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "featuring",
+      "label": "يسمح بالتمييز",
+      "type": "bool",
+      "typeLabel": "نعم أو لا",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "empty",
+       "filled"
+      ]
+     },
+     {
       "id": "active",
       "label": "ظاهر",
       "type": "bool",
@@ -60660,6 +61456,220 @@
      {
       "id": "item",
       "label": "الفرعي",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "position",
+      "label": "الترتيب",
+      "type": "int",
+      "typeLabel": "رقم صحيح",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "gte",
+       "lte",
+       "empty",
+       "filled"
+      ]
+     }
+    ],
+    "hasTime": false
+   },
+   {
+    "id": "main_section_access",
+    "label": "من يرى كل قسم",
+    "group": "market",
+    "mode": "sync",
+    "custom": false,
+    "columns": [
+     {
+      "id": "id",
+      "label": "المعرّف",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "section_id",
+      "label": "القسم الرئيسي",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "main_sections",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "item_id",
+      "label": "القسم الفرعي",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "main_section_items",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "rule",
+      "label": "الشرط",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "value",
+      "label": "القيمة",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "country",
+      "label": "الدولة",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "countries",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "user_id",
+      "label": "المستخدم",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "users",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     }
+    ],
+    "hasTime": false
+   },
+   {
+    "id": "main_section_parts",
+    "label": "شاشة كل قسم وخانات نشره",
+    "group": "market",
+    "mode": "sync",
+    "custom": false,
+    "columns": [
+     {
+      "id": "id",
+      "label": "المعرّف",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "section_id",
+      "label": "القسم الرئيسي",
+      "type": "link",
+      "typeLabel": "ربط",
+      "link": "main_sections",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "kind",
+      "label": "النوع",
+      "type": "text",
+      "typeLabel": "نص",
+      "link": "",
+      "required": false,
+      "unique": false,
+      "report": true,
+      "ops": [
+       "eq",
+       "ne",
+       "empty",
+       "filled"
+      ]
+     },
+     {
+      "id": "part",
+      "label": "الجزء أو الخانة",
       "type": "text",
       "typeLabel": "نص",
       "link": "",
@@ -70431,13 +71441,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T05:45:43.919Z",
+    "verified_at": "2026-12-25T06:00:44.406Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T05:45:43.919Z",
+    "created_at": "2026-12-25T06:00:44.406Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T05:45:44.029Z",
+    "last_seen_at": "2026-12-25T06:00:44.519Z",
     "must_change_password": false
    },
    {
@@ -70450,13 +71460,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T05:45:43.912Z",
+    "verified_at": "2026-12-25T06:00:44.400Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T05:45:43.912Z",
+    "created_at": "2026-12-25T06:00:44.400Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T05:45:43.956Z",
+    "last_seen_at": "2026-12-25T06:00:44.444Z",
     "must_change_password": false
    },
    {
@@ -70469,13 +71479,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T05:45:43.906Z",
+    "verified_at": "2026-12-25T06:00:44.394Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T05:45:43.906Z",
+    "created_at": "2026-12-25T06:00:44.394Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T05:45:43.949Z",
+    "last_seen_at": "2026-12-25T06:00:44.437Z",
     "must_change_password": false
    },
    {
@@ -70488,13 +71498,13 @@
     "gender": null,
     "public_id": null,
     "premium_id": null,
-    "verified_at": "2026-12-25T05:45:43.898Z",
+    "verified_at": "2026-12-25T06:00:44.386Z",
     "banned": false,
     "banned_reason": null,
     "is_moderator": false,
-    "created_at": "2026-12-25T05:45:43.898Z",
+    "created_at": "2026-12-25T06:00:44.386Z",
     "last_login_at": null,
-    "last_seen_at": "2026-12-25T05:45:43.945Z",
+    "last_seen_at": "2026-12-25T06:00:44.434Z",
     "must_change_password": false
    }
   ],
@@ -70517,7 +71527,7 @@
    "other": "أخرى"
   },
   "ticket": {
-   "id": "T956f59aa142fb55d",
+   "id": "T454317aa92203e4b",
    "number": 100001,
    "status": "waiting",
    "subject": "الشحنة ما وصلت حتى الآن",
@@ -70531,27 +71541,27 @@
    "userId": "uaa8d9c752cc5fb35177b",
    "userName": "مستخدم تجريبي 2",
    "phone": "+966558100002",
-   "createdAt": "2026-12-25T05:45:43.950Z",
-   "updatedAt": "2026-12-25T05:45:43.950Z",
+   "createdAt": "2026-12-25T06:00:44.437Z",
+   "updatedAt": "2026-12-25T06:00:44.437Z",
    "unread": 1,
    "lastMessage": {
-    "id": "S36898ae8bd3c329b",
+    "id": "Sf7e7c33f9c3acbd0",
     "from": "user",
     "text": "الشحنة ما وصلت حتى الآن",
-    "at": "2026-12-25T05:45:43.950Z"
+    "at": "2026-12-25T06:00:44.437Z"
    },
    "messages": [
     {
-     "id": "S96d9955abffbf5c8",
+     "id": "Sd62a20cdbcedfc79",
      "from": "system",
      "text": "تم استلام طلبك، سيتم توصيلك بأحد مشرفي الدعم الفني قريباً.",
-     "at": "2026-12-25T05:45:43.950Z"
+     "at": "2026-12-25T06:00:44.437Z"
     },
     {
-     "id": "S36898ae8bd3c329b",
+     "id": "Sf7e7c33f9c3acbd0",
      "from": "user",
      "text": "الشحنة ما وصلت حتى الآن",
-     "at": "2026-12-25T05:45:43.950Z"
+     "at": "2026-12-25T06:00:44.437Z"
     }
    ]
   },
@@ -70561,9 +71571,9 @@
     "name": "مستخدم تجريبي 2",
     "phone": "+966558100002",
     "country": "SA",
-    "createdAt": "2026-12-25T05:45:43.906Z",
-    "verifiedAt": "2026-12-25T05:45:43.906Z",
-    "lastSeenAt": "2026-12-25T05:45:43.949Z",
+    "createdAt": "2026-12-25T06:00:44.394Z",
+    "verifiedAt": "2026-12-25T06:00:44.394Z",
+    "lastSeenAt": "2026-12-25T06:00:44.437Z",
     "hasPassword": false,
     "account": {
      "kind": "customer",
@@ -70604,7 +71614,7 @@
    "hideOnline": false,
    "details": {},
    "phone": "+966558100001",
-   "createdAt": "2026-12-25T05:45:43.898Z"
+   "createdAt": "2026-12-25T06:00:44.386Z"
   },
   "privacy": {
    "follow": "everyone",
@@ -70770,7 +71780,7 @@
   "total": 3,
   "items": [
    {
-    "id": "g8d26298a34a781ac",
+    "id": "g7dbbafab70d7f976",
     "type": "SPEND",
     "typeLabel": "شراء داخل التطبيق",
     "section": "listings",
@@ -70780,15 +71790,15 @@
     "balanceBefore": 35,
     "balanceAfter": 20,
     "reason": "نشر إعلان",
-    "ref": "Lb13451d6749faf42e6",
+    "ref": "L82a8854448fd648eab",
     "by": "",
-    "at": "2026-12-25T05:45:43.938Z",
+    "at": "2026-12-25T06:00:44.424Z",
     "refundOf": "",
     "refunded": false,
     "refundable": true
    },
    {
-    "id": "g88af0046dbac3686",
+    "id": "g24934fe103cc8628",
     "type": "SPEND",
     "typeLabel": "شراء داخل التطبيق",
     "section": "listings",
@@ -70798,15 +71808,15 @@
     "balanceBefore": 50,
     "balanceAfter": 35,
     "reason": "نشر إعلان",
-    "ref": "L427705eed8934791ce",
+    "ref": "Ld7a8e51c60a522903e",
     "by": "",
-    "at": "2026-12-25T05:45:43.928Z",
+    "at": "2026-12-25T06:00:44.414Z",
     "refundOf": "",
     "refunded": false,
     "refundable": true
    },
    {
-    "id": "gea24236b9581e0d3",
+    "id": "g54ee951e6e8e26ea",
     "type": "WELCOME",
     "typeLabel": "هدية الترحيب",
     "section": "gifts",
@@ -70818,7 +71828,7 @@
     "reason": "هدية الترحيب",
     "ref": "",
     "by": "",
-    "at": "2026-12-25T05:45:43.899Z",
+    "at": "2026-12-25T06:00:44.387Z",
     "refundOf": "",
     "refunded": false,
     "refundable": false
@@ -71042,13 +72052,13 @@
    "gender": null,
    "public_id": null,
    "premium_id": null,
-   "verified_at": "2026-12-25T05:45:43.898Z",
+   "verified_at": "2026-12-25T06:00:44.386Z",
    "banned": false,
    "banned_reason": null,
    "is_moderator": false,
-   "created_at": "2026-12-25T05:45:43.898Z",
+   "created_at": "2026-12-25T06:00:44.386Z",
    "last_login_at": null,
-   "last_seen_at": "2026-12-25T05:45:43.945Z",
+   "last_seen_at": "2026-12-25T06:00:44.434Z",
    "must_change_password": false
   },
   "names": {
@@ -71073,7 +72083,7 @@
       "credited": 50,
       "debited": 30,
       "entries": 3,
-      "last_entry_at": "2026-12-25T05:45:43.938Z"
+      "last_entry_at": "2026-12-25T06:00:44.424Z"
      }
     ],
     "titleColumn": ""
@@ -71088,7 +72098,7 @@
     "total": 3,
     "rows": [
      {
-      "id": "g8d26298a34a781ac",
+      "id": "g7dbbafab70d7f976",
       "user_id": "ua220fec29915f3161012",
       "type": "SPEND",
       "section": "listings",
@@ -71097,16 +72107,16 @@
       "balance_after": 20,
       "reason": "نشر إعلان",
       "payment_id": null,
-      "listing_id": "Lb13451d6749faf42e6",
+      "listing_id": "L82a8854448fd648eab",
       "shipping_id": null,
       "job_id": null,
       "refund_of": null,
-      "ref": "Lb13451d6749faf42e6",
+      "ref": "L82a8854448fd648eab",
       "admin_id": null,
-      "at": "2026-12-25T05:45:43.938Z"
+      "at": "2026-12-25T06:00:44.424Z"
      },
      {
-      "id": "g88af0046dbac3686",
+      "id": "g24934fe103cc8628",
       "user_id": "ua220fec29915f3161012",
       "type": "SPEND",
       "section": "listings",
@@ -71115,16 +72125,16 @@
       "balance_after": 35,
       "reason": "نشر إعلان",
       "payment_id": null,
-      "listing_id": "L427705eed8934791ce",
+      "listing_id": "Ld7a8e51c60a522903e",
       "shipping_id": null,
       "job_id": null,
       "refund_of": null,
-      "ref": "L427705eed8934791ce",
+      "ref": "Ld7a8e51c60a522903e",
       "admin_id": null,
-      "at": "2026-12-25T05:45:43.928Z"
+      "at": "2026-12-25T06:00:44.414Z"
      },
      {
-      "id": "gea24236b9581e0d3",
+      "id": "g54ee951e6e8e26ea",
       "user_id": "ua220fec29915f3161012",
       "type": "WELCOME",
       "section": "gifts",
@@ -71139,7 +72149,7 @@
       "refund_of": null,
       "ref": null,
       "admin_id": null,
-      "at": "2026-12-25T05:45:43.899Z"
+      "at": "2026-12-25T06:00:44.387Z"
      }
     ],
     "titleColumn": ""
@@ -71154,7 +72164,7 @@
     "total": 2,
     "rows": [
      {
-      "id": "Lb13451d6749faf42e6",
+      "id": "L82a8854448fd648eab",
       "user_id": "ua220fec29915f3161012",
       "category_id": "phones",
       "title": "إعلان تجريبي رقم 4",
@@ -71174,11 +72184,11 @@
       "views": 0,
       "stock": null,
       "featured_until": null,
-      "created_at": "2026-12-25T05:45:43.938Z",
-      "expires_at": "2027-01-24T05:45:43.938Z"
+      "created_at": "2026-12-25T06:00:44.424Z",
+      "expires_at": "2027-01-24T06:00:44.424Z"
      },
      {
-      "id": "L427705eed8934791ce",
+      "id": "Ld7a8e51c60a522903e",
       "user_id": "ua220fec29915f3161012",
       "category_id": "furniture",
       "title": "إعلان تجريبي رقم 1",
@@ -71198,8 +72208,8 @@
       "views": 0,
       "stock": null,
       "featured_until": null,
-      "created_at": "2026-12-25T05:45:43.928Z",
-      "expires_at": "2027-01-24T05:45:43.928Z"
+      "created_at": "2026-12-25T06:00:44.414Z",
+      "expires_at": "2027-01-24T06:00:44.414Z"
      }
     ],
     "titleColumn": "title"
@@ -71214,7 +72224,7 @@
     "total": 1,
     "rows": [
      {
-      "id": "Je290d37f0970c277",
+      "id": "J0c0872768150db78",
       "user_id": "ua220fec29915f3161012",
       "kind": "offer",
       "title": "مندوب مبيعات",
@@ -71234,8 +72244,8 @@
       "status": "active",
       "views": 0,
       "featured_until": null,
-      "created_at": "2026-12-25T05:45:43.946Z",
-      "expires_at": "2027-01-24T05:45:43.946Z"
+      "created_at": "2026-12-25T06:00:44.434Z",
+      "expires_at": "2027-01-24T06:00:44.434Z"
      }
     ],
     "titleColumn": "title"
@@ -71250,24 +72260,24 @@
     "total": 2,
     "rows": [
      {
-      "id": "nd29f6881d949ca72",
+      "id": "n6d5e8946d8b37755",
       "user_id": "ua220fec29915f3161012",
       "audience": "ua220fec29915f3161012",
       "title": "تعليق جديد على «إعلان تجريبي رقم 1»",
       "kind": "comment",
-      "ref": "L427705eed8934791ce",
+      "ref": "Ld7a8e51c60a522903e",
       "by": "system",
-      "created_at": "2026-12-25T05:45:44.029Z"
+      "created_at": "2026-12-25T06:00:44.519Z"
      },
      {
-      "id": "n9533c0362cbccca8",
+      "id": "n93f2c4b67d55ed3c",
       "user_id": "ua220fec29915f3161012",
       "audience": "ua220fec29915f3161012",
       "title": "تعليق جديد على «إعلان تجريبي رقم 1»",
       "kind": "comment",
-      "ref": "L427705eed8934791ce",
+      "ref": "Ld7a8e51c60a522903e",
       "by": "system",
-      "created_at": "2026-12-25T05:45:43.953Z"
+      "created_at": "2026-12-25T06:00:44.441Z"
      }
     ],
     "titleColumn": "title"

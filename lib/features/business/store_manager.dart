@@ -218,7 +218,7 @@ class _StoreManagerPageState extends State<StoreManagerPage> {
     final loose = names.isNotEmpty && d.items.any((l) => l.section.isEmpty);
     Widget chip(String label, String? value, {bool raw = false}) => Padding(
           padding: const EdgeInsetsDirectional.only(end: 8),
-          child: ChoiceChip(label: raw ? RawText(label) : Text(label), selected: _section == value, onSelected: (_) => setState(() => _section = value)),
+          child: PickChip.of(raw ? RawText(label) : Text(label), selected: _section == value, onSelected: (_) => setState(() => _section = value)),
         );
     return _list([
       if (d.canAdd) FilledButton.icon(onPressed: () => _add(d), icon: const Icon(Icons.add_rounded), label: const Text('إضافة صنف')),

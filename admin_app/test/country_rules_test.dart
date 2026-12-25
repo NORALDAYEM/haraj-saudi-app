@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haraj_admin/api.dart';
 import 'package:haraj_admin/pages/country_rules.dart';
+import 'package:haraj_admin/pages/custom_content.dart';
 import 'package:haraj_admin/pages/access_fields.dart';
 import 'package:haraj_admin/pages/section_access.dart';
 import 'package:haraj_admin/session.dart';
@@ -90,6 +91,38 @@ void main() {
     }
     FlutterError.onError = old;
     expect(issues, isEmpty);
+  });
+
+  testWidgets('محرر القسم الرئيسي: من يراه وخاناته بلا قص على الجوال', (t) async {
+    final issues = <String>[];
+    final old = FlutterError.onError;
+    FlutterError.onError = (d) => issues.add(d.exceptionAsString().split('\n').first);
+    for (final (w, s) in [(320.0, 1.3), (412.0, 1.0)]) {
+      await _pump(t, CustomContentPage(session: _session(), id: 'mainSections'), width: w, scale: s);
+      await t.tap(find.text('حراج').first);
+      await _settle(t);
+      if (w == 412) await _save(t, 'admin_section');
+      for (final title in ['مدخلات الإعلان: الخانات وأسماؤها', 'وضع شاشة القسم']) {
+        await t.ensureVisible(find.text(title));
+        await _settle(t);
+        await t.tap(find.text(title));
+        await _settle(t);
+        await t.ensureVisible(find.text(title));
+        await _settle(t);
+        if (w == 412) await _save(t, title.startsWith('مد') ? 'admin_section_fields' : 'admin_section_screen');
+      }
+      await t.ensureVisible(find.text('من يرى هذا القسم؟'));
+      await _settle(t);
+      await t.tap(find.text('من يرى هذا القسم؟'));
+      await _settle(t);
+      expect(find.text('يظهر لـ: الجميع'), findsOneWidget);
+      if (w == 412) await _save(t, 'admin_section_access');
+      await t.tap(find.text('إلغاء'));
+      await _settle(t);
+    }
+    FlutterError.onError = old;
+    expect(issues, isEmpty);
+    expect(calls, isEmpty);
   });
 
   testWidgets('إخفاء الأقسام عن دولة وعن مستخدم', (t) async {

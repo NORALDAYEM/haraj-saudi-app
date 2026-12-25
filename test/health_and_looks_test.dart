@@ -73,6 +73,17 @@ void main() {
     expect(PageLook.photoScale(c), 1.5);
   });
 
+  test('لا حجم كتابة افتراضي يساوي صفراً: النص يختفي', () {
+    // الصفر هنا يعني «حجم أزرار التطبيق»، ولا يُرسم به نص.
+    const inherits = {'detBarText'};
+    for (final x in fineItems) {
+      if (x.type == 'n' && (x.key.endsWith('Text') || x.key.endsWith('Name')) && !inherits.contains(x.key)) {
+        expect(x.def, greaterThan(0), reason: x.key);
+        expect(x.min, greaterThan(0), reason: x.key);
+      }
+    }
+  });
+
   test('نوع خط وسماكته لكل عنصر', () {
     const style = TextStyle(fontWeight: FontWeight.w700);
     expect(style.fineFont('main').fontWeight, FontWeight.w700);
