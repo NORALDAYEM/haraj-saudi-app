@@ -199,10 +199,19 @@ test('card-first checkout and automatic crediting on return without pressing con
   const created = await call('POST', '/api/paypal/create-order', { coins: 50, userId: 'u77' }, APP);
   const order = await created.json();
   assert.equal(created.status, 200, JSON.stringify(order));
-  assert.equal(order.approveUrl, 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER456');
-  // صفحة PayPal تفتح على إدخال البطاقة مباشرة.
-  assert.equal(lastCreateBody.payment_source.paypal.experience_context.landing_page, 'GUEST_CHECKOUT');
-  assert.equal(lastCreateBody.payment_source.paypal.experience_context.return_url, 'https://example.test/paypal/return');
+  // صفحة البطاقة في الخادم، ومنها إلى صفحة PayPal المعتادة إن لم تُتح البطاقة.
+  assert.equal(order.approveUrl, 'https://example.test/paypal/card?token=ORDER456');
+  assert.equal(lastCreateBody.application_context.landing_page, 'BILLING');
+  const page = await call('GET', '/paypal/card?token=ORDER456');
+  const card = await page.text();
+  assert.equal(page.status, 200);
+  assert.ok(card.includes('https://www.sandbox.paypal.com/checkoutnow?token=ORDER456') && card.includes('FUNDING.CARD'));
+  assert.ok(!card.includes(process.env.PAYPAL_CLIENT_SECRET));
+  const nonce = /<script nonce="([^"]+)"/.exec(card)[1];
+  assert.ok(page.headers.get('content-security-policy').includes(`'nonce-${nonce}'`));
+  // طلب غير معروف لا يعرض صفحة دفع.
+  assert.ok(!(await (await call('GET', '/paypal/card?token=NOPE12345')).text()).includes('FUNDING.CARD'));
+  assert.equal(lastCreateBody.application_context.return_url, 'https://example.test/paypal/return');
 
   let st = await (await call('GET', '/api/paypal/order-status/ORDER456', undefined, APP)).json();
   assert.equal(st.status, 'CREATED');
@@ -222,6 +231,8 @@ test('card-first checkout and automatic crediting on return without pressing con
   const html = await ret.text();
   assert.equal(ret.status, 200);
   assert.ok(html.includes('تم الدفع بنجاح'), html);
+  // دُفع: لا تُفتح صفحة البطاقة مرة ثانية.
+  assert.ok(!(await (await call('GET', '/paypal/card?token=ORDER456')).text()).includes('FUNDING.CARD'));
   st = await (await call('GET', '/api/paypal/order-status/ORDER456', undefined, APP)).json();
   assert.equal(st.status, 'COMPLETED');
   assert.equal(st.coins, 50);
