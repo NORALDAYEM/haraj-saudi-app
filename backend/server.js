@@ -46,7 +46,7 @@ const { createDatabase, registerDatabaseRoutes } = require('./database');
 const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
 const { ALL_COUNTRIES } = require('./country_rules');
-const { payerOf } = require('./paypal_payer');
+const { payerOf, locatePayer } = require('./paypal_payer');
 const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
 const { settingsOf, pageOf, countryNow } = require('./country_env');
@@ -388,7 +388,7 @@ registerJobRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: 
 registerMessageRoutes(app, { store, saveStore, adminApi, control });
 registerBlockRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 registerSharePages(app, { store, control });
-registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
+const maps = registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminApi, control });
 const adminV3 = registerAdminV3Routes(app, { store, saveStore, requireAppKey, adminApi, storage, keys, control, files: githubFiles });
 const adminWeb = registerAdminWeb(app, { files: githubFiles, open: adminApi.guard.webOpen });
 const adminRelease = createAdminRelease({ control, files: githubFiles });
@@ -887,7 +887,9 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     });
     // تعبئة بيانات المشتري من حسابه: لصاحب الجلسة نفسه فقط، لأن userId في الطلب يكتبه المرسل.
     const buyer = store.appConfig.paypalPrefill === false ? null : adminApi.optionalUser(req);
-    const payer = buyer && buyer.userId === userId ? payerOf(buyer) : {};
+    const mine = Boolean(buyer && buyer.userId === userId);
+    if (mine && (await locatePayer(buyer, req.body && req.body.location, maps.reverse))) saveStore(store);
+    const payer = mine ? payerOf(buyer) : {};
     let orderRes = await createOrder(payer);
     // بيان لا يقبله PayPal لا يوقف الدفع: يُعاد الطلب بلا تعبئة.
     if ((orderRes.status === 400 || orderRes.status === 422) && Object.keys(payer).length) orderRes = await createOrder({});

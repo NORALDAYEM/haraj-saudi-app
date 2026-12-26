@@ -758,7 +758,7 @@ function adminUserRecord(admin, u) {
   const can = (p) => Boolean(admin && (admin.role === 'owner' || (Array.isArray(admin.permissions) && admin.permissions.includes(p))));
   const out = publicUserRecord(u);
   if (!can('users.phone')) Object.assign(out, { phone: maskPhone(u.phone), phoneMasked: true });
-  if (!can('users.location')) for (const k of ['liveLocation', 'locationTrail', 'location']) delete out[k];
+  if (!can('users.location')) for (const k of ['liveLocation', 'locationTrail', 'location', 'payAddress']) delete out[k];
   // الصلاحيات الفعلية لا المخزنة: حفظ القائمة كما وصلت لا يُسقط صلاحية مُرحَّلة.
   if (u.moderator) out.moderator = { ...u.moderator, permissions: MODERATOR_PERMS(u.moderator), permsVersion: PERMS_VERSION };
   return out;

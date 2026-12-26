@@ -1506,7 +1506,21 @@ class HarajState extends ChangeNotifier with ListingFinder {
   int? pendingOrderCoins;
   bool paymentInProgress = false;
 
-  Future<Map<String, dynamic>> createPayPalOrder(int coins, {bool custom = false}) async {
+  /// تعبئة عنوان الدفع من موقع المستخدم (تتحكم بها الإدارة).
+  bool paypalPrefill = true;
+
+  /// موقع حديث لتعبئة عنوان الدفع. تعذّره لا يوقف الدفع.
+  Future<GeoPoint?> _paymentPoint() async {
+    final saved = userLocation;
+    if (saved != null && saved.isFresh(const Duration(hours: 12))) return saved;
+    try {
+      return await captureLocation().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return saved;
+    }
+  }
+
+  Future<Map<String, dynamic>> createPayPalOrder(int coins, {bool custom = false, bool locate = false}) async {
     if (!enablePayPal) {
       throw const ApiException('الدفع عبر PayPal متوقف حالياً من الإدارة.');
     }
@@ -1519,9 +1533,11 @@ class HarajState extends ChangeNotifier with ListingFinder {
     paymentInProgress = true;
     notifyListeners();
     try {
+      final at = locate ? await _paymentPoint() : null;
       final data = await api.post('/api/paypal/create-order', {
         'coins': coins,
         'userId': currentUserId,
+        if (at != null) 'location': {'lat': at.latitude, 'lng': at.longitude},
         if (custom) 'custom': true,
       });
       final orderId = data['orderId']?.toString() ?? '';
@@ -2151,6 +2167,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       enableAuctions = flag('enableAuctions', enableAuctions);
       enableRentals = flag('enableRentals', enableRentals);
       enablePayPal = flag('enablePayPal', enablePayPal);
+      paypalPrefill = flag('paypalPrefill', paypalPrefill);
       enableShipping = flag('enableShipping', enableShipping);
       requireKycToBid = flag('requireKycToBid', requireKycToBid);
       maintenanceMode = flag('maintenanceMode', maintenanceMode);
@@ -7193,7 +7210,10 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
 
   Future<void> _startPayPalOrder(int coins, {bool custom = false}) async {
     try {
-      final res = await st.createPayPalOrder(coins, custom: custom);
+      // العنوان في صفحة الدفع يُعبأ من الموقع؛ ومن لا يسمح به يكمل الدفع ويكتبه بنفسه.
+      final locate = st.paypalPrefill && await PermissionsFlow.rationale(context, st, 'location');
+      if (!mounted) return;
+      final res = await st.createPayPalOrder(coins, custom: custom, locate: locate);
       final uri = Uri.parse(res['approveUrl'].toString());
       // صفحة PayPal تُفتح داخل التطبيق على إدخال البطاقة، وبعد الدفع يرجع المستخدم تلقائياً.
       var launched = false;

@@ -31,6 +31,24 @@ GeoPoint riyadhHome() => GeoPoint(
       region: 'منطقة الرياض',
     );
 
+class _PayApi extends ApiClient {
+  final List<Map<String, dynamic>> sent;
+  const _PayApi(this.sent) : super(baseUrl: '', appKey: '');
+
+  @override
+  Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async {
+    sent.add(body);
+    return {'orderId': 'O1', 'approveUrl': 'https://www.paypal.com/x', 'coins': 50};
+  }
+}
+
+class _PayState extends HarajState {
+  final sent = <Map<String, dynamic>>[];
+
+  @override
+  ApiClient get api => _PayApi(sent);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -75,6 +93,27 @@ void main() {
           .having((e) => e.failure, 'failure', LocationFailure.deniedForever)),
     );
     expect(st.userLocation, same(p));
+  });
+
+  test('طلب الدفع يحمل الموقع، ورفض الإذن لا يوقفه', () async {
+    final fake = FakeLocationService()..failure = LocationFailure.denied;
+    final st = _PayState()..locationService = fake;
+    Future<Map<String, dynamic>> pay({bool locate = true}) async {
+      await st.createPayPalOrder(50, locate: locate);
+      st.clearPendingOrder();
+      return st.sent.last;
+    }
+
+    expect((await pay()).containsKey('location'), isFalse);
+    fake
+      ..failure = null
+      ..next = riyadhHome();
+    expect((await pay(locate: false)).containsKey('location'), isFalse);
+    expect((await pay())['location'], {'lat': 24.7136, 'lng': 46.6753});
+    // موقع حديث محفوظ يكفي بلا قراءة جديدة.
+    fake.failure = LocationFailure.denied;
+    expect((await pay())['location'], isNotNull);
+    expect(st.paymentInProgress, isFalse);
   });
 
   test('new listings keep their GPS location and appear in myListings', () {
