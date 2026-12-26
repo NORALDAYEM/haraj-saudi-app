@@ -47,6 +47,7 @@ const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
 const { ALL_COUNTRIES } = require('./country_rules');
 const { payerOf, locatePayer } = require('./paypal_payer');
+const { cardPage, cardPageHeaders } = require('./paypal_card_page');
 const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
 const { settingsOf, pageOf, countryNow } = require('./country_env');
@@ -840,6 +841,15 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
+    const cardFirst = store.appConfig.paypalCardFirst !== false;
+    const context = {
+      brand_name: 'حراج السعودية',
+      locale: 'ar-SA',
+      user_action: 'PAY_NOW',
+      shipping_preference: 'NO_SHIPPING',
+      return_url: `${baseUrl}/paypal/return`,
+      cancel_url: `${baseUrl}/paypal/cancel`,
+    };
     const createOrder = (payer) => paypalFetch(`${paypalBaseUrl()}/v2/checkout/orders`, {
       method: 'POST',
       headers: {
@@ -867,22 +877,10 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
             ],
           },
         ],
-        // صفحة الدفع: تفتح مباشرة على إدخال البطاقة (فيزا/ماستركارد) بدل تسجيل الدخول لـ PayPal،
-        // مع بقاء خيار الدفع بحساب PayPal. (تتحكم بها الإدارة: paypalCardFirst)
-        payment_source: {
-          paypal: {
-            ...payer,
-            experience_context: {
-              brand_name: 'حراج السعودية',
-              locale: 'ar-SA',
-              user_action: 'PAY_NOW',
-              shipping_preference: 'NO_SHIPPING',
-              landing_page: store.appConfig.paypalCardFirst === false ? 'NO_PREFERENCE' : 'GUEST_CHECKOUT',
-              return_url: `${baseUrl}/paypal/return`,
-              cancel_url: `${baseUrl}/paypal/cancel`,
-            },
-          },
-        },
+        // البطاقة أولاً: الطلب لصفحة البطاقة في الخادم (paypal_card_page.js)، وإلا فلصفحة PayPal المعتادة.
+        ...(cardFirst
+          ? { payer: Object.keys(payer).length ? payer : undefined, application_context: { ...context, landing_page: 'BILLING' } }
+          : { payment_source: { paypal: { ...payer, experience_context: { ...context, landing_page: 'NO_PREFERENCE' } } } }),
       }),
     });
     // تعبئة بيانات المشتري من حسابه: لصاحب الجلسة نفسه فقط، لأن userId في الطلب يكتبه المرسل.
@@ -922,13 +920,14 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       currency: 'USD',
       customId,
       status: 'CREATED',
+      approveUrl: approveLink.href,
       createdAt: new Date().toISOString(),
     };
     saveStore(store);
 
     return res.json({
       orderId: data.id,
-      approveUrl: approveLink.href,
+      approveUrl: cardFirst ? `${baseUrl}/paypal/card?token=${encodeURIComponent(data.id)}` : approveLink.href,
       coins: pkg.coins,
       amount: pkg.amount,
       currency: 'USD',
@@ -2042,6 +2041,19 @@ app.get('/paypal/return', async (req, res) => {
     await captureAndCredit(orderId).catch(() => {});
   }
   return sendPayPalResult(req, res, valid ? payPalResultFor(orderId) : { orderId: '', status: 'pending', coins: 0, reason: '' });
+});
+
+/** صفحة الدفع بالبطاقة لطلب قائم. المنتهي أو غير المعروف يذهب إلى صفحة نتيجته. */
+app.get('/paypal/card', (req, res) => {
+  const orderId = String(req.query.token || '').trim();
+  const order = /^[A-Za-z0-9-]{5,64}$/.test(orderId) ? own(store.orders, orderId) : null;
+  if (!order || !order.approveUrl || !isConfigured() || own(store.capturedOrders, orderId) || order.status === 'CANCELLED') {
+    return res.redirect(302, `/paypal/result?token=${encodeURIComponent(orderId.slice(0, 64))}`);
+  }
+  const nonce = crypto.randomBytes(16).toString('base64');
+  const sar = (Number(order.amount) * control.get('payments.sarPerUsd')).toFixed(2);
+  res.set(cardPageHeaders(nonce));
+  return res.send(cardPage({ order, clientId: paypalClientId(), nonce, sar }));
 });
 
 /** ألغى المشتري الدفع من صفحة PayPal. */

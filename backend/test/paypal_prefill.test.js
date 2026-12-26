@@ -17,7 +17,9 @@ global.fetch = async (url, options) => {
   if (!u.includes('paypal.com')) return realFetch(url, options);
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   if (u.endsWith('/v1/oauth2/token')) return json(200, { access_token: 'tok', expires_in: 3600 });
-  const paypal = JSON.parse(options.body).payment_source.paypal;
+  const body = JSON.parse(options.body);
+  // مع البطاقة أولاً تكون بيانات المشتري في payer، وإلا فداخل payment_source.
+  const paypal = body.payment_source ? body.payment_source.paypal : { ...body.payer, experience_context: body.application_context };
   sent.push(paypal);
   if (rejectPayer && paypal.address) return json(422, { name: 'UNPROCESSABLE_ENTITY' });
   return json(201, { id: `PRE${sent.length}`, links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=X' }] });
@@ -50,7 +52,12 @@ test('صفحة الدفع تُعبأ لصاحب الجلسة وحده', async ()
   assert.equal(mine.phone.phone_number.national_number, '558400061');
   assert.equal(mine.address.country_code, 'SA');
   assert.equal(mine.name.given_name, 'سالم');
-  assert.equal(mine.experience_context.landing_page, 'GUEST_CHECKOUT');
+  assert.equal(mine.experience_context.landing_page, 'BILLING');
+  store.appConfig.paypalCardFirst = false;
+  const usual = await order(a.userId, a.token);
+  assert.equal(usual.experience_context.landing_page, 'NO_PREFERENCE');
+  assert.equal(usual.name.given_name, 'سالم');
+  store.appConfig.paypalCardFirst = true;
   // بلا دخول، أو بمعرّف مستخدم آخر: لا يُرسل شيء من بياناته.
   for (const p of [await order(a.userId), await order(a.userId, b.token)]) assert.deepEqual(Object.keys(p), ['experience_context']);
 
