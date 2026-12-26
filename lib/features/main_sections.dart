@@ -9,7 +9,7 @@ import 'bar_skins.dart';
 import 'home_banners.dart';
 import 'home_layout.dart';
 import 'jobs_page.dart';
-import 'requests_pages.dart' show ShippingRequestsPage, ensureSignedIn;
+import 'requests_pages.dart' show PurchaseRequestsPage, ensureSignedIn;
 import 'rides/uber_ride_page.dart' show UberRidePage;
 import 'rides/parcel_widgets.dart' show serviceIcon, serviceLabel;
 import 'ui_kit.dart' show CoinsPill;
@@ -174,7 +174,7 @@ class MainSectionBody extends StatelessWidget {
         onSelect: (id) async {
           if (id != '__mine') return st.setSubItem(id);
           if (!await ensureSignedIn(context, st) || !context.mounted) return;
-          await Navigator.push(context, stateRoute(st, () => jobs ? MyJobsPage(st) : ShippingRequestsPage(st)));
+          await Navigator.push(context, stateRoute(st, () => jobs ? MyJobsPage(st) : PurchaseRequestsPage(st, tab: 'shipping')));
         },
       ),
       Expanded(

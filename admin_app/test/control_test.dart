@@ -308,6 +308,38 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  testWidgets('main sections: a store template sets the operation, and an older version comes back', (t) async {
+    final fx = _fx['/api/admin/control/content/mainSections'] as Map;
+    _server(onWrite: (_) => (200, {'items': fx['items']}));
+    await _pump(t, CustomContentPage(session: _session(), id: 'mainSections'));
+    await t.dragUntilVisible(find.text('إضافة قسم رئيسي'), find.byType(ReorderableListView), const Offset(0, -200));
+    await _settle(t);
+    await _tapText(t, 'إضافة قسم رئيسي');
+    await _tapText(t, 'بقالة وخضار');
+    expect(find.text('متجر'), findsOneWidget);
+    // المتجر بلا اختيار ناشر: لحسابات الأعمال دائماً.
+    await t.ensureVisible(find.text('خيارات نشر الإعلان'));
+    await _tapText(t, 'خيارات نشر الإعلان');
+    expect(find.text('من ينشر في هذا القسم؟'), findsNothing);
+    await t.ensureVisible(find.text('قسم فرعي جديد'));
+    await _tapText(t, 'قسم فرعي جديد');
+    await t.enterText(find.widgetWithText(TextField, 'اسم القسم الفرعي'), 'خضار');
+    await _tapText(t, 'إضافة القسم');
+    await t.ensureVisible(find.text('إضافة للمسودة'));
+    await _tapText(t, 'إضافة للمسودة');
+    // المسودة تمنع الرجوع لنسخة سابقة.
+    await t.dragUntilVisible(find.byTooltip('النسخ السابقة').first, find.byType(ReorderableListView), const Offset(0, 200));
+    await t.ensureVisible(find.byTooltip('النسخ السابقة').first);
+    await _settle(t);
+    await t.tap(find.byTooltip('النسخ السابقة').first);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('احفظ التعديلات أو ألغها أولاً'), findsOneWidget);
+    await _tapText(t, 'حفظ');
+    await _tapText(t, 'حفظ');
+    final sent = (calls.last.body!['items'] as List).last as Map;
+    expect([sent['op'], sent['kind'], sent['cart'], (sent['publish'] as Map)['who'], (sent['publish'] as Map)['auction']], ['store', 'market', true, 'business', false]);
+  });
+
   testWidgets('boards: a new one with a text ad is sent with its size and shape', (t) async {
     final saved = (_fx['/api/admin/control/content/boards'] as Map)['items'] as List;
     _server(onWrite: (_) => (200, {'items': saved}));
@@ -365,6 +397,8 @@ void main() {
     await t.dragUntilVisible(find.text('إضافة قسم رئيسي'), find.byType(ReorderableListView), const Offset(0, -200));
     await _settle(t);
     await _tapText(t, 'إضافة قسم رئيسي');
+    await t.scrollUntilVisible(find.text('قسم فارغ'), 200, scrollable: find.byType(Scrollable).last);
+    await _tapText(t, 'قسم فارغ');
     await t.enterText(find.widgetWithText(TextField, 'اسم القسم الرئيسي'), 'طلبات العمل');
     // ما أخذه قسم رئيسي آخر لا يُختار مرة ثانية.
     final taken = find.widgetWithText(FilterChip, 'أثاث (في حراج)');

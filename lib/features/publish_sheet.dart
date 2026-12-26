@@ -25,7 +25,7 @@ Future<void> openPublish(BuildContext context, HarajState st, {MainSection? sect
   final jobsApart = own != null && st.mains.any((m) => m.kind == 'jobs');
   final rules = section?.publish ?? const PublishRules();
   if (section?.kind == 'market' && !rules.allowed) return showAppSnack(context, publishRefusal(rules), error: true);
-  final categories = st.may('publish') ? [for (final c in st.shownCategories) if (c.id != 'auctions' && (own == null || own.contains(c.id)) && st.publishRules(c.id).allowed) c] : const <CategoryItem>[];
+  final categories = st.may('publish') ? [for (final c in st.shownCategories) if (c.id != 'auctions' && !st.control.isStore(c.id) && (own == null || own.contains(c.id)) && st.publishRules(c.id).allowed) c] : const <CategoryItem>[];
   // «النموذج مباشرة»: القسم الفرعي المفتوح أو الأول، ويتغير من داخل النموذج.
   if (rules.direct && categories.isNotEmpty) return onListing((categories.where((c) => c.id == st.catId).firstOrNull ?? categories.first).id, false);
   final pick = section?.kind == 'jobs'

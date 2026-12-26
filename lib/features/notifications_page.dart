@@ -14,7 +14,7 @@ import 'notice_panel.dart';
 import 'notice_view.dart';
 import 'notify_access_widgets.dart';
 import 'promote.dart';
-import 'requests_pages.dart' show PurchaseRequestsPage, ShippingRequestsPage;
+import 'requests_pages.dart' show PurchaseRequestsPage;
 import 'shared/uib_widgets.dart';
 import 'support_page.dart';
 import 'update_prompt.dart';
@@ -253,10 +253,10 @@ Future<void> Function()? notificationTarget(BuildContext context, HarajState st,
       if (!mine && st.purchaseRequests.any((r) => r.id == id)) return go(() => PurchaseRequestsPage(st));
       // السائق يصله إلغاء مشوار ليس من طلباته.
       if (!mine && st.partnerStatus == 'approved') return go(() => BusinessModePage(st));
-      return go(() => ShippingRequestsPage(st));
+      return go(() => PurchaseRequestsPage(st, tab: 'shipping'));
     // رمز استلام أو تسليم لطلبية لم أطلبها أنا.
     case 'handover':
-      return go(() => ShippingRequestsPage(st));
+      return go(() => PurchaseRequestsPage(st, tab: 'shipping'));
     // تنبيه للمشرفين بمندوب متأخر.
     case 'late' || 'monitor':
       return go(() => ModeratorHubPage(st));

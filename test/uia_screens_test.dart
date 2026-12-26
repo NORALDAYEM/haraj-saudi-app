@@ -590,7 +590,8 @@ void main() {
         null,
         500
       ),
-    'shipping': (ShippingRequestsPage.new, null, 3300),
+    'orders_all': ((st) => PurchaseRequestsPage(st, tab: 'all'), null, 3300),
+    'shipping': ((st) => PurchaseRequestsPage(st, tab: 'shipping'), null, 3300),
     'purchase_sheet': ((st) => opener((c) => showPurchaseRequestSheet(c, st, st.listings.first)), open, 1300),
     'my_listings_empty': (MyListingsPage.new, null, 760),
     'location_gate': ((st) => opener((c) => requireLocation(c, st, reason: longText)), open, 760),
@@ -740,7 +741,7 @@ void main() {
     addTearDown(tester.view.reset);
     final st = liveState();
     HandoverProof? sent;
-    await tester.pumpWidget(MaterialApp(theme: st.buildTheme(ThemePreset.emerald, Brightness.light), home: ShippingRequestsPage(st)));
+    await tester.pumpWidget(MaterialApp(theme: st.buildTheme(ThemePreset.emerald, Brightness.light), home: PurchaseRequestsPage(st, tab: 'shipping')));
     await settle(tester);
     expect(find.text('4821'), findsOneWidget);
     await tester.pumpWidget(MaterialApp(

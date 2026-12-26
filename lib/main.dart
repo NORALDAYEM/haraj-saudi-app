@@ -1886,6 +1886,9 @@ class HarajState extends ChangeNotifier with ListingFinder {
     notifyListeners();
   }
 
+  /// صاحب متجر معتمد: يدير أصنافه من «إدارة المتجر».
+  bool get hasStore => !isGuest && partnerStatus == 'approved' && partnerType != 'driver';
+
   bool get ridesOn => enableShipping && (enableRides || enableParcels);
 
   /// عناصر الترتيب الظاهرة بعد استبعاد الأقسام الموقوفة.
@@ -4465,7 +4468,7 @@ void openAppScreen(HarajState st, String screen) {
     case 'purchases':
       page = () => PurchaseRequestsPage(st);
     case 'shipping':
-      page = () => ShippingRequestsPage(st);
+      page = () => PurchaseRequestsPage(st, tab: 'shipping');
     case 'business':
       page = () => BusinessModePage(st);
     case 'kyc':
@@ -4531,7 +4534,7 @@ String _pageLookId(Widget page) => switch (page) {
       UberRidePage() || RideRequestPage() => 'rides',
       TrackShipmentPage() => 'track',
       ModeratorHubPage() => 'staff',
-      PurchaseRequestsPage() || ShippingRequestsPage() || ShippingRequestPage() || MyListingsPage() => 'requests',
+      PurchaseRequestsPage() || ShippingRequestPage() || MyListingsPage() => 'requests',
       OrderBoardPage() || IncomingOrderPage() => 'board',
       IncomingJobPage() => 'business',
       BusinessModePage() || ApplyPage() || OrderScreensPage() => 'business',
@@ -4719,7 +4722,7 @@ class _MainShellState extends State<MainShell> {
       if (mounted) setState(() => tab = 'home');
       return;
     }
-    if (id == 'add' || id == 'publish' || id == 'publishHere') return openPublish(context, st, section: id == 'publish' ? null : main, onListing: _write);
+    if (id == 'add' || id == 'publish') return openPublish(context, st, section: id == 'publish' ? null : main, onListing: _write);
     if (st.isGuest && st.previewFocus == null && id == 'chats' && !await ensureSignedIn(context, st)) return;
     if (mounted) setState(() => tab = id);
   }
@@ -5591,14 +5594,14 @@ class HomePage extends StatelessWidget {
       }
     }
     final cuts = ({0, ...between.keys}.toList())..sort();
-    // زر الوسط هنا سلة، فالنشر بجوار عدد الإعلانات.
-    final publishHere = main != null && main.cart && main.publish.allowed && st.may('publish') && st.layoutIds('nav.tabs').contains('add');
+    // زر الوسط هنا سلة، وصاحب المتجر يصل لأصنافه من جوار عدد الإعلانات.
+    final storeHere = main != null && main.cart && st.hasStore;
     // الإعلانات.
     final listSlivers = <Widget>[
         ...build((id) => !stays(id) && id != 'banner'),
         if (items.isEmpty && bannerSliver != null) bannerSliver,
         if (main != null && st.wantsStores) SliverToBoxAdapter(child: StoreStrip(st: st, section: main, side: side)),
-        if (fineOn('homeListShow') || st.hasSearch || publishHere) SliverToBoxAdapter(
+        if (fineOn('homeListShow') || st.hasSearch || storeHere) SliverToBoxAdapter(
           child: EditableRegion(
             st: st,
             spec: EditSpecs.listingsTitle,
@@ -5615,12 +5618,12 @@ class HomePage extends StatelessWidget {
                     style: TextStyle(fontSize: fine('homeListText'), fontWeight: FontWeight.w800, color: context.tint('homeListInk') ?? context.palette.ink),
                   ),
                 ),
-                if (publishHere && !st.hasSearch)
+                if (storeHere && !st.hasSearch)
                   TextButton.icon(
-                    onPressed: () => st.openTab('publishHere'),
+                    onPressed: () => Navigator.push(context, stateRoute(st, () => StoreManagerPage(st, ownerId: st.currentUserId))),
                     style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: main.publish.title.isEmpty ? const Text('أضف إعلان') : RawText(main.publish.title),
+                    icon: const Icon(Icons.storefront_rounded, size: 18),
+                    label: const Text('إدارة المتجر'),
                   ),
                 if (st.hasSearch)
                   TextButton.icon(
@@ -6846,6 +6849,7 @@ class _AddListingPageState extends State<AddListingPage> {
     // قسم بلا مزاد اختير بعد تشغيل المفتاح.
     if (!st.publishRules(cat).auction) isAuction = false;
     if (!st.publishRules(cat).feature) isFeatured = false;
+    if (_store == null && st.control.isStore(cat)) return showAppSnack(context, 'هذا قسم متاجر. أضف أصنافك من «إدارة المتجر» في حساب الأعمال.', error: true);
     if (_store == null && !st.publishRules(cat).allowed) return showAppSnack(context, publishRefusal(st.publishRules(cat)), error: true);
     final title = titleCtrl.text.trim();
     final price = double.tryParse(
@@ -6968,7 +6972,7 @@ class _AddListingPageState extends State<AddListingPage> {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
-    final cats = st.shownCategories.where((c) => c.id != 'auctions' && (_store != null || st.publishRules(c.id).allowed)).toList();
+    final cats = st.shownCategories.where((c) => c.id != 'auctions' && (_store != null || (st.publishRules(c.id).allowed && !st.control.isStore(c.id)))).toList();
     if (!cats.any((c) => c.id == cat) && cats.isNotEmpty) cat = cats.first.id;
     final durations = auctionDurations();
     // عطّلت الإدارة الخيار المحدد أثناء الكتابة: ننتقل لأول خيار متاح.
