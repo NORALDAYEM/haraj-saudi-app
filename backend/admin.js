@@ -2749,6 +2749,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         listingId: body.listingId ? str(body.listingId, 64) : null,
         itemTitle: str(body.itemTitle, 150) || (parcel ? `طرد: ${parcel.contents.slice(0, 60)}` : ''),
         service,
+        ...control.stampSection((m) => m.kind === 'services' && m.items.includes(service)),
         parcel,
         // الطرود ونقل العفش: كود الاستلام يُعطى للمندوب عند استلام الطلبية، وكود التسليم عند المستلم.
         // المشوار: رمز الركوب ورمز الوصول مع الراكب.

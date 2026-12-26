@@ -270,8 +270,11 @@ test('restaurants: food sub-sections, a small-card grid, and one restaurant or a
   const [a, b] = [await user(41), await user(42)];
   store.partners[a.userId] = { userId: a.userId, type: 'restaurant', status: 'approved', businessName: 'مطعم البيت', logoUrl: 'https://cdn.example.com/l.webp', sections: [] };
   for (const [u, title, categoryId] of [[a, 'شاورما دجاج', 'food_shawarma'], [a, 'بيتزا خضار', 'food_pizza'], [b, 'بيتزا جبن', 'food_pizza']]) {
-    const r = await listing(u.token, { title, categoryId });
+    // قسم متاجر: لا يقبل إعلاناً عادياً، وما نُشر فيه سابقاً يبقى.
+    assert.equal((await listing(u.token, { title, categoryId })).data.code, 'STORE_ONLY');
+    const r = await listing(u.token, { title, categoryId, ...(u === a ? { storeId: a.userId } : { categoryId: 'phones' }) });
     assert.equal(r.status, 201, JSON.stringify(r.data));
+    store.listings[r.data.listing.id].categoryId = categoryId;
   }
   const get = async (q) => (await call('GET', `/api/listings?stores=1&${q}`)).data;
   const all = await get(`categories=${food.items.join(',')}`);

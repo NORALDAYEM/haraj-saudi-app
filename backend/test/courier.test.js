@@ -16,7 +16,10 @@ const driver = async (n, kind, lat, services) => {
 };
 const jobs = async (d) => (await call('GET', '/api/partner/jobs', undefined, d.token)).data;
 const off = () => Object.values(store.partners).forEach((p) => (p.online = false));
-const dish = async (shop, title, priceSar) => (await call('POST', '/api/listings', { ...PHOTOS, title, description: 'وجبة', priceSar, categoryId: 'food_pizza', condition: 'جديد', location: shopAt }, shop.token)).data.listing.id;
+const dish = async (shop, title, priceSar) => {
+  store.partners[shop.userId] = store.partners[shop.userId] || { userId: shop.userId, type: 'restaurant', status: 'approved', businessName: 'مطعم', docs: {}, sections: [], createdAt: new Date().toISOString() };
+  return (await call('POST', '/api/listings', { ...PHOTOS, title, description: 'وجبة', priceSar, categoryId: 'food_pizza', storeId: shop.userId, condition: 'جديد', location: shopAt }, shop.token)).data.listing.id;
+};
 const move = (token, id, status) => call('POST', `/api/requests/cart/${id}/status`, { status }, token);
 
 test('restaurant order: quoted, taken by the nearest fitting courier, closed by the codes', async () => {

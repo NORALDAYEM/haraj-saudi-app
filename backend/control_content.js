@@ -122,6 +122,7 @@ function checkTiles(v, { current, categories, fail }) {
 // رموز الأقسام: المعرّفات نفسها في categoryIcons بتطبيق المستخدمين و_icons بتطبيق الإدارة.
 const ICONS = ['chair', 'apartment', 'car', 'phone', 'gavel', 'label', 'home', 'pets', 'sports', 'computer', 'tools', 'fashion', 'baby', 'game', 'camera', 'gift', 'food', 'shawarma', 'pizza', 'pastry', 'dessert', 'juice', 'cart', 'store', 'business', 'jobs', 'rides', 'parcel', 'truck'];
 const CATEGORIES_MAX = 40;
+const { checkOp, settle } = require('./section_ops');
 const SECTIONS_MAX = 12;
 const SECTION_KINDS = { market: 'إعلانات (أقسام السوق)', services: 'خدمات السيارات والتوصيل', jobs: 'وظائف' };
 const SECTION_SERVICES = { ride: 'مشوار', parcel: 'توصيل طرد', transport: 'نقل عفش وبضائع', flatbed: 'إيجار سطحة' };
@@ -254,22 +255,23 @@ function checkScreen(x, label, fail) {
 }
 
 /** الأقسام الرئيسية: كل واحد يجمع أقساماً فرعية من نوع واحد، وزر الشريط السفلي يتبعه. */
-function checkSections(v, { current, categories, userExists = () => true, fail }) {
+function checkSections(v, { current, categories, rentals, userExists = () => true, fail }) {
   if (!Array.isArray(v) || v.length > SECTIONS_MAX) throw fail(`الحد الأقصى ${SECTIONS_MAX} قسماً رئيسياً.`);
   const known = new Map(current.map((x) => [x.id, x]));
   const ids = new Set();
   const labels = new Set();
   const used = new Set();
-  return v.map((x) => {
-    if (!isObj(x)) throw fail('قسم رئيسي غير صحيح.');
-    const label = clean(x.label, 21);
+  return v.map((raw) => {
+    if (!isObj(raw)) throw fail('قسم رئيسي غير صحيح.');
+    const label = clean(raw.label, 21);
     if (label.length < 2 || label.length > 20) throw fail('اسم القسم الرئيسي من حرفين إلى 20 حرفاً.');
     if (labels.has(label)) throw fail(`القسم الرئيسي «${label}» مكرر.`);
     labels.add(label);
+    if (!has(SECTION_KINDS, raw.kind) && raw.op === undefined) throw fail(`اختر نوع القسم «${label}».`);
+    const x = checkOp(raw, label, { rentals, fail });
     const id = idOf(x.id, known, 's', fail);
     if (ids.has(id)) throw fail(`القسم الرئيسي «${label}» مكرر.`);
     ids.add(id);
-    if (!Object.prototype.hasOwnProperty.call(SECTION_KINDS, x.kind)) throw fail(`اختر نوع القسم «${label}».`);
     const was = known.get(id);
     const items = [...new Set((Array.isArray(x.items) ? x.items : []).map(String))];
     const box = { services: SECTION_SERVICES, jobs: SECTION_JOBS }[x.kind];
@@ -300,6 +302,7 @@ function checkSections(v, { current, categories, userExists = () => true, fail }
     return {
       id,
       label,
+      op: x.op,
       kind: x.kind,
       icon: ICONS.includes(x.icon) ? x.icon : 'label',
       imageUrl,
@@ -348,7 +351,7 @@ function startSections(categories) {
     { ...one(5, 'مطاعم', 'market', 'food', food, 'السلة', 'cart'), publish: { ...checkPublish({}), auction: false, condition: false, minPhotos: 1, video: 'optional', title: 'نشر وجبة', formTitle: 'إضافة وجبة', nameLabel: 'اسم الوجبة' }, layout: 'grid', columns: 3, stores: true, cart: true, allLabel: 'كل المأكولات' },
     one(3, 'إيجار سيارة', 'services', 'car', Object.keys(SECTION_SERVICES), 'بحث', 'search'),
     one(4, 'وظائف', 'jobs', 'jobs', Object.keys(SECTION_JOBS), 'طلب وظيفة', 'jobs'),
-  ].filter((s) => s.items.length);
+  ].filter((s) => s.items.length).map(settle);
   return { categories: all, sections };
 }
 

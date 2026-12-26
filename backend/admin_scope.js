@@ -25,7 +25,7 @@ const ENV = new Set([
 /** كل ما يعمل على دولة وحدها: دور «مدير دولة». */
 const COUNTRY_PERMS = [...SCOPED, ...ENV];
 /** مسارات تحفظ لدولة واحدة عند إرسال رمزها في x-admin-country. */
-const isEnvPath = (path) => /^\/api\/admin\/(preview|overview|library|content|ui|ambience|app-permissions|messages|sounds(\/events)?|ride-pricing|themes(\/[^/]+\/default)?|control(\/reset|\/copy|\/(texts|layouts|options|content)(\/[^/]+)?)?)\/?$/i.test(path);
+const isEnvPath = (path) => /^\/api\/admin\/(preview|overview|library|content|ui|ambience|app-permissions|messages|sounds(\/events)?|ride-pricing|themes(\/[^/]+\/default)?|control(\/reset|\/copy|\/content\/mainSections\/[^/]+\/(versions|restore)|\/(texts|layouts|options|content)(\/[^/]+)?)?)\/?$/i.test(path);
 const list = (l) => (l && Array.isArray(l.countries) ? l.countries : []);
 /** الدول المسموحة للحساب، أو null لكل الدول. */
 const scopeOf = (a) => (a && a.env ? new Set([a.env]) : a && a.role !== 'owner' && list(a.limits).length ? new Set(list(a.limits)) : null);

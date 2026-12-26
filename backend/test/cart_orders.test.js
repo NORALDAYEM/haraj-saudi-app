@@ -8,8 +8,10 @@ const { TABLES } = require('../db_schema');
 const user = (n) => loginUser(`+96655820${String(n).padStart(4, '0')}`);
 const PHOTOS = { images: [1, 2, 3, 4].map((i) => `https://cdn.example.com/${i}.jpg`), videoUrl: 'https://cdn.example.com/v.mp4' };
 const at = { lat: 24.7, lng: 46.6, city: 'الرياض' };
-const dish = async (token, title, priceSar, categoryId = 'food_pizza') => {
-  const r = await call('POST', '/api/listings', { ...PHOTOS, title, description: 'وجبة', priceSar, categoryId, condition: 'جديد', location: at }, token);
+const dish = async (u, title, priceSar, categoryId = 'food_pizza') => {
+  // أصناف قسم المتاجر من حساب أعمال فقط.
+  store.partners[u.userId] = store.partners[u.userId] || { userId: u.userId, type: 'restaurant', status: 'approved', businessName: 'مطعم', docs: {}, sections: [], createdAt: new Date().toISOString() };
+  const r = await call('POST', '/api/listings', { ...PHOTOS, title, description: 'وجبة', priceSar, categoryId, condition: 'جديد', location: at, storeId: u.userId }, u.token);
   assert.equal(r.status, 201, JSON.stringify(r.data));
   return r.data.listing.id;
 };
@@ -19,7 +21,7 @@ const notes = (uid) => store.notifications.filter((n) => n.kind === 'cart' && n.
 
 test('cart order: priced by the server, accepted by the seller, seen by both sides only', async () => {
   const [shop, buyer, other] = [await user(1), await user(2), await user(3)];
-  const [a, b] = [await dish(shop.token, 'بيتزا خضار', 25), await dish(shop.token, 'عصير', 7.5, 'food_juice')];
+  const [a, b] = [await dish(shop, 'بيتزا خضار', 25), await dish(shop, 'عصير', 7.5, 'food_juice')];
   const items = [{ id: a, qty: 2 }, { id: b, qty: 1 }];
   assert.equal((await send(undefined, 'ct1', items, 57.5)).status, 401);
   // سعر من الجوال لا يطابق الخادم.
@@ -56,7 +58,7 @@ test('cart order: priced by the server, accepted by the seller, seen by both sid
 
 test('cart order: one seller, live items, sane quantities, not your own', async () => {
   const [s1, s2, buyer] = [await user(11), await user(12), await user(13)];
-  const [a, b, sofa] = [await dish(s1.token, 'فطيرة', 10), await dish(s2.token, 'شاورما', 12), await dish(s1.token, 'كنب', 300, 'furniture')];
+  const [a, b, sofa] = [await dish(s1, 'فطيرة', 10), await dish(s2, 'شاورما', 12), await dish(s1, 'كنب', 300, 'furniture')];
   const bad = async (items, total, extra, status = 400, token = buyer.token) => assert.equal((await send(token, 'cx1', items, total, extra)).status, status);
   await bad([], 0);
   await bad([{ id: a, qty: 1 }, { id: b, qty: 1 }], 22);
@@ -82,7 +84,7 @@ test('cart order: one seller, live items, sane quantities, not your own', async 
 
 test('cart order: admin sees and moves it with the requests permissions', async () => {
   const [shop, buyer] = [await user(21), await user(22)];
-  const a = await dish(shop.token, 'بيتزا جبن', 20);
+  const a = await dish(shop, 'بيتزا جبن', 20);
   assert.equal((await send(buyer.token, 'ca1', [{ id: a, qty: 1 }], 20)).status, 200);
   const viewer = await makeAdmin('cartviewer', ['requests.view']);
   const none = await makeAdmin('cartnone', ['listings.view']);

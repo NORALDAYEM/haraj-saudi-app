@@ -17,7 +17,7 @@ const HOME = {
   listings: ['listings', same], bids: ['auctions', same], comments: ['comments', same], jobs: ['jobs', same], jobApplications: ['job_applications', same],
   shippingRequests: ['shipping_requests', same], friendRequests: ['friend_requests', same], chats: ['chats', same], support: ['support_tickets', same],
   reports: ['reports', same], notifications: ['notifications', byId], auditLog: ['audit_log', (k, v) => v && auditId(v)],
-  countryRules: ['country_rules', same], mediaLibrary: ['media_files', same], themes: ['themes', byId], dailyStats: ['daily_stats', same],
+  sectionVersions: ['section_versions', same], countryRules: ['country_rules', same], mediaLibrary: ['media_files', same], themes: ['themes', byId], dailyStats: ['daily_stats', same],
 };
 // بقية الأقسام (إعدادات وقوائم متداخلة موزعة على عدة جداول): سجلها الأصلي هنا، وتبقى جداولها للترابط والتصفح.
 const REST = '_records';
