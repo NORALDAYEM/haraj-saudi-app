@@ -46,6 +46,7 @@ const { createDatabase, registerDatabaseRoutes } = require('./database');
 const adminAccess = require('./admin');
 const { registerMapRoutes } = require('./maps');
 const { ALL_COUNTRIES } = require('./country_rules');
+const { payerOf } = require('./paypal_payer');
 const { registerAdminV3Routes, launcherFor } = require('./admin_v3');
 const { createControl } = require('./control');
 const { settingsOf, pageOf, countryNow } = require('./country_env');
@@ -839,7 +840,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
-    const orderRes = await paypalFetch(`${paypalBaseUrl()}/v2/checkout/orders`, {
+    const createOrder = (payer) => paypalFetch(`${paypalBaseUrl()}/v2/checkout/orders`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -870,6 +871,7 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
         // مع بقاء خيار الدفع بحساب PayPal. (تتحكم بها الإدارة: paypalCardFirst)
         payment_source: {
           paypal: {
+            ...payer,
             experience_context: {
               brand_name: 'حراج السعودية',
               locale: 'ar-SA',
@@ -883,6 +885,12 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
         },
       }),
     });
+    // تعبئة بيانات المشتري من حسابه: لصاحب الجلسة نفسه فقط، لأن userId في الطلب يكتبه المرسل.
+    const buyer = store.appConfig.paypalPrefill === false ? null : adminApi.optionalUser(req);
+    const payer = buyer && buyer.userId === userId ? payerOf(buyer) : {};
+    let orderRes = await createOrder(payer);
+    // بيان لا يقبله PayPal لا يوقف الدفع: يُعاد الطلب بلا تعبئة.
+    if ((orderRes.status === 400 || orderRes.status === 422) && Object.keys(payer).length) orderRes = await createOrder({});
 
     const data = await readJsonSafe(orderRes);
     if (!orderRes.ok) {

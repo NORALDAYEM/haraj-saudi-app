@@ -482,6 +482,8 @@ const DEFAULT_APP_CONFIG = {
   enableReactions: true,
   // صفحة الدفع تفتح مباشرة على إدخال البطاقة بدل تسجيل الدخول لـ PayPal.
   paypalCardFirst: true,
+  // تعبئة اسم المشتري وجواله ودولته في صفحة الدفع من حسابه.
+  paypalPrefill: true,
   // خرائط Google عند ضبط مفتاحها (وإيقافها يعيد OpenStreetMap المجانية).
   mapsUseGoogle: true,
   // مزوّد الخرائط: auto (Google ثم TomTom ثم المجانية) | google | tomtom | osm.

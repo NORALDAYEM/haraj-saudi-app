@@ -37,7 +37,7 @@ services:
       - key: DATA_FILE_PATH
         value: /tmp/haraj/store.json
       - key: PAYPAL_MODE
-        value: sandbox
+        value: live
       - key: PAYPAL_CLIENT_ID
         sync: false
       - key: PAYPAL_CLIENT_SECRET

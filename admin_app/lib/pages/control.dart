@@ -48,6 +48,7 @@ const _features = [
     'appConfig.enableCandidates': 'السير الذاتية العامة ودعوة المرشحين',
     'appConfig.enablePayPal': 'شراء الباقات',
     'appConfig.paypalCardFirst': 'صفحة PayPal تفتح على إدخال الفيزا بدل تسجيل الدخول',
+    'appConfig.paypalPrefill': 'الاسم والجوال والدولة والمدينة من حساب المستخدم',
   }),
   ControlSection('الحساب والأمان', Icons.lock_rounded, {
     'appConfig.passwordLogin': 'بعد أول تحقق برسالة SMS',
