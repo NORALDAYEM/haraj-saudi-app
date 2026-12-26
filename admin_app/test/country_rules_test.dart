@@ -125,6 +125,27 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  testWidgets('قسم رئيسي من قالب جاهز بلا قص على الجوال', (t) async {
+    // القوالب والنسخ السابقة على أصغر شاشة وأكبرها.
+    for (final (w, s) in [(320.0, 1.3), (412.0, 1.0)]) {
+      await t.pumpWidget(const SizedBox());
+      await _pump(t, CustomContentPage(session: _session(), id: 'mainSections'), width: w, scale: s);
+      if (w == 412) await _save(t, 'admin_mains');
+      await t.dragUntilVisible(find.text('إضافة قسم رئيسي'), find.byType(ReorderableListView), const Offset(0, -200));
+      await _settle(t);
+      await t.tap(find.text('إضافة قسم رئيسي'));
+      await _settle(t);
+      expect(find.text('ابدأ من قالب جاهز'), findsOneWidget);
+      if (w == 412) await _save(t, 'admin_templates');
+      await t.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('مطاعم')));
+      await _settle(t);
+      expect(find.text('طريقة عمل القسم'), findsWidgets);
+      if (w == 412) await _save(t, 'admin_store_form');
+    }
+    expect(t.takeException(), isNull);
+    expect(calls, isEmpty);
+  });
+
   testWidgets('إخفاء الأقسام عن دولة وعن مستخدم', (t) async {
     final groups = asMapList(data['hideGroups']);
     final group = groups.firstWhere((g) => '${g['id']}'.isNotEmpty || asMapList(g['items']).isNotEmpty);
