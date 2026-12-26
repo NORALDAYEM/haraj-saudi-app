@@ -44,9 +44,9 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
       lng: Number(p.lon),
     }));
   }
-  async function nominatimReverse(lat, lng) {
+  async function nominatimReverse(lat, lng, lang) {
     const u = new URL('https://nominatim.openstreetmap.org/reverse');
-    u.search = new URLSearchParams({ format: 'jsonv2', lat: String(lat), lon: String(lng), 'accept-language': 'ar', zoom: '18' }).toString();
+    u.search = new URLSearchParams({ format: 'jsonv2', lat: String(lat), lon: String(lng), 'accept-language': lang, zoom: '18' }).toString();
     const r = await timed(u, { headers: { 'User-Agent': UA } });
     const d = await r.json().catch(() => ({}));
     const ad = d.address || {};
@@ -55,6 +55,8 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
       district: ad.suburb || ad.neighbourhood || ad.quarter || ad.city_district || '',
       city: ad.city || ad.town || ad.village || ad.county || '',
       region: ad.state || ad.region || '',
+      regionCode: String(ad['ISO3166-2-lvl4'] || '').split('-')[1] || '',
+      postal: ad.postcode || '',
       country: String(ad.country_code || '').toUpperCase(),
       street: ad.road || '',
       formatted: d.display_name,
@@ -83,9 +85,9 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
         };
       });
   }
-  async function tomtomReverse(lat, lng) {
+  async function tomtomReverse(lat, lng, lang) {
     const u = new URL(`${TT}/search/2/reverseGeocode/${lat},${lng}.json`);
-    u.search = new URLSearchParams({ key: ttKey(), language: 'ar' }).toString();
+    u.search = new URLSearchParams({ key: ttKey(), language: lang === 'ar' ? 'ar' : 'en-GB' }).toString();
     const r = await timed(u);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`tomtom reverse ${r.status}`);
@@ -94,7 +96,9 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
     return {
       district: ad.municipalitySubdivision || ad.neighbourhood || '',
       city: ad.municipality || ad.countrySecondarySubdivision || '',
-      region: ad.countrySubdivision || '',
+      region: ad.countrySubdivisionName || ad.countrySubdivision || '',
+      regionCode: ad.countrySubdivisionCode || '',
+      postal: ad.postalCode || '',
       country: String(ad.countryCode || '').toUpperCase(),
       street: ad.streetName || '',
       formatted: ad.freeformAddress || '',
@@ -283,6 +287,49 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
     }
   });
 
+  /** العنوان التفصيلي لنقطة بلغة محددة، أو null. يرمي خطأ عند تعذّر كل المزوّدين. */
+  async function reverse(lat, lng, lang = 'ar') {
+    const ck = `r|${provider()}|${lang}|${lat.toFixed(4)},${lng.toFixed(4)}`;
+    const hit = recall(ck, 7 * DAY);
+    if (hit) return hit;
+    let a = null;
+    try {
+      if (googleOn()) {
+        const u = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+        u.search = new URLSearchParams({ latlng: `${lat},${lng}`, language: lang, key: key() }).toString();
+        const r = await timed(u);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || (d.status && !['OK', 'ZERO_RESULTS'].includes(d.status))) throw new Error(`geocode ${r.status} ${d.status || ''}`);
+        const top = (d.results || [])[0];
+        if (top) {
+          const comp = (type, short = false) => {
+            const c = (top.address_components || []).find((x) => (x.types || []).includes(type));
+            return c ? (short ? c.short_name : c.long_name) || '' : '';
+          };
+          a = {
+            district: comp('sublocality') || comp('neighborhood') || comp('sublocality_level_1'),
+            city: comp('locality') || comp('administrative_area_level_2'),
+            region: comp('administrative_area_level_1'),
+            regionCode: comp('administrative_area_level_1', true),
+            postal: comp('postal_code'),
+            country: comp('country', true),
+            street: comp('route'),
+            formatted: top.formatted_address || '',
+          };
+        }
+      } else if (tomtomOn()) {
+        a = await tomtomReverse(lat, lng, lang);
+      } else {
+        a = await nominatimReverse(lat, lng, lang);
+      }
+    } catch (e) {
+      if (provider() === 'osm') throw e;
+      console.warn('maps reverse fallback to OSM:', e && e.message);
+      a = await nominatimReverse(lat, lng, lang);
+    }
+    return a ? remember(ck, a) : null;
+  }
+
   /** العنوان التفصيلي لنقطة على الخريطة (الحي والمدينة والمنطقة والدولة). */
   app.get('/api/maps/reverse', requireAppKey, async (req, res) => {
     const lat = Number(req.query.lat);
@@ -290,49 +337,14 @@ function registerMapRoutes(app, { store, saveStore, requireAppKey, keys, adminAp
     if (!(Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) {
       return res.status(400).json({ error: 'Invalid point.', code: 'INVALID_INPUT' });
     }
-    const ck = `r|${provider()}|${lat.toFixed(4)},${lng.toFixed(4)}`;
-    const hit = recall(ck, 7 * DAY);
-    if (hit) return res.json({ ok: true, address: hit });
     try {
-      let a = null;
-      try {
-        if (googleOn()) {
-          const u = new URL('https://maps.googleapis.com/maps/api/geocode/json');
-          u.search = new URLSearchParams({ latlng: `${lat},${lng}`, language: 'ar', key: key() }).toString();
-          const r = await timed(u);
-          const d = await r.json().catch(() => ({}));
-          if (!r.ok || (d.status && !['OK', 'ZERO_RESULTS'].includes(d.status))) throw new Error(`geocode ${r.status} ${d.status || ''}`);
-          const top = (d.results || [])[0];
-          if (top) {
-            const comp = (type, short = false) => {
-              const c = (top.address_components || []).find((x) => (x.types || []).includes(type));
-              return c ? (short ? c.short_name : c.long_name) : '';
-            };
-            a = {
-              district: comp('sublocality') || comp('neighborhood') || comp('sublocality_level_1'),
-              city: comp('locality') || comp('administrative_area_level_2'),
-              region: comp('administrative_area_level_1'),
-              country: comp('country', true),
-              street: comp('route'),
-              formatted: top.formatted_address || '',
-            };
-          }
-        } else if (tomtomOn()) {
-          a = await tomtomReverse(lat, lng);
-        } else {
-          a = await nominatimReverse(lat, lng);
-        }
-      } catch (e) {
-        if (provider() === 'osm') throw e;
-        console.warn('maps reverse fallback to OSM:', e && e.message);
-        a = await nominatimReverse(lat, lng);
-      }
-      if (!a) return res.json({ ok: true, address: null });
-      return res.json({ ok: true, address: remember(ck, a) });
+      return res.json({ ok: true, address: await reverse(lat, lng) });
     } catch (e) {
       return res.status(502).json({ error: 'تعذّر جلب العنوان الآن.', code: 'MAPS_UNAVAILABLE' });
     }
   });
+
+  return { reverse };
 }
 
 module.exports = { registerMapRoutes };
