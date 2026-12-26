@@ -95,6 +95,7 @@ add('features', FLAG, {}, [
   ['appConfig.enableComments', 'bool', true, 'التعليقات'],
   ['appConfig.enableReactions', 'bool', true, 'التفاعلات'],
   ['appConfig.paypalCardFirst', 'bool', true, 'فتح الدفع على إدخال البطاقة مباشرة'],
+  ['appConfig.paypalPrefill', 'bool', true, 'تعبئة بيانات المشتري في صفحة الدفع'],
   ['appConfig.mapsUseGoogle', 'bool', true, 'خرائط Google عند ضبط مفتاحها'],
 ]);
 add('features', ['maps.manage', 'settings.edit'], {}, [
@@ -595,7 +596,7 @@ Object.assign(OPTION_LISTS, {
 // ما يُضبط لدولة وحدها من مركز التحكم. البقية تخص الخادم أو المال المشترك، أو لها خانة في «التحكم حسب الدولة».
 const COUNTRY_GROUPS = new Set(['features', 'actions', 'pricing', 'listings', 'auctions', 'stores', 'jobs', 'rides', 'social', 'privacy', 'support', 'uploads', 'client', 'share']);
 const COMMON_KEYS = new Set([
-  ...['enableAuctions', 'enableRentals', 'enableJobs', 'enableCandidates', 'enableShipping', 'enableRides', 'enableParcels', 'enableCosmeticStore', 'enableIdStore', 'enableComments', 'paypalCardFirst', 'mapsUseGoogle', 'mapsProvider'].map((k) => `appConfig.${k}`),
+  ...['enableAuctions', 'enableRentals', 'enableJobs', 'enableCandidates', 'enableShipping', 'enableRides', 'enableParcels', 'enableCosmeticStore', 'enableIdStore', 'enableComments', 'paypalCardFirst', 'paypalPrefill', 'mapsUseGoogle', 'mapsProvider'].map((k) => `appConfig.${k}`),
   'countries.onlyListed', 'payments.sarPerUsd', 'pricingRules.coinPriceHalalas', 'pricingRules.customMinCoins', 'pricingRules.customMaxCoins',
   'wallet.refundAcceptFee', 'wallet.duplicateSeconds', 'chat.maxMessages', 'chat.autoDeleteDays', 'support.guestPerHour', 'presence.onlineSec',
   'store.maxScreens', 'store.screenCodeMin', 'store.screenDays',
