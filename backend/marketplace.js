@@ -10,7 +10,7 @@ const { ALL_COUNTRIES } = require('./country_rules');
 const { own } = require('./safe');
 const crypto = require('crypto');
 const { str, num, geo, httpsUrl, phoneFor } = require('./admin');
-const { publishRules, mayPublish, readAttributes, attributesView } = require('./control_content');
+const { publishRules, cartSection, mayPublish, readAttributes, attributesView } = require('./control_content');
 const { reactionSummary } = require('./reactions');
 const { createPrivacy } = require('./privacy');
 const { featurePrice } = require('./feature_price');
@@ -361,6 +361,9 @@ function registerMarketplaceRoutes(app, deps) {
     const categoryId = str(body.categoryId, 32);
     if (!categoryExists(categoryId)) {
       return res.status(400).json({ error: 'Unknown category.', code: 'INVALID_INPUT' });
+    }
+    if (!shop && !moderatorOf(req.user) && cartSection(control.content('mainSections'), categoryId)) {
+      return res.status(403).json({ error: 'هذا قسم متاجر. أضف أصنافك من «إدارة المتجر» في حساب الأعمال.', code: 'STORE_ONLY' });
     }
     if (!moderatorOf(req.user) && !mayPublish(own, countries.whoIs(user))) {
       return res.status(403).json({ error: PUBLISH_REFUSED[own.who], code: 'PUBLISH_LIMITED' });

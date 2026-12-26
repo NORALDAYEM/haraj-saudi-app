@@ -408,7 +408,7 @@ class _RequestHeader extends StatelessWidget {
 class PurchaseRequestsPage extends StatefulWidget {
   final HarajState st;
 
-  /// التبويب المفتوح: purchase | cart | incoming. و[orderId] يفتح تبويب ذلك الطلب.
+  /// ما يُعرض: all | purchase | cart | shipping | incoming. و[orderId] يفتح تصفية ذلك الطلب.
   final String tab, orderId;
   const PurchaseRequestsPage(this.st, {super.key, this.tab = 'purchase', this.orderId = ''});
 
@@ -416,10 +416,10 @@ class PurchaseRequestsPage extends StatefulWidget {
   State<PurchaseRequestsPage> createState() => _PurchaseRequestsPageState();
 }
 
-class _PurchaseRequestsPageState extends State<PurchaseRequestsPage> with SingleTickerProviderStateMixin {
-  static const _tabs = ['purchase', 'cart', 'incoming'];
+/// «طلباتي»: صفحة واحدة لكل ما طلبه المستخدم أو وصله، بتصفية واحدة بدل صفحة لكل نوع.
+class _PurchaseRequestsPageState extends State<PurchaseRequestsPage> {
   HarajState get st => widget.st;
-  late final _tab = TabController(length: _tabs.length, vsync: this, initialIndex: _tabs.indexOf(widget.tab));
+  late String _tab = widget.tab;
   RemotePoller? _poll;
 
   @override
@@ -427,15 +427,14 @@ class _PurchaseRequestsPageState extends State<PurchaseRequestsPage> with Single
     super.initState();
     _poll = RemotePoller('client.homePollSec', 45, st.cart.load);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await st.cart.load();
-      if (mounted && widget.orderId.isNotEmpty) _tab.index = st.cart.incoming.any((o) => o.id == widget.orderId) ? 2 : 1;
+      await Future.wait([st.cart.load(), st.fetchIncomingHandovers()]);
+      if (mounted) setState(() => widget.orderId.isEmpty ? null : _tab = st.cart.incoming.any((o) => o.id == widget.orderId) ? 'incoming' : 'cart');
     });
   }
 
   @override
   void dispose() {
     _poll?.cancel();
-    _tab.dispose();
     super.dispose();
   }
 
@@ -444,17 +443,63 @@ class _PurchaseRequestsPageState extends State<PurchaseRequestsPage> with Single
         listenable: st.cart,
         builder: (context, _) {
           final cart = st.cart;
-          // بلا سلة في التطبيق ولا طلبات سابقة تبقى الصفحة قائمة واحدة.
-          final orders = cart.available || cart.mine.isNotEmpty || cart.incoming.isNotEmpty;
+          final tabs = {
+            'all': 'الكل',
+            // بلا سلة في التطبيق ولا طلبات سابقة لا تظهر تصفيتها.
+            if (cart.available || cart.mine.isNotEmpty || _tab == 'cart') 'cart': 'المتاجر',
+            if (st.screenOn('shipping') || st.shippingRequests.isNotEmpty || _tab == 'shipping') 'shipping': 'المشاوير والتوصيل',
+            'purchase': 'عروض الشراء',
+            if (cart.incoming.isNotEmpty || _tab == 'incoming') 'incoming': 'الواردة إليك',
+          };
           return Scaffold(
-            appBar: AppBar(
-              title: const Text('طلبات الشراء'),
-              bottom: !orders ? null : TabBar(controller: _tab, tabs: const [Tab(text: 'العروض'), Tab(text: 'السلة'), Tab(text: 'الواردة')]),
-            ),
-            body: !orders ? _offers(context) : TabBarView(controller: _tab, children: [_offers(context), _orders(cart.mine, false), _orders(cart.incoming, true)]),
+            appBar: AppBar(title: const Text('طلباتي')),
+            floatingActionButton: _tab != 'shipping' || !st.ridesOn
+                ? null
+                : FloatingActionButton.extended(
+                    onPressed: () => showRideChooser(context, st),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('طلب جديد'),
+                  ),
+            body: Column(children: [
+              PickRow([
+                for (final e in tabs.entries) PickChip(key: ValueKey('orders-${e.key}'), label: e.value, selected: _tab == e.key, onSelected: (_) => setState(() => _tab = e.key)),
+              ]),
+              Expanded(
+                child: switch (_tab) {
+                  'cart' => _orders(cart.mine, false),
+                  'incoming' => _orders(cart.incoming, true),
+                  'shipping' => ShippingRequestsList(st),
+                  'purchase' => _offers(context),
+                  _ => _all(context),
+                },
+              ),
+            ]),
           );
         },
       );
+
+  /// كل طلبات المستخدم بالأحدث أولاً. الواردة إليه تبقى في تصفيتها.
+  Widget _all(BuildContext context) {
+    final cart = st.cart;
+    final list = <(DateTime, Widget)>[
+      for (final o in cart.mine) (o.createdAt, _OrderCard(key: ValueKey(o.id), st: st, order: o, selling: false)),
+      for (final r in st.shippingRequests) (r.createdAt, ShippingRequestCard(st, r)),
+      for (final r in st.purchaseRequests) (r.createdAt, _card(context, r)),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    // تعذر طلبات المتاجر لا يحجب بقية الطلبات.
+    if (list.isEmpty && !cart.loaded) {
+      if (cart.error != null) return StateView.error(cart.error!, cart.load);
+      if (st.canSyncWithServer) return const StateView.loading();
+    }
+    return _RequestList(
+      st: st,
+      count: list.length,
+      onRefresh: () => Future.wait([cart.load(), st.syncUserData()]),
+      emptyIcon: Icons.receipt_long_rounded,
+      emptyText: 'لا توجد طلبات بعد.\nما تطلبه من المتاجر والمشاوير والإعلانات يظهر هنا.',
+      itemBuilder: (context, i) => list[i].$2,
+    );
+  }
 
   Widget _orders(List<CartOrder> list, bool selling) {
     final cart = st.cart;
@@ -614,54 +659,40 @@ class _OrderCardState extends State<_OrderCard> {
   }
 }
 
-class ShippingRequestsPage extends StatefulWidget {
+/// المشاوير والطرود والتوصيل، ومعها ما ينتظر المستخدم استلامه.
+class ShippingRequestsList extends StatelessWidget {
   final HarajState st;
-  const ShippingRequestsPage(this.st, {super.key});
-
-  @override
-  State<ShippingRequestsPage> createState() => _ShippingRequestsPageState();
-}
-
-class _ShippingRequestsPageState extends State<ShippingRequestsPage> {
-  HarajState get st => widget.st;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await st.fetchIncomingHandovers();
-      if (mounted) setState(() {});
-    });
-  }
+  const ShippingRequestsList(this.st, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final items = st.shippingRequests;
     final incoming = st.incomingHandovers;
-    return Scaffold(
-      appBar: AppBar(title: const Text('طلبات السيارة')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showRideChooser(context, st),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('طلب جديد'),
-      ),
-      body: _RequestList(
-        st: st,
-        count: incoming.length + items.length,
-        bottom: 96,
-        emptyIcon: Icons.local_shipping_outlined,
-        emptyText: 'لا توجد طلبات بعد.\nاطلب مشواراً أو توصيل طرد أو سيارة لنقل مشترياتك.',
-        itemBuilder: (context, i) => i < incoming.length ? IncomingHandoverCard(
-                incoming[i],
-                onTrack: incoming[i]['trackable'] != true
-                    ? null
-                    : () => Navigator.push(context, stateRoute(st, () => TrackShipmentPage(st, requestId: '${incoming[i]['id']}', title: '${incoming[i]['itemTitle']}'))),
-              ) : _card(context, items[i - incoming.length]),
-      ),
+    return _RequestList(
+      st: st,
+      count: incoming.length + items.length,
+      bottom: 96,
+      emptyIcon: Icons.local_shipping_outlined,
+      emptyText: 'لا توجد طلبات بعد.\nاطلب مشواراً أو توصيل طرد أو سيارة لنقل مشترياتك.',
+      itemBuilder: (context, i) => i >= incoming.length
+          ? ShippingRequestCard(st, items[i - incoming.length])
+          : IncomingHandoverCard(
+              incoming[i],
+              onTrack: incoming[i]['trackable'] != true
+                  ? null
+                  : () => Navigator.push(context, stateRoute(st, () => TrackShipmentPage(st, requestId: '${incoming[i]['id']}', title: '${incoming[i]['itemTitle']}'))),
+            ),
     );
   }
+}
 
-  Widget _card(BuildContext context, ShippingRequest r) {
+class ShippingRequestCard extends StatelessWidget {
+  final HarajState st;
+  final ShippingRequest r;
+  const ShippingRequestCard(this.st, this.r, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
     final p = context.palette;
     return Card(
       margin: EdgeInsets.zero,

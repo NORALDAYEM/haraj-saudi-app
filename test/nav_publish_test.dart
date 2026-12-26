@@ -367,7 +367,7 @@ void main() {
     await close(t);
   });
 
-  testWidgets('قسم الأكل: زر الوسط سلة بعددها، والنشر من أعلى القائمة', (t) async {
+  testWidgets('قسم المتاجر: زر الوسط سلة بعددها، وإدارة الأصناف لصاحب المتجر وحده', (t) async {
     final dish = ListingItem.fromJson({'id': 'd1', 'title': 'بيتزا خضار', 'categoryId': 'pizza1', 'priceSar': 25, 'sellerId': 's1', 'seller': 'بائع', 'createdAt': DateTime.now().toIso8601String()})!;
     final st = await open(t, set: (st) => st
       ..paypalBackendUrl = 'https://server.test'
@@ -387,10 +387,10 @@ void main() {
     expect(find.text('إرسال الطلب'), findsOneWidget);
     await t.tapAt(const Offset(5, 5));
     await settle(t);
-    await t.tap(find.text('نشر وجبة'));
-    await settle(t);
-    // النشر يحتاج حساباً، والجلسة هنا بلا دخول.
-    expect(find.text('إنشاء حساب جديد'), findsOneWidget);
+    // لا زر نشر داخل المتاجر، وقسمها لا يدخل نموذج الإعلان العادي.
+    expect(find.text('نشر وجبة'), findsNothing);
+    expect(find.text('إدارة المتجر'), findsNothing);
+    expect([st.control.isStore('pizza1'), st.control.isStore('phones')], [true, false]);
     await close(t);
   });
 

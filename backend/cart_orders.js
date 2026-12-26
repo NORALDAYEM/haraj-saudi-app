@@ -59,6 +59,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       vehicle: c.vehicle, pickup: c.pickup, pickupLabel: o.sellerName || '', dropoff: o.location, dropoffLabel: o.address,
       // السعر وافق عليه المشتري عند الطلب، فلا يعدّله المندوب.
       distanceKm: c.km, estimatedCost: c.fee, priceMin: c.fee, priceMax: c.fee, commissionPercent: c.commissionPercent, paymentMethod: 'cash',
+      ...(o.sectionId ? { sectionId: o.sectionId, sectionVersion: o.sectionVersion } : {}),
       schedule: 'now', helpers: 0, note: o.note, photos: [], status: 'pending', driverName: '', driverPhone: '', finalCost: null, adminNote: '',
     };
     store.shippingRequests[r.id] = r;
@@ -119,6 +120,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     const items = [];
     const wanted = new Map();
     let sellerId = '';
+    let section = null;
     for (const x of lines) {
       const l = own(store.listings, str(x && x.id, 64));
       const qty = x && x.qty;
@@ -128,6 +130,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       if (!live || !seller || seller.banned || !cartSection(control.content('mainSections'), l.categoryId)) {
         return { error: 'صنف في السلة لم يعد متاحاً. حدّث السلة ثم أعد الإرسال.', code: 'CART_CHANGED', status: 409, listingId: str(x && x.id, 64) };
       }
+      section = section || cartSection(control.content('mainSections'), l.categoryId);
       if (sellerId && sellerId !== l.userId) return { error: 'كل طلب من مطعم أو متجر واحد.' };
       sellerId = l.userId;
       const shut = business.rules.openState(sellerId);
@@ -158,7 +161,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     return {
       value: {
         id, userId: user.userId, userName: user.name || '', phone: user.phone, sellerId, sellerName: nameOf(sellerId), items, total, mode, location, ...(courier ? { courier, deliveryFee: courier.fee } : {}),
-        address: str(b.address, 150), note: str(b.note, 300), status: 'pending', adminNote: '', reason: '', createdAt: at, updatedAt: at,
+        address: str(b.address, 150), note: str(b.note, 300), status: 'pending', adminNote: '', reason: '', createdAt: at, updatedAt: at, ...control.stampSection((m) => m.id === section.id),
       },
     };
   }

@@ -33,6 +33,8 @@ class RemoteControl {
   /// خيارات النشر للقسم الفرعي من قسمه الرئيسي.
   PublishRules publishRules(String category) =>
       mainSections.where((m) => m.kind == 'market' && m.items.contains(category)).firstOrNull?.publish ?? const PublishRules();
+  /// قسم طريقته «متجر»: أصنافه من «إدارة المتجر» لا من زر النشر، والخادم يرفض غير ذلك.
+  bool isStore(String category) => mainSections.any((m) => m.kind == 'market' && m.cart && m.items.contains(category));
   final List<CountryInfo> countries;
 
   /// لوحات الإعلانات، ومعالم الدولة المعروضة.

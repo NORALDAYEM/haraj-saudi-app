@@ -18,7 +18,7 @@ import 'listings_map_page.dart' show ListingsMapPage;
 import 'notice_panel.dart';
 import 'notifications_page.dart' show NotificationsPage;
 import 'profile_page.dart' show MyProfileMenuButton;
-import 'requests_pages.dart' show MyListingsPage, ShippingRequestsPage;
+import 'requests_pages.dart' show MyListingsPage, PurchaseRequestsPage;
 import 'shared/uia_widgets.dart' show confirmAction;
 import 'shared/app_refresh.dart' show RefreshPreview;
 import 'support_hub_page.dart' show SupportHubPage;
@@ -325,7 +325,7 @@ class _LiveAppPreviewState extends State<LiveAppPreview> {
         'requests' => () => MyListingsPage(_st),
         'ride' => () => Scaffold(body: SafeArea(child: UberRidePage(_st, embedded: true))),
         'track' => () => TrackShipmentPage(_st, requestId: 'preview', title: 'مشوار تجريبي'),
-        'orders' => () => ShippingRequestsPage(_st),
+        'orders' => () => PurchaseRequestsPage(_st, tab: 'shipping'),
         'storeItems' => () => StoreManagerPage(_st, ownerId: 'preview'),
         'auctionPage' when _st.auctionSample() != null => () => AuctionDetailPage(_st, _st.auctionSample()!),
         'driverJob' => () => Scaffold(

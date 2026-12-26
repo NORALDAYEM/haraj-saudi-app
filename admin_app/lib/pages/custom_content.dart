@@ -109,7 +109,68 @@ class _CustomContentPageState extends State<CustomContentPage> {
     if (ok) await _load();
   }
 
-  Future<void> _edit([Map<String, dynamic>? item]) async {
+  /// قسم رئيسي جديد: من قالب جاهز أو فارغ، ثم يُعدّل قبل الحفظ.
+  Future<void> _addMain() async {
+    final templates = asMapList(_data!['templates']);
+    final ops = asMap(_data!['ops']);
+    final pick = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16), children: [
+        Text('ابدأ من قالب جاهز', style: Theme.of(ctx).textTheme.titleLarge),
+        const Text('يعبئ القالب طريقة العمل والزر والعرض وخانات النشر، وتعدّلها كما تريد قبل الحفظ.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+        const SizedBox(height: 8),
+        for (final t in templates)
+          ListTile(
+            leading: Icon(categoryIconNames[asMap(t['item'])['icon']]?.$1 ?? Icons.label_rounded, color: AdminColors.primary),
+            title: Text('${t['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text('${asMap(ops[asMap(t['item'])['op']])['hint'] ?? ''}'),
+            onTap: () => Navigator.pop(ctx, asMap(t['item'])),
+          ),
+        ListTile(leading: const Icon(Icons.add_rounded), title: const Text('قسم فارغ'), onTap: () => Navigator.pop(ctx, <String, dynamic>{})),
+      ]),
+    );
+    if (pick == null || !mounted) return;
+    // فرعي مستعمل في قسم آخر لا يُؤخذ منه.
+    final used = {for (final i in _items) for (final x in i['items'] as List? ?? const []) '${i['kind']}:$x'};
+    await _edit(null, pick.isEmpty ? null : {...pick, 'items': [for (final x in pick['items'] as List? ?? const []) if (!used.contains('${pick['kind']}:$x')) x]});
+  }
+
+  /// النسخ السابقة لقسم رئيسي: من عدّله ومتى، والرجوع إليها.
+  Future<void> _versions(Map<String, dynamic> it) async {
+    if (_draft != null) return showMsg(context, 'احفظ التعديلات أو ألغها أولاً', error: true);
+    final path = '$_path/${it['id']}';
+    Map<String, dynamic>? d;
+    if (!await runAction(context, widget.session, () async => d = await widget.session.api.get('$path/versions')) || !mounted) return;
+    final ops = asMap(_data!['ops']);
+    final v = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16), children: [
+        Text('نسخ «${it['label']}»', style: Theme.of(ctx).textTheme.titleLarge),
+        const Text('كل طلب يحتفظ بنسخة القسم التي أُنشئ بها. الرجوع ينشئ نسخة جديدة ولا يمحو ما بعدها.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
+        const SizedBox(height: 8),
+        for (final x in asMapList(d!['versions']))
+          ListTile(
+            leading: CircleAvatar(child: Text('${x['no']}')),
+            title: Text('${x['label']} • ${asMap(ops[x['op']])['label'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text('${fmtDate(x['at'])}${'${x['by'] ?? ''}'.isEmpty ? '' : ' • ${x['by']}'}\n${(x['items'] as List? ?? const []).length} قسم فرعي${x['active'] == false ? ' • موقوف' : ''}'),
+            trailing: x['current'] == true ? const Text('الحالية', style: TextStyle(color: AdminColors.muted)) : TextButton(onPressed: () => Navigator.pop(ctx, x), child: const Text('رجوع إليها')),
+          ),
+      ]),
+    );
+    if (v == null || !mounted || !await confirm(context, 'الرجوع إلى النسخة ${v['no']}', 'يعود «${v['label']}» بكل إعداداته كما كان، ويظهر للمستخدمين فوراً. متابعة؟') || !mounted) return;
+    if (await runAction(context, widget.session, () => widget.session.api.post('$path/restore', {'versionId': v['id']}), success: 'عاد القسم إلى النسخة ${v['no']}') && mounted) {
+      _saves++;
+      await _load();
+    }
+  }
+
+  Future<void> _edit([Map<String, dynamic>? item, Map<String, dynamic>? template]) async {
     final r = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
@@ -118,7 +179,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
       builder: (ctx) => _boards
           ? AdBoardForm(session: widget.session, item: item, names: _names, categories: _categories)
           : _mains
-          ? _MainForm(session: widget.session, item: item, others: [for (final i in _items) if (i['id'] != item?['id']) i], kinds: _names('kinds'), subs: _subs, styles: _names('styles'), modes: _names('modes'), video: _names('video'), layouts: _names('layouts'), names: _names, access: _access)
+          ? _MainForm(ops: asMap(_data!['ops']), isNew: item == null, session: widget.session, item: item ?? template, others: [for (final i in _items) if (i['id'] != item?['id']) i], subs: _subs, styles: _names('styles'), modes: _names('modes'), video: _names('video'), layouts: _names('layouts'), names: _names, access: _access)
           : _tiles
           ? _TileForm(session: widget.session, item: item, places: _names('places'), targets: _names('targets'), screens: _names('screens'), categories: _categories)
           : _FieldForm(item: item, isNew: item == null || '${item['id']}'.startsWith('new-'), types: _names('types'), categories: _categories),
@@ -166,7 +227,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
     }
     if (_mains) {
       final names = _subs(it['kind']);
-      return '${[for (final x in it['items'] as List? ?? const []) names['$x'] ?? '$x'].join('، ')}\nالزر: ${'${it['button'] ?? ''}'.isEmpty ? 'أضف إعلان' : it['button']}';
+      return '${asMap(asMap(_data!['ops'])[it['op']])['label'] ?? ''}: ${[for (final x in it['items'] as List? ?? const []) names['$x'] ?? '$x'].join('، ')}\nالزر: ${'${it['button'] ?? ''}'.isEmpty ? 'أضف إعلان' : it['button']}';
     }
     if (_tiles) {
       final v = '${it['value']}';
@@ -245,7 +306,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
                 footer: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: FilledButton.icon(
-                    onPressed: items.length >= max ? null : () => _edit(),
+                    onPressed: items.length >= max ? null : () => _mains ? _addMain() : _edit(),
                     icon: const Icon(Icons.add_rounded),
                     label: Text(_boards ? 'إضافة لوحة' : _mains ? 'إضافة قسم رئيسي' : _tiles ? 'إضافة مربع' : 'إضافة خانة'),
                   ),
@@ -286,6 +347,7 @@ class _CustomContentPageState extends State<CustomContentPage> {
             ),
           ),
         ),
+        if (_mains && !'${it['id']}'.startsWith('new-')) IconButton(tooltip: 'النسخ السابقة', icon: const Icon(Icons.history_rounded), onPressed: () => _versions(it)),
         IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded, color: AdminColors.danger), onPressed: () => _remove(it)),
         Switch(value: on, onChanged: (v) => _change((l) => l.firstWhere((x) => x['id'] == it['id'])['active'] = v)),
         const SizedBox(width: 6),
@@ -471,14 +533,17 @@ class _MainForm extends StatefulWidget {
   final AdminSession session;
   final Map<String, dynamic>? item;
   final List<Map<String, dynamic>> others;
-  final Map<String, String> kinds;
+
+  /// طرق العمل من الخادم: الاسم والمسار ونوع المحتوى والزر.
+  final Map<String, dynamic> ops;
+  final bool isNew;
   final Map<String, String> Function(Object? kind) subs;
   final Map<String, String> styles, modes, video, layouts;
 
   /// بقية خيارات النموذج بأسمائها من الخادم: من ينشر، والخانات، وأجزاء الشاشة.
   final Map<String, String> Function(String key) names;
   final AccessNames access;
-  const _MainForm({required this.names, required this.access, required this.layouts, required this.styles, required this.modes, required this.video, required this.session, required this.item, required this.others, required this.kinds, required this.subs});
+  const _MainForm({required this.names, required this.access, required this.layouts, required this.styles, required this.modes, required this.video, required this.session, required this.item, required this.others, required this.ops, required this.isNew, required this.subs});
 
   @override
   State<_MainForm> createState() => _MainFormState();
@@ -487,7 +552,9 @@ class _MainForm extends StatefulWidget {
 class _MainFormState extends State<_MainForm> {
   late final _label = TextEditingController(text: '${widget.item?['label'] ?? ''}');
   late final _button = TextEditingController(text: '${widget.item?['button'] ?? ''}');
-  late String _kind = '${widget.item?['kind'] ?? 'market'}';
+  late String _op = '${widget.item?['op'] ?? 'listing'}';
+  String get _kind => '${asMap(widget.ops[_op])['kind'] ?? 'market'}';
+  bool get _store => _op == 'store';
   late String _icon = '${widget.item?['icon'] ?? 'label'}';
   late String _buttonIcon = '${widget.item?['buttonIcon'] ?? 'add'}';
   late String _image = '${widget.item?['imageUrl'] ?? ''}';
@@ -498,7 +565,6 @@ class _MainFormState extends State<_MainForm> {
   late String _layout = '${widget.item?['layout'] ?? 'list'}';
   late int _columns = (widget.item?['columns'] as num?)?.toInt() ?? 3;
   late bool _stores = widget.item?['stores'] == true;
-  late bool _cart = widget.item?['cart'] == true;
   late final _allLabel = TextEditingController(text: '${widget.item?['allLabel'] ?? ''}');
   late int _buttonSize = (widget.item?['buttonSize'] as num?)?.toInt() ?? 0;
 
@@ -557,7 +623,7 @@ class _MainFormState extends State<_MainForm> {
     final label = _label.text.trim();
     if (label.length < 2) return showMsg(context, 'اكتب اسم القسم الرئيسي', error: true);
     if (_items.isEmpty) return showMsg(context, 'اختر قسماً فرعياً واحداً على الأقل', error: true);
-    Navigator.pop(context, {'label': label, 'kind': _kind, 'icon': _icon, 'imageUrl': _image, 'items': [..._items], 'button': _button.text.trim(), 'buttonIcon': _buttonIcon,
+    Navigator.pop(context, {'label': label, 'op': _op, 'kind': _kind, 'cart': _store, 'icon': _icon, 'imageUrl': _image, 'items': [..._items], 'button': _button.text.trim(), 'buttonIcon': _buttonIcon,
       'buttonColor': _buttonColor,
       'buttonInk': _buttonInk,
       'buttonStyle': _buttonStyle,
@@ -565,8 +631,26 @@ class _MainFormState extends State<_MainForm> {
       'newItems': [for (final n in _fresh) if (_items.contains(n['id'])) n],
       'access': _access.isEmpty ? null : _access,
       'subs': {for (final e in _subsAccess.entries) if (_items.contains(e.key)) e.key: e.value},
-      if (_kind == 'market') ...{'layout': _layout, 'columns': _columns, 'stores': _stores, 'cart': _cart, 'allLabel': _allLabel.text.trim(), 'hideParts': [..._hideParts], 'sort': _sort, 'subStyle': _subStyle},
-      if (_kind == 'market') 'publish': {..._publish, 'fields': _ownOrder ? [..._fields] : <String>[], for (final e in _publishTexts.entries) e.key: e.value.text.trim()},
+      if (_kind == 'market') ...{'layout': _layout, 'columns': _columns, 'stores': _stores, 'allLabel': _allLabel.text.trim(), 'hideParts': [..._hideParts], 'sort': _sort, 'subStyle': _subStyle},
+      if (_kind == 'market') 'publish': {..._publish, if (_store) ...{'auction': false, 'who': 'business'}, 'fields': _ownOrder ? [..._fields] : <String>[], for (final e in _publishTexts.entries) e.key: e.value.text.trim()},
+    });
+  }
+
+  /// عملية واحدة لكل قسم: تغييرها يغيّر الزر وقواعد النشر معها، والخادم يرفض أي خلط.
+  void _setOp(String? v) {
+    if (v == null || v == _op) return;
+    setState(() {
+      final kind = _kind;
+      _op = v;
+      if (_kind != kind) _items.clear();
+      _button.text = '${asMap(widget.ops[v])['button'] ?? ''}';
+      _buttonIcon = '${asMap(widget.ops[v])['buttonIcon'] ?? 'add'}';
+      if (_store) {
+        _layout = 'grid';
+        _stores = true;
+      } else if (_publish['who'] == 'business') {
+        _publish['who'] = 'all';
+      }
     });
   }
 
@@ -635,22 +719,6 @@ class _MainFormState extends State<_MainForm> {
             onChanged: (v) => setState(() => _stores = v),
           ),
           if (_stores) TextField(controller: _allLabel, maxLength: 20, decoration: const InputDecoration(labelText: 'اسم زر الكل', hintText: 'مثال: كل المأكولات')),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('سلة الطلبات'),
-            subtitle: const Text('للأكل والتسوق: زر الوسط يصبح سلة، يجمع فيها المستخدم أصنافاً من مطعم أو متجر واحد ويرسلها طلباً واحداً، والدفع عند الاستلام. ونشر الإعلان ينتقل إلى أعلى القائمة.'),
-            value: _cart,
-            onChanged: (v) => setState(() {
-              _cart = v;
-              if (v) {
-                _button.text = 'السلة';
-                _buttonIcon = 'cart';
-              } else if (_buttonIcon == 'cart') {
-                _button.text = 'نشر إعلان';
-                _buttonIcon = 'add';
-              }
-            }),
-          ),
           const Text('أحجام البطاقات وشريط السلة وألوانها من الاستوديو: بطاقات الإعلانات.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)),
         ],
       );
@@ -663,7 +731,7 @@ class _MainFormState extends State<_MainForm> {
         children: [
           _dropdown('عند ضغط الزر يفتح', widget.modes, '${_publish['mode']}', (v) => setState(() => _publish['mode'] = v ?? 'choose')),
           const SizedBox(height: 12),
-          _dropdown('من ينشر في هذا القسم؟', widget.names('who'), '${_publish['who']}', (v) => setState(() => _publish['who'] = v ?? 'all')),
+          if (_store) const Text('الأصناف تُضاف من «إدارة المتجر» في حسابات الأعمال وموظفيها فقط.', style: TextStyle(color: AdminColors.muted, fontSize: 12.5)) else _dropdown('من ينشر في هذا القسم؟', widget.names('who'), '${_publish['who']}', (v) => setState(() => _publish['who'] = v ?? 'all')),
           const SizedBox(height: 12),
           _dropdown('أقل عدد صور', {'': 'كالإعدادات العامة', for (var i = 0; i <= 10; i++) '$i': i == 0 ? 'بلا صور إجبارية' : '$i'}, '${_publish['minPhotos'] ?? ''}', (v) => setState(() => _publish['minPhotos'] = int.tryParse(v ?? ''))),
           const SizedBox(height: 12),
@@ -688,6 +756,7 @@ class _MainFormState extends State<_MainForm> {
   Widget _fieldsSection() {
     final names = widget.names('fields');
     Widget? control(String id) => switch (id) {
+          'auction' when _store => const Text('لا يجتمع مع السلة', style: TextStyle(color: AdminColors.muted, fontSize: 12)),
           'condition' || 'auction' || 'feature' => Switch(key: ValueKey('field-$id'), value: _publish[id] != false, onChanged: (v) => setState(() => _publish[id] = v)),
           'description' => DropdownButton<String>(
               key: const ValueKey('field-description'),
@@ -779,12 +848,9 @@ class _MainFormState extends State<_MainForm> {
   @override
   Widget build(BuildContext context) {
     final subs = {...widget.subs(_kind), if (_kind == 'market') for (final n in _fresh) '${n['id']}': '${n['name']}'};
-    return ContentFormSheet(title: widget.item == null ? 'قسم رئيسي جديد' : 'تعديل القسم الرئيسي', onDone: _done, children: [
+    return ContentFormSheet(title: widget.isNew ? 'قسم رئيسي جديد' : 'تعديل القسم الرئيسي', onDone: _done, children: [
       TextField(controller: _label, maxLength: 20, decoration: const InputDecoration(labelText: 'اسم القسم الرئيسي', hintText: 'مثال: عقارات')),
-      _dropdown('ماذا يعرض؟', widget.kinds, _kind, (v) => setState(() {
-            if (v != null && v != _kind) _items.clear();
-            _kind = v ?? _kind;
-          })),
+      _dropdown('طريقة عمل القسم', {for (final e in widget.ops.entries) e.key: '${asMap(e.value)['label']}'}, _op, _setOp, helper: '${asMap(widget.ops[_op])['hint'] ?? ''}'),
       _accessTile(),
       const Text('الأقسام الفرعية بترتيب ظهورها', style: TextStyle(fontWeight: FontWeight.w700)),
       if (_items.isNotEmpty) Column(children: [for (final (i, id) in _items.indexed) _subRow(id, i, subs[id] ?? id)]),

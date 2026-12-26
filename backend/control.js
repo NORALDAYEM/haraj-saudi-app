@@ -9,6 +9,8 @@ const { perCountry, GROUPS, DEFS, DEF_BY_KEY, ORDERED, validate, OPTION_LISTS, L
 const { boardMeta, LANDMARKS, landmarksFor, activeBoards, imageOf } = require('./ad_boards');
 const { CONTENT, SECTION_LAYOUTS, BUTTON_STYLES, PUBLISH_MODES, PUBLISH_VIDEO, PUBLISH_WHO, PUBLISH_DESC, PUBLISH_FIELDS, ACCESS_ACCOUNTS, SCREEN_PARTS, SCREEN_SORTS, SUB_STYLES, newSubSections, SECTION_KINDS, SECTION_SERVICES, SECTION_JOBS, startSections, COUNTRIES, FIELD_TYPES, TILE_PLACES, TILE_TARGETS, TILE_SCREENS } = require('./control_content');
 
+const { SECTION_OPS, SECTION_TEMPLATES, settle, createSectionVersions } = require('./section_ops');
+
 const HISTORY_MAX = 500;
 const HISTORY_BYTES = 256 * 1024;
 const MAX_CHANGES = 100;
@@ -62,6 +64,11 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     compactHome(c);
     startMains(c);
     moveRefresh(c);
+    // أقسام حُفظت قبل طرق العمل: تأخذ عمليتها، والسلة تصبح متجراً لحسابات الأعمال.
+    for (const l of [c, ...Object.values(isObj(store.countryControl) ? store.countryControl : {})]) {
+      const box = isObj(l) && isObj(l.content) ? l.content : {};
+      if (Array.isArray(box.mainSections) && box.mainSections.some((m) => isObj(m) && !m.op)) box.mainSections = box.mainSections.map((m) => (isObj(m) && !m.op ? settle(m) : m));
+    }
   }
   /** مرة واحدة: شكل السحب للتحديث وحجمه انتقلا من مركز التحكم إلى الاستوديو، بقيمتهما المحفوظة. */
   function moveRefresh(c) {
@@ -191,6 +198,12 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
 
   /** عناصر أنشأتها الإدارة (خانات الإعلان، المربعات)، المعطّل منها أيضاً. */
   const content = (id) => (Array.isArray(boxOf('content')[id]) ? boxOf('content')[id] : []);
+
+  const versions = createSectionVersions({ store, content, fieldNames: PUBLISH_FIELDS });
+  versions.sync();
+  events.on('store.loaded', () => versions.sync());
+  /** قسم الطلب ونسخته: القسم الذي يحقق [test] في دولة الطلب. */
+  const stampSection = (test) => versions.stamp(countryNow(), content('mainSections').find((m) => m.active !== false && test(m)));
 
   const categoryList = () => (((store.content || {}).categories) || []).map((c) => ({ id: c.id, name: c.name }));
 
@@ -336,8 +349,15 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         perms: [CONTENT[id].perm],
         ...stored('content'),
         check: (v) => {
+          // قسم عليه طلبات لا يُحذف: يُوقف ويبقى سجله.
+          if (id === 'mainSections' && (v === null || Array.isArray(v))) {
+            const keep = new Set([...(v || []).filter(isObj).map((m) => m.id), ...(cc ? inCountry('', () => content(id)).map((m) => m.id) : [])]);
+            const lost = (cc && v === null ? [] : content(id)).find((m) => !keep.has(m.id) && versions.hasOrders(m.id));
+            if (lost) throw invalid(key, `على القسم «${lost.label}» طلبات مسجلة، فلا يُحذف. أوقفه ليختفي من التطبيق ويبقى سجله.`);
+          }
           if (v === null) return null;
-          const list = CONTENT[id].check(v, { current: content(id), categories, sections: new Set(content('mainSections').map((m) => m.id)), userExists: (u) => has(store.users || {}, u), fail: (m) => invalid(key, m) });
+          const rentals = new Set(((store.content || {}).categories || []).filter((c) => c.rental === true).map((c) => c.id));
+          const list = CONTENT[id].check(v, { current: content(id), categories, rentals, sections: new Set(content('mainSections').map((m) => m.id)), userExists: (u) => has(store.users || {}, u), fail: (m) => invalid(key, m) });
           return list.length || cc ? list : null;
         },
       };
@@ -478,6 +498,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   function commit(list, meta) {
     if (!list.length) return false;
     for (const { ref, to } of list) ref.write(to);
+    if (list.some((x) => ['content:mainSections', 'content:listingFields'].includes(x.ref.key))) versions.sync(meta.by);
     record(view(list), meta);
     return true;
   }
@@ -892,7 +913,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     };
     const contentView = (id) => ({ ok: true, rev: revNow(), id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id), modified: custom('content', id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'boards' ? { ...boardMeta, targets: { none: 'لا شيء', ...TILE_TARGETS }, screens: TILE_SCREENS, mains: Object.fromEntries(content('mainSections').map((m) => [m.id, m.label])) } : req.params.id === 'landmarks' ? { countries: Object.fromEntries(COUNTRIES.map((c) => [c.id || c.iso, c.name || c.label])), builtin: LANDMARKS.map(({ file, ...x }) => ({ ...x, imageUrl: imageOf({ ...x, file }, store.mediaLibrary) })) } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'boards' ? { ...boardMeta, targets: { none: 'لا شيء', ...TILE_TARGETS }, screens: TILE_SCREENS, mains: Object.fromEntries(content('mainSections').map((m) => [m.id, m.label])) } : req.params.id === 'landmarks' ? { countries: Object.fromEntries(COUNTRIES.map((c) => [c.id || c.iso, c.name || c.label])), builtin: LANDMARKS.map(({ file, ...x }) => ({ ...x, imageUrl: imageOf({ ...x, file }, store.mediaLibrary) })) } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { ops: SECTION_OPS, templates: SECTION_TEMPLATES, layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
     app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {
@@ -914,6 +935,23 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
         throw e;
       }
       res.json(contentView(id));
+    }));
+
+    // ── نسخ القسم الرئيسي والرجوع إليها ──
+    const sectionPerm = requirePerm(CONTENT.mainSections.perm);
+    app.get('/api/admin/control/content/mainSections/:id/versions', sectionPerm, (req, res) => {
+      const now = content('mainSections').find((m) => m.id === req.params.id);
+      res.json({ ok: true, rev: revNow(), exists: Boolean(now), versions: versions.list(countryNow(), req.params.id).map((v, i) => ({ id: v.id, no: v.no, at: v.at, by: v.by, current: i === 0 && Boolean(now), label: v.data.label, op: v.data.op, active: v.data.active !== false, items: v.data.items, fields: v.fields.length })) });
+    });
+    app.post('/api/admin/control/content/mainSections/:id/restore', sectionPerm, route((req, res) => {
+      const b = req.body || {};
+      checkRev(b);
+      const v = versions.get(b.versionId);
+      if (!v || v.sectionId !== req.params.id || v.country !== versions.envOf(countryNow())) throw new ControlError(404, 'NOT_FOUND', 'النسخة غير موجودة.');
+      const list = content('mainSections');
+      const next = list.some((m) => m.id === v.sectionId) ? list.map((m) => (m.id === v.sectionId ? v.data : m)) : [...list, v.data];
+      apply(req, { 'content:mainSections': next }, { source: 'content', note: `الرجوع بالقسم «${v.data.label}» إلى النسخة ${v.no}` });
+      res.json(contentView('mainSections'));
     }));
 
     setInterval(() => {
@@ -940,7 +978,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   /** عدد ما خُصّص لدولة في بيئتها. */
   const countCustom = (cc) => BOXES.reduce((n, b) => n + Object.keys((layerOf(store, cc) || {})[b] || {}).length, 0);
 
-  return { countCustom, copyEnvironment: (req, from) => copyEnvironment(req, from), savePage: (...args) => savePage(...args), allFields, inCountry, screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
+  return { countCustom, copyEnvironment: (req, from) => copyEnvironment(req, from), savePage: (...args) => savePage(...args), allFields, stampSection, inCountry, screenItems, get, content, translate, options, activeOption, optionLabel, optionMap, publicControl, snapshot, recordDiff, runSchedule, register };
 }
 
 module.exports = { createControl, ControlError };

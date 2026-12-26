@@ -365,10 +365,10 @@ class ProfilePage extends StatelessWidget {
       'listings': () => tile('listings', Icons.storefront_rounded, 'إعلاناتي', AppImages.sofa, () => mine(() => MyListingsPage(st)),
           count: st.myListings.length),
       'purchases': () => tile('purchases', Icons.shopping_bag_rounded, 'طلبات الشراء', AppImages.landCruiser,
-          () => mine(() => PurchaseRequestsPage(st)),
+          () => mine(() => PurchaseRequestsPage(st, tab: 'all')),
           count: openPurchases),
       'shipping': () => tile('shipping', Icons.local_taxi_rounded, 'طلبات السيارة', AppImages.landCruiserRoad,
-          () => mine(() => ShippingRequestsPage(st)),
+          () => mine(() => PurchaseRequestsPage(st, tab: 'shipping')),
           count: openShipping),
       'cosmetics': () => !(signedIn && st.enableCosmeticStore)
           ? null
