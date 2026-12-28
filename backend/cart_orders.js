@@ -4,6 +4,7 @@
 const { settingsOf } = require('./country_env');
 const { own } = require('./safe');
 const { isBlocked, BLOCKED_ERROR } = require('./blocks');
+const { pickMethod } = require('./payment_methods');
 const { cartSection } = require('./control_content');
 const { pickOptions } = require('./business_store');
 const { pricingOf, quote, newHandoverCode } = require('./ride_pricing');
@@ -58,7 +59,7 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
       pickupCode: newHandoverCode(), deliveryCode: newHandoverCode(), pickupPhotos: [], deliveryPhotos: [],
       vehicle: c.vehicle, pickup: c.pickup, pickupLabel: o.sellerName || '', dropoff: o.location, dropoffLabel: o.address,
       // السعر وافق عليه المشتري عند الطلب، فلا يعدّله المندوب.
-      distanceKm: c.km, estimatedCost: c.fee, priceMin: c.fee, priceMax: c.fee, commissionPercent: c.commissionPercent, paymentMethod: 'cash',
+      distanceKm: c.km, estimatedCost: c.fee, priceMin: c.fee, priceMax: c.fee, commissionPercent: c.commissionPercent, paymentMethod: o.paymentMethod || 'cash', paymentLabel: o.paymentLabel || '',
       ...(o.sectionId ? { sectionId: o.sectionId, sectionVersion: o.sectionVersion } : {}),
       schedule: 'now', helpers: 0, note: o.note, photos: [], status: 'pending', driverName: '', driverPhone: '', finalCost: null, adminNote: '',
     };
@@ -157,9 +158,12 @@ function createCartOrders({ store, saveStore, control, notify, geo, str, busines
     const courier = mode === 'delivery' && b.deliveryFee !== undefined ? courierFor(sellerId, items, location) : null;
     if (courier && !quoteOnly && b.deliveryFee !== courier.fee) return { error: 'تغيّرت أجرة التوصيل. راجعها ثم أعد الإرسال.', code: 'CART_CHANGED', status: 409 };
     if (!courier && !quoteOnly && b.deliveryFee) return { error: 'التوصيل بمندوب التطبيق غير متاح الآن. راجع الطلب ثم أعد الإرسال.', code: 'CART_CHANGED', status: 409 };
+    const pay = quoteOnly ? { value: {} } : pickMethod(control, 'orders', str(b.paymentMethod, 40));
+    if (pay.error) return { error: pay.error, code: 'CART_CHANGED', status: 409 };
     const at = new Date().toISOString();
     return {
       value: {
+        ...pay.value,
         id, userId: user.userId, userName: user.name || '', phone: user.phone, sellerId, sellerName: nameOf(sellerId), items, total, mode, location, ...(courier ? { courier, deliveryFee: courier.fee } : {}),
         address: str(b.address, 150), note: str(b.note, 300), status: 'pending', adminNote: '', reason: '', createdAt: at, updatedAt: at, ...control.stampSection((m) => m.id === section.id),
       },

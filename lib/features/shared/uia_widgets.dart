@@ -606,7 +606,7 @@ class SectionTitle extends StatelessWidget {
 
 // ───────────────────────── عناصر الخرائط ─────────────────────────
 
-/// زر دائري فوق الخريطة.
+/// زر فوق الخريطة، شكله وحجمه من الاستوديو.
 class MapButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
@@ -616,9 +616,13 @@ class MapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: context.tint('mapBtnBg') ?? context.palette.card,
-        shape: const CircleBorder(),
-        elevation: 4,
+        color: (context.tint('mapBtnBg') ?? context.palette.card).withValues(alpha: fine('mapBtnClear')),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(fine('mapBtnRadius')),
+          side: fine('mapBtnLine') == 0 ? BorderSide.none : BorderSide(color: context.tint('mapBtnLineInk') ?? context.palette.border, width: fine('mapBtnLine')),
+        ),
+        clipBehavior: Clip.antiAlias,
+        elevation: fine('mapBtnShadow'),
         child: IconButton(
           tooltip: tooltip,
           onPressed: onPressed,

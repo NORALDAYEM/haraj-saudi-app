@@ -258,7 +258,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
             onSelect: (v) => setState(() => _vehicle = VehicleType.values.firstWhere((x) => x.name == v, orElse: () => _vehicle)),
           ),
           if (quote != null)
-            Text('التكلفة التقديرية للنقل: ${formatSar((quote['price'] as num).toDouble())} • الدفع كاش للسائق', style: context.txSub),
+            Text('التكلفة التقديرية للنقل: ${formatSar((quote['price'] as num).toDouble())}', style: context.txSub),
         ],
         const SizedBox(height: 16),
         BusyButton(

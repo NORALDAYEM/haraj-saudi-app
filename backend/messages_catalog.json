@@ -1050,6 +1050,13 @@
   "file": "lib/features/privacy_page.dart"
  },
  {
+  "id": "5a9a57155e45",
+  "text": "تم النسخ",
+  "kind": "success",
+  "group": "عام",
+  "file": "lib/features/pay_methods.dart"
+ },
+ {
   "id": "c6dea8f7257f",
   "text": "تم نسخ الرابط للمشاركة",
   "kind": "success",
@@ -1090,6 +1097,13 @@
   "kind": "error",
   "group": "عام",
   "file": "lib/features/custom_content.dart"
+ },
+ {
+  "id": "fc4b11aa390c",
+  "text": "وصل طلب الشحن للإدارة، وتُضاف العملات بعد مراجعة الإيصال",
+  "kind": "success",
+  "group": "عام",
+  "file": "lib/features/pay_methods.dart"
  },
  {
   "id": "bc4fc0cd9e55",

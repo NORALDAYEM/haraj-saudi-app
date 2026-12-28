@@ -1,6 +1,7 @@
 'use strict';
 // تطبيق «حراج أعمال»: السائقون والمعارض والمكاتب والفنادق وأصحاب الشقق.
 const { settingsOf, countryNow } = require('./country_env');
+const { apart, groupOf } = require('./test_accounts');
 const { own } = require('./safe');
 const { str, events, phoneFor } = require('./admin');
 const {
@@ -104,10 +105,10 @@ function registerPartnerRoutes(app, deps) {
     const p = partnerOf(driverId);
     return isDriver(p) && p.online && liveOk(p) && !partyOf(r, p.userId) && !duesBlocked(driverId) && takes(p, r);
   };
-  /** صاحب الطلب ومطعمه لا يكونان مندوبه. */
-  const partyOf = (r, uid) => r.userId === uid || r.sellerId === uid;
-  /** سيارته تناسب الطلب، ونوع الطلب مما اختار استقباله. */
-  const takes = (p, r) =>
+  /** صاحب الطلب ومطعمه لا يكونان مندوبه، وطلبات حسابات التجربة لسائقها وحده. */
+  const partyOf = (r, uid) => r.userId === uid || r.sellerId === uid || apart(store, r.userId, uid);
+  /** سيارته تناسب الطلب، ونوع الطلب مما اختار استقباله. سائق التجربة يستقبل كل الأنواع ليجربها صاحبه. */
+  const takes = (p, r) => groupOf(store, p.userId) !== '' ||
     (!control.get('rides.vehicleMatch') || vehicleFits(p.vehicle && p.vehicle.kind, r.vehicle)) &&
     (!control.get('rides.pickServices') || !Array.isArray(p.services) || !p.services.length || p.services.includes(serviceOf(r)));
   /** السائقون المتصلون القريبون مرتبون: نفس نوع السيارة أولاً ثم الأقرب. */
@@ -420,9 +421,10 @@ function registerPartnerRoutes(app, deps) {
   });
 
   app.get('/api/stores', requireAppKey, (req, res) => {
+    const viewerId = (adminApi.optionalUser(req) || {}).userId || null;
     const type = str(req.query.type, 30);
     const list = Object.values(store.partners)
-      .filter((p) => p.status === 'approved' && p.type !== 'driver' && (!type || p.type === type))
+      .filter((p) => p.status === 'approved' && p.type !== 'driver' && (!type || p.type === type) && !apart(store, viewerId, p.userId))
       .map((p) => publicPartner(p));
     res.json({ ok: true, stores: list });
   });
@@ -532,6 +534,7 @@ function registerPartnerRoutes(app, deps) {
       myOffer: (r.offers || []).find((o) => o.driverId === p.userId) || null,
       dropoffLabel: r.dropoffLabel || '',
       paymentMethod: r.paymentMethod || 'cash',
+      paymentLabel: r.paymentLabel || '',
       priceMin: r.priceMin || Math.round((Number(r.estimatedCost) || 0) * (1 - pricingOf(store).counterLimitPercent / 100)),
       priceMax: r.priceMax || Math.round((Number(r.estimatedCost) || 0) * (1 + pricingOf(store).counterLimitPercent / 100)),
       commission: r.commission ?? null,
@@ -893,6 +896,7 @@ function registerPartnerRoutes(app, deps) {
       offers: r.status === 'pending' ? r.offers || [] : [],
       price: r.finalCost ?? r.estimatedCost,
       paymentMethod: r.paymentMethod || 'cash',
+      paymentLabel: r.paymentLabel || '',
       service: serviceOf(r),
       parcel: r.parcel
         ? { ...r.parcel, categoryLabel: control.optionLabel('parcel.categories', r.parcel.category) || '', sizeLabel: control.optionLabel('parcel.sizes', r.parcel.size) || '' }

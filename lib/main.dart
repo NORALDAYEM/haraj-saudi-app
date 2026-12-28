@@ -1063,6 +1063,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     String note = '',
     String service = '',
     Map<String, dynamic>? parcel,
+    String payment = '',
     bool push = true,
   }) {
     if (!enableShipping) {
@@ -1097,6 +1098,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
       estimatedCost: ShippingPricing.estimate(
           vehicle: vehicle, distanceKm: distanceKm, helpers: helpers),
       schedule: schedule,
+      payment: payment,
       helpers: helpers,
       note: note.trim(),
       contactPhone: userPhone,
@@ -1475,6 +1477,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
         final perms = u['permissions'];
         modPermissions = perms is List ? {for (final x in perms) x.toString()} : const {};
         if (moderator != null && modPermissions.isEmpty) moderator = null;
+        testInfo = u['test'] is Map ? Map<String, dynamic>.from(u['test'] as Map) : null;
         final pt = u['partner'];
         partnerInfo = pt is Map ? Map<String, dynamic>.from(pt) : null;
         final work = u['business'];
@@ -1489,6 +1492,23 @@ class HarajState extends ChangeNotifier with ListingFinder {
     } catch (_) {
       // تبقى الحالة كما هي، ولا نجبر المستخدم على شيء.
     }
+  }
+
+  /// حسابات التجربة المتاحة له ودوره الحالي، أو null لغير المختبِر.
+  Map<String, dynamic>? testInfo;
+
+  /// ينتقل إلى حساب تجربة بدور [role]، أو «me» لحسابه الأصلي.
+  Future<void> switchTestAccount(String role) async {
+    final data = await api.post('/api/test/switch', {'role': role});
+    if (data['verified'] != true) throw const ApiException('تعذر تسجيل الدخول، حاول مرة أخرى.');
+    logout();
+    _applyAuth(data, fallbackPhone: '');
+    final c = data['country']?.toString();
+    if (c != null && c.isNotEmpty) countryIso = Countries.byIso(c).iso;
+    hasPassword = true;
+    _passwordKnown = true;
+    notifyListeners();
+    await syncUserData();
   }
 
   void startPasswordReset() {
@@ -1521,7 +1541,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
   }
 
   Future<Map<String, dynamic>> createPayPalOrder(int coins, {bool custom = false, bool locate = false}) async {
-    if (!enablePayPal) {
+    if (!paypalOn) {
       throw const ApiException('الدفع عبر PayPal متوقف حالياً من الإدارة.');
     }
     if (paymentInProgress) {
@@ -1826,7 +1846,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
         'rides' => ridesOn,
         // من له طلب جارٍ يبقى قادراً على متابعته وإلغائه حتى ينتهي.
         'shipping' => ridesOn || shippingRequests.any((r) => r.isOpen),
-        'coins' => enablePayPal,
+        'coins' => canTopUp,
         'store' || 'cosmetics' => enableCosmeticStore,
         'kyc' => kycEnabled,
         // زر الوسط يتبع القسم المفتوح. خدمات القسم ووظائفه لا تظهر أصلاً إن أُوقفت.
@@ -1904,6 +1924,14 @@ class HarajState extends ChangeNotifier with ListingFinder {
 
   /// صاحب متجر معتمد: يدير أصنافه من «إدارة المتجر».
   bool get hasStore => !isGuest && partnerStatus == 'approved' && partnerType != 'driver';
+
+  /// طرق الدفع المفعّلة في دولته: coins وorders وrides.
+  List<PaymentMethod> payMethods(String use) => [for (final m in control.paymentMethods) if (m.uses.contains(use)) m];
+  bool get paypalOn => enablePayPal && payMethods('coins').any((m) => m.kind == 'paypal');
+  bool get canTopUp => paypalOn || payMethods('coins').any((m) => m.kind == 'transfer');
+
+  /// ما يُختار مبدئياً: النقد إن كان متاحاً.
+  String firstPay(String use) => (payMethods(use).where((m) => m.kind == 'cash').firstOrNull ?? payMethods(use).firstOrNull)?.id ?? '';
 
   bool get ridesOn => enableShipping && (enableRides || enableParcels);
 
@@ -4100,6 +4128,7 @@ class HarajState extends ChangeNotifier with ListingFinder {
     moderator = null;
     modPermissions = const {};
     partnerInfo = null;
+    testInfo = null;
     myPid = null;
     cosmeticExpiry = const {};
     pendingName = null;
@@ -5516,6 +5545,7 @@ class HomePage extends StatelessWidget {
             child: (main != null && main.subStyle.isNotEmpty ? main.subStyle : fineText('catStyle')) == 'strip'
                 ? CategoryStrip(
                     entries: entries,
+                    looks: main?.subLookOf,
                     selectedId: st.catId,
                     shape: st.categoryIconShape,
                     margin: EdgeInsets.fromLTRB(st.homeSideMargin, fine('homeStack'), st.homeSideMargin, 2),
@@ -6591,7 +6621,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                           ],
                         ),
                         const SizedBox(height: 2),
-                        Text('من موقع البائع إلى موقعك • يصل الطلب لأقرب سائق • الدفع كاش',
+                        Text('من موقع البائع إلى موقعك • يصل الطلب لأقرب سائق',
                             style: TextStyle(color: context.palette.muted, fontSize: 12.5)),
                         const SizedBox(height: 10),
                         TransportOffers(
@@ -7265,7 +7295,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
     String? text;
     Color color = p.gold;
     IconData icon = Icons.info_outline_rounded;
-    if (!st.enablePayPal) {
+    if (!st.paypalOn) {
       text = 'الشحن عبر PayPal متوقف مؤقتاً من الإدارة.';
     } else if (st.paypalBackendUrl.isEmpty) {
       text = 'الشحن غير متاح حالياً. حاول لاحقاً.';
@@ -7309,7 +7339,7 @@ class _PayPalTopUpSectionState extends State<PayPalTopUpSection> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final busy = st.paymentInProgress;
-    final canPay = st.enablePayPal && st.paypalBackendUrl.isNotEmpty && !busy;
+    final canPay = st.paypalOn && st.paypalBackendUrl.isNotEmpty && !busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../core/app_icons.dart';
+import '../core/custom_content.dart';
 import '../core/fine_look.dart';
 import '../core/ui_text.dart';
 import '../main.dart';
@@ -77,7 +80,11 @@ class CategoryStrip extends StatefulWidget {
     required this.onSelect,
     this.shape = 'rounded',
     this.margin = EdgeInsets.zero,
+    this.looks,
   });
+
+  /// مظهر خاص لكل فرعي من قسمه الرئيسي.
+  final SectionLook Function(String id)? looks;
 
   @override
   State<CategoryStrip> createState() => _CategoryStripState();
@@ -112,43 +119,60 @@ class _CategoryStripState extends State<CategoryStrip> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
-    final h = fine('catHeight') * scale;
+    final column = fineText('catLay') == 'column';
+    final looks = widget.looks ?? (_) => const SectionLook();
+    // الأيقونة فوق الاسم والأحجام الخاصة تحتاج ارتفاعاً يكفيها.
+    double need(SectionLook l) {
+      final icon = fineOn('catIconShow') && !l.hideIcon || l.hideName ? l.icon ?? fine('catIcon') : 0.0;
+      final text = l.hideName ? 0.0 : (l.text ?? fine('catText')) * 1.3;
+      return column ? icon + text + 8 : math.max(icon, text) + 6;
+    }
+
+    final h = widget.entries.fold(fine('catHeight'), (a, e) => math.max(a, need(looks(e.id)))) * scale;
     final radius = BorderRadius.circular(fine('catRadius'));
+    final shade = fine('catShadow');
     final line = fine('catLine');
     final gap = fine('catGap');
     final tone = headTone(context);
 
     Widget chip(CategoryEntry e) {
       final on = e.id == widget.selectedId;
-      final ink = on ? fineColor('catPickInk') ?? Colors.white : context.tint('catInk') ?? p.ink;
-      final pick = fineColor('catPickBg');
+      final look = looks(e.id);
+      final ink = on ? look.pickInk ?? fineColor('catPickInk') ?? Colors.white : look.ink ?? context.tint('catInk') ?? p.ink;
+      final pick = look.pickBg ?? fineColor('catPickBg');
+      final round = look.radius == null ? radius : BorderRadius.circular(look.radius!);
+      final icon = fineOn('catIconShow') && !look.hideIcon || look.hideName;
       return Semantics(
         key: on ? _picked : null,
         button: true,
         selected: on,
+        label: look.hideName ? e.label : null,
         child: Material(
           type: MaterialType.transparency,
           child: Ink(
             height: h,
             decoration: BoxDecoration(
-              borderRadius: radius,
+              borderRadius: round,
+              boxShadow: shade == 0 ? null : [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: shade, offset: Offset(0, shade / 3))],
               gradient: on ? LinearGradient(colors: pick != null ? [pick, pick] : tone == headNavy ? [tone, tone] : [p.primaryDark, p.primary]) : null,
-              color: on ? null : context.tint('catBg') ?? p.card,
+              color: on ? null : look.bg ?? context.tint('catBg') ?? p.card,
               border: line == 0 ? null : Border.all(color: on ? Colors.transparent : context.tint('catLineInk') ?? p.border, width: line),
             ),
             child: InkWell(
-              borderRadius: radius,
+              borderRadius: round,
               onTap: () => widget.onSelect(e.id),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: fine('catPad')),
-                child: Row(
+                child: Flex(
+                  direction: column ? Axis.vertical : Axis.horizontal,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (fineOn('catIconShow')) ...[
-                      _EntryIcon(e, fine('catIcon') * scale, on ? ink : context.tint('catInk') ?? tone),
-                      SizedBox(width: fine('catIconGap')),
+                    if (icon) ...[
+                      _EntryIcon(e, (look.icon ?? fine('catIcon')) * scale, on ? ink : look.ink ?? context.tint('catInk') ?? tone),
+                      if (!look.hideName) SizedBox(width: column ? 0 : fine('catIconGap')),
                     ],
-                    Text(e.label, maxLines: 1, style: TextStyle(color: ink, fontSize: fine('catText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700).fineFont('cat')),
+                    if (!look.hideName) Text(e.label, maxLines: 1, style: TextStyle(color: ink, fontSize: look.text ?? fine('catText'), height: 1.3, fontWeight: on ? FontWeight.w900 : FontWeight.w700).fineFont('cat')),
                   ],
                 ),
               ),

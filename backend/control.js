@@ -1,6 +1,8 @@
 'use strict';
 // التحكم الموحد: قيم الإعدادات والنصوص والترتيب وقوائم الاختيارات، مع سجل تغييرات وتراجع وجدولة وتصدير.
 // كل شيء يُقرأ من store عند الاستخدام، فلا تبقى قيمة قديمة بعد applyLoadedStore.
+const payments = require('./payment_methods');
+const { publicMethods } = payments;
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -197,7 +199,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   const optionMap = (listId) => Object.fromEntries(options(listId).filter((x) => x.active).map((x) => [x.id, x.label]));
 
   /** عناصر أنشأتها الإدارة (خانات الإعلان، المربعات)، المعطّل منها أيضاً. */
-  const content = (id) => (Array.isArray(boxOf('content')[id]) ? boxOf('content')[id] : []);
+  const content = (id) => (Array.isArray(boxOf('content')[id]) ? boxOf('content')[id] : CONTENT[id].start || []);
 
   const versions = createSectionVersions({ store, content, fieldNames: PUBLISH_FIELDS });
   versions.sync();
@@ -252,6 +254,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
       styles: Object.fromEntries(Object.entries(boxOf('styles')).filter(([id]) => textById.has(id)).map(([id, v]) => [textById.get(id).text, v])),
       listingFields: content('listingFields').filter((x) => x.active),
       countries: content('countries'),
+      paymentMethods: publicMethods(content('paymentMethods')),
       tiles: content('tiles').filter((x) => x.active),
       boards: activeBoards(content('boards')),
       landmarks: landmarksFor(content('landmarks'), countryNow() || 'SA', store.mediaLibrary),
@@ -593,6 +596,7 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
   let copyEnvironment;
   let savePage;
   function register(app, adminApi) {
+    const { requireReauth } = adminApi;
     const { requirePerm, hasPerm, reauthOk, audit } = adminApi;
     actorCan = adminApi.actorCan;
     // يظهر أيضاً في تنبيهات النظرة العامة، ويصل صاحب المهمة إن كان مشرفاً في تطبيق المستخدمين.
@@ -913,10 +917,12 @@ function createControl({ store, saveStore, events, catalog = loadCatalog() }) {
     };
     const contentView = (id) => ({ ok: true, rev: revNow(), id, title: CONTENT[id].title, max: CONTENT[id].max, items: content(id), modified: custom('content', id) });
     app.get('/api/admin/control/content/:id', contentPerm, (req, res) => {
-      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'boards' ? { ...boardMeta, targets: { none: 'لا شيء', ...TILE_TARGETS }, screens: TILE_SCREENS, mains: Object.fromEntries(content('mainSections').map((m) => [m.id, m.label])) } : req.params.id === 'landmarks' ? { countries: Object.fromEntries(COUNTRIES.map((c) => [c.id || c.iso, c.name || c.label])), builtin: LANDMARKS.map(({ file, ...x }) => ({ ...x, imageUrl: imageOf({ ...x, file }, store.mediaLibrary) })) } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { ops: SECTION_OPS, templates: SECTION_TEMPLATES, layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
+      const meta = req.params.id === 'countries' ? { all: COUNTRIES } : req.params.id === 'boards' ? { ...boardMeta, targets: { none: 'لا شيء', ...TILE_TARGETS }, screens: TILE_SCREENS, mains: Object.fromEntries(content('mainSections').map((m) => [m.id, m.label])) } : req.params.id === 'paymentMethods' ? { kinds: payments.KINDS, uses: payments.USES } : req.params.id === 'landmarks' ? { countries: Object.fromEntries(COUNTRIES.map((c) => [c.id || c.iso, c.name || c.label])), builtin: LANDMARKS.map(({ file, ...x }) => ({ ...x, imageUrl: imageOf({ ...x, file }, store.mediaLibrary) })) } : req.params.id === 'tiles' ? { places: TILE_PLACES, targets: TILE_TARGETS, screens: TILE_SCREENS } : req.params.id === 'mainSections' ? { ops: SECTION_OPS, templates: SECTION_TEMPLATES, layouts: SECTION_LAYOUTS, kinds: SECTION_KINDS, services: SECTION_SERVICES, jobs: SECTION_JOBS, styles: BUTTON_STYLES, modes: PUBLISH_MODES, video: PUBLISH_VIDEO, who: PUBLISH_WHO, descModes: PUBLISH_DESC, fields: PUBLISH_FIELDS, accounts: ACCESS_ACCOUNTS, parts: SCREEN_PARTS, sorts: SCREEN_SORTS, subStyles: SUB_STYLES, people: accessNames(), countries: Object.fromEntries(COUNTRIES.map((c) => [c.iso, c.name])) } : { types: FIELD_TYPES };
       res.json({ ...contentView(req.params.id), ...meta, categories: categoryList() });
     });
-    app.put('/api/admin/control/content/:id', contentPerm, route((req, res) => {
+    // حساب التحويل يستقبل مال المستخدمين، فتغييره يطلب كلمة المرور.
+    const moneyGuard = (req, res, next) => (req.params.id === 'paymentMethods' ? requireReauth(req, res, next) : next());
+    app.put('/api/admin/control/content/:id', contentPerm, moneyGuard, route((req, res) => {
       const { id } = req.params;
       const b = req.body || {};
       checkRev(b);

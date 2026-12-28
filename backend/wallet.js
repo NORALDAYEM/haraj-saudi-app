@@ -6,6 +6,7 @@ const DEBIT = new Set(['REVOKE', 'ADMIN_DEDUCT', 'SPEND']);
 const TYPES = {
   WELCOME: 'هدية الترحيب',
   CREDIT: 'شحن PayPal',
+  TRANSFER: 'شحن بتحويل',
   REVOKE: 'استرداد PayPal',
   ADMIN_GRANT: 'منحة إدارية',
   ADMIN_DEDUCT: 'خصم إداري',
@@ -37,7 +38,7 @@ const signed = (e) => (isDebit(e) ? -coinsOf(e) : Number(e.coins) || 0);
 
 function sectionOf(e) {
   if (e.section && SECTIONS[e.section]) return e.section;
-  if (e.type === 'CREDIT' || e.type === 'REVOKE') return 'topup';
+  if (e.type === 'CREDIT' || e.type === 'TRANSFER' || e.type === 'REVOKE') return 'topup';
   if (e.type === 'SPEND' || e.type === 'REFUND') return (OLD_REASONS.find(([re]) => re.test(e.reason || '')) || [0, 'other'])[1];
   return 'gifts';
 }

@@ -38,7 +38,7 @@ function registerSharePages(app, { store, control }) {
 
   app.get('/u/:id', (req, res) => {
     const u = own(store.users, str(req.params.id, 64));
-    if (!u || u.banned) return missing(req, res);
+    if (!u || u.banned || u.test) return missing(req, res);
     const pid = (u.premiumId && (!u.premiumId.expiresAt || Date.parse(u.premiumId.expiresAt) > Date.now()) && u.premiumId.id) || u.publicId || '';
     const avatar = httpsOnly(u.avatarUrl);
     const name = u.name || 'مستخدم حراج';
@@ -54,7 +54,7 @@ function registerSharePages(app, { store, control }) {
     const l = own(store.listings, str(req.params.id, 64));
     if (!l || l.status === 'deleted' || l.status === 'hidden') return missing(req, res);
     const seller = own(store.users, l.userId);
-    if (seller && seller.banned) return missing(req, res);
+    if (seller && (seller.banned || seller.test)) return missing(req, res);
     const image = httpsOnly(l.imageUrl) || httpsOnly((l.images || [])[0]);
     const price = Number(l.priceSar) || 0;
     const money = price ? `${price.toLocaleString('en-US')} ر.س` : '';

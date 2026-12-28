@@ -20,6 +20,7 @@ import 'package:haraj_saudi_app/features/ui_kit.dart';
 import 'package:haraj_saudi_app/features/user_profile_page.dart';
 import 'package:haraj_saudi_app/core/menu_look.dart' show DropdownButtonFormField;
 import 'package:haraj_saudi_app/core/fine_look.dart';
+import 'package:haraj_saudi_app/core/remote_control.dart';
 import 'package:haraj_saudi_app/features/privacy_page.dart';
 import 'package:haraj_saudi_app/main.dart';
 
@@ -221,7 +222,21 @@ final messages = [
   },
 ];
 
+final payControl = RemoteControl.fromJson({'paymentMethods': [
+  {'id': 'bk', 'label': 'بنكك', 'kind': 'transfer', 'uses': ['coins']},
+  {'id': 'paypal', 'label': 'بطاقة أو PayPal', 'kind': 'paypal', 'uses': ['coins']},
+]});
+
 Map<String, Object> routes() => {
+      '/api/topups': {
+        'methods': [
+          {'id': 'bk', 'label': 'بنكك', 'kind': 'transfer', 'uses': ['coins'], 'account': '1234567', 'holder': 'حراج السعودية', 'currency': 'ج.س', 'note': 'أرسل صورة الإيصال كاملة', 'prices': {'50': 3000, '150': 7800, '400': 19200}},
+        ],
+        'topups': [
+          {'id': 't1', 'coins': 50, 'amount': 3000, 'currency': 'ج.س', 'status': 'pending', 'note': ''},
+          {'id': 't2', 'coins': 150, 'amount': 7800, 'currency': 'ج.س', 'status': 'rejected', 'note': 'المبلغ ناقص'},
+        ],
+      },
       '/api/chats': {'chats': chats},
       '/api/chats/c0/messages': {'chat': chats[0], 'messages': messages},
       '/api/me/friends': {
@@ -454,6 +469,12 @@ void main() {
     'auction': ((st) => AuctionDetailPage(st, item), null, 1500),
     'auction_ended': ((st) => AuctionDetailPage(st, ended), null, 1100),
     'coins': ((st) => CoinStorePage(st), null, 1800),
+    'coins_transfer': ((st) => CoinStorePage(st..control = payControl), null, 1800),
+    'coins_transfer_sheet': ((st) => CoinStorePage(st..control = payControl), (t) async {
+      await t.ensureVisible(find.text('حوّل ثم أرفق الإيصال'));
+      await t.pump();
+      await t.tap(find.text('حوّل ثم أرفق الإيصال'));
+    }, 1100),
     'notifications': ((st) => NotificationsPage(st), null, 900),
     'store_frames': ((st) => CosmeticStorePage(st), null, 1100),
     'store_names': ((st) => CosmeticStorePage(st, initialTab: 'nameStyle'), null, 1100),

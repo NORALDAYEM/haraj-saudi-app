@@ -152,6 +152,53 @@ class PublishRules {
 }
 
 /// قسم رئيسي فوق أقسام السوق، وزر الشريط السفلي يتبعه.
+/// طريقة دفع تضيفها الإدارة لكل دولة. رقم الحساب لا يُنشر هنا، بل للمسجل عند الشحن.
+class PaymentMethod {
+  final String id, label, kind, imageUrl, note;
+  final List<String> uses;
+  final Color? color;
+  const PaymentMethod({required this.id, required this.label, required this.kind, this.uses = const [], this.imageUrl = '', this.note = '', this.color});
+
+  static PaymentMethod? from(Object? x) => x is! Map || _s(x['id']).isEmpty || _s(x['label']).isEmpty
+      ? null
+      : PaymentMethod(id: _s(x['id']), label: _s(x['label']), kind: _s(x['kind']), uses: _list(x['uses']), imageUrl: _s(x['imageUrl']).startsWith('https://') ? _s(x['imageUrl']) : '', note: _s(x['note']), color: MainSection._hex(x['color']));
+
+  /// خادم أقدم لا ينشر طرقه.
+  static const start = [
+    PaymentMethod(id: 'paypal', label: 'بطاقة أو PayPal', kind: 'paypal', uses: ['coins']),
+    PaymentMethod(id: 'cash', label: 'نقداً', kind: 'cash', uses: ['orders', 'rides']),
+  ];
+  static List<PaymentMethod> listFrom(Object? raw) => raw is! List ? start : [for (final x in raw) if (from(x) case final m?) m];
+}
+
+/// مظهر خاص لقسم رئيسي أو لشريط فرعياته أو لفرعي واحد. ما لم يُضبط يتبع الاستوديو.
+class SectionLook {
+  final Color? bg, ink, pickBg, pickInk;
+  final double? text, icon, radius;
+  final bool hideName, hideIcon;
+  const SectionLook({this.bg, this.ink, this.pickBg, this.pickInk, this.text, this.icon, this.radius, this.hideName = false, this.hideIcon = false});
+
+  static SectionLook from(Object? raw) {
+    if (raw is! Map || raw.isEmpty) return const SectionLook();
+    double? n(String k, double min, double max) => raw[k] is num ? (raw[k] as num).toDouble().clamp(min, max) : null;
+    Color? c(String k) => MainSection._hex(raw[k]);
+    return SectionLook(bg: c('bg'), ink: c('ink'), pickBg: c('pickBg'), pickInk: c('pickInk'), text: n('text', 9, 26), icon: n('icon', 10, 60), radius: n('radius', 0, 40), hideName: raw['hideName'] == true, hideIcon: raw['hideIcon'] == true);
+  }
+
+  /// ما ضُبط هنا، وإلا ما في [base].
+  SectionLook over(SectionLook base) => SectionLook(
+        bg: bg ?? base.bg,
+        ink: ink ?? base.ink,
+        pickBg: pickBg ?? base.pickBg,
+        pickInk: pickInk ?? base.pickInk,
+        text: text ?? base.text,
+        icon: icon ?? base.icon,
+        radius: radius ?? base.radius,
+        hideName: hideName || (base.hideName && !hideIcon),
+        hideIcon: hideIcon || (base.hideIcon && !hideName),
+      );
+}
+
 class MainSection {
   final String id, label, icon, imageUrl, button, buttonIcon;
 
@@ -175,7 +222,11 @@ class MainSection {
   /// وضع شاشة القسم: ما يُخفى من أجزاء الرئيسية، وترتيب إعلاناته، وشكل شريط فرعياته (فارغ = من الاستوديو).
   final List<String> hideParts;
   final String sort, subStyle;
-  const MainSection({this.hideParts = const [], this.sort = 'newest', this.subStyle = '', this.grid = false, this.columns = 3, this.stores = false, this.cart = false, this.allLabel = '', this.buttonColor, this.buttonInk, this.buttonStyle = '', this.buttonSize = 0, this.publish = const PublishRules(), required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
+
+  /// مظهر القسم، وشريط فرعياته، وكل فرعي وحده.
+  final SectionLook look, subLook;
+  final Map<String, SectionLook> subLooks;
+  const MainSection({this.look = const SectionLook(), this.subLook = const SectionLook(), this.subLooks = const {}, this.hideParts = const [], this.sort = 'newest', this.subStyle = '', this.grid = false, this.columns = 3, this.stores = false, this.cart = false, this.allLabel = '', this.buttonColor, this.buttonInk, this.buttonStyle = '', this.buttonSize = 0, this.publish = const PublishRules(), required this.id, required this.label, required this.kind, required this.items, this.icon = 'label', this.imageUrl = '', this.button = '', this.buttonIcon = 'add'});
 
   static List<MainSection> listFrom(Object? raw) => [
         if (raw is List)
@@ -204,10 +255,15 @@ class MainSection {
                 hideParts: _list(x['hideParts']),
                 sort: const {'priceLow', 'priceHigh'}.contains(x['sort']) ? _s(x['sort']) : 'newest',
                 subStyle: const {'strip', 'panel'}.contains(x['subStyle']) ? _s(x['subStyle']) : '',
+                look: SectionLook.from(x['look']),
+                subLook: SectionLook.from(x['subLook']),
+                subLooks: {if (x['subLooks'] is Map) for (final e in (x['subLooks'] as Map).entries) '${e.key}': SectionLook.from(e.value)},
               ),
       ];
 
-  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon, buttonColor: buttonColor, buttonInk: buttonInk, buttonStyle: buttonStyle, buttonSize: buttonSize, publish: publish, grid: grid, columns: columns, stores: stores, cart: cart, allLabel: allLabel, hideParts: hideParts, sort: sort, subStyle: subStyle);
+  MainSection having(List<String> items) => MainSection(id: id, label: label, kind: kind, items: items, icon: icon, imageUrl: imageUrl, button: button, buttonIcon: buttonIcon, buttonColor: buttonColor, buttonInk: buttonInk, buttonStyle: buttonStyle, buttonSize: buttonSize, publish: publish, grid: grid, columns: columns, stores: stores, cart: cart, allLabel: allLabel, hideParts: hideParts, sort: sort, subStyle: subStyle, look: look, subLook: subLook, subLooks: subLooks);
+
+  SectionLook subLookOf(String id) => (subLooks[id] ?? const SectionLook()).over(subLook);
 
   static Color? _hex(Object? v) => v is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v) ? Color(0xFF000000 | int.parse(v.substring(1), radix: 16)) : null;
 }

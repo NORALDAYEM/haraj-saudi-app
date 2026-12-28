@@ -57,6 +57,16 @@ test('a sub-section for chosen countries, account types, verified users or named
   await setMarket({ subs: {} });
 });
 
+test('مظهر القسم وفروعه يُنشر ويُسجَّل في جدوله، والخطأ مرفوض', async () => {
+  assert.equal((await setMarket({ look: { pickBg: '#0a7d3b', text: 16 }, subLook: { radius: 20 }, subLooks: { cars: { bg: '#FFEEDD', hideIcon: true }, ghost: { bg: '#000000' } } })).status, 200);
+  const m = (await config(a.token)).control.mainSections.find((x) => x.items.includes('cars'));
+  assert.deepEqual([m.look, m.subLook, m.subLooks], [{ pickBg: '#0A7D3B', text: 16 }, { radius: 20 }, { cars: { bg: '#FFEEDD', hideIcon: true } }]);
+  const rows = require('../db_schema').TABLES.section_looks.rows(store).filter((r) => r.section_id === m.id);
+  assert.deepEqual(rows.map((r) => [r.scope, r.category_id]), [['main', null], ['strip', null], ['cars', 'cars']]);
+  for (const look of ['x', { bg: 'red' }, { text: 99 }, { icon: '20' }, { hideName: true, hideIcon: true }]) assert.equal((await setMarket({ look })).status, 400, JSON.stringify(look));
+  assert.equal((await setMarket({ look: null, subLook: null, subLooks: {} })).status, 200);
+});
+
 test('a whole main section, and a deleted user never opens it to everyone', async () => {
   const market = (await saved()).items.find((m) => m.items.includes('cars'));
   assert.equal((await setMarket({ access: { countries: ['EG'] } })).status, 200);

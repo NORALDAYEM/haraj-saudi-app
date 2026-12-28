@@ -103,7 +103,8 @@ const PERMISSIONS = {
   'requests.assign': 'تعيين السائقين للطلبات وتغييرهم',
   'support.view': 'عرض دردشات الدعم الفني فقط بدون رد',
   'reports.view': 'عرض البلاغات والشكاوى فقط',
-  'payments.resolve': 'إغلاق المدفوعات التي تحتاج مراجعة (حساس)',
+  'payments.resolve': 'مراجعة المدفوعات وطلبات الشحن بالتحويل (حساس)',
+  'payments.methods': 'طرق الدفع وأرقام حسابات التحويل لكل دولة (حساس)',
   'packages.edit': 'باقات شحن العملات وأسعارها (حساس)',
   'categories.edit': 'الأقسام الرئيسية والفرعية: إضافتها وترتيبها وإخفاؤها',
   'control.rollback': 'التراجع عن تغييرات الإعدادات واستعادة القيم السابقة (حساس)',
@@ -193,7 +194,7 @@ const PERMISSION_GROUPS = {
   'السوق والإعلانات': ['listings.view', 'listings.manage', 'listings.restore', 'listings.notes', 'listings.feature', 'listings.edit', 'listings.price', 'listings.delete', 'auctions.bidders', 'auctions.cancel', 'auctions.tune', 'comments.moderate', 'comments.restore', 'comments.delete', 'jobs.manage', 'jobs.restore', 'jobs.feature', 'jobs.delete', 'cvs.view', 'cvs.manage', 'categories.edit', 'fields.edit'],
   'المشاوير والطلبات': ['requests.view', 'requests.manage', 'requests.price', 'requests.assign', 'users.location', 'ridePricing.edit', 'dues.settle'],
   'الدعم والبلاغات': ['support.view', 'support.chat', 'support.close', 'reports.view', 'reports.manage', 'chats.monitor'],
-  'المال والمتاجر': ['payments.view', 'payments.resolve', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
+  'المال والمتاجر': ['payments.view', 'payments.resolve', 'payments.methods', 'pricing.edit', 'packages.edit', 'coins.grant', 'coins.deduct', 'coins.refund', 'store.manage', 'store.delete', 'ids.manage', 'ids.grant'],
   'الإشعارات والرسائل': ['notifications.send', 'notifications.broadcast', 'push.manage', 'push.test', 'sounds.manage', 'sounds.tones', 'popups.manage', 'popups.delete', 'messages.edit'],
   'التحكم بالتطبيق': ['features.toggle', 'actions.listings', 'actions.social', 'actions.account', 'actions.jobs', 'actions.service', 'settings.edit', 'app.critical', 'limits.manage', 'privacy.tune', 'options.edit', 'control.history', 'control.rollback', 'control.schedule', 'control.export', 'control.transfer', 'maps.manage', 'appPermissions.manage', 'ambience.manage', 'branding.manage', 'versions.manage', 'updates.auto', 'versions.build'],
   'المحتوى والتصميم': ['appearance.edit', 'appearance.fonts', 'appearance.icons', 'appearance.buttons', 'appearance.home', 'appearance.listings', 'appearance.profile', 'appearance.chats', 'appearance.pages', 'appearance.login', 'themes.manage', 'themes.default', 'themes.delete', 'layout.edit', 'tiles.edit', 'ads.boards', 'content.edit', 'texts.edit', 'geo.edit'],
@@ -209,7 +210,7 @@ const SENSITIVE_PERMISSIONS = ['admins.manage', 'keys.manage', 'keys.view', 'use
   'pricing.edit', 'ridePricing.edit', 'app.critical', 'control.transfer', 'security.tune', 'dues.settle', 'ids.grant', 'notifications.broadcast', 'cvs.view', 'users.sessions',
   'users.password', 'users.create', 'partners.create', 'users.dossier', 'listings.delete', 'jobs.delete', 'payments.resolve', 'packages.edit', 'control.rollback', 'versions.build', 'storage.delete', 'storage.backup', 'moderators.manage',
   'kyc.documents', 'kyc.revoke', 'partners.documents', 'updates.auto', 'adminApp.security', 'adminApp.devices', 'countries.block', 'adminApp.updates', 'monitor.security', 'monitor.block', 'monitor.abuse', 'monitor.tune',
-  'coins.refund', 'database.browse', 'database.design', 'database.mirror'];
+  'coins.refund', 'database.browse', 'database.design', 'database.mirror', 'payments.methods'];
 // نسخة الصلاحيات الحالية: ما يُحفظ بها لا تُضاف إليه صلاحيات ضمنية.
 const PERMS_VERSION = 9;
 
@@ -429,6 +430,8 @@ const appearanceSchema = require('./appearance_schema');
 const { STUDIO_PERMS } = appearanceSchema;
 const { createCountryRules, sectionOf } = require('./country_rules');
 const userActions = require('./user_actions');
+const testAccounts = require('./test_accounts');
+const { pickMethod } = require('./payment_methods');
 const { routePath } = userActions;
 const { createPush } = require('./push');
 const { createSounds } = require('./sounds');
@@ -939,6 +942,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     if (!section && req.method === 'GET') return next();
     const user = optionalUser(req);
     if (!user) return next();
+    const outside = req.method === 'GET' ? null : testAccounts.guard(store, user, req.path, req.body);
+    if (outside) return res.status(403).json(outside);
     const denied = req.method === 'GET' ? null : userActions.check({ store, control, user, method: req.method, path: req.path, body: req.body });
     if (denied) return res.status(403).json(denied);
     const rude = req.method === 'GET' || !monitor ? null : monitor.speech(req, user);
@@ -1236,7 +1241,10 @@ function registerAdminAndRequestRoutes(app, deps) {
     user.sessionVersion = (Number(user.sessionVersion) || 0) + 1;
     user.keptSessions = [];
     push.dropUser(user.userId);
+    // حسابات التجربة تُفتح من جلسة صاحبها، فتنتهي معها.
+    if (user.tester === true) tests.personas(user).forEach(endSessions);
   }
+  const tests = testAccounts.createTestAccounts({ store, control, wallet, endSessions, hashPassword });
 
   /** حظر أو فك حظر مستخدم بكل فحوصه. يعيد سبب الرفض أو null. */
   function setBanned(req, user, banned, reason) {
@@ -1933,6 +1941,8 @@ function registerAdminAndRequestRoutes(app, deps) {
   function alertsFor(admin) {
     const out = [];
     const payments = hasPerm(admin, 'payments.view') ? store.paymentReviews.filter((x) => x.status === 'open' && inScope(admin, x.userId)).length : 0;
+    const topups = hasPerm(admin, 'payments.view') || hasPerm(admin, 'payments.resolve') ? Object.values(store.topups || {}).filter((t) => t.status === 'pending' && inScope(admin, t.userId)).length : 0;
+    if (topups) out.push({ id: 'topups', count: topups, text: `${topups} طلب شحن بالتحويل بانتظار مراجعة الإيصال.` });
     if (payments) out.push({ id: 'paymentReviews', count: payments, text: `${payments} عملية دفع وصلت ولم تُضف عملاتها، وتحتاج مراجعة.` });
     const failed = hasPerm(admin, 'control.schedule')
       ? store.control.scheduled.filter((t) => t.status === 'failed' && Date.now() - Date.parse(t.finishedAt) < 7 * 86400000).length
@@ -2745,6 +2755,8 @@ function registerAdminAndRequestRoutes(app, deps) {
     const pickup = geo(body.pickup) || (listing && geo(listing.location)) || null;
     const helpers = num(body.helpers, 0, 4) || 0;
     const q = rideQuote(store, { pickup, dropoff, vehicle, helpers });
+    const pay = pickMethod(control, 'rides', str(body.paymentMethod, 40));
+    if (pay.error) return { error: pay.error };
     return {
       value: {
         ...base,
@@ -2769,7 +2781,7 @@ function registerAdminAndRequestRoutes(app, deps) {
         priceMin: q.minPrice,
         priceMax: q.maxPrice,
         commissionPercent: q.commissionPercent,
-        paymentMethod: 'cash',
+        ...pay.value,
         schedule: SCHEDULES.includes(body.schedule) ? body.schedule : 'now',
         helpers,
         note: str(body.note, 300),
@@ -3101,7 +3113,7 @@ function registerAdminAndRequestRoutes(app, deps) {
     return m ? splitPerms(m, m.permissions).permissions : [];
   };
 
-  return { systemInfo, accounts, alertsFor, digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, screenOwner, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
+  return { tests, systemInfo, accounts, alertsFor, digitsOf, addPaymentReview, moderatorOf, mustChangePassword, PASSWORD_CHANGE_REQUIRED, requirePerm, requireUser, optionalUser, audit, notify, wallet, ledgerFor, spend, welcomeBonus, adminWithPerm, resolveAdmin, hasPerm, moderatorPermissions, requireReauth, reauthOk, canManage, guard, actorCan, setBanned, endSessions, forbidden, scopeOf, inScope, countries, sessionUser, screenOwner, phoneMatches, adminRequestView, handover, push, sounds, business, cart, supportCats };
 }
 
 module.exports = {

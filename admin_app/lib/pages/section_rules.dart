@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../session.dart';
 import '../ui.dart';
+import 'color_picker.dart';
 import 'country_rules.dart' show pickCountries;
 
 /// ما يعرفه الخادم عن قواعد ظهور الأقسام: أسماء الدول وأنواع الحسابات والمستخدمين المختارين.
@@ -137,4 +138,86 @@ class OrderRow extends StatelessWidget {
         ),
         if (trailing != null) trailing!,
       ]);
+}
+
+/// مظهر خاص لقسم رئيسي أو شريط فرعياته أو فرعي واحد. تعيد ما ضُبط، أو خريطة فارغة ليتبع الاستوديو، أو null إن أُلغيت.
+Future<Map<String, dynamic>?> editLook(BuildContext context, {required String title, required Object? look}) =>
+    showDialog<Map<String, dynamic>>(context: context, builder: (_) => _LookDialog(title: title, look: asMap(look)));
+
+class _LookDialog extends StatefulWidget {
+  final String title;
+  final Map<String, dynamic> look;
+  const _LookDialog({required this.title, required this.look});
+
+  @override
+  State<_LookDialog> createState() => _LookDialogState();
+}
+
+class _LookDialogState extends State<_LookDialog> {
+  late final Map<String, dynamic> _l = {...widget.look};
+  static const _colors = {'bg': 'لون القسم', 'ink': 'لون الاسم والرمز', 'pickBg': 'لونه وهو مختار', 'pickInk': 'لون الاسم وهو مختار'};
+  static const _sizes = {'text': ('حجم الاسم', 9.0, 26.0, 13.0), 'icon': ('حجم الرمز', 10.0, 60.0, 20.0), 'radius': ('الاستدارة', 0.0, 40.0, 13.0)};
+
+  Color? _color(String k) => _l[k] is String ? Color(0xFF000000 | int.parse('${_l[k]}'.substring(1), radix: 16)) : null;
+
+  /// عينة حية للشكل قبل الحفظ.
+  Widget _sample(bool on) {
+    final ink = _color(on ? 'pickInk' : 'ink') ?? (on ? Colors.white : Theme.of(context).colorScheme.onSurface);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: _color(on ? 'pickBg' : 'bg') ?? (on ? AdminColors.primary : AdminColors.surface),
+        borderRadius: BorderRadius.circular((_l['radius'] as num? ?? 13).toDouble()),
+        border: Border.all(color: AdminColors.muted.withValues(alpha: 0.3)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (_l['hideIcon'] != true) Icon(Icons.category_rounded, color: ink, size: (_l['icon'] as num? ?? 20).toDouble()),
+        if (_l['hideIcon'] != true && _l['hideName'] != true) const SizedBox(width: 6),
+        if (_l['hideName'] != true) Text(on ? 'مختار' : 'القسم', style: TextStyle(color: ink, fontSize: (_l['text'] as num? ?? 13).toDouble(), fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 8, children: [_sample(false), _sample(true)]),
+              for (final e in _colors.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(e.value),
+                  subtitle: Text(_l[e.key] == null ? 'كما في الاستوديو' : ltr(_l[e.key])),
+                  leading: CircleAvatar(radius: 15, backgroundColor: _color(e.key) ?? AdminColors.muted.withValues(alpha: 0.2)),
+                  trailing: _l[e.key] == null ? null : IconButton(tooltip: 'كما في الاستوديو', icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _l.remove(e.key))),
+                  onTap: () async {
+                    final c = await showAdminColorPicker(context, initial: '${_l[e.key] ?? ''}', title: e.value);
+                    if (c != null && mounted) setState(() => c.isEmpty ? _l.remove(e.key) : _l[e.key] = c.toUpperCase());
+                  },
+                ),
+              for (final MapEntry(key: k, value: (name, min, max, start)) in _sizes.entries) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(name),
+                  subtitle: Text(_l[k] == null ? 'كما في الاستوديو' : '${_l[k]}'),
+                  value: _l[k] != null,
+                  onChanged: (v) => setState(() => v ? _l[k] = start : _l.remove(k)),
+                ),
+                if (_l[k] != null) Slider(min: min, max: max, divisions: ((max - min) * 2).round(), value: (_l[k] as num).toDouble().clamp(min, max), onChanged: (v) => setState(() => _l[k] = (v * 2).round() / 2)),
+              ],
+              // لا يُخفى الاثنان معاً، وإلا اختفى القسم.
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('إظهار الاسم'), value: _l['hideName'] != true, onChanged: (v) => setState(() => v ? _l.remove('hideName') : (_l..remove('hideIcon'))['hideName'] = true)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('إظهار الرمز'), value: _l['hideIcon'] != true, onChanged: (v) => setState(() => v ? _l.remove('hideIcon') : (_l..remove('hideName'))['hideIcon'] = true)),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, <String, dynamic>{}), child: const Text('كما في الاستوديو')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(context, _l), child: const Text('تم')),
+        ],
+      );
 }

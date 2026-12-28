@@ -35,6 +35,7 @@ const { registerMessageRoutes, publicMessages } = require('./messages');
 const { registerBlockRoutes } = require('./blocks');
 const { registerSharePages } = require('./share_pages');
 const { registerAccountRoutes } = require('./accounts');
+const { registerPaymentRoutes, methodsFor } = require('./payment_methods');
 const { registerSoundRoutes } = require('./sounds');
 const { createGithubFiles } = require('./github_files');
 const { createReleases } = require('./releases');
@@ -423,6 +424,17 @@ app.patch('/api/admin/users/:userId/phone', adminApi.requirePerm('users.phoneEdi
   saveStore(store);
   res.json({ ok: true, phone: e164, country });
 });
+const paymentRoutes = registerPaymentRoutes(app, { store, saveStore, control, events, requireAppKey, adminApi, priceOf });
+
+// التنقل بين حسابات التجربة: لصاحبها الذي فعّلته الإدارة فقط، وبجلسة قائمة.
+app.post('/api/test/switch', requireAppKey, adminApi.requireUser, (req, res) => {
+  const to = adminApi.tests.target(req.user, String((req.body && req.body.role) || ''));
+  if (!to) return res.status(403).json({ error: 'هذا الحساب غير مفعّل للتجربة.', code: 'FORBIDDEN' });
+  saveStore(store);
+  const payload = verifyToken(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+  return res.json({ ok: true, verified: true, phone: to.phone || '', country: to.country || 'SA', userId: to.userId, token: renewedToken(to, payload), name: to.name || '', hasPassword: true, mustChangePassword: false });
+});
+
 registerAccountRoutes(app, { store, saveStore, adminApi, control, hashPassword, normalizePhone, userIdForPhone, validNewPassword });
 const cloudOps = createCloudOps({ store, storage, applyLoadedStore: (d) => applyLoadedStore(d), saveStore: (s) => saveStore(s), keys: () => keys() });
 monitor.register(app, {
@@ -455,6 +467,7 @@ registerCloudRoutes(app, { store, saveStore: (d) => saveStore(d), storage, admin
 // بعد نجاح اختبار التخزين من صفحة المفاتيح: تبدأ نقل الصور القديمة تلقائياً.
 events.on('storage.ready', () => cloudOps.startMigration());
 registerSocialRoutes(app, {
+  isReceipt: (id) => paymentRoutes.ownsReceipt(id),
   badges,
   extras,
   ids,
@@ -793,6 +806,21 @@ app.put('/api/admin/config', adminApi.requirePerm('pricing.edit', 'packages.edit
   }
 });
 
+/** سعر باقة، أو عدد يكتبه المستخدم بالسعر الموحد: { coins, amount, currency, sar } أو { error, code }. */
+function priceOf(coins, custom) {
+  const p = own(store.packages, coins);
+  if (p) return { ...p, sar: Number(p.sar || Number(p.amount) * control.get('payments.sarPerUsd')) };
+  if (!custom) return { error: 'Invalid coin package.', code: 'INVALID_PACKAGE', allowedPackages: Object.keys(store.packages).map(Number) };
+  const r = store.pricingRules || {};
+  const halalas = Number(r.coinPriceHalalas) || 0;
+  const min = Number(r.customMinCoins) || 1;
+  const max = Number(r.customMaxCoins) || 100000;
+  if (!halalas) return { error: 'Custom amounts are disabled.', code: 'FEATURE_DISABLED' };
+  if (!Number.isInteger(coins) || coins < min || coins > max) return { error: `Coins must be ${min}–${max}.`, code: 'INVALID_PACKAGE', min, max };
+  const sar = (coins * halalas) / 100;
+  return { coins, amount: Math.max(0.01, sar / control.get('payments.sarPerUsd')).toFixed(2), currency: 'USD', sar: Number(sar.toFixed(2)) };
+}
+
 app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
   try {
     if (!isConfigured()) {
@@ -807,28 +835,11 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
       return res.status(403).json({ error: 'الشحن متوقف مؤقتاً.', code: 'FEATURE_DISABLED' });
     }
 
-    const requestedCoins = Number(req.body && req.body.coins);
-    let pkg = own(store.packages, requestedCoins);
-    if (!pkg && req.body && req.body.custom === true) {
-      // عدد يكتبه المستخدم بسعر موحد تحدده الإدارة.
-      const r = store.pricingRules || {};
-      const halalas = Number(r.coinPriceHalalas) || 0;
-      const min = Number(r.customMinCoins) || 1;
-      const max = Number(r.customMaxCoins) || 100000;
-      if (!halalas) return res.status(400).json({ error: 'Custom amounts are disabled.', code: 'FEATURE_DISABLED' });
-      if (!Number.isInteger(requestedCoins) || requestedCoins < min || requestedCoins > max) {
-        return res.status(400).json({ error: `Coins must be ${min}–${max}.`, code: 'INVALID_PACKAGE', min, max });
-      }
-      const sar = (requestedCoins * halalas) / 100;
-      const usd = Math.max(0.01, sar / control.get('payments.sarPerUsd'));
-      pkg = { coins: requestedCoins, amount: usd.toFixed(2), currency: 'USD', sar: Number(sar.toFixed(2)) };
-    }
-    if (!pkg) {
-      return res.status(400).json({
-        error: 'Invalid coin package.',
-        code: 'INVALID_PACKAGE',
-        allowedPackages: Object.keys(store.packages).map(Number),
-      });
+    const pkg = priceOf(Number(req.body && req.body.coins), Boolean(req.body && req.body.custom === true));
+    if (pkg.error) return res.status(400).json(pkg);
+    const session = adminApi.optionalUser(req);
+    if (!control.inCountry((session && session.country) || 'SA', () => methodsFor(control, 'coins').some((m) => m.kind === 'paypal'))) {
+      return res.status(403).json({ error: 'الدفع بالبطاقة غير متاح في دولتك الآن.', code: 'FEATURE_DISABLED' });
     }
 
     const userId = sanitizeUserId(req.body && req.body.userId);
@@ -837,13 +848,12 @@ app.post('/api/paypal/create-order', requireAppKey, async (req, res) => {
     }
     const customId = `coins_${pkg.coins}|user_${userId}`;
     // PayPal لا يدعم الريال كعملة دفع، فالمبلغ يُحصّل بالدولار ويظهر سعره بالريال في اسم المنتج.
-    const sarPrice = Number(pkg.sar || Number(pkg.amount) * control.get('payments.sarPerUsd')).toFixed(2);
+    const sarPrice = pkg.sar.toFixed(2);
 
     const token = await getAccessToken();
     const baseUrl = getBaseUrl(req);
     const cardFirst = store.appConfig.paypalCardFirst !== false;
     // دولة صفحة الدفع من رقم جوال صاحب الجلسة، والزائر على السعودية.
-    const session = adminApi.optionalUser(req);
     const signed = session && session.userId === userId ? session : null;
     const country = (signed && signed.country) || 'SA';
     const context = {
@@ -1837,6 +1847,7 @@ app.get('/api/auth/me', requireAppKey, (req, res) => {
       ...publicUserRecord(user),
       mustChangePassword: adminApi.mustChangePassword(user),
       business: adminApi.business.workOf(user),
+      test: adminApi.tests.info(user),
       partner: partner ? { type: partner.type, status: partner.status, businessName: partner.businessName || '', online: partner.online === true, activeTrips: Object.values(store.shippingRequests || {}).filter((r) => r.driverId === user.userId && ['assigned', 'onTheWay'].includes(r.status)).length } : null,
       // صلاحيات الإشراف الفعلية: التطبيق يُظهر فقط الخيارات المسموح بها.
       permissions: adminApi.moderatorPermissions(user),

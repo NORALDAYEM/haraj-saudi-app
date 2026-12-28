@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../pay_methods.dart';
 import '../../core/app_icons.dart';
 
 import '../../core/ui_text.dart';
@@ -608,7 +609,7 @@ class _JobsTab extends StatelessWidget {
         BusyButton(
           busy: busy,
           onPressed: waiting ? null : () => _accept(context, j),
-          label: waiting ? 'بانتظار العميل' : 'قبول ${sarText(j['estimatedCost'])} كاش',
+          label: waiting ? 'بانتظار العميل' : 'قبول ${sarText(j['estimatedCost'])} • ${payLabelOf(j)}',
         ),
         const SizedBox(height: 8),
         Row(
@@ -687,7 +688,7 @@ class _Reception extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'الدفع كاش من العميل • عمولة التطبيق ${ps.commissionPercent.toStringAsFixed(0)}%'
+              'يدفع لك العميل مباشرة • عمولة التطبيق ${ps.commissionPercent.toStringAsFixed(0)}%'
               '${ps.acceptFee > 0 ? ' • رسوم القبول ${ps.acceptFee} عملة' : ''}',
               style: context.txSub,
             ),
@@ -894,7 +895,7 @@ class DriverJobCard extends StatelessWidget {
                 if (job['distanceKm'] != null) 'مسافة الرحلة ${job['distanceKm']} كم',
                 if (helpers > 0) 'عمال التحميل: $helpers',
                 if (schedule != null) schedule,
-                'الدفع كاش',
+                '${uiText('الدفع')}: ${payLabelOf(job)}',
               ].join(' • '),
               style: context.txSub,
             )],
@@ -976,7 +977,7 @@ class _MyTripsTab extends StatelessWidget {
       title: pickedUp ? 'تأكيد الاستلام' : 'تأكيد التوصيل',
       body: pickedUp
           ? 'هل استلمت العميل أو الحمولة وانطلقت؟'
-          : 'هل وصلت وتم استلام الأجرة كاش (${sarText(j['finalCost'] ?? j['estimatedCost'])})؟',
+          : 'هل وصلت وتم استلام الأجرة (${sarText(j['finalCost'] ?? j['estimatedCost'])})؟',
       ok: 'نعم',
       cancel: 'لا',
     );
@@ -1467,7 +1468,7 @@ Future<int?> pickCounterPrice(BuildContext context, Map<String, dynamic> j) {
                 label: '${value.round()}',
                 onChanged: (v) => setState(() => value = v),
               ),
-            Text('يصل السعر للعميل للموافقة، والدفع كاش عند الاستلام', textAlign: TextAlign.center, style: ctx.txSub),
+            Text('يصل السعر للعميل للموافقة', textAlign: TextAlign.center, style: ctx.txSub),
           ],
         ),
         actions: [

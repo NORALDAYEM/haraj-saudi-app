@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'pay_methods.dart';
 import '../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -267,13 +268,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
               AppTileLayer(st: st),
               if (_route != null)
                 PolylineLayer(polylines: [
-                  Polyline(
-                    points: _route!.points,
-                    strokeWidth: fine('routeWidth'),
-                    color: fineColor('routeColor') ?? kMapInk.withValues(alpha: 0.75),
-                    borderStrokeWidth: 2,
-                    borderColor: Colors.white,
-                  ),
+                  routeLine(_route!.points),
                 ]),
               if (track.length > 1)
                 PolylineLayer(polylines: [Polyline(points: track, strokeWidth: fine('routeWidth'), color: p.primary)]),
@@ -441,7 +436,7 @@ class _TrackShipmentPageState extends State<TrackShipmentPage> with SingleTicker
               const Divider(height: 16),
               IconLine(
                 Icons.payments_rounded,
-                'الدفع كاش للكابتن',
+                '${uiText('الدفع')}: ${payLabelOf(d)}',
                 color: p.success,
                 style: context.txStrong,
                 trailing: Text(price == null ? '—' : formatSar((price as num).toDouble()), style: context.txCard.fine('trackPrice')),

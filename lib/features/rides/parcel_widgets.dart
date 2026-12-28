@@ -1086,8 +1086,8 @@ class _TransportOffersState extends State<TransportOffers> {
           ),
         Text(
           quotes.any((q) => q['measured'] != true)
-              ? 'السعر الدقيق يُحسب بعد تحديد موقع الاستلام والتسليم • الدفع كاش'
-              : 'المسافة ${quotes.first['distanceKm']} كم • الدفع كاش',
+              ? 'السعر الدقيق يُحسب بعد تحديد موقع الاستلام والتسليم'
+              : 'المسافة ${quotes.first['distanceKm']} كم',
           style: context.txSub,
         ),
       ],

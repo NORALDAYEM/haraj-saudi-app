@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import '../pay_methods.dart';
 import '../../core/fine_look.dart';
 import '../../core/ui_text.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -363,6 +364,15 @@ class _UberRidePageState extends State<UberRidePage> {
     if (res != null && mounted) setState(() => _parcel = res);
   }
 
+  late String _pay = st.firstPay('rides');
+  String get _payName => st.payMethods('rides').where((m) => m.id == _pay).firstOrNull?.label ?? '—';
+  VoidCallback? get _pickPay => st.payMethods('rides').length < 2
+      ? null
+      : () async {
+          final id = await pickPayMethod(context, st.payMethods('rides'), _pay);
+          if (id != null && mounted) setState(() => _pay = id);
+        };
+
   Future<void> _submit() async {
     if (_busy) return;
     if (!await ensureSignedIn(context, st) || !mounted) return;
@@ -398,6 +408,7 @@ class _UberRidePageState extends State<UberRidePage> {
         // السطحة في الخادم سيارة من سيارات النقل.
         service: _isFlatbed ? 'transport' : _service,
         parcel: _isParcel ? _parcel : null,
+        payment: _pay,
         push: false,
       ),
     );
@@ -467,14 +478,7 @@ class _UberRidePageState extends State<UberRidePage> {
               AppTileLayer(st: st),
               if (route != null)
                 PolylineLayer(polylines: [
-                  Polyline(
-                    points: route.points,
-                    strokeWidth: fine('routeWidth') + 1,
-                    color: fineColor('routeColor') ?? kMapInk.withValues(alpha: 0.88),
-                    borderStrokeWidth: 2,
-                    borderColor: Colors.white,
-                    pattern: route.real ? const StrokePattern.solid() : StrokePattern.dashed(segments: const [12, 8]),
-                  ),
+                  routeLine(route.points, extra: 1, real: route.real),
                 ]),
               MarkerLayer(markers: [
                 if (a != null) Marker(point: a, width: fine('routePoint'), height: fine('routePoint'), child: RouteDot(end: false, size: fine('routePoint') * 24 / 28, onMap: true)),
@@ -502,15 +506,12 @@ class _UberRidePageState extends State<UberRidePage> {
           ValueListenableBuilder<double>(
             valueListenable: _sheetExtent,
             builder: (context, extent, child) => PositionedDirectional(
-              end: 12,
+              start: fineText('mapBtnSide') == 'start' ? 12 : null,
+              end: fineText('mapBtnSide') == 'start' ? null : 12,
               bottom: height * extent + 10,
               child: child!,
             ),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              MapLayerToggle(st: st),
-              const SizedBox(height: 8),
-              MapButton(tooltip: 'موقعي الحالي', onPressed: _locateMe, icon: Icons.my_location_rounded, color: p.primary),
-            ]),
+            child: MapButtons(st: st, map: _map, onMe: _locateMe),
           ),
           // لوح سفلي صغير يترك الخريطة ظاهرة، ويُسحب للأعلى عند الحاجة.
           NotificationListener<DraggableScrollableNotification>(
@@ -816,7 +817,7 @@ class _UberRidePageState extends State<UberRidePage> {
           const SizedBox(width: 8),
           _quick(p, Icons.sticky_note_2_outlined, 'ملاحظة', _note.isEmpty ? uiText('إضافة')! : _note, _editNote),
           const SizedBox(width: 8),
-          _quick(p, Icons.payments_rounded, 'الدفع', uiText('كاش')!, null),
+          _quick(p, Icons.payments_rounded, 'الدفع', _payName, _pickPay),
         ]),
       ),
       const SizedBox(height: 10),

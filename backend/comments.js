@@ -32,7 +32,7 @@ function registerCommentRoutes(app, deps) {
     if (!l || l.status === 'deleted') return null;
     if (l.status === 'hidden' && l.userId !== viewerId) return null;
     // الحظر: إعلانات الطرف المحظور لا تظهر للطرفين.
-    if (viewerId && isBlocked(store, viewerId, l.userId)) return null;
+    if (isBlocked(store, viewerId, l.userId)) return null;
     return l;
   };
   const modeOf = (l) => (MODES.includes(l.commentsMode) ? l.commentsMode : 'all');

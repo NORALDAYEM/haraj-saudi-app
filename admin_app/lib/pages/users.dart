@@ -11,6 +11,7 @@ import '../flag.dart';
 import '../ui.dart';
 import 'access_fields.dart';
 import 'account_forms.dart';
+import 'pay_methods.dart' show changeAccountType;
 import 'admins.dart' show PermissionGroupsEditor, grantablePermissions, loadRoles;
 import 'ops.dart' show UserDossierPage;
 import 'storage.dart' show MediaField;
@@ -441,6 +442,32 @@ class _UserSheetState extends State<UserSheet> {
                 icon: Icons.visibility_rounded,
                 outlined: true,
                 onPressed: () async => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserSectionsPage(session: s, userId: '$_id', name: userName(u)))),
+              ),
+            ],
+            if (s.can('partners.create') && u['banned'] != true && asMap(u['account'])['test'] != true) ...[
+              const SizedBox(height: 8),
+              ActionButton(
+                label: 'ترقية الحساب أو تغيير نوعه',
+                icon: Icons.upgrade_rounded,
+                outlined: true,
+                onPressed: () async {
+                  if (await changeAccountType(context, s, u, userName(u)) == true && context.mounted) Navigator.pop(context, true);
+                },
+              ),
+              const SizedBox(height: 8),
+              ActionButton(
+                label: asMap(u['account'])['tester'] == true ? 'إيقاف حسابات التجربة' : 'فتح حسابات التجربة له',
+                icon: Icons.science_rounded,
+                outlined: true,
+                onPressed: () async {
+                  final on = asMap(u['account'])['tester'] != true;
+                  if (!await confirm(context, on ? 'فتح حسابات التجربة؟' : 'إيقاف حسابات التجربة؟',
+                          on ? 'يظهر له في «حسابي» التنقل بين عميل وسائق وتاجر ومطعم. طلباتها معزولة ولا يراها المستخدمون.' : 'يخرج من حسابات التجربة ولا يستطيع التنقل إليها.') ||
+                      !context.mounted) {
+                    return;
+                  }
+                  if (await runAction(context, s, () => s.api.post('/api/admin/users/${Uri.encodeComponent(_id)}/tester', {'on': on}), success: on ? 'فُتحت حسابات التجربة' : 'أُوقفت حسابات التجربة') && context.mounted) Navigator.pop(context, true);
+                },
               ),
             ],
             if (s.can('users.password')) ...[

@@ -79,7 +79,7 @@ Future<bool> confirmCoinPurchase(
           else ...[
             Text('رصيدك لا يكفي — تحتاج ${cost - balance} عملة إضافية.',
                 textAlign: TextAlign.center, style: ctx.txStrong.copyWith(color: p.danger)),
-            if (st.enablePayPal) ...[
+            if (st.canTopUp) ...[
               const SizedBox(height: 8),
               BusyButton(
                 color: p.gold,
@@ -114,7 +114,7 @@ void showCoinError(BuildContext context, HarajState st, Object e) {
         content: Text(needed == null ? 'اشحن عملات ذهبية لإتمام العملية.' : 'تحتاج $needed عملة ذهبية لإتمام العملية.', textAlign: TextAlign.center),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لاحقاً')),
-          if (st.enablePayPal) FilledButton.icon(
+          if (st.canTopUp) FilledButton.icon(
             onPressed: () {
               Navigator.pop(ctx);
               openCoinStore(context, st);

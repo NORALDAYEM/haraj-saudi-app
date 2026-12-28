@@ -27,6 +27,7 @@ import 'pages/market.dart';
 import 'pages/monitor.dart';
 import 'pages/notifications.dart';
 import 'pages/ops.dart';
+import 'pages/pay_methods.dart';
 import 'pages/payment_reviews.dart';
 import 'pages/payments.dart';
 import 'pages/popups.dart';
@@ -91,6 +92,8 @@ final List<AdminNode> adminTree = [
     AdminNode('payments', 'المدفوعات والعملات', Icons.payments_rounded, hint: 'محفظة كشف حساب استرداد', anyOf: [...kWalletPermissions, 'coins.deduct'], page: _payments),
     // المعرّف يطابق معرّف التنبيه في رد /overview.
     AdminNode('paymentReviews', 'مدفوعات تحتاج مراجعة', Icons.rule_rounded, anyOf: ['payments.view', 'payments.resolve'], page: _paymentReviews),
+    AdminNode('topups', 'طلبات الشحن بالتحويل', Icons.account_balance_rounded, hint: 'إيصال تحويل بنكي محفظة عملات قبول', anyOf: ['payments.resolve', 'payments.view'], page: _topups),
+    AdminNode('paymentMethods', 'طرق الدفع لكل دولة', Icons.credit_card_rounded, hint: 'نقد كاش تحويل بنكي محفظة باي بال إخفاء إظهار إضافة', permission: 'payments.methods', page: _payMethods),
     AdminNode('prices', 'الأسعار والباقات', Icons.price_change_rounded, children: [
       AdminNode('priceRules', 'الأسعار والرسوم', Icons.sell_rounded, permission: 'pricing.edit', page: _prices),
       AdminNode('packages', 'باقات الشحن', Icons.toll_rounded, permission: 'packages.edit', page: _packages),
@@ -210,6 +213,8 @@ Widget _listingFields(AdminSession s) => CustomContentPage(key: const ValueKey('
 Widget _mainSections(AdminSession s) => CustomContentPage(key: const ValueKey('mainSections'), session: s, id: 'mainSections');
 Widget _boards(AdminSession s) => CustomContentPage(key: const ValueKey('boards'), session: s, id: 'boards');
 Widget _landmarks(AdminSession s) => LandmarksPage(session: s);
+Widget _payMethods(AdminSession s) => CustomContentPage(key: const ValueKey('paymentMethods'), session: s, id: 'paymentMethods');
+Widget _topups(AdminSession s) => TopupsPage(session: s);
 Widget _tiles(AdminSession s) => CustomContentPage(key: const ValueKey('tiles'), session: s, id: 'tiles');
 Widget _options(AdminSession s) => OptionsPage(session: s);
 Widget _history(AdminSession s) => ControlHistoryPage(session: s);

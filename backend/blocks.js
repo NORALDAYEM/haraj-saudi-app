@@ -1,5 +1,6 @@
 'use strict';
 const { own } = require('./safe');
+const { apart } = require('./test_accounts');
 // الحظر بين المستخدمين: يلغي الصداقة وطلباتها والمتابعة في الاتجاهين، ويخفي عن الطرفين
 // الإعلانات والتعليقات والملف الشخصي والمحادثات والوظائف، ويمنع أي تواصل جديد.
 const { str, events } = require('./admin');
@@ -11,6 +12,8 @@ const listOf = (store, uid) => {
 
 /** هل بين المستخدمين حظر (من أي طرف)؟ */
 function isBlocked(store, a, b) {
+  // حسابات التجربة لا تلتقي بغيرها، ولو كان الناظر زائراً.
+  if (apart(store, a, b)) return true;
   if (!a || !b || a === b) return false;
   return listOf(store, a).includes(b) || listOf(store, b).includes(a);
 }
@@ -18,6 +21,8 @@ function isBlocked(store, a, b) {
 /** من حظرهم المستخدم ومن حظروه: مجموعة واحدة لإخفاء كل ما يخصهم. */
 function hiddenFor(store, uid) {
   const out = new Set();
+  const has = out.has.bind(out);
+  out.has = (id) => has(id) || apart(store, uid, id);
   if (!uid) return out;
   for (const id of listOf(store, uid)) out.add(id);
   const m = store.blocks && typeof store.blocks === 'object' ? store.blocks : {};

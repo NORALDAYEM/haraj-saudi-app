@@ -12,6 +12,7 @@ import 'ad_board_view.dart';
 import 'custom_content.dart';
 import 'address_picker.dart';
 import 'maps/app_map.dart' show AppTileLayer;
+import 'pay_methods.dart' show TestAccountsCard;
 import 'rides/ride_request_page.dart' show MapPointPickerPage;
 import 'badges_ui.dart';
 import 'business/business_pages.dart';
@@ -609,6 +610,7 @@ class ProfilePage extends StatelessWidget {
                 ),
               ),
             ),
+          if (st.testInfo != null) SliverToBoxAdapter(child: TestAccountsCard(st)),
           if (st.pendingName != null)
             SliverToBoxAdapter(
               child: Padding(

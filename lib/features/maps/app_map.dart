@@ -100,6 +100,57 @@ class MapConfig {
   }
 }
 
+/// ألوان الخريطة التي تختارها الإدارة (مصفوفات ألوان).
+const _tints = <String, List<double>>{
+  'soft': [0.75, 0.18, 0.02, 0, 22, 0.08, 0.85, 0.02, 0, 22, 0.08, 0.18, 0.69, 0, 22, 0, 0, 0, 1, 0],
+  'gray': [0.33, 0.59, 0.08, 0, 0, 0.33, 0.59, 0.08, 0, 0, 0.33, 0.59, 0.08, 0, 0, 0, 0, 0, 1, 0],
+  'dark': [-0.55, -0.2, -0.05, 0, 235, -0.15, -0.6, -0.05, 0, 240, -0.15, -0.2, -0.45, 0, 250, 0, 0, 0, 1, 0],
+  'warm': [0.95, 0.12, 0, 0, 12, 0.05, 0.92, 0, 0, 4, 0.02, 0.1, 0.72, 0, 0, 0, 0, 0, 1, 0],
+};
+
+/// خط المسار بسماكته وألوانه من الاستوديو، لكل خرائط التطبيق.
+Polyline routeLine(List<LatLng> points, {Color? color, double extra = 0, bool real = true}) => Polyline(
+      points: points,
+      strokeWidth: fine('routeWidth') + extra,
+      color: fineColor('routeColor') ?? color ?? kMapInk.withValues(alpha: 0.85),
+      borderStrokeWidth: fine('routeLine'),
+      borderColor: fineColor('routeLineInk') ?? Colors.white,
+      pattern: real ? const StrokePattern.solid() : StrokePattern.dashed(segments: const [12, 8]),
+    );
+
+/// أزرار الخريطة بترتيب الإدارة وجهتها: موقعي، والقمر الصناعي، والتكبير والتصغير.
+class MapButtons extends StatelessWidget {
+  final HarajState st;
+  final MapController map;
+  final VoidCallback onMe;
+  const MapButtons({super.key, required this.st, required this.map, required this.onMe});
+
+  void _zoom(double by) => map.move(map.camera.center, (map.camera.zoom + by).clamp(map.camera.minZoom ?? 2, map.camera.maxZoom ?? 20));
+
+  @override
+  Widget build(BuildContext context) {
+    final down = fineText('mapBtnLay') != 'row', gap = fine('mapBtnGap');
+    final space = SizedBox(width: gap, height: gap);
+    // الزر الذي لا يعمل على مزود الخريطة الحالي لا يترك مسافة.
+    return ListenableBuilder(
+      listenable: MapConfig.current,
+      builder: (context, _) {
+        final buttons = laidOut(st.layoutIds('map.buttons'), {
+          if (st.shows('maps.satellite') && MapConfig.current.value.hasSatellite) 'layer': [MapLayerToggle(st: st)],
+          'zoom': [
+            MapButton(tooltip: 'تكبير', icon: Icons.add_rounded, onPressed: () => _zoom(1)),
+            MapButton(tooltip: 'تصغير', icon: Icons.remove_rounded, onPressed: () => _zoom(-1)),
+          ],
+          'me': [MapButton(tooltip: 'موقعي', icon: Icons.my_location_rounded, color: context.palette.primary, onPressed: onMe)],
+        });
+        return Flex(direction: down ? Axis.vertical : Axis.horizontal, mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, b) in buttons.indexed) ...[if (i > 0) space, b],
+        ]);
+      },
+    );
+  }
+}
+
 /// طبقة البلاطات الموحدة لكل خرائط التطبيق.
 class AppTileLayer extends StatefulWidget {
   final HarajState? st;
@@ -133,7 +184,10 @@ class _AppTileLayerState extends State<AppTileLayer> {
         final c = MapConfig.current.value;
         final sat = MapConfig.satellite.value && c.hasSatellite;
         final url = sat ? c.satelliteUrl! : c.roadUrl;
-        final base = _tiles(url, sat ? c.satelliteMaxZoom : c.roadMaxZoom);
+        final plain = _tiles(url, sat ? c.satelliteMaxZoom : c.roadMaxZoom);
+        // صور القمر الصناعي تبقى بألوانها.
+        final tint = sat ? null : _tints[fineText('mapTint')];
+        final base = tint == null ? plain : ColorFiltered(colorFilter: ColorFilter.matrix(tint), child: plain);
         final overlay = c.satelliteOverlayUrl;
         if (!sat || overlay == null) return base;
         // صور القمر الصناعي ثم أسماء الشوارع والأحياء فوقها.
@@ -287,18 +341,20 @@ class _MapSearchBarState extends State<MapSearchBar> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Material(
-          elevation: 6,
-          borderRadius: BorderRadius.circular(16),
-          color: p.card,
+          elevation: fine('mapPlaceShadow'),
+          borderRadius: BorderRadius.circular(fine('mapPlaceRadius')),
+          color: context.tint('mapPlaceBg') ?? p.card,
           child: TextField(
             controller: _q,
+            style: TextStyle(fontSize: fine('mapPlaceText'), color: context.tint('mapPlaceInk') ?? p.ink),
             focusNode: _focus,
             textInputAction: TextInputAction.search,
             onChanged: _changed,
             onSubmitted: _search,
             decoration: InputDecoration(
               hintText: 'ابحث عن حي، شارع، معلم أو محل...',
-              prefixIcon: const Icon(Icons.search_rounded),
+              hintStyle: TextStyle(fontSize: fine('mapPlaceText'), color: (context.tint('mapPlaceInk') ?? p.muted).withValues(alpha: 0.8)),
+              prefixIcon: Icon(Icons.search_rounded, size: fine('mapPlaceIcon'), color: context.tint('mapPlaceInk')),
               suffixIcon: _busy
                   ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
                   : _q.text.isEmpty
@@ -315,7 +371,7 @@ class _MapSearchBarState extends State<MapSearchBar> {
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              contentPadding: EdgeInsets.symmetric(vertical: fine('mapPlaceHeight')),
             ),
           ),
         ),
@@ -336,8 +392,8 @@ class _MapSearchBarState extends State<MapSearchBar> {
             margin: const EdgeInsets.only(top: 8),
             constraints: const BoxConstraints(maxHeight: 260),
             decoration: BoxDecoration(
-              color: p.card,
-              borderRadius: BorderRadius.circular(16),
+              color: context.tint('mapPlaceBg') ?? p.card,
+              borderRadius: BorderRadius.circular(fine('mapPlaceRadius')),
               boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 4))],
             ),
             child: ListView.separated(
