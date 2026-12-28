@@ -13,7 +13,7 @@ const _sections = [
   ControlSection('التواصل', Icons.forum_rounded, {'act.follow': '', 'act.chatMedia': '', 'act.editComment': '', 'act.deleteComment': '', 'act.pinComment': ''}),
   ControlSection('الحساب', Icons.manage_accounts_rounded, {'act.changeName': '', 'act.changePhoto': '', 'act.editBio': '', 'act.changePhone': '', 'act.becomePartner': '', 'act.manageStaff': ''}),
   ControlSection('الوظائف', Icons.work_rounded, {'act.postJob': '', 'act.applyJob': '', 'act.addCv': '', 'act.inviteCandidate': ''}),
-  ControlSection('الخدمة', Icons.support_agent_rounded, {'act.rateRide': '', 'act.askSupport': ''}),
+  ControlSection('الخدمة', Icons.support_agent_rounded, {'act.rateRide': '', 'act.useDebts': '', 'act.askSupport': ''}),
 ];
 
 class UserActionsPage extends StatelessWidget {

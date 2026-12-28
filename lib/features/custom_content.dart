@@ -49,7 +49,7 @@ Future<void> openContentLink(BuildContext context, HarajState st, String type, S
   }
 }
 
-const _signedInScreens = {'chats', 'notifications', 'my_listings', 'purchases', 'shipping', 'business', 'kyc', 'add_listing', 'coins'};
+const _signedInScreens = {'chats', 'notifications', 'my_listings', 'purchases', 'shipping', 'business', 'kyc', 'add_listing', 'coins', 'debts', 'finance'};
 
 /// أيقونة المربع إن لم تختر الإدارة صورة.
 IconData customTileIcon(CustomTile t) => switch ((t.target, t.value)) {
@@ -65,6 +65,8 @@ IconData customTileIcon(CustomTile t) => switch ((t.target, t.value)) {
       ('screen', 'profile') => Icons.person_rounded,
       ('screen', 'purchases') => Icons.shopping_bag_rounded,
       ('screen', 'business') => Icons.business_center_rounded,
+      ('screen', 'finance') => Icons.receipt_long_rounded,
+      ('screen', 'debts') => Icons.menu_book_rounded,
       ('screen', 'kyc') => Icons.verified_user_rounded,
       ('screen', _) => Icons.storefront_rounded,
       ('category', _) => Icons.category_rounded,

@@ -36,6 +36,7 @@ const ACTIONS = [
   ['addCv', 'actions.jobs', 'إضافة سيرة ذاتية', at('POST', re('/api/me/cvs'))],
   ['inviteCandidate', 'actions.jobs', 'دعوة المرشحين للتقديم', at('POST', re('/api/candidates/:id/invite'))],
   ['rateRide', 'actions.service', 'تقييم السائق بعد المشوار', at('POST', re('/api/requests/shipping/:id/rate'))],
+  ['useDebts', 'actions.service', 'تسجيل الديون على الآخرين', at('POST', re('/api/me/debts')), 'من سُجل عليه دين يستطيع دائماً قبوله أو رفضه أو الاعتراض عليه.'],
   ['askSupport', 'actions.service', 'مراسلة الدعم الفني', at('POST', re('/api/support/(ticket|topup)')), 'إيقافها يقطع وصول شكاوى المسجلين إليك.'],
 ].map(([id, perm, label, match, help = '']) => ({ id, perm, label, match, help }));
 

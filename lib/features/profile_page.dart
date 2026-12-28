@@ -7,6 +7,8 @@ import '../core/app_icons.dart';
 
 import '../auth/phone_auth_pages.dart';
 import '../main.dart';
+import 'business/debts_page.dart';
+import 'business/finance_page.dart';
 import 'business/store_manager.dart' show StoreWorkCard;
 import 'ad_board_view.dart';
 import 'custom_content.dart';
@@ -430,6 +432,12 @@ class ProfilePage extends StatelessWidget {
                 KycStatus.verified => 'موثق ✓',
                 KycStatus.rejected => 'مرفوض — أعد الإرسال',
               }),
+      'finance': () => !signedIn || !st.screenOn('finance')
+          ? null
+          : MenuRow(Icons.receipt_long_rounded, 'التقارير المالية والفواتير', () => open(() => FinancePage(st)), subtitle: 'بيعك وشراؤك وديونك، وفواتير PDF للمشاركة'),
+      'debts': () => !signedIn || !st.screenOn('debts')
+          ? null
+          : MenuRow(Icons.menu_book_rounded, 'الديون', () => open(() => DebtsPage(st)), subtitle: 'ما لك على غيرك وما عليك، بتأكيد الطرفين'),
       'phone': () => !(signedIn && st.may('changePhone'))
           ? null
           : MenuRow(Icons.phone_iphone_rounded, 'رقم الجوال ${st.country.flag}', () => open(() => ChangePhonePage(st)),

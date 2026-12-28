@@ -48,6 +48,8 @@ const List<ControlItem> controlItems = [
   ControlItem('profile.menu', 'info', 'الحساب: بيانات الملف الشخصي', locked: false),
   ControlItem('profile.menu', 'cvs', 'الحساب: سيري الذاتية', locked: false),
   ControlItem('profile.menu', 'kyc', 'الحساب: توثيق الهوية', locked: false),
+  ControlItem('profile.menu', 'finance', 'الحساب: التقارير المالية والفواتير', locked: false),
+  ControlItem('profile.menu', 'debts', 'الحساب: الديون بيني وبين الآخرين', locked: false),
   ControlItem('profile.menu', 'phone', 'الحساب: رقم الجوال', locked: false),
   ControlItem('profile.menu', 'phoneVisibility', 'الحساب: من يرى رقم جوالي', locked: false),
   ControlItem('profile.menu', 'password', 'الحساب: كلمة المرور', locked: false),

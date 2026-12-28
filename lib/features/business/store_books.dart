@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import '../../core/api_client.dart' show friendlyError;
 import '../../core/ui_text.dart';
 import '../../main.dart';
@@ -6,6 +8,8 @@ import '../menu.dart';
 import '../pay_methods.dart';
 import '../shared/uia_widgets.dart';
 import '../shared/uic_widgets.dart';
+import 'finance_page.dart';
+import 'invoice_pdf.dart' show paperDate;
 import 'store_manager.dart';
 
 double? _num(String s) => double.tryParse(normalizeDigits(s).replaceAll(',', '').trim());
@@ -126,9 +130,9 @@ class CostFieldsState extends State<CostFields> {
 }
 
 /// أرقام المتجر في مربعات صغيرة متساوية.
-class _Stats extends StatelessWidget {
+class StatBoxes extends StatelessWidget {
   final List<(String, String, Color?)> items;
-  const _Stats(this.items);
+  const StatBoxes(this.items);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -191,9 +195,10 @@ class _StoreBooksTabState extends State<StoreBooksTab> {
   }
 
   Future<void> _sell() async {
-    final done = await Navigator.push<bool>(context, stateRoute(widget.m.st, () => InstantSalePage(m: widget.m)));
-    if (!mounted || done != true) return;
+    final no = await Navigator.push<String>(context, stateRoute(widget.m.st, () => InstantSalePage(m: widget.m)));
+    if (!mounted || no == null) return;
     showAppSnack(context, 'سُجل البيع ونقص المخزون');
+    if (no.isNotEmpty) unawaited(openInvoice(context, widget.m.st, no));
     await Future.wait([_load(), widget.m.load()]);
   }
 
@@ -221,8 +226,15 @@ class _StoreBooksTabState extends State<StoreBooksTab> {
       child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
         if (setting('store.instantOn', true)) ...[
           FilledButton.icon(onPressed: _sell, icon: const Icon(Icons.point_of_sale_rounded), label: const Text('بيع فوري')),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
         ],
+        if (setting('store.invoicesOn', true))
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(context, stateRoute(widget.m.st, () => FinancePage(widget.m.st, base: widget.m.base))),
+            icon: const Icon(Icons.receipt_long_rounded),
+            label: const Text('التقارير والفواتير'),
+          ),
+        const SizedBox(height: 12),
         PickRow(padding: EdgeInsets.zero, [
           for (final (days, label) in _periods)
             PickChip.of(Text(label), selected: _days == days, onSelected: (_) {
@@ -231,7 +243,7 @@ class _StoreBooksTabState extends State<StoreBooksTab> {
             }),
         ]),
         const SizedBox(height: 12),
-        _Stats([
+        StatBoxes([
           ('المبيعات', formatSar(_d(sum['revenue'])), p.primary),
           ('القطع المباعة', '${_i(sum['sold'])}', null),
           if (sum.containsKey('profit')) ('الربح', formatSar(_d(sum['profit'])), _d(sum['profit']) < 0 ? p.danger : p.success),
@@ -297,6 +309,8 @@ class _StoreBooksTabState extends State<StoreBooksTab> {
                 const SizedBox(width: 8),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   RawText(formatSar(_d(s['total'])), style: context.txStrong.copyWith(color: p.primary)),
+                  if ('${s['invoiceNo'] ?? ''}'.isNotEmpty)
+                    TextButton(onPressed: () => openInvoice(context, widget.m.st, '${s['invoiceNo']}'), style: TextButton.styleFrom(visualDensity: VisualDensity.compact), child: const Text('الفاتورة')),
                   if (s['status'] == 'returned')
                     TagChip('مرتجع', color: p.danger)
                   else
@@ -361,19 +375,23 @@ class _InstantSalePageState extends State<InstantSalePage> {
   }
 
   Future<void> _pay() async {
+    var no = '';
     final ok = await showUiaSheet<bool>(
       context,
       builder: (_) => _PaySheet(
         m: widget.m,
         total: _total,
-        send: (body) async => widget.m.st.api.post('${widget.m.base}/sales', {
-          'id': _id,
-          'items': [for (final l in _lines) {'id': l.item.id, 'qty': l.qty, if (l.options.isNotEmpty) 'options': [for (final o in l.options) o.id]}],
-          ...body,
-        }),
+        send: (body) async {
+          final r = await widget.m.st.api.post('${widget.m.base}/sales', {
+            'id': _id,
+            'items': [for (final l in _lines) {'id': l.item.id, 'qty': l.qty, if (l.options.isNotEmpty) 'options': [for (final o in l.options) o.id]}],
+            ...body,
+          });
+          no = '${_map(r['sale'])['invoiceNo'] ?? ''}';
+        },
       ),
     );
-    if (ok == true && mounted) return Navigator.pop(context, true);
+    if (ok == true && mounted) return Navigator.pop(context, no);
     if (mounted) await widget.m.load();
   }
 
@@ -451,14 +469,15 @@ class _PaySheet extends StatefulWidget {
 
 class _PaySheetState extends State<_PaySheet> {
   HarajState get st => widget.m.st;
-  final _discount = TextEditingController(), _paid = TextEditingController(), _note = TextEditingController();
+  final _discount = TextEditingController(), _paid = TextEditingController(), _note = TextEditingController(), _buyer = TextEditingController();
+  DateTime? _due;
   final _who = GlobalKey<_DebtorFieldState>();
   late String _method = st.firstPay('orders');
   bool _credit = false;
 
   @override
   void dispose() {
-    for (final c in [_discount, _paid, _note]) {
+    for (final c in [_discount, _paid, _note, _buyer]) {
       c.dispose();
     }
     super.dispose();
@@ -488,7 +507,7 @@ class _PaySheetState extends State<_PaySheet> {
           subtitle: const Text('يُسجل المتبقي ديناً على العميل'),
         ),
       if (_credit) ...[
-        _DebtorField(key: _who, m: widget.m),
+        _DebtorField(key: _who, st: widget.m.st, base: widget.m.base),
         const SizedBox(height: 12),
         TextField(
           controller: _paid,
@@ -496,6 +515,11 @@ class _PaySheetState extends State<_PaySheet> {
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(labelText: 'المدفوع الآن (اختياري)'),
         ),
+        const SizedBox(height: 4),
+        DueField(value: _due, onChanged: (d) => setState(() => _due = d)),
+      ] else if (setting('store.invoicesOn', true)) ...[
+        const SizedBox(height: 10),
+        TextField(controller: _buyer, maxLength: 60, decoration: const InputDecoration(labelText: 'اسم المشتري في الفاتورة (اختياري)', counterText: '')),
       ],
       const SizedBox(height: 12),
       if (paid > 0) PayMethodTile(methods: st.payMethods('orders'), selected: _method, onPick: (id) => setState(() => _method = id)),
@@ -518,7 +542,7 @@ class _PaySheetState extends State<_PaySheet> {
           await widget.send({
             'total': _total,
             if (discount > 0) 'discount': discount,
-            if (_credit) ...{'credit': true, 'paid': paid, 'customer': _who.currentState!.value},
+            if (_credit) ...{'credit': true, 'paid': paid, 'customer': _who.currentState!.value, if (_due != null) 'dueAt': dueText(_due!)} else if (_buyer.text.trim().isNotEmpty) 'buyerName': _buyer.text.trim(),
             'paymentMethod': _method,
             'note': _note.text.trim(),
           });
@@ -531,8 +555,9 @@ class _PaySheetState extends State<_PaySheet> {
 
 /// اختيار عميل من دفتر المديونيات، أو إضافة عميل جديد باسمه ورقمه.
 class _DebtorField extends StatefulWidget {
-  final StoreManager m;
-  const _DebtorField({super.key, required this.m});
+  final HarajState st;
+  final String base;
+  const _DebtorField({super.key, required this.st, required this.base});
 
   @override
   State<_DebtorField> createState() => _DebtorFieldState();
@@ -547,7 +572,7 @@ class _DebtorFieldState extends State<_DebtorField> {
   void initState() {
     super.initState();
     // تعذر تحميل القائمة لا يمنع كتابة عميل جديد، والخادم يجمع الرقم نفسه في حساب واحد.
-    widget.m.st.api.get('${widget.m.base}/debts').then((d) {
+    widget.st.api.get('${widget.base}/debts').then((d) {
       if (mounted) setState(() => _all = _maps(d['customers']));
     }).catchError((_) {});
   }
@@ -585,11 +610,91 @@ class _DebtorFieldState extends State<_DebtorField> {
       ]);
 }
 
+String dueText(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+/// موعد سداد متفق عليه (اختياري): يصل فيه تنبيه للطرفين.
+class DueField extends StatelessWidget {
+  final DateTime? value;
+  final ValueChanged<DateTime?> onChanged;
+  const DueField({super.key, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.event_rounded),
+        title: value == null ? const Text('موعد السداد (اختياري)') : RawText('${uiText('موعد السداد')}: ${paperDate(dueText(value!))}'),
+        subtitle: value == null ? const Text('يصل فيه تنبيه لك وللطرف الآخر') : null,
+        trailing: value == null ? null : IconButton(tooltip: 'حذف الموعد', onPressed: () => onChanged(null), icon: const Icon(Icons.close_rounded)),
+        onTap: () async {
+          final now = DateTime.now();
+          final d = await showDatePicker(context: context, initialDate: value ?? now, firstDate: now, lastDate: DateTime(now.year + 5));
+          if (d != null) onChanged(d);
+        },
+      );
+}
+
+Widget? _linkChip(BuildContext context, String link) => switch (link) {
+      'accepted' => TagChip('حسابه مرتبط', color: context.palette.success),
+      'pending' => TagChip('بانتظار موافقته', color: context.palette.muted),
+      'rejected' => TagChip('رفض الربط', color: context.palette.danger),
+      _ => null,
+    };
+
+/// حركة في سجل دين كما يراها طرفاه، ومعها ما يستطيع كل طرف فعله.
+class DebtEntryRow extends StatelessWidget {
+  final HarajState st;
+  final Map<String, dynamic> e;
+  final List<Widget> actions;
+  const DebtEntryRow(this.st, this.e, {super.key, this.actions = const []});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final status = '${e['status'] ?? 'done'}', debt = e['type'] == 'debt';
+    final dispute = _map(e['dispute']);
+    final due = '${e['dueAt'] ?? ''}', paid = '${e['paidAt'] ?? ''}', invoice = '${e['invoiceNo'] ?? ''}';
+    final off = status == 'cancelled' || status == 'rejected';
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(switch (e['type']) { 'payment' => 'دفعة', 'return' => 'إرجاع بيع', _ => '${e['saleId'] ?? ''}'.isEmpty ? 'دين' : 'بيع على الحساب' }, style: context.txBody),
+              RawText([_when(e['at']), _map(e['by'])['name'], e['items'], e['note']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • '), style: context.txSub),
+            ]),
+          ),
+          RawText('${debt ? '+' : '-'} ${formatSar(_d(e['amount']))}',
+              style: context.txStrong.copyWith(color: off || status == 'pending' ? p.muted : debt ? p.danger : p.success, decoration: off ? TextDecoration.lineThrough : null)),
+        ]),
+        if (status == 'pending') const _EntryNote('بانتظار تأكيد الدائن') else if (status == 'cancelled') const _EntryNote('حركة ملغاة') else if (status == 'rejected') const _EntryNote('لم تُؤكد'),
+        if (dispute.isNotEmpty) ...[const _EntryNote('عليها اعتراض:', danger: true), RawText('${dispute['note']}', style: context.txSub)],
+        if (!off && due.isNotEmpty) RawText('${uiText('موعد السداد')}: ${paperDate(due)}', style: context.txSub.copyWith(color: paid.isEmpty && due.compareTo(DateTime.now().toIso8601String().substring(0, 10)) < 0 ? p.danger : null)),
+        if (!off && paid.isNotEmpty) RawText('${uiText('تاريخ السداد')}: ${paperDate(paid)}', style: context.txSub.copyWith(color: p.success)),
+        if (actions.isNotEmpty || invoice.isNotEmpty)
+          Wrap(spacing: 8, runSpacing: 4, children: [...actions, if (invoice.isNotEmpty) TextButton(onPressed: () => openInvoice(context, st, invoice), child: const Text('الفاتورة'))]),
+      ]),
+    );
+  }
+}
+
+class _EntryNote extends StatelessWidget {
+  final String text;
+  final bool danger;
+  const _EntryNote(this.text, {this.danger = false});
+
+  @override
+  Widget build(BuildContext context) => Text(text, style: context.txSub.copyWith(color: danger ? context.palette.danger : context.palette.accent, fontWeight: FontWeight.w700));
+}
+
 /// دفتر المديونيات: ما على كل عميل، وتسجيل دين أو دفعة، وحركات حسابه.
 class StoreDebtsTab extends StatefulWidget {
-  final StoreManager m;
-  final StoreData store;
-  const StoreDebtsTab({super.key, required this.m, required this.store});
+  final HarajState st;
+
+  /// مسار الدفتر: دفتر متجر، أو `/api/me` لديون المستخدم نفسه.
+  final String base;
+  final bool owner;
+  const StoreDebtsTab({super.key, required this.st, required this.base, required this.owner});
 
   @override
   State<StoreDebtsTab> createState() => _StoreDebtsTabState();
@@ -608,7 +713,7 @@ class _StoreDebtsTabState extends State<StoreDebtsTab> {
 
   Future<void> _load() async {
     try {
-      final d = await widget.m.st.api.get('${widget.m.base}/debts');
+      final d = await widget.st.api.get('${widget.base}/debts');
       if (mounted) setState(() => (_data = d, _error = null));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
@@ -616,15 +721,25 @@ class _StoreDebtsTabState extends State<StoreDebtsTab> {
   }
 
   Future<void> _entry(String type, [Map<String, dynamic>? customer]) async {
-    final ok = await showUiaSheet<bool>(context, builder: (_) => _DebtSheet(m: widget.m, type: type, customer: customer));
+    final ok = await showUiaSheet<bool>(context, builder: (_) => _DebtSheet(st: widget.st, base: widget.base, type: type, customer: customer));
     if (ok != true || !mounted) return;
     showAppSnack(context, type == 'debt' ? 'سُجل الدين' : 'سُجلت الدفعة');
     await _load();
   }
 
+  /// إجراء على سجل الدين نفسه: تأكيد دفعة أو إلغاء حركة أو تذكير.
+  Future<void> _act(Map<String, dynamic> c, String path, String done) async {
+    if (await tryServer(context, () => widget.st.api.post('/api/debts/${Uri.encodeComponent('${c['id']}')}/$path', const {}), done: done) && mounted) await _load();
+  }
+
+  Future<void> _cancel(Map<String, dynamic> c, Map<String, dynamic> e) async {
+    if (!await confirmAction(context, title: 'إلغاء الحركة', body: 'لا تُحسب بعد الإلغاء، وتبقى ظاهرة في السجل للطرفين.', ok: 'إلغاء الحركة', danger: true) || !mounted) return;
+    await _act(c, 'entries/${e['id']}/cancel', 'أُلغيت الحركة');
+  }
+
   Future<void> _remove(Map<String, dynamic> c) async {
     if (!await confirmAction(context, title: 'حذف العميل', body: 'يُحذف من دفتر المديونيات مع كل حركات حسابه.', ok: 'حذف', danger: true) || !mounted) return;
-    if (await tryServer(context, () => widget.m.st.api.delete('${widget.m.base}/debts/${Uri.encodeComponent('${c['id']}')}'), done: 'حُذف العميل')) await _load();
+    if (await tryServer(context, () => widget.st.api.delete('${widget.base}/debts/${Uri.encodeComponent('${c['id']}')}'), done: 'حُذف العميل')) await _load();
   }
 
   @override
@@ -636,12 +751,14 @@ class _StoreDebtsTabState extends State<StoreDebtsTab> {
     return AppRefresh(
       onRefresh: _load,
       child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
-        _Stats([
+        StatBoxes([
           ('مجموع المديونيات', formatSar(_d(d['total'])), p.danger),
           ('عملاء عليهم دين', '${all.where((c) => _d(c['balance']) > 0).length}', null),
         ]),
         const SizedBox(height: 12),
         FilledButton.icon(onPressed: () => _entry('debt'), icon: const Icon(Icons.add_rounded), label: const Text('تسجيل دين')),
+        const SizedBox(height: 6),
+        Text('اكتب رقم جوال الطرف الآخر ليصله طلب الربط، فيرى المبلغ ويؤكد الدفعات من حسابه.', style: context.txSub),
         const SizedBox(height: 12),
         PickRow(padding: EdgeInsets.zero, [
           PickChip.of(const Text('لم يُسدد'), selected: _open, onSelected: (_) => setState(() => _open = true)),
@@ -655,7 +772,11 @@ class _StoreDebtsTabState extends State<StoreDebtsTab> {
             clipBehavior: Clip.antiAlias,
             child: ExpansionTile(
               title: RawText('${c['name']}', style: context.txStrong),
-              subtitle: '${c['phone'] ?? ''}'.isEmpty ? null : Align(alignment: AlignmentDirectional.centerStart, child: RawText('${c['phone']}', textDirection: TextDirection.ltr, style: context.txSub)),
+              subtitle: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                if ('${c['phone'] ?? ''}'.isNotEmpty) RawText('${c['phone']}', textDirection: TextDirection.ltr, style: context.txSub),
+                if (_linkChip(context, '${c['link'] ?? ''}') case final chip?) chip,
+                if (_i(c['waiting']) > 0) TagChip('تحتاج مراجعتك: ${_i(c['waiting'])}', color: p.danger),
+              ]),
               trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                 RawText(formatSar(_d(c['balance']).abs()), style: context.txStrong.copyWith(color: _d(c['balance']) > 0 ? p.danger : p.success)),
                 if (_d(c['balance']) < 0) Text('رصيد له', style: context.txSub) else if (_d(c['balance']) == 0) Text('مسدد', style: context.txSub),
@@ -665,21 +786,18 @@ class _StoreDebtsTabState extends State<StoreDebtsTab> {
                 Wrap(spacing: 8, runSpacing: 4, children: [
                   if (_d(c['balance']) > 0) FilledButton(onPressed: () => _entry('payment', c), child: const Text('تسجيل دفعة')),
                   OutlinedButton(onPressed: () => _entry('debt', c), child: const Text('دين جديد')),
-                  if (widget.store.owner && _d(c['balance']) == 0) TextButton(onPressed: () => _remove(c), style: TextButton.styleFrom(foregroundColor: p.danger), child: const Text('حذف')),
+                  if (c['link'] == 'accepted' && _d(c['balance']) > 0) TextButton(onPressed: () => _act(c, 'remind', 'أُرسل التذكير'), child: const Text('تذكير')),
+                  if (widget.owner && _d(c['balance']) == 0) TextButton(onPressed: () => _remove(c), style: TextButton.styleFrom(foregroundColor: p.danger), child: const Text('حذف')),
                 ]),
                 for (final e in _maps(c['entries']))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(switch (e['type']) { 'payment' => 'دفعة', 'return' => 'إرجاع بيع', _ => '${e['saleId'] ?? ''}'.isEmpty ? 'دين' : 'بيع على الحساب' }, style: context.txBody),
-                          RawText([_when(e['at']), _map(e['by'])['name'], e['note']].where((x) => '${x ?? ''}'.isNotEmpty).join(' • '), style: context.txSub),
-                        ]),
-                      ),
-                      RawText('${e['type'] == 'debt' ? '+' : '-'} ${formatSar(_d(e['amount']))}', style: context.txStrong.copyWith(color: e['type'] == 'debt' ? p.danger : p.success)),
-                    ]),
-                  ),
+                  DebtEntryRow(widget.st, e, actions: [
+                    if (e['status'] == 'pending') ...[
+                      FilledButton.tonal(onPressed: () => _act(c, 'entries/${e['id']}/accept', 'تأكد استلام الدفعة'), child: const Text('استلمتها')),
+                      TextButton(onPressed: () => _act(c, 'entries/${e['id']}/cancel', 'رُفضت الدفعة'), child: const Text('لم تصلني')),
+                    ] else if (e['dispute'] != null)
+                      FilledButton.tonal(onPressed: () => _act(c, 'entries/${e['id']}/accept', 'ثُبتت الحركة'), child: const Text('المبلغ صحيح')),
+                    if ((e['status'] ?? 'done') == 'done' && '${e['saleId'] ?? ''}'.isEmpty) TextButton(onPressed: () => _cancel(c, e), style: TextButton.styleFrom(foregroundColor: p.danger), child: const Text('إلغاء الحركة')),
+                  ]),
               ],
             ),
           ),
@@ -689,10 +807,10 @@ class _StoreDebtsTabState extends State<StoreDebtsTab> {
 }
 
 class _DebtSheet extends StatefulWidget {
-  final StoreManager m;
-  final String type;
+  final HarajState st;
+  final String base, type;
   final Map<String, dynamic>? customer;
-  const _DebtSheet({required this.m, required this.type, this.customer});
+  const _DebtSheet({required this.st, required this.base, required this.type, this.customer});
 
   @override
   State<_DebtSheet> createState() => _DebtSheetState();
@@ -701,6 +819,7 @@ class _DebtSheet extends StatefulWidget {
 class _DebtSheetState extends State<_DebtSheet> {
   late final _amount = TextEditingController(text: widget.type == 'payment' ? _plain(widget.customer?['balance'] as num?) : '');
   final _note = TextEditingController();
+  DateTime? _due;
   final _who = GlobalKey<_DebtorFieldState>();
   final _id = _newId('de');
 
@@ -715,9 +834,10 @@ class _DebtSheetState extends State<_DebtSheet> {
   Widget build(BuildContext context) {
     final c = widget.customer;
     return SheetBody(title: widget.type == 'payment' ? 'تسجيل دفعة' : 'تسجيل دين', children: [
-      if (c != null) RawText('${c['name']}', style: context.txStrong) else _DebtorField(key: _who, m: widget.m),
+      if (c != null) RawText('${c['name']}', style: context.txStrong) else _DebtorField(key: _who, st: widget.st, base: widget.base),
       const SizedBox(height: 12),
       TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'المبلغ (ر.س)')),
+      if (widget.type == 'debt') DueField(value: _due, onChanged: (d) => setState(() => _due = d)),
       const SizedBox(height: 10),
       TextField(controller: _note, maxLength: 120, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)', counterText: '')),
       const SizedBox(height: 12),
@@ -729,11 +849,12 @@ class _DebtSheetState extends State<_DebtSheet> {
           if (amount == null || amount <= 0) return uiText('اكتب مبلغاً صحيحاً');
           final problem = c == null ? _who.currentState?.problem : null;
           if (problem != null) return uiText(problem);
-          await widget.m.st.api.post('${widget.m.base}/debts', {
+          await widget.st.api.post('${widget.base}/debts', {
             'type': widget.type,
             'amount': amount,
             'entryId': _id,
             'note': _note.text.trim(),
+            if (_due != null) 'dueAt': dueText(_due!),
             'customer': c != null ? {'id': c['id']} : _who.currentState!.value,
           });
           return null;

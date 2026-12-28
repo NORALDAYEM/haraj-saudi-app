@@ -749,6 +749,13 @@
   "file": "lib/features/rides/ride_request_page.dart"
  },
  {
+  "id": "7c806f3a03f8",
+  "text": "تعذر تجهيز ملف PDF",
+  "kind": "error",
+  "group": "المشاوير والتوصيل وحسابات الأعمال",
+  "file": "lib/features/business/finance_page.dart"
+ },
+ {
   "id": "de67af20d452",
   "text": "تعذر فتح تطبيق الخرائط",
   "kind": "error",

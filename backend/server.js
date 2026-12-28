@@ -365,7 +365,7 @@ const badges = registerBadgeRoutes(app, { store, saveStore, requireAppKey, admin
 const extras = registerExtraRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 const partners = registerPartnerRoutes(app, { store, saveStore, requireAppKey, adminApi, control });
 adminApi.business.register(app, {
-  ...adminApi, requireAppKey, phoneFor: adminAccess.phoneFor, geo: adminAccess.geo, normalizePhone, publicListing: marketplace.publicListing, photoUrl: (u) => partners.PRIVATE_MEDIA.test(u),
+  ...adminApi, requireAppKey, phoneFor: adminAccess.phoneFor, geo: adminAccess.geo, normalizePhone, userIdForPhone, publicListing: marketplace.publicListing, photoUrl: (u) => partners.PRIVATE_MEDIA.test(u),
 });
 const ids = registerIdRoutes(app, { store, saveStore, requireAppKey, adminApi });
 registerCommentRoutes(app, { store, saveStore, requireAppKey, adminApi, isVerified: marketplace.isVerified, badges, control });
